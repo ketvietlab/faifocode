@@ -361,6 +361,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
+    src/workspace/OwnerTrash.cpp
+    src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp

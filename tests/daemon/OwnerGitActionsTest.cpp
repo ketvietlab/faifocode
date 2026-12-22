@@ -2,6 +2,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "workspace/OwnerTrash.h"
 #include "workspace/OwnerWorkspaceGit.h"
 #include <QDir>
 #include <QFile>
@@ -9,6 +10,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QUuid>
 #include <QtTest>
 
@@ -265,6 +267,43 @@ class OwnerGitActionsTest final : public QObject {
         QVERIFY(reply.value("trashed").toBool());
         QVERIFY(!QFile::exists(root_ + "/notes/new.txt"));
         QCOMPARE(contents(base_ + "/data/Trash/files/new.txt"), QByteArray("keep me\n"));
+#endif
+    }
+
+    // A checkout on another disk, whose top folder the account cannot write.
+    void aFileThatCannotBeRenamedIntoTheTrashIsCopied() {
+#ifndef Q_OS_LINUX
+        QSKIP("The freedesktop.org Trash is used on Linux only.");
+#else
+        const auto home = base_ + "/data";
+        const auto file = root_ + "/new file.txt";
+        const auto unchanged = [] { return true; };
+        QVERIFY(writeFile(file, "first\n"));
+        QVERIFY(copyFileToTrash(file, home, unchanged));
+        QVERIFY(!QFile::exists(file));
+        QCOMPARE(contents(home + "/Trash/files/new file.txt"), QByteArray("first\n"));
+        const auto info = contents(home + "/Trash/info/new file.txt.trashinfo");
+        QVERIFY2(info.startsWith("[Trash Info]\nPath=" + QUrl::toPercentEncoding(file, "/") +
+                                 "\nDeletionDate="),
+                 info.constData());
+        QVERIFY(writeFile(file, "second\n"));
+        QVERIFY(copyFileToTrash(file, home, unchanged));
+        QCOMPARE(contents(home + "/Trash/files/new file.txt"), QByteArray("first\n"));
+        QCOMPARE(contents(home + "/Trash/files/new file.txt.2"), QByteArray("second\n"));
+
+        // Written while it was copied: the file stays and the Trash keeps nothing of it.
+        QVERIFY(writeFile(file, "third\n"));
+        QVERIFY(!copyFileToTrash(file, home, [] { return false; }));
+        QCOMPARE(contents(file), QByteArray("third\n"));
+        QCOMPARE(QDir(home + "/Trash/files").entryList(QDir::Files).size(), 2);
+        QCOMPARE(QDir(home + "/Trash/info").entryList(QDir::Files).size(), 2);
+
+        // A link is moved as a link; its target is not touched.
+        QVERIFY(QFile::link(file, root_ + "/link"));
+        QVERIFY(copyFileToTrash(root_ + "/link", home, unchanged));
+        QVERIFY(QFileInfo(home + "/Trash/files/link").isSymLink());
+        QCOMPARE(contents(file), QByteArray("third\n"));
+        QVERIFY(!copyFileToTrash(root_, home, unchanged));
 #endif
     }
 

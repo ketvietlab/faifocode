@@ -116,7 +116,9 @@ The operations below are for the machine's owner too. Control v2 answers
 
 `git.discard {path, file, revision}` drops one file's working tree change after
 the same confirmation as on the Mac. A tracked file returns to its staged text.
-A new file moves to the account's Trash on the machine.
+A new file moves to the account's Trash on the machine. When the checkout is on
+another disk whose top folder the account cannot write, the daemon copies the file
+to the Trash in the account's home and then removes the original.
 
 - **Revision.** A successful `git.run` status reply ends with one header record,
   `# faifocode.revision <revision> <path>`, for each entry Discard accepts.

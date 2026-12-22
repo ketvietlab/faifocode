@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerTrash.h"
 
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
@@ -491,7 +492,7 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
         if (entryRevision(path) != expected)
             return conflict();
         // Git has no copy of a new file, so it goes to the account's Trash on this machine.
-        if (!QFile::moveToTrash(path))
+        if (!moveFileToTrash(path, [&] { return entryRevision(path) == expected; }))
             return failure("trash_failed", "The file could not be moved to this machine's Trash.");
         return {{"ok", true}, {"changed", true}, {"trashed", true}};
     }
