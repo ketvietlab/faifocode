@@ -1154,7 +1154,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that need a key window in background apps, and Windows.
 - Windows Pro CI: the `pro-windows` job of the build workflow builds and tests the Pro tree
   on pull requests into `develop` and `main`, like the other native jobs, leaving out the tests
-  named in `tests/ci-excluded-windows.txt` (see [testing](testing.md)). The daemon is
+  named in `tests/ci-excluded-windows.txt`, none at present (see [testing](testing.md)). The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
   MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
