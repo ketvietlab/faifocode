@@ -1,7 +1,7 @@
 #include "git/GitService.h"
 
+#include "git/GitCommand.h"
 #include "git/GitParser.h"
-#include "git/GitProcessEnvironment.h"
 
 #include <QDir>
 #include <QFile>
@@ -11,21 +11,10 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <memory>
 #include <utility>
 
 namespace faifocode {
 namespace {
-
-constexpr qsizetype maximumCommandOutput = 8 * 1024 * 1024;
-
-struct CommandState final {
-    QByteArray output;
-    QByteArray error;
-    bool completed{false};
-    bool timedOut{false};
-    bool outputTooLarge{false};
-};
 
 QString gitPath(QByteArray output, const bool localPath) {
     // Git terminates each raw path with a newline. Whitespace in the path is significant.
@@ -396,69 +385,8 @@ void GitService::runGit(const QStringList& arguments, const QString& workingDire
         return;
     }
 
-    auto* process = new QProcess(this);
-    auto* timeout = new QTimer(process);
-    auto state = std::make_shared<CommandState>();
-    timeout->setSingleShot(true);
-
-    process->setProcessEnvironment(gitProcessEnvironment());
-    process->setWorkingDirectory(workingDirectory);
-    process->setProgram(gitExecutable_);
-    process->setArguments(arguments);
-    process->setProcessChannelMode(QProcess::SeparateChannels);
-
-    const auto collectOutput = [process, state] {
-        state->output.append(process->readAllStandardOutput());
-        state->error.append(process->readAllStandardError());
-        if (state->output.size() + state->error.size() > maximumCommandOutput) {
-            state->outputTooLarge = true;
-            process->kill();
-        }
-    };
-    connect(process, &QProcess::readyReadStandardOutput, process, collectOutput);
-    connect(process, &QProcess::readyReadStandardError, process, collectOutput);
-    connect(timeout, &QTimer::timeout, process, [process, state] {
-        state->timedOut = true;
-        process->kill();
-    });
-
-    auto finish = [process, timeout, state, callback = std::move(callback),
-                   collectOutput](const int exitCode, const bool completedNormally) mutable {
-        if (state->completed) {
-            return;
-        }
-        state->completed = true;
-        timeout->stop();
-        collectOutput();
-        if (state->timedOut) {
-            state->error = QByteArray("Git command timed out.");
-        } else if (state->outputTooLarge) {
-            state->error = QByteArray("Git output exceeded the 8 MiB safety limit.");
-        } else if (state->error.trimmed().isEmpty()) {
-            if (!completedNormally) {
-                state->error = process->errorString().toUtf8();
-            } else if (exitCode != 0) {
-                state->error = QStringLiteral("Git exited with code %1.").arg(exitCode).toUtf8();
-            }
-        }
-        process->deleteLater();
-        callback(exitCode, state->output, state->error,
-                 completedNormally && !state->timedOut && !state->outputTooLarge);
-    };
-
-    connect(process, &QProcess::finished, this,
-            [finish](const int exitCode, const QProcess::ExitStatus status) mutable {
-                finish(exitCode, status == QProcess::NormalExit);
-            });
-    connect(process, &QProcess::errorOccurred, this,
-            [finish](const QProcess::ProcessError error) mutable {
-                if (error == QProcess::FailedToStart) {
-                    finish(-1, false);
-                }
-            });
-
-    timeout->start(timeoutMilliseconds);
-    process->start();
+    startGitCommand(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
+                    std::move(callback));
 }
 
 void GitService::watchGitState() {

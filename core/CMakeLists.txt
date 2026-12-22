@@ -146,6 +146,12 @@ add_library(FaifoCodeCM::core ALIAS faifocode_core)
 add_library(faifocode_git STATIC
     src/git/GitRevisionContent.cpp
     src/git/GitRevisionContent.h
+    src/git/GitCommand.cpp
+    src/git/GitCommand.h
+    src/git/GitLocation.cpp
+    src/git/GitLocation.h
+    src/git/GitLocationParser.cpp
+    src/git/GitLocationParser.h
     src/git/GitParser.cpp
     src/git/GitParser.h
     src/git/GitService.cpp
@@ -965,6 +971,11 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_git_tests)
 
     faifocode_cm_add_test(faifocode_git_tests faifocode_git_tests)
+
+    add_executable(faifocode_git_location_tests tests/GitLocationTest.cpp)
+    target_link_libraries(faifocode_git_location_tests PRIVATE Qt6::Test faifocode_git)
+    faifocode_enable_warnings(faifocode_git_location_tests)
+    faifocode_cm_add_test(faifocode_git_location_tests faifocode_git_location_tests)
 
     add_executable(faifocode_git_diff_view_tests
         tests/GitDiffViewTest.cpp
