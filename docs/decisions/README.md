@@ -65,3 +65,4 @@ decision, retain the old record and link both documents.
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
 - [Attention: one list of what waits for the user](2026-12-22-desktop-attention.md)
 - [Terminal shell integration: marks from the shell, as untrusted annotations](2026-12-22-terminal-shell-integration.md)
+- [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)

@@ -828,7 +828,12 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
+hosted route refused and `fs/1` advertised), `faifocode_terminal_history_tests` (every
+platform: kept output, cuts between characters and escape sequences, the modes a replay
+restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
+`pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
+processes, the shell's environment, nothing logged, the hosted route refused and the update
+refusal), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
 isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
 cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
@@ -899,7 +904,15 @@ the outbox or a restart, a refusal without a code fails only its command while
 a 503 without a code keeps it for the link, event polls stop for twenty closed
 conversations (a read does not restart them) and stay bounded to the one that
 is open, and a worktree granted after a `worktree_not_granted` verdict appears
-once the verdict expires.
+once the verdict expires. An account refused with `entitlement_required`, on
+sending a command, while one runs or on a read, ends the link and its commands;
+nothing is sent again after access returns, after a restart, by a new backend
+whose outbox could not record the end, or because the session rotated while the
+command was in flight, also when another machine of the account was the one
+refused. `faifocode_remote_control_client_tests` covers the session rotation
+behind it, once per refusal and also when it names no entitlements, and
+`faifocode_machine_end_to_end_tests` the hint in Connections, the conversation
+window and the pairing card.
 No network, account or provider is used.
 
 The worktree-context lane is isolated: `faifocode_daemon_worktree_context_tests`
@@ -2553,7 +2566,7 @@ These offscreen checks do not replace native DELL or Pro chat acceptance.
 configuration. `faifocode_ssh_install_transaction_tests` exercises the actual
 Python transaction with disposable fixture runtimes: interrupted transfer,
 checksum/archive/runtime failures, decline/EOF rollback, ownership guards,
-busy stop refusal, downgrade refusal, upgrade rollback and data retention.
+busy stop refusal and its reason for open terminals, downgrade refusal, upgrade rollback and data retention.
 `faifocode_daemon_upgrade_tests` covers the authenticated idle-only upgrade and
 `daemon.stop_if_idle` gates, including an active provider fixture.
 
