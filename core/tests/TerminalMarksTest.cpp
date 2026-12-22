@@ -187,9 +187,16 @@ void TerminalMarksTest::followsALowerScrollbackLimit() {
     QSignalSpy moved(&session, &TerminalSession::linesMoved);
 
     // A profile with less scrollback, applied while the terminal runs.
+    // The end of the first command's output is still there, so its record stays.
     session.setScrollbackLimit(90);
     QCOMPARE(session.historyLineCount(), 90);
     QCOMPARE(session.rowOfLine(oldest), -1);
+    QCOMPARE(changed.size(), 0);
+    QCOMPARE(session.commands().size(), 2);
+    QCOMPARE(session.commands().constFirst().promptRow, -1);
+
+    session.setScrollbackLimit(60);
+    QCOMPARE(session.historyLineCount(), 60);
     QCOMPARE(session.lineText(session.rowOfLine(line)), QStringLiteral("second 99"));
     QCOMPARE(moved.size(), 0); // Ids stay, as when output trims.
     QCOMPARE(changed.size(), 1);
