@@ -39,8 +39,6 @@ constexpr int decisionReplyTimeoutMs = 60'000;
 // ADR 0144 phase 3: a machine window waits for fs.* replies, so they never wait unbounded.
 constexpr int fileRequestTimeoutMs = 20'000;
 
-// Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
-// merged into one request; writes are never merged.
 // Daemon pushes that belong to no session; everything else without a session answers a call.
 bool isNotice(const QString& type) {
     static const QSet<QString> notices{
@@ -52,6 +50,8 @@ bool isNotice(const QString& type) {
     return notices.contains(type);
 }
 
+// Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
+// merged into one request; writes are never merged.
 bool mergesWhileQueued(const QString& type) {
     static const QSet<QString> reads{QStringLiteral("session.list"),
                                      QStringLiteral("session.pending_approvals"),
