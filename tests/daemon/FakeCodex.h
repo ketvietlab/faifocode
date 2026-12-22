@@ -346,6 +346,8 @@ for line in sys.stdin:
                 'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed',
                 'items': [{'text': big}]}}})
             continue
+)PY"
+                                             R"PY(
         if text in ('approve', 'approve-started'):
             if text == 'approve-started':
                 emit({'method': 'item/started', 'params': {
