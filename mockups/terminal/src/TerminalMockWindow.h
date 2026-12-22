@@ -3,6 +3,7 @@
 
 #include <QMainWindow>
 
+class QMenu;
 class QTabWidget;
 
 namespace faifocode {
@@ -26,6 +27,7 @@ class TerminalMockWindow final : public QMainWindow {
 
   private:
     void createMenus();
+    void createMarkMenus(QMenu* edit);
     void closeTab(int index);
     void activateAdjacentTab(int delta);
     void changeFontSize(int delta);

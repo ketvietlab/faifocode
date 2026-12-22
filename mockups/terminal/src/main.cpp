@@ -4,9 +4,12 @@
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
+//   --marks                         draw marks and a named bookmark on the demo output
+//   --menu=<object name>            open that menu, such as terminalBookmarksMenu
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
+#include "MarksOverlay.h"
 #include "TerminalMockWindow.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -19,6 +22,9 @@
 #include <QFontDatabase>
 #include <QIcon>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -35,6 +41,30 @@ QString extractDemoScript() {
         return {};
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return path;
+}
+
+// Opens the menu that holds `name` and then `name` itself, as the pointer would.
+void openMenu(const QWidget* window, const QString& name) {
+    auto* menu = window->findChild<QMenu*>(name);
+    auto* parent = menu == nullptr ? nullptr : qobject_cast<QMenu*>(menu->parentWidget());
+    auto* bar = window->findChild<QMenuBar*>();
+    if (parent == nullptr || bar == nullptr)
+        return;
+    const QRect title = bar->actionGeometry(parent->menuAction());
+    parent->popup(bar->mapToGlobal(title.bottomLeft()));
+    parent->setActiveAction(menu->menuAction());
+    const QRect row = parent->actionGeometry(menu->menuAction());
+    menu->popup(parent->mapToGlobal(row.topRight()));
+}
+
+// The window with the menus open above it.
+QPixmap capture(QWidget* window) {
+    QPixmap image = window->grab();
+    QPainter painter(&image);
+    for (QWidget* popup : QApplication::topLevelWidgets())
+        if (qobject_cast<QMenu*>(popup) != nullptr && popup->isVisible())
+            painter.drawPixmap(popup->pos() - window->pos(), popup->grab());
+    return image;
 }
 
 } // namespace
@@ -58,10 +88,14 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption find(QStringLiteral("find"),
                                   QStringLiteral("Open Find in terminal with <text>."),
                                   QStringLiteral("text"));
+    const QCommandLineOption marks(QStringLiteral("marks"),
+                                   QStringLiteral("Draw marks and a bookmark on the demo."));
+    const QCommandLineOption menu(QStringLiteral("menu"), QStringLiteral("Open a menu."),
+                                  QStringLiteral("name"));
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
                                         QStringLiteral("Save the window to <file> and exit."),
                                         QStringLiteral("file"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, screenshot});
+    parser.addOptions({dark, light, zoom, cwd, demo, find, marks, menu, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -97,6 +131,15 @@ int main(int argc, char* argv[]) {
     }
     window->show();
 
+    if (parser.isSet(marks))
+        new MarksOverlay(window->currentTab()->view(), 22);
+    if (parser.isSet(menu)) {
+        // The in-window menu bar, so a capture shows the menus where they open.
+        window->menuBar()->setNativeMenuBar(false);
+        QTimer::singleShot(3000, window,
+                           [window, name = parser.value(menu)] { openMenu(window, name); });
+    }
+
     if (const QString text = parser.value(find); !text.isEmpty()) {
         QTimer::singleShot(3000, window, [window, text] {
             if (faifocode::TerminalTab* tab = window->currentTab()) {
@@ -109,7 +152,7 @@ int main(int argc, char* argv[]) {
     }
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(4000, window, [window, file] {
-            QApplication::exit(window->grab().save(file) ? 0 : 1);
+            QApplication::exit(capture(window).save(file) ? 0 : 1);
         });
     }
     return QApplication::exec();
