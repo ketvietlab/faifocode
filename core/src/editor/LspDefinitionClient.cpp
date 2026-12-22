@@ -184,7 +184,6 @@ bool LspDefinitionClient::request(EditorWidget* source, const QPoint& position,
     }
     request.documents.insert(request.uri, sourceText);
     pending_ = std::move(request);
-    timeout_.start(server_ == nullptr || initializeId_ != 0 ? startupTimeoutMs : requestTimeoutMs);
     if (server_ == nullptr) {
         start(program, root, compilationDirectory);
     } else if (initializeId_ == 0) {
@@ -251,6 +250,8 @@ void LspDefinitionClient::start(const QString& program, const QString& root,
             [this] { server_->readAllStandardError(); });
     connect(server_, &QProcess::errorOccurred, this, [this] { fail(); });
     connect(server_, &QProcess::finished, this, [this] { fail(); });
+    // Once per process: a later request for a server still starting does not move this limit.
+    timeout_.start(startupTimeoutMs);
     server_->start(program, {QStringLiteral("--compile-commands-dir=") + compilationDirectory,
                              QStringLiteral("--log=error")});
 }
