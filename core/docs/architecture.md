@@ -46,19 +46,20 @@ Qt application shell
   `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
   `TerminalViewMarks` and `TerminalViewContextMenu`; `TerminalView.cpp` has setup,
   theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
-  the complete UI. `TerminalSession` gives each line an id that keeps naming the same text:
-  `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow after a resize,
-  inserted or deleted lines and an erased screen. `TerminalMarks` holds the marks and
-  bookmarks on those ids; `toJson` and `restore` save them with a tab's text, and
-  each mark records whether the user, a Return at a prompt or a command placed it. `PtyProcess` isolates platform process creation so a ConPTY
-  backend can be added without changing the session or UI contracts. Its PTY
-  master is marked close-on-exec right after `forkpty`, so shells and child
+  the complete UI. `TerminalSession` gives each line an id that keeps naming the
+  same text: `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow
+  after a resize, inserted or deleted lines and an erased screen. `TerminalMarks`
+  holds the marks and bookmarks on those ids; `toJson` and `restore` save them
+  with a tab's text, and each mark records whether the user, a Return at a prompt
+  or a command placed it. `PtyProcess` isolates platform process creation so a
+  ConPTY backend can be added without changing the session or UI contracts. Its
+  PTY master is marked close-on-exec right after `forkpty`, so shells and child
   processes started later do not inherit another terminal's master. A process
   forked by another thread in the short window before that is not covered.
-  Stopping sends the shell SIGHUP. A shell that has not exited yet is then
-  reaped by a shared reaper thread, and killed after 2 s if it ignores the
-  hangup. At application exit the reaper is joined once its shells are gone, so
-  quitting right after closing a terminal leaves no stray shell behind.
+  Stopping sends the shell SIGHUP. A shell that has not exited yet is then reaped
+  by a shared reaper thread, and killed after 2 s if it ignores the hangup. At
+  application exit the reaper is joined once its shells are gone, so quitting
+  right after closing a terminal leaves no stray shell behind.
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, Finder open requests, and LaunchServices
   metadata, while reusing `terminal_core` and `terminal_ui` unchanged. The
