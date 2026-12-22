@@ -10,13 +10,18 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
 
 #if !defined(Q_OS_WIN)
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
+
+#include <algorithm>
 #endif
 
 using namespace faifocode::daemon;
@@ -390,7 +395,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
 #if !defined(Q_OS_WIN)
     // #637: opening a pipe waits for its other end, which would stop the whole daemon.
-    void aPipeInPlaceOfAFileNeverBlocks() {
+    void aPipeOrSocketInPlaceOfAFileNeverBlocks() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
         const QString root = QFileInfo(directory.path()).canonicalFilePath();
         const QString file = root + "/notes.txt";
@@ -439,9 +444,28 @@ class OwnerWorkspaceFilesTest final : public QObject {
                                                {"content_base64", base64(after)},
                                                {"expected_sha256", sha256(before)}});
         QCOMPARE(written.value("error_code").toString(), QString("not_a_file"));
-        // The same for a pipe that takes the file's place after every check of the path.
-        QFile opened;
-        QVERIFY(!OwnerWorkspaceFiles::openRegular(file, &opened));
+        // A socket is refused the same way.
+        const QString socketPath = root + "/s";
+        sockaddr_un address{};
+        address.sun_family = AF_UNIX;
+        const QByteArray socketName = QFile::encodeName(socketPath);
+        QVERIFY(size_t(socketName.size()) < sizeof(address.sun_path));
+        std::copy(socketName.cbegin(), socketName.cend(), address.sun_path);
+        const int listener = ::socket(AF_UNIX, SOCK_STREAM, 0);
+        const auto closed = qScopeGuard([listener] { ::close(listener); });
+        QCOMPARE(::bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
+        for (const char* type : {"fs.read", "fs.read_part"})
+            QVERIFY2(!call(type, {{"path", socketPath}}).value("ok").toBool(), type);
+        QCOMPARE(call("fs.write", {{"path", socketPath}, {"content_base64", base64(after)}})
+                     .value("error_code")
+                     .toString(),
+                 QString("not_a_file"));
+        // Judged on the open file, so what takes a file's place after every check of the path
+        // is refused too.
+        for (const QString& special : {file, socketPath, QStringLiteral("/dev/zero")}) {
+            QFile opened;
+            QVERIFY2(!OwnerWorkspaceFiles::openRegular(special, &opened), qPrintable(special));
+        }
         ::alarm(0);
 
         // It still answers, and the pipe was left as it was.
