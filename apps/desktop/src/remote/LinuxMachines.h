@@ -4,6 +4,7 @@
 #include "remote/LinuxRelayMachines.h"
 #include "remote/LinuxSshMachines.h"
 
+#include <QElapsedTimer>
 #include <QJsonValue>
 #include <QList>
 #include <QObject>
@@ -102,6 +103,9 @@ class LinuxMachines final : public QObject {
     friend class ::MachineEndToEndTest;
     friend class ::MachineWindowTest;
     void syncEntitlement();
+    // Reads the account's entitlements again while they do not name the Relay, so access bought
+    // or restored meanwhile works without a new sign-in; at most once per `minimumMilliseconds`.
+    void refreshAccess(qint64 minimumMilliseconds);
     [[nodiscard]] LinuxMachinesSection* promptSection() const;
     [[nodiscard]] bool shown() const;
 
@@ -114,6 +118,7 @@ class LinuxMachines final : public QObject {
     QList<QPointer<LinuxMachinesSection>> sections_;
     QPointer<LinuxMachinesSection> promptSection_;
     bool loading_{false};
+    QElapsedTimer accessRefreshed_;
     QString localMachineId_;
 };
 
