@@ -111,6 +111,18 @@ if(UNIX)
                 "$<TARGET_FILE:faifoctl>")
     endif()
 endif()
+if(WIN32)
+    # The Python test above needs a Unix pseudo-terminal; this one reads a console screen buffer.
+    qt_add_executable(faifocode_pairing_terminal_qr_tests PairingTerminalQrWindowsTest.cpp
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli/PairingTerminalQr.cpp")
+    target_include_directories(faifocode_pairing_terminal_qr_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli")
+    target_link_libraries(faifocode_pairing_terminal_qr_tests PRIVATE
+        Qt6::Test faifocode_qrcodegen)
+    faifocode_enable_warnings(faifocode_pairing_terminal_qr_tests)
+    add_test(NAME faifocode_pairing_terminal_qr_tests
+        COMMAND faifocode_pairing_terminal_qr_tests)
+endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)

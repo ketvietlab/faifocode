@@ -330,6 +330,14 @@ target_link_libraries(faifocode_conversation_attention_tests PRIVATE
     Qt6::Test faifocode_ai faifocode_desktop_support
 )
 
+# The portable pairing QR, built here on macOS too, where the app draws with CoreImage instead.
+faifocode_add_gui_test(faifocode_pairing_qr_code_tests PairingQrCodeTest.cpp
+    "${PROJECT_SOURCE_DIR}/apps/desktop/src/remote/PairingQrCode.cpp")
+target_include_directories(faifocode_pairing_qr_code_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/apps/desktop/src")
+target_link_libraries(faifocode_pairing_qr_code_tests PRIVATE
+    Qt6::Test Qt6::Gui faifocode_qrcodegen)
+
 faifocode_add_gui_test(faifocode_remote_workspace_tests RemoteControlViewTest.cpp)
 target_include_directories(faifocode_remote_workspace_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_remote_workspace_tests PRIVATE
@@ -413,6 +421,19 @@ target_compile_definitions(faifocode_machine_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_end_to_end_tests faifocode_fixture_daemon)
 
+# ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
+faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
+target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_services_end_to_end_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_services_end_to_end_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_services_end_to_end_tests faifocode_fixture_daemon)
+
 faifocode_add_gui_test(faifocode_linux_machines_tests LinuxMachinesSectionTest.cpp)
 target_include_directories(faifocode_linux_machines_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_linux_machines_tests PRIVATE
@@ -435,7 +456,11 @@ target_link_libraries(faifocode_linux_relay_machines_tests PRIVATE
     faifocode_desktop_support
 )
 
-faifocode_add_gui_test(faifocode_schedule_client_tests ScheduleClientTest.cpp)
+# The daemon's rule arithmetic beside the window's: both must name the same next run.
+faifocode_add_gui_test(faifocode_schedule_client_tests ScheduleClientTest.cpp
+    "${PROJECT_SOURCE_DIR}/apps/daemon/src/schedule/ScheduleRule.cpp")
+target_include_directories(faifocode_schedule_client_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/apps/daemon/src")
 faifocode_add_gui_test(faifocode_composer_schedule_tests ComposerScheduleTest.cpp)
 target_link_libraries(faifocode_composer_schedule_tests PRIVATE Qt6::Test Qt6::Quick faifocode_desktop_support)
 target_link_libraries(faifocode_schedule_client_tests PRIVATE Qt6::Test faifocode_desktop_support)

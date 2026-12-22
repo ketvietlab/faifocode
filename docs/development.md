@@ -254,9 +254,11 @@ with a test certificate whose subject equals the manifest `Publisher`, or regist
 folder with `Add-AppxPackage -Register build\release\msix\stage\AppxManifest.xml` with
 Developer Mode on.
 
-Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
-daemon needs `node` on `PATH` for Claude sessions; it could reuse the browser runtime's `node.exe`
-as on macOS), and a check of the Pro window on a real Windows desktop.
+The Claude sidecar runs on the browser runtime's `node.exe`, as on macOS; a package without the
+runtime uses `node` from `PATH`, and `FAIFOCODE_CLAUDE_NODE` overrides both.
+
+Not done yet: code signing, an installer (NSIS/WiX), and a check of the Pro window on a real
+Windows desktop.
 
 ## Build presets
 

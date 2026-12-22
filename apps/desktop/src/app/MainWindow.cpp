@@ -6,6 +6,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SettingsWorkspacePage.h"
 #include "app/SpotlightDialog.h"
+#include "app/WorkspacePullRequestFeed.h"
 #include "atlas/AtlasTab.h"
 #include "editor/DiskChangePrompt.h"
 #include "editor/DocumentFormatControls.h"
@@ -442,6 +443,9 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
 
 MainWindow::~MainWindow() {
     leaveAttention();
+    // The daemon client goes with the child objects, and the feed then reports it gone.
+    if (pullRequestFeed_ != nullptr)
+        disconnect(pullRequestFeed_, nullptr, this, nullptr);
     // Stop the file index and workspace search workers first: they post results back to
     // this window, so they must finish before anything else is torn down.
     cancelWorkspaceSearch();
