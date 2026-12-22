@@ -7,7 +7,7 @@ To record them again, for example after changing a script:
 
 ```sh
 FAIFOCODE_RECORD_SHELL_SESSIONS=/tmp/sessions \
-FAIFOCODE_TEST_SHELLS=/path/to/fish-3/fish:/path/to/fish-4/fish \
+FAIFOCODE_TEST_SHELLS=/path/to/bash-5/bash:/path/to/fish-3/fish:/path/to/fish-4/fish \
     build/lite-dev/faifocode_shell_integration_tests marksRealShells
 ```
 
