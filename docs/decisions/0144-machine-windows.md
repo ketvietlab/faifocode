@@ -140,10 +140,33 @@ used only where a window sets one, instead of wrapping the local path.
   20 seconds) with user input held, so the save and close prompts keep their
   synchronous shape.
 - **Limits.** Files up to 512 KiB open and save, inside the 1 MiB frame.
-- **Deferred.** Watch, Search, Quick Open, the image view and a file's Git
-  status stay for a later slice. Until watch exists, the Explorer lists again
-  after the window's own operations and on Refresh, and a file changed on the
-  machine is noticed when the editor checks it on focus or save.
+- **Deferred.** Search, Quick Open, the image view and a file's Git status stay
+  for a later slice.
+
+**Watch, as implemented.** The window tells the daemon what it shows: the folders
+the Explorer has listed, the files its tabs hold and the checkout its Source
+Control reads. The daemon watches those (inotify on Linux) and says what to read
+again, never the content.
+
+- **One set per connection.** `fs.watch` replaces the connection's whole set. The
+  daemon drops it when the connection ends, so a closed window or a lost tunnel
+  leaves nothing behind. Other connections see none of its notices.
+- **Two tiers.** What the window shows is watched first. The checkout's other
+  folders that Git does not ignore are watched for its Git status only.
+- **Bursts.** Changes are reported once they pause for 200 ms, at the latest
+  after one second, so a branch switch is a few notices, not thousands.
+- **Limits.** inotify watches belong to the whole account. When they run out for
+  the second tier, Git status falls back to Refresh and the shown folders and open
+  files stay watched. When they run out for the first, the daemon releases all of
+  the window's watches. Either way the window says so once, and Refresh works.
+- **Place and text.** The Explorer keeps its selection, expansion and scroll
+  position. A tab without unsaved text reads its file again and keeps its caret; a
+  tab with unsaved text is left alone and meets the conflict check on save.
+- **Reconnect.** The window sends its set again and reads everything it shows
+  once, since notices sent meanwhile are lost.
+- **No loop.** Reading does not write: `git status` runs with optional locks
+  disabled. One Git refresh runs at a time, and any number of changes during it
+  lead to one more.
 
 ### The new operations are for the owner only
 

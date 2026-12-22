@@ -799,8 +799,29 @@ paths are listed and writes are allowed.
   (`exists`).
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
   on Linux).
-- **No watch.** Nothing reports changes made on the machine; the Explorer lists
-  again after the window's own operations and on Refresh.
+
+### Owner file watch (ADR 0144)
+
+`fs.watch` `{path, directories, files, git}` reports changes made on the machine
+to the connection that asked, under the hello feature `fs.watch/1`
+(`OwnerWorkspaceWatch`). It is accepted on the local socket only; Control v2 gets
+`forbidden`. Paths follow the scope rule above, and those outside it are left out.
+
+- **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
+  end of the connection clears it.
+- **`fs.changed`** `{path, directories, files, git}` names what to read again. It
+  carries no content. Changes are gathered until they pause for 200 ms, for one
+  second at most.
+- **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
+  status is covered: `watching`, `limited` or `unavailable`.
+- **Git.** The Git directory and every folder Git does not ignore are watched. The
+  folders are found off the main thread; nested repositories are left out.
+- **Limits.** 2,000 shown folders, 1,000 files and 8,192 folders per checkout, and
+  16,384 watches for the daemon. When the shown items do not fit, or inotify
+  refuses them, the request fails with `watch_limit` and nothing stays watched.
+  When only the checkout's other folders do not fit, the state is `limited`.
+- **Elsewhere.** Off Linux the daemon uses `QFileSystemWatcher`, which does not
+  see writes to files that are not open in the window.
 
 ## Target structure
 
