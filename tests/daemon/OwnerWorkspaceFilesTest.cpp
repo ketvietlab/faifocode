@@ -241,7 +241,8 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
     void pathsOutsideTheCheckoutsAreRefused() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
-        const QString root = directory.filePath("repo");
+        // Resolved, as registration stores it: the temporary folder is behind a link on macOS.
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
         QVERIFY(QDir().mkpath(root));
         QVERIFY(writeFile(directory.filePath("outside.txt"), "private"));
         const OwnerWorkspaceFiles files({root});

@@ -744,11 +744,15 @@ class OwnerWorkspaceWatchTest final : public QObject {
 
         QVERIFY(QFile::rename(root, moved));
         QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
-        // The window is told that this checkout is no longer covered.
-        QTRY_COMPARE_WITH_TIMEOUT(reports.states, (QStringList{"watching", "unavailable"}),
-                                  patience);
+        // The window is told that this checkout is no longer covered. Without inotify nothing
+        // says so: only the folder above the checkout changed, and that one is not watched.
+        if (reportsOnlyLaterChanges) {
+            QTRY_COMPARE_WITH_TIMEOUT(reports.states, (QStringList{"watching", "unavailable"}),
+                                      patience);
+            QCOMPARE(DirectoryWatcher::total(), 0);
+        }
         settle(reports);
-        QCOMPARE(DirectoryWatcher::total(), 0);
+        const int before = DirectoryWatcher::total();
         // What asks again gets nothing either.
         for (const bool again : {false, true}) {
             if (again) {
@@ -758,7 +762,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
                 QCOMPARE(reply.value("directories").toInt(-1), 0);
                 QCOMPARE(reply.value("files").toInt(-1), 0);
                 QCOMPARE(reply.value("git").toBool(true), false);
-                QCOMPARE(DirectoryWatcher::total(), 0);
+                QCOMPARE(DirectoryWatcher::total(), before);
             }
             for (const auto& folder : {other.root, moved}) {
                 QVERIFY(writeFile(folder + "/src/main.cpp", again ? "3\n" : "2\n"));
