@@ -80,13 +80,13 @@ class Client final : public QObject {
     }
 
     QJsonObject open(const QString& path) {
-        return attached(call("pty.open", {{"path", path}, {"rows", 24}, {"columns", 80}}));
+        return call("pty.open", {{"path", path}, {"rows", 24}, {"columns", 80}});
     }
 
     QJsonObject attach(QJsonObject payload) {
         if (!payload.contains("terminal_id"))
             payload.insert("terminal_id", terminal);
-        return attached(call("pty.attach", payload));
+        return call("pty.attach", payload);
     }
 
     QJsonObject type(const QByteArray& input) {
@@ -129,14 +129,11 @@ class Client final : public QObject {
     QList<QJsonObject> detachments;
 
   private:
-    QJsonObject attached(const QJsonObject& reply) {
-        if (reply.value("ok").toBool()) {
-            terminal = reply.value("terminal_id").toString();
-            attachment = reply.value("attachment_id").toString();
-            inputOffset = reply.value("input_offset").toInteger();
-            offset = reply.value("offset").toInteger();
-        }
-        return reply;
+    void attached(const QJsonObject& reply) {
+        terminal = reply.value("terminal_id").toString();
+        attachment = reply.value("attachment_id").toString();
+        inputOffset = reply.value("input_offset").toInteger();
+        offset = reply.value("offset").toInteger();
     }
 
     void read() {
@@ -149,9 +146,12 @@ class Client final : public QObject {
             buffer_.remove(0, qsizetype(size) + 4);
             const auto payload = message.value("payload").toObject();
             const QString type = message.value("message_type").toString();
-            if (message.contains("correlation_id"))
+            if (message.contains("correlation_id")) {
+                // Before the output that may follow in the same read.
+                if (payload.contains("attachment_id"))
+                    attached(payload);
                 replies_.insert(message.value("correlation_id").toString(), payload);
-            else if (type == "pty.output")
+            } else if (type == "pty.output")
                 take(payload);
             else if (type == "pty.exited")
                 exits.append(payload);
@@ -169,9 +169,7 @@ class Client final : public QObject {
             output.clear();
             offset = from;
         }
-        // Events may arrive in the same read as the attach reply, before the caller sees it.
-        if (attachment == event.value("attachment_id").toString())
-            inOrder = inOrder && from == offset;
+        inOrder = inOrder && from == offset;
         offset = from + bytes.size();
         output += bytes;
         if (acknowledges)
@@ -314,9 +312,10 @@ class MachineTerminalTest final : public QObject {
         Client client(daemon.endpoint());
         const auto opened = client.open(daemon.root);
         // The environment the shell was started with, before any profile ran.
-        client.type("for v in $(tr '\\0 ' '\\n_' < /proc/$$/environ); do printf 'E:%s\\n' \"$v\"; "
-                    "done; ls -l /proc/$$/fd > fds; printf '@mask=%s;' \"$(umask)\"; "
-                    "grep Sig[BI] /proc/$$/status; printf '@typed=%s;' $((40+2))marker\n");
+        client.type(
+            "echo; for v in $(tr '\\0 ' '\\n_' < /proc/$$/environ); do printf 'E:%s\\n' \"$v\"; "
+            "done; ls -l /proc/$$/fd > fds; printf '@mask=%s;' \"$(umask)\"; "
+            "grep Sig[BI] /proc/$$/status; printf '@typed=%s;' $((40+2))marker\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("typed"), QByteArray("42marker"), wait);
         const QByteArray input = "secret-input-7f3a";
         client.type("printf '@reads=%s;' $((1)); cat > /dev/null\n");
@@ -567,7 +566,7 @@ class MachineTerminalTest final : public QObject {
         client->open(daemon.root);
         client->type(
             "exec sh -c 'trap \"printf @repaint=%s\\; \\$(stty size | tr \\\" \\\" x)\" "
-            "WINCH; printf \"\\033[?1049h\\033[?1h\\033[?2004h\033]2;drawing\007\"; i=0; "
+            "WINCH; printf \"\\033[?1049h\\033[?1h\\033[?2004h\\033]2;drawing\\007\"; i=0; "
             "while [ $i -lt 2000 ]; do i=$((i+1)); printf \"\\033[1;3%dmr\303\251\" "
             "$((i % 8)); done; printf \"@full=%s;\" $((1)); while :; do sleep 0.05; done'\n");
         QTRY_COMPARE_WITH_TIMEOUT(client->printed("full"), QByteArray("1"), wait);
