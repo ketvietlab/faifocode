@@ -50,9 +50,10 @@ struct EditIssue final {
 // Empty when `rule` is not the editor's shape (unknown kind or extra keys).
 [[nodiscard]] std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule);
 [[nodiscard]] QString scheduleRuleText(const ScheduleRule& rule);
-// When the rule applies next after `now`, in its own zone: a one-time rule's moment even when it
-// has passed, `now` for an interval. Its offset is the one to name beside the rule's time, which
-// may be on the other side of a summer time change. Invalid when the zone or the time is.
+// When the rule runs next after `now`, in its own zone, by the daemon's arithmetic
+// (daemon::schedule::nextRunAfter); a one-time rule's moment even when it has passed. An interval
+// starts at its anchor. Its offset is the one to name beside the rule's time, which may be on the
+// other side of a summer time change. Invalid when the zone, the time or the interval is.
 [[nodiscard]] QDateTime scheduleRuleMoment(const ScheduleRule& rule, const QDateTime& now);
 [[nodiscard]] QString scheduleRuleSummary(const QString& rule,
                                           const QDateTime& now = QDateTime::currentDateTimeUtc());

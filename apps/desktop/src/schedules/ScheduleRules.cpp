@@ -7,6 +7,8 @@
 #include <QJsonDocument>
 #include <QTimeZone>
 
+#include <algorithm>
+
 namespace faifocode {
 namespace {
 
@@ -52,6 +54,30 @@ QString zoneOffset(const QString& timezone) {
     const QTimeZone zone(timezone.toUtf8());
     return zone.isValid() ? offsetText(zone.offsetFromUtc(QDateTime::currentDateTimeUtc()))
                           : timezone;
+}
+
+// The moment of a clock time in `zone`, resolved as the daemon's ScheduleRule.cpp does: a time that
+// a fall-back repeats is the first of the two, and one that a spring-forward skips is the
+// transition itself.
+QDateTime localMoment(const QDate& date, const QTime& time, const QTimeZone& zone) {
+    using Resolution = QDateTime::TransitionResolution;
+    const QDateTime before(date, time, zone, Resolution::PreferBefore);
+    const QDateTime after(date, time, zone, Resolution::PreferAfter);
+    if (!before.isValid() || !after.isValid())
+        return {};
+    const QDateTime& first = std::min(before, after);
+    if (first.date() == date && first.time() == time)
+        return first;
+    const QDateTime& last = std::max(before, after);
+    for (const auto& transition : zone.transitions(first.addDays(-1), last.addDays(1)))
+        if (transition.atUtc > first && transition.atUtc <= last)
+            return transition.atUtc.toTimeZone(zone);
+    return {};
+}
+
+QDateTime localMoment(const QString& text, const QTimeZone& zone) {
+    const QDateTime at = QDateTime::fromString(text, QStringLiteral("yyyy-MM-ddTHH:mm"));
+    return at.isValid() ? localMoment(at.date(), at.time(), zone) : QDateTime{};
 }
 
 EditIssue issue(const char* code, const QString& message, const QString& field) {
@@ -144,21 +170,28 @@ QDateTime scheduleRuleMoment(const ScheduleRule& rule, const QDateTime& now) {
     const QTimeZone zone(rule.timezone.toUtf8());
     if (!zone.isValid())
         return {};
-    if (rule.kind == QLatin1String("once")) {
-        const QDateTime at = QDateTime::fromString(rule.at, QStringLiteral("yyyy-MM-ddTHH:mm"));
-        return at.isValid() ? QDateTime(at.date(), at.time(), zone) : QDateTime{};
+    if (rule.kind == QLatin1String("once"))
+        return localMoment(rule.at, zone);
+    if (rule.kind == QLatin1String("interval")) {
+        const QDateTime anchor = localMoment(rule.anchor, zone);
+        if (!anchor.isValid() || rule.everyHours < 1 || rule.everyHours > 24)
+            return {};
+        if (anchor > now)
+            return anchor;
+        // Elapsed hours from the anchor, so a summer time change moves the clock time.
+        const qint64 period = rule.everyHours * qint64{3600} * 1000;
+        return anchor.addMSecs((anchor.msecsTo(now) / period + 1) * period);
     }
-    const QDateTime local = now.toTimeZone(zone);
-    if (rule.kind == QLatin1String("interval"))
-        return local;
+    const QDate today = now.toTimeZone(zone).date();
     const QTime time = QTime::fromString(rule.time, QStringLiteral("HH:mm"));
     if (!time.isValid())
         return {};
     const QStringList keys = scheduleDayKeys();
     for (int day = 0; day <= keys.size(); ++day) {
-        const QDateTime at(local.date().addDays(day), time, zone);
-        const int weekday = at.date().dayOfWeek();
-        if (at <= now || (rule.kind == QLatin1String("weekdays") && weekday > 5) ||
+        const QDate date = today.addDays(day);
+        const QDateTime at = localMoment(date, time, zone);
+        const int weekday = date.dayOfWeek();
+        if (!at.isValid() || at <= now || (rule.kind == QLatin1String("weekdays") && weekday > 5) ||
             (rule.kind == QLatin1String("weekly") && !rule.days.contains(keys.at(weekday - 1))))
             continue;
         return at;

@@ -78,6 +78,7 @@ class ComposerScheduleTest final : public QObject {
     void aScheduleTheMachineTurnsOffKeepsTheDraft_data();
     void aScheduleTheMachineTurnsOffKeepsTheDraft();
     void aOneTimeSendNamesTheOffsetOfItsDate();
+    void anIntervalStartsAtItsAnchor();
     void existingConversationShowsTheClockOnlyWithASchedule();
     void markerNamesTheScheduleAndToastReportsAFailure();
     void captureLightAndDark();
@@ -286,6 +287,24 @@ void ComposerScheduleTest::aOneTimeSendNamesTheOffsetOfItsDate() {
     composer.setDate(winter);
     QVERIFY(composer.apply());
     QCOMPARE(composer.summary(), QStringLiteral("Once · %1 08:00 (GMT+1)").arg(winter));
+    QCOMPARE(composer.liveSummary(),
+             QStringLiteral("Once · %1 08:00 (GMT+1) · next: 14/01 08:00").arg(winter));
+}
+
+void ComposerScheduleTest::anIntervalStartsAtItsAnchor() {
+    ComposerSchedule composer;
+    composer.setContext(true, {}, QStringLiteral("/work"), QStringLiteral("codex"),
+                        QStringLiteral("gpt"), QStringLiteral("medium"));
+    composer.setMode(2);
+    composer.setRepeatKind(QStringLiteral("interval"));
+    composer.setEveryHours(4);
+    composer.setZone(QStringLiteral("Europe/Paris"));
+    composer.setTime(QStringLiteral("08:00"));
+    const int year = QDate::currentDate().year() + 2;
+    composer.setDate(QStringLiteral("%1-07-14").arg(year));
+    QCOMPARE(composer.liveSummary(), QStringLiteral("Every 4 hours (GMT+2) · next: 14/07 08:00"));
+    composer.setDate(QStringLiteral("%1-01-14").arg(year));
+    QCOMPARE(composer.liveSummary(), QStringLiteral("Every 4 hours (GMT+1) · next: 14/01 08:00"));
 }
 
 void ComposerScheduleTest::existingConversationShowsTheClockOnlyWithASchedule() {

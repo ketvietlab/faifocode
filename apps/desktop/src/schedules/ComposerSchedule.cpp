@@ -262,41 +262,18 @@ QString ComposerSchedule::offsetLabel(const QTimeZone& zone, const QDateTime& at
 }
 
 QString ComposerSchedule::nextLabel() const {
-    const QTime time = QTime::fromString(time_, QStringLiteral("HH:mm"));
-    if (!time.isValid())
+    if (!QTime::fromString(time_, QStringLiteral("HH:mm")).isValid())
         return QStringLiteral("choose a time");
-    QTimeZone zone(zone_.toUtf8());
-    if (!zone.isValid())
-        zone = QTimeZone::UTC;
-    const QDateTime now = QDateTime::currentDateTimeUtc().toTimeZone(zone);
-    if (mode_ == 2 && repeatKind_ == QLatin1String("interval")) {
-        const QDateTime at = now.addSecs(static_cast<qint64>(everyHours_) * 3600);
-        const int delta = now.date().daysTo(at.date());
-        const QString day = delta <= 0   ? QStringLiteral("today")
-                            : delta == 1 ? QStringLiteral("tomorrow")
-                                         : at.toString(QStringLiteral("dd/MM"));
-        return day + QLatin1Char(' ') + at.toString(QStringLiteral("HH:mm"));
-    }
-    static const QStringList keys{
-        QStringLiteral("mon"), QStringLiteral("tue"), QStringLiteral("wed"), QStringLiteral("thu"),
-        QStringLiteral("fri"), QStringLiteral("sat"), QStringLiteral("sun")};
-    for (int day = 0; day < 8; ++day) {
-        const QDateTime at(now.date().addDays(day), time, zone);
-        if (at <= now)
-            continue;
-        const int weekday = at.date().dayOfWeek();
-        if (mode_ == 2 && repeatKind_ == QLatin1String("weekdays") && weekday >= 6)
-            continue;
-        if (mode_ == 2 && repeatKind_ == QLatin1String("weekly") &&
-            !weekDays_.contains(keys.at(weekday - 1)))
-            continue;
-        const int delta = now.date().daysTo(at.date());
-        const QString label = delta == 0   ? QStringLiteral("today")
-                              : delta == 1 ? QStringLiteral("tomorrow")
-                                           : at.toString(QStringLiteral("dd/MM"));
-        return label + QLatin1Char(' ') + time_;
-    }
-    return QStringLiteral("choose a day");
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto rule = scheduleRuleFromText(ruleText());
+    const QDateTime at = rule ? scheduleRuleMoment(*rule, now) : QDateTime{};
+    if (!at.isValid() || at <= now)
+        return QStringLiteral("choose a day");
+    const qint64 days = now.toTimeZone(at.timeZone()).date().daysTo(at.date());
+    const QString day = days == 0   ? QStringLiteral("today")
+                        : days == 1 ? QStringLiteral("tomorrow")
+                                    : at.toString(QStringLiteral("dd/MM"));
+    return day + QLatin1Char(' ') + at.toString(QStringLiteral("HH:mm"));
 }
 
 QString ComposerSchedule::liveSummary() const {

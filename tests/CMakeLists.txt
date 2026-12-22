@@ -439,7 +439,11 @@ target_link_libraries(faifocode_linux_relay_machines_tests PRIVATE
     faifocode_desktop_support
 )
 
-faifocode_add_gui_test(faifocode_schedule_client_tests ScheduleClientTest.cpp)
+# The daemon's rule arithmetic beside the window's: both must name the same next run.
+faifocode_add_gui_test(faifocode_schedule_client_tests ScheduleClientTest.cpp
+    "${PROJECT_SOURCE_DIR}/apps/daemon/src/schedule/ScheduleRule.cpp")
+target_include_directories(faifocode_schedule_client_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/apps/daemon/src")
 faifocode_add_gui_test(faifocode_composer_schedule_tests ComposerScheduleTest.cpp)
 target_link_libraries(faifocode_composer_schedule_tests PRIVATE Qt6::Test Qt6::Quick faifocode_desktop_support)
 target_link_libraries(faifocode_schedule_client_tests PRIVATE Qt6::Test faifocode_desktop_support)

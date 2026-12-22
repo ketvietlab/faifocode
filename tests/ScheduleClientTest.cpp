@@ -1,4 +1,5 @@
 #include "schedules/ScheduleClient.h"
+#include "schedule/ScheduleRule.h"
 #include "schedules/ScheduleRules.h"
 
 #include <QJsonArray>
@@ -85,6 +86,8 @@ class ScheduleClientTest final : public QObject {
     void anOlderAnswerKeepsWhatAnEventBrought_data();
     void anOlderAnswerKeepsWhatAnEventBrought();
     void aRuleNamesTheOffsetOfItsOwnDate();
+    void theNextRunIsTheDaemons_data();
+    void theNextRunIsTheDaemons();
     void eventsUpdateTheCacheWithoutAnotherList();
     void pagesRunsAndIgnoresADuplicateEvent();
     void notImplementedLeavesTheScheduleInPlace();
@@ -232,6 +235,67 @@ void ScheduleClientTest::aRuleNamesTheOffsetOfItsOwnDate() {
              QStringLiteral("Sat 14:00 (GMT+1)"));
     QCOMPARE(summary(weekly.arg(QStringLiteral("08:00")), saturday),
              QStringLiteral("Sat 08:00 (GMT+2)"));
+    // An interval starts at its anchor, however far ahead, then steps by elapsed hours.
+    const auto interval = QStringLiteral(
+        R"({"kind":"interval","every_hours":4,"anchor":"%1T08:00","time_zone":"Europe/Paris"})");
+    QCOMPARE(summary(interval.arg(QStringLiteral("2027-07-14")), december),
+             QStringLiteral("Every 4 hours (GMT+2)"));
+    QCOMPARE(summary(interval.arg(QStringLiteral("2026-12-24")), july),
+             QStringLiteral("Every 4 hours (GMT+1)"));
+}
+
+void ScheduleClientTest::theNextRunIsTheDaemons_data() {
+    QTest::addColumn<QString>("rule");
+    QTest::addColumn<QString>("now");
+    QTest::addColumn<QString>("next");
+    const auto row = [](const char* name, const QString& rule, const QString& now,
+                        const QString& next) {
+        QTest::newRow(name) << QStringLiteral(R"({%1,"time_zone":"Europe/Paris"})").arg(rule) << now
+                            << next;
+    };
+    // Paris: summer time from 28 March 2027 01:00 UTC to 31 October 2027 01:00 UTC.
+    const auto interval = QStringLiteral(R"("kind":"interval","every_hours":%1,"anchor":"%2")");
+    const auto july = interval.arg(QStringLiteral("4"), QStringLiteral("2027-07-14T08:00"));
+    row("interval before a summer anchor", july, QStringLiteral("2026-12-22T08:00:00Z"),
+        QStringLiteral("2027-07-14T08:00:00+02:00"));
+    row("interval at its anchor", july, QStringLiteral("2027-07-14T06:00:00Z"),
+        QStringLiteral("2027-07-14T12:00:00+02:00"));
+    row("interval between runs", july, QStringLiteral("2027-07-14T10:30:00Z"),
+        QStringLiteral("2027-07-14T16:00:00+02:00"));
+    row("interval across the change",
+        interval.arg(QStringLiteral("24"), QStringLiteral("2027-03-27T08:00")),
+        QStringLiteral("2027-03-27T12:00:00Z"), QStringLiteral("2027-03-28T09:00:00+02:00"));
+    row("interval from a skipped time",
+        interval.arg(QStringLiteral("6"), QStringLiteral("2027-03-28T02:30")),
+        QStringLiteral("2027-03-01T00:00:00Z"), QStringLiteral("2027-03-28T03:00:00+02:00"));
+    row("interval from a repeated time",
+        interval.arg(QStringLiteral("6"), QStringLiteral("2027-10-31T02:30")),
+        QStringLiteral("2027-10-01T00:00:00Z"), QStringLiteral("2027-10-31T02:30:00+02:00"));
+    row("once at a skipped time", QStringLiteral(R"("kind":"once","at":"2027-03-28T02:30")"),
+        QStringLiteral("2026-12-22T08:00:00Z"), QStringLiteral("2027-03-28T03:00:00+02:00"));
+    row("daily at a skipped time", QStringLiteral(R"("kind":"daily","time":"02:30")"),
+        QStringLiteral("2027-03-27T12:00:00Z"), QStringLiteral("2027-03-28T03:00:00+02:00"));
+    row("weekdays over a weekend", QStringLiteral(R"("kind":"weekdays","time":"08:00")"),
+        QStringLiteral("2027-03-26T12:00:00Z"), QStringLiteral("2027-03-29T08:00:00+02:00"));
+    row("weekly later the same day",
+        QStringLiteral(R"("kind":"weekly","days":["sat"],"time":"14:00")"),
+        QStringLiteral("2027-03-27T12:00:00Z"), QStringLiteral("2027-03-27T14:00:00+01:00"));
+}
+
+void ScheduleClientTest::theNextRunIsTheDaemons() {
+    QFETCH(QString, rule);
+    QFETCH(QString, now);
+    QFETCH(QString, next);
+    const QDateTime instant = QDateTime::fromString(now, Qt::ISODate);
+    const auto parsed = scheduleRuleFromText(rule);
+    QVERIFY(parsed.has_value());
+    const QDateTime moment = scheduleRuleMoment(*parsed, instant);
+    QCOMPARE(moment.toOffsetFromUtc(moment.offsetFromUtc()).toString(Qt::ISODate), next);
+    const auto stored = daemon::schedule::parseRule(rule.toUtf8());
+    QVERIFY2(stored.ok(), qPrintable(stored.message));
+    const auto daemonNext = daemon::schedule::nextRunAfter(*stored.rule, instant);
+    QVERIFY(daemonNext.has_value());
+    QCOMPARE(moment.toUTC(), *daemonNext);
 }
 
 void ScheduleClientTest::aLostMachineKeepsItsListReadOnly() {
