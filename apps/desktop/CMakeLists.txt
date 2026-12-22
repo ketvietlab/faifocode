@@ -207,6 +207,9 @@ target_compile_definitions(faifocode_desktop_support PUBLIC
     $<$<AND:$<BOOL:${FAIFOCODE_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:FAIFOCODE_REMOTE_DEMO_AVAILABLE=1>
 )
 faifocode_enable_warnings(faifocode_desktop_support)
+if(NOT APPLE)
+    target_link_libraries(faifocode_desktop_support PRIVATE faifocode_qrcodegen)
+endif()
 # Connections before sign-in shows the Qt mock's captures, kept in one place for both.
 qt_add_resources(faifocode_desktop_support "faifocode_connections_intro"
     PREFIX "/connections"
@@ -285,6 +288,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MachineFileSystem.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowMachineWindow.cpp
+    src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp

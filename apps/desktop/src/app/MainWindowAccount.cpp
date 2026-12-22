@@ -15,6 +15,10 @@ remote::DaemonClient* MainWindow::accountDaemon() {
     return accountDaemon_;
 }
 
+remote::DaemonClient* MainWindow::windowDaemon() {
+    return machine_.isRemote() ? machine_.daemon.data() : accountDaemon();
+}
+
 void MainWindow::setupSidebarAccount() {
     auto* daemon = accountDaemon();
     const QPointer<ActivityBar> sidebar(activityBar_);

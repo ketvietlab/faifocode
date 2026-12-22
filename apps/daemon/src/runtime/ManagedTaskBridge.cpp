@@ -86,9 +86,14 @@ bool ManagedTaskBridge::initialize(QString* error) {
         memoryDirectory_ = std::make_unique<QTemporaryDir>();
         directory = QFileInfo(memoryDirectory_->path()).canonicalFilePath();
     }
+#ifdef Q_OS_WIN
+    const QString executorName = QStringLiteral("/faifocode_job_executor.exe");
+#else
+    const QString executorName = QStringLiteral("/faifocode_job_executor");
+#endif
     runtime_ = std::make_unique<ManagedTaskRuntime>(
         ledger_, directory + "/background-jobs",
-        QCoreApplication::applicationDirPath() + "/faifocode_job_executor", this);
+        QCoreApplication::applicationDirPath() + executorName, this);
     runtime_->setCallbacks([this](const QJsonObject& task) { changed(task); },
                            [this](const QJsonObject& task, const QJsonObject& execution) {
                                requestPermission(task, execution);

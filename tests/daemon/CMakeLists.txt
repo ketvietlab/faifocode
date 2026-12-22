@@ -22,6 +22,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_leader_context_budget_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
+    faifocode_daemon_context_relay_tests
     faifocode_acp_worktree_switch_tests
     faifocode_daemon_worktree_activity_tests
     faifocode_daemon_claude_worktree_tests
@@ -57,6 +58,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
     faifocode_async_question_lifetime_tests
+    faifocode_session_host_reply_lifetime_tests
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
@@ -110,8 +112,26 @@ if(UNIX)
                 "$<TARGET_FILE:faifoctl>")
     endif()
 endif()
+if(WIN32)
+    # The Python test above needs a Unix pseudo-terminal; this one reads a console screen buffer.
+    qt_add_executable(faifocode_pairing_terminal_qr_tests PairingTerminalQrWindowsTest.cpp
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli/PairingTerminalQr.cpp")
+    target_include_directories(faifocode_pairing_terminal_qr_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli")
+    target_link_libraries(faifocode_pairing_terminal_qr_tests PRIVATE
+        Qt6::Test faifocode_qrcodegen)
+    faifocode_enable_warnings(faifocode_pairing_terminal_qr_tests)
+    add_test(NAME faifocode_pairing_terminal_qr_tests
+        COMMAND faifocode_pairing_terminal_qr_tests)
+endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
+# The terminals of a Linux machine window (pty/1); the second one starts real shells.
+faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    faifocode_add_daemon_test(faifocode_machine_terminal_tests MachineTerminalTest.cpp)
+endif()
 faifocode_add_daemon_test(faifocode_atlas_access_tests AtlasAccessTest.cpp)
 target_sources(faifocode_device_authorization_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 target_sources(faifocode_atlas_access_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
@@ -189,6 +209,8 @@ faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTe
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
+target_include_directories(faifocode_daemon_worktree_context_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_acp_worktree_switch_tests AcpWorktreeSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_activity_tests DaemonWorktreeActivityTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_claude_worktree_tests ClaudeWorktreeTest.cpp)
@@ -307,6 +329,7 @@ faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscr
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
@@ -341,6 +364,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(faifocode_linux_isolation_diagnostics_tests PRIVATE "-Wl,--wrap=${call}")
     endforeach()
     faifocode_add_daemon_test(faifocode_linux_job_executor_tests LinuxJobExecutorTest.cpp)
+    faifocode_add_daemon_test(faifocode_local_job_support_tests LocalJobSupportTest.cpp)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
     add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
@@ -447,6 +471,7 @@ faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
+target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.
 faifocode_add_daemon_test(faifocode_team_repository_tests TeamRepositoryTest.cpp)
 faifocode_add_daemon_test(faifocode_team_branch_name_tests TeamBranchNameTest.cpp)

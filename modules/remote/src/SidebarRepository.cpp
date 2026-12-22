@@ -10,6 +10,12 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+
+#include <string>
+#endif
+
 namespace faifocode {
 namespace {
 
@@ -24,6 +30,29 @@ QString canonicalRepositoryDirectory(const QString& path) {
         ::close(descriptor);
         if (result == 0)
             return QFile::decodeName(actualPath);
+    }
+#elif defined(Q_OS_WIN)
+    // NTFS also answers to any letter case and canonicalFilePath keeps the caller's. Only the
+    // case is taken from disk: a mapped drive or a short name stays as the caller wrote it.
+    const QString native = QDir::toNativeSeparators(path);
+    const HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), 0,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        std::wstring finalPath(32768, L'\0');
+        const DWORD length = GetFinalPathNameByHandleW(
+            handle, finalPath.data(), DWORD(finalPath.size()), FILE_NAME_NORMALIZED);
+        CloseHandle(handle);
+        if (length > 0 && length < finalPath.size()) {
+            QString actual = QString::fromWCharArray(finalPath.data(), qsizetype(length));
+            if (actual.startsWith(QLatin1String("\\\\?\\UNC\\")))
+                actual.replace(0, 8, QLatin1String("\\\\"));
+            else if (actual.startsWith(QLatin1String("\\\\?\\")))
+                actual.remove(0, 4);
+            actual = QDir::fromNativeSeparators(actual);
+            if (actual.compare(path, Qt::CaseInsensitive) == 0)
+                return actual;
+        }
     }
 #endif
     return path;

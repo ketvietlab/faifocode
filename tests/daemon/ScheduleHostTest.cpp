@@ -182,6 +182,7 @@ class ScheduleHostTest final : public QObject {
             host, QStringLiteral("update-3"), QString::fromLatin1(protocol::scheduleUpdateType),
             {{QStringLiteral("id"), id},
              {QStringLiteral("enabled"), true},
+             {QStringLiteral("rule"), dailyRule},
              {QStringLiteral("target"), conversationTarget(QStringLiteral("session-b"))}});
         QVERIFY2(accepted(moved, QString::fromLatin1(protocol::scheduleUpdateType), &why),
                  qPrintable(why));
@@ -483,6 +484,12 @@ class ScheduleHostTest final : public QObject {
                                     .toString();
         const QString nextRunAt = journal.schedule(freshId)->nextRunAt;
         QVERIFY(!nextRunAt.isEmpty());
+        // The answer already has the next run: clients keep what it says.
+        QCOMPARE(created.value(QStringLiteral("schedule"))
+                     .toObject()
+                     .value(QStringLiteral("next_run_at"))
+                     .toString(),
+                 nextRunAt);
         const auto fired = command(host, QStringLiteral("new-now"),
                                    QString::fromLatin1(protocol::scheduleRunNowType),
                                    {{QStringLiteral("id"), freshId}});
@@ -497,6 +504,24 @@ class ScheduleHostTest final : public QObject {
         QTRY_VERIFY(userMessageCarries(journal, freshSession, freshId, freshRunId));
         QTRY_COMPARE(newestRunStatus(host, freshId), QStringLiteral("succeeded"));
         QCOMPARE(journal.schedule(freshId)->nextRunAt, nextRunAt);
+
+        // Another name keeps the next run; another time moves it, in the answer too.
+        const auto nextAfter = [&](const QString& message, const QString& field,
+                                   const QString& value) {
+            return command(host, message, QString::fromLatin1(protocol::scheduleUpdateType),
+                           {{QStringLiteral("id"), freshId}, {field, value}})
+                .value(QStringLiteral("schedule"))
+                .toObject()
+                .value(QStringLiteral("next_run_at"))
+                .toString();
+        };
+        QCOMPARE(
+            nextAfter(QStringLiteral("rename"), QStringLiteral("name"), QStringLiteral("Renamed")),
+            nextRunAt);
+        const QString moved =
+            nextAfter(QStringLiteral("retime"), QStringLiteral("rule"),
+                      QStringLiteral(R"({"kind":"daily","time_zone":"UTC","time":"09:30"})"));
+        QVERIFY2(moved.contains(QStringLiteral("T09:30:00")), qPrintable(moved));
 
         const auto hung = host.handleCommand(
             {{QStringLiteral("protocol_version"), protocol::currentVersion},
