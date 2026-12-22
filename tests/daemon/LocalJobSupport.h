@@ -202,32 +202,32 @@ inline Answer delegatedDomain(const QStringList& launcher = delegatedService(),
                               const QString& hierarchy = QStringLiteral("/sys/fs/cgroup"),
                               const QString& membership = QStringLiteral("/proc/self/cgroup")) {
     // Read from standard input: systemd-run would expand the variables of a command line.
-    static const QByteArray script = R"(
-own=$(sed -n 's/^0:://p' "$2") || exit 3
-domain="$1$own"
-[ -n "$own" ] && [ -d "$domain" ] || exit 4
-if ! [ -w "$domain" ] || ! [ -w "$domain/cgroup.procs" ]; then
-    echo "missing=cgroup v2 is not delegated to this account's user services"
-    exit 0
-fi
-mkdir "$domain/check" || exit 5
-if ! [ -e "$domain/check/cgroup.kill" ]; then
-    answer="missing=cgroup v2 offers no cgroup.kill"
-elif [ "$(cat "$domain/check/cgroup.type")" != domain ];
-    then answer =
-        "missing=a delegated cgroup is not a domain" elif echo 1 > "$domain/check/cgroup.kill"; then
-    answer=capable
-else
-    answer=
-fi
-rmdir "$domain/check" || exit 6
-[ -n "$answer" ] || exit 7
-echo "$answer"
-)";
-    const auto checked = finish(launcher + QStringList{QStringLiteral("/bin/sh"),
-                                                       QStringLiteral("-s"), QStringLiteral("--"),
-                                                       hierarchy, membership},
-                                script);
+    // Not a raw string, which moc misreads in a header that tests include.
+    static const QByteArray script =
+        "own=$(sed -n 's/^0:://p' \"$2\") || exit 3\n"
+        "domain=\"$1$own\"\n"
+        "[ -n \"$own\" ] && [ -d \"$domain\" ] || exit 4\n"
+        "if ! [ -w \"$domain\" ] || ! [ -w \"$domain/cgroup.procs\" ]; then\n"
+        "    echo \"missing=cgroup v2 is not delegated to this account's user services\"\n"
+        "    exit 0\n"
+        "fi\n"
+        "mkdir \"$domain/check\" || exit 5\n"
+        "if ! [ -e \"$domain/check/cgroup.kill\" ]; then\n"
+        "    answer=\"missing=cgroup v2 offers no cgroup.kill\"\n"
+        "elif [ \"$(cat \"$domain/check/cgroup.type\")\" != domain ]; then\n"
+        "    answer=\"missing=a delegated cgroup is not a domain\"\n"
+        "elif echo 1 > \"$domain/check/cgroup.kill\"; then\n"
+        "    answer=capable\n"
+        "else\n"
+        "    answer=\n"
+        "fi\n"
+        "rmdir \"$domain/check\" || exit 6\n"
+        "[ -n \"$answer\" ] || exit 7\n"
+        "echo \"$answer\"\n";
+    const auto checked =
+        finish(launcher + QStringList{QStringLiteral("/bin/sh"), QStringLiteral("-s"),
+                                      QStringLiteral("--"), hierarchy, membership},
+               script);
     if (!checked.broken.isEmpty())
         return {{}, checked.broken};
     if (checked.code == 0 && checked.output == "capable")
