@@ -84,7 +84,8 @@ They are never broadcast.
 - A client that returns after a lost connection names its previous attachment and replaces it, even
   if the daemon has not noticed the loss yet.
 - Any other client gets `attached_elsewhere`, unless the user chose to take over. The previous
-  client is then told with `pty.detached`.
+  client is then told with `pty.detached` and the reason `taken_over`. When a session is closed
+  under an attached client, the reason is `closed`.
 
 ### 4. Output: numbered bytes with flow control
 
@@ -172,7 +173,8 @@ connection never ends it.
 3. The shell itself is always ended, and reaped last so that the session id cannot be reused
    meanwhile.
 
-Each signal goes through a pidfd whose process start time was checked, so a reused PID is never hit.
+Each signal goes through a pidfd. The daemon opens it first and then checks that the process is
+still in the terminal's session, so a reused PID is never hit.
 A program that moved to a session of its own (a tmux server, `setsid`) has left the terminal and is
 not ended, as when an SSH login closes. `disown` alone does not protect a job.
 
