@@ -1,15 +1,21 @@
 #include "core/Document.h"
 #include "core/WorkspaceFileSystem.h"
+#include "git/GitChangesPanel.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/WorkspaceFileTreeModel.h"
 
+#include <QAbstractButton>
 #include <QCryptographicHash>
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QMap>
+#include <QMenu>
+#include <QMessageBox>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTreeView>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QtTest>
 
 using namespace faifocode;
@@ -105,6 +111,87 @@ class MachineFilesTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    // Discard asks first, names the machine for a new file, and passes the revision the menu was
+    // opened on even when the list refreshes behind the question.
+    void discardConfirmsBeforeAskingTheMachine() {
+        FakeMachine machine;
+        GitChangesPanel panel;
+        panel.setFileSystem(&machine);
+        GitSnapshot snapshot;
+        snapshot.repositoryRoot = QStringLiteral("/srv/repo");
+        const auto entry = [](const QString& path, QChar index, QChar state,
+                              const QString& revision) {
+            GitFileStatus status;
+            status.path = path;
+            status.indexCode = index;
+            status.worktreeCode = state;
+            status.untracked = state == u'?';
+            status.revision = revision;
+            return status;
+        };
+        snapshot.files = {entry("notes.md", u'.', u'M', "r-1"),
+                          entry("fresh.md", u'?', u'?', "r-2"), entry("folder.md", u'.', u'M', {})};
+        panel.setSnapshot(snapshot);
+        panel.resize(320, 480);
+        panel.show();
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+        QVERIFY(tree);
+        QSignalSpy requested(&panel, &GitChangesPanel::discardRequested);
+        QString question;
+        bool enabled = false;
+        const auto open = [&](const QString& name, const QMessageBox::StandardButton answer) {
+            question.clear();
+            enabled = false;
+            QTreeWidgetItem* row = nullptr;
+            for (QTreeWidgetItemIterator it(tree); *it; ++it)
+                if ((*it)->text(0) == name)
+                    row = *it;
+            if (row == nullptr)
+                return false;
+            QTimer::singleShot(0, &panel, [&, answer] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (menu == nullptr)
+                    return;
+                for (auto* action : menu->actions()) {
+                    if (action->text() != QStringLiteral("Discard Changes"))
+                        continue;
+                    enabled = action->isEnabled();
+                    if (!enabled)
+                        break;
+                    QTimer::singleShot(0, &panel, [&, answer] {
+                        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                        if (box == nullptr)
+                            return;
+                        question = box->text();
+                        for (auto& file : snapshot.files)
+                            file.revision = QStringLiteral("later");
+                        panel.setSnapshot(snapshot);
+                        box->button(answer)->click();
+                    });
+                    action->trigger();
+                    break;
+                }
+                menu->close();
+            });
+            emit tree->customContextMenuRequested(tree->visualItemRect(row).center());
+            return true;
+        };
+        QVERIFY(open("folder.md", QMessageBox::Discard));
+        QVERIFY(!enabled);
+        QVERIFY(open("notes.md", QMessageBox::Cancel));
+        QVERIFY(enabled);
+        QVERIFY(question.contains("can't be undone"));
+        QCOMPARE(requested.size(), 0);
+
+        snapshot.files[1].revision = QStringLiteral("r-2");
+        panel.setSnapshot(snapshot);
+        QVERIFY(open("fresh.md", QMessageBox::Discard));
+        QVERIFY2(question.contains("Trash on build-node"), qPrintable(question));
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first().at(0).toString(), QStringLiteral("/srv/repo/fresh.md"));
+        QCOMPARE(requested.first().at(1).toString(), QStringLiteral("r-2"));
+    }
+
     void aDocumentReadsAndSavesThroughTheMachine() {
         FakeMachine machine;
         machine.files.insert("/srv/repo/notes.md", "one\n");

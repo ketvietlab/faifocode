@@ -424,7 +424,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). Search, Quick Open, file watching
+  daemon over the same owner socket (`git/1`). Discard Changes (`git.discard/1`),
+  choosing and creating worktrees (`git.worktrees/1`) and removing a repository
+  from the machine's list work there too. Search, Quick Open, file watching
   and the terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.

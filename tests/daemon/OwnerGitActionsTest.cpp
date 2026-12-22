@@ -1,0 +1,360 @@
+#include "protocol/DaemonProtocol.h"
+#include "providers/CodexAdapter.h"
+#include "runtime/SessionHost.h"
+#include "storage/LocalJournal.h"
+#include "workspace/OwnerWorkspaceGit.h"
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QProcess>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtTest>
+
+#include <algorithm>
+#include <memory>
+#include <optional>
+
+using namespace faifocode::daemon;
+
+namespace {
+
+QJsonObject request(const QString& type, const QJsonObject& payload) {
+    return {{"protocol_version", protocol::currentVersion},
+            {"message_id", QUuid::createUuid().toString()},
+            {"message_type", type},
+            {"payload", payload}};
+}
+
+QByteArray contents(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+QByteArray gitOutput(const QString& root, const QStringList& arguments) {
+    QProcess process;
+    process.start("git", QStringList{"-C", root} + arguments);
+    if (!process.waitForFinished(20'000) || process.exitCode() != 0)
+        return "failed: " + process.readAllStandardError();
+    return process.readAllStandardOutput().trimmed();
+}
+
+bool git(const QString& root, const QStringList& arguments) {
+    return QProcess::execute("git", QStringList{"-C", root} + arguments) == 0;
+}
+
+bool createRepository(const QString& root) {
+    return QDir().mkpath(root) && git(root, {"init", "-q", "-b", "main"}) &&
+           git(root, {"config", "user.name", "Test Author"}) &&
+           git(root, {"config", "user.email", "test@example.invalid"}) &&
+           git(root, {"config", "commit.gpgsign", "false"}) &&
+           writeFile(root + "/tracked.txt", "committed\n") && git(root, {"add", "tracked.txt"}) &&
+           git(root, {"commit", "-qm", "Initial state"});
+}
+
+// What a machine window is shown: the revision of each entry, from the daemon's status reply.
+QHash<QString, QString> shownRevisions(const QString& root) {
+    const auto reply = runOwnerWorkspaceGit(
+        {root},
+        {{"path", root},
+         {"arguments", QJsonArray{"--git-dir", root + "/.git", "--work-tree", root, "status",
+                                  "--porcelain=v2", "-z", "--branch", "--untracked-files=all"}}});
+    QHash<QString, QString> revisions;
+    const auto output = QByteArray::fromBase64(reply.value("stdout_base64").toString().toLatin1());
+    for (const auto& record : output.split('\0')) {
+        if (!record.startsWith("# faifocode.revision "))
+            continue;
+        const auto value = record.mid(21);
+        const auto space = value.indexOf(' ');
+        revisions.insert(QString::fromUtf8(value.mid(space + 1)),
+                         QString::fromLatin1(value.first(space)));
+    }
+    return revisions;
+}
+
+QJsonObject discard(const QString& root, const QString& file, const QString& revision) {
+    return discardOwnerWorkspaceChange({root},
+                                       {{"path", root}, {"file", file}, {"revision", revision}});
+}
+
+QString code(const QJsonObject& reply) { return reply.value("error_code").toString(); }
+
+QJsonObject ask(SessionHost& host, const QJsonObject& command) {
+    std::optional<QJsonObject> reply;
+    host.handleCommandDeferred(command, "admin",
+                               [&reply](const QJsonObject& value) { reply = value; });
+    [&reply] { QTRY_VERIFY_WITH_TIMEOUT(reply.has_value(), 30'000); }();
+    return reply.value_or(QJsonObject{});
+}
+
+} // namespace
+
+// ADR 0144: Discard Changes, branches and new worktrees for the window of a machine's owner.
+class OwnerGitActionsTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void init() {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        base_ = QFileInfo(directory_->path()).canonicalFilePath();
+        root_ = base_ + "/repo";
+        QVERIFY(createRepository(root_));
+    }
+
+    void discardReturnsATrackedFileToItsStagedText() {
+        QVERIFY(writeFile(root_ + "/tracked.txt", "staged\n"));
+        QVERIFY(git(root_, {"add", "tracked.txt"}));
+        QVERIFY(writeFile(root_ + "/tracked.txt", "edited\n"));
+        const auto shown = shownRevisions(root_).value("tracked.txt");
+        QVERIFY(!shown.isEmpty());
+        const auto reply = discard(root_, "tracked.txt", shown);
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(reply.value("error_message").toString()));
+        QVERIFY(reply.value("changed").toBool());
+        QVERIFY(!reply.value("trashed").toBool());
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("staged\n"));
+        QCOMPARE(gitOutput(root_, {"diff", "--cached", "--name-only"}), QByteArray("tracked.txt"));
+
+        QVERIFY(QFile::remove(root_ + "/tracked.txt"));
+        const auto deleted = shownRevisions(root_).value("tracked.txt");
+        QCOMPARE(deleted, QString("absent"));
+        QVERIFY(discard(root_, "tracked.txt", deleted).value("ok").toBool());
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("staged\n"));
+    }
+
+    void discardRefusesAFileThatChangedAfterItWasShown() {
+        QVERIFY(writeFile(root_ + "/tracked.txt", "edited\n"));
+        QVERIFY(writeFile(root_ + "/new.txt", "new\n"));
+        const auto shown = shownRevisions(root_);
+        // The same length, so only the revision can tell the two apart.
+        QTest::qWait(20);
+        QVERIFY(writeFile(root_ + "/tracked.txt", "EDITED\n"));
+        QVERIFY(writeFile(root_ + "/new.txt", "NEW\n"));
+        QCOMPARE(code(discard(root_, "tracked.txt", shown.value("tracked.txt"))),
+                 QString("conflict"));
+        QCOMPARE(code(discard(root_, "new.txt", shown.value("new.txt"))), QString("conflict"));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("EDITED\n"));
+        QCOMPARE(contents(root_ + "/new.txt"), QByteArray("NEW\n"));
+
+        QVERIFY(QFile::remove(root_ + "/tracked.txt"));
+        QCOMPARE(code(discard(root_, "tracked.txt", shown.value("tracked.txt"))),
+                 QString("conflict"));
+        QVERIFY(!QFile::exists(root_ + "/tracked.txt"));
+
+        // Nothing left to discard is a change since it was shown as well.
+        QVERIFY(git(root_, {"restore", "tracked.txt"}));
+        QCOMPARE(code(discard(root_, "tracked.txt", shown.value("tracked.txt"))),
+                 QString("conflict"));
+        QCOMPARE(code(discard(root_, "tracked.txt", {})), QString("revision_required"));
+    }
+
+    void discardStaysInsideTheCheckout() {
+        const auto outside = base_ + "/outside.txt";
+        QVERIFY(writeFile(outside, "outside\n"));
+        QVERIFY(writeFile(root_ + "/tracked.txt", "edited\n"));
+        const auto revision = shownRevisions(root_).value("tracked.txt");
+        for (const QString& file :
+             {QString(), QString("../outside.txt"), outside, QString("sub/../../outside.txt"),
+              QString("./tracked.txt"), QString(".git/config"), QString("sub/.git/config"),
+              QString("tracked.txt/"), QString("tracked.txt") + QChar(0) + "x"})
+            QVERIFY2(code(discard(root_, file, revision)) == "invalid_path", qPrintable(file));
+        // An option, pathspec magic or a glob is only ever a file name.
+        for (const QString& file : {QString("--staged"), QString("--source=HEAD~1"),
+                                    QString("--pathspec-from-file=x"), QString(":(top)tracked.txt"),
+                                    QString(":/"), QString("*.txt"), QString("tracked.tx?")})
+            QVERIFY2(code(discard(root_, file, revision)) == "conflict", qPrintable(file));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("edited\n"));
+        QCOMPARE(contents(outside), QByteArray("outside\n"));
+
+        const auto unregistered = base_ + "/other";
+        QVERIFY(createRepository(unregistered));
+        QCOMPARE(code(discardOwnerWorkspaceChange(
+                     {root_},
+                     {{"path", unregistered}, {"file", "tracked.txt"}, {"revision", "absent"}})),
+                 QString("invalid_worktree"));
+#ifndef Q_OS_WIN
+        // A folder replaced by a link leads out of the checkout.
+        QVERIFY(QDir().mkpath(base_ + "/elsewhere"));
+        QVERIFY(writeFile(base_ + "/elsewhere/file.txt", "elsewhere\n"));
+        QVERIFY(QFile::link(base_ + "/elsewhere", root_ + "/linked"));
+        QCOMPARE(code(discard(root_, "linked/file.txt", revision)), QString("invalid_path"));
+        QCOMPARE(contents(base_ + "/elsewhere/file.txt"), QByteArray("elsewhere\n"));
+#endif
+    }
+
+    void discardTreatsOptionLikeNamesAsFiles() {
+        for (const QString& name : {QString("--staged"), QString("-x y.txt"), QString("[a].txt")}) {
+            QVERIFY(writeFile(root_ + '/' + name, "committed\n"));
+            QVERIFY(git(root_, {"add", "--", ":(literal)" + name}));
+        }
+        QVERIFY(writeFile(root_ + "/a.txt", "committed\n"));
+        QVERIFY(git(root_, {"add", "a.txt"}));
+        QVERIFY(git(root_, {"commit", "-qm", "Names"}));
+        QVERIFY(writeFile(root_ + "/a.txt", "kept\n"));
+        for (const QString& name : {QString("--staged"), QString("-x y.txt"), QString("[a].txt")}) {
+            QVERIFY(writeFile(root_ + '/' + name, "edited\n"));
+            const auto reply = discard(root_, name, shownRevisions(root_).value(name));
+            QVERIFY2(reply.value("ok").toBool(), qPrintable(name + ": " + code(reply)));
+            QCOMPARE(contents(root_ + '/' + name), QByteArray("committed\n"));
+        }
+        QCOMPARE(contents(root_ + "/a.txt"), QByteArray("kept\n"));
+    }
+
+    void discardLeavesFilteredAndUnmergedFilesToATerminal() {
+        QVERIFY(git(root_, {"config", "filter.test.smudge", "touch filter-ran"}));
+        QVERIFY(writeFile(root_ + "/.gitattributes", "*.bin filter=lfs\n*.dat filter=test\n"));
+        QVERIFY(writeFile(root_ + "/one.bin", "pointer\n"));
+        QVERIFY(writeFile(root_ + "/two.dat", "stored\n"));
+        QVERIFY(git(root_, {"-c", "filter.lfs.clean=cat", "-c", "filter.lfs.process=", "-c",
+                            "filter.lfs.required=false", "add", "."}));
+        QVERIFY(git(root_, {"commit", "-qm", "Filtered"}));
+        QVERIFY(QFile::remove(root_ + "/filter-ran") || true);
+        QVERIFY(writeFile(root_ + "/one.bin", "edited one\n"));
+        QVERIFY(writeFile(root_ + "/two.dat", "edited two\n"));
+        const auto shown = shownRevisions(root_);
+        QCOMPARE(code(discard(root_, "one.bin", shown.value("one.bin"))),
+                 QString("filter_required"));
+        QCOMPARE(code(discard(root_, "two.dat", shown.value("two.dat"))),
+                 QString("filter_required"));
+        QVERIFY(!QFile::exists(root_ + "/filter-ran"));
+        QCOMPARE(contents(root_ + "/one.bin"), QByteArray("edited one\n"));
+
+        const auto conflicted = base_ + "/conflicted";
+        QVERIFY(createRepository(conflicted));
+        QVERIFY(git(conflicted, {"checkout", "-qb", "side"}));
+        QVERIFY(writeFile(conflicted + "/tracked.txt", "side\n"));
+        QVERIFY(git(conflicted, {"commit", "-qam", "Side"}));
+        QVERIFY(git(conflicted, {"checkout", "-q", "main"}));
+        QVERIFY(writeFile(conflicted + "/tracked.txt", "main\n"));
+        QVERIFY(git(conflicted, {"commit", "-qam", "Main"}));
+        QVERIFY(!git(conflicted, {"merge", "-q", "side"}));
+        const auto merged = contents(conflicted + "/tracked.txt");
+        QCOMPARE(code(discard(conflicted, "tracked.txt",
+                              shownRevisions(conflicted).value("tracked.txt"))),
+                 QString("unsupported_change"));
+        QCOMPARE(contents(conflicted + "/tracked.txt"), merged);
+    }
+
+    // Only where the Trash can be pointed at a test folder.
+    void discardMovesANewFileToTheMachinesTrash() {
+#ifndef Q_OS_LINUX
+        QSKIP("The Trash of this system cannot be redirected for a test.");
+#else
+        const auto previous = qgetenv("XDG_DATA_HOME");
+        const bool hadPrevious = qEnvironmentVariableIsSet("XDG_DATA_HOME");
+        QVERIFY(QDir().mkpath(base_ + "/data"));
+        qputenv("XDG_DATA_HOME", QFile::encodeName(base_ + "/data"));
+        const auto restore = qScopeGuard([&] {
+            if (hadPrevious)
+                qputenv("XDG_DATA_HOME", previous);
+            else
+                qunsetenv("XDG_DATA_HOME");
+        });
+        QVERIFY(QDir().mkpath(root_ + "/notes"));
+        QVERIFY(writeFile(root_ + "/notes/new.txt", "keep me\n"));
+        const auto reply =
+            discard(root_, "notes/new.txt", shownRevisions(root_).value("notes/new.txt"));
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(reply.value("error_message").toString()));
+        QVERIFY(reply.value("trashed").toBool());
+        QVERIFY(!QFile::exists(root_ + "/notes/new.txt"));
+        QCOMPARE(contents(base_ + "/data/Trash/files/new.txt"), QByteArray("keep me\n"));
+#endif
+    }
+
+    void branchesAndNewWorktreesComeFromTheRegisteredRepository() {
+        QVERIFY(git(root_, {"branch", "feature/one"}));
+        QVERIFY(git(root_, {"update-ref", "refs/remotes/origin/release", "HEAD"}));
+        LocalJournal journal(base_ + "/journal.db");
+        QVERIFY(journal.rememberWorktree(root_));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        const auto branches = ask(host, request("git.branches", {{"path", root_}}));
+        QVERIFY2(branches.value("ok").toBool(),
+                 qPrintable(branches.value("error_message").toString()));
+        QCOMPARE(branches.value("repository_path").toString(), root_);
+        QCOMPARE(branches.value("current").toString(), QString("main"));
+        QVERIFY(branches.value("local").toArray().contains("feature/one"));
+        QVERIFY(branches.value("remote").toArray().contains("origin/release"));
+
+        QSignalSpy notices(&host, &SessionHost::noticeReady);
+        const auto added = ask(
+            host, request("git.worktree.add",
+                          {{"path", root_}, {"branch", "topic/two"}, {"base", "refs/heads/main"}}));
+        QVERIFY2(added.value("ok").toBool(), qPrintable(added.value("error_message").toString()));
+        const auto path = added.value("path").toString();
+        QCOMPARE(gitOutput(path, {"branch", "--show-current"}), QByteArray("topic/two"));
+        QVERIFY(journal.worktreePaths().contains(path));
+        QCOMPARE(gitOutput(root_, {"branch", "--show-current"}), QByteArray("main"));
+        QTRY_VERIFY(std::any_of(notices.cbegin(), notices.cend(), [](const auto& notice) {
+            return notice.first().toString() == "workspace.git.changed";
+        }));
+        // The new worktree answers for its repository too.
+        QCOMPARE(ask(host, request("git.branches", {{"path", path}})).value("current").toString(),
+                 QString("topic/two"));
+
+        const auto before = gitOutput(root_, {"for-each-ref"});
+        const auto refused = [&](const QString& branch, const QString& base) {
+            return !ask(host, request("git.worktree.add",
+                                      {{"path", root_}, {"branch", branch}, {"base", base}}))
+                        .value("ok")
+                        .toBool();
+        };
+        QVERIFY(refused("topic/two", "refs/heads/main"));
+        QVERIFY(refused("--detach", "refs/heads/main"));
+        QVERIFY(refused("bad..name", "refs/heads/main"));
+        QVERIFY(refused("", "refs/heads/main"));
+        QVERIFY(refused("topic/three", "refs/heads/missing"));
+        QVERIFY(refused("topic/three", "--force"));
+        QVERIFY(refused("topic/three", ""));
+        QCOMPARE(gitOutput(root_, {"for-each-ref"}), before);
+
+        const auto unregistered = base_ + "/other";
+        QVERIFY(createRepository(unregistered));
+        for (const QString& type : {QString("git.branches"), QString("git.worktree.add")})
+            QCOMPARE(code(ask(host, request(type, {{"path", unregistered},
+                                                   {"branch", "topic/x"},
+                                                   {"base", "refs/heads/main"}}))),
+                     QString("invalid_worktree"));
+        QCOMPARE(gitOutput(unregistered, {"worktree", "list", "--porcelain"}).count("worktree "),
+                 1);
+    }
+
+    void phonesCannotReachTheOwnersGitActions() {
+        QVERIFY(writeFile(root_ + "/tracked.txt", "edited\n"));
+        LocalJournal journal(base_ + "/journal.db");
+        QVERIFY(journal.rememberWorktree(root_));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const QJsonObject payload{{"path", root_},
+                                  {"file", "tracked.txt"},
+                                  {"revision", shownRevisions(root_).value("tracked.txt")},
+                                  {"branch", "topic/phone"},
+                                  {"base", "refs/heads/main"}};
+        for (const QString& type : {QString("git.run"), QString("git.discard"),
+                                    QString("git.branches"), QString("git.worktree.add")})
+            QVERIFY2(code(host.handleCommand(request(type, payload), "cloud-control-v2")) ==
+                         "forbidden",
+                     qPrintable(type));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("edited\n"));
+        QVERIFY(gitOutput(root_, {"branch", "--list", "topic/phone"}).isEmpty());
+
+        // The same Discard from the owner goes through.
+        QVERIFY(ask(host, request("git.discard", payload)).value("ok").toBool());
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("committed\n"));
+    }
+
+  private:
+    std::unique_ptr<QTemporaryDir> directory_;
+    QString base_;
+    QString root_;
+};
+
+QTEST_MAIN(OwnerGitActionsTest)
+#include "OwnerGitActionsTest.moc"

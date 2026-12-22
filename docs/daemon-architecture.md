@@ -1123,6 +1123,10 @@ managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
 
+Both operations accept `keep_worktrees: true`, which keeps every linked worktree
+with its reason. A machine window always sends it (ADR 0144). The option is part of
+the plan, so a preview made with it cannot confirm a removal without it.
+
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
 cannot list its worktrees, none is deleted. The folder is returned in
