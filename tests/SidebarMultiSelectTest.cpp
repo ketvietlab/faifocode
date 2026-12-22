@@ -12,6 +12,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QJsonArray>
+#include <QLabel>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -210,6 +211,12 @@ class SidebarMultiSelectTest final : public QObject {
         force->setChecked(true);
         QVERIFY(discardsWorktreeChanges(archive.get()));
         QVERIFY(archive->findChild<QAbstractButton*>("sidebarBulkActionAccept"));
+
+        // T-12: a Linux machine's daemon always keeps a worktree with changes.
+        std::unique_ptr<faifo::Dialog> machine(
+            bulkActionConfirmation(&anchor, BulkAction::Archive, teams, true));
+        QVERIFY(!machine->findChild<QAbstractButton*>("bulkForceWorktrees"));
+        QVERIFY(machine->findChild<QLabel*>("sidebarBulkActionText")->text().contains("stays."));
 
         std::unique_ptr<faifo::Dialog> remove(bulkActionConfirmation(
             &anchor, BulkAction::Delete,

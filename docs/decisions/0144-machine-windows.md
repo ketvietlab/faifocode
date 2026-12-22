@@ -117,7 +117,18 @@ never hidden, and it never reads This Mac.
    - **Consumers.** The Explorer, `Document`, Quick Open, Search and the image
      view move onto the interface.
    - **Boundary.** `core/` gains no edition check (`AGENTS.md`).
-4. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
+4. **Teams.**
+   - **Source.** The team directory sends every request to the window's daemon
+     and follows its `team.*` events. This Mac's teams never show in a machine
+     window, nor a machine's in a This Mac window.
+   - **Paths and drafts.** Repository paths are compared lexically. Unsent
+     decision answers are stored per machine, because each daemon numbers its
+     own teams.
+   - **Away.** The last known teams stay visible and read-only.
+   - **Worktrees.** Only the machine's daemon removes them. This Mac's `git`
+     is never run on a machine's path, so the option to discard changes is not
+     offered there.
+5. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
    operations and decision. Until then the Terminal is disabled in a machine
    window.
 

@@ -75,6 +75,35 @@ def finish(thread_id, turn_id):
     emit({'method': 'turn/completed', 'params': {
         'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed'}}})
 
+# The faifocode_agents server each thread was given, as Codex would launch it.
+agent_servers = {}
+
+def keep_agent_server(thread_id, params):
+    config = params.get('config', {})
+    prefix = 'mcp_servers.faifocode_agents.'
+    if prefix + 'command' in config:
+        agent_servers[thread_id] = [config.get(prefix + field)
+                                    for field in ('command', 'args', 'env')]
+
+def use_tools(thread_id, text):
+    # 'use-tools:' and a JSON list of [tool, arguments]: calls them as the model would.
+    import subprocess
+    calls, _ = json.JSONDecoder().raw_decode(text.split('use-tools:', 1)[1])
+    command, args, env = agent_servers[thread_id]
+    server = subprocess.Popen([command] + args, env=dict(os.environ, **env), text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    requests = [('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}})]
+    requests += [('tools/call', {'name': name, 'arguments': given}) for name, given in calls]
+    for number, (name, params) in enumerate(requests):
+        server.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': number, 'method': name,
+                                       'params': params}) + '\n')
+        server.stdin.flush()
+        answer = json.loads(server.stdout.readline())
+        if name == 'tools/call':
+            log('tool:' + params['name'] + ':' + json.dumps(answer.get('result', answer)))
+    server.stdin.close()
+    server.wait(10)
+
 for line in sys.stdin:
     message = json.loads(line)
     method = message.get('method')
@@ -120,6 +149,7 @@ for line in sys.stdin:
         thread_id = 'thread-' + str(threads)
         if message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
             thread_id = 'thread-' + str(os.getpid()) + '-' + str(threads)
+        keep_agent_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/fork':
         log('fork:' + json.dumps(message['params'], sort_keys=True))
@@ -132,6 +162,7 @@ for line in sys.stdin:
     elif method == 'thread/resume':
         log('setup:' + json.dumps(safe_setup(message['params'])))
         thread_id = message['params']['threadId']
+        keep_agent_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'mcpServerStatus/list':
         emit({'id':message_id,'result':{'data':[{'name':'faifocode_agents','tools':{
@@ -209,6 +240,15 @@ for line in sys.stdin:
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
+            continue
+        if 'use-tools:' in text:
+            def run_tools(thread_id=thread_id, turn_id=turn_id, text=text):
+                try:
+                    use_tools(thread_id, text)
+                except Exception as error:
+                    log('tool-error:' + repr(error))
+                finish(thread_id, turn_id)
+            threading.Thread(target=run_tools).start()
             continue
         if text == 'reconnect-image':
             image = next(block['path'] for block in message['params']['input']

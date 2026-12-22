@@ -18,8 +18,10 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QEnterEvent>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLayout>
@@ -30,6 +32,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
 
@@ -784,6 +787,55 @@ class SidebarTeamsTest final : public QObject {
             QCOMPARE(grouped.value(TeamDirectory::normalizedRepository(repository)),
                      teams.sidebarTeams(repository));
         QVERIFY(grouped.value(TeamDirectory::normalizedRepository("/execution/other")).isEmpty());
+    }
+
+    // T-12 (ADR 0144): a Linux machine's paths stay as its daemon names them, even where This
+    // Mac has a link of that name, and its drafts are apart from those of the same team id here.
+    void aMachinesTeamsNeverReadThisMac() {
+        QTemporaryDir folder;
+        QVERIFY(QDir().mkpath(folder.filePath("real")));
+        const QString link = folder.filePath("link");
+        if (!QFile::link(folder.filePath("real"), link))
+            QSKIP("Links are not available here.");
+        FakeDaemon daemon;
+        auto linked = team("7", 1);
+        linked.insert("repository", link);
+        daemon.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{linked}}});
+        TeamDirectory here;
+        QCOMPARE(here.decisionDraftsKey("7"), QStringLiteral("teams/decisionAnswers/7"));
+        QCOMPARE(here.repositoryKey(link), TeamDirectory::normalizedRepository(link));
+        TeamDirectory machine;
+        machine.setMachine("SHA256:a/b", "build-box");
+        QCOMPARE(machine.decisionDraftsKey("7"),
+                 QStringLiteral("teams/decisionAnswers/SHA256%3Aa%2Fb/7"));
+        machine.setTransport(daemon.transport());
+        QVERIFY(machine.isReadOnly());
+        QCOMPARE(machine.unavailableReason(), QStringLiteral("build-box is not connected."));
+        machine.setAvailable(true);
+        QVERIFY(!machine.isReadOnly() && machine.unavailableReason().isEmpty());
+        QCOMPARE(machine.teams(link + "/").size(), 1);
+        QCOMPARE(machine.sidebarTeamsByRepository().keys(), QStringList{link});
+        QVERIFY(machine.teams(folder.filePath("real")).isEmpty());
+        // Its daemon answers without teams/1.
+        machine.setAvailable(false);
+        QCOMPARE(machine.unavailableReason(),
+                 QStringLiteral("Update FaifoEngine on this machine."));
+    }
+
+    void aMachineWithoutTeamsSaysWhyInTheAddMenu() {
+        SidebarRepositoryList list;
+        list.setTeamsAvailable(false, false, "Update FaifoEngine on this machine.");
+        list.setRepositories({repository("/repo")});
+        list.show();
+        QTimer::singleShot(0, &list, [] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            auto* add = menu->findChild<QAction*>("newTeamAction");
+            QVERIFY(add && !add->isEnabled());
+            QCOMPARE(reason(add), QStringLiteral("Update FaifoEngine on this machine."));
+            QTest::keyClick(menu, Qt::Key_Escape);
+        });
+        list.findChild<QAbstractButton*>("productNewConversationButton")->click();
     }
 
     void theDirectoryFollowsTheDaemon() {
