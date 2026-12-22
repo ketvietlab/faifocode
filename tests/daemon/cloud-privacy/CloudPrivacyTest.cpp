@@ -445,6 +445,13 @@ class CloudPrivacyTest final : public QObject {
                      .value("error_code")
                      .toString(),
                  QString("unknown_operation"));
+        for (const auto* kind : {"fs.read_part", "fs.write_begin", "fs.write_part",
+                                 "fs.write_commit", "fs.write_abort"})
+            QCOMPARE(call(QStringLiteral("phone-%1").arg(QLatin1String(kind)), kind,
+                          {{"path", root + "/notes.md"}})
+                         .value("error_code")
+                         .toString(),
+                     QString("unknown_operation"));
         QCOMPARE(call("phone-git", "git.run", {{"path", root}}).value("error_code").toString(),
                  QString("unknown_operation"));
     }

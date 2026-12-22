@@ -15,14 +15,23 @@ namespace faifocode::daemon {
 // the worktrees the daemon knows), so a window cannot be pointed at the rest of the disk.
 class OwnerWorkspaceFiles final {
   public:
-    // One reply frame carries the file as base64 (ADR 0115 limits a frame to 1 MiB).
-    static constexpr qsizetype maximumFileBytes = 512 * 1024;
+    // One frame carries this much as base64 (ADR 0115 limits a frame to 1 MiB): all of what
+    // fs.read and fs.write take, and each part of OwnerFileParts.
+    static constexpr qsizetype maximumPartBytes = 512 * 1024;
+    // The largest file that opens or saves in parts.
+    static constexpr qsizetype maximumFileBytes = 16 * 1024 * 1024;
     static constexpr int maximumEntries = 5'000;
 
     explicit OwnerWorkspaceFiles(const QStringList& roots);
 
     [[nodiscard]] static bool handles(const QString& type);
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
+    // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
+    [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;
+    // Replaces `path`, which checked() returned, atomically. `request` may carry create_only and
+    // expected_sha256.
+    [[nodiscard]] QJsonObject replace(const QString& path, const QByteArray& bytes,
+                                      const QJsonObject& request) const;
 
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;
@@ -32,8 +41,6 @@ class OwnerWorkspaceFiles final {
     [[nodiscard]] QJsonObject rename(const QString& from, const QString& to) const;
     [[nodiscard]] QJsonObject remove(const QString& path) const;
     [[nodiscard]] QJsonObject makeDirectory(const QString& path) const;
-    // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
-    [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;
     [[nodiscard]] bool isRoot(const QString& path) const;
 
     QStringList roots_;

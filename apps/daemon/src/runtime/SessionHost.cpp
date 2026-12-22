@@ -695,8 +695,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         // ADR 0144 "The new operations are for the owner only".
         if (!localClient(clientId))
             return error("forbidden", "File operations require the machine's local socket.");
-        result = OwnerWorkspaceFiles(journal_->worktreePaths())
-                     .handle(type, request.value("payload").toObject());
+        const OwnerWorkspaceFiles files(journal_->worktreePaths());
+        const auto payload = request.value("payload").toObject();
+        result = OwnerFileParts::handles(type)
+                     ? ownerFileParts_.handle(files, type, payload, clientId)
+                     : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {

@@ -3,6 +3,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "workspace/OwnerFileParts.h"
 #include "workspace/OwnerWorkspaceGit.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -262,8 +263,124 @@ class OwnerWorkspaceFilesTest final : public QObject {
 #endif
         // Larger files than one frame carries are refused with the reason.
         QVERIFY(writeFile(root + "/large.bin",
-                          QByteArray(OwnerWorkspaceFiles::maximumFileBytes + 1, 'x')));
+                          QByteArray(OwnerWorkspaceFiles::maximumPartBytes + 1, 'x')));
         QCOMPARE(code("fs.read", {{"path", root + "/large.bin"}}), QString("too_large"));
+    }
+
+    void aLargeFileIsReadAndSavedInParts() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString root = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(root));
+        const OwnerWorkspaceFiles files({root});
+        OwnerFileParts parts;
+        const auto call = [&](const QString& type, const QJsonObject& payload,
+                              const QString& client = QStringLiteral("admin")) {
+            return parts.handle(files, type, payload, client);
+        };
+        const auto code = [](const QJsonObject& reply) {
+            return reply.value("error_code").toString();
+        };
+        const auto encoded = [](const QByteArray& bytes) {
+            return QString::fromLatin1(bytes.toBase64());
+        };
+        constexpr qsizetype part = OwnerWorkspaceFiles::maximumPartBytes;
+        const QString file = root + "/large.txt";
+        const QByteArray before = QByteArray(part, 'a') + QByteArray(part, 'b') + "end";
+        QVERIFY(writeFile(file, before));
+
+        QByteArray received;
+        QString revision;
+        for (bool last = false; !last;) {
+            const auto reply =
+                call("fs.read_part",
+                     {{"path", file}, {"offset", received.size()}, {"revision", revision}});
+            QVERIFY2(reply.value("ok").toBool(),
+                     qPrintable(reply.value("error_message").toString()));
+            const auto bytes =
+                QByteArray::fromBase64(reply.value("content_base64").toString().toLatin1());
+            QVERIFY(!bytes.isEmpty() && bytes.size() <= part);
+            received += bytes;
+            revision = reply.value("revision").toString();
+            last = reply.value("eof").toBool();
+        }
+        QCOMPARE(received, before);
+        QCOMPARE(files.handle("fs.stat", {{"path", file}}).value("sha256").toString(),
+                 sha256(before));
+
+        // A save replaces nothing before its commit, and an abandoned one leaves nothing.
+        const QByteArray after = QByteArray(part, 'c') + "changed";
+        const auto begin = [&](const QByteArray& bytes, const QString& expected) {
+            return call("fs.write_begin", {{"path", file},
+                                           {"size", bytes.size()},
+                                           {"sha256", sha256(bytes)},
+                                           {"expected_sha256", expected}})
+                .value("upload_id")
+                .toString();
+        };
+        const auto send = [&](const QString& id, const QByteArray& bytes, qsizetype offset) {
+            return call("fs.write_part", {{"path", file},
+                                          {"upload_id", id},
+                                          {"offset", offset},
+                                          {"content_base64", encoded(bytes.mid(offset, part))}});
+        };
+        const auto finish = [&](const QString& id, const QString& client = "admin") {
+            return call("fs.write_commit", {{"path", file}, {"upload_id", id}}, client);
+        };
+        const QString interrupted = begin(after, sha256(before));
+        QVERIFY(send(interrupted, after, 0).value("ok").toBool());
+        QCOMPARE(contents(file), before);
+        QCOMPARE(QDir(root).entryList(QDir::Files | QDir::Hidden), QStringList{"large.txt"});
+        QCOMPARE(code(finish(interrupted, "another")), QString("upload_expired"));
+        QCOMPARE(code(finish(interrupted)), QString("incomplete"));
+        QCOMPARE(contents(file), before);
+        QCOMPARE(parts.uploads(), 0);
+
+        const QString reordered = begin(after, sha256(before));
+        QCOMPARE(code(send(reordered, after, part)), QString("invalid_range"));
+        QCOMPARE(parts.uploads(), 0);
+
+        const QString whole = begin(after, sha256(before));
+        QVERIFY(send(whole, after, 0).value("ok").toBool());
+        QVERIFY(send(whole, after, part).value("ok").toBool());
+        const auto saved = finish(whole);
+        QVERIFY2(saved.value("ok").toBool(), qPrintable(saved.value("error_message").toString()));
+        QCOMPARE(saved.value("sha256").toString(), sha256(after));
+        QCOMPARE(contents(file), after);
+
+        // The revision read earlier is gone, for the rest of a read and for a save.
+        QCOMPARE(
+            code(call("fs.read_part", {{"path", file}, {"offset", part}, {"revision", revision}})),
+            QString("changed"));
+        const QString stale = begin(before, sha256(before));
+        for (qsizetype offset = 0; offset < before.size(); offset += part)
+            QVERIFY(send(stale, before, offset).value("ok").toBool());
+        QCOMPARE(code(finish(stale)), QString("conflict"));
+        QCOMPARE(contents(file), after);
+
+        // Totals, folders, other paths and the number of uploads are bounded.
+        QFile huge(root + "/huge.bin");
+        QVERIFY(huge.open(QIODevice::WriteOnly));
+        QVERIFY(huge.resize(OwnerWorkspaceFiles::maximumFileBytes + 1));
+        huge.close();
+        QCOMPARE(code(call("fs.read_part", {{"path", huge.fileName()}})), QString("too_large"));
+        QCOMPARE(code(call("fs.write_begin", {{"path", file},
+                                              {"size", OwnerWorkspaceFiles::maximumFileBytes + 1},
+                                              {"sha256", sha256({})}})),
+                 QString("too_large"));
+        QCOMPARE(code(call("fs.read_part", {{"path", root}})), QString("is_directory"));
+        QCOMPARE(code(call("fs.read_part", {{"path", directory.filePath("other")}})),
+                 QString("outside_workspace"));
+        QString first;
+        for (int index = 0; index < OwnerFileParts::maximumUploads; ++index) {
+            const QString id = begin(after, {});
+            QVERIFY(!id.isEmpty());
+            if (first.isEmpty())
+                first = id;
+        }
+        QVERIFY(begin(after, {}).isEmpty());
+        QVERIFY(
+            call("fs.write_abort", {{"path", file}, {"upload_id", first}}).value("ok").toBool());
+        QVERIFY(!begin(after, {}).isEmpty());
     }
 
     void onlyTheLocalSocketReachesThem() {
@@ -274,6 +391,13 @@ class OwnerWorkspaceFilesTest final : public QObject {
         const auto reply = host.handleCommand(
             request("fs.read", {{"path", directory.filePath("journal.db")}}), "cloud-control-v2");
         QCOMPARE(reply.value("error_code").toString(), QString("forbidden"));
+        for (const auto* type : {"fs.read_part", "fs.write_begin", "fs.write_part",
+                                 "fs.write_commit", "fs.write_abort"})
+            QCOMPARE(host.handleCommand(request(type, {{"path", directory.filePath("journal.db")}}),
+                                        "cloud-control-v2")
+                         .value("error_code")
+                         .toString(),
+                     QString("forbidden"));
         // No checkout is registered, so nothing on the disk is reachable even locally.
         QCOMPARE(host.handleCommand(
                          request("fs.read", {{"path", directory.filePath("journal.db")}}), "admin")
@@ -281,6 +405,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
                      .toString(),
                  QString("outside_workspace"));
         QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("fs/1")));
+        QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("fs.parts/1")));
     }
 };
 

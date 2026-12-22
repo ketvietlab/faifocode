@@ -136,14 +136,14 @@ QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
     QFile file(path);
     if (!QFileInfo(path).isFile())
         return failed("not_found", "The file no longer exists.");
-    if (file.size() > maximumFileBytes)
-        return failed("too_large", QStringLiteral("Files larger than %1 KiB do not open from a "
-                                                  "Linux machine yet.")
-                                       .arg(maximumFileBytes / 1024));
+    if (file.size() > maximumPartBytes)
+        return failed("too_large", QStringLiteral("Files larger than %1 KiB open from a Linux "
+                                                  "machine only in an updated FaifoCode.")
+                                       .arg(maximumPartBytes / 1024));
     if (!file.open(QIODevice::ReadOnly))
         return failed("unreadable", file.errorString());
-    const QByteArray bytes = file.read(maximumFileBytes + 1);
-    if (bytes.size() > maximumFileBytes)
+    const QByteArray bytes = file.read(maximumPartBytes + 1);
+    if (bytes.size() > maximumPartBytes)
         return failed("too_large", "The file grew past the size limit while it was read.");
     return {{"ok", true},
             {"content_base64", QString::fromLatin1(bytes.toBase64())},
@@ -153,18 +153,23 @@ QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
 QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& payload) const {
     const QByteArray bytes =
         QByteArray::fromBase64(payload.value("content_base64").toString().toLatin1());
-    if (bytes.size() > maximumFileBytes)
-        return failed("too_large", "The file is too large to save on a Linux machine yet.");
+    if (bytes.size() > maximumPartBytes)
+        return failed("too_large", "The file is too large to save in one part.");
+    return replace(path, bytes, payload);
+}
+
+QJsonObject OwnerWorkspaceFiles::replace(const QString& path, const QByteArray& bytes,
+                                         const QJsonObject& request) const {
     const QFileInfo entry(path);
     if (entry.isDir())
         return failed("is_directory", "A folder has this name.");
-    if (payload.value("create_only").toBool() && entry.exists())
+    if (request.value("create_only").toBool() && entry.exists())
         return failed("exists", "An item with this name already exists.");
-    if (payload.contains("expected_sha256")) {
+    if (request.contains("expected_sha256")) {
         // Saving over what someone else wrote since the editor read the file loses their work.
         QFile current(path);
-        const bool readable = current.open(QIODevice::ReadOnly);
-        if (!readable || sha256(current.readAll()) != payload.value("expected_sha256").toString())
+        const bool readable = entry.size() <= maximumFileBytes && current.open(QIODevice::ReadOnly);
+        if (!readable || sha256(current.readAll()) != request.value("expected_sha256").toString())
             return failed("conflict", "The file changed on the machine after it was opened.");
     }
     QSaveFile file(path);
