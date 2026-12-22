@@ -47,9 +47,10 @@ daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Replace All and Quick Open
 work on the machine's checkout through its daemon's `search.*` operations; without
 `search/1` they ask to update FaifoEngine. Source Control, the terminal, Atlas,
-Changes, Teams, a file link, and image attachments
+Changes, Teams, and a file link
 refuse there with "Not available on Linux machines yet." until ADR 0144's later
-phases move them.
+phases move them. Image attachments work there; see "Images on a Linux machine"
+under the composer's rules below.
 
 Schedules and Pull requests in that window belong to the machine. The Schedules
 window and the composer's scheduled send use the machine's daemon, so This Mac's
@@ -1108,6 +1109,34 @@ models and modes depends on the installed daemon's Copilot adapter.
   drag/drop. Images use `localImage`; text file contents become reference context.
   The backend revalidates files on submission. Unsupported files are not silently
   sent as empty attachments. Attachment-only messages are supported.
+- Images on a Linux machine: the daemon there cannot read this computer's files, so
+  Send first puts the images in its staging store (`MachineImageStage`; ADR 0007) and
+  then submits the message with their ids. A new conversation gets its identity from
+  `session.prepare` (ADR 0122), so its first message can carry images. The upload starts
+  at Send rather than when the image is attached, since only then are the conversation
+  and its provider settled. PNG and JPEG go as they are and other formats as PNG; text
+  files stay inline. Meanwhile the composer keeps the draft, shows progress on each
+  image, and offers Cancel; removing any attachment of the message, text files included,
+  cancels too, until the message itself is on its way. Guidance goes only to the turn it
+  was written for: `session.steer` names it in `expected_turn_id`, and the daemon refuses
+  with `turn_changed` when another turn runs by then. That holds for guidance without images
+  too: the draft stays in the composer and the window says why. An older daemon ignores the
+  field, so there only the app's own check before sending applies. While the machine is being asked
+  what its providers take, the first time or again, the message waits for that answer after
+  the upload, and for the conversation's history if that is still loading: 30 seconds at
+  most. Without an answer, or when the connection is lost meanwhile, it ends with the reason
+  and the draft stays; an answer that comes later sends nothing. A history
+  read that fails or gives up first (15 seconds for a transcript window) no longer holds the
+  message, just as it does not hold one without images. The draft leaves the composer
+  only when the daemon has accepted the turn or the guidance. A failed image, a lost
+  connection, or a turn that ended before the images arrived sends nothing and says why
+  under the images. A connection lost after the message left cannot be told apart from a
+  refusal, so the composer asks the user to look before sending again, and the journal's
+  echo clears the draft if the message did arrive. Limits: 5 images, 20 MiB each and
+  40 MiB together; 4 MiB each for Cursor, Copilot and Antigravity, whose adapters drop
+  larger ones, and 16 MiB each for guidance to a provider other than Claude. A daemon
+  without the staging commands or `session.prepare/1`, and a provider without the
+  `images` capability, are named instead of the message being sent without its images.
 - Draft text, attachments and selections are retained separately per conversation
   during the current app session. New conversations copy the current conversation's
   model, effort, permission, and provider; if that conversation has no model yet,

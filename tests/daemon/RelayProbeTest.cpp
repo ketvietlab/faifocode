@@ -5,6 +5,9 @@
 #include "ProbeOptions.h"
 #include "ProbeRunner.h"
 #include "cloud-privacy/StalledTlsRelay.h"
+#ifdef Q_OS_MACOS
+#include "TlsTerminator.h"
+#endif
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -29,7 +32,12 @@ class Server : public QObject {
     using Handler = std::function<void(QTcpSocket*, QByteArray&)>;
     explicit Server(Handler handler, bool tls = false, QList<QByteArray> alpn = {})
         : handler_(std::move(handler)) {
-        if (tls) {
+        bool secureTransport = false;
+#ifdef Q_OS_MACOS
+        secureTransport = QSslSocket::activeBackend() == QStringLiteral("securetransport");
+#endif
+        const bool terminated = tls && secureTransport && alpn.contains("h2");
+        if (tls && !terminated) {
             auto* secure = new QSslServer(this);
             auto config = QSslConfiguration::defaultConfiguration();
             const auto identity = faifocode::testing::localhostIdentity();
@@ -44,6 +52,13 @@ class Server : public QObject {
             server_ = new QTcpServer(this);
         if (!server_->listen(QHostAddress::LocalHost))
             qFatal("The test server did not listen");
+        port_ = server_->serverPort();
+#ifdef Q_OS_MACOS
+        if (terminated)
+            port_ = (new faifocode::testing::TlsTerminator(faifocode::testing::localhostIdentity(),
+                                                           alpn, port_, this))
+                        ->serverPort();
+#endif
         connect(server_, &QTcpServer::pendingConnectionAvailable, this, [this] {
             ++connections;
             auto* socket = server_->nextPendingConnection();
@@ -57,14 +72,13 @@ class Server : public QObject {
         });
     }
     QString url(bool tls = false) const {
-        return QStringLiteral("%1://127.0.0.1:%2")
-            .arg(tls ? "https" : "http")
-            .arg(server_->serverPort());
+        return QStringLiteral("%1://127.0.0.1:%2").arg(tls ? "https" : "http").arg(port_);
     }
     int connections = 0;
 
   private:
     QTcpServer* server_;
+    quint16 port_ = 0;
     Handler handler_;
 };
 
@@ -123,6 +137,8 @@ class RelayProbeTest : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() { faifocode::testing::useShippedTlsBackend(); }
+
     void refusesAnIntervalBelowOneSecond() {
         const auto refused = parseOptions(
             {"http", "--url", "https://relay.example.test", "--interval", "0.5", "--count", "1"});

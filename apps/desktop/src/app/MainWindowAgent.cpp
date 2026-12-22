@@ -462,6 +462,12 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
+    connect(agentManager_, &AgentSessionManager::imageSendChanged, agentWorkspace_,
+            &AgentWorkspaceView::setImageSendState);
+    connect(agentManager_, &AgentSessionManager::imageSendAccepted, agentWorkspace_,
+            &AgentWorkspaceView::acceptImageSend);
+    connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
+            [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
         if (refuseOnMachine(tr("The terminal")))
             return;
