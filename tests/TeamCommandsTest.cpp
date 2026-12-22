@@ -2,7 +2,6 @@
 // page's decision choices, its banner and menu, and its dialogs, against a daemon that holds
 // its answers until the test delivers them.
 
-#include "daemon/TestSettings.h"
 #include "teams/TeamCommands.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
@@ -10,6 +9,7 @@
 #include "FaifoDialog.h"
 #include "FaifoStyle.h"
 #include "FaifoTextField.h"
+#include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTurnBudget.h"

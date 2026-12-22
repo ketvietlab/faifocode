@@ -1,7 +1,6 @@
 // #466: the team page against a fake daemon — each section from a fixture team, the empty and
 // paused states, answering, the task dialog, the handover request and a live update.
 // Run with QT_QPA_PLATFORM=offscreen.
-#include "daemon/TestSettings.h"
 #include "teams/TeamPage.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
@@ -19,6 +18,7 @@
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
 #include "TeamLanguage.h"
+#include "daemon/TestSettings.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamGoal.h"
