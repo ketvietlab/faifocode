@@ -94,12 +94,11 @@ test binary run directly needs it exported. This override does not cover Lite te
 directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
 nothing like the app. A test binary run directly on Windows needs both variables, and
 its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
-without one, Windows drops every write. The Pro desktop build and Release
-characterization run on macOS. Linux Pro desktop packaging is restored on native
-Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
-browser regression and design evidence checks still run on Ubuntu. Pro Windows
-CI remains deferred until the required Qt 6.11 WebView development packages are
-available from Qt's public repository. Integration PRs have the public-tree guard;
+without one, Windows drops every write. The Pro desktop build and tests run on
+macOS and Windows (see the matrix below); Release characterization runs on macOS.
+Linux Pro desktop packaging is restored on native Ubuntu 24.04 amd64/arm64 through
+the shared package recipe. The headless daemon, browser regression and design
+evidence checks still run on Ubuntu. Integration PRs have the public-tree guard;
 Linux packaging PRs additionally run the native ARM build-only job. Other native
 integration builds and branch-push builds remain local; run the targets for the area you changed before pushing
 and list them in the pull request. CI runs on promotion pull requests into
