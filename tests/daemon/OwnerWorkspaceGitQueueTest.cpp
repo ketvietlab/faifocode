@@ -23,6 +23,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -72,7 +73,7 @@ class Rig final {
 
     // "read" is a status, "change" a commit.
     void send(const QString& name, const QString& kind, const QString& path = "/a",
-              const quint64 connection = thisWindow, const int timeoutMs = 30'000) {
+              const quint64 connection = thisWindow, const qint64 timeoutMs = 30'000) {
         sent_.append(name);
         const bool change = kind == "change";
         auto request =
@@ -456,6 +457,8 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QCOMPARE(wait({{"timeout_ms", 10'000}}), 0);
         QCOMPARE(wait({{"timeout_ms", -5}}), 0);
         QCOMPARE(wait({{"timeout_ms", 1e15}}), 15'000);
+        QCOMPARE(wait({{"timeout_ms", std::numeric_limits<qint64>::min()}}), 0);
+        QCOMPARE(wait({{"timeout_ms", std::numeric_limits<qint64>::max()}}), 15'000);
         // An app from before `timeout_ms` listens for 20 seconds.
         QCOMPARE(wait({}), 4'000);
         QCOMPARE(wait({{"timeout_ms", "30000"}}), 4'000);
@@ -485,14 +488,17 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
 
     // The client has given up, or will before an answer reaches it, so a free slot does not matter.
     void aCommandThatArrivesTooLateNeverRuns_data() {
-        QTest::addColumn<int>("timeoutMs");
-        QTest::newRow("none left") << 0;
-        QTest::newRow("overdue") << -5;
-        QTest::newRow("only enough for the answer") << 1'000;
+        QTest::addColumn<qint64>("timeoutMs");
+        QTest::newRow("none left") << qint64(0);
+        QTest::newRow("overdue") << qint64(-5);
+        QTest::newRow("only enough for the answer") << qint64(1'000);
+        // Taking the answer's second from these would overflow.
+        QTest::newRow("smallest number") << std::numeric_limits<qint64>::min();
+        QTest::newRow("near the smallest number") << std::numeric_limits<qint64>::min() + 999;
     }
 
     void aCommandThatArrivesTooLateNeverRuns() {
-        QFETCH(int, timeoutMs);
+        QFETCH(qint64, timeoutMs);
         Rig rig;
         rig.send("too-late", "change", "/a", thisWindow, timeoutMs);
         QCOMPARE(rig.answers.value("too-late"), QString("git_expired"));
@@ -500,6 +506,13 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTRY_VERIFY(rig.started().contains("in-time"));
         QTest::qWait(settleMs);
         QCOMPARE(rig.started(), QStringList{"in-time"});
+    }
+
+    void theLargestTimeoutStillRuns() {
+        Rig rig;
+        rig.send("patient", "change", "/a", thisWindow, std::numeric_limits<qint64>::max());
+        QTRY_VERIFY(rig.started().contains("patient"));
+        QVERIFY(rig.timeLeft("patient") > 0);
     }
 
     void oneCheckoutKeepsItsOrderHoweverItIsWritten_data() {

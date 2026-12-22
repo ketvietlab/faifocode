@@ -13,6 +13,8 @@ namespace {
 
 // Clients from before `timeout_ms` stop listening after 20 seconds.
 constexpr int unstatedClientTimeoutMs = 20'000;
+// Longer than any client listens.
+constexpr int maximumClientTimeoutMs = 3'600'000;
 constexpr int maximumWaitMs = 15'000;
 // Starting Git, and the answer's way back over SSH.
 constexpr int answerMarginMs = 1'000;
@@ -26,8 +28,10 @@ QJsonObject busy() {
                                "Try again in a moment.");
 }
 
-qint64 clientTimeout(const QJsonObject& request) {
-    return request.value("timeout_ms").toInteger(unstatedClientTimeoutMs);
+// The request can hold any number, so it is bounded before anything is subtracted from it.
+int clientTimeout(const QJsonObject& request) {
+    return int(std::clamp<qint64>(request.value("timeout_ms").toInteger(unstatedClientTimeoutMs), 0,
+                                  maximumClientTimeoutMs));
 }
 
 } // namespace
@@ -44,14 +48,13 @@ OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, Execute ex
 OwnerWorkspaceGitQueue::~OwnerWorkspaceGitQueue() = default;
 
 int OwnerWorkspaceGitQueue::waitMilliseconds(const QJsonObject& request) {
-    const qint64 spare =
-        std::max<qint64>(clientTimeout(request), 0) - ownerWorkspaceGitTimeoutMs - answerMarginMs;
-    return int(std::clamp<qint64>(spare, 0, maximumWaitMs));
+    const int spare = clientTimeout(request) - ownerWorkspaceGitTimeoutMs - answerMarginMs;
+    return std::clamp(spare, 0, maximumWaitMs);
 }
 
 void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& request,
                                  Reply reply) {
-    const qint64 answerWithin = clientTimeout(request) - answerMarginMs;
+    const int answerWithin = clientTimeout(request) - answerMarginMs;
     if (answerWithin <= 0) {
         // Even with a slot free: the client reports a failure before an answer could reach it.
         reply(refusal("git_expired", "This Git command reached the machine too late, so it did "
