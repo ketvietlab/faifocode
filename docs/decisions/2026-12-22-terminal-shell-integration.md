@@ -65,7 +65,8 @@ answers for the visible screen, so `VtermLineInfo.c` reads them for the primary 
 
 - Features read `commands()` and `currentDirectory()` and do not parse output.
 - bash before 4.4 has no `PS0`, so the script uses a `DEBUG` trap. If the user has one, it stays and
-  commands are not recorded.
+  commands are not recorded. That bash also does not call the trap for a line that is only a
+  subshell, such as `(make)`, so it records nothing for it.
 - A bash command that `HISTCONTROL` keeps out of the history is read from the screen and is not
   exact.
 - A program that rewrites lines above it without the alternate screen, or scrolls part of the

@@ -12,4 +12,4 @@ FAIFOCODE_TEST_SHELLS=/path/to/fish-3/fish:/path/to/fish-4/fish \
 ```
 
 Copy the files here under a name that ends in `.session`. The test runs in an empty home folder
-and replaces its path, so check that no host or user name is left before committing.
+and replaces its path and the host name; check that neither is left before committing.

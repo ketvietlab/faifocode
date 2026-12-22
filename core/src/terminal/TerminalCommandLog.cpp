@@ -22,9 +22,10 @@ void TerminalCommandLog::promptStarted(const Position at) {
     while (!records_.empty()) {
         Record& last = records_.back();
         if ((last.promptLine >= 0 ? last.promptLine : last.outputLine) < at.line) {
-            if (last.outputEndLine > at.line) {
-                last.outputEndLine = at.line;
-                last.outputLine = std::min(last.outputLine, at.line);
+            // Output without a final line break shares its last line with the prompt.
+            if (last.outputEndLine > endLine(at)) {
+                last.outputEndLine = endLine(at);
+                last.outputLine = std::min(last.outputLine, last.outputEndLine);
                 changed_ = true;
             }
             break;

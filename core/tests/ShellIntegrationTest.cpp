@@ -7,6 +7,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -49,12 +50,12 @@ void verifySession(const TerminalSession& session, const QString& folder) {
         QVERIFY(command.commandIsExact);
         QCOMPARE(command.exitCode, std::optional(step.exitCode));
         QVERIFY(!command.isRunning());
-        QVERIFY2(session.lineText(command.promptRow).startsWith(QStringLiteral("test> ")),
+        QVERIFY2(session.lineText(command.promptRow).contains(QStringLiteral("test> ")),
                  qPrintable(session.lineText(command.promptRow)));
         if (step.output != nullptr)
             QCOMPARE(session.lineText(command.outputRow), QString::fromUtf8(step.output));
         if (index > 0)
-            QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow);
+            QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow - 1);
     }
     QCOMPARE(QFileInfo(session.currentDirectory()).fileName(), QStringLiteral("dự án"));
     if (!folder.isEmpty())
@@ -202,6 +203,8 @@ void ShellIntegrationTest::marksRealShells() {
     if (const QString folder = qEnvironmentVariable("FAIFOCODE_RECORD_SHELL_SESSIONS");
         !folder.isEmpty()) {
         recorded.replace(QFile::encodeName(home_->path()), "/tmp/faifocode-shell");
+        recorded.replace(QFile::encodeName(QFileInfo(home_->path()).fileName()), "faifocode-shell");
+        recorded.replace("file://" + QSysInfo::machineHostName().toUtf8(), "file://localhost");
         QString name = shell;
         writeFile(folder + QLatin1Char('/') + name.replace(QLatin1Char('/'), QLatin1Char('_')),
                   recorded);
@@ -230,7 +233,10 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     TerminalSession session;
     startShell(session, shell);
     QTest::qWait(300);
-    session.sendBytes("echo \"order:${ORDER}:${ZDOTDIR}${FAIFOCODE_ZDOTDIR}:end\"\r");
+    // zsh reads $NAME:e as a modifier, and fish has no braces here.
+    session.sendBytes(name == QLatin1String("fish")
+                          ? "echo \"order:$ORDER:$ZDOTDIR$FAIFOCODE_ZDOTDIR:end\"\r"
+                          : "echo \"order:${ORDER}:${ZDOTDIR}${FAIFOCODE_ZDOTDIR}:end\"\r");
     const QString order = name == QLatin1String("zsh")
                               ? QStringLiteral("zshenv,zprofile,zshrc,zlogin")
                           : name == QLatin1String("bash") ? QStringLiteral("bash_profile,bashrc")
@@ -245,7 +251,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
 
     if (name == QLatin1String("bash")) {
         // The user's PROMPT_COMMAND still sees the exit code, and so does the next command.
-        session.sendBytes("(exit 7)\r");
+        session.sendBytes("sh -c 'exit 7'\r");
         QTRY_COMPARE_WITH_TIMEOUT(session.commands().size(), 2, 10000);
         QTest::qWait(300);
         session.sendBytes("echo \"code:$?:$LAST\"\r");

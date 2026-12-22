@@ -100,6 +100,12 @@ void TerminalMarksTest::recordsCommands() {
     QCOMPARE(session.commands().at(1).outputEndRow - session.commands().at(1).outputRow, 1);
     QCOMPARE(session.commands().at(2).outputEndRow, session.commands().at(2).outputRow);
     QVERIFY(session.commands().at(1).id < session.commands().at(2).id);
+
+    // A prompt right after such a line shares its row.
+    session.feedOutput(run("printf y", "y") + run("ls", "file\r\n"));
+    const TerminalCommand shared = session.commands().at(3);
+    QCOMPARE(session.lineText(shared.outputEndRow - 1), QStringLiteral("y$ ls"));
+    QCOMPARE(session.commands().at(4).promptRow, shared.outputRow);
 }
 
 void TerminalMarksTest::readsTheCommandFromTheScreen() {
