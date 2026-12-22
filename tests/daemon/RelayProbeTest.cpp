@@ -417,7 +417,11 @@ class RelayProbeTest : public QObject {
         QVERIFY(probe.listen(QHostAddress::LocalHost));
         const QString closed = QStringLiteral("http://127.0.0.1:%1").arg(probe.serverPort());
         probe.close();
-        const auto refused = run(httpOptions(closed, 1));
+        // Windows takes about two seconds to report a refused loopback connection, so the
+        // deadline here is the probe's default rather than this file's shorter one.
+        auto closedOptions = httpOptions(closed, 1);
+        closedOptions.timeoutMs = Options{}.timeoutMs;
+        const auto refused = run(closedOptions);
         QCOMPARE(refused.first().error, "refused");
         QCOMPARE(refused.first().errorPhase, "tcp");
     }

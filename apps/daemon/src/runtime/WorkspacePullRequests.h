@@ -28,7 +28,8 @@ struct Link final {
 };
 
 // A team passes its recorded links, each tethered to the owning task's checkout.
-// A conversation passes a checkout and uses exact-head GitHub discovery.
+// A conversation passes a checkout and uses exact-head GitHub discovery. `reason` is `gh_missing`
+// or `gh_signed_out` when this machine's GitHub CLI is why nothing could be read.
 [[nodiscard]] QJsonObject read(const QString& checkout, QList<Link> links,
                                const std::atomic_bool* cancelled, const QString& program = {});
 [[nodiscard]] QStringList scopeKey(const QString& checkout, const QList<Link>& links);

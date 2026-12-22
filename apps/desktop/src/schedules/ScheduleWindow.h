@@ -46,6 +46,7 @@ class ScheduleWindow final : public QWidget {
     void reloadList();
     void reloadDetail();
     void refreshBanner();
+    void refreshMachine();
     void select(const QString& id);
     void applyEnabled(const QString& id, bool enabled);
     void runNow();
@@ -61,6 +62,7 @@ class ScheduleWindow final : public QWidget {
     int raiseCount_{0};
     bool rebuilding_{false};
 
+    QLabel* machine_{nullptr};
     QLabel* banner_{nullptr};
     faifo::Badge* count_{nullptr};
     faifo::Select* filter_{nullptr};

@@ -467,7 +467,10 @@ class AwaitingReplyTest final : public QObject {
             const auto sourceCursor = launch.value("source_turn_cursor").toInteger();
             QVERIFY(sourceCursor > 0);
             if (flow == "recover-replaced") {
-                QVERIFY(QDir().rename(path, fixture.directory.filePath("parked")));
+                // Windows does not move a folder that is still in use, which the checkout can
+                // be for a moment after the daemon is dropped.
+                const auto parked = fixture.directory.filePath("parked");
+                QTRY_VERIFY(QFileInfo::exists(parked) || QDir().rename(path, parked));
                 QVERIFY(QDir().mkpath(path));
             }
             fixture.restart();
