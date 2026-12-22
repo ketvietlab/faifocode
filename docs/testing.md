@@ -899,7 +899,9 @@ delays reads), a connection that closes with a commit waiting, order around a ch
 the four-command limit, the wait against the client's time, a full queue and shutdown.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
-tries end and that the panel's notice is then set; `GitChangesPanelTest` renders the
+tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`
+does the same through a real daemon and its socket, with statuses that are killed or
+hang past the daemon's 15 seconds; `GitChangesPanelTest` renders the
 notice (`FAIFOCODE_GIT_OUTDATED_CAPTURE=<folder>` saves it).
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
