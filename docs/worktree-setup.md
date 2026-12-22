@@ -39,7 +39,7 @@ test:
 | `version` | Required. `1` is the only version. |
 | `timeout_minutes` | The whole run. 1 to 1440; 120 when left out. On this machine waiting for another setup is not counted. |
 | `setup.files` | Files setup depends on, such as a lock file. Setup runs again when the content of one changes. |
-| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, or is a link that leads out of the worktree, and runs again when that is so later. |
+| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, or is a link that leads out of the worktree. When one is missing later, setup runs again. |
 | `setup.steps`, `build.steps`, `test.steps` | Commands in order. Build and test are optional and run only when you choose them. |
 | `run` | Required. One command, or several lines with <code>&#124;</code>. It runs with `/bin/sh -e`. |
 | `name` | Shown while it runs; the command's first line when left out. |
@@ -106,7 +106,8 @@ the job runs. Only `setup` runs, never build or test.
 - **It fails:** the Developer is woken with the end of the log, and can run the commands again with
   its own tools and permission. A setup that succeeds, or that you stop, starts no turn.
 - **The task goes to another member:** a setup that has not finished starts again for the new one.
-- **The worktree is removed:** its setup is cancelled or stopped first.
+- **The worktree is removed:** its setup is cancelled or stopped first, also when Git then refuses
+  the removal, for example because of commits on no remote branch.
 
 A daemon that restarts while a setup waits ends it as interrupted, and wakes the Developer. The
 checkouts of a team's leader or of Planning, and worktrees outside a team, are set up only from the

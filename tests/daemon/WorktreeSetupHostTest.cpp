@@ -101,8 +101,12 @@ class WorktreeSetupHostTest final : public QObject {
         Local l;
         const auto preview = l.preview();
         QVERIFY(preview.value("ok").toBool());
-        QCOMPARE(preview.value("steps").toArray().size(), 2);
-        QCOMPARE(preview.value("steps").toArray().first().toObject().value("command").toString(),
+        // The approval is for the whole file, so all of it is shown; only setup would run now.
+        const auto steps = preview.value("steps").toArray();
+        QCOMPARE(steps.size(), 4);
+        for (int i = 0; i < 4; ++i)
+            QCOMPARE(steps.at(i).toObject().value("runs").toBool(), i < 2);
+        QCOMPARE(steps.first().toObject().value("command").toString(),
                  QStringLiteral("sh scripts/prepare.sh"));
         QCOMPARE(preview.value("worktree_path").toString(), l.f.worktree);
         QVERIFY(!preview.contains("job"));

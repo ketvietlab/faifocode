@@ -288,13 +288,19 @@ bool ManagedTaskBridge::queueTeamSetup(const setup::SetupPlan& plan,
                {.owner = owner,
                 .key = "team-setup-" + QUuid::createUuid().toString(QUuid::WithoutBraces),
                 .automatic = true},
-               [guard, root, queued](const QJsonObject& reply) {
+               [guard, root, queued, owner](const QJsonObject& reply) {
+                   *queued = reply.value("ok").toBool();
                    if (guard)
                        guard->teamSetupsStarting_.remove(root);
-                   *queued = reply.value("ok").toBool();
-                   if (!*queued)
-                       qWarning("A team task's worktree setup was not queued: %s",
-                                qPrintable(reply.value("error_message").toString()));
+                   if (*queued || !guard)
+                       return;
+                   // The assignment may have said already that it runs.
+                   guard->host_->appendAgentNotice(
+                       owner.sessionId, owner.generation,
+                       {{"kind", "worktree_setup"},
+                        {"state", "not_started"},
+                        {"body", QStringLiteral("This worktree was not set up: %1")
+                                     .arg(reply.value("error_message").toString())}});
                });
     return *queued;
 }

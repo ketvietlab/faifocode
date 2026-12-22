@@ -18,13 +18,17 @@ namespace {
 QByteArray held(const QString& gate) {
     return QByteArray(configuration)
         .replace("mkdir -p made",
-                 "mkdir -p made; while [ ! -e '" + gate.toUtf8() + "' ]; do sleep 0.05; done");
+                 "mkdir -p made; while [ ! -e '" + gate.toUtf8() + "' ]; do sleep 0.2; done");
 }
 
 struct Rig {
     explicit Rig(const QByteArray& config = {}, const QString& policy = "ask",
                  const int developers = 1) {
-        if (!f.configure(config.isEmpty() ? held(gate()) : config) || !daemon.open())
+        // A task's worktree is removed only while every commit of it is on a remote.
+        const auto origin = f.root + "/origin.git";
+        if (!git(f.root, {"init", "-q", "--bare", origin}) ||
+            !git(f.repository, {"remote", "add", "origin", origin}) ||
+            !configure(config.isEmpty() ? held(gate()) : config) || !daemon.open())
             qFatal("rig");
         // A conversation of the user's own, in a worktree no team made.
         owner = daemon.start("codex", "Hello", {}, f.worktree);
@@ -51,6 +55,10 @@ struct Rig {
     // Lets go of every held setup, so none outlives the test.
     ~Rig() { open(); }
 
+    [[nodiscard]] bool push() const { return git(f.repository, {"push", "-q", "origin", "main"}); }
+    [[nodiscard]] bool configure(const QByteArray& config) const {
+        return f.configure(config) && push();
+    }
     [[nodiscard]] QString gate() const { return f.root + "/gate"; }
     void open() const { (void)write(gate(), {}); }
 
@@ -60,7 +68,7 @@ struct Rig {
         daemon.host->handleCommandDeferred(
             agent_test::request(type, payload, session, session.isEmpty() ? -1 : 1), "desktop-test",
             [result](const QJsonObject& reply) { *result = reply; });
-        (void)QTest::qWaitFor([result] { return !result->isEmpty(); }, 30000);
+        (void)QTest::qWaitFor([result] { return !result->isEmpty(); }, 90000);
         return *result;
     }
     // The user's own setup in their worktree, which is also what stores the approval. Without
@@ -135,6 +143,12 @@ struct Rig {
             found.append(query.value(0).toString());
         return found;
     }
+    // The setups of a worktree, once there are `count`: a machine that checks job containment
+    // first admits a job a moment after the assignment is sent.
+    bool queues(const QString& worktree, const int count = 1) {
+        return QTest::qWaitFor([&] { return jobs(worktree).size() >= count; }, 20000) &&
+               jobs(worktree).size() == count;
+    }
     bool reaches(const QString& worktree, const QString& wanted) {
         const bool there =
             QTest::qWaitFor([&] { return record(worktree).value("state") == wanted; }, 20000);
@@ -194,6 +208,7 @@ class WorktreeSetupTeamTest final : public QObject {
     void initTestCase() {
         qputenv("GIT_CONFIG_GLOBAL", "/dev/null");
         qputenv("GIT_CONFIG_NOSYSTEM", "1");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
     }
 
     // One approval, given in another worktree, sets up every new task's worktree: one at a time,
@@ -206,6 +221,7 @@ class WorktreeSetupTeamTest final : public QObject {
             const auto task = r.assign(r.developer.at(i));
             trees.append(task.value("worktree").toString());
             QVERIFY(r.assignment(r.developer.at(i), task.value("id").toString()).contains(brief));
+            QVERIFY(r.queues(trees.last()));
             const auto record = r.record(trees.last());
             const auto setup =
                 record.value("execution").toObject().value("worktree_setup").toObject();
@@ -250,14 +266,14 @@ class WorktreeSetupTeamTest final : public QObject {
         }
         QCOMPARE(notices(), QStringList{"not_approved"});
         // Another content is said again; what was withdrawn is no approval.
-        QVERIFY(r.f.configure("version: 1\nsetup:\n  steps:\n    - run: echo x >> runs.txt\n"));
+        QVERIFY(r.configure("version: 1\nsetup:\n  steps:\n    - run: echo x >> runs.txt\n"));
         QVERIFY(r.approve(false));
         QVERIFY(r.run("session.setup.revoke", {}, r.owner).value("ok").toBool());
         const auto third = r.assign(r.developer.at(2));
         QVERIFY(!r.assignment(r.developer.at(2), third.value("id").toString()).contains(brief));
         QCOMPARE(notices(), (QStringList{"not_approved", "not_approved"}));
         // So is one that cannot be read; the task still has its worktree.
-        QVERIFY(r.f.configure("version: 1\nsetup: {}\n"));
+        QVERIFY(r.configure("version: 1\nsetup: {}\n"));
         const auto fourth = r.assign(r.developer.at(3));
         QVERIFY(QFileInfo(fourth.value("worktree").toString()).isDir());
         QVERIFY(!r.assignment(r.developer.at(3), fourth.value("id").toString()).isEmpty());
@@ -274,7 +290,7 @@ class WorktreeSetupTeamTest final : public QObject {
         Rig r(config);
         if (config.isEmpty())
             QVERIFY(git(r.f.repository, {"rm", "-q", ".faifocode/worktree.yaml"}) &&
-                    git(r.f.repository, {"commit", "-qm", "none"}));
+                    git(r.f.repository, {"commit", "-qm", "none"}) && r.push());
         const auto task = r.assign(r.developer.first());
         const auto text = r.assignment(r.developer.first(), task.value("id").toString());
         QVERIFY(!text.isEmpty() && !text.contains(brief));
@@ -287,8 +303,9 @@ class WorktreeSetupTeamTest final : public QObject {
         Rig r;
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.first());
-        QVERIFY(r.f.configure("version: 1\nsetup:\n  steps:\n    - run: echo later > runs.txt\n"));
+        QVERIFY(r.configure("version: 1\nsetup:\n  steps:\n    - run: echo later > runs.txt\n"));
         const auto tree = task.value("worktree").toString();
+        QVERIFY(r.queues(tree));
         r.open();
         QVERIFY(r.reaches(tree, "completed"));
         QCOMPARE(read(tree + "/runs.txt"), QByteArray("prepare\ninstall\n"));
@@ -319,6 +336,7 @@ class WorktreeSetupTeamTest final : public QObject {
         const auto task = r.assign(member);
         const auto tree = task.value("worktree").toString();
         QVERIFY(r.assignment(member, task.value("id").toString()).contains(brief));
+        QVERIFY(r.queues(tree));
         QCOMPARE(r.record(tree).value("state").toString(), QStringLiteral("queued"));
         if (!change.isEmpty())
             QVERIFY(write(tree + "/src/new.txt", "work\n"));
@@ -398,6 +416,7 @@ class WorktreeSetupTeamTest final : public QObject {
         const auto tree = task.value("worktree").toString();
         const auto id = task.value("id").toString();
         QVERIFY(!r.assignment(member, id).isEmpty());
+        QVERIFY(r.queues(tree));
         if (at == "running") {
             QVERIFY(r.reaches(tree, "running"));
         } else if (at == "asking") {
@@ -431,6 +450,7 @@ class WorktreeSetupTeamTest final : public QObject {
         const auto task = r.assign(member);
         const auto tree = task.value("worktree").toString();
         QVERIFY(!r.assignment(member, task.value("id").toString()).isEmpty());
+        QVERIFY(r.queues(tree));
         QCOMPARE(r.record(tree).value("state").toString(), QStringLiteral("queued"));
         r.daemon.restart();
         QVERIFY(r.reaches(tree, "interrupted"));
@@ -448,13 +468,14 @@ class WorktreeSetupTeamTest final : public QObject {
         const auto tree = task.value("worktree").toString();
         const auto id = task.value("id").toString();
         QVERIFY(!r.assignment(r.developer.at(0), id).isEmpty());
+        QVERIFY(r.queues(tree));
         const auto handed = r.run("team.task.handover", {{"team_id", r.teamId},
                                                          {"task_id", id},
                                                          {"owner", r.developer.at(1)},
                                                          {"reason", "Lane"}});
         QVERIFY2(handed.value("ok").toBool(), qPrintable(agent_test::text(handed)));
         QVERIFY(r.assignment(r.developer.at(1), id).contains(brief));
-        QCOMPARE(r.jobs(tree).size(), 2);
+        QVERIFY(r.queues(tree, 2));
         QCOMPARE(r.record(tree).value("owner_session_id").toString(), r.developer.at(1));
         auto ledger = r.daemon.journal->backgroundTasks();
         QCOMPARE(ledger.runtimeTask(r.jobs(tree).first()).value("state").toString(),

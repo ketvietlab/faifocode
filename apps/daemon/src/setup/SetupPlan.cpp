@@ -140,6 +140,10 @@ class Planner final {
             if (file.exists() && !file.isFile())
                 return refuse(QStringLiteral("not_a_file"),
                               QStringLiteral("%1, listed in “files”, is not a file.").arg(path));
+            if (file.exists() && !holds(plan_.worktree, file.filePath()))
+                return refuse(
+                    QStringLiteral("outside_worktree"),
+                    QStringLiteral("%1, listed in “files”, leads out of this worktree.").arg(path));
         }
         for (const QString& path : std::as_const(plan_.config.outputs))
             if (QFileInfo::exists(root.filePath(path)) &&

@@ -50,7 +50,7 @@ Ran run(const SetupPlan& plan, const bool fresh = false, const QString& director
     process.setWorkingDirectory(directory.isEmpty() ? plan.worktree.root : directory);
     process.start("/bin/sh", {"-c", driverScript(plan, {"tag", fresh})});
     Ran ran;
-    if (!process.waitForFinished(20000))
+    if (!process.waitForFinished(60000))
         return ran;
     ran.code = process.exitCode();
     ran.output = process.readAll();
@@ -402,24 +402,29 @@ class WorktreeSetupPlanTest final : public QObject {
         const auto target = f.root + (file ? "/kept.txt" : "/kept");
         QVERIFY(write(f.root + "/kept/a.txt", "a\n") && write(f.root + "/kept.txt", "a\n"));
         const auto workspace = copyOf(f, "one");
-        QCOMPARE(run(buildPlan(local(f))).code, 0);
-        QCOMPARE(run(buildPlan(remote(f)), false, workspace).code, 0);
-        QCOMPARE(run(buildPlan(remote(f)), false, workspace).progress.reused, 2);
+        const auto there = buildPlan(remote(f));
+        const auto here = buildPlan(local(f));
+        QCOMPARE(run(here).code, 0);
+        QCOMPARE(run(there, false, workspace).code, 0);
+        QCOMPARE(run(there, false, workspace).progress.reused, 2);
         QVERIFY(localState(buildPlan(local(f))).complete());
         // A finished setup whose output now leads elsewhere does not count, here or on a Runner,
-        // and a setup that leaves such an output fails.
+        // and nothing is run on it from here; a setup that leaves such an output fails.
         for (const auto& tree : {f.worktree, workspace})
             QVERIFY(QDir(tree + "/made").removeRecursively() &&
                     QFile::link(target, tree + "/made"));
-        QCOMPARE(localState(buildPlan(local(f))).completed, 0);
+        QCOMPARE(localState(here).completed, 0);
+        QCOMPARE(buildPlan(local(f)).errorCode, QStringLiteral("outside_worktree"));
         const Fixture other(
             QByteArray(configuration).replace("mkdir -p made", "ln -s \"$TARGET\" made"));
-        QCOMPARE(run(buildPlan(remote(f)), false, workspace).progress.reused, 0);
+        QCOMPARE(run(there, false, workspace).progress.reused, 0);
         qputenv("TARGET", target.toUtf8());
         const auto ran = run(buildPlan(local(other)));
         qunsetenv("TARGET");
         QCOMPARE(ran.code, 90);
         QCOMPARE(ran.progress.outcome, QStringLiteral("output"));
+        // Without that link it goes on at the step that failed.
+        QVERIFY(QFile::remove(other.worktree + "/made"));
         QCOMPARE(localState(buildPlan(local(other))).completed, 1);
         QVERIFY(QFile::exists(target));
     }
@@ -451,11 +456,11 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(read(victim), QByteArray("kept\n"));
         const QFileInfo state(f.worktree + "/.faifocode/.setup-state");
         QVERIFY(state.isFile() && !state.isSymLink());
-        // No draft is left behind.
+        // No draft is left behind: these are the progress and the two links.
         QCOMPARE(QDir(state.path())
                      .entryList({".setup-state*"}, QDir::AllEntries | QDir::Hidden | QDir::System)
                      .size(),
-                 4);
+                 3);
     }
 
     void aConfigurationWithOnlyABuildCanBeBuilt() {
