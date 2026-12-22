@@ -810,12 +810,12 @@ class MachineEndToEndTest final : public QObject {
                                            "refs/heads/topic/ssh"}),
                  0);
 
-        // An existing conversation moves to it from the picker.
+        // An existing conversation, named by its last prompt, moves to it from the picker.
         row = nullptr;
         const auto conversationRow = [&] {
             for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
                 if (candidate->isVisibleTo(remote) &&
-                    candidate->text() == QStringLiteral("continue"))
+                    candidate->text() == QStringLiteral("from the machine window"))
                     row = candidate;
             return row != nullptr;
         };
