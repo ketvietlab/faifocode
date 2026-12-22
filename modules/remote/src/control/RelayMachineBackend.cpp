@@ -48,6 +48,7 @@ RelayMachineBackend::RelayMachineBackend(ControlV2Client* client, QString relayM
     for (const auto& entry : outbox_.pending())
         if (entry.envelope.value("kind") == "session.prepare")
             recoveredPreparations_.insert(entry.id());
+    (void)loadEnded();
     if (client_) {
         connect(client_, &ControlV2Client::credentialRevoked, this,
                 [this] { failed(QStringLiteral("Account changed.")); });

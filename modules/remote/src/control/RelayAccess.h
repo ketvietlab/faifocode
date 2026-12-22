@@ -7,6 +7,9 @@
 // reaches the user.
 namespace faifocode::remote {
 
+// The entitlement the relay requires, as the account's session names it.
+inline constexpr auto relayEntitlementName = "ketplus.relay";
+
 [[nodiscard]] inline bool relayAccessRefused(const QString& error) {
     return error == QLatin1String("entitlement_required");
 }

@@ -1821,6 +1821,158 @@ class RemoteRelayBackendTest final : public QObject {
         QCOMPARE(relay.submissions.value(commandOf(relay, "session.start_turn")), 1);
     }
 
+    // Two commands in flight: the first is refused, which ends both and rotates the session, so
+    // the second is answered invalid_access for the access token it was sent with.
+    void aCommandOvertakenByTheRefusalIsNotSentAgain() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        connectAndWait(backend);
+        QJsonObject listing;
+        settledListing(backend, &listing);
+        const auto before = relay.submissions;
+        relay.entitlements = QJsonArray{};
+        relay.refuseNext = {{"session.start_turn", {403, "entitlement_required"}},
+                            {"session.rename", {401, "invalid_access"}}};
+        Answer turn;
+        Answer rename;
+        backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+        backend.renameConversation("opaque-session", 3, "Later", rename.callback());
+        QTRY_VERIFY(turn.done && rename.done);
+        QVERIFY(!turn.error.isEmpty() && !rename.error.isEmpty());
+        QVERIFY(relay.refuseNext.isEmpty()); // both had been sent
+        QTRY_COMPARE(relay.refreshes, 1);
+        QTest::qWait(100);
+        const auto sentOnce = [&] {
+            int sent = 0;
+            for (auto it = relay.submissions.cbegin(); it != relay.submissions.cend(); ++it)
+                if (!before.contains(it.key())) {
+                    if (it.value() != 1)
+                        return false;
+                    ++sent;
+                }
+            return sent == 2;
+        };
+        QVERIFY(sentOnce());
+        // Nor when access returns.
+        connectAndWait(backend);
+        QTest::qWait(100);
+        QVERIFY(sentOnce());
+        QCOMPARE(readsOf(relay, "session.rename"), 0);
+    }
+
+    // A command that waits for a new access token when the access ends never leaves this device.
+    void aCommandEndedWhileTheSessionRotatesIsNotSent() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        auto options = fastOptions(dir.filePath("outbox.json"));
+        options.eventPollMilliseconds = 60000; // no other request asks for the token
+        RelayMachineBackend backend(&client, "linux-host", options);
+        connectAndWait(backend);
+        QJsonObject listing;
+        settledListing(backend, &listing);
+        const auto before = relay.submissions;
+        bool expire = true;
+        int waiting = -1;
+        network.handler = [&](const QNetworkRequest& request, const QByteArray& body) {
+            const auto path = request.url().path();
+            if (expire && path.endsWith("/keys")) {
+                expire = false;
+                RemoteControlTestAccess::expireCredential(client);
+            } else if (path.endsWith("/v2/auth/refresh")) {
+                // Runs before the rotation is answered.
+                QTimer::singleShot(0, &backend, [&] {
+                    waiting = int(backend.pendingCommands().size());
+                    backend.endRelayAccess();
+                });
+            }
+            return relay.handle(request, body);
+        };
+        Answer turn;
+        backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+        QTRY_VERIFY(turn.done);
+        QVERIFY(!turn.error.isEmpty());
+        QCOMPARE(waiting, 1);
+        QTRY_COMPARE(relay.refreshes, 1);
+        QTest::qWait(100);
+        QCOMPARE(relay.submissions, before);
+    }
+
+    // The outbox could not record the end, and the app starts again with the file as it was.
+    void anEndedCommandIsNotSentByANewBackend_data() {
+        QTest::addColumn<bool>("unreadable");
+        QTest::newRow("ended-commands-known") << false;
+        QTest::newRow("ended-commands-unreadable-at-first") << true;
+    }
+    void anEndedCommandIsNotSentByANewBackend() {
+        QFETCH(bool, unreadable);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("outbox.json");
+        const auto backup = dir.filePath("saved.json");
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::persist(client);
+        QString id;
+        {
+            RelayMachineBackend backend(&client, "linux-host", fastOptions(path));
+            connectAndWait(backend);
+            Answer listing;
+            backend.listConversations({}, listing.callback());
+            QTRY_VERIFY(listing.done);
+            relay.hostPaused = true;
+            Answer turn;
+            backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+            QTRY_COMPARE(readsOf(relay, "session.start_turn"), 1);
+            id = commandOf(relay, "session.start_turn");
+            QVERIFY(QFile::rename(path, backup));
+            QVERIFY(QDir().mkdir(path)); // QSaveFile cannot replace a directory.
+            backend.endRelayAccess();
+            QVERIFY(turn.done);
+            QVERIFY(!turn.error.isEmpty());
+        }
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(backup, path));
+        {
+            CommandOutbox disk(path);
+            QVERIFY(disk.load());
+            QVERIFY(disk.isPending(id)); // the file alone would send it again
+        }
+        relay.hostPaused = false;
+        const auto recorded = [&] {
+            CommandOutbox disk(path);
+            return disk.load() && disk.isCompleted(id) && !disk.isPending(id);
+        };
+        ControlV2Client next(QUrl{origin});
+        RemoteControlTestAccess::transport(next, network);
+        if (unreadable)
+            r03::failReadsOf = "ended-commands";
+        RelayMachineBackend restarted(&next, "linux-host", fastOptions(path));
+        connectAndWait(restarted);
+        QTest::qWait(100);
+        QCOMPARE(relay.submissions.value(id), 1);
+        if (unreadable) {
+            QVERIFY(!recorded());
+            r03::failReadsOf.clear();
+            restarted.disconnectFromRelay();
+            connectAndWait(restarted);
+        }
+        QTRY_VERIFY(recorded());
+        QVERIFY(restarted.pendingCommands().isEmpty());
+        QCOMPARE(next.endedCommands("linux-host"), std::optional<QStringList>(QStringList{}));
+        QTest::qWait(100);
+        QCOMPARE(relay.submissions.value(id), 1);
+        QCOMPARE(relay.executions.value(id), 0);
+    }
+
     void anEndedCommandIsNotSentWhileItsRecordCannotBeWritten() {
         QTemporaryDir dir;
         const auto path = dir.filePath("outbox.json");

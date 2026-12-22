@@ -131,8 +131,12 @@ class RelayMachineBackend final : public MachineBackend {
     // endRelayAccess(); `refused` is the command the relay refused the first time it was sent,
     // which therefore never ran.
     void endAccess(const QString& refused);
-    // Records an ended command again whose record could not be written.
-    void forgetEnded(const QString& id);
+    // Records commands that ended with the relay access, and those still in ended_, so that no
+    // backend sends them again.
+    void recordEnded(const QStringList& ids);
+    // Reads the ended commands an unwritable outbox left in the credential store; false while
+    // that store cannot be read.
+    bool loadEnded();
     // Ends every request of this link: callbacks of outbox commands that may still run report
     // {"status": "queued"} (their outcome arrives through commandCompleted), the rest fail.
     void fence(const QString& reason);
@@ -197,8 +201,9 @@ class RelayMachineBackend final : public MachineBackend {
     // withdrawn, because only these provably never reached it.
     QSet<QString> unsent_;
     // Commands ended with the relay access whose record the outbox could not take yet: never
-    // sent again.
+    // sent again. Kept in the credential store meanwhile.
     QSet<QString> ended_;
+    bool endedLoaded_{false};
     struct Waiter {
         quint64 id{0};
         Callback callback;

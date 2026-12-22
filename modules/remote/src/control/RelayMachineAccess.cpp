@@ -61,14 +61,11 @@ void RelayMachineBackend::endAccess(const QString& refused) {
         Callback callback;
     };
     QList<Ended> ended;
-    for (const auto& id : pendingCommands()) {
-        // Recorded as done, so access granted later never runs a request the user was told
-        // about as failed: only the user sends it again.
-        QString storage;
-        if (!outbox_.complete(id, &storage)) {
-            qWarning("Relay command outbox not updated: %s", qUtf8Printable(storage));
-            ended_.insert(id);
-        }
+    const auto pending = pendingCommands();
+    // Recorded before anything is reported, so access granted later never runs a request the
+    // user was told about as failed: only the user sends it again.
+    recordEnded(pending);
+    for (const auto& id : pending) {
         const bool neverRan = id == refused || unsent.contains(id);
         ended.append({id,
                       neverRan ? hint
@@ -87,12 +84,37 @@ void RelayMachineBackend::endAccess(const QString& refused) {
     }
 }
 
-void RelayMachineBackend::forgetEnded(const QString& id) {
+bool RelayMachineBackend::loadEnded() {
+    if (endedLoaded_ || !client_)
+        return endedLoaded_;
+    const auto stored = client_->endedCommands(relayMachineId_);
+    if (!stored)
+        return false;
+    ended_.unite(QSet<QString>(stored->cbegin(), stored->cend()));
+    endedLoaded_ = true;
+    return true;
+}
+
+void RelayMachineBackend::recordEnded(const QStringList& ids) {
+    // Those of an earlier process are kept with these.
+    (void)loadEnded();
+    ended_.unite(QSet<QString>(ids.cbegin(), ids.cend()));
+    if (ended_.isEmpty())
+        return;
     QString storage;
-    if (outbox_.complete(id, &storage))
-        ended_.remove(id);
-    else
-        qWarning("Relay command outbox not updated: %s", qUtf8Printable(storage));
+    if (outbox_.complete(ended_.values(), &storage)) {
+        ended_.clear();
+        // One that stays stored only names commands the outbox no longer sends.
+        if (client_)
+            (void)client_->storeEndedCommands(relayMachineId_, {});
+        return;
+    }
+    qWarning("Relay command outbox not updated: %s", qUtf8Printable(storage));
+    // The file still lists them as waiting. The credential store is another place, so a new
+    // backend or the next start of the app knows not to send them.
+    QString credentials;
+    if (client_ && !client_->storeEndedCommands(relayMachineId_, ended_.values(), &credentials))
+        qWarning("Ended Relay commands not stored: %s", qUtf8Printable(credentials));
 }
 
 } // namespace faifocode::remote

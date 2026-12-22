@@ -53,6 +53,7 @@ bool ControlV2Client::setCredential(const QJsonObject& credential, QString* erro
     refreshing_ = false;
     rotationDue_ = false;
     refusalRefreshed_ = false;
+    relayRefused_ = false;
     ++pairingEpoch_;
     credentials_.remove("refresh-operation");
     const auto waiters = std::exchange(refreshWaiters_, {});
@@ -150,31 +151,16 @@ bool ControlV2Client::accessTokenFresh() const {
     return QDateTime::fromString(credential_.value("expiresAt").toString(), Qt::ISODateWithMs) >
            QDateTime::currentDateTimeUtc().addSecs(30);
 }
-void ControlV2Client::refreshEntitlements() {
-    if (!signedIn())
-        return;
-    refusalRefreshed_ = false;
-    rotateNow();
-}
-void ControlV2Client::rotateNow() {
-    rotationDue_ = true;
-    accessToken([](const QString&, const QString&) {});
-}
-void ControlV2Client::entitlementRefused(const QString& token) {
-    // The relay reads the account's grants on every request, while the session names them as of
-    // its last rotation: rotate it once. Requests refused together share that rotation, and one
-    // sent before it says nothing about the session there is now.
-    if (refusalRefreshed_ || refreshing_ || token != credential_.value("accessToken").toString())
-        return;
-    refusalRefreshed_ = true;
-    rotateNow();
-}
 void ControlV2Client::settleRefresh(const QString& failure, const bool answered) {
     refreshing_ = false;
     // Without an answer the relay may have rotated the session already: the next access asks
     // again with the same operation, which replays that rotation.
     if (failure.isEmpty() || answered)
         rotationDue_ = false;
+    // The relay refused both the account and the rotation that would name what it holds: the
+    // refusal stands until a later rotation names the Relay again.
+    const bool dropped =
+        !failure.isEmpty() && answered && signedIn() && relayRefused_ && dropRefusedEntitlement();
     if (!failure.isEmpty())
         refusalRefreshed_ = false;
     // A rotation that was refused before it was needed leaves a token that still works.
@@ -182,6 +168,8 @@ void ControlV2Client::settleRefresh(const QString& failure, const bool answered)
     const auto token = usable ? credential_.value("accessToken").toString() : QString{};
     for (const auto& waiter : std::exchange(refreshWaiters_, {}))
         waiter(token, usable ? QString{} : failure);
+    if (dropped)
+        emit entitlementsChanged();
 }
 void ControlV2Client::accessToken(std::function<void(const QString&, const QString&)> done) {
     if (!storageReadError_.isEmpty()) {
@@ -238,10 +226,12 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
                 value.insert("deviceKeyVersion", keyVersion_);
                 // A rotation that names no entitlements keeps the ones the session had: without
                 // them Desktop would hide the Relay (Pro) and ask the user to sign in again. The
-                // service still enforces every paid route itself.
+                // service still enforces every paid route itself. One the relay has refused since
+                // is not kept: the session is without it until a rotation names it again.
                 if (!value.value("entitlements").isArray() &&
                     credential_.value("entitlements").isArray())
-                    value.insert("entitlements", credential_.value("entitlements"));
+                    value.insert("entitlements", keptEntitlements());
+                relayRefused_ = false;
                 // The old refresh token may already be spent: this process keeps the rotated
                 // one, and the write is retried on the next access. The refresh operation stays
                 // until it is stored, so a restart replays the same rotation (#88).
@@ -262,6 +252,7 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
                 signerVersions_.clear();
                 ++pairingEpoch_;
                 credential_ = {};
+                relayRefused_ = false;
                 deviceId_.clear();
                 pairingClaims_.clear();
                 credentials_.remove("user-session");
@@ -291,6 +282,7 @@ void ControlV2Client::signOut(Callback done) {
     refreshing_ = false;
     rotationDue_ = false;
     refusalRefreshed_ = false;
+    relayRefused_ = false;
     ++pairingEpoch_;
     // Emptied before the credential is removed, as in setCredential: a credential that
     // survives a failed removal must not adopt host keys on the next start (#88).

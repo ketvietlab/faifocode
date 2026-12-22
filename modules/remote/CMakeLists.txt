@@ -109,6 +109,7 @@ add_library(faifocode_remote_control STATIC
     src/control/ControlV2Client.h src/control/ControlV2Client.cpp
     src/control/ControlV2Authentication.cpp src/control/ControlV2Sessions.cpp
     src/control/ControlV2Content.h src/control/ControlV2Projection.cpp
+    src/control/ControlV2Entitlements.cpp
     src/control/ControlV2Restore.cpp
     src/control/ControlV2Restore.h
     src/control/ControlV2Transcript.cpp

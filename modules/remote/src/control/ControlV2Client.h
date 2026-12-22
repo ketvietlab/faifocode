@@ -46,6 +46,12 @@ class ControlV2Client final : public QObject {
     // what it held at the last rotation. The client does this by itself once when the relay
     // refuses a request with entitlement_required.
     void refreshEntitlements();
+    // Commands for a machine that ended with the account's Relay access while its outbox file
+    // could not record it (RelayMachineBackend). Nothing when the store could not be read, which
+    // must not be taken for none.
+    [[nodiscard]] std::optional<QStringList> endedCommands(const QString& machineId) const;
+    bool storeEndedCommands(const QString& machineId, const QStringList& ids,
+                            QString* error = nullptr);
     // Returns the relay-owned authorization URL; the UI opens it in the system browser.
     void startSignIn(Callback done);
     void cancelSignIn();
@@ -117,7 +123,10 @@ class ControlV2Client final : public QObject {
     void transcriptWindow(const QJsonObject& session, const QJsonObject& window, Callback done);
     // Persist the prepared encrypted envelope before sending and retry that exact ciphertext.
     void prepareCommand(const QJsonObject& intent, const QJsonObject& plaintext, Callback done);
-    void submit(const QJsonObject& encryptedIntent, Callback done);
+    // `wanted` is asked right before each send, after any wait for a token rotation: when it
+    // answers false, nothing (more) is sent. Without it the command is always wanted.
+    using Wanted = std::function<bool()>;
+    void submit(const QJsonObject& encryptedIntent, Callback done, const Wanted& wanted = {});
     void command(const QJsonObject& submittedIntent, Callback done);
     // Commands scoped to a catalog worktree before a conversation exists there (session.create,
     // worktree.configuration.read, worktree.branches.read). `intent` names kind, workspaceId,
@@ -127,7 +136,8 @@ class ControlV2Client final : public QObject {
     // retry that exact ciphertext, as for session commands.
     void prepareWorktreeCommand(const QJsonObject& intent, const QJsonObject& plaintext,
                                 Callback done);
-    void submitWorktreeCommand(const QJsonObject& envelope, Callback done);
+    void submitWorktreeCommand(const QJsonObject& envelope, Callback done,
+                               const Wanted& wanted = {});
     // The command's state; a terminal one carries the verified, decrypted `result`.
     void worktreeCommand(const QJsonObject& envelope, Callback done);
     [[nodiscard]] static QByteArray commandAssociatedData(const QJsonObject& intent);
@@ -199,13 +209,17 @@ class ControlV2Client final : public QObject {
     // `resend`: a request refused only because the session was rotated while it was in flight is
     // sent once more with the new access token.
     void authorized(const QByteArray& method, const QString& path, const QJsonValue& body,
-                    Callback done, bool resend = true);
+                    Callback done, const Wanted& wanted = {}, bool resend = true);
     void accessToken(std::function<void(const QString&, const QString&)> done);
     [[nodiscard]] bool accessTokenFresh() const;
     // Rotates the session although its access token is still fresh.
     void rotateNow();
-    // The relay refused the account a request sent with `token`.
-    void entitlementRefused(const QString& token);
+    // The relay refused the account a request.
+    void entitlementRefused();
+    // The session's entitlements, without the Relay once it was refused.
+    [[nodiscard]] QJsonArray keptEntitlements() const;
+    // Takes the refused Relay out of the session; false when the session did not name it.
+    bool dropRefusedEntitlement();
     // Ends a rotation: `answered` when the relay refused it, so the session is as it was.
     void settleRefresh(const QString& failure, bool answered);
     void sessionKeys(const QJsonObject& session,
@@ -260,6 +274,8 @@ class ControlV2Client final : public QObject {
     // The entitlements were read again after a refusal; no further refusal rotates the session
     // until it is rotated for another reason.
     bool refusalRefreshed_{false};
+    // The relay refused the account, and no rotation has settled since what it holds.
+    bool relayRefused_{false};
     QList<std::function<void(const QString&, const QString&)>> refreshWaiters_;
 };
 } // namespace faifocode::remote

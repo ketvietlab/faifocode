@@ -1030,7 +1030,13 @@ class MachineEndToEndTest final : public QObject {
     }
 
     // Relay access ends while a conversation is open, and returns.
+    void aRefusedAccountSeesTheUpgradeHintUntilAccessReturns_data() {
+        QTest::addColumn<bool>("named");
+        QTest::newRow("rotation-names-entitlements") << true;
+        QTest::newRow("rotation-names-none") << false;
+    }
     void aRefusedAccountSeesTheUpgradeHintUntilAccessReturns() {
+        QFETCH(bool, named);
         r03::resetCredentials();
         QTemporaryDir dir;
         FixtureTransport network;
@@ -1105,7 +1111,8 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY(composer->isEnabled() && send->isEnabled());
 
         // The grant ends; the session still names it until the relay refuses a message.
-        relay.entitlements = QJsonArray{};
+        if (named)
+            relay.entitlements = QJsonArray{};
         relay.refuseCommands = true;
         composer->setPlainText("refused message");
         send->click();

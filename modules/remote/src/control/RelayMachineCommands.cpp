@@ -181,6 +181,12 @@ void RelayMachineBackend::persistAndDeliver(OutboxRoute route, const QJsonObject
 }
 
 void RelayMachineBackend::resume() {
+    if (!loadEnded()) {
+        // Some of these may have ended with the relay access: they wait for the next connection.
+        qWarning("Relay commands not resumed: the ended ones could not be read.");
+        return;
+    }
+    recordEnded({});
     for (const auto& entry : outbox_.pending())
         deliver(entry);
 }
@@ -189,11 +195,9 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
     const auto id = entry.id();
     if (state_ != ConnectionState::Connected || delivering_.contains(id))
         return;
-    if (ended_.contains(id)) {
-        // It was reported as failed when Relay access ended: only its record is missing.
-        forgetEnded(id);
+    // Reported as failed when Relay access ended: only its record is missing.
+    if (ended_.contains(id))
         return;
-    }
     if (QDateTime::currentMSecsSinceEpoch() - entry.createdAt >
         options_.commandLifetimeMilliseconds) {
         finish(id, {}, QStringLiteral("The command expired before the host answered."));
@@ -225,11 +229,16 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
             // The relay refused this envelope for good (scope, grant, idempotency conflict).
             finish(id, {}, error);
         });
+    // Once this link has stopped, the client neither sends the command nor repeats it for a new
+    // access token: it has ended, or waits in the outbox for the next connection.
+    const auto wanted = [self = QPointer<RelayMachineBackend>(this), generation] {
+        return self && self->generation_ == generation;
+    };
     // The same envelope every time: the relay answers a repeat with the command it already has.
     if (entry.route == OutboxRoute::Worktree)
-        client_->submitWorktreeCommand(entry.envelope, submitted);
+        client_->submitWorktreeCommand(entry.envelope, submitted, wanted);
     else
-        client_->submit(entry.envelope, submitted);
+        client_->submit(entry.envelope, submitted, wanted);
 }
 
 void RelayMachineBackend::poll(const CommandOutbox::Entry& entry) {

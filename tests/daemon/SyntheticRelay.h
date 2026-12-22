@@ -68,6 +68,8 @@ class SyntheticRelay {
     // (refuseReads) are answered 403 entitlement_required, as the relay checks on each request.
     bool refuseCommands{false};
     bool refuseReads{false};
+    // The next submission of a command kind is answered with this status and code, once.
+    QHash<QString, std::pair<int, QString>> refuseNext;
     // POST /v2/auth/refresh: how often, and the entitlements the rotated session names (none
     // named while unset).
     int refreshes{0};
@@ -242,6 +244,10 @@ class SyntheticRelay {
                                                       const QByteArray& bytes, bool worktree) {
         const auto id = body.value("id").toString();
         ++submissions[id];
+        if (const auto kind = body.value("kind").toString(); refuseNext.contains(kind)) {
+            const auto [status, code] = refuseNext.take(kind);
+            return std::pair{status, QJsonObject{{"code", code}, {"message", ""}}};
+        }
         if (refuseCommands)
             return refusedAccount();
         if (refusedKinds.contains(body.value("kind").toString()))

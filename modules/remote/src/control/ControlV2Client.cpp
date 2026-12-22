@@ -57,16 +57,6 @@ ControlV2Client::ControlV2Client(QUrl origin, QObject* parent)
     hostPinsStored_ = !pins.isEmpty();
     hostPins_ = pinsDocument.object();
 }
-std::optional<QStringList> ControlV2Client::entitlements() const {
-    const QJsonValue value = credential_.value("entitlements");
-    if (!value.isArray())
-        return std::nullopt;
-    QStringList names;
-    for (const QJsonValue& name : value.toArray())
-        if (name.isString())
-            names.append(name.toString());
-    return names;
-}
 bool ControlV2Client::storeHostPins(const QJsonObject& pins, QString* error) {
     if (!storageReadError_.isEmpty()) {
         if (error)
@@ -181,16 +171,22 @@ void ControlV2Client::request(const QByteArray& method, const QString& path, con
             });
 }
 void ControlV2Client::authorized(const QByteArray& method, const QString& path,
-                                 const QJsonValue& body, Callback done, const bool resend) {
+                                 const QJsonValue& body, Callback done, const Wanted& wanted,
+                                 const bool resend) {
     const auto epoch = epoch_;
-    accessToken([this, epoch, method, path, body, resend,
+    accessToken([this, epoch, method, path, body, wanted, resend,
                  done = std::move(done)](const QString& token, const QString& error) {
         if (epoch != epoch_ || !error.isEmpty()) {
             done({}, error.isEmpty() ? "Account changed." : error);
             return;
         }
+        // The caller may have ended while the access token was awaited.
+        if (wanted && !wanted()) {
+            done({}, "The request was withdrawn.");
+            return;
+        }
         request(method, path, body, token,
-                [this, method, path, body, token, resend, done = std::move(done)](
+                [this, method, path, body, token, wanted, resend, done = std::move(done)](
                     int status, const QJsonValue& value, const QString& error) {
                     if (!error.isEmpty() || (status >= 200 && status < 300)) {
                         done(value, error);
@@ -204,11 +200,11 @@ void ControlV2Client::authorized(const QByteArray& method, const QString& path,
                     if (resend && code == QLatin1String("invalid_access") &&
                         (refreshing_ || token != credential_.value("accessToken").toString())) {
                         // The session was rotated while this request was in flight.
-                        authorized(method, path, body, done, false);
+                        authorized(method, path, body, done, wanted, false);
                         return;
                     }
                     if (relayAccessRefused(code))
-                        entitlementRefused(token);
+                        entitlementRefused();
                     done(value, !code.isEmpty() ? code
                                 : temporary     ? QStringLiteral("Control transport failed.")
                                                 : QStringLiteral("Control refused the request."));
