@@ -5,6 +5,7 @@
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/McpToolResultMedia.h"
 #include "app/MachineWindows.h"
@@ -878,7 +879,7 @@ class MachineEndToEndTest final : public QObject {
         const auto shows = [&](const QString& text) {
             const auto* model = agent->messageModel();
             for (int index = 0; index < model->sourceCount(); ++index)
-                if (model->source(index).value("text").toString().contains(text))
+                if (model->source(index).value("body").toString().contains(text))
                     return true;
             return false;
         };
@@ -889,6 +890,19 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(QDir().rename(secondPath, secondPath + "-moved"));
         QVERIFY(QFile::link(worktree, secondPath));
         QCOMPARE(QFileInfo(secondPath).canonicalFilePath(), worktree);
+
+        // What the session layer reports for the first worktree stays out of the second's view.
+        auto* sessions = remote->findChild<AgentSessionManager*>();
+        QVERIFY(sessions != nullptr);
+        const int rowsBefore = agent->messageModel()->sourceCount();
+        const QVariantMap foreign{
+            {"kind", "assistant"}, {"body", "for the first"}, {"messageKey", "foreign"}};
+        emit sessions->messageAppended(worktree, rowsBefore, foreign);
+        QTest::qWait(100);
+        QVERIFY(!shows("for the first"));
+        emit sessions->messagesReset(worktree, {foreign});
+        QTest::qWait(100);
+        QVERIFY(!shows("for the first") && shows("in the second"));
 
         QVERIFY(startTurn(worktree, QStringLiteral("in the first")));
         QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("in the first")),
