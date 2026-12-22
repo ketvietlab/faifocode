@@ -37,8 +37,10 @@ class OwnerWorkspaceGitQueue final : public QObject {
     // Drops the commands still waiting, unanswered, and lets the running ones finish.
     ~OwnerWorkspaceGitQueue() override;
 
-    void run(const QString& client, const QJsonObject& request, Reply reply);
-    void clientDisconnected(const QString& client);
+    // `connection` is the socket the request came on, not the client's own id: a client keeps its
+    // id when it reconnects, and the old socket can close after the new one is in use.
+    void run(quint64 connection, const QJsonObject& request, Reply reply);
+    void connectionClosed(quint64 connection);
 
     // How long a request may wait: what its client's `timeout_ms` leaves once the command's own
     // time budget is set aside, so the answer arrives before the client gives up.
@@ -51,7 +53,7 @@ class OwnerWorkspaceGitQueue final : public QObject {
   private:
     struct Command final {
         quint64 id{0};
-        QString client;
+        quint64 connection{0};
         QString path;
         bool change{false};
         QJsonObject request;

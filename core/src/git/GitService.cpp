@@ -84,9 +84,12 @@ GitService::GitService(QObject* parent)
     : QObject(parent), gitExecutable_(QStandardPaths::findExecutable(QStringLiteral("git"))),
       refreshTimer_(new QTimer(this)) {
     refreshTimer_->setSingleShot(true);
-    // A coarse timer may fire before changeStatusRetryDue_ expires, which adds a try.
-    refreshTimer_->setTimerType(Qt::PreciseTimer);
     connect(refreshTimer_, &QTimer::timeout, this, &GitService::refresh);
+    changeStatusRetryTimer_->setSingleShot(true);
+    connect(changeStatusRetryTimer_, &QTimer::timeout, this, &GitService::refresh);
+    changeStatusBudgetTimer_->setSingleShot(true);
+    changeStatusBudgetTimer_->setTimerType(Qt::PreciseTimer);
+    connect(changeStatusBudgetTimer_, &QTimer::timeout, this, &GitService::giveUpOnChangeStatus);
     const auto gitStateChanged = [this] {
         watchGitState(); // A replaced file drops out of the watch list.
         scheduleRefresh(300);

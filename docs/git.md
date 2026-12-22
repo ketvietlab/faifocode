@@ -112,27 +112,32 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
 (`OwnerWorkspaceGitQueue`):
 
 - **Order.** Commands start in the order they arrived. Stage, unstage and commit
-  run one at a time in a checkout, and commands sent after one of them wait until
-  it is done. A change does not wait for status or diff commands already running.
+  run one at a time in a checkout, however its path is written, and commands sent
+  after one of them wait until it is done. A change does not wait for status or diff
+  commands already running.
 - **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
   client still listens (30 seconds from the desktop, less the time spent
   connecting; 20 when absent, as older apps do). A command waits for at most 15
   seconds and never into the last 16 seconds of that time, which its own budget
   and the answer need. After that, or when the queue is full, the answer is
-  `git_busy`.
-- **Never run later.** A command answered with `git_busy` has not run and will not.
-  When a client disconnects, its waiting commands are dropped; the desktop does
-  not send them again. When the daemon stops, it drops all waiting commands and
+  `git_busy`. A command that arrives with less than a second left is refused with
+  `git_expired`, even when a slot is free. The desktop does not send a command whose
+  time is already up.
+- **Never run later.** A command answered with `git_busy` or `git_expired` has not
+  run and will not. When a connection closes, its waiting commands are dropped; those
+  the same client sent on a newer connection are not. The desktop does not send
+  dropped commands again. When the daemon stops, it drops all waiting commands and
   lets the running ones finish. The outcome of a command that was running when the
   connection closed is unknown to the client, which asks the user to check.
 
 When the status after a change made in Source Control cannot be read, on this
-computer or on a machine, Source Control tries again after 1, 2 and 4 seconds, and
-not once a minute has passed since the change. A refresh for another
-reason, such as a change notice, ends the tries when it succeeds and does not use
-one up when it fails. After the last try the panel says that the files may be out
-of date, until a refresh succeeds or another folder opens. A failed refresh that
-follows no change is not tried again.
+computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No
+try starts once a minute has passed since the change. A refresh for another reason,
+such as a change notice, ends the tries when it succeeds. It does not use one up
+when it fails, and does not put the next one off. After the last try, or when a
+minute passes without an answer, the panel says that the files may be out of date,
+until a refresh succeeds or another folder opens. A failed refresh that follows no
+change is not tried again.
 
 Source Control refreshes after owner Git changes, saves from the machine editor,
 and agent activity. Use Refresh Status for changes made in an external shell.

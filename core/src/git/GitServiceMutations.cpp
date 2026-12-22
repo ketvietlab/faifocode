@@ -8,14 +8,14 @@ namespace {
 // may take half a minute to answer that it cannot.
 constexpr int maximumChangeStatusRetries = 3;
 constexpr int firstChangeStatusRetryMs = 1000;
-constexpr int changeStatusBudgetMs = 60'000;
 } // namespace
 
 void GitService::refreshAfterChange() {
     ++changeGeneration_;
     changeStatusPending_ = true;
     changeStatusRetries_ = 0;
-    changeStatusDeadline_.setRemainingTime(changeStatusBudgetMs);
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->start(changeStatusBudgetMs_);
     refresh();
 }
 void GitService::changeStatusFailed(const quint64 change) {
@@ -23,27 +23,33 @@ void GitService::changeStatusFailed(const quint64 change) {
         return;
     // A refresh for another reason, such as a change notice, can fail before the next try is due.
     // It does not use that try up.
-    const bool tryIsDue = changeStatusRetries_ == 0 || changeStatusRetryDue_.hasExpired();
-    if (tryIsDue && changeStatusRetries_ < maximumChangeStatusRetries &&
-        !changeStatusDeadline_.hasExpired()) {
-        changeStatusRetryDue_.setRemainingTime(firstChangeStatusRetryMs << changeStatusRetries_,
-                                               Qt::PreciseTimer);
-        ++changeStatusRetries_;
-    } else if (tryIsDue) {
-        if (!statusOutdated_) {
-            statusOutdated_ = true;
-            emit statusOutdatedChanged(true);
-        }
+    if (changeStatusRetryTimer_->isActive())
+        return;
+    const int delay = firstChangeStatusRetryMs << changeStatusRetries_;
+    // remainingTime() is -1 once the time is up.
+    if (changeStatusRetries_ >= maximumChangeStatusRetries ||
+        changeStatusBudgetTimer_->remainingTime() <= delay) {
+        giveUpOnChangeStatus();
         return;
     }
-    const int delay = std::max(1, static_cast<int>(changeStatusRetryDue_.remainingTime()));
-    if (!refreshTimer_->isActive() || refreshTimer_->remainingTime() > delay)
-        refreshTimer_->start(delay);
+    ++changeStatusRetries_;
+    changeStatusRetryTimer_->start(delay);
+}
+void GitService::giveUpOnChangeStatus() {
+    // A status that never answers, or is always overtaken by the next one, ends here too.
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->stop();
+    if (!statusOutdated_) {
+        statusOutdated_ = true;
+        emit statusOutdatedChanged(true);
+    }
 }
 void GitService::changeStatusSettled(const quint64 change) {
     if (change != changeGeneration_)
         return;
     changeStatusPending_ = false;
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->stop();
     if (statusOutdated_) {
         statusOutdated_ = false;
         emit statusOutdatedChanged(false);

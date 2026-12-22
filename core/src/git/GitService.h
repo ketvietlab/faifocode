@@ -2,7 +2,6 @@
 
 #include "git/GitTypes.h"
 
-#include <QDeadlineTimer>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QStringList>
@@ -43,6 +42,8 @@ class GitService final : public QObject {
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
     // The status after a change could not be read, so the snapshot may still show the old state.
     [[nodiscard]] bool statusOutdated() const { return statusOutdated_; }
+    // How long after a change its status is tried for. For tests; a minute by default.
+    void setChangeStatusBudget(int milliseconds) { changeStatusBudgetMs_ = milliseconds; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     // The staged copy of a file, which the editor's change bars compare with. Answers with
     // baseContentReady: a new file Git does not track yet has an empty base, and a file outside
@@ -78,12 +79,16 @@ class GitService final : public QObject {
     // change says nothing about it.
     void changeStatusFailed(quint64 change);
     void changeStatusSettled(quint64 change);
+    void giveUpOnChangeStatus();
     bool mutationRunning_{false};
     quint64 changeGeneration_{0};
     bool changeStatusPending_{false};
     int changeStatusRetries_{0};
-    QDeadlineTimer changeStatusRetryDue_;
-    QDeadlineTimer changeStatusDeadline_;
+    int changeStatusBudgetMs_{60'000};
+    // Apart from refreshTimer_, which every change notice starts again.
+    QTimer* changeStatusRetryTimer_{new QTimer(this)};
+    // Runs from the change until its status is read or given up on.
+    QTimer* changeStatusBudgetTimer_{new QTimer(this)};
     bool statusOutdated_{false};
 
     Runner runner_;

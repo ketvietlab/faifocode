@@ -317,7 +317,9 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
                                               : transcriptRequestTimeoutMs;
         if (git)
             call.deadline.setRemainingTime(timeoutMs);
-        QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
+        // The machine is told how long this client listens for Git, so that has to be exact.
+        QTimer::singleShot(timeoutMs, git ? Qt::PreciseTimer : Qt::CoarseTimer, this,
+                           [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
     if (!ready_) {
@@ -382,8 +384,13 @@ void DaemonClient::enqueue(QueuedCall call) {
 }
 
 void DaemonClient::sendQueued() {
-    while (ready_ && pending_.size() < maximumCallsInFlight && !queued_.isEmpty()) {
-        sendCall(queued_.takeFirst());
+    for (qsizetype next = 0;
+         ready_ && pending_.size() < maximumCallsInFlight && next < queued_.size();) {
+        // Its timer is due and reports the failure. Sent now, the command could still run.
+        if (queued_.at(next).deadline.hasExpired())
+            ++next;
+        else
+            sendCall(queued_.takeAt(next));
     }
 }
 

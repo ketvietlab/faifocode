@@ -83,12 +83,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // as steer_outcome_unknown rather than being sent twice.
     // Whether a team's check still waits for git's answer (ADR 0114, open point 3).
     [[nodiscard]] bool teamChecksPending() const;
+    // `connection` names the local socket the request came on; 0 is a caller without one.
     void handleCommandDeferred(const QJsonObject& request, const QString& clientId,
-                               CommandCallback done);
-    // A local client's connection closed: its Git commands still waiting for a turn never run.
-    void clientDisconnected(const QString& clientId) {
-        ownerWorkspaceGit_.clientDisconnected(clientId);
-    }
+                               CommandCallback done, quint64 connection = 0);
+    // A local socket closed: its Git commands still waiting for a turn never run.
+    void connectionClosed(quint64 connection) { ownerWorkspaceGit_.connectionClosed(connection); }
     // ADR 0116: a team command a paired phone sent, already opened and scoped by the cloud
     // layer. `request` is a local team.* request whose message_id is the mailbox command id;
     // team.create names its repository by path. The command meets the same TeamCoordinator

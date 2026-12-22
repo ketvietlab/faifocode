@@ -179,11 +179,10 @@ void LocalIpcServer::acceptConnections() {
             },
             Qt::QueuedConnection);
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
-            const auto closed = connections_.take(socket);
-            const quint64 id = closed.id;
+            const quint64 id = connections_.take(socket).id;
             socket->deleteLater();
             if (host_ != nullptr)
-                host_->clientDisconnected(closed.clientId);
+                host_->connectionClosed(id);
             if (terminals_ != nullptr)
                 terminals_->connectionClosed(id);
         });
@@ -491,15 +490,16 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
-        host_->handleCommandDeferred(request, it->clientId,
-                                     [server = QPointer<LocalIpcServer>(this), guardedSocket,
-                                      request](const QJsonObject& result) {
-                                         if (!server || guardedSocket.isNull() ||
-                                             !server->connections_.contains(guardedSocket))
-                                             return;
-                                         server->send(guardedSocket,
-                                                      protocol::response(request, result));
-                                     });
+        host_->handleCommandDeferred(
+            request, it->clientId,
+            [server = QPointer<LocalIpcServer>(this), guardedSocket,
+             request](const QJsonObject& result) {
+                if (!server || guardedSocket.isNull() ||
+                    !server->connections_.contains(guardedSocket))
+                    return;
+                server->send(guardedSocket, protocol::response(request, result));
+            },
+            it->id);
         return;
     }
     if (terminals_ != nullptr && terminal::TerminalHost::handles(type)) {

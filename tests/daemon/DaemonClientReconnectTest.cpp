@@ -18,6 +18,24 @@
 
 #include <memory>
 
+namespace faifocode::remote {
+class DaemonClientTestAccess {
+  public:
+    // A Git command whose time ran out while it waited for a slot, before its timer was handled.
+    static void queueExpiredGit(DaemonClient& client, DaemonClient::ResponseCallback callback) {
+        client.queued_.append({.type = "git.run",
+                               .payload = {{"path", "/repo"}},
+                               .callback = std::move(callback),
+                               .sequence = expiredSequence,
+                               .deadline = QDeadlineTimer(0)});
+    }
+    static void expire(DaemonClient& client) { client.expireTranscriptCall(expiredSequence); }
+
+  private:
+    static constexpr quint64 expiredSequence = 1'000'000;
+};
+} // namespace faifocode::remote
+
 namespace {
 
 class FakeDaemon final : public QObject {
@@ -171,6 +189,33 @@ class DaemonClientReconnectTest final : public QObject {
         QVERIFY2(left > 15'000 && left <= 29'700, qPrintable(QString::number(left)));
         const auto other = daemon.requests.at(2).value("payload").toObject();
         QVERIFY(!other.contains("timeout_ms"));
+    }
+
+    // The user is about to read that Git did not answer, so the command must not run after that.
+    void aGitCommandWhoseTimeIsUpIsNotSent() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-git-late-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+
+        using Access = faifocode::remote::DaemonClientTestAccess;
+        QStringList errors;
+        Access::queueExpiredGit(
+            client, [&errors](const QJsonObject&, const QString& error) { errors.append(error); });
+        // The next call is sent past it.
+        QVERIFY(callAnswered(client));
+        QVERIFY(errors.isEmpty());
+        Access::expire(client);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(!errors.first().isEmpty());
+        QVERIFY(callAnswered(client));
+        for (const QJsonObject& request : std::as_const(daemon.requests))
+            QVERIFY(request.value("message_type").toString() != QString("git.run"));
+        QCOMPARE(daemon.requests.size(), 3);
     }
 
     void aDaemonThatAppearsAfterRefusedAttemptsGetsRepliesToo() {

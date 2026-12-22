@@ -2,6 +2,7 @@
 
 #include "workspace/OwnerWorkspaceGit.h"
 
+#include <QDir>
 #include <QTimer>
 
 #include <algorithm>
@@ -25,6 +26,10 @@ QJsonObject busy() {
                                "Try again in a moment.");
 }
 
+qint64 clientTimeout(const QJsonObject& request) {
+    return request.value("timeout_ms").toInteger(unstatedClientTimeoutMs);
+}
+
 } // namespace
 
 OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, QObject* parent)
@@ -39,16 +44,25 @@ OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, Execute ex
 OwnerWorkspaceGitQueue::~OwnerWorkspaceGitQueue() = default;
 
 int OwnerWorkspaceGitQueue::waitMilliseconds(const QJsonObject& request) {
-    const qint64 timeout = request.value("timeout_ms").toInteger(unstatedClientTimeoutMs);
-    const qint64 spare = std::max<qint64>(timeout, 0) - ownerWorkspaceGitTimeoutMs - answerMarginMs;
+    const qint64 spare =
+        std::max<qint64>(clientTimeout(request), 0) - ownerWorkspaceGitTimeoutMs - answerMarginMs;
     return int(std::clamp<qint64>(spare, 0, maximumWaitMs));
 }
 
-void OwnerWorkspaceGitQueue::run(const QString& client, const QJsonObject& request, Reply reply) {
+void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& request,
+                                 Reply reply) {
+    if (clientTimeout(request) < answerMarginMs) {
+        // Even with a slot free: the client reports a failure before an answer could reach it.
+        reply(refusal("git_expired", "This Git command reached the machine too late, so it did "
+                                     "not run. Try again."));
+        return;
+    }
     const int wait = waitMilliseconds(request);
     const quint64 id = ++nextId_;
-    waiting_.append({id, client, request.value("path").toString(), changesOwnerWorkspace(request),
-                     request, std::move(reply), QDeadlineTimer(wait)});
+    // One checkout can be written in more than one way, such as with a slash at the end.
+    waiting_.append({id, connection, QDir::cleanPath(request.value("path").toString()),
+                     changesOwnerWorkspace(request), request, std::move(reply),
+                     QDeadlineTimer(wait)});
     startWaiting(id);
     // Everything that can start has started, so a command still last in line has to wait.
     if (waiting_.isEmpty() || waiting_.constLast().id != id)
@@ -61,10 +75,10 @@ void OwnerWorkspaceGitQueue::run(const QString& client, const QJsonObject& reque
     QTimer::singleShot(wait, this, [this, id] { expire(id); });
 }
 
-void OwnerWorkspaceGitQueue::clientDisconnected(const QString& client) {
+void OwnerWorkspaceGitQueue::connectionClosed(const quint64 connection) {
     QList<Command> dropped;
     for (qsizetype index = 0; index < waiting_.size();) {
-        if (waiting_.at(index).client == client)
+        if (waiting_.at(index).connection == connection)
             dropped.append(waiting_.takeAt(index));
         else
             ++index;

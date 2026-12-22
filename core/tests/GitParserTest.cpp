@@ -57,6 +57,8 @@ class GitParserTest final : public QObject {
     void theStatusAfterAStageIsNotRetriedForever();
     void changeNoticesDoNotUseUpTheTriesAfterAStage_data();
     void changeNoticesDoNotUseUpTheTriesAfterAStage();
+    void noTryStartsOnceTheTimeAfterAStageIsUp();
+    void theListSaysItIsOldWhenNoStatusAnswers();
     void aFailedRefreshWithoutAChangeIsNotRetried();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
@@ -805,6 +807,8 @@ struct FailingStatusMachine {
                 done(0, {}, {}, true);
             } else if (args.at(4) == "status") {
                 ++statusCalls;
+                if (silent)
+                    return;
                 if (failures > 0) {
                     --failures;
                     done(-1, {}, error, false);
@@ -831,6 +835,8 @@ struct FailingStatusMachine {
     bool staged{false};
     int failures{0};
     int statusCalls{0};
+    // The status command never answers.
+    bool silent{false};
     QByteArray error{"Git is busy on this machine. Refresh and try again."};
     faifocode::GitService service;
 };
@@ -923,24 +929,30 @@ void GitParserTest::theStatusAfterAStageIsNotRetriedForever() {
 
 void GitParserTest::changeNoticesDoNotUseUpTheTriesAfterAStage_data() {
     QTest::addColumn<bool>("recovers");
-    QTest::newRow("status keeps failing") << false;
-    QTest::newRow("status works once the notices stopped") << true;
+    QTest::addColumn<int>("noticeEveryMs");
+    QTest::addColumn<int>("refreshDelayMs");
+    QTest::newRow("status keeps failing") << false << 200 << 0;
+    QTest::newRow("status works once the notices stopped") << true << 200 << 0;
+    // Each notice puts the refresh off again, so the only refreshes are the tries.
+    QTest::newRow("notices closer than their refresh") << false << 100 << 400;
 }
 
 void GitParserTest::changeNoticesDoNotUseUpTheTriesAfterAStage() {
     QFETCH(bool, recovers);
+    QFETCH(int, noticeEveryMs);
+    QFETCH(int, refreshDelayMs);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     FailingStatusMachine machine(directory.path());
     QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
     QTimer notices;
     connect(&notices, &QTimer::timeout, &machine.service,
-            [&machine] { machine.service.scheduleRefresh(0); });
+            [&machine, refreshDelayMs] { machine.service.scheduleRefresh(refreshDelayMs); });
     machine.failures = 1000;
     QElapsedTimer sinceStage;
     sinceStage.start();
     machine.service.stageFile(directory.filePath("notes.md"));
-    notices.start(200);
+    notices.start(noticeEveryMs);
 
     if (recovers) {
         QTest::qWait(1500);
@@ -950,14 +962,51 @@ void GitParserTest::changeNoticesDoNotUseUpTheTriesAfterAStage() {
         QVERIFY(outdated.isEmpty());
         return;
     }
-    // The last try is due 1 + 2 + 4 seconds after the first failure, whatever failed in between.
+    // The last try is due 1 + 2 + 4 seconds after the first failure, whatever came in between.
     QTRY_COMPARE_WITH_TIMEOUT(outdated.size(), 1, 12'000);
-    QVERIFY2(sinceStage.elapsed() >= 6900, qPrintable(QString::number(sinceStage.elapsed())));
+    // Coarse timers may fire 5% early.
+    QVERIFY2(sinceStage.elapsed() >= 6600, qPrintable(QString::number(sinceStage.elapsed())));
     notices.stop();
-    QTest::qWait(300);
+    QTest::qWait(600);
     const int calls = machine.statusCalls;
     QTest::qWait(1500);
     QCOMPARE(machine.statusCalls, calls);
+}
+
+void GitParserTest::noTryStartsOnceTheTimeAfterAStageIsUp() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    machine.service.setChangeStatusBudget(2500);
+    QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
+    const int before = machine.statusCalls;
+    machine.failures = 1000;
+    machine.service.stageFile(directory.filePath("notes.md"));
+    // The try after 1 second fails, and the next would be due 3 seconds after the stage.
+    QTRY_COMPARE_WITH_TIMEOUT(outdated.size(), 1, 2500);
+    QCOMPARE(machine.statusCalls - before, 2);
+    QTest::qWait(3000);
+    QCOMPARE(machine.statusCalls - before, 2);
+    QVERIFY(machine.service.statusOutdated());
+}
+
+void GitParserTest::theListSaysItIsOldWhenNoStatusAnswers() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    machine.service.setChangeStatusBudget(1000);
+    machine.silent = true;
+    machine.service.stageFile(directory.filePath("notes.md"));
+    QVERIFY(!machine.service.statusOutdated());
+    // Refreshes that go on overtake each other's answers.
+    QTimer notices;
+    connect(&notices, &QTimer::timeout, &machine.service,
+            [&machine] { machine.service.scheduleRefresh(0); });
+    notices.start(200);
+    QTRY_VERIFY_WITH_TIMEOUT(machine.service.statusOutdated(), 3000);
+    machine.silent = false;
+    QTRY_VERIFY(machine.showsStaged());
+    QVERIFY(!machine.service.statusOutdated());
 }
 
 void GitParserTest::aFailedRefreshWithoutAChangeIsNotRetried() {
