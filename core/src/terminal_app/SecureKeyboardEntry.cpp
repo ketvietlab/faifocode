@@ -29,7 +29,7 @@ bool terminalWindowIsActive() {
     }
     const QWidgetList windows = QApplication::topLevelWidgets();
     return std::any_of(windows.cbegin(), windows.cend(), [focused](const QWidget* window) {
-        return window->windowHandle() == focused &&
+        return window->windowHandle() == focused && window->isVisible() &&
                qobject_cast<const TerminalWindow*>(window) != nullptr;
     });
 }
@@ -71,6 +71,8 @@ void SecureKeyboardEntry::setTerminalActive(const bool active) {
     }
 }
 
+void SecureKeyboardEntry::refreshTerminalActive() { setTerminalActive(terminalWindowIsActive()); }
+
 void SecureKeyboardEntry::shutDown() {
     shutDown_ = true;
     update();
@@ -91,12 +93,13 @@ void SecureKeyboardEntry::update() {
 }
 
 void followTerminalWindows(SecureKeyboardEntry& entry) {
-    const auto refresh = [&entry] { entry.setTerminalActive(terminalWindowIsActive()); };
-    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, &entry, refresh);
-    QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, &entry, refresh);
+    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, &entry,
+                     &SecureKeyboardEntry::refreshTerminalActive);
+    QObject::connect(qGuiApp, &QGuiApplication::focusWindowChanged, &entry,
+                     &SecureKeyboardEntry::refreshTerminalActive);
     QObject::connect(qGuiApp, &QCoreApplication::aboutToQuit, &entry,
                      &SecureKeyboardEntry::shutDown);
-    refresh();
+    entry.refreshTerminalActive();
 }
 
 } // namespace faifocode

@@ -192,7 +192,7 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 `faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
-macOS runs 30 tests: `faifocode_terminal_app_tests` and
+macOS also runs two more tests: `faifocode_terminal_app_tests` and
 `faifocode_secure_keyboard_entry_tests` are built only on Apple platforms. The
 second counts fake secure input calls and never turns the real one on. Run it with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 

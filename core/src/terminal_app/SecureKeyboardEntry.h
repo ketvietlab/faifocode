@@ -37,6 +37,10 @@ class SecureKeyboardEntry final : public QObject {
 
     void setTerminalActive(bool active);
 
+    // Looks again whether a visible TerminalWindow is the active window of the active
+    // application. Windows call it when they show or hide, which need not move the focus.
+    void refreshTerminalActive();
+
     // Releases secure input for good. Later activations do not take it again.
     void shutDown();
 
@@ -55,8 +59,8 @@ class SecureKeyboardEntry final : public QObject {
     bool shutDown_{false};
 };
 
-// Tells `entry` whether a TerminalWindow is the active window of the active application, and
-// shuts it down when the application quits.
+// Refreshes `entry` when the application or its focused window changes, and shuts it down when
+// the application quits.
 void followTerminalWindows(SecureKeyboardEntry& entry);
 
 } // namespace faifocode

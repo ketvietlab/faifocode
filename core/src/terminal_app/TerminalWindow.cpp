@@ -196,6 +196,20 @@ void TerminalWindow::closeEvent(QCloseEvent* event) {
     QMainWindow::closeEvent(event);
 }
 
+void TerminalWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    if (secureEntry_ != nullptr) {
+        secureEntry_->refreshTerminalActive();
+    }
+}
+
+void TerminalWindow::hideEvent(QHideEvent* event) {
+    QMainWindow::hideEvent(event);
+    if (secureEntry_ != nullptr) {
+        secureEntry_->refreshTerminalActive();
+    }
+}
+
 void TerminalWindow::createMenus() {
     const auto add = [this](QMenu* menu, const QString& text, const QKeySequence& shortcut,
                             auto&& slot) {

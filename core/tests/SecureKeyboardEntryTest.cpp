@@ -244,11 +244,11 @@ void SecureKeyboardEntryTest::followsTheActiveTerminalWindow() {
     QVERIFY(activate(first));
     QCOMPARE(system.depth(), 1);
 
-    // The last active window hides; the other one takes over or nothing is active.
+    // Hiding releases at once, even where the platform leaves the focus on the hidden window.
     other.close();
     second.close();
     first.hide();
-    QTRY_COMPARE(system.depth(), 0);
+    QCOMPARE(system.depth(), 0);
     QVERIFY(activate(first));
     QCOMPARE(system.depth(), 1);
 
@@ -295,11 +295,10 @@ void SecureKeyboardEntryTest::saysWhenTheSystemRefuses() {
     system.refuseEnable = true;
     SecureKeyboardEntry entry(system.calls());
     TerminalWindow window(QDir::tempPath(), {}, &entry);
-    window.show();
     entry.setOn(true);
-    QVERIFY(secureIndicator(window)->isVisible());
+    QVERIFY(secureIndicator(window)->isVisibleTo(&window));
     entry.setTerminalActive(true);
-    QVERIFY(!secureIndicator(window)->isVisible());
+    QVERIFY(!secureIndicator(window)->isVisibleTo(&window));
     QVERIFY(secureAction(window)->isChecked());
 }
 
