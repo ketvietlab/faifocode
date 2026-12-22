@@ -168,13 +168,21 @@ A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
 these out of a Windows tree, so they are not in the exclude list:
 
 - tests of platform code Windows does not have: the runner app, peer, pairing and
-  run suites, macOS packaging, signing, keychain and autorelease tests;
-- the managed task host, continuation, fork, IPC, origin and remote tests and the
-  managed background end-to-end test (macOS and Linux only), and the managed task
-  runtime and native job executor tests (macOS only). Windows managed process jobs
-  are covered by `faifocode_native_job_windows_tests`;
-- the daemon runner link and Linux probe wait tests, and the journal query audit,
-  which is added only where CMake finds a system SQLite.
+  run suites, macOS packaging, signing, keychain and autorelease tests. The
+  libraries in `modules/runner` are covered: the pairing, protocol and snapshot
+  store tests run there, and `faifocode_credential_dpapi_tests` covers the store
+  that takes the Keychain's place;
+- the native job executor tests (POSIX executor; `faifocode_native_job_windows_tests`
+  covers the Windows one), and in `faifocode_managed_task_ipc_tests` the GitHub
+  wait rows, whose fake `gh` is a `/bin/sh` script. The other managed task tests
+  and the managed background end-to-end test run there, with
+  `faifocode_task_command_fixture` as the job's command (`tests/daemon/TaskCommands.h`);
+- the daemon runner link and peer session runner tests: the daemon's side builds
+  on Windows, but the other end of each test is code from `apps/runner`, which
+  does not;
+- the journal query audit, which is added only where CMake finds a system SQLite;
+  the Windows CI image has no SQLite development files;
+- the Linux probe wait test (cgroup).
 
 Two registered tests do not run there either:
 `faifocode_claude_sidecar_posix_tests` is disabled on Windows in
