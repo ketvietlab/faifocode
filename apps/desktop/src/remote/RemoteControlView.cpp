@@ -323,7 +323,7 @@ QPushButton[remoteTertiary="true"] { border-color:transparent; background:transp
 QPushButton[remoteDanger="true"] { border-color:@dangerBorder@; background:transparent; color:@danger@; }
 QPushButton[remoteDanger="true"]:hover { border-color:@danger@; background:@dangerBg@; color:@danger@; }
 QPushButton:disabled { border-color:@border@; background:@raised@; color:@disabled@; }
-QLabel[remoteRole="qr"] { background:white; border:10px solid white; border-radius:5px; }
+QLabel[remoteRole="qr"] { background:white; padding:10px; border-radius:5px; }
 )QSS"),
                                    zoomPercent);
     const QList<QPair<QString, QString>> replacements = {{"@page@", p.page},
