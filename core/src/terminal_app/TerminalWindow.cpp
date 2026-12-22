@@ -91,7 +91,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     });
     connect(restart, &QAbstractButton::clicked, this, &TerminalWindow::restartSession);
 
-    terminalSchemes();
+    static_cast<void>(terminalSchemes()); // Loads the saved scheme before the menus read it.
     createMenus();
 
     const QByteArray savedGeometry =
