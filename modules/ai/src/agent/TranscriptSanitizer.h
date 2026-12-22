@@ -107,8 +107,14 @@ inline QString TranscriptSanitizer::text(QString value) {
     // The scheme starts at the first letter of the scheme-character run before "://". Matching
     // starts only at such a run and never backtracks into it, so long output without "://"
     // stays linear when PCRE2 runs without JIT.
+    // A single quote may belong to the URL or close the quoting around it. Before an '@' of the
+    // authority it belongs unless punctuation that ends a quoted string follows it; after that,
+    // only when a letter, a digit or another character of a URL value follows it.
     static const QRegularExpression embeddedUrl(
-        QStringLiteral(R"((?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://[^\s"'<>]++))"));
+        QStringLiteral(R"((?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://)"
+                       R"((?=[^\s"<>]))"
+                       R"((?:(?:[^\s"'<>/?#@]++|'(?![\s,;:)\]}]|$))*+@)*+)"
+                       R"((?:[^\s"'<>]++|'(?=[\p{L}\p{N}_~%-]))*+))"));
     // Matches share the input QString. Mutating it per URL detaches/copies the entire
     // remaining text each time; build one output while traversing the immutable input.
     auto matches = embeddedUrl.globalMatch(value);
