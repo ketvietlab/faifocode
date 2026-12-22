@@ -222,12 +222,16 @@ qt_add_resources(faifocode_desktop_support "faifocode_connections_intro"
 )
 
 # ADR 0019: the process-wide in-app updater. Without a configured feed, or off macOS, it is a
-# disabled implementation that never contacts a server.
+# disabled implementation that never contacts a server; on Windows it also says whether the
+# Microsoft Store or the user installs new versions.
 add_library(faifocode_app_updater STATIC
     src/update/AppUpdater.cpp
     src/update/AppUpdater.h
 )
-target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core)
+target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+if(WIN32)
+    target_sources(faifocode_app_updater PRIVATE src/update/WindowsAppUpdater.cpp)
+endif()
 target_include_directories(faifocode_app_updater PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -381,7 +385,8 @@ if(APPLE)
     )
     list(APPEND faifocode_platform_sources "${faifocode_macos_icon}")
 elseif(WIN32)
-    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc")
+    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc"
+        "${PROJECT_SOURCE_DIR}/packaging/windows/FaifoCode.manifest")
 endif()
 
 qt_add_executable(faifocode_pro WIN32 MACOSX_BUNDLE

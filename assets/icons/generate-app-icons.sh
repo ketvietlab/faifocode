@@ -89,9 +89,23 @@ if [ "$selection" != lite ]; then
     export_edition pro "$root/assets/brand" "$root/assets/icons" faifocode-pro \
         "$root/packaging/linux/hicolor" "$pro_mark"
 
-    for logo in StoreLogo:50 Square44x44Logo:44 Square150x150Logo:150; do
-        render icon pro "$pro_mark" "$WORDMARK_FONT" "${logo#*:}" \
-            "$root/packaging/windows/msix/Assets/${logo%%:*}.png"
+    # MSIX logos: one file per Windows scale, and the exact sizes the taskbar, Start list and
+    # Alt+Tab ask for. makepri indexes the qualifiers in the names into resources.pri.
+    msix="$root/packaging/windows/msix/Assets"
+    rm -f "$msix"/*.png
+    msix_logo() { render icon pro "$pro_mark" "$WORDMARK_FONT" "$1" "$msix/$2.png"; }
+    for scale in 100 125 150 200 400; do
+        msix_logo $(((50 * scale + 50) / 100)) "StoreLogo.scale-$scale"
+        msix_logo $(((44 * scale + 50) / 100)) "Square44x44Logo.scale-$scale"
+        msix_logo $(((150 * scale + 50) / 100)) "Square150x150Logo.scale-$scale"
+    done
+    for size in 16 24 32 48 256; do
+        target="Square44x44Logo.targetsize-$size"
+        msix_logo "$size" "$target"
+        # The icon carries its own tile, so the unplated forms are the same picture: without
+        # them Windows puts an accent-coloured plate behind it.
+        cp "$msix/$target.png" "$msix/${target}_altform-unplated.png"
+        cp "$msix/$target.png" "$msix/${target}_altform-lightunplated.png"
     done
     for theme in light dark; do
         render lockup pro "$pro_mark" "$WORDMARK_FONT" 96 "$theme" \
