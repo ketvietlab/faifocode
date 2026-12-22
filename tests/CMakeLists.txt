@@ -183,6 +183,9 @@ target_link_libraries(faifocode_transcript_activity_groups_tests PRIVATE Qt6::Te
 faifocode_add_gui_test(faifocode_transcript_safety_tests TranscriptSafetyTest.cpp)
 target_link_libraries(faifocode_transcript_safety_tests PRIVATE Qt6::Test Qt6::Network Qt6::Quick faifocode_ai)
 
+faifocode_add_gui_test(faifocode_qml_view_loader_tests QmlViewLoaderTest.cpp)
+target_link_libraries(faifocode_qml_view_loader_tests PRIVATE Qt6::Test Qt6::Quick faifocode_ai)
+
 faifocode_add_gui_test(faifocode_symbol_icon_tests SymbolIconTest.cpp)
 target_link_libraries(faifocode_symbol_icon_tests PRIVATE Qt6::Test faifocode_ai)
 
