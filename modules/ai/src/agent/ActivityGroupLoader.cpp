@@ -135,7 +135,7 @@ void ActivityGroupLoader::request(const QString& id) {
                 error = "Invalid activity group page.";
             if (error.isEmpty()) {
                 state.rows = agent_message::mergeDaemonHistory(
-                    state.rows, agent_message::daemonWindowMessages(page, machine_));
+                    state.rows, agent_message::daemonWindowMessages(page, guard->machine_));
                 if (page.contains("group_running") && !page.value("group_running").toBool())
                     for (auto& value : state.rows) {
                         auto row = value.toMap();
