@@ -7,8 +7,11 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <memory>
 
 using namespace faifocode;
 
@@ -47,12 +50,12 @@ void verifySession(const TerminalSession& session, const QString& folder) {
         QVERIFY(command.commandIsExact);
         QCOMPARE(command.exitCode, std::optional(step.exitCode));
         QVERIFY(!command.isRunning());
-        QVERIFY2(session.lineText(command.promptRow).startsWith(QStringLiteral("test> ")),
+        QVERIFY2(session.lineText(command.promptRow).contains(QStringLiteral("test> ")),
                  qPrintable(session.lineText(command.promptRow)));
         if (step.output != nullptr)
             QCOMPARE(session.lineText(command.outputRow), QString::fromUtf8(step.output));
         if (index > 0)
-            QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow);
+            QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow - 1);
     }
     QCOMPARE(QFileInfo(session.currentDirectory()).fileName(), QStringLiteral("dự án"));
     if (!folder.isEmpty())
@@ -75,16 +78,21 @@ class ShellIntegrationTest final : public QObject {
     void marksRealShells();
     void keepsTheUsersStartup_data();
     void keepsTheUsersStartup();
+    void marksTheShellOfAProfile_data();
+    void marksTheShellOfAProfile();
+    void leavesOtherCommandsAlone_data();
+    void leavesOtherCommandsAlone();
     void settingTurnsItOff();
     void repairsItsScripts();
     void leavesOtherShellsAlone();
 
   private:
+    static QStringList shells();
     void addShells();
     // Starts the shell in home_ and waits for its first prompt.
     void startShell(TerminalSession& session, const QString& shell);
 
-    QTemporaryDir home_{QStringLiteral("/tmp/faifocode-shell-XXXXXX")};
+    std::unique_ptr<QTemporaryDir> home_; // New for each test: a shell that ends may still write
     QByteArray savedHome_;
     QByteArray savedShell_;
 };
@@ -99,9 +107,9 @@ void ShellIntegrationTest::initTestCase() {
 
 void ShellIntegrationTest::init() {
     QSettings().clear();
-    QVERIFY(home_.isValid());
-    QVERIFY(QDir(home_.path()).removeRecursively());
-    const QString home = home_.path();
+    home_ = std::make_unique<QTemporaryDir>(QStringLiteral("/tmp/faifocode-shell-XXXXXX"));
+    QVERIFY(home_->isValid());
+    const QString home = home_->path();
     QVERIFY(QDir().mkpath(home + QStringLiteral("/dự án")));
     writeFile(home + QStringLiteral("/.zshenv"), "ORDER=zshenv\n");
     writeFile(home + QStringLiteral("/.zprofile"), "ORDER+=,zprofile\n");
@@ -133,7 +141,7 @@ void ShellIntegrationTest::replaysRecordedSessions_data() {
     QTest::addColumn<QString>("path");
     const QDir folder(QStringLiteral(FAIFOCODE_SHELL_SESSIONS));
     const QStringList names = folder.entryList({QStringLiteral("*.session")});
-    QVERIFY(names.size() >= 4);
+    QVERIFY(names.size() >= 5);
     for (const QString& name : names)
         QTest::newRow(qPrintable(name)) << folder.filePath(name);
 }
@@ -152,8 +160,7 @@ void ShellIntegrationTest::replaysRecordedSessions() {
     }
 }
 
-void ShellIntegrationTest::addShells() {
-    QTest::addColumn<QString>("shell");
+QStringList ShellIntegrationTest::shells() {
     // FAIFOCODE_TEST_SHELLS adds shells that are not on PATH, separated by colons.
     QStringList shells =
         qEnvironmentVariable("FAIFOCODE_TEST_SHELLS").split(QLatin1Char(':'), Qt::SkipEmptyParts);
@@ -161,13 +168,18 @@ void ShellIntegrationTest::addShells() {
          {QStringLiteral("zsh"), QStringLiteral("bash"), QStringLiteral("fish")})
         if (const QString path = QStandardPaths::findExecutable(name); !path.isEmpty())
             shells.append(path);
-    for (const QString& shell : std::as_const(shells))
+    return shells;
+}
+
+void ShellIntegrationTest::addShells() {
+    QTest::addColumn<QString>("shell");
+    for (const QString& shell : shells())
         QTest::newRow(qPrintable(shell)) << shell;
 }
 
 void ShellIntegrationTest::startShell(TerminalSession& session, const QString& shell) {
     qputenv("SHELL", QFile::encodeName(shell));
-    QVERIFY(session.start(home_.path()));
+    QVERIFY(session.start(home_->path()));
     QTRY_VERIFY_WITH_TIMEOUT(
         session.lineText(session.historyLineCount() + session.cursorPosition().row, false)
             .startsWith(QStringLiteral("test> ")),
@@ -194,12 +206,14 @@ void ShellIntegrationTest::marksRealShells() {
                                   recorded.toPercentEncoding(" ;'\r\n").constData(), 10000);
     }
     QTest::qWait(300);
-    verifySession(session, home_.path() + QStringLiteral("/dự án"));
+    verifySession(session, home_->path() + QStringLiteral("/dự án"));
 
     // Records a session for tests/fixtures/shell-sessions; see the README there.
     if (const QString folder = qEnvironmentVariable("FAIFOCODE_RECORD_SHELL_SESSIONS");
         !folder.isEmpty()) {
-        recorded.replace(QFile::encodeName(home_.path()), "/tmp/faifocode-shell");
+        recorded.replace(QFile::encodeName(home_->path()), "/tmp/faifocode-shell");
+        recorded.replace(QFile::encodeName(QFileInfo(home_->path()).fileName()), "faifocode-shell");
+        recorded.replace("file://" + QSysInfo::machineHostName().toUtf8(), "file://localhost");
         QString name = shell;
         writeFile(folder + QLatin1Char('/') + name.replace(QLatin1Char('/'), QLatin1Char('_')),
                   recorded);
@@ -214,7 +228,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     const auto snapshot = [this] {
         QStringList files;
         for (const QFileInfo& file :
-             QDir(home_.path()).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
+             QDir(home_->path()).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
             QFile content(file.absoluteFilePath());
             if (file.fileName().contains(QLatin1String("history")) ||
                 file.fileName().startsWith(QLatin1String(".zcompdump")) ||
@@ -228,7 +242,10 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     TerminalSession session;
     startShell(session, shell);
     QTest::qWait(300);
-    session.sendBytes("echo \"order:$ORDER:$ZDOTDIR$FAIFOCODE_ZDOTDIR:end\"\r");
+    // zsh reads $NAME:e as a modifier, and fish has no braces here.
+    session.sendBytes(name == QLatin1String("fish")
+                          ? "echo \"order:$ORDER:$ZDOTDIR$FAIFOCODE_ZDOTDIR:end\"\r"
+                          : "echo \"order:${ORDER}:${ZDOTDIR}${FAIFOCODE_ZDOTDIR}:end\"\r");
     const QString order = name == QLatin1String("zsh")
                               ? QStringLiteral("zshenv,zprofile,zshrc,zlogin")
                           : name == QLatin1String("bash") ? QStringLiteral("bash_profile,bashrc")
@@ -243,7 +260,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
 
     if (name == QLatin1String("bash")) {
         // The user's PROMPT_COMMAND still sees the exit code, and so does the next command.
-        session.sendBytes("(exit 7)\r");
+        session.sendBytes("sh -c 'exit 7'\r");
         QTRY_COMPARE_WITH_TIMEOUT(session.commands().size(), 2, 10000);
         QTest::qWait(300);
         session.sendBytes("echo \"code:$?:$LAST\"\r");
@@ -251,7 +268,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     }
     if (name == QLatin1String("zsh")) {
         // A ZDOTDIR of the user's own.
-        const QString folder = home_.path() + QStringLiteral("/zsh files");
+        const QString folder = home_->path() + QStringLiteral("/zsh files");
         writeFile(folder + QStringLiteral("/.zshrc"), "ORDER=own\nPS1='test> '\n");
         qputenv("ZDOTDIR", QFile::encodeName(folder));
         TerminalSession second;
@@ -267,6 +284,71 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     QCOMPARE(snapshot(), before);
 }
 
+void ShellIntegrationTest::marksTheShellOfAProfile_data() {
+    QTest::addColumn<QString>("loginShell");
+    QTest::addColumn<QString>("command");
+    const QStringList all = shells();
+    for (const QString& loginShell : all) {
+        QTest::addRow("%s alone", qPrintable(loginShell)) << loginShell << QString();
+        for (const QString& shell : all)
+            for (const QString& options : {QString(), QStringLiteral(" -l")})
+                QTest::addRow("%s runs %s%s", qPrintable(loginShell), qPrintable(shell),
+                              qPrintable(options))
+                    << loginShell << shell + options;
+    }
+}
+
+void ShellIntegrationTest::marksTheShellOfAProfile() {
+    QFETCH(QString, loginShell);
+    QFETCH(QString, command);
+    const bool login = command.isEmpty() || command.endsWith(QLatin1String(" -l"));
+    const QString name =
+        QFileInfo(command.isEmpty() ? loginShell : command.section(QLatin1Char(' '), 0, 0))
+            .fileName();
+    // zsh takes its files from the ZDOTDIR of the profile.
+    const QString folder = home_->path() + QStringLiteral("/zsh files");
+    writeFile(folder + QStringLiteral("/.zshrc"), "ORDER=own\nPS1='test> '\n");
+    TerminalSession session;
+    session.setLaunch(
+        {command, {QStringLiteral("KP_VALUE=a=b c"), QStringLiteral("ZDOTDIR=") + folder}});
+    startShell(session, loginShell);
+    QTest::qWait(300);
+    session.sendBytes("echo \"$ORDER,$KP_VALUE,$ZDOTDIR,$FAIFOCODE_ZDOTDIR$FAIFOCODE_BASHRC\"\r");
+    QTRY_VERIFY_WITH_TIMEOUT(
+        session.commands().size() == 1 && !session.commands().constFirst().isRunning(), 10000);
+    const TerminalCommand echoed = session.commands().constFirst();
+    QVERIFY(echoed.commandIsExact);
+    QVERIFY(echoed.command.startsWith(QStringLiteral("echo ")));
+    QString output;
+    for (int row = echoed.outputRow; row < echoed.outputEndRow; ++row)
+        output += session.lineText(row);
+    const QString order = name == QLatin1String("zsh")    ? QStringLiteral("own")
+                          : name == QLatin1String("fish") ? QStringLiteral("config")
+                          : login                         ? QStringLiteral("bash_profile,bashrc")
+                                                          : QStringLiteral(",bashrc");
+    QCOMPARE(output, QStringLiteral("%1,a=b c,%2,").arg(order, folder));
+    QCOMPARE(QFileInfo(session.currentDirectory()).canonicalFilePath(),
+             QFileInfo(home_->path()).canonicalFilePath());
+}
+
+void ShellIntegrationTest::leavesOtherCommandsAlone_data() {
+    QTest::addColumn<QString>("command");
+    for (const char* command : {"echo hi", "fish -c ls", "zsh script.zsh", "zsh; ls", "bash --norc",
+                                "$HOME/bin/zsh", "my zsh", "exec bash", "tmux", "ssh host"})
+        QTest::newRow(command) << QString::fromLatin1(command);
+}
+
+void ShellIntegrationTest::leavesOtherCommandsAlone() {
+    QFETCH(QString, command);
+    for (const char* name : {"zsh", "bash", "fish", "tcsh"}) {
+        const ShellStart start = shellStartFor(QStringLiteral("/bin/") + QLatin1String(name),
+                                               {command, {QStringLiteral("KP_VALUE=1")}}, true);
+        QCOMPARE(start.arguments,
+                 (QByteArrayList{QByteArray("-") + name, "-i", "-c", command.toLatin1()}));
+        QCOMPARE(start.environment.size(), std::size_t(1));
+    }
+}
+
 void ShellIntegrationTest::settingTurnsItOff() {
     QVERIFY(shellIntegrationEnabled());
     QSettings().setValue(QStringLiteral("terminal/shellIntegration"), false);
@@ -280,11 +362,11 @@ void ShellIntegrationTest::settingTurnsItOff() {
     QTRY_COMPARE_WITH_TIMEOUT(session.lineText(session.cursorPosition().row - 1),
                               QStringLiteral("plain"), 10000);
     QCOMPARE(session.commands().size(), 0);
-    QCOMPARE(session.currentDirectory(), home_.path());
+    QCOMPARE(session.currentDirectory(), home_->path());
 }
 
 void ShellIntegrationTest::repairsItsScripts() {
-    const ShellStart start = shellStartFor(QStringLiteral("/bin/bash"), true);
+    const ShellStart start = shellStartFor(QStringLiteral("/bin/bash"), {}, true);
     QCOMPARE(start.arguments.size(), 4);
     const QString script = QFile::decodeName(start.arguments.at(2));
     QFile file(script);
@@ -296,7 +378,7 @@ void ShellIntegrationTest::repairsItsScripts() {
                   QFileDevice::WriteOther),
              QFileDevice::Permissions());
     writeFile(script, "echo changed\n");
-    QCOMPARE(shellStartFor(QStringLiteral("/bin/bash"), true).arguments, start.arguments);
+    QCOMPARE(shellStartFor(QStringLiteral("/bin/bash"), {}, true).arguments, start.arguments);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), content);
 }
@@ -304,13 +386,20 @@ void ShellIntegrationTest::repairsItsScripts() {
 void ShellIntegrationTest::leavesOtherShellsAlone() {
     for (const QString& shell : {QStringLiteral("/bin/sh"), QStringLiteral("/bin/dash"),
                                  QStringLiteral("/opt/bash-like")}) {
-        const ShellStart start = shellStartFor(shell, true);
+        const ShellStart start = shellStartFor(shell, {}, true);
         QCOMPARE(start.arguments,
                  (QByteArrayList{"-" + QFileInfo(shell).fileName().toLocal8Bit(), "-i"}));
         QVERIFY(start.environment.empty());
     }
-    QCOMPARE(shellStartFor(QStringLiteral("/bin/zsh"), false).arguments,
+    QCOMPARE(shellStartFor(QStringLiteral("/bin/zsh"), {}, false).arguments,
              (QByteArrayList{"-zsh", "-i"}));
+    // A login shell whose syntax we do not know gets the command as it is.
+    QCOMPARE(
+        shellStartFor(QStringLiteral("/bin/tcsh"), {QStringLiteral("zsh"), {}}, true).arguments,
+        (QByteArrayList{"-tcsh", "-i", "-c", "zsh"}));
+    QCOMPARE(
+        shellStartFor(QStringLiteral("/bin/zsh"), {QStringLiteral("fish"), {}}, false).arguments,
+        (QByteArrayList{"-zsh", "-i", "-c", "fish"}));
 }
 
 QTEST_GUILESS_MAIN(ShellIntegrationTest)

@@ -29,6 +29,65 @@ for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
 so a change applies to every open terminal at once.
 
+## Shell integration
+
+`terminal/shellIntegration` (boolean, `true` by default) starts zsh, bash and fish with a script that
+tells the terminal where each prompt, command and output is and which directory the shell is in. No
+startup file of the user's is changed. Set it to `false` to start the plain login shell. It applies
+to terminals started afterwards, has no control in Settings yet, and does not change how the
+terminal reads the marks a shell prints by itself. A FaifoTerm profile's command gets the script only
+when it is just zsh, bash or fish, with no options besides `-l` and `-i`.
+
+## FaifoTerm profiles
+
+FaifoTerm keeps its settings in its own `QSettings` domain, apart from the editor's. A profile
+says how a tab looks and what it starts. **Settings…** (`Cmd+,`) adds, duplicates, renames,
+deletes and reorders profiles; every change applies and is saved as it is made. The embedded
+terminal of the editor and of FaifoCode Pro has no profiles and keeps using
+`AppearanceSettings`.
+
+One key, `terminal/profiles`, holds everything as a JSON string, so a change is written whole:
+
+```json
+{"version": 1, "default": "standard", "profiles": [{"id": "standard", "name": "Standard"}]}
+```
+
+`default` is the id of the profile `Cmd+N` and `Cmd+T` open. `profiles` is in menu order. Each
+profile has these fields:
+
+| Field | Value | Default |
+| --- | --- | --- |
+| `id` | Identity; never changes | `standard` for the built-in profile, else a UUID |
+| `name` | Name in menus and Settings, up to 80 characters | |
+| `fontFamily` | Font family; empty uses the kit's monospace | empty |
+| `fontSizePixels` | 8 to 48 | 14 |
+| `lineHeightPixels` | 12 to 96, at least the font size | 22 |
+| `colorScheme` | Color scheme id; empty follows the app, light or dark | empty |
+| `colors` | `#rrggbb` by role over the scheme: `fg`, `bg`, `cursor`, `selection`, `ansi0` to `ansi15` | none |
+| `cursorShape` | `block`, `bar` or `underline` | `block` |
+| `cursorBlink` | Whether the cursor blinks | `true` |
+| `scrollbackLines` | 0 to 50,000, kept in memory | 5,000 |
+| `command` | Run by the login shell; empty starts that shell | empty |
+| `environment` | `NAME=value` entries, set before the shell reads its startup files | none |
+| `startFolder` | `currentTab`, `home` or `custom` | `currentTab` |
+| `customFolder` | Folder for `custom`; may start with `~` | empty |
+| `onExit` | `close`, `keep` or `keepOnFailure` (closes after exit code 0) | `keep` |
+
+A field that is missing, damaged or out of range takes its default or the nearest bound without
+affecting the others, and unreadable data gives the Standard profile alone. Anything that saves a
+tab must keep the profile's `id`, not its name or position. An id that no longer exists stands
+for the default profile, and there is always at least one profile.
+
+Without `terminal/profiles`, the Standard profile takes the family FaifoTerm had saved in
+`terminal/fontFamily`; nothing is written until a profile is changed. Its size stays 14 on 22:
+FaifoTerm never read `terminal/fontSizePixels` or `terminal/lineHeightPixels`.
+
+Changing a running tab's profile, or editing the profile it uses, applies colors, text, cursor
+and scrollback at once; the command and environment apply from the next start or restart.
+**Bigger Text** and **Smaller Text** are kept per window, on top of each profile's size, and are
+not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
+command.
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the

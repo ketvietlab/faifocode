@@ -4,23 +4,31 @@
 # Marks another script prints as well do no harm: the terminal counts a repeated mark once.
 # Turn it off with the setting terminal/shellIntegration.
 
-if [ -r /etc/profile ]; then
-    . /etc/profile
-fi
-if [ -r ~/.bash_profile ]; then
-    . ~/.bash_profile
-elif [ -r ~/.bash_login ]; then
-    . ~/.bash_login
-elif [ -r ~/.profile ]; then
-    . ~/.profile
-fi
+if [ -n "$FAIFOCODE_BASHRC" ]; then
+    # A profile's command started a bash that is not a login shell.
+    unset FAIFOCODE_BASHRC
+    if [ -r ~/.bashrc ]; then
+        . ~/.bashrc
+    fi
+else
+    if [ -r /etc/profile ]; then
+        . /etc/profile
+    fi
+    if [ -r ~/.bash_profile ]; then
+        . ~/.bash_profile
+    elif [ -r ~/.bash_login ]; then
+        . ~/.bash_login
+    elif [ -r ~/.profile ]; then
+        . ~/.profile
+    fi
 
-# What a login shell does at its end.
-if [ -z "$(trap -p EXIT)" ]; then
-    trap 'if [ -r ~/.bash_logout ]; then . ~/.bash_logout; fi' EXIT
-fi
-if ! declare -F logout >/dev/null; then
-    logout() { exit "$@"; }
+    # What a login shell does at its end.
+    if [ -z "$(trap -p EXIT)" ]; then
+        trap 'if [ -r ~/.bash_logout ]; then . ~/.bash_logout; fi' EXIT
+    fi
+    if ! declare -F logout >/dev/null; then
+        logout() { exit "$@"; }
+    fi
 fi
 
 # Sets __faifocode_encoded to $1 without the characters that would end or split a sequence.

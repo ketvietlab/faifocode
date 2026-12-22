@@ -306,6 +306,7 @@ QVariant TerminalView::inputMethodQuery(const Qt::InputMethodQuery query) const 
 void TerminalView::focusInEvent(QFocusEvent* event) {
     QAbstractScrollArea::focusInEvent(event);
     cursorBlinkOn_ = true;
+    updateCursorBlink();
     session_.setFocused(true);
     requestRender();
 }
@@ -313,6 +314,7 @@ void TerminalView::focusInEvent(QFocusEvent* event) {
 void TerminalView::focusOutEvent(QFocusEvent* event) {
     QAbstractScrollArea::focusOutEvent(event);
     typedText_.clear();
+    updateCursorBlink();
     session_.setFocused(false);
     requestRender();
 }

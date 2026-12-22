@@ -40,6 +40,10 @@ class TerminalSession final : public QObject {
     [[nodiscard]] VTermPos cursorPosition() const noexcept;
     [[nodiscard]] bool cursorVisible() const noexcept;
 
+    // What the next start() or restart() runs.
+    void setLaunch(const TerminalLaunch& launch);
+    // How many lines are kept above the screen. Lowering it drops the oldest lines at once.
+    void setScrollbackLimit(int lines);
     bool start(const QString& workingDirectory);
     bool restart();
     void stop();
@@ -121,6 +125,7 @@ class TerminalSession final : public QObject {
     static int scrollbackClearCallback(void* user);
     static int oscCallback(int command, VTermStringFragment fragment, void* user);
 
+    void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
 
@@ -147,6 +152,7 @@ class TerminalSession final : public QObject {
     QVector<QVector<VTermScreenCell>> history_;
     TerminalMarks marks_;
     bool keepScrolledRows_{true};
+    int scrollbackLimit_{5000};
     int rows_{24};
     int columns_{80};
     VTermPos cursor_{0, 0};

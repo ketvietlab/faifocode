@@ -1,6 +1,8 @@
 # Marks prompts, commands and output (OSC 133) and names the directory (OSC 7) for FaifoCode.
 # Marks another script prints as well do no harm: the terminal counts a repeated mark once.
 
+[[ -n $TTY && -w $TTY ]] || return 0
+
 # Sets REPLY to $1 without the characters that would end or split a sequence.
 _faifocode_encode() {
     builtin emulate -L zsh -o no_multibyte

@@ -17,6 +17,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -148,7 +149,8 @@ class PosixPtyBackend final : public PtyBackend {
         }
 
         const QByteArray shellBytes = QFile::encodeName(shellPath_);
-        ShellStart shell = shellStartFor(shellPath_, shellIntegrationEnabled());
+        // Encoded before the fork, so the child does no work in Qt.
+        ShellStart shell = shellStartFor(shellPath_, launch_, shellIntegrationEnabled());
         std::vector<char*> arguments;
         for (QByteArray& argument : shell.arguments)
             arguments.push_back(argument.data());

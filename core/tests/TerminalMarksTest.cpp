@@ -50,10 +50,12 @@ class TerminalMarksTest final : public QObject {
     void countsRepeatedMarksOnce();
     void toleratesMissingMarks();
     void followsTrimmedScrollback();
+    void followsALowerScrollbackLimit();
     void followsClearedScrollback();
     void followsClearedScreen();
     void followsResize_data();
     void followsResize();
+    void growsOverNarrowScrollback();
     void resizesUnderAWrappedTopRow();
     void ignoresTheAlternateScreen();
     void followsResizeBehindTheAlternateScreen();
@@ -65,6 +67,7 @@ class TerminalMarksTest final : public QObject {
     void boundsMemory();
     void forgetsOnReset();
     void leavesUnmarkedOutputAlone();
+    void joinsCharactersCutByARead();
 };
 
 void TerminalMarksTest::recordsCommands() {
@@ -100,6 +103,12 @@ void TerminalMarksTest::recordsCommands() {
     QCOMPARE(session.commands().at(1).outputEndRow - session.commands().at(1).outputRow, 1);
     QCOMPARE(session.commands().at(2).outputEndRow, session.commands().at(2).outputRow);
     QVERIFY(session.commands().at(1).id < session.commands().at(2).id);
+
+    // A prompt right after such a line shares its row.
+    session.feedOutput(run("printf y", "y") + run("ls", "file\r\n"));
+    const TerminalCommand shared = session.commands().at(3);
+    QCOMPARE(session.lineText(shared.outputEndRow - 1), QStringLiteral("y$ ls"));
+    QCOMPARE(session.commands().at(4).promptRow, shared.outputRow);
 }
 
 void TerminalMarksTest::readsTheCommandFromTheScreen() {
@@ -164,6 +173,45 @@ void TerminalMarksTest::followsTrimmedScrollback() {
     session.feedOutput(prompt() + lines(6000));
     QCOMPARE(session.commands().size(), 0);
     QVERIFY(!changed.isEmpty());
+}
+
+void TerminalMarksTest::followsALowerScrollbackLimit() {
+    TerminalSession session;
+    session.feedOutput(run("first", lines(100, "first")));
+    session.feedOutput(run("second", lines(100, "second")));
+    session.feedOutput(prompt());
+    const int row = session.commands().at(1).outputEndRow - 1;
+    const qint64 line = session.lineAt(row);
+    const qint64 oldest = session.lineAt(0);
+    QSignalSpy changed(&session, &TerminalSession::commandsChanged);
+    QSignalSpy moved(&session, &TerminalSession::linesMoved);
+
+    // A profile with less scrollback, applied while the terminal runs.
+    // The end of the first command's output is still there, so its record stays.
+    session.setScrollbackLimit(90);
+    QCOMPARE(session.historyLineCount(), 90);
+    QCOMPARE(session.rowOfLine(oldest), -1);
+    QCOMPARE(changed.size(), 0);
+    QCOMPARE(session.commands().size(), 2);
+    QCOMPARE(session.commands().constFirst().promptRow, -1);
+
+    session.setScrollbackLimit(60);
+    QCOMPARE(session.historyLineCount(), 60);
+    QCOMPARE(session.lineText(session.rowOfLine(line)), QStringLiteral("second 99"));
+    QCOMPARE(moved.size(), 0); // Ids stay, as when output trims.
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(session.commands().size(), 1);
+    const TerminalCommand second = session.commands().constFirst();
+    QCOMPARE(second.command, QStringLiteral("second"));
+    QCOMPARE(session.lineText(second.outputEndRow - 1), QStringLiteral("second 99"));
+
+    // No scrollback at all: only the screen is left, and new output keeps the count.
+    session.setScrollbackLimit(0);
+    session.feedOutput("\r\n" + run("third", lines(5, "third")));
+    QCOMPARE(session.historyLineCount(), 0);
+    QCOMPARE(session.lineText(session.rowOfLine(line)), QStringLiteral("second 99"));
+    verifyRows(session, session.commands().constLast(), QStringLiteral("third 0"),
+               QStringLiteral("third 4"));
 }
 
 void TerminalMarksTest::followsClearedScrollback() {
@@ -245,6 +293,28 @@ void TerminalMarksTest::followsResize() {
     session.feedOutput("last\r\n" + osc("133;C") + "out\r\n" + osc("133;D;0"));
     verifyRows(session, session.commands().constLast(), QStringLiteral("out"),
                QStringLiteral("out"));
+}
+
+// Taking narrow lines back from the scrollback into a wider screen used to loop forever.
+void TerminalMarksTest::growsOverNarrowScrollback() {
+    TerminalSession session;
+    session.resizeTerminal(10, 20);
+    session.feedOutput(lines(6000) + "end");
+    QCOMPARE(session.historyLineCount(), 5000);
+    const auto verifyLines = [&session] {
+        const int last = session.historyLineCount() + session.cursorPosition().row;
+        QCOMPARE(session.lineText(last), QStringLiteral("end"));
+        for (int row = 0; row < last; ++row)
+            QCOMPARE(session.lineText(row), QStringLiteral("line %1").arg(6000 - last + row));
+    };
+    verifyLines();
+    session.resizeTerminal(10, 100);
+    verifyLines();
+    session.resizeTerminal(60, 100);
+    QVERIFY(session.historyLineCount() < 5000); // Lines did come back.
+    verifyLines();
+    session.resizeTerminal(80, 200); // Both at once
+    verifyLines();
 }
 
 void TerminalMarksTest::resizesUnderAWrappedTopRow() {
@@ -422,6 +492,18 @@ void TerminalMarksTest::leavesUnmarkedOutputAlone() {
     QCOMPARE(session.commands().size(), 0);
     QCOMPARE(changed.size(), 0);
     QCOMPARE(directory.size(), 0);
+}
+
+// Reads end anywhere, also inside a character.
+void TerminalMarksTest::joinsCharactersCutByARead() {
+    const QByteArray text = "ch\xc3\xa0o Vi\xe1\xbb\x87t \xf0\x9f\x8c\xb1 100%";
+    for (qsizetype cut = 1; cut < text.size(); ++cut) {
+        TerminalSession session;
+        session.feedOutput(text.first(cut));
+        session.feedOutput(text.sliced(cut));
+        QCOMPARE(session.lineText(0).left(9), QStringLiteral("chào Việt"));
+        QVERIFY(session.lineText(0).endsWith(QStringLiteral(" 100%")));
+    }
 }
 
 QTEST_GUILESS_MAIN(TerminalMarksTest)

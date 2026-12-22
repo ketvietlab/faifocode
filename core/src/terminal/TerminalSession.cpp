@@ -7,11 +7,6 @@
 #include <cstring>
 
 namespace faifocode {
-namespace {
-
-constexpr int maximumScrollbackLines = 5000;
-
-} // namespace
 
 TerminalSession::TerminalSession(QObject* parent)
     : QObject(parent), process_(), terminal_(vterm_new(24, 80)),
@@ -94,6 +89,26 @@ bool TerminalSession::mouseTrackingEnabled() const noexcept {
 VTermPos TerminalSession::cursorPosition() const noexcept { return cursor_; }
 
 bool TerminalSession::cursorVisible() const noexcept { return cursorVisible_; }
+
+void TerminalSession::setLaunch(const TerminalLaunch& launch) { process_.setLaunch(launch); }
+
+void TerminalSession::setScrollbackLimit(const int lines) {
+    scrollbackLimit_ = std::max(0, lines);
+    if (history_.size() > scrollbackLimit_) {
+        trimHistory();
+        emitMarkChanges();
+        emit contentChanged();
+    }
+}
+
+void TerminalSession::trimHistory() {
+    const int removed = static_cast<int>(history_.size()) - scrollbackLimit_;
+    if (removed <= 0)
+        return;
+    history_.remove(0, removed);
+    firstLine_ += removed;
+    emit historyTrimmed(removed);
+}
 
 bool TerminalSession::start(const QString& workingDirectory) {
     workingDirectory_ =
@@ -343,12 +358,7 @@ int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreen
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
     ++session->pushedRows_;
-    if (session->history_.size() > maximumScrollbackLines) {
-        const int removed = session->history_.size() - maximumScrollbackLines;
-        session->history_.remove(0, removed);
-        session->firstLine_ += removed;
-        emit session->historyTrimmed(removed);
-    }
+    session->trimHistory();
     return 1;
 }
 
@@ -359,10 +369,15 @@ int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* c
     }
     const QVector<VTermScreenCell> line = session->history_.takeLast();
     ++session->poppedRows_;
+    const int kept = std::min(columns, static_cast<int>(line.size()));
     std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    std::memcpy(cells, line.constData(),
-                static_cast<size_t>(std::min(columns, static_cast<int>(line.size()))) *
-                    sizeof(VTermScreenCell));
+    std::memcpy(cells, line.constData(), static_cast<size_t>(kept) * sizeof(VTermScreenCell));
+    // libvterm steps over the row by cell width; a width of 0 would never reach its end.
+    for (int column = kept; column < columns; ++column) {
+        cells[column].width = 1;
+        cells[column].fg.type = VTERM_COLOR_DEFAULT_FG;
+        cells[column].bg.type = VTERM_COLOR_DEFAULT_BG;
+    }
     return 1;
 }
 

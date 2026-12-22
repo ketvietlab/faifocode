@@ -5,10 +5,15 @@
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
 //   --marks                         mark the demo's commands and bookmark two of them
-//   --menu=<object name>            open that menu, such as terminalBookmarksMenu
+//   --profile=<id>                  the second tab's profile (standard, review, dev-server)
+//   --menu=<name>                   open that menu, such as terminalBookmarksMenu or newTabMenu
+//   --settings=<id>                 open Settings on a profile and capture that window
+//   --scroll                        scroll Settings to its end
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
+#include "MockProfiles.h"
+#include "ProfilesWindow.h"
 #include "TerminalMockWindow.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
@@ -25,6 +30,8 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -116,7 +123,16 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
                                         QStringLiteral("Save the window to <file> and exit."),
                                         QStringLiteral("file"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, marks, menu, screenshot});
+    const QCommandLineOption profile(QStringLiteral("profile"),
+                                     QStringLiteral("Open the demo tab with profile <id>."),
+                                     QStringLiteral("id"));
+    const QCommandLineOption settings(QStringLiteral("settings"),
+                                      QStringLiteral("Open Settings on profile <id>."),
+                                      QStringLiteral("id"));
+    const QCommandLineOption scroll(QStringLiteral("scroll"),
+                                    QStringLiteral("Scroll Settings to its end."));
+    parser.addOptions(
+        {dark, light, zoom, cwd, demo, find, marks, profile, menu, settings, scroll, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -135,9 +151,9 @@ int main(int argc, char* argv[]) {
     const auto openWindow = [](const QString& directory) {
         auto* window = new TerminalMockWindow(directory);
         QObject::connect(window, &TerminalMockWindow::newWindowRequested, window,
-                         [](const QString& next) {
+                         [](const QString& next, const QString& id) {
                              auto* another = new TerminalMockWindow(next);
-                             another->addTab(next);
+                             another->addTab(next, {}, id);
                              another->show();
                          });
         return window;
@@ -146,12 +162,13 @@ int main(int argc, char* argv[]) {
     const QString first = parser.value(cwd).isEmpty() ? QDir::homePath() : parser.value(cwd);
     if (parser.isSet(demo)) {
         window->addTab(QDir::homePath());
-        window->addTab(first, extractDemoScript());
+        window->addTab(first, extractDemoScript(), parser.value(profile));
     } else {
-        window->addTab(first);
+        window->addTab(first, {}, parser.value(profile));
     }
     window->show();
-
+    if (parser.isSet(settings))
+        ProfilesWindow::showWindow(parser.value(settings));
     if (parser.isSet(marks))
         QTimer::singleShot(2500, window, [window] { markDemo(*window->currentTab()); });
     if (parser.isSet(menu)) {
@@ -172,8 +189,14 @@ int main(int argc, char* argv[]) {
         });
     }
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
-        QTimer::singleShot(4000, window, [window, file] {
-            QApplication::exit(capture(window).save(file) ? 0 : 1);
+        QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
+            QWidget* shown = window;
+            for (QWidget* top : QApplication::topLevelWidgets())
+                if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                    shown = top;
+            if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
+                area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
+            QApplication::exit(capture(shown).save(file) ? 0 : 1);
         });
     }
     return QApplication::exec();

@@ -65,6 +65,7 @@ class TerminalBookmarksTest final : public QObject {
     void followResizesBehindTheAlternateScreen();
     void stayWhileTheAlternateScreenShows();
     void followRandomOutputAndResizes();
+    void loweringTheScrollbackLimitDropsTheMarksOfTheLines();
     void clearingRemovesTheMarksOfTheLines();
     void jumpsThroughTheWholeScrollback();
     void jumpsAfterAResize();
@@ -256,6 +257,20 @@ void TerminalBookmarksTest::followRandomOutputAndResizes() {
         // Whole lines stay in the history, so no bookmark is lost.
         QCOMPARE(session.marks().all().size(), number);
     }
+}
+
+void TerminalBookmarksTest::loweringTheScrollbackLimitDropsTheMarksOfTheLines() {
+    TerminalSession session;
+    session.resizeTerminal(10, 40);
+    printMarked(session, "old");
+    printLines(session, 40);
+    printMarked(session, "recent");
+    printLines(session, 12);
+    session.setScrollbackLimit(20);
+    QCOMPARE(session.historyLineCount(), 20);
+    QCOMPARE(markedTexts(session), QStringList({"recent"}));
+    session.setScrollbackLimit(0);
+    QVERIFY(session.marks().all().isEmpty());
 }
 
 void TerminalBookmarksTest::clearingRemovesTheMarksOfTheLines() {

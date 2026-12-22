@@ -1,75 +1,26 @@
 #include "terminal_app/TerminalWindow.h"
-#include "ui/theme/ThemeSchemeController.h"
 
-#include "terminal/TerminalMarkMenus.h"
+#include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
-#include "ui/MessageDialog.h"
-#include "ui/Theme.h"
+#include "terminal_app/TerminalAppearance.h"
+#include "ui/theme/ThemeSchemeController.h"
 
-#include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
-#include "FaifoProfile.h"
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
-#include "FaifoTokens.h"
 
-#include <QAction>
-#include <QActionGroup>
-#include <QApplication>
 #include <QCloseEvent>
-#include <QCoreApplication>
-#include <QDir>
-#include <QFileDialog>
 #include <QHBoxLayout>
-#include <QKeySequence>
-#include <QMenu>
-#include <QMenuBar>
 #include <QPainter>
 #include <QSettings>
 #include <QTabBar>
 #include <QTabWidget>
 
-#include <array>
-#include <utility>
-
 namespace faifocode {
 
 namespace {
-
-constexpr auto appearanceKey = "appearance/theme";
-constexpr auto fontFamilyKey = "terminal/fontFamily";
-constexpr auto interfaceZoomKey = "appearance/interfaceZoom";
-
-// The names ThemeManager saved, so an existing preference survives the move to the kit.
-constexpr std::array<std::pair<const char*, faifo::Appearance::Mode>, 3> appearanceModes{{
-    {"system", faifo::Appearance::Mode::System},
-    {"light", faifo::Appearance::Mode::Light},
-    {"dark", faifo::Appearance::Mode::Dark},
-}};
-
-ThemeSchemeController* terminalSchemes() {
-    if (auto* existing = qApp->findChild<ThemeSchemeController*>(QStringLiteral("terminalSchemes"),
-                                                                 Qt::FindDirectChildrenOnly))
-        return existing;
-    auto* controller = new ThemeSchemeController(
-        {},
-        QSettings().value(QLatin1StringView(appearanceKey), QStringLiteral("system")).toString(),
-        qApp);
-    controller->setObjectName(QStringLiteral("terminalSchemes"));
-    controller->start();
-    return controller;
-}
-ColorScheme terminalWindowScheme() {
-    auto scheme = terminalSchemes()->scheme();
-    // The standalone app historically used the page, while embedded terminals
-    // used the subtle panel. Preserve that visual for reserved built-ins only.
-    if (scheme.id == u"builtin-light" || scheme.id == u"builtin-dark")
-        scheme.terminal[QStringLiteral("bg")] =
-            scheme.ui.value(QStringLiteral("chrome.pageBackground"));
-    return scheme;
-}
 
 // The tab strip's trailing area: the strip background and its bottom edge, so the actions sit
 // on the strip instead of the page.
@@ -95,23 +46,9 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
 
 } // namespace
 
-void restoreTerminalAppearance() {
-    const qreal savedZoom = QSettings().value(QLatin1StringView(interfaceZoomKey), 1.0).toDouble();
-    faifo::Appearance::instance().setZoom(qBound(0.75, savedZoom, 2.0));
-    const QString saved = QSettings().value(QLatin1StringView(appearanceKey)).toString();
-    for (const auto& [name, mode] : appearanceModes) {
-        if (saved == QLatin1StringView(name)) {
-            faifo::Appearance::instance().setMode(mode);
-            return;
-        }
-    }
-}
-
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
-                               QWidget* parent)
-    : QMainWindow(parent), tabs_(new QTabWidget(this)),
-      workingDirectory_(
-          QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)) {
+                               const QString& profileId, QWidget* parent)
+    : QMainWindow(parent), tabs_(new QTabWidget(this)) {
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumSize(480, 280);
     resize(920, 580);
@@ -141,7 +78,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
         actionsLayout->addWidget(button);
     }
     tabs_->setCornerWidget(actions, Qt::TopRightCorner);
-    connect(newTab, &QAbstractButton::clicked, this, [this] { addTab(workingDirectory_); });
+    connect(newTab, &QAbstractButton::clicked, this, [this] { openTab(); });
     connect(find, &QAbstractButton::clicked, this, [this] {
         if (TerminalTab* tab = currentTab()) {
             tab->view()->openSearch();
@@ -154,7 +91,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     });
     connect(restart, &QAbstractButton::clicked, this, &TerminalWindow::restartSession);
 
-    terminalSchemes();
+    static_cast<void>(terminalSchemes()); // Loads the saved scheme before the menus read it.
     createMenus();
 
     const QByteArray savedGeometry =
@@ -163,7 +100,10 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
         restoreGeometry(savedGeometry);
     }
 
-    connect(terminalSchemes(), &ThemeSchemeController::applied, this, &TerminalWindow::applyTheme);
+    connect(terminalSchemes(), &ThemeSchemeController::applied, this,
+            &TerminalWindow::applyProfiles);
+    connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, this,
+            &TerminalWindow::applyProfiles);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, actions,
             qOverload<>(&QWidget::update));
     connect(tabs_, &QTabWidget::tabCloseRequested, this, &TerminalWindow::closeTab);
@@ -176,11 +116,11 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     });
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
         if (index < 0) {
-            addTab(workingDirectory_);
+            openTab();
         }
     });
 
-    addTab(workingDirectory_, commandPath);
+    addTab(workingDirectory, commandPath, profileId);
 }
 
 void TerminalWindow::closeEvent(QCloseEvent* event) {
@@ -193,156 +133,15 @@ void TerminalWindow::closeEvent(QCloseEvent* event) {
     QMainWindow::closeEvent(event);
 }
 
-void TerminalWindow::createMenus() {
-    const auto add = [this](QMenu* menu, const QString& text, const QKeySequence& shortcut,
-                            auto&& slot) {
-        QAction* action = menu->addAction(text);
-        action->setShortcut(shortcut);
-        connect(action, &QAction::triggered, this, std::forward<decltype(slot)>(slot));
-        return action;
-    };
-    const auto onView = [this](auto method) {
-        return [this, method] {
-            if (TerminalTab* tab = currentTab()) {
-                (tab->view()->*method)();
-            }
-        };
-    };
+void TerminalWindow::openTab(const QString& profileId) { addTab({}, {}, profileId); }
 
-    QMenu* fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
-    add(fileMenu, QStringLiteral("New Window"), QKeySequence::New,
-        [this] { emit newWindowRequested(workingDirectory_); });
-    add(fileMenu, QStringLiteral("New Tab"), QKeySequence(QStringLiteral("Ctrl+T")),
-        [this] { addTab(workingDirectory_); });
-    add(fileMenu, QStringLiteral("Open Folder in New Tab…"), QKeySequence(QStringLiteral("Ctrl+O")),
-        [this] {
-            const QString path = QFileDialog::getExistingDirectory(
-                this, QStringLiteral("Open Terminal in Folder"), workingDirectory_);
-            if (!path.isEmpty()) {
-                addTab(path);
-            }
-        });
-    fileMenu->addSeparator();
-    add(fileMenu, QStringLiteral("Close Tab"), QKeySequence::Close,
-        [this] { closeTab(tabs_->currentIndex()); });
-    add(fileMenu, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
-        [this] { close(); });
-    QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
-                              [] { QApplication::closeAllWindows(); });
-    quitAction->setMenuRole(QAction::QuitRole);
-
-    QMenu* editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
-    add(editMenu, QStringLiteral("Copy"), QKeySequence::Copy, onView(&TerminalView::copySelection));
-    add(editMenu, QStringLiteral("Paste"), QKeySequence::Paste,
-        onView(&TerminalView::pasteClipboard));
-    add(editMenu, QStringLiteral("Select All"), QKeySequence::SelectAll,
-        onView(&TerminalView::selectAll));
-    editMenu->addSeparator();
-    add(editMenu, QStringLiteral("Find…"), QKeySequence::Find, onView(&TerminalView::openSearch));
-    editMenu->addSeparator();
-    addTerminalMarkMenus(
-        editMenu,
-        [this] {
-            const TerminalTab* tab = currentTab();
-            return tab == nullptr ? nullptr : tab->view();
-        },
-        true);
-
-    QMenu* shellMenu = menuBar()->addMenu(QStringLiteral("&Shell"));
-    add(shellMenu, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),
-        [this] { restartSession(); });
-    add(shellMenu, QStringLiteral("Clear Scrollback"), QKeySequence(QStringLiteral("Ctrl+K")),
-        onView(&TerminalView::clearScrollback));
-
-    QMenu* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    QAction* nextTabAction = add(viewMenu, QStringLiteral("Next Tab"), QKeySequence(),
-                                 [this] { activateAdjacentTab(1); });
-    nextTabAction->setShortcuts(
-        {QKeySequence(QStringLiteral("Ctrl+Shift+]")), QKeySequence(QStringLiteral("Ctrl+Tab"))});
-    QAction* previousTabAction = add(viewMenu, QStringLiteral("Previous Tab"), QKeySequence(),
-                                     [this] { activateAdjacentTab(-1); });
-    previousTabAction->setShortcuts({QKeySequence(QStringLiteral("Ctrl+Shift+[")),
-                                     QKeySequence(QStringLiteral("Ctrl+Shift+Tab"))});
-    viewMenu->addSeparator();
-    add(viewMenu, QStringLiteral("Bigger Text"), QKeySequence::ZoomIn,
-        [this] { changeFontSize(1); });
-    add(viewMenu, QStringLiteral("Smaller Text"), QKeySequence::ZoomOut,
-        [this] { changeFontSize(-1); });
-    add(viewMenu, QStringLiteral("Actual Size"), QKeySequence(QStringLiteral("Ctrl+0")), [this] {
-        fontSizePixels_ = 14;
-        lineHeightPixels_ = 22;
-        applyTheme();
-    });
-    viewMenu->addSeparator();
-    add(viewMenu, QStringLiteral("Enter Full Screen"), QKeySequence::FullScreen,
-        [this] { isFullScreen() ? showNormal() : showFullScreen(); });
-
-    QMenu* zoomMenu = viewMenu->addMenu(QStringLiteral("Interface Zoom"));
-    auto* zoomGroup = new QActionGroup(this);
-    zoomGroup->setExclusive(true);
-    for (int percent : {75, 100, 125, 150, 200}) {
-        QAction* zoom = zoomMenu->addAction(QStringLiteral("%1%").arg(percent));
-        zoom->setObjectName(QStringLiteral("terminalInterfaceZoom%1").arg(percent));
-        zoom->setCheckable(true);
-        zoomGroup->addAction(zoom);
-        const qreal factor = percent / 100.0;
-        const auto synchronize = [zoom, factor] {
-            zoom->setChecked(qFuzzyCompare(faifo::Appearance::instance().zoom(), factor));
-        };
-        synchronize();
-        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, zoom, synchronize);
-        connect(zoom, &QAction::triggered, this, [factor] {
-            QSettings().setValue(QLatin1StringView(interfaceZoomKey), factor);
-            faifo::Appearance::instance().setZoom(factor);
-        });
-    }
-
-    QMenu* appearanceMenu = viewMenu->addMenu(QStringLiteral("Appearance"));
-    auto* appearanceGroup = new QActionGroup(this);
-    appearanceGroup->setExclusive(true);
-    for (const auto& [name, mode] : appearanceModes) {
-        QString label = QString::fromLatin1(name);
-        label[0] = label[0].toUpper();
-        QAction* action = appearanceMenu->addAction(label);
-        action->setCheckable(true);
-        const auto refreshMode = [action, mode] {
-            const auto selected = terminalSchemes()->mode();
-            action->setChecked(
-                selected == ThemeManager::Mode::System ? mode == faifo::Appearance::Mode::System
-                : selected == ThemeManager::Mode::Dark ? mode == faifo::Appearance::Mode::Dark
-                                                       : mode == faifo::Appearance::Mode::Light);
-        };
-        refreshMode();
-        connect(terminalSchemes(), &ThemeSchemeController::applied, action, refreshMode);
-        appearanceGroup->addAction(action);
-        connect(action, &QAction::triggered, this, [name, mode] {
-            auto wanted = terminalSchemes()->selection();
-            wanted.followSystem = mode == faifo::Appearance::Mode::System;
-            if (!wanted.followSystem)
-                wanted.schemeId = mode == faifo::Appearance::Mode::Dark
-                                      ? QStringLiteral("builtin-dark")
-                                      : QStringLiteral("builtin-light");
-            if (terminalSchemes()->commit(wanted))
-                QSettings().setValue(QLatin1StringView(appearanceKey), QLatin1StringView(name));
-        });
-    }
-
-    QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
-    QAction* aboutAction = helpMenu->addAction(QStringLiteral("About FaifoTerm"));
-    aboutAction->setMenuRole(QAction::AboutRole);
-    connect(aboutAction, &QAction::triggered, this, [this] {
-        message_dialog::information(
-            this, QStringLiteral("About FaifoTerm"),
-            QStringLiteral("FaifoTerm %1\n\nA lightweight native terminal for macOS.\n\n"
-                           "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
-                .arg(QCoreApplication::applicationVersion()));
-    });
-}
-
-void TerminalWindow::addTab(const QString& workingDirectory, const QString& commandPath) {
-    auto* tab = new TerminalTab(workingDirectory, commandPath, tabs_);
-    tab->applyColorScheme(terminalWindowScheme());
-    applyTypography(tab);
+void TerminalWindow::addTab(const QString& workingDirectory, const QString& commandPath,
+                            const QString& profileId) {
+    const TerminalProfile& profile = TerminalProfileStore::shared().profile(profileId);
+    auto* tab = new TerminalTab(workingDirectory.isEmpty() ? profile.directoryFor(workingDirectory_)
+                                                           : workingDirectory,
+                                commandPath, tabs_);
+    applyProfile(tab, profile);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
     workingDirectory_ = tab->workingDirectory();
@@ -358,6 +157,10 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
         }
     });
     connect(tab, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
+    // Queued: the tab is still reporting its shell's exit, and closing it deletes it.
+    connect(
+        tab, &TerminalTab::exited, this,
+        [this, tab](const int exitCode) { closeAfterExit(tab, exitCode); }, Qt::QueuedConnection);
     tab->start();
     updateWindowTitle();
 }
@@ -382,24 +185,38 @@ void TerminalWindow::activateAdjacentTab(const int delta) {
     tabs_->setCurrentIndex(next);
 }
 
-void TerminalWindow::applyTheme() {
-    const auto scheme = terminalWindowScheme();
+void TerminalWindow::closeAfterExit(TerminalTab* tab, const int exitCode) {
+    // The tab may have been closed or restarted since.
+    const int index = tabs_->indexOf(tab);
+    if (index < 0 || tab->isRunning())
+        return;
+    if (TerminalProfileStore::shared().profile(tab->profileId()).closesAfterExit(exitCode))
+        closeTab(index);
+}
+
+void TerminalWindow::setTabProfile(TerminalTab* tab, const QString& profileId) {
+    applyProfile(tab, TerminalProfileStore::shared().profile(profileId));
+}
+
+void TerminalWindow::applyProfiles() {
     for (int index = 0; index < tabs_->count(); ++index) {
-        if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(index))) {
-            tab->applyColorScheme(scheme);
-            applyTypography(tab);
-        }
+        if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(index)))
+            setTabProfile(tab, tab->profileId());
     }
 }
 
-// The family saved under terminal/fontFamily, else the profile's monospace (Porto Faifo Mono when
-// it is installed, then the platform's).
-void TerminalWindow::applyTypography(TerminalTab* tab) const {
-    QString family = QSettings().value(QLatin1StringView(fontFamilyKey)).toString().trimmed();
-    if (family.isEmpty()) {
-        family = faifo::Profile::current().monoFamily();
-    }
-    tab->setTypography(fontSizePixels_, lineHeightPixels_, family);
+void TerminalWindow::applyProfile(TerminalTab* tab, const TerminalProfile& profile) const {
+    tab->setProfile(profile);
+    tab->applyColorScheme(terminalProfileScheme(profile));
+    const int size = fontSizeFor(profile);
+    tab->setTypography(size,
+                       qRound(size * double(profile.lineHeightPixels) / profile.fontSizePixels),
+                       terminalProfileFontFamily(profile));
+}
+
+int TerminalWindow::fontSizeFor(const TerminalProfile& profile) const {
+    return qBound(TerminalProfile::minimumFontSizePixels, profile.fontSizePixels + zoomPixels_,
+                  TerminalProfile::maximumFontSizePixels);
 }
 
 void TerminalWindow::restartSession() {
@@ -409,10 +226,15 @@ void TerminalWindow::restartSession() {
 }
 
 void TerminalWindow::changeFontSize(const int delta) {
-    fontSizePixels_ = qBound(10, fontSizePixels_ + delta, 28);
-    lineHeightPixels_ = qRound(fontSizePixels_ * 22.0 / 14.0);
-    applyTheme();
-    showStatus(QStringLiteral("Text size %1 px").arg(fontSizePixels_));
+    const TerminalTab* tab = currentTab();
+    if (tab == nullptr)
+        return;
+    const TerminalProfile& profile = TerminalProfileStore::shared().profile(tab->profileId());
+    const int size = qBound(TerminalProfile::minimumFontSizePixels, fontSizeFor(profile) + delta,
+                            TerminalProfile::maximumFontSizePixels);
+    zoomPixels_ = size - profile.fontSizePixels;
+    applyProfiles();
+    showStatus(QStringLiteral("Text size %1 px").arg(size));
 }
 
 void TerminalWindow::showStatus(const QString& message) {

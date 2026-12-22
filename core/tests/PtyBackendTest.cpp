@@ -183,6 +183,39 @@ class PtyBackendTest final : public QObject {
     }
 #endif
 
+    void runsTheLaunchCommandWithItsEnvironment() {
+        PtyProcess process;
+        QByteArray output;
+        connect(&process, &PtyProcess::outputReceived, this,
+                [&output](const QByteArray& bytes) { output.append(bytes); });
+        QSignalSpy exitSpy(&process, &PtyProcess::exited);
+#if defined(Q_OS_WIN)
+        const QString shellName =
+            QFileInfo(qEnvironmentVariable("SHELL")).completeBaseName().toLower();
+        const QString command =
+            shellName == QLatin1String("cmd")
+                ? QStringLiteral("echo [%KP_VALUE%] \"two words\"& exit 3")
+                : QStringLiteral("echo \"[$env:KP_VALUE]\" '\"two words\"'; exit 3");
+#else
+        const QString command = QStringLiteral("echo \"[$KP_VALUE]\" '\"two words\"'; exit 3");
+#endif
+        // Everything after the first = is the value.
+        process.setLaunch({command, {QStringLiteral("KP_VALUE=a=b c")}});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 3);
+        QVERIFY2(output.contains("[a=b c]"), output.constData());
+        QVERIFY2(output.contains("\"two words\""), output.constData());
+
+        // The next start uses what was set last: the plain shell again.
+        output.clear();
+        process.setLaunch({});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        process.send(QByteArray("exit 4") + kNewline);
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 4);
+    }
+
     void rejectsMissingWorkingDirectory() {
         PtyProcess process;
         QSignalSpy errorSpy(&process, &PtyProcess::errorOccurred);
