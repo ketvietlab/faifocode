@@ -26,6 +26,9 @@ class MachineWatch final : public QObject {
     // Stops the watch: the connection belongs to the machine and outlives the window.
     ~MachineWatch() override;
 
+    // How long a request the machine did not answer waits before it is sent again.
+    static constexpr int retryMs = 5'000;
+
     // Whether the machine's daemon offers fs.watch (fs.watch/1 at daemon.hello).
     [[nodiscard]] static bool supportedBy(const remote::DaemonClient* daemon);
 
@@ -54,10 +57,11 @@ class MachineWatch final : public QObject {
     QString checkout_;
     // What this connection was last asked to watch.
     QJsonObject sent_;
-    // The next request is the first of a new connection; its reply starts the full read.
+    // The full read a new connection needs has not started; the next reply starts it.
     bool reread_{false};
     bool reported_{false};
     QTimer sendTimer_;
+    QTimer retryTimer_;
 };
 
 } // namespace faifocode

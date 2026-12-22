@@ -498,6 +498,49 @@ class OwnerWorkspaceWatchTest final : public QObject {
     }
 
     // The queue overflows, and what it drops includes a folder replaced by another one.
+    // The request to watch may arrive long after the read: over a slow connection, or behind
+    // other requests.
+    void aChangeLongBeforeAnEntryIsWatchedIsReported() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString folder = root + "/src";
+        const QString changed = folder + "/main.cpp";
+        const QString kept = folder + "/kept.cpp";
+        QVERIFY(writeFile(kept, "// kept\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        // Older than the coarsest file time, so what was read can be told from what came later.
+        QTest::qWait(2'500);
+        for (const auto& path : {folder, changed, kept})
+            watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        QVERIFY(writeFile(changed, "int main() { return 1; }\n"));
+        QTest::qWait(6'000);
+        reports.clear();
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(changed), patience);
+        settle(reports);
+
+        // Only what changed is read again: neither the other file nor the folder.
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        for (const auto& path : {folder, changed, kept})
+            watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        QVERIFY(writeFile(changed, "int main() { return 2; }\n"));
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        reports.clear();
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!reports.files.isEmpty(), patience);
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+        QCOMPARE(reports.files, QSet<QString>{changed});
+        QVERIFY(reports.directories.isEmpty());
+    }
+
     void aFolderReplacedDuringAnOverflowIsWatchedAgain() {
 #ifndef Q_OS_LINUX
         QSKIP("Only inotify has an event queue that overflows");
@@ -600,9 +643,31 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
             QTRY_COMPARE_WITH_TIMEOUT(window.notices("fs.watch.state"), 1, patience);
             QVERIFY(DirectoryWatcher::total() > 0);
-            const int before = window.notices("fs.changed");
+            int before = window.notices("fs.changed");
             QVERIFY(writeFile(root + "/new.txt", "\n"));
             QTRY_VERIFY_WITH_TIMEOUT(window.notices("fs.changed") > before, patience);
+
+            // The connection's own reads are what a new entry is compared with.
+            const QString file = root + "/src/main.cpp";
+            const auto fileNotices = [&window, &file] {
+                int count = 0;
+                for (const auto& frame : std::as_const(window.frames))
+                    count +=
+                        frame.value("payload").toObject().value("files").toArray().contains(file);
+                return count;
+            };
+            QTest::qWait(2'500);
+            QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            QCOMPARE(fileNotices(), 0);
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
+            QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+            QCOMPARE(fileNotices(), 0);
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fileNotices(), 1, patience);
             QCOMPARE(other.notices("fs.changed"), 0);
             window.socket.abort();
         }

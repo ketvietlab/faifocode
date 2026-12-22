@@ -725,6 +725,12 @@ QString DaemonClient::daemonExecutable() {
     return {};
 }
 
+bool DaemonClient::fitsFrame(const QJsonObject& payload) {
+    // The envelope's own fields are a few hundred bytes.
+    constexpr qsizetype envelopeBytes = 4 * 1024;
+    return encodeFrame(payload).size() <= maximumFrameBytes - envelopeBytes;
+}
+
 QByteArray DaemonClient::encodeFrame(const QJsonObject& envelope) {
     const QByteArray payload = QJsonDocument(envelope).toJson(QJsonDocument::Compact);
     QByteArray frame(4, Qt::Uninitialized);

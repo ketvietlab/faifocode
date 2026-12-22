@@ -14,6 +14,9 @@ MachineWatch::MachineWatch(remote::DaemonClient* daemon, QObject* parent)
     sendTimer_.setSingleShot(true);
     sendTimer_.setInterval(50);
     connect(&sendTimer_, &QTimer::timeout, this, &MachineWatch::send);
+    retryTimer_.setSingleShot(true);
+    retryTimer_.setInterval(retryMs);
+    connect(&retryTimer_, &QTimer::timeout, this, &MachineWatch::send);
     if (daemon == nullptr)
         return;
     connect(daemon, &remote::DaemonClient::readyChanged, this, [this](const bool ready) {
@@ -72,17 +75,32 @@ void MachineWatch::send() {
         return;
     sent_ = wanted;
     const bool reread = std::exchange(reread_, false);
+    auto type = QStringLiteral("fs.watch");
     auto request = wanted;
     if (reread)
         request.insert("reread", true);
-    daemon_->call(QStringLiteral("fs.watch"), request, {}, -1,
+    if (!remote::DaemonClient::fitsFrame(request)) {
+        // Sending it would end the connection, again and again. What was watched before is
+        // dropped too: a part of the window that still follows changes would mislead.
+        type = QStringLiteral("fs.unwatch");
+        request = {};
+        reportUnavailable(tr("Too many folders or files are open to watch them all. Use Refresh "
+                             "to see changes."));
+    }
+    daemon_->call(type, request, {}, -1,
                   [watch = QPointer<MachineWatch>(this), reread](const QJsonObject& reply,
                                                                  const QString& error) {
-                      // A dropped connection answers without an error code; the next one asks
-                      // again.
-                      const bool refused = !reply.value("error_code").toString().isEmpty();
-                      if (!watch || (!error.isEmpty() && !refused))
+                      if (!watch)
                           return;
+                      const bool refused = !reply.value("error_code").toString().isEmpty();
+                      if (!error.isEmpty() && !refused) {
+                          // No answer. A new connection asks again on its own; on this one the
+                          // request may be lost, or only its reply, and asking twice is harmless.
+                          watch->sent_ = {};
+                          watch->reread_ = watch->reread_ || reread;
+                          watch->retryTimer_.start();
+                          return;
+                      }
                       if (refused)
                           watch->reportUnavailable(error);
                       if (reread)

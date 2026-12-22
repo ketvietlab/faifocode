@@ -540,7 +540,13 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         watchWorkspace(socket, request);
         return;
     }
+    const bool read = OwnerWorkspaceWatch::reads(type) && host_->isLocalClient(it->clientId);
+    const QString readPath =
+        read ? request.value("payload").toObject().value("path").toString() : QString{};
+    const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};
     auto result = host_->handleCommand(request, it->clientId);
+    if (read && result.value("ok").toBool())
+        workspaceWatch(socket)->rememberRead(readPath, stateBefore);
     if (it->activityGroups &&
         !request.value("payload").toObject().value("raw_activity_details").toBool() &&
         (type == "session.transcript_window" || type == "session.attach" ||
@@ -640,7 +646,7 @@ void LocalIpcServer::broadcastEvent(const QJsonObject& event) {
 }
 
 // The watch belongs to this connection: its notices go nowhere else and it ends with the socket.
-void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& request) {
+OwnerWorkspaceWatch* LocalIpcServer::workspaceWatch(QLocalSocket* socket) {
     OwnerWorkspaceWatch* watch = connections_[socket].watch;
     if (watch == nullptr) {
         watch = new OwnerWorkspaceWatch(socket);
@@ -654,11 +660,14 @@ void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& req
                         send(socket, noticeEnvelope(type, payload));
                 });
     }
-    send(socket,
-         protocol::response(request,
-                            watch->handle(request.value(QStringLiteral("message_type")).toString(),
-                                          request.value(QStringLiteral("payload")).toObject(),
-                                          host_->ownerWorkspaceRoots())));
+    return watch;
+}
+
+void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& request) {
+    const auto result = workspaceWatch(socket)->handle(
+        request.value(QStringLiteral("message_type")).toString(),
+        request.value(QStringLiteral("payload")).toObject(), host_->ownerWorkspaceRoots());
+    send(socket, protocol::response(request, result));
 }
 
 // Not journaled and not replayed: a client that misses one reads the state again on connect.

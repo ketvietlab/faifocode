@@ -398,6 +398,13 @@ target_link_libraries(faifocode_machine_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# The window's side of fs.watch against a fake daemon that does not answer, or gets too much.
+faifocode_add_gui_test(faifocode_machine_watch_client_tests MachineWatchTest.cpp)
+target_link_libraries(faifocode_machine_watch_client_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 # #419 end to end: the window over a real daemon behind a loopback sshd, and over the
 # loopback relay (tests/daemon/SyntheticRelay.h). Needs sshd for the SSH case.
 faifocode_add_gui_test(faifocode_machine_end_to_end_tests MachineEndToEndTest.cpp)

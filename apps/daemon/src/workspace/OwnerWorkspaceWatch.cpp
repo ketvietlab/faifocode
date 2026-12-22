@@ -17,9 +17,11 @@
 namespace faifocode::daemon {
 namespace {
 
-// The window read an entry just before it asked to watch it. One written this recently may have
-// changed in between, so it is reported once.
-constexpr qint64 recentMs = 5'000;
+// File times can be this coarse. An entry written so shortly before it was read could change again
+// without a trace, so its state is not trusted.
+constexpr qint64 coarsestFileTimeMs = 2'000;
+// What the window read and does not watch yet; it asks within moments, for a few entries.
+constexpr qsizetype maximumReadStates = 4'096;
 
 QString limitMessage() {
     return QStringLiteral("This machine has no file watches left (inotify limit). Use Refresh to "
@@ -29,16 +31,6 @@ QString limitMessage() {
 
 QJsonObject failed(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
-}
-
-bool changedRecently(const QString& path) {
-    const QFileInfo entry(path);
-    if (!entry.exists())
-        return false;
-    // A file moved into place keeps its old modification time; its metadata time is new.
-    const auto written =
-        qMax(entry.lastModified(), entry.fileTime(QFileDevice::FileMetadataChangeTime));
-    return written.msecsTo(QDateTime::currentDateTime()) < recentMs;
 }
 
 QString parentOf(const QString& path) { return path.left(qMax(1, path.lastIndexOf('/'))); }
@@ -58,6 +50,33 @@ OwnerWorkspaceWatch::~OwnerWorkspaceWatch() = default;
 
 bool OwnerWorkspaceWatch::handles(const QString& type) {
     return type == QStringLiteral("fs.watch") || type == QStringLiteral("fs.unwatch");
+}
+
+bool OwnerWorkspaceWatch::reads(const QString& type) {
+    return type == QStringLiteral("fs.read") || type == QStringLiteral("fs.list");
+}
+
+QByteArray OwnerWorkspaceWatch::entryState(const QString& path) {
+    const QFileInfo entry(path);
+    // A file moved into place keeps its old modification time; its metadata time is new.
+    const auto changed = entry.fileTime(QFileDevice::FileMetadataChangeTime);
+    if (!QDir::isAbsolutePath(path) || !entry.exists() || !changed.isValid())
+        return {};
+    return QByteArray::number(entry.size()) + '-' +
+           QByteArray::number(entry.lastModified().toMSecsSinceEpoch()) + '-' +
+           QByteArray::number(changed.toMSecsSinceEpoch());
+}
+
+void OwnerWorkspaceWatch::rememberRead(const QString& path, const QByteArray& state) {
+    const auto changed = state.mid(state.lastIndexOf('-') + 1).toLongLong();
+    if (state.isEmpty() || QDateTime::currentMSecsSinceEpoch() - changed < coarsestFileTimeMs) {
+        readStates_.remove(path);
+        return;
+    }
+    // Forgetting is safe: an entry without a state is read once more.
+    if (readStates_.size() >= maximumReadStates)
+        readStates_.clear();
+    readStates_.insert(path, state);
 }
 
 int OwnerWorkspaceWatch::watchedDirectories() const {
@@ -129,7 +148,9 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
     }
     // A window that reads everything after this reply needs no second reason to.
     if (!payload.value("reread").toBool())
-        reportRecent(fresh);
+        reportChangedSinceRead(fresh);
+    for (const auto& path : std::as_const(fresh))
+        readStates_.remove(path);
     if (!root_.isEmpty() && gitState_ == GitState::Off)
         scan();
     return {{"ok", true},
@@ -224,12 +245,17 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
     return true;
 }
 
-void OwnerWorkspaceWatch::reportRecent(const QSet<QString>& fresh) {
-    const auto collect = [&fresh](const QHash<QString, QSet<QString>>& entries,
-                                  QSet<QString>& changed) {
-        for (auto it = entries.cbegin(); it != entries.cend(); ++it)
-            if (it.value().intersects(fresh) && changedRecently(it.key()))
-                changed.unite(it.value() & fresh);
+void OwnerWorkspaceWatch::reportChangedSinceRead(const QSet<QString>& fresh) {
+    const auto collect = [this, &fresh](const QHash<QString, QSet<QString>>& entries,
+                                        QSet<QString>& changed) {
+        for (const auto& paths : entries)
+            for (const auto& path : paths) {
+                if (!fresh.contains(path))
+                    continue;
+                const auto known = readStates_.value(path);
+                if (known.isEmpty() || known != entryState(path))
+                    changed.insert(path);
+            }
     };
     collect(shown_, changedDirectories_);
     collect(files_, changedFiles_);

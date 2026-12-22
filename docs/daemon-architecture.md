@@ -809,10 +809,16 @@ to the connection that asked, under the hello feature `fs.watch/1`
 
 - **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
   end of the connection clears it.
-- **Added entries.** The window reads an entry before it asks to watch it. One the
-  request adds and that was written or moved into place in the last five seconds is
-  reported once, also when its folder was watched already. `reread` leaves that out:
-  the window reads everything after the reply, as it does on a new connection.
+- **Added entries.** The window reads an entry before it asks to watch it. The daemon
+  remembers the size and times each entry had when this connection read it with
+  `fs.read` or `fs.list`. An entry the request adds is reported once when they differ,
+  however late the request arrives and also when its folder was watched already. So is
+  one that was not read on this connection, or was written within two seconds of being
+  read, since file times can be that coarse. `reread` leaves that out: the window
+  reads everything after the reply, as it does on a new connection.
+- **No answer.** The window sends a request again five seconds after it went unanswered
+  on a live connection. One that does not fit a frame is not sent, since that would end
+  the connection: the window sends `fs.unwatch` and falls back to Refresh.
 - **`fs.changed`** `{path, directories, files, git}` names what to read again. It
   carries no content. Changes are gathered until they pause for 200 ms, for one
   second at most. They stay gathered while the connection has more queued than the mark

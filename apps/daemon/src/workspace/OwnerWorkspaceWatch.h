@@ -24,8 +24,8 @@ class DirectoryWatcher;
 // the connection, so nothing stays watched for a window that is gone.
 //
 // `fs.watch` {path, directories, files, git, reread} replaces the whole set; `fs.unwatch` clears
-// it. An entry the request adds is reported when it was written just before, since the window may
-// have read it earlier; not with `reread`, which says the window reads everything after the reply.
+// it. An entry the request adds is reported when it is no longer as this connection read it; not
+// with `reread`, which says the window reads everything after the reply.
 // Notices, sent to that connection only:
 //   fs.changed      {path, directories, files, git}: read these again. No content is sent.
 //   fs.watch.state  {path, state, message}: whether the checkout's Git status is covered:
@@ -50,6 +50,14 @@ class OwnerWorkspaceWatch final : public QObject {
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload,
                                      const QStringList& roots);
     [[nodiscard]] int watchedDirectories() const;
+
+    // The window reads an entry first and asks to watch it later, however slow the connection is.
+    // The connection's fs.read and fs.list are therefore remembered with the state the entry had
+    // before it was read, and compared once it is watched.
+    [[nodiscard]] static bool reads(const QString& type);
+    // Empty when there is no such entry.
+    [[nodiscard]] static QByteArray entryState(const QString& path);
+    void rememberRead(const QString& path, const QByteArray& state);
     // Whether the connection can take a change notice now. Until it can, changes are merged into
     // the next one, so a client that stopped reading never has them pile up.
     void setReady(std::function<bool()> ready) { ready_ = std::move(ready); }
@@ -67,8 +75,8 @@ class OwnerWorkspaceWatch final : public QObject {
     // hold is reported as changed, except the `fresh` entries of a request. False when the limit
     // was reached for what the window shows.
     [[nodiscard]] bool arm(const QSet<QString>& fresh = {});
-    // Reports the `fresh` entries that were written just before they were watched.
-    void reportRecent(const QSet<QString>& fresh);
+    // Reports the `fresh` entries that changed after they were read, or may have.
+    void reportChangedSinceRead(const QSet<QString>& fresh);
     void setGitState(GitState state, const QString& message);
     void scan();
     void scanned(const WorktreeDirectories& result);
@@ -85,6 +93,8 @@ class OwnerWorkspaceWatch final : public QObject {
     QHash<QString, QSet<QString>> shown_;
     QHash<QString, QSet<QString>> files_;
     QSet<QString> fileDirectories_;
+    // State of the entries read and not watched yet, by the path the window used.
+    QHash<QString, QByteArray> readStates_;
 
     GitState gitState_{GitState::Off};
     QString gitDirectory_;

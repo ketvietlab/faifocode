@@ -78,6 +78,7 @@ class LocalIpcServer final : public QObject {
     void send(QLocalSocket* socket, const QJsonObject& envelope);
     void broadcastEvent(const QJsonObject& event);
     void broadcastTeamEvent(const QString& type, const QJsonObject& payload);
+    [[nodiscard]] OwnerWorkspaceWatch* workspaceWatch(QLocalSocket* socket);
     void watchWorkspace(QLocalSocket* socket, const QJsonObject& request);
     void broadcastNotice(const QString& type, const QJsonObject& payload);
     void sendTerminalEvent(quint64 connection, const QString& type, const QJsonObject& payload);
