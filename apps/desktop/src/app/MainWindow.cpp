@@ -221,6 +221,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
             });
     connect(activityBar_, &ActivityBar::settingsRequested, this, &MainWindow::showSettings);
     setupTeams();
+    setupAttention();
     setupRepositoryRemoval();
     setupSchedules();
     // The status bar shows only with the editor; elsewhere its messages show as the mock's
@@ -438,6 +439,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
 }
 
 MainWindow::~MainWindow() {
+    leaveAttention();
     // Stop the file index and workspace search workers first: they post results back to
     // this window, so they must finish before anything else is torn down.
     cancelWorkspaceSearch();

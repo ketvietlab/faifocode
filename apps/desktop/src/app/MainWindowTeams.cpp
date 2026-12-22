@@ -150,8 +150,12 @@ MainWindow::takeSidebarTeams(const QString& repository,
                                          {QStringLiteral("locked"), true}}});
             // #125: the leader waits for the user while a decision is open.
             if (role == QStringLiteral("leader") && folder.openDecisions > 0 &&
-                !row.value(QStringLiteral("running")).toBool())
+                !row.value(QStringLiteral("running")).toBool() &&
+                !row.value(QStringLiteral("needsInput")).toBool()) {
                 row.insert(QStringLiteral("needsInput"), true);
+                // Attention lists the decisions themselves, not a question of the leader's.
+                row.insert(QStringLiteral("teamDecision"), true);
+            }
             folder.members.append(row);
         }
         folders.append(folder);

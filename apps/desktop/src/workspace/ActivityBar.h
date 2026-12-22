@@ -20,6 +20,7 @@ class QResizeEvent;
 class QToolButton;
 namespace faifo {
 class Avatar;
+class NavItem;
 class SegmentedControl;
 class UpdatePill;
 class Banner;
@@ -56,12 +57,18 @@ class ActivityBar final : public QWidget {
     // kWideWindow.
     [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
+    // Everything that waits for the user, on every machine; the entry shows no number at zero.
+    void setAttention(int total, const QHash<QString, attention::Counts>& byRepository);
+    // The Attention page is open.
+    void setAttentionShown(bool shown);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
     // The top band, which holds the sidebar toggle and the Agent Workspace | Connections switch.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
     [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
                      const QString& selectedId);
+    // The name the picker shows for a machine; its id while it lists none.
+    [[nodiscard]] QString machineName(const QString& machineId) const;
     // Shows `machineId` in the picker without asking for it (machineRequested is not emitted).
     void showMachine(const QString& machineId);
     // A remote machine is picked: no Add repository, and a notice while it lists none.
@@ -82,6 +89,7 @@ class ActivityBar final : public QWidget {
   signals:
     void modeRequested(faifocode::ActivityBar::Mode mode);
     void repositoryRequested();
+    void attentionRequested();
     void machineRequested(const QString& machineId);
     void repositoryActivationRequested(const QString& path);
     void newConversationRequested(const QString& repositoryPath);
@@ -114,6 +122,7 @@ class ActivityBar final : public QWidget {
     void refreshIcons();
 
     SidebarFilterField* repositoryFilter_{nullptr};
+    faifo::NavItem* attentionItem_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};
     faifo::SegmentedControl* destinationSwitch_{nullptr};

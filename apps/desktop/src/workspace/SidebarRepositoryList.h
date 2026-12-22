@@ -1,5 +1,6 @@
 #pragma once
 
+#include "attention/AttentionCounts.h"
 #include "workspace/SidebarRepositoryPins.h"
 
 #include <QHash>
@@ -10,6 +11,8 @@
 #include <QVariantList>
 #include <QVector>
 #include <QWidget>
+
+#include <optional>
 
 namespace faifo {
 class SidebarRepositoryHeader;
@@ -44,6 +47,14 @@ struct SidebarTeam final {
 // One repository in the product sidebar. Conversations are the navigation unit;
 // each conversation map carries the worktree it runs in as "path" and whether it
 // is the window's current conversation as "selected".
+// Whether the user is looking at a row's conversation. "selected" is the row of the open one, also
+// while another page covers it; a source that knows says so in "viewed".
+[[nodiscard]] inline bool sidebarConversationViewed(const QVariantMap& conversation) {
+    return conversation
+        .value(QStringLiteral("viewed"), conversation.value(QStringLiteral("selected")))
+        .toBool();
+}
+
 struct SidebarRepository final {
     QString path;
     QString name;
@@ -117,6 +128,10 @@ class SidebarRepositoryList final : public QWidget {
     // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 
+    // What waits for the user in each repository, by path, from the Attention board: the badge
+    // beside the repository's name.
+    void setAttention(const QHash<QString, attention::Counts>& counts);
+
     // Several conversations and teams selected together, for actions on all of them: ⌘-click
     // (Ctrl elsewhere) adds or removes one, Shift-click selects every row from the last one
     // clicked, a plain click or Escape clears. Keys are "c:<conversation id>" and "t:<team id>".
@@ -134,6 +149,9 @@ class SidebarRepositoryList final : public QWidget {
     void conversationRequested(const QString& worktreePath, const QString& conversationId);
     void conversationContextMenuRequested(const QString& worktreePath,
                                           const QString& conversationId);
+    // The badge's menu or the repository's menu: Attention at one group, or all of them.
+    void attentionRequested(const QString& repositoryPath,
+                            std::optional<faifocode::attention::Group> group);
     void newTeamRequested(const QString& repositoryPath);
     void teamRequested(const QString& teamId);
     void teamMenuRequested(const QString& teamId);
@@ -177,7 +195,7 @@ class SidebarRepositoryList final : public QWidget {
     // Forgets the folds of teams that left a repository that lists teams; a repository with no
     // team listed (not loaded yet, or its last team removed) keeps its folds.
     void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
-    [[nodiscard]] int waitingCount(const SidebarRepository& repository) const;
+    void presentAttention();
     bool handleDrag(QObject* watched, QEvent* event);
     void onRepositoryAction(const QString& path, QWidget* anchor);
     void markConversationSeen(const QString& conversationId);
@@ -227,6 +245,7 @@ class SidebarRepositoryList final : public QWidget {
     // The group createRow registers rows in while one is built.
     QHash<QString, faifo::SidebarRow*>* buildingRows_{nullptr};
     QVector<faifo::SidebarRepositoryHeader*> headers_;
+    QHash<QString, attention::Counts> attention_;
     QVector<QWidget*> groups_;
     QVector<QWidget*> folders_;
     QSet<QString> collapsedPaths_;

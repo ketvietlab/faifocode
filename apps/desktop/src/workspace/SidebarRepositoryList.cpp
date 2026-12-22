@@ -4,6 +4,7 @@
 #include "FaifoIcons.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "attention/AttentionBadge.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "workspace/SidebarChrome.h"
@@ -129,7 +130,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
             // Daemon-backed `seen` is authoritative across relaunch; drop stale local marks
             // when a background turn completes and the conversation becomes unread again.
             if (conversation.value(QStringLiteral("seen")).toBool() ||
-                conversation.value(QStringLiteral("selected")).toBool()) {
+                sidebarConversationViewed(conversation)) {
                 if (!id.isEmpty() && !seenConversationIds_.contains(id)) {
                     seenConversationIds_.insert(id);
                     seenChanged = true;
@@ -165,7 +166,6 @@ void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& reposit
         header->setSelected(repository.active);
         header->setProperty("activeRepository", repository.active);
         header->setConversationCount(conversationCount(repository));
-        header->setWaitingCount(waitingCount(repository));
     }
     for (qsizetype group = 0; group < repositories.size() && group < groupRows_.size(); ++group) {
         const SidebarRepository& repository = repositories.at(group);
@@ -181,21 +181,20 @@ void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& reposit
         update(repository.conversations);
     }
     updateTeamFolders(repositories);
+    presentAttention();
 }
 
-int SidebarRepositoryList::waitingCount(const SidebarRepository& repository) const {
-    QVariantList listed = repository.conversations;
-    int waiting = 0;
-    for (const SidebarTeam& team : repository.teams) {
-        listed += team.members;
-        waiting += team.openDecisions;
-    }
-    sidebar_list::forEachListed(listed, [this, &waiting](const QVariantMap& conversation) {
-        const bool seen = conversation.value(QStringLiteral("seen")).toBool() ||
-                          seenConversationIds_.contains(conversation.value("id").toString());
-        waiting += sidebar_list::waitsForUser(conversation, seen) ? 1 : 0;
-    });
-    return waiting;
+void SidebarRepositoryList::setAttention(const QHash<QString, attention::Counts>& counts) {
+    if (attention_ == counts)
+        return;
+    attention_ = counts;
+    presentAttention();
+}
+
+void SidebarRepositoryList::presentAttention() {
+    for (QWidget* group : std::as_const(groups_))
+        if (auto* badge = group->findChild<attention::RepositoryBadge*>(Qt::FindDirectChildrenOnly))
+            badge->setCounts(attention_.value(group->property("repositoryPath").toString()));
 }
 
 void SidebarRepositoryList::markConversationSeen(const QString& conversationId) {
@@ -336,6 +335,10 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
     pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
     connect(pin, &QAction::triggered, this,
             [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+    QAction* waiting = menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
+    waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
+    connect(waiting, &QAction::triggered, this,
+            [this, path] { emit attentionRequested(path, std::nullopt); });
     if (repositoryRemovalAvailable_) {
         menu->addSeparator();
         auto* remove = menu->addAction(faifo::Icons::icon(u"trash"), tr("Remove from workspace…"));

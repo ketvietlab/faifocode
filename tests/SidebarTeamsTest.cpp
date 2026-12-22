@@ -6,6 +6,7 @@
 #include "FaifoProfile.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "attention/AttentionBadge.h"
 #include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -315,14 +316,18 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(!header->isExpanded());
         QVERIFY(!list.findChild<QWidget*>("productRepositoryHeld")->isVisibleTo(&list));
         QCOMPARE(header->conversationCount(), 4);
-        QCOMPARE(header->waitingCount(), 5); // four finished and unread, one decision
-        QVERIFY(header->isWaitingDotShown());
+        // What waits is counted by Attention, beside the name, folded or not.
+        auto* badge = list.findChild<attention::RepositoryBadge*>();
+        QVERIFY(!badge->isVisible());
+        list.setAttention({{"/repo", {.needsReply = 1, .results = 4}}});
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->counts().total(), 5);
         header->click();
         QVERIFY(header->isExpanded());
         auto* branch = list.findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
         QVERIFY(!branch->isExpanded());
         QVERIFY(!rowsIn(list.findChild<QWidget*>("productTeamFolder")).first()->isVisibleTo(&list));
-        QVERIFY(!header->isWaitingDotShown());
+        QVERIFY(badge->isVisible());
     }
 
     // A team's fold belongs to its repository: another repository's team with the same id keeps
@@ -381,11 +386,38 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(unread->toolTip().contains(unread->stateText()));
         QCOMPARE(waiting->status(), faifo::ConversationStatus::NeedsInput);
         QVERIFY(!waiting->isUnread());
-        auto* header = list.findChild<faifo::SidebarRepositoryHeader*>();
-        QCOMPARE(header->waitingCount(), 2);
         unread->click();
         QVERIFY(!unread->isUnread());
-        QCOMPARE(header->waitingCount(), 1);
+    }
+
+    // The badge follows its repository through a rebuilt list and opens Attention at a group.
+    void theRepositoryBadgeOpensAttentionAtAGroup() {
+        SidebarRepositoryList list;
+        list.setAttention({{"/repo", {.needsReply = 2, .needsReview = 1}}});
+        list.setRepositories({repository("/repo"), repository("/other")});
+        list.show();
+        QList<QPair<QString, std::optional<attention::Group>>> asked;
+        connect(&list, &SidebarRepositoryList::attentionRequested, &list,
+                [&asked](const QString& path, const std::optional<attention::Group> group) {
+                    asked.append({path, group});
+                });
+        const auto badges = list.findChildren<attention::RepositoryBadge*>();
+        QCOMPARE(badges.size(), 2);
+        auto* badge = badges.first()->isVisible() ? badges.first() : badges.last();
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badges.first()->isVisible(), !badges.last()->isVisible());
+        QCOMPARE(badge->counts().total(), 3);
+        QVERIFY(badge->accessibleName().contains("3 waiting"));
+        const std::unique_ptr<QMenu> menu(badge->createMenu(nullptr));
+        QVERIFY(!menu->findChild<QAction*>("attentionResults")->isEnabled());
+        menu->findChild<QAction*>("attentionReview")->trigger();
+        menu->findChild<QAction*>("attentionAll")->trigger();
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(asked.at(0).first, QStringLiteral("/repo"));
+        QVERIFY(asked.at(0).second == attention::Group::NeedsReview);
+        QVERIFY(!asked.at(1).second.has_value());
+        list.setAttention({});
+        QVERIFY(!badge->isVisible());
     }
 
     // The text edges and one-line rows hold at every zoom step and at the narrowest sidebar.

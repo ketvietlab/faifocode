@@ -140,6 +140,12 @@ struct PullRequestFact final {
     QString repositoryId;
     QJsonObject checkRollup;
     QJsonArray workflowRuns;
+    // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
+    QString review;
+    // Whether it conflicts with its base; nothing while GitHub is still working it out.
+    std::optional<bool> conflict;
+    // When people other than the signed-in account commented, oldest first; nothing when not read.
+    std::optional<QStringList> commentTimes;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: the pull request the remote has for a task's branch, by task id: an unknown task has

@@ -3,11 +3,13 @@
 // holds thousands of conversations, and rebuilding every row for one new title froze the window.
 #include "FaifoButton.h"
 #include "FaifoSidebarTree.h"
+#include "attention/AttentionBadge.h"
 #include "ui/ChromeGeometry.h"
 #include "workspace/SidebarChrome.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
@@ -135,7 +137,18 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
                 });
     }
     presentPinMark(header, repository.pinOrder >= 0);
-    groupLayout->addWidget(header);
+    // The badge stands at the end of the name's line, under the divider's space when there is one.
+    auto* headerLine = new QHBoxLayout;
+    chrome_geometry::margins(headerLine, 0, 0, 0, 0);
+    chrome_geometry::spacing(headerLine, 0);
+    headerLine->addWidget(header, 1);
+    auto* badge = new attention::RepositoryBadge(repository.name, group);
+    connect(badge, &attention::RepositoryBadge::requested, this,
+            [this, path = repository.path](const std::optional<attention::Group> which) {
+                emit attentionRequested(path, which);
+            });
+    headerLine->addWidget(badge, 0, Qt::AlignBottom);
+    groupLayout->addLayout(headerLine);
 
     // What the repository holds, along the guide line under its chevron: its teams, then the
     // conversations of no team.

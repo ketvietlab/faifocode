@@ -24,9 +24,6 @@ inline constexpr int kPreviewConversationCount = 5;
 [[nodiscard]] faifo::ConversationStatus conversationStatus(const QVariantMap& conversation);
 // The conversation whose message started a running turn; empty once the turn ends.
 [[nodiscard]] QString runningAgentSender(const QVariantMap& conversation);
-// Whether a conversation waits for the user: a question, a reply, an error, a job that needs
-// attention, or a finished turn not opened yet.
-[[nodiscard]] bool waitsForUser(const QVariantMap& conversation, bool seen);
 
 // The conversations agents of `conversation` started, nested as nestSidebarAgentChildren lists
 // them (ADR 0143).

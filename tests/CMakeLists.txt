@@ -198,6 +198,24 @@ target_link_libraries(faifocode_working_line_tests PRIVATE Qt6::Test faifocode_d
 faifocode_add_gui_test(faifocode_conversation_menu_tests ConversationMenuTest.cpp)
 target_link_libraries(faifocode_conversation_menu_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
+# What Attention lists, the app's one list over windows and machines, and its page.
+foreach(attention_test IN ITEMS model board page)
+    string(SUBSTRING "${attention_test}" 0 1 attention_initial)
+    string(TOUPPER "${attention_initial}" attention_initial)
+    string(SUBSTRING "${attention_test}" 1 -1 attention_rest)
+    set(attention_target "faifocode_attention_${attention_test}_tests")
+    faifocode_add_gui_test(${attention_target}
+        attention/Attention${attention_initial}${attention_rest}Test.cpp)
+    target_link_libraries(${attention_target} PRIVATE Qt6::Test faifocode_desktop_shell)
+endforeach()
+# The Engine's GitHub reads together with the desktop that follows them.
+faifocode_add_gui_test(faifocode_attention_pull_request_reads_tests
+    attention/AttentionPullRequestReadsTest.cpp)
+target_link_libraries(faifocode_attention_pull_request_reads_tests PRIVATE
+    Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
+faifocode_add_gui_test(faifocode_failed_jobs_tests attention/FailedJobsTest.cpp)
+target_link_libraries(faifocode_failed_jobs_tests PRIVATE Qt6::Test faifocode_ai)
+
 faifocode_add_gui_test(faifocode_sidebar_teams_tests SidebarTeamsTest.cpp)
 target_link_libraries(faifocode_sidebar_teams_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 # Several conversations and teams selected together, and Archive and Delete on all of them.

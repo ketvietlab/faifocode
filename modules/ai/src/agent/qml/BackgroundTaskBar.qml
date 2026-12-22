@@ -22,8 +22,12 @@ Rectangle {
             return true;
         return typeof task.ended_at !== "number" || task.ended_at >= turnStartedAt;
     }
-    readonly property var turnTasks: registryTasks.filter(task => inTurn(task))
-    readonly property var tasks: turnTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    // A job whose output is asked for from elsewhere (Attention) is listed while it is open.
+    readonly property var turnTasks: registryTasks.filter(task => inTurn(task) || opened(task))
+    readonly property var tasks: turnTasks.filter(task => live(task) || opened(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    function opened(task) {
+        return paneTaskId !== "" && task.task_id === paneTaskId;
+    }
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
@@ -215,6 +219,10 @@ Rectangle {
     // registry update rebuilds the rows and moves the anchor; that leaves the scroll alone.
     readonly property string paneTaskId: String(pane.taskId || "")
     property string revealedTask: ""
+    onPaneTaskIdChanged: {
+        if (paneTaskId)
+            collapsed = false;
+    }
     onOutputAnchorChanged: {
         if (!outputAnchor && !paneTaskId)
             revealedTask = "";

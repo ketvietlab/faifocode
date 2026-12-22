@@ -89,6 +89,65 @@ QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary) {
     return summary;
 }
 
+QVariantList unresolvedFailedJobs(const QVariantList& tasks) {
+    static const QSet<QString> failures{"failed", "timed_out", "interrupted"};
+    const auto sameWork = [](const QVariantMap& earlier, const QVariantMap& later) {
+        const auto before = earlier.value("execution").toMap();
+        const auto after = later.value("execution").toMap();
+        if (after.contains("continues_task_id") &&
+            after.value("continues_task_id") == earlier.value("task_id"))
+            return true;
+        if (later.value("kind") != earlier.value("kind") ||
+            before.value("cwd") != after.value("cwd"))
+            return false;
+        // What a job ran says whether another one replaces it. Two jobs can share a title, so a
+        // title decides only when neither says what it ran.
+        bool recorded = false;
+        for (const auto* field : {"execution_digest", "run_id", "pull_request", "prompt"}) {
+            if (!before.contains(field) && !after.contains(field))
+                continue;
+            if (before.value(field) != after.value(field))
+                return false;
+            recorded = true;
+        }
+        return recorded || earlier.value("title") == later.value("title");
+    };
+    // Only the ledger's records say when a job was made and what it ran.
+    QList<QVariantMap> ended;
+    for (const auto& value : tasks) {
+        const auto task = value.toMap();
+        if (task.contains("schema_version") &&
+            (failures.contains(state(task)) || state(task) == "completed"))
+            ended.append(task);
+    }
+    std::stable_sort(ended.begin(), ended.end(), [](const auto& a, const auto& b) {
+        return a.value("created_at").toLongLong() < b.value("created_at").toLongLong();
+    });
+    QVariantList unresolved;
+    for (auto task = ended.cbegin(); task != ended.cend(); ++task) {
+        if (!failures.contains(state(*task)) ||
+            std::any_of(std::next(task), ended.cend(), [&](const auto& later) {
+                return later.value("created_at").toLongLong() >
+                           task->value("created_at").toLongLong() &&
+                       sameWork(*task, later);
+            }))
+            continue;
+        QString detail = task->value("error").toString();
+        if (detail.isEmpty())
+            detail = task->value("reason").toString();
+        QVariantMap job{{"taskId", task->value("task_id")},
+                        {"title", task->value("title")},
+                        {"kind", task->value("kind")},
+                        {"state", state(*task)},
+                        {"endedAt", task->value("ended_at").toLongLong()},
+                        {"detail", detail}};
+        if (const auto code = task->value("exit_code"); code.isValid() && !code.isNull())
+            job.insert("exitCode", code.toInt());
+        unresolved.append(job);
+    }
+    return unresolved;
+}
+
 bool AgentSessionManager::noteUserMessage(const SessionPtr& session, const QVariantMap& entry) {
     if (entry.value("kind") != "user")
         return false;

@@ -331,9 +331,10 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
                        branches = std::move(branches), stopping = teamRemoteStopping_,
                        done = std::move(done)]() mutable {
         const auto pinned = workspace_pull_requests::pinLinks(links);
+        const auto readAt = QDateTime::currentDateTimeUtc();
         QHash<QString, teams::PullRequestFact> facts =
             team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
-        const auto rows = workspace_pull_requests::project(pinned, facts);
+        const auto rows = workspace_pull_requests::project(pinned, facts, readAt);
         QMetaObject::invokeMethod(
             guard,
             [guard, team, urls, rows, done = std::move(done), facts = std::move(facts)] {

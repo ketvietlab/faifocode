@@ -73,6 +73,22 @@ add_library(faifocode_desktop_support STATIC
     src/app/WorkspacePullRequestFeed.h
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
+    src/app/MainWindowAttention.cpp
+    src/attention/AttentionBadge.cpp
+    src/attention/AttentionBadge.h
+    src/attention/AttentionBoard.cpp
+    src/attention/AttentionBoard.h
+    src/attention/AttentionCounts.h
+    src/attention/AttentionMemory.cpp
+    src/attention/AttentionMemory.h
+    src/attention/AttentionModel.cpp
+    src/attention/AttentionModel.h
+    src/attention/AttentionPage.cpp
+    src/attention/AttentionPage.h
+    src/attention/AttentionPullRequests.cpp
+    src/attention/AttentionPullRequests.h
+    src/attention/AttentionRow.cpp
+    src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
     src/workspace/ActivityBarAppearance.cpp
     src/workspace/SidebarChrome.cpp

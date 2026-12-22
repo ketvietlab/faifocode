@@ -9,6 +9,7 @@
 #include "FaifoTokens.h"
 #include "teams/TeamPageParts.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -17,6 +18,7 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QStyle>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
@@ -127,14 +129,14 @@ PullRequestsPane::PullRequestsPane(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("pullRequestsPane"));
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
-    auto* scroll = new QScrollArea(this);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto* content = new QWidget(scroll);
+    scroll_ = new QScrollArea(this);
+    scroll_->setWidgetResizable(true);
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* content = new QWidget(scroll_);
     rows_ = new QVBoxLayout(content);
-    scroll->setWidget(content);
-    outer->addWidget(scroll);
+    scroll_->setWidget(content);
+    outer->addWidget(scroll_);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &PullRequestsPane::rebuild);
     rebuild();
@@ -147,6 +149,38 @@ void PullRequestsPane::setSnapshot(const WorkspacePullRequests& snapshot) {
         showAll_ = false;
     snapshot_ = snapshot;
     rebuild();
+}
+
+bool PullRequestsPane::reveal(const QString& scope, const QString& repository,
+                              const qint64 number) {
+    if (!isVisible() || snapshot_.scope != scope)
+        return false;
+    const auto matches = [&](const WorkspacePullRequest& request) {
+        return request.number == number &&
+               request.repository.compare(repository, Qt::CaseInsensitive) == 0;
+    };
+    const auto request = std::find_if(snapshot_.rows.cbegin(), snapshot_.rows.cend(), matches);
+    if (request == snapshot_.rows.cend())
+        return false;
+    if (!showAll_ && request->state != State::Open) {
+        showAll_ = true;
+        rebuild();
+    }
+    const QUrl url = destination(*request);
+    for (int index = 0; index < rows_->count(); ++index) {
+        auto* row = rows_->itemAt(index)->widget();
+        if (row == nullptr || url.isEmpty() || row->property("pullRequestUrl").toUrl() != url)
+            continue;
+        // A new row has its place, and the list its height, once the layout ran.
+        QTimer::singleShot(0, row, [this, row] {
+            rows_->activate();
+            QEvent resized(QEvent::LayoutRequest);
+            QCoreApplication::sendEvent(scroll_, &resized);
+            scroll_->ensureWidgetVisible(row);
+        });
+        return true;
+    }
+    return false;
 }
 
 void PullRequestsPane::rebuild() {
@@ -202,6 +236,7 @@ void PullRequestsPane::rebuild() {
         if (!showAll_ && request.state != State::Open)
             continue;
         auto* row = new team_page::Row(content, true);
+        row->setProperty("pullRequestUrl", url);
         auto* line = new QHBoxLayout(row);
         line->setContentsMargins(0, px(8), 0, 0);
         line->setSpacing(px(rowSpacing));

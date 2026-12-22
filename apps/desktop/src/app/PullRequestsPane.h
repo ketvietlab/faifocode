@@ -6,7 +6,10 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <optional>
+
 class QResizeEvent;
+class QScrollArea;
 class QVBoxLayout;
 namespace faifo {
 class IconButton;
@@ -26,6 +29,15 @@ struct WorkspacePullRequest {
     State state{State::Open};
     Ci ci{Ci::Unknown};
     bool draft{false};
+    // For Attention; the pane links to GitHub, which says these itself. `commentTimes` are when
+    // other people commented, UTC, oldest first; `commentsKnown` is false when nobody read them.
+    // An empty conflict or review was not read either, which is not the same as none.
+    std::optional<bool> conflict;
+    std::optional<bool> changesRequested;
+    bool commentsKnown{false};
+    QStringList commentTimes;
+    // When the Engine asked GitHub for this row, in ms; 0 when it did not say.
+    qint64 readAt{0};
 
     bool operator==(const WorkspacePullRequest&) const = default;
 };
@@ -51,6 +63,9 @@ class PullRequestsPane final : public QWidget {
   public:
     explicit PullRequestsPane(QWidget* parent = nullptr);
     void setSnapshot(const WorkspacePullRequests& snapshot);
+    // Brings a pull request's row on screen, listing all when the filter hides it. False when
+    // the pane is hidden, shows another scope or does not list it.
+    bool reveal(const QString& scope, const QString& repository, qint64 number);
 
   protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -60,6 +75,7 @@ class PullRequestsPane final : public QWidget {
     void updateActionLabels();
 
     WorkspacePullRequests snapshot_;
+    QScrollArea* scroll_;
     QVBoxLayout* rows_;
     bool showAll_{false};
 };
