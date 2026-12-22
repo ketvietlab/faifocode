@@ -181,6 +181,7 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
                     if (!directories_.contains(directory))
                         return;
                     watchFiles(); // A replaced file drops out of the watch list.
+                    dropReplaced(directory);
                     if (QFileInfo(directory).isDir() &&
                         path_links::resolvedPath(directory) == directory) {
                         emit changed(directory, {}, true, false);
@@ -231,6 +232,20 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
     }
 
   private:
+    // Qt says nothing about a folder replaced by a link to another one; its parent did change.
+    void dropReplaced(const QString& parent) {
+        const auto paths = directories_.values();
+        for (const auto& path : paths) {
+            if (path.left(qMax(1, path.lastIndexOf('/'))) != parent ||
+                path_links::resolvedPath(path) == path)
+                continue;
+            for (const auto& below : paths)
+                if (below == path || below.startsWith(path + '/'))
+                    remove(below);
+            emit lost(path);
+        }
+    }
+
     void watchFiles() {
         const auto current = watcher_.files();
         for (const auto& file : std::as_const(files_))
