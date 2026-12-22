@@ -61,7 +61,41 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
-    faifocode_codex_session_isolation_tests)
+    faifocode_codex_session_isolation_tests
+    faifocode_headless_daemon_tests
+    faifocode_managed_task_host_tests
+    faifocode_managed_task_continue_tests
+    faifocode_managed_task_fork_tests
+    faifocode_managed_task_ipc_tests
+    faifocode_managed_task_origin_host_tests
+    faifocode_managed_task_remote_host_tests
+    faifocode_managed_task_remote_jobs_tests
+    faifocode_browser_provider_integration_tests
+    faifocode_daemon_copilot_adapter_tests
+    faifocode_daemon_antigravity_adapter_tests
+    faifocode_daemon_copilot_tools_tests
+    faifocode_codex_executable_update_tests
+    faifocode_team_protocol_tests
+    faifocode_team_leader_checkout_tests
+    faifocode_team_provider_switch_tests
+    faifocode_team_agent_tasks_tests
+    faifocode_team_review_place_tests
+    faifocode_team_decision_tests
+    faifocode_team_context_reset_tests
+    faifocode_manual_compaction_tests
+    faifocode_team_language_tests
+    faifocode_team_repository_tests
+    faifocode_team_branch_name_tests
+    faifocode_team_attribution_tests
+    faifocode_team_remote_tests
+    faifocode_team_remote_cloud_tests
+    faifocode_tag_catalog_tests
+    faifocode_desktop_daemon_client_tests
+    faifocode_desktop_transcript_window_tests
+    faifocode_conversation_attention_daemon_tests
+    faifocode_desktop_session_discovery_tests
+    faifocode_provider_transcript_tests
+    faifocode_team_transcript_contract_tests)
 
 function(faifocode_add_daemon_test target source)
     qt_add_executable(${target} ${source})
