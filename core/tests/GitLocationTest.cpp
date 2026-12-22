@@ -338,31 +338,36 @@ void GitLocationTest::runsNoProgramTheRepositoryNames() {
     QSKIP("The planted program is a shell script.");
 #endif
     const QString root = base_ + QStringLiteral("/harbor");
-    const QString marker = base_ + QStringLiteral("/program-ran");
-    const QString program = base_ + QStringLiteral("/planted.sh");
+    const QString filterRan = base_ + QStringLiteral("/filter-ran");
+    const QString monitorRan = base_ + QStringLiteral("/monitor-ran");
+    const QString filter = base_ + QStringLiteral("/filter.sh");
+    const QString monitor = base_ + QStringLiteral("/monitor.sh");
     QVERIFY(createRepository(root));
-    QVERIFY(writeFile(program, "#!/bin/sh\ntouch '" + marker.toUtf8() + "'\ncat\n", true));
+    QVERIFY(writeFile(filter, "#!/bin/sh\ntouch '" + filterRan.toUtf8() + "'\ncat\n", true));
+    // It must not read its input: Git hands it the test's own pipe, which stays open.
+    QVERIFY(writeFile(monitor, "#!/bin/sh\ntouch '" + monitorRan.toUtf8() + "'\nexit 1\n", true));
     QVERIFY(writeFile(root + QStringLiteral("/.gitattributes"), "* filter=planted\n"));
     QVERIFY(git(root, {QStringLiteral("add"), QStringLiteral(".")}));
-    QVERIFY(git(root, {QStringLiteral("config"), QStringLiteral("filter.planted.clean"), program}));
+    QVERIFY(git(root, {QStringLiteral("config"), QStringLiteral("filter.planted.clean"), filter}));
     QVERIFY(git(root, {QStringLiteral("config"), QStringLiteral("filter.planted.required"),
                        QStringLiteral("true")}));
-    QVERIFY(git(root, {QStringLiteral("config"), QStringLiteral("core.fsmonitor"), program}));
+    QVERIFY(git(root, {QStringLiteral("config"), QStringLiteral("core.fsmonitor"), monitor}));
     // Same size, new content: status has to read the file, which is when a clean filter runs.
     QVERIFY(writeFile(root + QStringLiteral("/src/file.txt"), "two\n"));
 
-    // Prove that the plant works: a plain status runs it.
+    // Prove that the plant works: a plain status runs both.
     QVERIFY(git(root, {QStringLiteral("--no-optional-locks"), QStringLiteral("status"),
                        QStringLiteral("--porcelain")}));
-    QVERIFY(QFile::exists(marker));
-    QVERIFY(QFile::remove(marker));
+    QVERIFY(QFile::remove(filterRan));
+    QVERIFY(QFile::remove(monitorRan));
 
     GitLocationReader reader;
     const auto location = locate(reader, root);
     QVERIFY(location);
     QVERIFY(location->statusKnown);
     QVERIFY(location->dirty);
-    QVERIFY(!QFile::exists(marker));
+    QVERIFY(!QFile::exists(filterRan));
+    QVERIFY(!QFile::exists(monitorRan));
 }
 
 void GitLocationTest::listsWorktrees() {
