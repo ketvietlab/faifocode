@@ -342,7 +342,7 @@ void ClaudeAdapter::configureProcess() {
     launchedSidecar_ = info.absoluteFilePath();
     const QString suffix = info.suffix().toLower();
     if (suffix == QStringLiteral("mjs") || suffix == QStringLiteral("js")) {
-        const QString node = findNode();
+        const QString node = findNode(QCoreApplication::applicationDirPath());
         process_->setProgram(node.isEmpty() ? QStringLiteral("node") : node);
         process_->setArguments({info.absoluteFilePath()});
         return;
@@ -602,7 +602,7 @@ bool ClaudeAdapter::sidecarLooksRunnable(const QString& indexPath) {
                directory.filePath(QStringLiteral("node_modules/@anthropic-ai/claude-agent-sdk")));
 }
 
-QString ClaudeAdapter::findNode() {
+QString ClaudeAdapter::findNode(const QString& applicationDirPath) {
     const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CLAUDE_NODE");
     if (!fromEnv.isEmpty()) {
         const QFileInfo info(fromEnv);
@@ -610,10 +610,9 @@ QString ClaudeAdapter::findNode() {
             return info.absoluteFilePath();
         }
     }
-    const auto roots =
-        browser_tools::bundledBrowserRuntimeCandidates(QCoreApplication::applicationDirPath());
+    const auto roots = browser_tools::bundledBrowserRuntimeCandidates(applicationDirPath);
     for (const QString& root : roots) {
-        const QFileInfo info(QDir(root).filePath(QStringLiteral("bin/node")));
+        const QFileInfo info(QDir(root).filePath(browser_tools::bundledNodeRelativePath()));
         if (info.isFile() && info.isExecutable()) {
             return info.canonicalFilePath();
         }

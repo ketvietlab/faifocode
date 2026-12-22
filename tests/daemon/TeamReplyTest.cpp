@@ -18,6 +18,10 @@
 
 #include <memory>
 #include <utility>
+#ifdef Q_OS_LINUX
+#include <sys/statvfs.h>
+#include <unistd.h>
+#endif
 
 using namespace faifocode;
 using namespace faifocode::daemon;
@@ -56,6 +60,21 @@ constexpr qint64 replyBudgetMs = 60000;
 #else
 constexpr qint64 replyBudgetMs = 100;
 #endif
+
+// The budget is about git, not the disk: every reply waits for the journal's fsync, which takes
+// longer than the whole budget while something else writes to the same disk. On Linux the
+// fixtures go to memory where it can hold them and run the git wrapper.
+void keepFixturesOffTheDisk() {
+#ifdef Q_OS_LINUX
+    const char* memory = "/dev/shm";
+    struct statvfs info{};
+    if (statvfs(memory, &info) == 0 && !(info.f_flag & ST_NOEXEC) &&
+        quint64(info.f_bavail) * info.f_frsize > 256ULL * 1024 * 1024 &&
+        access(memory, W_OK | X_OK) == 0)
+        qputenv("TMPDIR", memory);
+    qInfo("fixtures in %s", qPrintable(QDir::tempPath()));
+#endif
+}
 
 } // namespace
 
@@ -236,7 +255,10 @@ class TeamReplyTest final : public QObject {
     }
 
   private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        keepFixturesOffTheDisk();
+    }
 
     // A team with two developers whose first plan (T-1, T-2) waits for the user's Start.
     void init() {

@@ -1,4 +1,5 @@
 #include "agent/AgentWorkspaceView.h"
+#include "agent/QmlViewLoader.h"
 
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -22,7 +23,7 @@ QWidget* AgentWorkspaceView::createHeaderBar(QWidget* parent) {
     headerBarView_ = new QQuickView(view_->engine(), nullptr);
     headerBarView_->setResizeMode(QQuickView::SizeRootObjectToView);
     headerBarView_->setColor(view_->color());
-    headerBarView_->setSource(QUrl(QStringLiteral("qrc:/agent/AgentWorkspaceHeaderBar.qml")));
+    loadQmlView(headerBarView_, QUrl(QStringLiteral("qrc:/agent/AgentWorkspaceHeaderBar.qml")));
     // The container owns the window from here on.
     auto* bar = QWidget::createWindowContainer(headerBarView_, parent);
     bar->setObjectName(QStringLiteral("agentWorkspaceHeaderBar"));

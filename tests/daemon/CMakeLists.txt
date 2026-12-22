@@ -145,6 +145,18 @@ if(UNIX)
                 "$<TARGET_FILE:faifoctl>")
     endif()
 endif()
+if(WIN32)
+    # The Python test above needs a Unix pseudo-terminal; this one reads a console screen buffer.
+    qt_add_executable(faifocode_pairing_terminal_qr_tests PairingTerminalQrWindowsTest.cpp
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli/PairingTerminalQr.cpp")
+    target_include_directories(faifocode_pairing_terminal_qr_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/apps/daemon/src/cli")
+    target_link_libraries(faifocode_pairing_terminal_qr_tests PRIVATE
+        Qt6::Test faifocode_qrcodegen)
+    faifocode_enable_warnings(faifocode_pairing_terminal_qr_tests)
+    add_test(NAME faifocode_pairing_terminal_qr_tests
+        COMMAND faifocode_pairing_terminal_qr_tests)
+endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
@@ -349,6 +361,7 @@ faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscr
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
@@ -383,6 +396,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(faifocode_linux_isolation_diagnostics_tests PRIVATE "-Wl,--wrap=${call}")
     endforeach()
     faifocode_add_daemon_test(faifocode_linux_job_executor_tests LinuxJobExecutorTest.cpp)
+    faifocode_add_daemon_test(faifocode_local_job_support_tests LocalJobSupportTest.cpp)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
     add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
