@@ -1123,6 +1123,8 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
     QVERIFY(label.endsWith(QStringLiteral(" x")));
     const QString output = QString(1024 * 1024, QLatin1Char('m')) + QStringLiteral(" done");
     QCOMPARE(TranscriptSanitizer::text(output), output);
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("token=").repeated(100000)),
+             QStringLiteral("token=[redacted]"));
 
     // A Windows path is not a URL: it stays as written, and is redacted like any other text.
     for (const QString& file :
@@ -1173,7 +1175,15 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("see https://a.test/x,'https://u:sample@host/a' now"),
           QStringLiteral("see https://a.test/x'https://u:sample@host/a now"),
           QStringLiteral("see https://a.test/x'a!https://u:sample@host/a"),
-          QStringLiteral("see https://a.test,'b','https://u:sample@host'")}) {
+          QStringLiteral("see https://a.test,'b','https://u:sample@host'"),
+          QStringLiteral("see https://user:sam'token=ple@host/path now"),
+          QStringLiteral("see https://sam'password=ple@host now"),
+          QStringLiteral("see https://user:sam'authorization=ple@host/path now"),
+          QStringLiteral("see https://host/a?auth=Bearer sample now"),
+          QStringLiteral("run --authorization Bearer sample now"),
+          QStringLiteral("run --token --token sample now"),
+          QStringLiteral("run Bearer Bearer sample now"),
+          QStringLiteral("run token=--token x--token sample now")}) {
         const QString safe = TranscriptSanitizer::text(line);
         QVERIFY2(!safe.contains(QStringLiteral("sam")) && !safe.contains(QStringLiteral("ple")),
                  qPrintable(safe));
@@ -1205,7 +1215,9 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
                        QStringLiteral("\""),
                        QStringLiteral("','"),
                        QStringLiteral("://"),
-                       QStringLiteral(",x://")};
+                       QStringLiteral(",x://"),
+                       QStringLiteral("token="),
+                       QStringLiteral("'token=")};
     for (const QChar mark : marks) {
         joints << QString(mark) << QStringLiteral("'") + mark << QString(mark) + QLatin1Char('\'');
     }
@@ -1246,7 +1258,12 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("a https://host#access_token%3Dzzq b"),
           QStringLiteral("a https://host?a=1%26access_token=zzq b"),
           QStringLiteral("a https://host?access%5Ftoken=zzq b"),
-          QStringLiteral("a https://host?%_password=zzq b"), QStringLiteral("x:?%-token=zzq")})
+          QStringLiteral("a https://host?%_password=zzq b"), QStringLiteral("x:?%-token=zzq"),
+          QStringLiteral("https://host/#access%255Ftoken=zzq"),
+          QStringLiteral("a https://host/#access%255Ftoken=zzq b"),
+          QStringLiteral("https://host/?access%255Ftoken=zzq"),
+          QStringLiteral("a https://host?x=1&%252561pi_key=zzq b"),
+          QStringLiteral("a https://host#%25_pass%2577ord%3Dzzq b")})
         check(line);
     QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n'))));
     // The quote that closes a quoted URL is not part of it.

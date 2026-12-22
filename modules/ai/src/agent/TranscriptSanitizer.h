@@ -14,7 +14,7 @@ namespace faifocode {
 class TranscriptSanitizer final {
   public:
     [[nodiscard]] static bool isSensitiveKey(const QString& key);
-    [[nodiscard]] static QString text(QString value);
+    [[nodiscard]] static QString text(const QString& value);
     [[nodiscard]] static QString url(const QString& value);
     [[nodiscard]] static QJsonValue json(const QJsonValue& value, const QString& key = {});
 
@@ -25,7 +25,8 @@ class TranscriptSanitizer final {
         QLatin1StringView mask;
     };
     [[nodiscard]] static QString decodedName(QStringView name);
-    [[nodiscard]] static QString maskLinks(const QString& value, bool wholeLink);
+    static void coverLinks(const QString& value, bool wholeLink, QList<Cover>& covers);
+    [[nodiscard]] static QString masked(const QString& value, QList<Cover> covers);
     static void coverRun(QStringView run, qsizetype at, bool wholeLink, QList<Cover>& covers);
     [[nodiscard]] static qsizetype beforeCloser(QStringView run, QChar opener, qsizetype from);
 };
@@ -58,7 +59,9 @@ inline bool TranscriptSanitizer::isSensitiveKey(const QString& key) {
 // mask takes more rather than less.
 inline QString TranscriptSanitizer::url(const QString& value) {
     const QUrl parsed(value);
-    return maskLinks(value, parsed.isValid() && !parsed.scheme().isEmpty());
+    QList<Cover> covers;
+    coverLinks(value, parsed.isValid() && !parsed.scheme().isEmpty(), covers);
+    return masked(value, covers);
 }
 
 // A closing quote or bracket is given back only when it pairs with the character right before the
@@ -79,15 +82,21 @@ inline qsizetype TranscriptSanitizer::beforeCloser(QStringView run, QChar opener
     return run.size();
 }
 
-// A "%" that starts no escape stands for itself; decoding it anyway would eat the two characters
-// after it and could turn "%_password" into a name that no rule knows.
+// A name may have been encoded more than once, so it is decoded until nothing changes. A "%" that
+// starts no escape stands for itself; decoding it anyway would eat the two characters after it and
+// could turn "%_password" into a name that no rule knows.
 inline QString TranscriptSanitizer::decodedName(QStringView name) {
-    QString written = name.toString();
-    if (!written.contains(QLatin1Char('%')))
-        return written;
     static const QRegularExpression loneMark(QStringLiteral("%(?![0-9A-Fa-f]{2})"));
-    written.replace(loneMark, QStringLiteral("%25"));
-    return QUrl::fromPercentEncoding(written.toUtf8());
+    QString written = name.toString();
+    while (written.contains(QLatin1Char('%'))) {
+        QString escaped = written;
+        escaped.replace(loneMark, QStringLiteral("%25"));
+        QString decoded = QUrl::fromPercentEncoding(escaped.toUtf8());
+        if (decoded == written)
+            break;
+        written = std::move(decoded);
+    }
+    return written;
 }
 
 // A run is text that a link cannot leave: it holds no whitespace, double quote or angle bracket
@@ -183,13 +192,13 @@ inline void TranscriptSanitizer::coverRun(QStringView run, qsizetype at, bool wh
     }
 }
 
-inline QString TranscriptSanitizer::maskLinks(const QString& value, bool wholeLink) {
+inline void TranscriptSanitizer::coverLinks(const QString& value, bool wholeLink,
+                                            QList<Cover>& covers) {
     // ASCII whitespace only, as in the other patterns here.
     const auto breaks = [](QChar c) {
         return c == u' ' || (c >= u'\t' && c <= u'\r') || c == u'"' || c == u'<' || c == u'>';
     };
     const QStringView view(value);
-    QList<Cover> covers;
     for (qsizetype begin = 0; begin < view.size();) {
         qsizetype end = wholeLink ? view.size() : begin;
         while (end < view.size() && !breaks(view[end]))
@@ -198,10 +207,15 @@ inline QString TranscriptSanitizer::maskLinks(const QString& value, bool wholeLi
             coverRun(view.mid(begin, end - begin), begin, wholeLink, covers);
         begin = end + 1;
     }
+}
+
+// Covers may come in any order and overlap; overlapping ones become one.
+inline QString TranscriptSanitizer::masked(const QString& value, QList<Cover> covers) {
     if (covers.isEmpty())
         return value;
     std::sort(covers.begin(), covers.end(),
               [](const Cover& left, const Cover& right) { return left.begin < right.begin; });
+    const QStringView view(value);
     QString result;
     result.reserve(value.size());
     qsizetype offset = 0;
@@ -218,7 +232,7 @@ inline QString TranscriptSanitizer::maskLinks(const QString& value, bool wholeLi
     return result;
 }
 
-inline QString TranscriptSanitizer::text(QString value) {
+inline QString TranscriptSanitizer::text(const QString& value) {
     // Every string of every restored item comes through here, command output
     // included, so each pattern first needs the text it cannot match without.
     // Compiling "\\s" per call and parsing whole outputs as URLs once made
@@ -235,22 +249,47 @@ inline QString TranscriptSanitizer::text(QString value) {
             !drivePath.match(value).hasMatch())
             return url(value);
     }
+    // Each rule finds the word that announces a secret; the value is read from where it ends.
     static const QRegularExpression assignment(
-        QStringLiteral(R"((?i)\b(token|password|secret|api[_-]?key|authorization)=([^\s]+))"));
-    static const QRegularExpression option(QStringLiteral(
-        R"((?i)(--(?:token|password|secret|api[_-]?key|authorization)\s+)([^\s]+))"));
-    static const QRegularExpression bearer(
-        QStringLiteral(R"((?i)(\bBearer\s+)([A-Za-z0-9._~+\-/=]+))"));
+        QStringLiteral(R"((?i)\b(?:token|password|secret|api[_-]?key|authorization)=)"));
+    static const QRegularExpression option(
+        QStringLiteral(R"((?i)--(?:token|password|secret|api[_-]?key|authorization)\s+)"));
+    static const QRegularExpression bearer(QStringLiteral(R"((?i)\bBearer\s+)"));
+    const auto inWord = [](QChar c) { return c != u' ' && (c < u'\t' || c > u'\r'); };
+    const auto inBearerToken = [](QChar c) {
+        static constexpr QLatin1StringView marks("._~+-/=");
+        return (c.unicode() < 128 && c.isLetterOrNumber()) || marks.contains(c);
+    };
+    // Every rule reads the value as it was written and they are masked together: a mask applied
+    // first would take away what another rule needs, such as the "@" that ends user information.
+    QList<Cover> covers;
+    const auto coverValues = [&](const QRegularExpression& rule, const auto& belongs) {
+        qsizetype covered = 0;
+        for (auto matches = rule.globalMatch(value); matches.hasNext();) {
+            const qsizetype begin = matches.next().capturedEnd();
+            // A value that starts inside the last one ends where it does; reading it again would
+            // make a long run of these words quadratic.
+            if (begin < covered)
+                continue;
+            qsizetype end = begin;
+            while (end < value.size() && belongs(value[end]))
+                ++end;
+            if (end == begin)
+                continue;
+            covers.append({begin, end, QLatin1StringView("[redacted]")});
+            covered = end;
+        }
+    };
     if (value.contains(QLatin1Char('=')))
-        value.replace(assignment, QStringLiteral("\\1=[redacted]"));
+        coverValues(assignment, inWord);
     if (value.contains(QLatin1StringView("--")))
-        value.replace(option, QStringLiteral("\\1[redacted]"));
+        coverValues(option, inWord);
     if (value.contains(QLatin1StringView("bearer"), Qt::CaseInsensitive))
-        value.replace(bearer, QStringLiteral("\\1[redacted]"));
-    if (!value.contains(QLatin1StringView("://")))
-        return value;
+        coverValues(bearer, inBearerToken);
     // A label such as "Ran: curl ..." is prose, not a URL with a "ran" scheme.
-    return maskLinks(value, false);
+    if (value.contains(QLatin1StringView("://")))
+        coverLinks(value, false, covers);
+    return masked(value, covers);
 }
 
 inline QJsonValue TranscriptSanitizer::json(const QJsonValue& value, const QString& key) {
