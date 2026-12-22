@@ -205,6 +205,9 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
             return Added::Missing;
         if (!takeBudget())
             return Added::Limit;
+        // Qt resolves a path to remove it, so one removed while a link stood there is still listed.
+        if (watcher_.directories().contains(directory))
+            watcher_.removePath(directory);
         if (!watcher_.addPath(directory)) {
             returnBudget(1);
             return Added::Limit;
