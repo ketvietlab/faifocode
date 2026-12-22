@@ -62,9 +62,15 @@ with the line they are on, as is an unknown key.
 
 The file is read from the branch the worktree starts from, not from the worktree. Editing it in
 the worktree changes nothing until it reaches that branch. FaifoCode uses, in this order, the
-branch chosen when it created the worktree, the default branch of `origin`, and the branch of
-the main checkout. The dialog names the branch and commit and lets you choose another of them,
-also when the first has no usable file. It does not fetch.
+branch it created the worktree from, the default branch of `origin`, and the branch of the main
+checkout. The first is the branch chosen in the desktop's dialog or on a phone, and for a team's
+task the team's integration branch, as `origin` has it when it was fetched. The dialog names the
+branch and commit and lets you choose another of them, also when the first has no usable file. It
+does not fetch.
+
+A worktree that does not know its branch starts at the default branch of `origin`: one made with
+git itself, by an earlier FaifoCode, for a team's leader or for an agent's background job. Name
+its branch with `git config branch.<worktree's branch>.faifocode-base <base branch>`.
 
 The commands themselves run on the worktree's files as they are, so a script such as
 `scripts/generate.sh` is the worktree's own version.

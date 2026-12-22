@@ -173,6 +173,11 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
                                          : output.left(500);
         return added;
     }
+    // The branch that was chosen, which the worktree's setup is read from (setup::baseRefs).
+    (void)runGit(repository,
+                 {QStringLiteral("config"), QStringLiteral("--local"),
+                  QStringLiteral("branch.%1.faifocode-base").arg(branch), baseRef},
+                 5'000);
     added.path = QFileInfo(target).canonicalFilePath();
     return added;
 }

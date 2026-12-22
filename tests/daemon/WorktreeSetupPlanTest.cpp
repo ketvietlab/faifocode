@@ -1,4 +1,6 @@
 #include "WorktreeSetupFixture.h"
+#include "cloud/WorktreeBranches.h"
+#include "runtime/TeamGit.h"
 #include "setup/SetupCommand.h"
 #include "setup/SetupDriver.h"
 #include "setup/SetupPlan.h"
@@ -166,6 +168,62 @@ class WorktreeSetupPlanTest final : public QObject {
         plan = buildPlan(local(f));
         QCOMPARE(plan.base->ref, QStringLiteral("refs/heads/release"));
         QCOMPARE(plan.base->reason, QStringLiteral("recorded"));
+    }
+    // The daemon makes worktrees too: for a team's tasks, and for a branch a phone chose.
+    void aWorktreeTheDaemonMakesKeepsWhereItStarted_data() {
+        QTest::addColumn<QString>("maker");
+        QTest::addColumn<QString>("base");
+        QTest::newRow("team, fetched") << "team" << "refs/remotes/origin/work";
+        QTest::newRow("team, local only") << "team" << "refs/heads/local";
+        QTest::newRow("team, no branch") << "team" << "refs/heads/current";
+        QTest::newRow("team, a task's own repository") << "task" << "refs/remotes/origin/work";
+        QTest::newRow("phone, remote") << "phone" << "refs/remotes/origin/work";
+        QTest::newRow("phone, local") << "phone" << "refs/heads/local";
+    }
+    void aWorktreeTheDaemonMakesKeepsWhereItStarted() {
+        QFETCH(QString, maker);
+        QFETCH(QString, base);
+        namespace teams = faifocode::daemon::teams;
+        const Fixture f;
+        // Every branch names itself in its configuration; main is what origin calls its default.
+        for (const auto* branch : {"work", "local", "current"}) {
+            QVERIFY(git(f.repository, {"switch", "-q", "-c", branch, "main"}));
+            QVERIFY(f.configure("version: 1\nsetup:\n  steps:\n    - run: echo " +
+                                QByteArray(branch) + "\n"));
+        }
+        QVERIFY(git(f.repository, {"remote", "add", "origin", f.root + "/none"}));
+        QVERIFY(git(f.repository, {"update-ref", "refs/remotes/origin/main", "main"}));
+        QVERIFY(git(f.repository, {"update-ref", "refs/remotes/origin/work", "work"}));
+        QVERIFY(git(f.repository,
+                    {"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"}));
+        const QString name = base.section('/', -1);
+        SetupRequest request;
+        if (maker == "phone") {
+            const auto added = faifocode::daemon::addWorktree(
+                f.repository, "feat/phone", name == "work" ? "origin/work" : name);
+            QVERIFY2(added.errorCode.isEmpty(), qPrintable(added.message));
+            request.worktree = added.path;
+        } else {
+            teams::Team team;
+            team.id = 1;
+            teams::Task task;
+            task.id = "T-1";
+            const QString branch = name == "current" ? QString() : name;
+            team.repository = maker == "task" ? f.root : f.repository;
+            team.integrationBranch = maker == "task" ? "elsewhere" : branch;
+            if (maker == "task") {
+                task.repository = f.repository;
+                task.integrationBranch = branch;
+            }
+            const auto made = faifocode::daemon::team_git::createWorktree(team, task);
+            QVERIFY2(made.worktree.has_value(), qPrintable(made.error));
+            request.worktree = made.worktree->worktree;
+        }
+        const auto plan = buildPlan(request);
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QCOMPARE(plan.base->ref, base);
+        QCOMPARE(plan.base->reason, QStringLiteral("recorded"));
+        QCOMPARE(plan.steps.first().run, "echo " + name);
     }
     void missingAndInvalidConfigurationsAreSaid() {
         const Fixture none{QByteArray()};

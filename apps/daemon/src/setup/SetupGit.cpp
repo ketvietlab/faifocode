@@ -123,7 +123,8 @@ QList<BaseRef> baseRefs(const WorktreeFacts& worktree) {
             found.append(*base);
     };
     if (!worktree.branch.isEmpty()) {
-        // What the worktree was created from, recorded by the worktree dialog.
+        // What the worktree was created from, recorded by whoever made it: the
+        // worktree dialog, a team for its tasks, or the daemon for a phone.
         const QString recorded = line(runSetupGit(
             worktree.root,
             {QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--get"),

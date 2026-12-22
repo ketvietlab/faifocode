@@ -22,9 +22,11 @@ Runner.
    git from a commit of a local or remote-tracking branch. The worktree's own copy does not
    count, so a change an agent makes there cannot replace the commands before review. The desktop
    records the base branch of a worktree it creates as `branch.<name>.faifocode-base` in the
-   repository's own Git configuration; other worktrees use the default branch of `origin`, then
-   the main checkout's branch. The [guide](../worktree-setup.md) has the schema. The parser
-   accepts the small part of YAML the schema needs and refuses the rest with a line number.
+   repository's own Git configuration, and so does the daemon for a team's task (the integration
+   branch it started from) and for a branch a phone asked for; other worktrees use the default
+   branch of `origin`, then the main checkout's branch. The [guide](../worktree-setup.md) has the
+   schema. The parser accepts the small part of YAML the schema needs and refuses the rest with a
+   line number.
 
 3. **Approval is a digest of facts.** The daemon builds a plan and hashes the repository, the
    worktree and its identity (its git directory and that directory's birth time), the ref and the

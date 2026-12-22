@@ -352,6 +352,16 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
             .worktree = std::nullopt,
             .error =
                 QStringLiteral("git could not create the worktree %1 on %2.").arg(path, branch)};
+    // The branch the worktree starts from, which its setup is read from (setup::baseRefs). One
+    // that starts from a detached HEAD has none.
+    const QString ref =
+        output(root, {QStringLiteral("rev-parse"), QStringLiteral("--symbolic-full-name"), base})
+            .value_or(QString{})
+            .trimmed();
+    if (ref.startsWith(QStringLiteral("refs/heads/")) ||
+        ref.startsWith(QStringLiteral("refs/remotes/")))
+        (void)output(root, {QStringLiteral("config"), QStringLiteral("--local"),
+                            QStringLiteral("branch.%1.faifocode-base").arg(branch), ref});
     return {.worktree = teams::TaskWorktree{.branch = branch,
                                             .worktree = QFileInfo(path).canonicalFilePath(),
                                             .baseCommit = commit->trimmed(),
