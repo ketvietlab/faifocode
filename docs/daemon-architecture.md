@@ -795,8 +795,14 @@ paths are listed and writes are allowed.
   resolved through every link (symlinks and, on Windows, junctions), lie inside a
   registered worktree (`outside_workspace`), so `..` and links cannot leave it. A
   link that leads nowhere is refused too, since a write would land at its target.
+  `fs.remove` and `fs.rename` also require the folder holding the named entry to
+  resolve inside, since an entry outside may itself be a link leading back in.
   A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
   no path that goes through a junction or ends at one, since Git walks into it.
+  On Windows `git add` and a working-tree `git diff` of a folder are refused
+  (`outside_workspace`) when a file Git would reach there lies behind a junction.
+  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
+  the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`

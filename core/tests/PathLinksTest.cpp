@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -64,6 +65,23 @@ bool setCustomReparsePoint(const QString& path, DWORD tag) {
     return set;
 }
 #endif
+
+// A folder on another volume than `folder`, where a move cannot rename and copies instead.
+// Empty when this machine offers none.
+QString otherVolumeFolder(const QString& folder) {
+#ifdef Q_OS_WIN
+    // The administrative share of the same disk: renaming across it is refused as across disks.
+    if (folder.size() < 3 || folder.at(1) != u':')
+        return {};
+    const QString share = QStringLiteral("//localhost/%1$%2").arg(folder.at(0)).arg(folder.mid(2));
+    return QFileInfo(share).isDir() ? share : QString();
+#else
+    const QString shared = QStringLiteral("/dev/shm");
+    const QStorageInfo volume(shared);
+    return volume.isValid() && volume.device() != QStorageInfo(folder).device() ? shared
+                                                                                : QString();
+#endif
+}
 
 } // namespace
 
@@ -246,6 +264,54 @@ class PathLinksTest final : public QObject {
         QVERIFY(links::isLink(moved.path));
         QVERIFY(!present(tree_ + "/link"));
         QCOMPARE(read(outside_ + "/keep.txt"), QByteArray("keep"));
+    }
+
+    void movingAFolderThatHoldsLinks_data() {
+        QTest::addColumn<bool>("otherVolume");
+        QTest::newRow("renamed on one volume") << false;
+        QTest::newRow("copied to another volume") << true;
+    }
+
+    void movingAFolderThatHoldsLinks() {
+        QFETCH(bool, otherVolume);
+        QVERIFY(link(outside_, tree_ + "/a/link"));
+        QVERIFY(link(root_, tree_ + "/a/loop"));
+        std::unique_ptr<QTemporaryDir> elsewhere;
+        QString destination = root_ + "/destination";
+        if (otherVolume) {
+            const QString base = otherVolumeFolder(root_);
+            if (base.isEmpty())
+                QSKIP("This machine has no second volume to move to.");
+            elsewhere = std::make_unique<QTemporaryDir>(base + "/path-links-XXXXXX");
+            QVERIFY(elsewhere->isValid());
+            destination = elsewhere->path();
+        }
+        QVERIFY(QDir().mkpath(destination));
+        if (otherVolume) {
+            // The row means nothing unless a rename to there is refused.
+            QVERIFY(QDir().mkpath(root_ + "/probe"));
+            if (QDir().rename(root_ + "/probe", destination + "/probe"))
+                QSKIP("A folder can be renamed to there, so nothing is copied.");
+        }
+
+        const auto moved = transfer::moveInto(tree_, destination);
+
+        const bool gone = !present(tree_);
+        const bool linked = links::isLink(moved.path + "/a/link");
+        const bool looped = links::isLink(moved.path + "/a/loop");
+        const QByteArray inside = read(moved.path + "/a/b/inside.txt");
+        const QByteArray through = read(moved.path + "/a/link/keep.txt");
+        // Not through QTemporaryDir, which follows a junction.
+        if (elsewhere)
+            QVERIFY(links::removeRecursively(elsewhere->path()));
+        QVERIFY2(moved.ok, qPrintable(moved.error));
+        QVERIFY(gone);
+        QVERIFY(linked);
+        QVERIFY(looped);
+        QCOMPARE(inside, QByteArray("inside"));
+        QCOMPARE(through, QByteArray("keep"));
+        QCOMPARE(read(outside_ + "/keep.txt"), QByteArray("keep"));
+        QCOMPARE(read(outside_ + "/sub/deep.txt"), QByteArray("deep"));
     }
 
 #ifdef Q_OS_WIN

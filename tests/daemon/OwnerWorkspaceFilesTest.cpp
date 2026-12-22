@@ -350,6 +350,111 @@ class OwnerWorkspaceFilesTest final : public QObject {
         QVERIFY(faifocode::path_links::removeRecursively(root));
     }
 
+    // Removing or renaming acts on the entry where its folder really is, even when the entry
+    // itself leads back into the checkout.
+    void anEntryOutsideTheCheckoutIsNotRemovedOrRenamed() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        const QString outside = base + "/outside";
+        QVERIFY(QDir().mkpath(root + "/sub"));
+        QVERIFY(QDir().mkpath(outside));
+        QCOMPARE(faifocode::test::createFolderLink(outside, root + "/out"), QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/sub", outside + "/back"), QString());
+
+        const OwnerWorkspaceFiles files({root});
+        const auto code = [&files](const QString& type, const QJsonObject& payload) {
+            const QJsonObject reply = files.handle(type, payload);
+            return reply.value("ok").toBool() ? QString("ok")
+                                              : reply.value("error_code").toString();
+        };
+        const QString refused("outside_workspace");
+        QCOMPARE(code("fs.rename", {{"path", root + "/out/back"}, {"to", root + "/taken"}}),
+                 refused);
+        QCOMPARE(code("fs.remove", {{"path", root + "/out/back"}}), refused);
+        QVERIFY(faifocode::path_links::isLink(outside + "/back"));
+        QVERIFY(!faifocode::path_links::isLink(root + "/taken"));
+
+        // What lies beyond both links is in the checkout, and is used as before.
+        QCOMPARE(
+            code("fs.write", {{"path", root + "/out/back/new.txt"}, {"content_base64", "eA=="}}),
+            QString("ok"));
+        QCOMPARE(
+            code("fs.rename", {{"path", root + "/out/back/new.txt"}, {"to", root + "/moved.txt"}}),
+            QString("ok"));
+        QCOMPARE(contents(root + "/moved.txt"), QByteArray("x"));
+        QVERIFY(faifocode::path_links::removeRecursively(base + "/repo"));
+        QVERIFY(faifocode::path_links::removeRecursively(outside));
+    }
+
+#ifdef Q_OS_WIN
+    // Qt takes a shortcut for a symlink and would save over the file it names.
+    void aShortcutOutOfTheCheckoutIsNotWrittenThrough() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        QVERIFY(QDir().mkpath(base + "/repo"));
+        QVERIFY(QDir().mkpath(base + "/outside"));
+        QVERIFY(writeFile(base + "/outside/keep.txt", "private"));
+        QVERIFY(QFile::link(base + "/outside/keep.txt", base + "/repo/note.lnk"));
+        const OwnerWorkspaceFiles files({base + "/repo"});
+        const QJsonObject reply = files.handle(
+            "fs.write", {{"path", base + "/repo/note.lnk"}, {"content_base64", "eA=="}});
+        QCOMPARE(reply.value("error_code").toString(), QString("unwritable"));
+        QCOMPARE(contents(base + "/outside/keep.txt"), QByteArray("private"));
+    }
+
+    // Git walks into a junction as into a folder, so a folder above one is neither staged nor
+    // compared.
+    void gitIsNotLedOutOfTheCheckoutByAJunctionBelowAFolder() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        const QString outside = base + "/outside";
+        QVERIFY(QDir().mkpath(root + "/src"));
+        QVERIFY(QDir().mkpath(root + "/lib/tracked"));
+        QVERIFY(QDir().mkpath(root + "/app/node_modules"));
+        QVERIFY(QDir().mkpath(outside));
+        QVERIFY(writeFile(root + "/src/own.txt", "own"));
+        QVERIFY(writeFile(root + "/lib/tracked/fixture.txt", "inside"));
+        QVERIFY(writeFile(root + "/app/main.txt", "main"));
+        QVERIFY(writeFile(root + "/.gitignore", "node_modules/\n"));
+        QVERIFY(writeFile(outside + "/fixture.txt", "private content"));
+        QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
+        QCOMPARE(QProcess::execute("git", {"-C", root, "add", "lib"}), 0);
+        QVERIFY(faifocode::path_links::removeRecursively(root + "/lib/tracked"));
+        using faifocode::test::createFolderLink;
+        QCOMPARE(createFolderLink(outside, root + "/lib/tracked"), QString());
+        QCOMPARE(createFolderLink(outside, root + "/src/linked"), QString());
+        QCOMPARE(createFolderLink(outside, root + "/app/node_modules/package"), QString());
+
+        const QStringList pin{"--git-dir", root + "/.git", "--work-tree", root};
+        const auto run = [&](const QStringList& command) {
+            return runOwnerWorkspaceGit(
+                {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(pin + command)}});
+        };
+        const QStringList diff{"diff", "--no-ext-diff", "--no-color", "--submodule=short",
+                               "--find-renames"};
+        const QList<QStringList> refused{
+            {"add", "--", ":(literal)src"},
+            {"add", "--", ":(literal)lib"},
+            diff + QStringList{"--", ":(literal)lib"},
+            diff + QStringList{"HEAD", "--", ":(literal)lib"},
+        };
+        for (const auto& command : refused)
+            QCOMPARE(run(command).value("error_code").toString(), QString("outside_workspace"));
+        QProcess index;
+        index.start("git", {"-C", root, "ls-files"});
+        QVERIFY(index.waitForFinished(10'000));
+        QCOMPARE(index.readAllStandardOutput().trimmed(), QByteArray("lib/tracked/fixture.txt"));
+
+        // Junctions below folders Git ignores, as pnpm makes them, do not stand in the way.
+        QVERIFY(run({"add", "--", ":(literal)app"}).value("changed").toBool());
+        QVERIFY(run(diff + QStringList{"--cached", "--", ":(literal)lib"}).value("ok").toBool());
+        QCOMPARE(contents(outside + "/fixture.txt"), QByteArray("private content"));
+        QVERIFY(faifocode::path_links::removeRecursively(root));
+    }
+#endif
+
     void aCheckoutOpenedThroughAFolderLinkStillWorks() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
         const QString base = QFileInfo(directory.path()).canonicalFilePath();
