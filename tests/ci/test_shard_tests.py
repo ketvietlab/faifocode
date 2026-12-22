@@ -79,6 +79,48 @@ class ExcludeTest(unittest.TestCase):
             shard_tests.read_excludes(str(path))
 
 
+class TargetsTest(unittest.TestCase):
+    TARGETS = ["apps/daemon/daemon", "a_tests", "a_tests_more", "tests/b_tests", "fixture",
+               "libcore.a"]
+
+    def test_skips_only_the_executables_of_other_shards_tests(self):
+        references = {
+            "a_tests": {"a_tests"},
+            "a_tests_more": {"a_tests_more"},
+            "b_tests": {"tests/b_tests", "apps/daemon/daemon"},
+        }
+        self.assertEqual(shard_tests.shard_targets(self.TARGETS, references, ["a_tests"]),
+                         ["apps/daemon/daemon", "a_tests", "fixture", "libcore.a"])
+
+    def test_keeps_an_executable_a_test_of_the_shard_passes_on(self):
+        references = {"a_tests": {"a_tests"},
+                      "script": {"a_tests", "apps/daemon/daemon"},
+                      "b_tests": {"tests/b_tests"}}
+        wanted = shard_tests.shard_targets(self.TARGETS, references, ["script"])
+        self.assertIn("a_tests", wanted)
+        self.assertNotIn("tests/b_tests", wanted)
+
+    def test_refuses_a_selected_test_it_cannot_look_up(self):
+        with self.assertRaises(ValueError):
+            shard_tests.shard_targets(self.TARGETS, {}, ["a_tests"])
+
+    def test_reads_the_paths_of_each_ctest_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sub = root / "tests"
+            sub.mkdir()
+            (sub / "CTestTestfile.cmake").write_text(
+                'add_test([=[a_tests]=] "%(sub)s/a_tests")\n'
+                'set_tests_properties([=[a_tests]=] PROPERTIES ENVIRONMENT '
+                '"HELPER=%(sub)s/fixture;QT_QPA_PLATFORM=offscreen" '
+                '_BACKTRACE_TRIPLES "/elsewhere/CMakeLists.txt;2;add_test;")\n'
+                'add_test("script" "/usr/bin/cmake" "-DX=%(sub)s/b_tests" "-P" "x.cmake")\n'
+                % {"sub": sub})
+            references = shard_tests.ctest_references(str(root))
+        self.assertEqual(references, {"a_tests": {"tests/a_tests", "tests/fixture"},
+                                      "script": {"tests/b_tests"}})
+
+
 class CostFileTest(unittest.TestCase):
     def test_keeps_the_largest_cost_and_drops_short_and_failed(self):
         with tempfile.TemporaryDirectory() as directory:
