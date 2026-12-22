@@ -761,6 +761,52 @@ class MachineImageSendTest final : public QObject {
         QCOMPARE(daemon.requests.count("session.start_turn"), 1);
     }
 
+    // A machine's connection outlives the window that used it. A message still on its way when the
+    // window closes is nobody's any more, whether the connection then ends or the answer comes.
+    void aMessageOnItsWayEndsWithItsWindow_data() {
+        QTest::addColumn<bool>("answered");
+        QTest::newRow("connection ends") << false;
+        QTest::newRow("answered") << true;
+    }
+    void aMessageOnItsWayEndsWithItsWindow() {
+        QFETCH(bool, answered);
+        AskedMachine machine;
+        FakeDaemon& daemon = machine.daemon;
+        daemon.answers["session.list"] = {
+            {"ok", true},
+            {"transcript_window_version", 1},
+            {"sessions", QJsonArray{QJsonObject{{"session_id", "stored-1"},
+                                                {"worktree_path", "/home/dev/app"},
+                                                {"session_generation", 1},
+                                                {"state", "ready"},
+                                                {"last_event_cursor", 1}}}}};
+        daemon.answers["session.start_turn"] = {{"ok", true}, {"accepted", true}};
+        daemon.heldOperation = "session.start_turn";
+        QVERIFY(machine.start());
+        auto* server = machine.manager->findChild<CodexAppServer*>();
+        QVERIFY(server);
+        QTRY_COMPARE(server->daemonSessionGeneration("stored-1"), 1);
+        bool told = false;
+        server->call("turn/start",
+                     {{"threadId", "stored-1"},
+                      {"input", QJsonArray{QJsonObject{{"type", "text"}, {"text", "look"}}}}},
+                     [&told](const QJsonObject&, const QString&) { told = true; });
+        QTRY_COMPARE(daemon.held.size(), 1);
+
+        machine.manager.reset();
+        if (answered) {
+            // Answers come in order, so the one after it says that it was read.
+            bool read = false;
+            daemon.release();
+            machine.backend->daemonClient()->call(
+                "workspace.list", {}, {}, -1,
+                [&read](const QJsonObject&, const QString&) { read = true; });
+            QTRY_VERIFY(read);
+        }
+        machine.backend.reset();
+        QVERIFY(!told);
+    }
+
     // Guidance written for one turn never reaches the next, which another device started.
     void guidanceStaysWithItsTurn() {
         START(machine)
