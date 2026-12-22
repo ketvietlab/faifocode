@@ -43,6 +43,10 @@ class MachineSearchMatcher final : public QObject {
     void add(const QJsonArray& items);
     // No page follows. `onFinished` runs once the ones added are searched.
     void end(const MachineSearch::Outcome& outcome);
+    // The machine is gone: `onFinished` runs now with what was delivered, as incomplete results.
+    // Pages still waiting and what the worker is searching are dropped. Does nothing when no
+    // search is left.
+    void abort(const QString& error);
     // Never waits: a worker inside a slow line stops after it, and what it found is dropped.
     void cancel();
 

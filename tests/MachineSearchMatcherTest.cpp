@@ -143,6 +143,44 @@ class MachineSearchMatcherTest final : public QObject {
         QCOMPARE(results.files.size(), 1);
     }
 
+    void aLostMachineStopsTheTabBeingSearched_data() {
+        QTest::addColumn<bool>("lastPageArrived");
+        QTest::newRow("after the last page") << true;
+        QTest::newRow("between pages") << false;
+    }
+
+    void aLostMachineStopsTheTabBeingSearched() {
+        QFETCH(const bool, lastPageArrived);
+        MachineSearchMatcher matcher;
+        Results results;
+        start(matcher, results, slowPattern, {{"slow.txt", slowText()}});
+        matcher.add({foundOnMachine("a.txt", 1)});
+        matcher.add({openFile("slow.txt")});
+        matcher.add({foundOnMachine("waiting.txt", 1)});
+        if (lastPageArrived)
+            matcher.end({});
+        QTRY_COMPARE_WITH_TIMEOUT(results.files.size(), 1, patience);
+        QVERIFY2(!results.summary, "The expression is not slow enough to test with.");
+
+        // It ends at once, as incomplete results, and nothing arrives afterwards.
+        QElapsedTimer aborting;
+        aborting.start();
+        matcher.abort("lost");
+        QVERIFY2(aborting.elapsed() < 100, qPrintable(QString::number(aborting.elapsed())));
+        QVERIFY(results.summary.has_value());
+        QCOMPARE(results.outcome.error, QString("lost"));
+        QVERIFY(results.summary->truncated);
+        QCOMPARE(results.summary->fileCount, 1);
+        QCOMPARE(results.summary->matchCount, 1);
+        results.summary.reset();
+        matcher.end({});
+        matcher.abort("again");
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(patience));
+        QCoreApplication::processEvents();
+        QCOMPARE(results.names(), QStringList{"a.txt"});
+        QVERIFY(!results.summary);
+    }
+
     void survivesBeingDeletedWhileItSearches() {
         Results results;
         {

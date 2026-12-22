@@ -876,7 +876,8 @@ signed-out Linux section shares the introduction's 24 px column at wide/narrow w
 
 `faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
 results: their order, a tab past the match limit reported as incomplete, and an expression that
-is slow on an open tab leaving the window's thread and Cancel free.
+is slow on an open tab leaving the window's thread and Cancel free. A lost connection, between pages
+or after the last one, ends the search at once with what was listed, as incomplete results.
 
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set

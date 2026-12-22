@@ -166,7 +166,8 @@ used only where a window sets one, instead of wrapping the local path.
   file beneath it without following a symbolic link, so a worktree, folder or file
   replaced by a link is not searched. A file open in a tab is searched in the
   tab's text, on a worker of the window. Another folder, a new search or a lost connection drops what
-  is still arriving. An older daemon is reported as needing an update.
+  is still arriving; a lost connection also stops the worker, even after the last page, and leaves
+  the results incomplete. An older daemon is reported as needing an update.
 - **Replace All.** A file open in a tab changes in the editor. Every other file is
   read and saved like an editor save, against the SHA-256 of what was read, so a
   file changed meanwhile, or one over the size limit, is listed with the reason

@@ -7,6 +7,7 @@
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/MachineSearch.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
@@ -50,6 +51,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTreeView>
 #include <QUrlQuery>
 #include <QtTest>
@@ -914,15 +916,44 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(pick(remoteBar, QStringLiteral("local")));
         QCOMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
 
-        // Without its daemon a search says so instead of reading This Mac's disk.
+        // The machine goes away after its last page, while a tab is still searched here: the
+        // search ends as incomplete, and nothing the tab still holds is listed.
+        QFile slowFile(second + "/slow.txt");
+        QVERIFY(slowFile.open(QIODevice::WriteOnly) && slowFile.write("needle\n") > 0);
+        slowFile.close();
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(search->resultPaths().size(), 1);
+        emit search->matchActivated(search->resultPaths().first(), 1, 0, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("slow.txt") != nullptr, patience);
+        editorFor("slow.txt")
+            ->replaceAllText("needle\n" + (QByteArray(64, 'a') + "b\n").repeated(100'000));
+        search->setOptions({.query = "needle|(?:a+)+$", .regex = true});
+        emit search->searchRequested();
+        const auto machineAnswers = remote->findChildren<MachineSearch*>();
+        QCOMPARE(machineAnswers.size(), 2);
+        QTRY_VERIFY_WITH_TIMEOUT(std::none_of(machineAnswers.cbegin(), machineAnswers.cend(),
+                                              [](const auto* one) { return one->isRunning(); }),
+                                 patience);
+        QVERIFY2(search->isSearching(), "The expression is not slow enough to test with.");
         daemon.stop();
-        const auto refused = [&] {
+        QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
+        const auto saysNotConnected = [&] {
             const auto labels = search->findChildren<QLabel*>();
-            return lookFor({.query = "needle"}) &&
-                   std::any_of(labels.cbegin(), labels.cend(), [&remote](const QLabel* label) {
-                       return label->text() == remote->windowMachine().name + " is not connected.";
-                   });
+            return std::any_of(labels.cbegin(), labels.cend(), [&remote](const QLabel* label) {
+                return label->text() == remote->windowMachine().name + " is not connected.";
+            });
         };
+        QVERIFY(saysNotConnected());
+        QVERIFY(search->resultsTruncated());
+        QVERIFY(!replaceAll->isEnabled());
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(patience));
+        QTest::qWait(200);
+        QCOMPARE(search->resultPaths(), QStringList{});
+        QVERIFY(saysNotConnected());
+        QVERIFY(!replaceAll->isEnabled());
+
+        // Without its daemon a search says so instead of reading This Mac's disk.
+        const auto refused = [&] { return lookFor({.query = "needle"}) && saysNotConnected(); };
         QTRY_VERIFY_WITH_TIMEOUT(refused(), patience);
         QCOMPARE(search->resultPaths(), QStringList{});
 
@@ -942,7 +973,7 @@ class MachineEndToEndTest final : public QObject {
         model.requestRemove(machineId);
         QTRY_VERIFY_WITH_TIMEOUT(remote == nullptr, patience);
         discards.stop();
-        QCOMPARE(discarded, 2);
+        QCOMPARE(discarded, 3);
         QVERIFY(mac != nullptr);
         delete mac.data();
     }

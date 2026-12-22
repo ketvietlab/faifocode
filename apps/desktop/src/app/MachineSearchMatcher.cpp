@@ -24,6 +24,7 @@ struct MachineSearchMatcher::Job final {
     FinishedCallback onFinished;
     QList<QJsonArray> pages;
     std::optional<MachineSearch::Outcome> outcome;
+    WorkspaceSearchSummary delivered; // What onFile received; `summary` may be the worker's.
     bool working{false};
 
     QList<WorkspaceSearchFileResult> search(const QJsonArray& items);
@@ -103,6 +104,16 @@ void MachineSearchMatcher::end(const MachineSearch::Outcome& outcome) {
     work();
 }
 
+void MachineSearchMatcher::abort(const QString& error) {
+    const auto job = std::exchange(job_, nullptr);
+    if (!job)
+        return;
+    job->cancelled = true;
+    auto summary = job->delivered;
+    summary.truncated = true;
+    job->onFinished(summary, {.error = error});
+}
+
 void MachineSearchMatcher::cancel() {
     if (const auto job = std::exchange(job_, nullptr))
         job->cancelled = true;
@@ -143,6 +154,8 @@ void MachineSearchMatcher::work() {
                         // A callback may start another search or close the window.
                         if (!self || job->cancelled)
                             return;
+                        ++job->delivered.fileCount;
+                        job->delivered.matchCount += static_cast<int>(file.matches.size());
                         job->onFile(file);
                     }
                     if (self && !job->cancelled)

@@ -44,6 +44,12 @@ void MainWindow::setupMachineWindow() {
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
     machineTextSearch_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
     machineMatcher_ = new MachineSearchMatcher(this);
+    // The machine may have sent its last page while a tab is still searched here.
+    connect(machine_.daemon.data(), &remote::DaemonClient::readyChanged, machineMatcher_,
+            [this](const bool ready) {
+                if (!ready)
+                    machineMatcher_->abort(tr("%1 is not connected.").arg(machine_.name));
+            });
     machineFileList_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
     // What the window itself creates, renames or removes shows the next time Quick Open opens.
     connect(machineFiles_, &MachineFileSystem::directoryChanged, this,
