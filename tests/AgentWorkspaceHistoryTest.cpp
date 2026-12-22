@@ -1123,6 +1123,14 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
     QVERIFY(label.endsWith(QStringLiteral(" x")));
     const QString output = QString(1024 * 1024, QLatin1Char('m')) + QStringLiteral(" done");
     QCOMPARE(TranscriptSanitizer::text(output), output);
+
+    // A Windows path is not a URL: it stays as written, and is redacted like any other text.
+    for (const QString& file :
+         {QStringLiteral("C:/work/100%20.md"), QString::fromUtf8("D:\\dự-án\\kế-hoạch#1.md"),
+          QStringLiteral("c:/work/./README.md")})
+        QCOMPARE(TranscriptSanitizer::text(file), file);
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("C:/work/token=leak")),
+             QStringLiteral("C:/work/token=[redacted]"));
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {

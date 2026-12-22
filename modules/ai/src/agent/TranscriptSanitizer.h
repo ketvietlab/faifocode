@@ -79,7 +79,9 @@ inline QString TranscriptSanitizer::text(QString value) {
     static const QRegularExpression whitespace(QStringLiteral("\\s"));
     if (value.contains(QLatin1Char(':')) && !value.contains(whitespace)) {
         const QUrl possibleUrl(value);
-        if (possibleUrl.isValid() && !possibleUrl.scheme().isEmpty())
+        // A scheme of one letter is a Windows drive: rewriting "C:/…" as a URL would
+        // lower its letter and percent-encode the name.
+        if (possibleUrl.isValid() && possibleUrl.scheme().size() > 1)
             return url(value);
     }
     static const QRegularExpression assignment(
