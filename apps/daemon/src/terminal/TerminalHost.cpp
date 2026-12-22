@@ -145,6 +145,7 @@ QJsonObject TerminalHost::open(const quint64 connection, const QJsonObject& payl
     auto* session = new TerminalSession(std::move(shell), directory, *grid, limits_, ports(), this);
     connect(session, &TerminalSession::ended, this, [this, session] { sessionEnded(session); });
     sessions_.append(session);
+    turns_.prepend(session);
     if (!sweep_.isActive())
         sweep_.start();
     qInfo("terminal %s opened", qUtf8Printable(session->id()));
@@ -233,6 +234,7 @@ void TerminalHost::sessionEnded(TerminalSession* session) {
 
 void TerminalHost::remove(TerminalSession* session, const QString& reason) {
     sessions_.removeOne(session);
+    turns_.removeOne(session);
     const quint64 connection = session->connection();
     session->detach(reason);
     session->deleteLater();
@@ -281,6 +283,7 @@ TerminalSession::Ports TerminalHost::ports() {
                 budget_ -= taken;
                 return taken;
             },
+            [this](const quint64 connection) { shareRoom(connection); },
             [this] {
                 if (!tick_.isActive())
                     tick_.start();
@@ -289,27 +292,33 @@ TerminalSession::Ports TerminalHost::ports() {
 
 void TerminalHost::tick() {
     budget_ = limits_.tickBytes;
-    const QList<TerminalSession*> sessions = leastSentFirst();
-    for (TerminalSession* session : sessions)
-        session->tick();
+    QList<quint64> connections;
+    for (TerminalSession* session : std::as_const(sessions_)) {
+        session->beginTick();
+        if (!session->attachment().isEmpty() && !connections.contains(session->connection()))
+            connections.append(session->connection());
+    }
+    for (const quint64 connection : std::as_const(connections))
+        shareRoom(connection);
 }
 
-QList<TerminalSession*> TerminalHost::leastSentFirst() const {
-    QList<TerminalSession*> sessions = sessions_;
-    std::stable_sort(sessions.begin(), sessions.end(),
-                     [](const TerminalSession* one, const TerminalSession* other) {
-                         return one->unacknowledged() < other->unacknowledged();
-                     });
-    return sessions;
-}
-
-// The terminals of a connection share its room. The one with the least on its way goes first, so
-// that two busy terminals cannot keep a third from being shown.
+// The terminals of a connection share its room. They send one piece at a time, and whoever sent
+// longest ago goes first: however much the others have waiting, and whenever the client answers,
+// a terminal is behind each of them at most once.
 void TerminalHost::shareRoom(const quint64 connection) {
-    const QList<TerminalSession*> sessions = leastSentFirst();
-    for (TerminalSession* session : sessions)
-        if (session->connection() == connection)
-            session->pump();
+    for (bool sent = true; sent;) {
+        sent = false;
+        const QList<TerminalSession*> turns = turns_;
+        for (TerminalSession* session : turns) {
+            if (session->attachment().isEmpty() || session->connection() != connection ||
+                !session->sendNext())
+                continue;
+            if (turns_.removeOne(session))
+                turns_.append(session);
+            sent = true;
+            break;
+        }
+    }
 }
 
 void TerminalHost::sweep() {

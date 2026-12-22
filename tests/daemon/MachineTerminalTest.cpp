@@ -631,6 +631,82 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(resets, 1);
     }
 
+    // The others are older, always have more waiting than the room, and are answered in batches.
+    void aTerminalOpenedAfterBusyOnesGetsItsTurn() {
+        TerminalLimits limits;
+        limits.historyBytes = 64 * 1024;
+        limits.sessionUnacknowledged = 16 * 1024;
+        limits.connectionUnacknowledged = 32 * 1024;
+        limits.stallMs = 100;
+        Daemon daemon(limits);
+        Client client(daemon.endpoint());
+        QStringList terminals;
+        const auto start = [&](const QByteArray& command) {
+            client.open(daemon.root);
+            terminals.append(client.terminal);
+            client.type("stty -echo; PS1=; printf '@ready=%s;' $((1))\n");
+            QTRY_COMPARE_WITH_TIMEOUT(client.printed("ready"), QByteArray("1"), wait);
+            client.output.clear();
+            client.type(command);
+        };
+        const auto touch = [&daemon](const QString& name) {
+            QFile file(daemon.root + '/' + name);
+            return file.open(QIODevice::WriteOnly);
+        };
+        for (int index = 0; index < 2; ++index)
+            start("while [ ! -e busy ]; do sleep 0.05; done; "
+                  "yes 'a line that is printed again and again'\n");
+        start("while [ ! -e go ]; do sleep 0.05; done; i=0; while [ $i -lt 2000 ]; do "
+              "i=$((i+1)); echo \"row $i of many\"; done; printf '@end=%s;' $((2+2))\n");
+        QCOMPARE(terminals.size(), 3);
+        QTest::qWait(200);
+
+        client.acknowledges = false;
+        const qsizetype before = client.outputs.size();
+        const auto sentTo = [&client, before](const QString& terminal) {
+            QByteArray text;
+            for (const QJsonObject& event : client.outputs.mid(before))
+                if (event.value("terminal_id") == terminal)
+                    text += QByteArray::fromBase64(event.value("data").toString().toLatin1());
+            return text;
+        };
+        QVERIFY(touch("busy"));
+        for (const QString& terminal : terminals.first(2))
+            QTRY_COMPARE_WITH_TIMEOUT(sentTo(terminal).size(), limits.sessionUnacknowledged, wait);
+        QVERIFY(touch("go"));
+
+        // Each round answers all that one terminal has sent, after its history has filled up.
+        const QString third = terminals.last();
+        int rounds = 0;
+        while (!sentTo(third).contains("@end=4;") && rounds < 30) {
+            QTest::qWait(3 * limits.stallMs);
+            const QString terminal = terminals.at(rounds++ % 3);
+            for (qsizetype index = client.outputs.size() - 1; index >= 0; --index) {
+                const QJsonObject event = client.outputs.at(index);
+                if (event.value("terminal_id") != terminal)
+                    continue;
+                const auto bytes =
+                    QByteArray::fromBase64(event.value("data").toString().toLatin1());
+                client.send("pty.ack",
+                            {{"terminal_id", terminal},
+                             {"attachment_id", event.value("attachment_id")},
+                             {"offset", event.value("offset").toInteger() + bytes.size()}});
+                break;
+            }
+            // Its turn comes with the first answer, not after the others run out of output.
+            if (rounds == 1)
+                QTRY_VERIFY_WITH_TIMEOUT(!sentTo(third).isEmpty(), 2'000);
+        }
+        const QByteArray shown = sentTo(third);
+        QVERIFY2(shown.contains("row 2000 of many\r\n@end=4;"),
+                 (QByteArray::number(shown.size()) + " bytes after " + QByteArray::number(rounds) +
+                  " rounds, at the end " + shown.right(60).toPercentEncoding(" ;=@"))
+                     .constData());
+        // The busy ones were not held up for it either.
+        for (const QString& terminal : terminals.first(2))
+            QVERIFY(sentTo(terminal).size() > 2 * limits.sessionUnacknowledged);
+    }
+
     void aSequenceLongerThanTheHistoryReachesItsClient() {
         TerminalLimits limits;
         limits.historyBytes = 8 * 1024;

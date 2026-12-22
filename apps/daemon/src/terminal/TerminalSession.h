@@ -50,6 +50,8 @@ class TerminalSession final : public QObject {
         std::function<qint64(quint64 connection)> room;
         // Takes up to `wanted` bytes from this tick's reading budget.
         std::function<qsizetype(qsizetype wanted)> takeBudget;
+        // Lets the terminals of the connection send in turn, this one among them.
+        std::function<void(quint64 connection)> share;
         // Asks for tick() at the end of the current tick.
         std::function<void()> requestTick;
     };
@@ -73,8 +75,7 @@ class TerminalSession final : public QObject {
     QJsonObject attach(quint64 connection, std::optional<qint64> offset, std::optional<Grid> grid);
     // Tells the attached client why, unless it asked for this itself.
     void detach(const QString& reason = {});
-    // False when the offset was never sent. pump() must follow, for every session of the
-    // connection.
+    // False when the offset was never sent. The room must be shared again afterwards.
     bool acknowledge(qint64 offset);
     void setGrid(Grid grid);
     enum class Input { Accepted, Gap, Full };
@@ -82,9 +83,10 @@ class TerminalSession final : public QObject {
     // Ends the shell and what runs in its session; ended() follows.
     void end();
 
-    void tick();
-    // Sends output the connection has room for.
-    void pump();
+    // Reading and sending may go on; the room must be shared afterwards.
+    void beginTick();
+    // Takes one turn: sends at most one piece of output, and says whether it did.
+    bool sendNext();
     // Whether nobody has been attached, and no program running, for the whole limit.
     [[nodiscard]] bool expired();
 
@@ -92,7 +94,8 @@ class TerminalSession final : public QObject {
     void ended();
 
   private:
-    void sendWaiting();
+    void pump();
+    bool sendWaiting();
     void readTerminal();
     void updateReading();
     [[nodiscard]] bool clientIsBehind() const;

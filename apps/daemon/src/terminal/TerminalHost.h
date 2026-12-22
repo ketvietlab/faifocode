@@ -58,7 +58,6 @@ class TerminalHost final : public QObject {
     [[nodiscard]] bool makeRoom();
     [[nodiscard]] TerminalSession* find(const QString& id) const;
     [[nodiscard]] TerminalSession::Ports ports();
-    [[nodiscard]] QList<TerminalSession*> leastSentFirst() const;
     void shareRoom(quint64 connection);
     void tick();
     void sweep();
@@ -67,6 +66,7 @@ class TerminalHost final : public QObject {
     std::function<qint64(quint64)> room_;
     TerminalLimits limits_;
     QList<TerminalSession*> sessions_; // Oldest first.
+    QList<TerminalSession*> turns_;    // The same, the one that sent output longest ago first.
     QHash<TerminalSession*, QList<Reply>> closing_;
     qsizetype budget_{0};
     QTimer tick_;

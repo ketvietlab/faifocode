@@ -255,10 +255,10 @@ void TerminalSession::readTerminal() {
     updateReading();
 }
 
-void TerminalSession::tick() {
+void TerminalSession::beginTick() {
     budgetSpent_ = false;
     sentThisTick_ = false;
-    pump();
+    updateReading();
 }
 
 void TerminalSession::beginReplay() {
@@ -267,50 +267,59 @@ void TerminalSession::beginReplay() {
     stall_.stop();
     liveOffset_ = history_.end();
     repaint();
+    // What was on its way no longer counts, which leaves room for the others too.
+    ports_.requestTick();
 }
 
+// Even its own new output waits for its turn: another terminal may have waited longer.
 void TerminalSession::pump() {
-    sendWaiting();
+    if (!attachment_.isEmpty())
+        ports_.share(connection_);
     updateReading();
 }
 
-void TerminalSession::sendWaiting() {
-    const QString attachment = attachment_;
-    while (!attachment.isEmpty() && attachment == attachment_ && ready_) {
-        if (!replay_ && sent_ < history_.start()) {
-            // The client was behind for so long that output it never got is gone. It starts over
-            // once it answers: until then its connection may be dead. One that owes no answer
-            // here only waits for the room that other terminals of its connection take.
-            if (stalled_ && unacknowledged() > 0)
-                return;
-            if (ports_.room(connection_) + unacknowledged() <= 0)
-                return;
-            beginReplay();
-        }
-        if (replay_) {
-            // None of it has been sent yet, and the history may have moved on meanwhile.
-            sent_ = acknowledged_ = history_.replayStart();
-            if (!history_.canReplay() && state_ != State::Exited)
-                return;
-        }
-        const qint64 waiting = history_.end() - sent_;
-        if (waiting <= 0 && !replay_)
-            break;
+bool TerminalSession::sendNext() {
+    const bool sent = sendWaiting();
+    updateReading();
+    return sent;
+}
+
+bool TerminalSession::sendWaiting() {
+    if (attachment_.isEmpty() || !ready_)
+        return false;
+    if (!replay_ && sent_ < history_.start()) {
+        // The client was behind for so long that output it never got is gone. It starts over
+        // once it answers: until then its connection may be dead. One that owes no answer
+        // here only waits for the room that other terminals of its connection take.
+        if (stalled_ && unacknowledged() > 0)
+            return false;
+        if (ports_.room(connection_) + unacknowledged() <= 0)
+            return false;
+        beginReplay();
+    }
+    if (replay_) {
+        // None of it has been sent yet, and the history may have moved on meanwhile.
+        sent_ = acknowledged_ = history_.replayStart();
+        if (!history_.canReplay() && state_ != State::Exited)
+            return false;
+    }
+    const qint64 waiting = history_.end() - sent_;
+    if (waiting > 0 || replay_) {
         // The first output goes out at once; what follows it closely is sent together.
         if (sentThisTick_ && waiting < limits_.eventBytes) {
             ports_.requestTick();
-            return;
+            return false;
         }
         const qint64 allowed =
             std::min({limits_.sessionUnacknowledged - unacknowledged(), ports_.room(connection_),
                       static_cast<qint64>(limits_.eventBytes)});
         if (allowed <= 0)
-            return;
+            return false;
         sendOutput(allowed);
+        return true;
     }
-    if (attachment.isEmpty() || attachment != attachment_ || !ready_ || exitSent_ ||
-        state_ != State::Exited)
-        return;
+    if (exitSent_ || state_ != State::Exited)
+        return false;
     exitSent_ = true;
     ports_.send(connection_, QStringLiteral("pty.exited"),
                 {{"terminal_id", id_},
@@ -318,6 +327,7 @@ void TerminalSession::sendWaiting() {
                  {"offset", history_.end()},
                  {"exit_code", exit_.code},
                  {"signal", exit_.signal}});
+    return false;
 }
 
 void TerminalSession::sendOutput(const qint64 allowed) {

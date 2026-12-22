@@ -100,10 +100,10 @@ of each session in a ring buffer and sends from it; there is no second copy per 
 - **Stalled.** After 10 seconds with a full window and no acknowledgement, the daemon reads again
   and the ring drops its oldest bytes. A dead connection cannot hold up a build. If the client
   comes back on the same attachment and has missed dropped bytes, it gets a full replay (section 6).
-- **Shared room.** When a client acknowledges output, the room goes first to the session of that
-  connection with the least on its way, so two busy terminals cannot keep a third silent. A session
-  that lost output only because the others held all the room gets its replay as soon as there is
-  room again.
+- **Shared room.** The sessions of one connection send in turn, one event of at most 48 KiB at a
+  time, and the one that sent longest ago goes first. Two busy terminals cannot keep a third silent,
+  whatever they have waiting and in whichever order the client acknowledges. A session that lost
+  output only because the others held all the room gets its replay when its turn comes.
 - **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
   transcript page, so that a terminal never makes the daemon drop its client.
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
