@@ -65,3 +65,4 @@ decision, retain the old record and link both documents.
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
 - [Attention: one list of what waits for the user](2026-12-22-desktop-attention.md)
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
+- [A Linux machine's Atlas is shown from a private copy on this computer](2026-12-22-linux-machine-atlas.md) (proposed)
