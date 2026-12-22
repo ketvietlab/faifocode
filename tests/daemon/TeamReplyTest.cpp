@@ -49,7 +49,13 @@ struct SlowGit final {
     SlowGit& operator=(const SlowGit&) = delete;
 };
 
+// The budget shows that a slow git does not hold a reply. SlowGit is a POSIX shell script, so
+// Windows runs the real git, and a tight budget there would only measure the runner's disk.
+#ifdef Q_OS_WIN
+constexpr qint64 replyBudgetMs = 60000;
+#else
 constexpr qint64 replyBudgetMs = 100;
+#endif
 
 } // namespace
 
