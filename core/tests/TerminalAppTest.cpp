@@ -1,6 +1,7 @@
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -64,6 +65,7 @@ void TerminalAppTest::initTestCase() {
 
 void TerminalAppTest::cleanup() {
     QSettings().clear();
+    TerminalProfileStore::shared().reload();
     faifo::Appearance::instance().setZoom(1);
     faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
 }
@@ -208,6 +210,7 @@ void TerminalAppTest::usesTheSavedFontFamily() {
         QSKIP("No second fixed-pitch family is installed");
     }
     QSettings().setValue(QStringLiteral("terminal/fontFamily"), QStringLiteral(" %1 ").arg(family));
+    TerminalProfileStore::shared().reload(); // As at the app's next start.
     TerminalWindow window(QDir::tempPath());
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(), family);
 }

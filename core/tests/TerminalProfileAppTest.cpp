@@ -360,6 +360,8 @@ class TerminalProfileAppTest final : public QObject {
         faifo::Appearance::instance().setZoom(1.25);
         QCOMPARE(store().profile(id).launch.command, QStringLiteral("top"));
         QCOMPARE(settings.findChildren<ProfileListView*>().constLast()->currentId(), id);
+        // The layout shows the rebuilt content from the event loop.
+        QCoreApplication::processEvents();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         command = named<faifo::TextField>(settings, QStringLiteral("Shell or command"));
         QCOMPARE(command->text(), QStringLiteral("top"));
