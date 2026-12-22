@@ -7,6 +7,7 @@
 #include "terminal_app/inspector/ProcessListView.h"
 #include "terminal_app/inspector/TerminalProcesses.h"
 
+#include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
