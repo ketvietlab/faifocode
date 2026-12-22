@@ -70,6 +70,18 @@ if(libvterm_reflow_cursor_at EQUAL -1)
 endif()
 string(REPLACE "${libvterm_reflow_cursor_upstream}" "${libvterm_reflow_cursor_fixed}"
                libvterm_screen "${libvterm_screen}")
+# When the top row of the screen continues a wrapped line whose start is in the scrollback, the
+# same function walks up to row -1 and copies cells from before the buffer. Stop at row 0.
+set(libvterm_reflow_top_upstream
+    "while(REFLOW && old_lineinfo && old_row >= 0 && old_lineinfo[old_row].continuation)")
+set(libvterm_reflow_top_fixed
+    "while(REFLOW && old_lineinfo && old_row > 0 && old_lineinfo[old_row].continuation) /* FaifoCode: not above row 0 (core/cmake/Dependencies.cmake) */")
+string(FIND "${libvterm_screen}" "${libvterm_reflow_top_upstream}" libvterm_reflow_top_at)
+if(libvterm_reflow_top_at EQUAL -1)
+    message(FATAL_ERROR "libvterm's reflow row walk changed; review the out-of-bounds read fix")
+endif()
+string(REPLACE "${libvterm_reflow_top_upstream}" "${libvterm_reflow_top_fixed}"
+               libvterm_screen "${libvterm_screen}")
 set(libvterm_screen_copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c")
 if(EXISTS "${libvterm_screen_copy}")
     file(READ "${libvterm_screen_copy}" libvterm_screen_written)
@@ -89,6 +101,7 @@ add_library(faifocode_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/state.c"
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/terminal/VtermLineInfo.c"
 )
 target_include_directories(faifocode_vterm
     PUBLIC "${libvterm_SOURCE_DIR}/include"
