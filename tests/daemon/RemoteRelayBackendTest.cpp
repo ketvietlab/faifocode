@@ -1883,7 +1883,7 @@ class RemoteRelayBackendTest final : public QObject {
         int waiting = -1;
         network.handler = [&](const QNetworkRequest& request, const QByteArray& body) {
             const auto path = request.url().path();
-            if (expire && path.endsWith("/keys")) {
+            if (expire && path.contains("/device-keys/")) { // the last read before the command
                 expire = false;
                 RemoteControlTestAccess::expireCredential(client);
             } else if (path.endsWith("/v2/auth/refresh")) {
