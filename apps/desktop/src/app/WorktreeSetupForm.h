@@ -37,11 +37,13 @@ class WorktreeSetupScroll final : public QScrollArea {
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() == QEvent::LayoutRequest) {
+        if (event->type() == QEvent::LayoutRequest)
             updateGeometry();
+        const bool handled = QScrollArea::eventFilter(watched, event);
+        // The content can grow while it is laid out, which only its new size tells.
+        if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize)
             fit();
-        }
-        return QScrollArea::eventFilter(watched, event);
+        return handled;
     }
     void resizeEvent(QResizeEvent* event) override {
         QScrollArea::resizeEvent(event);

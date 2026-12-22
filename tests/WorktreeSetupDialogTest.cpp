@@ -603,6 +603,24 @@ class WorktreeSetupDialogTest final : public QObject {
                        scroll->widget()->layout()->heightForWidth(scroll->viewport()->width());
             };
             QTRY_VERIFY2(spare() <= 1, qPrintable(QStringLiteral("%1: %2").arg(name).arg(spare())));
+            // The scroll bar is there exactly when the content is taller than the room for it, and
+            // the content has all of its height.
+            const auto scrolls = [&]() -> QString {
+                const auto* form = scroll->widget();
+                const QSize room = scroll->maximumViewportSize();
+                const int needed = form->layout()->heightForWidth(room.width());
+                const bool bar = scroll->verticalScrollBar()->isVisible();
+                if (bar == (needed > room.height()) &&
+                    form->height() >= form->layout()->heightForWidth(form->width()))
+                    return {};
+                return QStringLiteral("%1: %2 needed, %3 given, room for %4, scroll bar %5")
+                    .arg(name)
+                    .arg(needed)
+                    .arg(form->height())
+                    .arg(room.height())
+                    .arg(bar);
+            };
+            QTRY_VERIFY2(scrolls().isEmpty(), qPrintable(scrolls()));
             if (!dir.isEmpty()) {
                 QDir().mkpath(dir);
                 QVERIFY(window_->grab().save(
