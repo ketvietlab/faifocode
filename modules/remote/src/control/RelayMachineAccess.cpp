@@ -1,3 +1,4 @@
+#include "control/ControlV2Client.h"
 #include "control/RelayAccess.h"
 #include "control/RelayEventStream.h"
 #include "control/RelayMachineBackend.h"
