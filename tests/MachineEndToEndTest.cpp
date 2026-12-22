@@ -47,6 +47,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -77,6 +78,15 @@ QStringList sidebarTitles(const MainWindow& window) {
         if (row->isVisibleTo(&window))
             titles.append(row->text());
     return titles;
+}
+
+// The names of the team folders the sidebar shows; they are branches, not SidebarRows.
+QStringList sidebarTeams(const MainWindow& window) {
+    QStringList names;
+    for (const auto* name : window.findChildren<QAbstractButton*>("productTeamFolderName"))
+        if (name->isVisibleTo(&window))
+            names.append(name->text());
+    return names;
 }
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
@@ -862,8 +872,12 @@ class MachineEndToEndTest final : public QObject {
 
         // New team, from the repository's menu.
         emit list->newTeamRequested(repository);
-        const auto teamDialog = [&remote] {
-            return remote->findChild<faifo::Dialog*>("newTeamDialog");
+        // A closed card can outlive its closing, as agentDialogOpen() knows.
+        const auto teamDialog = [&remote]() -> faifo::Dialog* {
+            for (auto* card : remote->findChildren<faifo::Dialog*>("newTeamDialog"))
+                if (card->isOpen())
+                    return card;
+            return nullptr;
         };
         QTRY_VERIFY_WITH_TIMEOUT(teamDialog() != nullptr, patience);
         auto* form = teamDialog()->findChild<NewTeamForm*>("newTeamForm");
@@ -879,7 +893,10 @@ class MachineEndToEndTest final : public QObject {
         screenshot(remote, "ssh-machine-new-team");
         teamDialog()->findChild<QAbstractButton*>("teamCreateButton")->click();
         const auto refusals = [&] {
-            QStringList texts;
+            QStringList texts{QStringLiteral("%1 teams, available %2, dialog %3")
+                                  .arg(teams->teams().size())
+                                  .arg(teams->isAvailable())
+                                  .arg(teamDialog() != nullptr)};
             if (teamDialog() != nullptr)
                 for (const auto* label : teamDialog()->findChildren<QLabel*>())
                     if (label->isVisible())
@@ -891,16 +908,19 @@ class MachineEndToEndTest final : public QObject {
         const QString teamId = teams->teams().first().value("id").toString();
         const auto team = [&] { return teams->team(teamId).value_or(QJsonObject{}); };
         QCOMPARE(team().value("repository").toString(), repository);
-        QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("Shop")), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(sidebarTeams(*remote).contains(QStringLiteral("Shop")), patience);
         // This Mac has no team, and never lists the machine's.
         QVERIFY(mac->findChild<TeamDirectory*>()->teams().isEmpty());
-        QVERIFY(!sidebarTitles(*mac).contains(QStringLiteral("Shop")));
+        QVERIFY(!sidebarTeams(*mac).contains(QStringLiteral("Shop")));
 
+        const auto member = [&](const QString& role) {
+            for (const QJsonValue& value : team().value("members").toArray())
+                if (value.toObject().value("role").toString() == role)
+                    return value.toObject();
+            return QJsonObject{};
+        };
         const auto session = [&](const QString& role) {
-            for (const QJsonValue& member : team().value("members").toArray())
-                if (member.toObject().value("role").toString() == role)
-                    return member.toObject().value("session_id").toString();
-            return QString{};
+            return member(role).value("session_id").toString();
         };
         QVERIFY(!session("leader").isEmpty() && !session("developer").isEmpty());
         const auto teamPage = [&remote] { return remote->findChild<TeamPage*>("teamPage"); };
@@ -912,7 +932,8 @@ class MachineEndToEndTest final : public QObject {
             QJsonArray{"team_task_create",
                        QJsonObject{{"title", "Build the cart"}, {"criteria", QJsonArray{"Works"}}}},
             QJsonArray{"team_task_assign",
-                       QJsonObject{{"task_id", "T-1"}, {"owner", session("developer")}}},
+                       QJsonObject{{"task_id", "T-1"},
+                                   {"owner", member("developer").value("number").toString()}}},
             QJsonArray{"team_decision_raise", QJsonObject{{"question", "Which currency?"},
                                                           {"choices", QJsonArray{"EUR", "USD"}},
                                                           {"recommended", "EUR"}}}};
@@ -924,10 +945,14 @@ class MachineEndToEndTest final : public QObject {
             return log.open(QIODevice::ReadOnly) ? QString::fromUtf8(log.readAll()) : QString{};
         };
         const auto toolLines = [&] {
-            return providerLog().split('\n').filter(QStringLiteral("tool")).join('\n');
+            return providerLog()
+                .split('\n')
+                .filter(QRegularExpression(QStringLiteral("^tool")))
+                .join('\n');
         };
         auto* agent = remote->findChild<AgentWorkspaceView*>("agentWorkspaceView");
-        const auto leaderOpen = [&] {
+        // The leader's row while its conversation is the one on screen; empty otherwise.
+        const auto leaderRow = [&] {
             auto* manager = remote->findChild<AgentSessionManager*>();
             if (shown(agent) && manager != nullptr) {
                 const QString path = agent->activePath();
@@ -935,9 +960,14 @@ class MachineEndToEndTest final : public QObject {
                     const QVariantMap row = value.toMap();
                     if (row.value("sessionId").toString() == session("leader") &&
                         row.value("id").toString() == manager->activeConversationId(path))
-                        return true;
+                        return row;
                 }
             }
+            return QVariantMap{};
+        };
+        const auto leaderOpen = [&] {
+            if (!leaderRow().isEmpty())
+                return true;
             if (teamPage() != nullptr)
                 emit teamPage() -> conversationRequested(session("leader"));
             return false;
@@ -949,30 +979,45 @@ class MachineEndToEndTest final : public QObject {
                     if (!message.isEmpty())
                         messages.append(message);
                 });
+        // Creating the team started the leader's own first turn; the user's follows it. The status
+        // bar tells a repeated refusal only once it was cleared.
         bool submitted = false;
         const auto send = [&] {
             if (providerLog().contains("tool:team_task_create"))
                 return true;
-            if (!submitted ||
-                (!messages.isEmpty() && messages.constLast().startsWith("Please wait"))) {
+            const bool refused =
+                std::any_of(messages.cbegin(), messages.cend(), [](const QString& message) {
+                    return message.startsWith("Please wait") ||
+                           message.contains("already has an active agent turn");
+                });
+            if (!leaderRow().value("running").toBool() && (!submitted || refused)) {
                 submitted = true;
+                remote->statusBar()->clearMessage();
                 messages.clear();
                 emit agent->promptSubmitted(prompt);
             }
             return false;
         };
-        QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ") + toolLines()), patience);
-        // The changes arrive by themselves, from the daemon's team events.
-        QTRY_VERIFY2_WITH_TIMEOUT(team().value("tasks").toArray().size() == 1 &&
-                                      team().value("decisions").toArray().size() == 1,
+        const auto sendState = [&] {
+            return QStringLiteral("submitted %1, running %2, messages [%3], turns %4, %5")
+                .arg(submitted)
+                .arg(leaderRow().value("running").toBool())
+                .arg(messages.join(" | "))
+                .arg(providerLog().count("turn-start:"))
+                .arg(toolLines());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(sendState()), patience);
+        // The changes arrive by themselves, from the daemon's team events; the tasks themselves
+        // are read by the page (ADR 0115).
+        QTRY_VERIFY2_WITH_TIMEOUT(team().value("open_decisions").toInt() == 1,
                                   qPrintable(toolLines()), patience);
-        const auto taskNow = [&] { return team().value("tasks").toArray().first().toObject(); };
-        QTRY_COMPARE_WITH_TIMEOUT(taskNow().value("owner").toString(), session("developer"),
-                                  patience);
 
         // The user answers on the team page.
         emit list->teamRequested(teamId);
         QTRY_VERIFY_WITH_TIMEOUT(shown(teamPage()), patience);
+        const auto taskNow = [&] { return team().value("tasks").toArray().first().toObject(); };
+        QTRY_COMPARE_WITH_TIMEOUT(taskNow().value("owner").toString(), session("developer"),
+                                  patience);
         const auto choice = [&]() -> QAbstractButton* {
             for (auto* button : teamPage()->findChildren<QAbstractButton*>("teamDecisionChoice"))
                 if (button->property("choice").toString() == QStringLiteral("USD"))
@@ -994,7 +1039,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(choice() != nullptr && !choice()->isEnabled());
         QVERIFY(!part("teamPageAddMember")->isEnabled());
         QVERIFY(!part("teamPageMenu")->isEnabled());
-        QVERIFY(sidebarTitles(*remote).contains(QStringLiteral("Shop")));
+        QVERIFY(sidebarTeams(*remote).contains(QStringLiteral("Shop")));
         emit list->newTeamRequested(repository);
         QVERIFY(teamDialog() == nullptr);
         screenshot(remote, "ssh-machine-team-offline");

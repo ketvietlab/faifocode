@@ -206,8 +206,12 @@ void TeamPage::buildSection(const Section section, const QJsonObject& team, cons
 void TeamPage::followTeam() {
     const auto team = teams_->team(teamId_);
     const QJsonObject now = team.value_or(QJsonObject{});
+    // A machine that is back may have changed its worktrees meanwhile: they are read again too.
+    const bool back = shownReadOnly_ && !teams_->isReadOnly();
+    if (back)
+        storageTasks_ = QStringLiteral("-");
     // team.get answers with the Updates; only a change of this team can add one.
-    if (now != readFor_)
+    if (back || now != readFor_)
         readUpdates();
     if (now == shown_ && content_ && teams_->isReadOnly() == shownReadOnly_ &&
         sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)))
