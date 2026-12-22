@@ -168,13 +168,21 @@ A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
 these out of a Windows tree, so they are not in the exclude list:
 
 - tests of platform code Windows does not have: the runner app, peer, pairing and
-  run suites, macOS packaging, signing, keychain and autorelease tests;
-- the managed task host, continuation, fork, IPC, origin and remote tests and the
-  managed background end-to-end test (macOS and Linux only), and the managed task
-  runtime and native job executor tests (macOS only). Windows managed process jobs
-  are covered by `faifocode_native_job_windows_tests`;
-- the daemon runner link and Linux probe wait tests, and the journal query audit,
-  which is added only where CMake finds a system SQLite.
+  run suites, macOS packaging, signing, keychain and autorelease tests. The
+  libraries in `modules/runner` are covered: the pairing, protocol and snapshot
+  store tests run there, and `faifocode_credential_dpapi_tests` covers the store
+  that takes the Keychain's place;
+- the native job executor tests (POSIX executor; `faifocode_native_job_windows_tests`
+  covers the Windows one), and in `faifocode_managed_task_ipc_tests` the GitHub
+  wait rows, whose fake `gh` is a `/bin/sh` script. The other managed task tests
+  and the managed background end-to-end test run there, with
+  `faifocode_task_command_fixture` as the job's command (`tests/daemon/TaskCommands.h`);
+- the daemon runner link and peer session runner tests: the daemon's side builds
+  on Windows, but the other end of each test is code from `apps/runner`, which
+  does not;
+- the journal query audit, which is added only where CMake finds a system SQLite;
+  the Windows CI image has no SQLite development files;
+- the Linux probe wait test (cgroup).
 
 Two registered tests do not run there either:
 `faifocode_claude_sidecar_posix_tests` is disabled on Windows in
@@ -2815,8 +2823,8 @@ job directory and control pipe, breakaway refused to ordinary children while the
 the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
 process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
 and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
-ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
-`faifocode_managed_task_runtime_tests` remain POSIX.
+ledger, output, spec and managed task runtime suites run on Windows as well;
+`faifocode_native_job_executor_tests` remains POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
@@ -2825,7 +2833,9 @@ configured `python.exe` on `<name>.exe.py` with the same arguments and stdio, se
 `PYTHONUTF8=1`, and ends the interpreter when the launcher is killed (Job Object). A fixture name
 therefore goes through `fixtureName()`, and a test that needs an absolute path that does not exist
 uses `absoluteTestPath()` (`"/repo"` is not absolute on Windows). Fixture logs written by Python
-carry `\r\n` on Windows; a test that matches a whole line normalises it first.
+carry `\r\n` on Windows; a test that matches a whole line normalises it first. Where CMake finds no
+Python 3 interpreter, these tests and `faifocode_managed_background_e2e_tests` are registered as
+disabled.
 
 The tests that use these fixtures carry the label `windows-script-fixture`, so
 `ctest --preset daemon-dev -L windows-script-fixture` runs them. They were disabled on Windows
