@@ -686,7 +686,9 @@ out one PR at a time, starting with the PRs the current snapshot lacks so a read
 cut short by its time budget does not starve the same ones. Team rows read this
 way take CI from the check rollup only. For a
 conversation the Engine performs a bounded lookup of its checkout's
-GitHub origin, branch and exact head. The snapshot identifies a PR by its
+GitHub origin, branch and exact head. When the host's GitHub CLI is why nothing could be
+read, the snapshot's `reason` is `gh_missing` or `gh_signed_out` (sign-in is told
+apart for a conversation only); the CLI's own output is not sent. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
 states. Active workflow runs verified for that repository, pull request number
 and head take priority in the CI badge. When those runs finish, unsuccessful
