@@ -14,7 +14,7 @@ const directory = process.env.FAIFOCODE_CLAUDE_SDK_DIRECTORY;
 test('pinned SDK rejects background control even when project settings request native background',
   { skip: !directory, timeout: 20000 }, async () => {
     const metadata = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
-    assert.equal(metadata.version, '0.3.322');
+    assert.equal(metadata.version, '0.3.354');
     const { query } = await import(pathToFileURL(path.join(directory, 'sdk.mjs')).href);
     const cwd = await mkdtemp(path.join(tmpdir(), 'kp-sdk-background-offline-'));
     await mkdir(path.join(cwd, '.claude'));
@@ -43,7 +43,7 @@ test('pinned SDK rejects background control even when project settings request n
 test('pinned SDK public spawn hook confirms the query subprocess actually exits without inference',
   { skip: !directory, timeout: 20000 }, async () => {
     const metadata = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
-    assert.equal(metadata.version, '0.3.322');
+    assert.equal(metadata.version, '0.3.354');
     const { query } = await import(pathToFileURL(path.join(directory, 'sdk.mjs')).href);
     const cwd = await mkdtemp(path.join(tmpdir(), 'kp-sdk-exit-offline-'));
     const barrier = new ProcessBarrier();
@@ -73,7 +73,7 @@ test('pinned SDK public spawn hook confirms the query subprocess actually exits 
 test('pinned SDK acknowledges removing and replacing a host-owned MCP transport without a prompt',
   { skip: !directory, timeout: 30000 }, async () => {
     const metadata = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
-    assert.equal(metadata.version, '0.3.322');
+    assert.equal(metadata.version, '0.3.354');
     const { query } = await import(pathToFileURL(path.join(directory, 'sdk.mjs')).href);
     const cwd = await mkdtemp(path.join(tmpdir(), 'kp-sdk-refresh-offline-'));
     const fixture = path.join(cwd, 'mcp.mjs');
