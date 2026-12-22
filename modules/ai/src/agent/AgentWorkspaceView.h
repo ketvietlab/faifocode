@@ -266,6 +266,11 @@ class AgentWorkspaceView final : public QWidget {
         emit executionBranchChanged();
         emit presentationStateChanged();
     }
+    // ADR 0144: another machine names the checkout in a reply that may fail or never come.
+    // Images given by a path wait while it is pending and say why once it is unavailable.
+    [[nodiscard]] bool executionCheckoutKnown() const { return !executionPath_.isEmpty(); }
+    void setExecutionCheckoutPending() { setMachineCheckoutUnavailable(false); }
+    void setExecutionCheckoutUnavailable() { setMachineCheckoutUnavailable(true); }
     // For a transcript whose route does not name the worktree: the agent has moved to another
     // one, so a relative path in the history has no verified source.
     void setExecutionContextSwitched(bool switched);
@@ -977,12 +982,14 @@ class AgentWorkspaceView final : public QWidget {
     [[nodiscard]] QString worktreePath(const QString& path) const;
     [[nodiscard]] MachineImages* machineImages();
     void machineCheckoutChanged();
+    void setMachineCheckoutUnavailable(bool unavailable);
     [[nodiscard]] QString machineImageName(const QUrl& source) const;
     [[nodiscard]] bool machineImageFile(const QUrl& file) const;
     [[nodiscard]] QString machineMarkdown(const QString& source);
     MachineImages* machineImages_{nullptr};
     int machineImageRevision_{0};
     bool machineCheckoutKnown_{false};
+    bool machineCheckoutUnavailable_{false};
     QString hostName_;
     bool restoring_{false};
     // Keep status indicators static to avoid a continuous Qt Quick render loop.

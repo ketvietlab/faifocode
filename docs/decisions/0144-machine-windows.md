@@ -207,7 +207,11 @@ hold a different file at the same path, so nothing resolves such a path here.
   agent runs in now, and the history does not say which one an older path meant.
   Once a conversation has moved, a relative image is refused with that reason,
   as a relative link already is. A full path inside the current worktree is
-  still read.
+  still read. The daemon names the worktree in a reply to `session.worktrees`.
+  Until it does, an image given by a path waits; when the request fails or takes
+  45 seconds, the slot says that the worktree is not known. The window asks again
+  when the connection returns or the machine's repositories change. A move whose
+  new worktree cannot be read also drops the old one.
 - **Markdown.** Images are rewritten to those cached files before the text is
   parsed. The parsed document is then checked, and a message that still names
   another image shows links instead.

@@ -205,7 +205,11 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         found->contextRevision = data.value("context_revision").toInteger(found->contextRevision);
         emit notificationReceived("daemon/decisionSettled", {{"threadId", sessionId}});
         executionWorktreeCommand(sessionId, "session.worktrees", {{"limit", 1}},
-                                 [](const QJsonObject&, const QString&) {});
+                                 [this, sessionId, revision = found->contextRevision](
+                                     const QJsonObject&, const QString& error) {
+                                     if (!error.isEmpty())
+                                         emit executionContextUnavailable(sessionId, revision);
+                                 });
         return;
     }
     if (type == "conversation.checkout_blocked" || type == "conversation.checkout_ready")

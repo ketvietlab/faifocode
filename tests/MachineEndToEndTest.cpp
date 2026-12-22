@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTextField.h"
@@ -777,6 +778,45 @@ class MachineEndToEndTest final : public QObject {
             qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
         QTRY_VERIFY_WITH_TIMEOUT(
             !transcriptImage("broken.png").value("reason").toString().isEmpty(), patience);
+
+        // The history is restored while the machine cannot read the worktree: the slot says so,
+        // and the image is back once the machine answers again.
+        auto* restored = remote->findChild<AgentSessionManager*>();
+        QVERIFY(restored != nullptr);
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
+        emit restored->messagesReset(worktree, {});
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
+        auto* client = remote->windowMachine().daemon.data();
+        QVERIFY(client != nullptr);
+        emit client->readyChanged(false);
+        emit client->readyChanged(true);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !transcriptImage("shot.png").value("source").toUrl().isEmpty(),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+
+        // The agent moved and the machine cannot say where to: a path of the old worktree would now
+        // be read in the new one, so nothing is shown. The event is made here, with a revision
+        // the daemon has not reached; this conversation is not used again.
+        QString movedId;
+        for (const auto& value : restored->conversations(worktree))
+            if (const auto entry = value.toMap();
+                entry.value("id") == restored->activeConversationId(worktree))
+                movedId = entry.value("sessionId").toString();
+        QVERIFY(!movedId.isEmpty());
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
+        emit client->eventReceived(
+            {{"session_id", movedId},
+             {"cursor", 1'000'000},
+             {"payload", QJsonObject{{"event_type", "conversation.context_changed"},
+                                     {"data", QJsonObject{{"context_revision", 2}}}}}});
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QVERIFY(transcriptImage("shot.png").value("source").toUrl().isEmpty());
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
 
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.

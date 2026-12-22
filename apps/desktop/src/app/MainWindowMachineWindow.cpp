@@ -21,6 +21,7 @@
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTimer>
 
 #include <algorithm>
 #include <utility>
@@ -30,6 +31,7 @@ namespace faifocode {
 namespace {
 
 const QString notOnMachine = QStringLiteral("Not available on Linux machines yet.");
+constexpr int checkoutMilliseconds = 45'000;
 
 } // namespace
 
@@ -85,14 +87,17 @@ void MainWindow::setupMachineWindow() {
         if (ready) {
             window->refreshMachineRepositories();
             window->agentWorkspace_->retryMachineImages();
+            window->retryExecutionCheckout();
         }
     });
     connect(daemon, &remote::DaemonClient::noticeReceived, this,
             [window](const QString& type, const QJsonObject&) {
                 if (!window)
                     return;
-                if (type == QStringLiteral("workspace.repository.changed"))
+                if (type == QStringLiteral("workspace.repository.changed")) {
                     window->refreshMachineRepositories();
+                    window->retryExecutionCheckout();
+                }
                 if (type == QStringLiteral("workspace.repository.changed") ||
                     type == QStringLiteral("workspace.git.changed"))
                     window->git_->scheduleRefresh();
@@ -100,6 +105,33 @@ void MainWindow::setupMachineWindow() {
     if (daemon->isReady())
         refreshMachineRepositories();
     setAgentWorkspaceVisible(true);
+}
+
+void MainWindow::readExecutionCheckout(const QString& path) {
+    const quint64 read = ++executionCheckoutRead_;
+    if (machine_.isRemote())
+        agentWorkspace_->setExecutionCheckoutPending();
+    const auto unanswered = [window = QPointer<MainWindow>(this), read] {
+        // An answer that names the checkout reaches the view as executionContextChanged.
+        if (window && window->machine_.isRemote() && window->executionCheckoutRead_ == read)
+            window->agentWorkspace_->setExecutionCheckoutUnavailable();
+    };
+    agentManager_->executionWorktreeCommand(path, QStringLiteral("session.worktrees"),
+                                            {{"limit", 1}},
+                                            [unanswered](const QJsonObject&, const QString& error) {
+                                                if (!error.isEmpty())
+                                                    unanswered();
+                                            });
+    // The request waits for a lost connection without a limit of its own.
+    if (machine_.isRemote())
+        QTimer::singleShot(checkoutMilliseconds, this, unanswered);
+}
+
+void MainWindow::retryExecutionCheckout() {
+    const QString path = agentWorkspace_->activePath();
+    if (!path.isEmpty() && !agentWorkspace_->executionCheckoutKnown() &&
+        !agentManager_->activeConversationId(path).isEmpty())
+        readExecutionCheckout(path);
 }
 
 void MainWindow::selectMachineGitWorktree(const QString& path) {

@@ -129,6 +129,8 @@ class CodexAppServer final : public QObject {
     void daemonSessionDiscovered(const QJsonObject& session);
     void executionContextChanged(const QString& sessionId, const QString& branch,
                                  const QString& executionPath, qint64 revision);
+    // The conversation moved at `revision` and FaifoEngine could not say where to.
+    void executionContextUnavailable(const QString& sessionId, qint64 revision);
     void daemonSessionDeleted(const QString& sessionId, qint64 generation);
     void daemonSessionRestoreStarted(const QString& sessionId);
     void daemonSessionRestoreFinished(const QString& sessionId);

@@ -229,6 +229,14 @@ void MainWindow::ensureAgentWorkspace() {
                     agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
                 }
             });
+    connect(agentManager_, &AgentSessionManager::executionContextUnavailable, this,
+            [this](const QString& path, const QString& conversation) {
+                if (agentWorkspace_->activePath() != path ||
+                    agentManager_->activeConversationId(path) != conversation)
+                    return;
+                agentWorkspace_->setExecutionBranch({});
+                agentWorkspace_->setExecutionCheckoutUnavailable();
+            });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
     connect(agentWorkspace_, &AgentWorkspaceView::titleBandRequested, this,
@@ -589,9 +597,7 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& path, const QVariantList& messages) {
                 if (showsWorktree(path)) {
                     agentWorkspace_->setExecutionBranch({});
-                    agentManager_->executionWorktreeCommand(
-                        path, "session.worktrees", {{"limit", 1}},
-                        [](const QJsonObject&, const QString&) {});
+                    readExecutionCheckout(path);
                     agentWorkspace_->resetMessages(messages,
                                                    gitPathForWindow(path) + ":" +
                                                        agentManager_->activeConversationId(path));

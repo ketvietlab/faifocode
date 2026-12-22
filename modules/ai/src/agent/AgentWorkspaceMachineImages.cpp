@@ -72,6 +72,7 @@ void AgentWorkspaceView::machineCheckoutChanged() {
     machineCheckoutKnown_ = known;
     if (!known)
         return;
+    machineCheckoutUnavailable_ = false;
     // Relay names worktrees by an opaque id, so only the other route knows where the agent runs.
     const bool moved = machineImages()->setRoot(transcriptOnly() ? QString{} : executionPath_,
                                                 executionContextSwitched_);
@@ -81,14 +82,26 @@ void AgentWorkspaceView::machineCheckoutChanged() {
     }
 }
 
+void AgentWorkspaceView::setMachineCheckoutUnavailable(const bool unavailable) {
+    if (!onOtherMachine() || transcriptOnly() || executionCheckoutKnown() ||
+        machineCheckoutUnavailable_ == unavailable)
+        return;
+    machineCheckoutUnavailable_ = unavailable;
+    ++machineImageRevision_;
+    emit machineImagesChanged();
+}
+
 QVariantMap AgentWorkspaceView::machineImage(const QString& source) {
     // A path is read in the worktree the agent runs in, which the daemon names soon after the
     // conversation opens; the one it was created in may be another.
     if (!transcriptOnly() && executionPath_.isEmpty() &&
         source.startsWith(QLatin1String(mcp_media::machineImagePrefix) + QStringLiteral("path/")))
         return {{QStringLiteral("source"), QUrl{}},
-                {QStringLiteral("reason"), QString{}},
-                {QStringLiteral("loading"), true}};
+                {QStringLiteral("reason"),
+                 machineCheckoutUnavailable_
+                     ? tr("The other computer did not say which worktree the agent is in.")
+                     : QString{}},
+                {QStringLiteral("loading"), !machineCheckoutUnavailable_}};
     const auto image = machineImages()->image(source);
     return {{QStringLiteral("source"), image.file},
             {QStringLiteral("reason"), image.reason},

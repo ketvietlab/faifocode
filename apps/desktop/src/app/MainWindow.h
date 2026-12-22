@@ -619,6 +619,11 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
     // Whether the Agent Workspace shows this worktree, by the window's own reading of paths.
     [[nodiscard]] bool showsWorktree(const QString& path) const;
+    // Asks where the shown conversation's agent runs. A machine's window says so when no answer
+    // comes, and asks again when the machine is back.
+    void readExecutionCheckout(const QString& path);
+    void retryExecutionCheckout();
+    quint64 executionCheckoutRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.

@@ -147,6 +147,17 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                                                  revision);
                 }
             });
+    connect(server_, &CodexAppServer::executionContextUnavailable, this,
+            [this](const QString& id, const qint64 revision) {
+                const auto session = sessionForThread(id);
+                // Only another machine's window reads by this path (ADR 0144). A reply that did
+                // arrive for this move or a later one stands.
+                if (!remoteHost_ || !session || session->executionRevision >= revision)
+                    return;
+                session->executionPath.clear();
+                session->executionBranch.clear();
+                emit executionContextUnavailable(session->path, session->id);
+            });
     connect(server_, &CodexAppServer::daemonSessionDiscovered, this,
             [this](const QJsonObject& stored) {
                 if (!std::exchange(deferredFlushScheduled_, true))

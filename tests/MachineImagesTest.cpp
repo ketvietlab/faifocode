@@ -341,6 +341,48 @@ class MachineImagesTest final : public QObject {
         QVERIFY(!shown("shot.png").value("reason").toString().isEmpty());
     }
 
+    // The machine could not say where the agent runs: the slot says so instead of loading for
+    // ever, and the image loads once an answer names the checkout.
+    void anUnknownCheckoutSaysWhyUntilItIsNamed() {
+        Machine machine;
+        AgentWorkspaceView view;
+        view.setHostName("build-node");
+        view.setMachineImageReader(machine.reader());
+        view.setActivePath("/srv/a");
+        view.resetMessages({}, "c1");
+        const auto shown = [&view](const QString& path) {
+            return view.machineImage(pathSource(path));
+        };
+        view.setExecutionCheckoutPending();
+        QVERIFY(shown("/srv/a/shot.png").value("loading").toBool());
+
+        QSignalSpy changed(&view, &AgentWorkspaceView::machineImagesChanged);
+        view.setExecutionCheckoutUnavailable();
+        QCOMPARE(changed.size(), 1);
+        for (const char* path : {"shot.png", "/srv/a/shot.png"}) {
+            QVERIFY(!shown(path).value("loading").toBool());
+            QVERIFY(shown(path).value("reason").toString().contains("which worktree"));
+        }
+        QVERIFY(view.renderChatMarkdown("![the shot](shot.png)", "m1").contains("which worktree"));
+        // Selecting the same conversation clears its branch; the reason stays until it is asked.
+        view.setExecutionBranch({});
+        QVERIFY(!shown("shot.png").value("loading").toBool());
+
+        view.setExecutionCheckoutPending();
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(shown("shot.png").value("loading").toBool());
+        view.setExecutionCheckoutUnavailable();
+        view.setExecutionBranch("a", "/srv/a", 1);
+        QVERIFY(shown("shot.png").value("loading").toBool());
+        QTRY_COMPARE(machine.reads.size(), 1);
+        machine.reads.first().reply(reply(encoded(Qt::red, "JPEG")), {});
+        QVERIFY(redAt(shown("shot.png").value("source").toUrl()));
+
+        // A late failure of an earlier request does not hide a checkout that is known.
+        view.setExecutionCheckoutUnavailable();
+        QVERIFY(redAt(shown("shot.png").value("source").toUrl()));
+    }
+
     // Rows built for another machine name its files and never one of this disk.
     void rowsOfAnotherMachineNameNoLocalFile() {
         const QJsonObject view{{"type", "imageView"}, {"id", "v1"}, {"path", shot_}};
