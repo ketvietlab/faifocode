@@ -19,7 +19,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: navigation.compactHeight ? FaifoTheme.px(54, FaifoTheme.zoom) : FaifoTheme.px(67, FaifoTheme.zoom)
 
-        // The FaifoCode lockup, as the mock's sidebar draws it: a 17 px wordmark.
+        // The FaifoCode logo, as the mock's sidebar draws it: beside 17 px type.
         BrandLockup {
             objectName: "productBrandLockup"
             anchors.left: parent.left

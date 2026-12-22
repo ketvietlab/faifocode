@@ -32,7 +32,8 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 
 The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
 mark (`mockups/qt/assets/faifocode-mark-v2.png` and every derivative: app icons, lockups,
-installer artwork) and the wordmark lockups are trademarks, all rights reserved.
+installer artwork), the drawn logo (`core/assets/brand/faifocode-logo-*.svg`) and the wordmark
+lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
 [TRADEMARKS.md](../TRADEMARKS.md) lists the covered files and the permitted uses. A

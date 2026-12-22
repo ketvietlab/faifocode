@@ -2,41 +2,28 @@
 import Faifo
 import QtQuick
 
-// FaifoCode lockup for the Agent Workspace sidebar.
-// `size` is the wordmark's pixel size, including the caller's zoom.
+// The FaifoCode logo: one drawn word, in the colours of the theme.
+// `size` is the pixel size of the type it stands beside, including the caller's zoom; the logo
+// fills a box 1.45 times as high, like the widget core/src/ui/BrandLockup.
 Item {
     id: lockup
     property real size: 17
-    property color textColor: FaifoTheme.t.textMain
-    readonly property color brandColor: FaifoTheme.t.accentText
-    readonly property real markSize: size * 1.45
     readonly property string productName: "FaifoCode"
-    implicitWidth: markSize * 1.12 + word.implicitWidth
-    implicitHeight: Math.max(markSize, word.implicitHeight)
+    readonly property real aspect: 446.64 / 101 // the drawing's view box
+    implicitWidth: implicitHeight * aspect
+    implicitHeight: size * 1.45
     Accessible.role: Accessible.StaticText
     Accessible.name: productName
 
     Image {
-        objectName: "brandLockupMark"
-        width: lockup.markSize; height: width
-        anchors.verticalCenter: parent.verticalCenter
-        source: "qrc:/agent/icons/faifocode-mark-128.png"
-        sourceSize: Qt.size(width * 2, height * 2)
+        objectName: "brandLockupWord"
+        anchors.fill: parent
+        source: "qrc:/agent/brand/faifocode-logo-" + (FaifoTheme.dark ? "dark" : "light") + ".svg"
+        // Drawn at the screen's own pixels, so the thin bridge in the e stays sharp.
+        sourceSize: Qt.size(Math.ceil(lockup.implicitWidth * Screen.devicePixelRatio),
+                            Math.ceil(lockup.implicitHeight * Screen.devicePixelRatio))
+        fillMode: Image.PreserveAspectFit
         smooth: true
-        mipmap: true
-    }
-    Text {
-        id: word
-        objectName: "brandLockupWordmark"
-        x: lockup.markSize * 1.12
-        anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.StyledText
-        text: "Faifo<font color='" + lockup.brandColor + "'>Code</font>"
-        color: lockup.textColor
-        font.family: "Porto Faifo Sans"
-        font.weight: Font.Bold
-        font.pixelSize: lockup.size
-        font.letterSpacing: -lockup.size * 0.015
         Accessible.ignored: true
     }
 }

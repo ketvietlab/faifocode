@@ -1,7 +1,9 @@
 #!/bin/sh
 # Export the desktop branding from the FaifoText and FaifoCode marks and Porto Faifo Sans Bold.
 # Usage: generate-app-icons.sh [lite|pro|all]. Writes the selected edition's app icons,
-# runtime brand assets and README lockups, plus the DMG and MSIX artwork for Pro.
+# runtime brand assets and the FaifoText README lockup, plus the DMG and MSIX artwork for Pro.
+# The FaifoCode logo is a drawing, core/assets/brand/faifocode-logo-*.svg; only the DMG needs a
+# picture of it.
 # macOS tools: swiftc (AppKit/CoreText), sips, iconutil; Python 3 writes the ICOs.
 # WORDMARK_FONT=/path/PortoFaifoSans-Bold.ttf skips the download of the pinned Porto Faifo release.
 # Terminal keeps its own icon: core/assets/icons/generate-terminal-icon.sh.
@@ -81,10 +83,8 @@ if [ "$selection" != pro ]; then
 fi
 
 if [ "$selection" != lite ]; then
-    for size in 128 256; do
-        sips -z "$size" "$size" "$pro_mark" --out "$root/assets/brand/faifocode-mark-$size.png" >/dev/null
-    done
-    # Keep the Pro specimen available to the standalone editor's About tests.
+    sips -z 256 256 "$pro_mark" --out "$root/assets/brand/faifocode-mark-256.png" >/dev/null
+    # The Markdown sample of the standalone editor shows it.
     cp "$root/assets/brand/faifocode-mark-256.png" "$root/core/assets/brand/faifocode-mark-256.png"
     export_edition pro "$root/assets/brand" "$root/assets/icons" faifocode-pro \
         "$root/packaging/linux/hicolor" "$pro_mark"
@@ -93,10 +93,7 @@ if [ "$selection" != lite ]; then
         render icon pro "$pro_mark" "$WORDMARK_FONT" "${logo#*:}" \
             "$root/packaging/windows/msix/Assets/${logo%%:*}.png"
     done
-    for theme in light dark; do
-        render lockup pro "$pro_mark" "$WORDMARK_FONT" 96 "$theme" \
-            "$root/assets/brand/faifocode-pro-lockup-$theme.png"
-    done
-    # Render the 17 px DMG wordmark at 2×.
-    render lockup pro "$pro_mark" "$WORDMARK_FONT" 34 dark "$root/packaging/macos/dmg-lockup.png"
+    # The disk image's background is dark; its logo is 28 px high, at 2×.
+    render logo pro "$root/core/assets/brand/faifocode-logo-dark.svg" "$WORDMARK_FONT" 56 \
+        "$root/packaging/macos/dmg-lockup.png"
 fi

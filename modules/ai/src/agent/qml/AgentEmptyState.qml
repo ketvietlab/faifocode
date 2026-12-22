@@ -33,18 +33,11 @@ Flickable {
         spacing: FaifoTheme.px(18, FaifoTheme.zoom)
         topPadding: FaifoTheme.px(90, FaifoTheme.zoom)
 
-        Image {
+        // The FaifoCode logo, as on the mock's welcome.
+        BrandLockup {
+            objectName: "agentEmptyStateLogo"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: FaifoTheme.px(44, FaifoTheme.zoom)
-            height: width
-            sourceSize: Qt.size(width * 2, height * 2)
-            // The approved FaifoCode mark, as on the mock's welcome.
-            objectName: "agentEmptyStateMark"
-            source: "qrc:/agent/icons/faifocode-mark-128.png"
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-            mipmap: true
-            Accessible.name: "FaifoCode"
+            size: FaifoTheme.px(26, FaifoTheme.zoom)
         }
         Text {
             objectName: "agentEmptyStateTitle"
