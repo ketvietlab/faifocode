@@ -54,7 +54,16 @@ class TerminalSession final : public QObject {
     void feedOutput(const QByteArray& bytes);
 
     [[nodiscard]] VTermScreenCell cellAt(int absoluteRow, int column) const;
+    // Empty for a blank cell and for the right half of a double-width character.
     [[nodiscard]] QString textForCell(const VTermScreenCell& cell) const;
+    // Whether cell is the right half of the double-width character in left, the cell before it.
+    [[nodiscard]] static bool isRightHalf(const VTermScreenCell& left,
+                                          const VTermScreenCell& cell) noexcept;
+    // The text of a range of cells, both ends included, with a space for each blank one. A range
+    // that starts on the right half of a double-width character includes that character. columns,
+    // when given, receives the column each UTF-16 unit of the text came from.
+    [[nodiscard]] QString textInColumns(int absoluteRow, int firstColumn, int lastColumn,
+                                        QVector<int>* columns = nullptr) const;
     [[nodiscard]] QString lineText(int absoluteRow, bool trimTrailing = true) const;
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);

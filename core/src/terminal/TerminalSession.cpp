@@ -10,6 +10,11 @@ namespace faifocode {
 namespace {
 
 constexpr int maximumScrollbackLines = 5000;
+// libvterm's chars[0] for the right half of a double-width character. It is no codepoint: read
+// as one it becomes U+FFFD.
+constexpr uint32_t rightHalfMark = static_cast<uint32_t>(-1);
+// The lowest codepoint libvterm gives two columns.
+constexpr uint32_t firstWideCodepoint = 0x1100;
 
 } // namespace
 
@@ -221,6 +226,9 @@ VTermScreenCell TerminalSession::cellAt(const int absoluteRow, const int column)
 }
 
 QString TerminalSession::textForCell(const VTermScreenCell& cell) const {
+    if (cell.chars[0] == rightHalfMark) {
+        return {};
+    }
     int length = 0;
     while (length < VTERM_MAX_CHARS_PER_CELL && cell.chars[length] != 0U) {
         ++length;
@@ -229,12 +237,46 @@ QString TerminalSession::textForCell(const VTermScreenCell& cell) const {
                        : QString::fromUcs4(reinterpret_cast<const char32_t*>(cell.chars), length);
 }
 
-QString TerminalSession::lineText(const int absoluteRow, const bool trimTrailing) const {
-    QString line;
-    for (int column = 0; column < columns_; ++column) {
-        const QString cellText = textForCell(cellAt(absoluteRow, column));
-        line.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
+bool TerminalSession::isRightHalf(const VTermScreenCell& left,
+                                  const VTermScreenCell& cell) noexcept {
+    // libvterm leaves the mark behind when only the left half is overwritten or erased; such a
+    // cell is a blank.
+    return cell.chars[0] == rightHalfMark && left.chars[0] != rightHalfMark &&
+           left.chars[0] >= firstWideCodepoint;
+}
+
+QString TerminalSession::textInColumns(const int absoluteRow, const int firstColumn,
+                                       const int lastColumn, QVector<int>* columns) const {
+    if (columns != nullptr) {
+        columns->clear();
     }
+    int column = std::max(0, firstColumn);
+    VTermScreenCell left = cellAt(absoluteRow, column - 1);
+    VTermScreenCell cell = cellAt(absoluteRow, column);
+    if (isRightHalf(left, cell)) {
+        --column;
+        cell = left;
+        left = cellAt(absoluteRow, column - 1);
+    }
+    QString text;
+    const int end = std::min(lastColumn, columns_ - 1);
+    while (column <= end) {
+        if (!isRightHalf(left, cell)) {
+            const QString cellText = textForCell(cell);
+            text.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
+            if (columns != nullptr) {
+                columns->resize(text.size(), column);
+            }
+        }
+        ++column;
+        left = cell;
+        cell = cellAt(absoluteRow, column);
+    }
+    return text;
+}
+
+QString TerminalSession::lineText(const int absoluteRow, const bool trimTrailing) const {
+    QString line = textInColumns(absoluteRow, 0, columns_ - 1);
     if (trimTrailing) {
         while (line.endsWith(QLatin1Char(' '))) {
             line.chop(1);
