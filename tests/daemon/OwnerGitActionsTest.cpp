@@ -14,6 +14,10 @@
 #include <QUuid>
 #include <QtTest>
 
+#ifdef Q_OS_LINUX
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <memory>
 #include <optional>
@@ -304,6 +308,68 @@ class OwnerGitActionsTest final : public QObject {
         QVERIFY(QFileInfo(home + "/Trash/files/link").isSymLink());
         QCOMPARE(contents(file), QByteArray("third\n"));
         QVERIFY(!copyFileToTrash(root_, home, unchanged));
+#endif
+    }
+
+    // Move to Trash in a machine window's Explorer takes whole folders.
+    void aFolderThatCannotBeRenamedIntoTheTrashIsCopied() {
+#ifndef Q_OS_LINUX
+        QSKIP("The freedesktop.org Trash is used on Linux only.");
+#else
+        const auto home = base_ + "/folder-data";
+        const auto folder = root_ + "/folder";
+        const auto make = [&] {
+            return QDir().mkpath(folder + "/deep/empty") && writeFile(folder + "/a.txt", "one\n") &&
+                   writeFile(folder + "/deep/run.sh", "two\n") &&
+                   QFile::setPermissions(folder + "/deep/run.sh",
+                                         QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner) &&
+                   (QFileInfo(folder + "/link").isSymLink() ||
+                    QFile::link("a.txt", folder + "/link"));
+        };
+        const auto trashed = [&home] {
+            return QDir(home + "/Trash/files").entryList(QDir::AllEntries | QDir::NoDotAndDotDot) +
+                   QDir(home + "/Trash/info").entryList(QDir::Files);
+        };
+        QVERIFY(make());
+
+        // Refused before anything is copied: too many entries, too many bytes.
+        QVERIFY(copyItemToTrash(folder, home, {3, 1024}).contains("too large"));
+        QVERIFY(copyItemToTrash(folder, home, {100, 5}).contains("too large"));
+        // A folder that cannot be read, so its contents could not be copied.
+        if (::geteuid() != 0) {
+            QVERIFY(QFile::setPermissions(folder + "/deep", QFile::Permissions{}));
+            QVERIFY(!copyItemToTrash(folder, home, {}).isEmpty());
+            QVERIFY(QFile::setPermissions(folder + "/deep",
+                                          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        }
+        // Written, or given a new file, after the copy: all of it stays.
+        QVERIFY(copyItemToTrash(folder, home, {}, [&] {
+                    writeFile(folder + "/a.txt", "newer\n");
+                }).contains("changed"));
+        QCOMPARE(contents(folder + "/a.txt"), QByteArray("newer\n"));
+        QVERIFY(copyItemToTrash(folder, home, {}, [&] {
+                    writeFile(folder + "/deep/late.txt", "late\n");
+                }).contains("changed"));
+        QCOMPARE(contents(folder + "/deep/late.txt"), QByteArray("late\n"));
+        QCOMPARE(contents(folder + "/deep/run.sh"), QByteArray("two\n"));
+        QCOMPARE(trashed(), QStringList{});
+
+        QCOMPARE(copyItemToTrash(folder, home, {}), QString());
+        QVERIFY(!QFileInfo::exists(folder));
+        const auto copy = home + "/Trash/files/folder";
+        QCOMPARE(contents(copy + "/a.txt"), QByteArray("newer\n"));
+        QCOMPARE(contents(copy + "/deep/late.txt"), QByteArray("late\n"));
+        QVERIFY(QFileInfo(copy + "/deep/run.sh").isExecutable());
+        QVERIFY(QFileInfo(copy + "/deep/empty").isDir());
+        QCOMPARE(QFileInfo(copy + "/link").readSymLink(), QString("a.txt"));
+        QVERIFY(QFile::exists(home + "/Trash/info/folder.trashinfo"));
+
+        // A link to a folder is moved as a link.
+        QVERIFY(make());
+        QVERIFY(QFile::link(folder, root_ + "/folder-link"));
+        QCOMPARE(copyItemToTrash(root_ + "/folder-link", home, {}), QString());
+        QCOMPARE(contents(folder + "/a.txt"), QByteArray("one\n"));
+        QVERIFY(QDir(folder).removeRecursively());
 #endif
     }
 

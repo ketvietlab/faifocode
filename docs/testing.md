@@ -882,8 +882,10 @@ binary index content and staging and committing in a temporary repository.
 two machines the same pathname and checks the actual local file and index.
 `faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
 conflict, scope escape, option-like names, filters, unmerged files), `git.branches`,
-`git.worktree.add` and their refusal over Control v2. Its Trash case runs only on
-Linux, where `XDG_DATA_HOME` points the Trash at a test folder.
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk.
 `GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
 `ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
 a real local repository at the machine's path and check it is unchanged.

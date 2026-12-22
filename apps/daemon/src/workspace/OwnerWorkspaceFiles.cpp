@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "workspace/OwnerTrash.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -191,8 +192,8 @@ QJsonObject OwnerWorkspaceFiles::remove(const QString& path) const {
     if (!QFileInfo::exists(path))
         return failed("not_found", "The item no longer exists.");
     // The account's Trash (XDG on Linux), as Move to Trash does on This Mac.
-    if (!QFile::moveToTrash(path))
-        return failed("unwritable", "The item could not be moved to the Trash.");
+    if (const QString problem = moveItemToTrash(path); !problem.isEmpty())
+        return failed("unwritable", problem);
     return {{"ok", true}};
 }
 

@@ -12,11 +12,26 @@ namespace faifocode::daemon {
 /// removed. On failure the file is where it was.
 bool moveFileToTrash(const QString& path, const std::function<bool()>& unchanged);
 
+/// The same for a file or a folder that the owner picked, without a version to compare. Returns
+/// an empty string, or why the item was not moved. A folder that has to be copied is refused when
+/// it is large, changes meanwhile, or holds something that cannot be copied and removed.
+QString moveItemToTrash(const QString& path);
+
 #if defined(Q_OS_LINUX)
 /// The fallback above: copies `path` into `<dataHome>/Trash` as the freedesktop.org Trash
 /// specification lays it out, then removes the original.
 bool copyFileToTrash(const QString& path, const QString& dataHome,
                      const std::function<bool()>& unchanged);
+
+struct TrashLimits {
+    qint64 entries{5000};
+    qint64 bytes{64LL * 1024 * 1024};
+};
+
+/// Copies a file or a whole folder, then removes only what was copied. `beforeRemoval` is for
+/// tests: it runs between the two.
+QString copyItemToTrash(const QString& path, const QString& dataHome, const TrashLimits& limits,
+                        const std::function<void()>& beforeRemoval = {});
 #endif
 
 } // namespace faifocode::daemon

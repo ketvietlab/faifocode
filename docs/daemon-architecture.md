@@ -798,7 +798,11 @@ paths are listed and writes are allowed.
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
-  on Linux).
+  on Linux). When the item is on another disk whose top folder the account
+  cannot write, the daemon copies it to the trash in the account's home and then
+  removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
+  and is refused when the item changes meanwhile or holds something that cannot
+  be copied.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
 

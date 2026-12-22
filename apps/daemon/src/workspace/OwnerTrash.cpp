@@ -7,6 +7,14 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#if defined(Q_OS_LINUX)
+#include <filesystem>
+#include <optional>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+#endif
+
 namespace faifocode::daemon {
 
 #if defined(Q_OS_LINUX)
@@ -22,20 +30,22 @@ bool ownFolder(const QString& path) {
     return folder.isDir() && !folder.isSymLink();
 }
 
-} // namespace
+// The name reserved in a Trash for one item; its information file is already written.
+struct TrashSlot {
+    QString target;
+    QString info;
+};
 
-bool copyFileToTrash(const QString& path, const QString& dataHome,
-                     const std::function<bool()>& unchanged) {
-    const QFileInfo source(path);
-    if (!source.isSymLink() && !source.isFile())
-        return false;
+std::optional<TrashSlot> reserveSlot(const QString& path, const QString& dataHome) {
     const QString trash = dataHome + QStringLiteral("/Trash");
-    if (!QDir().mkpath(dataHome) || !ownFolder(trash) || !ownFolder(trash + "/files") ||
-        !ownFolder(trash + "/info"))
-        return false;
+    // A folder is never copied into itself.
+    if ((trash + '/').startsWith(path + '/') || !QDir().mkpath(dataHome) || !ownFolder(trash) ||
+        !ownFolder(trash + "/files") || !ownFolder(trash + "/info"))
+        return std::nullopt;
 
     // The information file reserves the name, as the specification asks.
-    QString name = source.fileName();
+    const QString original = QFileInfo(path).fileName();
+    QString name = original;
     QFile info;
     for (int attempt = 2; attempt < 1000; ++attempt) {
         const QFileInfo taken(trash + "/files/" + name);
@@ -43,25 +53,171 @@ bool copyFileToTrash(const QString& path, const QString& dataHome,
         if (!taken.exists() && !taken.isSymLink() &&
             info.open(QIODevice::WriteOnly | QIODevice::NewOnly))
             break;
-        name = QStringLiteral("%1.%2").arg(source.fileName()).arg(attempt);
+        name = QStringLiteral("%1.%2").arg(original).arg(attempt);
     }
     if (!info.isOpen())
-        return false;
+        return std::nullopt;
     const QByteArray record =
         "[Trash Info]\nPath=" + QUrl::toPercentEncoding(path, "/") + "\nDeletionDate=" +
         QDateTime::currentDateTime().toString("yyyy-MM-ddTHH:mm:ss").toLatin1() + '\n';
     const bool recorded = info.write(record) == record.size() && info.flush();
     info.close();
+    if (!recorded) {
+        info.remove();
+        return std::nullopt;
+    }
+    return TrashSlot{trash + "/files/" + name, info.fileName()};
+}
 
-    const QString target = trash + "/files/" + name;
-    const bool copied = recorded && (source.isSymLink() ? QFile::link(source.readSymLink(), target)
-                                                        : QFile::copy(path, target));
+bool copyEntry(const QString& from, const QString& to) {
+    const QFileInfo source(from);
+    return source.isSymLink() ? QFile::link(source.readSymLink(), to) : QFile::copy(from, to);
+}
+
+// One item below the folder being moved, parents before children.
+struct TreeEntry {
+    std::filesystem::path path;
+    mode_t mode{};
+    ino_t inode{};
+    off_t size{};
+    timespec modified{};
+    timespec changed{};
+
+    bool operator==(const TreeEntry& other) const {
+        return path == other.path && mode == other.mode && inode == other.inode &&
+               size == other.size && modified.tv_sec == other.modified.tv_sec &&
+               modified.tv_nsec == other.modified.tv_nsec &&
+               changed.tv_sec == other.changed.tv_sec && changed.tv_nsec == other.changed.tv_nsec;
+    }
+};
+
+struct Tree {
+    std::vector<TreeEntry> entries;
+    QString problem;
+};
+
+// Lists everything that would be copied and removed. A folder that cannot be read, or emptied,
+// is a problem here rather than halfway through the removal.
+Tree readTree(const QString& root, const TrashLimits& limits) {
+    namespace fs = std::filesystem;
+    const QString refused =
+        QStringLiteral("The item holds something that cannot be moved to the Trash.");
+    Tree tree;
+    qint64 bytes = 0;
+    dev_t device{};
+    const auto add = [&](const fs::path& path) {
+        struct stat state{};
+        if (::lstat(path.c_str(), &state) != 0)
+            return false;
+        if (tree.entries.empty())
+            device = state.st_dev;
+        const bool folder = S_ISDIR(state.st_mode);
+        if (state.st_dev != device ||
+            !(folder || S_ISREG(state.st_mode) || S_ISLNK(state.st_mode)) ||
+            (S_ISREG(state.st_mode) && ::access(path.c_str(), R_OK) != 0) ||
+            (folder && ::access(path.c_str(), R_OK | W_OK | X_OK) != 0))
+            return false;
+        bytes += folder ? 0 : static_cast<qint64>(state.st_size);
+        tree.entries.push_back(
+            {path, state.st_mode, state.st_ino, state.st_size, state.st_mtim, state.st_ctim});
+        return true;
+    };
+    const fs::path top(QFile::encodeName(root).toStdString());
+    if (::access(top.parent_path().c_str(), W_OK | X_OK) != 0 || !add(top)) {
+        tree.problem = refused;
+        return tree;
+    }
+    std::error_code error;
+    if (S_ISDIR(tree.entries.front().mode)) {
+        for (fs::recursive_directory_iterator item(top, error), end; !error && item != end;
+             item.increment(error)) {
+            if (!add(item->path())) {
+                tree.problem = refused;
+                return tree;
+            }
+            if (static_cast<qint64>(tree.entries.size()) > limits.entries || bytes > limits.bytes)
+                break;
+        }
+    }
+    if (error)
+        tree.problem = refused;
+    else if (static_cast<qint64>(tree.entries.size()) > limits.entries || bytes > limits.bytes)
+        tree.problem = QStringLiteral("The item is too large to move to the Trash, which is on "
+                                      "another disk of this machine.");
+    return tree;
+}
+
+} // namespace
+
+bool copyFileToTrash(const QString& path, const QString& dataHome,
+                     const std::function<bool()>& unchanged) {
+    const QFileInfo source(path);
+    if (!source.isSymLink() && !source.isFile())
+        return false;
+    const auto slot = reserveSlot(path, dataHome);
+    if (!slot)
+        return false;
+    const bool copied = copyEntry(path, slot->target);
     if (copied && unchanged() && QFile::remove(path))
         return true;
     if (copied)
-        QFile::remove(target);
-    info.remove();
+        QFile::remove(slot->target);
+    QFile::remove(slot->info);
     return false;
+}
+
+QString copyItemToTrash(const QString& path, const QString& dataHome, const TrashLimits& limits,
+                        const std::function<void()>& beforeRemoval) {
+    const Tree tree = readTree(path, limits);
+    if (!tree.problem.isEmpty())
+        return tree.problem;
+    const auto slot = reserveSlot(path, dataHome);
+    if (!slot)
+        return QStringLiteral("The item could not be moved to the Trash.");
+
+    const std::filesystem::path top = tree.entries.front().path;
+    const auto copyOf = [&](const TreeEntry& entry) {
+        const auto below = entry.path.lexically_relative(top);
+        return below == "." ? slot->target : slot->target + '/' + QFile::decodeName(below.c_str());
+    };
+    bool copied = true;
+    for (const auto& entry : tree.entries) {
+        copied = S_ISDIR(entry.mode)
+                     ? QDir().mkdir(copyOf(entry), ownerOnly)
+                     : copyEntry(QFile::decodeName(entry.path.c_str()), copyOf(entry));
+        if (!copied)
+            break;
+    }
+    if (copied && beforeRemoval)
+        beforeRemoval();
+    const bool same = copied && readTree(path, limits).entries == tree.entries;
+    size_t removed = 0;
+    if (same) {
+        for (const auto& entry : tree.entries)
+            if (S_ISDIR(entry.mode))
+                ::chmod(QFile::encodeName(copyOf(entry)).constData(), entry.mode & 0777);
+        // Children first, and only what was copied: a file added meanwhile keeps its folder.
+        for (auto entry = tree.entries.rbegin(); entry != tree.entries.rend(); ++entry) {
+            std::error_code error;
+            if (!std::filesystem::remove(entry->path, error))
+                break;
+            ++removed;
+        }
+        if (removed == tree.entries.size())
+            return {};
+    }
+    // Once something is gone from the original, the complete copy is the only one left of it.
+    if (removed > 0)
+        return QStringLiteral("Part of the folder could not be removed. The Trash has a complete "
+                              "copy of it.");
+    if (QFileInfo(slot->target).isDir() && !QFileInfo(slot->target).isSymLink())
+        QDir(slot->target).removeRecursively();
+    else
+        QFile::remove(slot->target);
+    QFile::remove(slot->info);
+    return copied && !same
+               ? QStringLiteral("The item changed while it was moved to the Trash. Try again.")
+               : QStringLiteral("The item could not be moved to the Trash.");
 }
 #endif
 
@@ -73,6 +229,17 @@ bool moveFileToTrash(const QString& path, const std::function<bool()>& unchanged
         path, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), unchanged);
 #else
     return false;
+#endif
+}
+
+QString moveItemToTrash(const QString& path) {
+    if (QFile::moveToTrash(path))
+        return {};
+#if defined(Q_OS_LINUX)
+    return copyItemToTrash(
+        path, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), {});
+#else
+    return QStringLiteral("The item could not be moved to the Trash.");
 #endif
 }
 
