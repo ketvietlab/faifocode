@@ -386,6 +386,14 @@ bool ReadOnlyWorkspaceFiles::insideRepository() const {
     }
 }
 
+QString ReadOnlyWorkspaceFiles::rootPrefix(QString* errorCode) const {
+    QByteArray output =
+        git({QStringLiteral("rev-parse"), QStringLiteral("--show-prefix")}, 64 * 1024, errorCode);
+    if (output.endsWith('\n'))
+        output.chop(1);
+    return QString::fromUtf8(output);
+}
+
 QString ReadOnlyWorkspaceFiles::revision(QString* errorCode) const {
     if (canonicalRoot_.isEmpty()) {
         if (errorCode)
@@ -399,6 +407,7 @@ QString ReadOnlyWorkspaceFiles::revision(QString* errorCode) const {
     const QByteArray status = git({QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
                                    QStringLiteral("-z"), QStringLiteral("--untracked-files=all")},
                                   4 * 1024 * 1024, &error);
+    const QString prefix = rootPrefix(&error);
     if (!error.isEmpty()) {
         if (errorCode)
             *errorCode = error;
@@ -437,8 +446,10 @@ QString ReadOnlyWorkspaceFiles::revision(QString* errorCode) const {
         QFile file;
         qint64 size = 0;
         QByteArray stamp;
-        if (openBeneath(canonicalRoot_, relativeClean(relative), &file, &size, &stamp) !=
-            OpenResult::Opened) {
+        // Content is read below the root only; the status alone names the rest.
+        if (!relative.startsWith(prefix) ||
+            openBeneath(canonicalRoot_, relativeClean(relative.sliced(prefix.size())), &file, &size,
+                        &stamp) != OpenResult::Opened) {
             hash.addData("missing-or-unsupported");
             continue;
         }
@@ -552,10 +563,12 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
         if (parent != QStringLiteral("."))
             return failure(QStringLiteral("invalid_path"));
         QString gitError;
-        const QByteArray status =
-            git({QStringLiteral("status"), QStringLiteral("--porcelain=v1"), QStringLiteral("-z"),
-                 QStringLiteral("--untracked-files=all")},
-                2 * 1024 * 1024, &gitError);
+        // Limited to the root, so a rename across it reads as an addition or a deletion.
+        const QByteArray status = git(
+            {QStringLiteral("status"), QStringLiteral("--porcelain=v1"), QStringLiteral("-z"),
+             QStringLiteral("--untracked-files=all"), QStringLiteral("--"), QStringLiteral(".")},
+            2 * 1024 * 1024, &gitError);
+        const QString prefix = rootPrefix(&gitError);
         if (!gitError.isEmpty())
             return failure(gitError);
         const QList<QByteArray> records = status.split('\0');
@@ -564,10 +577,13 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
             if (record.size() < 4)
                 continue;
             const QByteArray state = record.first(2);
-            const QString relative = QString::fromUtf8(record.sliced(3));
+            const QString fromTop = QString::fromUtf8(record.sliced(3));
             // Porcelain -z emits the original path as the next NUL record for rename/copy.
             if ((state.contains('R') || state.contains('C')) && index + 1 < records.size())
                 ++index;
+            if (!fromTop.startsWith(prefix))
+                continue;
+            const QString relative = fromTop.sliced(prefix.size());
             QString pathError;
             const QString absolute = resolved(relative, &pathError);
             if (relative.isEmpty() || absolute.isEmpty())
@@ -723,10 +739,11 @@ QJsonObject ReadOnlyWorkspaceFiles::diff(const QJsonObject& request) const {
     const QByteArray tracked =
         git({QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--"), pathspec},
             64 * 1024, &error);
-    const QByteArray changed = git({QStringLiteral("diff-index"), QStringLiteral("--name-only"),
-                                    QStringLiteral("-z"), QStringLiteral("--no-renames"),
-                                    QStringLiteral("HEAD"), QStringLiteral("--"), pathspec},
-                                   64 * 1024, &error);
+    const QByteArray changed =
+        git({QStringLiteral("diff-index"), QStringLiteral("--name-only"),
+             QStringLiteral("--relative"), QStringLiteral("-z"), QStringLiteral("--no-renames"),
+             QStringLiteral("HEAD"), QStringLiteral("--"), pathspec},
+            64 * 1024, &error);
     if (!error.isEmpty())
         return fencedError(error);
     for (const QByteArray& selected : tracked.split('\0') + changed.split('\0')) {

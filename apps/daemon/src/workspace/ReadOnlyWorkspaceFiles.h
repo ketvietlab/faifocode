@@ -90,6 +90,9 @@ class ReadOnlyWorkspaceFiles final {
     // Whether the root or a parent holds a `.git`, so a failing Git query is an error rather
     // than a plain folder.
     [[nodiscard]] bool insideRepository() const;
+    // Where the root sits below the top of its worktree: empty at the top, else ending in '/'.
+    // `git status` names paths from the top; every other path here is relative to the root.
+    [[nodiscard]] QString rootPrefix(QString* errorCode) const;
     // Empty when a paired device may see this path; otherwise permission_denied (git-ignored or
     // a secret) or unavailable (the ignore policy could not be evaluated).
     [[nodiscard]] QString exposureError(const QString& relativePath) const;

@@ -386,9 +386,6 @@ void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles() {
     const QJsonObject unchanged = diff(QStringLiteral("tool.sh"));
     QVERIFY(unchanged.value(QStringLiteral("ok")).toBool());
     QCOMPARE(unchanged.value(QStringLiteral("content")).toString(), QString{});
-    // Below the top, Git names a changed path from the top, which diff() already refuses.
-    if (!folder.isEmpty())
-        return;
     const QString gone = content(QStringLiteral("deep/gone.txt"));
     QVERIFY2(gone.startsWith("diff --git a/deep/gone.txt"), qPrintable(gone));
     QVERIFY2(gone.contains(QStringLiteral("deleted file mode 100644")), qPrintable(gone));

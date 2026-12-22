@@ -64,11 +64,12 @@ QByteArray ReadOnlyWorkspaceFiles::patchAgainstHead(const QString& relativePath,
             return {};
     }
     // diff-index, unlike porcelain `git diff`, never rewrites the index for stat-only changes.
+    // --relative keeps the folders above the root out of the patch headers.
     return git({QStringLiteral("--git-dir=") + lines.at(0),
                 QStringLiteral("--work-tree=") + copy.path(), QStringLiteral("-C"), folder,
-                QStringLiteral("diff-index"), QStringLiteral("-p"), QStringLiteral("--no-ext-diff"),
-                QStringLiteral("--no-textconv"), QStringLiteral("--unified=3"),
-                QStringLiteral("HEAD"), QStringLiteral("--"),
+                QStringLiteral("diff-index"), QStringLiteral("-p"), QStringLiteral("--relative"),
+                QStringLiteral("--no-ext-diff"), QStringLiteral("--no-textconv"),
+                QStringLiteral("--unified=3"), QStringLiteral("HEAD"), QStringLiteral("--"),
                 QStringLiteral(":(literal)") + relativePath},
                maximumDiffBytes, errorCode);
 }

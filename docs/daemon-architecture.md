@@ -688,6 +688,12 @@ walked without the ignore check. A diff covers exactly the requested file: the
 pathspec is literal, and the request fails as `invalid_path` when the path is a
 directory on disk, in the index or in `HEAD`.
 
+A workspace may be a folder below the top of its repository. A device then reads
+that folder alone and every path is relative to it: the modified list asks Git
+for that folder only, so a rename across its edge reads as an addition or a
+deletion, and patch headers omit the folders above it. The revision still follows
+the status of the whole repository, and hashes content below the folder only.
+
 Every git command on the read path runs with the hardened arguments and
 environment: no optional locks, fsmonitor and the untracked cache off, no pager,
 external diff, ssh command or credential helper, and inherited
