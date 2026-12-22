@@ -433,13 +433,6 @@ void TeamPage::openPullRequests() {
 
 bool TeamPage::pullRequestsVisible() const { return !pullRequestsTabs_->isHidden(); }
 
-void TeamPage::setPullRequestsRefusal(const QString& reason) {
-    pullRequestsRefusal_ = reason;
-    if (!reason.isEmpty())
-        pullRequestsTabs_->hide();
-    rebuildSections({Section::Heading});
-}
-
 void TeamPage::applyReadOnly() {
     if (!teams_->isReadOnly() || !column_)
         return;
@@ -498,10 +491,6 @@ void TeamPage::buildHeading(const QJsonObject& team) {
     line->addWidget(add, 0, Qt::AlignTop);
     auto* pullRequests = makePullRequestsButton(row);
     setPullRequestButtonDot(pullRequests, hasOpenPullRequests_);
-    if (!pullRequestsRefusal_.isEmpty()) {
-        pullRequests->setEnabled(false);
-        pullRequests->setToolTip(pullRequestsRefusal_);
-    }
     connect(pullRequests, &QAbstractButton::clicked, this, [this] {
         openPullRequests();
         emit pullRequestsRequested();

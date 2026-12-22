@@ -642,7 +642,6 @@ class TeamPageRefreshTest final : public QObject {
         QWidget window;
         window.resize(1100, 800);
         TeamPage page(teams_.get(), "7", "/work/shop", &window);
-        page.setPullRequestsRefusal("Not here yet.");
         page.resize(window.size());
         window.show();
         settle();
@@ -651,8 +650,7 @@ class TeamPageRefreshTest final : public QObject {
         };
         QVERIFY(!page.findChild<faifo::Banner*>("teamReadOnlyBanner"));
         QVERIFY(button("teamPageAddMember")->isEnabled());
-        QVERIFY(!button("teamPullRequestsButton")->isEnabled());
-        QCOMPARE(button("teamPullRequestsButton")->toolTip(), QStringLiteral("Not here yet."));
+        QVERIFY(button("teamPullRequestsButton")->isEnabled());
         const int storageReads = daemon_.count("team.storage.get");
         QCOMPARE(storageReads, 1);
 
@@ -663,6 +661,7 @@ class TeamPageRefreshTest final : public QObject {
         QVERIFY(page.findChild<faifo::Banner*>("teamReadOnlyBanner"));
         QVERIFY(!button("teamPageAddMember")->isEnabled());
         QVERIFY(!button("teamPageMenu")->isEnabled());
+        QVERIFY(button("teamPullRequestsButton")->isEnabled());
         QVERIFY(page.findChild<QLabel*>("teamPageName"));
         const auto sent = daemon_.sent.size();
         teams_->request("team.update", {{"team_id", "7"}});

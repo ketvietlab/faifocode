@@ -335,9 +335,6 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
     setAtlasWorkspaceVisible(false);
     setAgentWorkspaceVisible(false);
     teamPage_ = new TeamPage(teams_, teamId, repository, workspaceSplit_);
-    // The pull request feed still reads This Mac's daemon only.
-    if (machine_.isRemote())
-        teamPage_->setPullRequestsRefusal(tr("Not available on Linux machines yet."));
     workspaceSplit_->addWidget(teamPage_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(teamPage_), 1);
     connect(teamPage_, &TeamPage::conversationRequested, this, &MainWindow::openTeamMember);

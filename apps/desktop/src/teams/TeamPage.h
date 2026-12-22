@@ -64,8 +64,6 @@ class TeamPage final : public QWidget {
     void setPullRequests(const WorkspacePullRequests& snapshot);
     void openPullRequests();
     [[nodiscard]] bool pullRequestsVisible() const;
-    // ADR 0144: turns the Pull requests button off, with the reason as its tooltip.
-    void setPullRequestsRefusal(const QString& reason);
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
     faifo::Dialog* openTask(const QString& taskId);
     // Scrolls to a decision that waits and puts the keyboard on its first choice.
@@ -220,7 +218,6 @@ class TeamPage final : public QWidget {
     QTabWidget* pullRequestsTabs_{nullptr};
     PullRequestsPane* pullRequestsPane_{nullptr};
     bool hasOpenPullRequests_{false};
-    QString pullRequestsRefusal_;
     // What the page was last built for.
     bool shownReadOnly_{false};
     QWidget* content_{nullptr};

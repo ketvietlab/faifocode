@@ -17,7 +17,10 @@
 #include "schedules/ScheduleWindows.h"
 #include "ssh/SshMachineBackend.h"
 #include "ssh/SshMachineStore.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamPage.h"
 #include "ui/Theme.h"
+#include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -32,6 +35,7 @@
 #include <QtTest>
 
 #include <memory>
+#include <optional>
 
 // ADR 0144: Schedules and Pull requests of a Linux machine's window read that machine's daemon.
 // The daemon is a real faifoengine behind a loopback sshd, in another time zone, with FakeCodex as
@@ -57,6 +61,28 @@ void screenshot(QWidget* widget, const QString& name) {
 void write(const QString& path, const QByteArray& bytes) {
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+}
+
+// The machine's own gh, signed out until `signed-in` exists. It answers from view.json and
+// list.json.
+void writeGh(const SshFixture& fixture) {
+    write(fixture.path("bin/gh"), R"sh(#!/bin/sh
+dir="$(dirname "$0")"
+echo "$1 $2" >> "$dir/calls"
+if [ ! -f "$dir/signed-in" ]; then
+  echo 'To get started with GitHub CLI, please run:  gh auth login' >&2
+  exit 4
+fi
+case "$1 $2" in
+  'pr list') cat "$dir/list.json" ;;
+  'pr view') cat "$dir/view.json" ;;
+  'api graphql') exit 1 ;;
+  *) echo '{"workflow_runs":[]}' ;;
+esac
+)sh");
+    QVERIFY(QFile::setPermissions(fixture.path("bin/gh"), QFileDevice::ReadOwner |
+                                                              QFileDevice::WriteOwner |
+                                                              QFileDevice::ExeOwner));
 }
 
 QByteArray git(const QString& worktree, const QStringList& arguments) {
@@ -339,7 +365,6 @@ class MachineServicesEndToEndTest final : public QObject {
         const QString head = git(worktree, {"rev-parse", "HEAD"});
         QCOMPARE(head.size(), 40);
 
-        // The machine's own gh, signed out until `signed-in` exists.
         const QJsonObject request{
             {"url", "https://github.com/octo/widgets/pull/4"},
             {"state", "OPEN"},
@@ -353,23 +378,9 @@ class MachineServicesEndToEndTest final : public QObject {
              QJsonArray{QJsonObject{{"status", "COMPLETED"}, {"conclusion", "SUCCESS"}}}}};
         write(fixture.path("bin/view.json"), QJsonDocument(request).toJson());
         write(fixture.path("bin/list.json"), QJsonDocument(QJsonArray{request}).toJson());
-        write(fixture.path("bin/gh"), R"sh(#!/bin/sh
-dir="$(dirname "$0")"
-echo "$1 $2" >> "$dir/calls"
-if [ ! -f "$dir/signed-in" ]; then
-  echo 'To get started with GitHub CLI, please run:  gh auth login' >&2
-  exit 4
-fi
-case "$1 $2" in
-  'pr list') cat "$dir/list.json" ;;
-  'pr view') cat "$dir/view.json" ;;
-  'api graphql') exit 1 ;;
-  *) echo '{"workflow_runs":[]}' ;;
-esac
-)sh");
-        QVERIFY(QFile::setPermissions(fixture.path("bin/gh"), QFileDevice::ReadOwner |
-                                                                  QFileDevice::WriteOwner |
-                                                                  QFileDevice::ExeOwner));
+        writeGh(fixture);
+        if (QTest::currentTestFailed())
+            return;
 
         LoopbackDaemon daemon(fixture);
         daemon.variables.insert("PATH", fixture.path("bin") + u':' + qEnvironmentVariable("PATH"));
@@ -423,6 +434,128 @@ esac
             patience);
         QTRY_VERIFY2(words(pane).contains("octo/widgets #4"), qPrintable(words(pane)));
         screenshot(&remote, "machine-pull-requests-disconnected");
+    }
+
+    // A team's page shows the pull requests of its tasks, read with the machine's own gh.
+    void aTeamsPullRequestsAreReadOnItsMachine() {
+        SshFixture fixture;
+        if (!fixture.start(true, false))
+            QSKIP(qPrintable(fixture.skip));
+        fixture.trust(fixture.hostKey);
+        QVERIFY(QDir().mkpath(fixture.path("shop")) && QDir().mkpath(fixture.path("bin")));
+        const QString shop = QFileInfo(fixture.path("shop")).canonicalFilePath();
+        git(shop, {"init", "-q", "-b", "main"});
+        // Nothing here may reach the real host.
+        git(shop, {"config", "protocol.https.allow", "never"});
+        git(shop, {"commit", "-q", "--allow-empty", "-m", "Start"});
+        const QString head = git(shop, {"rev-parse", "HEAD"});
+        QCOMPARE(head.size(), 40);
+        writeGh(fixture);
+        write(fixture.path("bin/signed-in"), "yes");
+        if (QTest::currentTestFailed())
+            return;
+
+        LoopbackDaemon daemon(fixture);
+        daemon.variables.insert("PATH", fixture.path("bin") + u':' + qEnvironmentVariable("PATH"));
+        QVERIFY(daemon.start());
+        {
+            SshMachineStore saved(fixture.path("machines.json"));
+            QVERIFY(saved.add({"fixture", {}, 0}));
+        }
+        OpenedMachine opened(fixture.path("machines.json"), over(fixture), workspace_.path());
+        opened.machines.model()->requestConnect(opened.machines.model()->machines().first().id);
+        QTRY_VERIFY_WITH_TIMEOUT(opened.open(), patience);
+        MainWindow& remote = *opened.remote;
+        const QString name = remote.windowMachine().name;
+        auto* teams = remote.findChild<TeamDirectory*>();
+        QVERIFY(teams != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(teams->isAvailable(), patience);
+
+        // The daemon's answer, or what it refused.
+        const auto ask = [&remote](const QString& type, const QJsonObject& payload) {
+            const auto answer = std::make_shared<std::optional<QJsonObject>>();
+            remote.windowMachine().daemon->call(
+                type, payload, {}, -1, [answer](const QJsonObject& reply, const QString& error) {
+                    *answer = error.isEmpty() ? reply : QJsonObject{{"refused", error}};
+                });
+            (void)QTest::qWaitFor([&answer] { return answer->has_value(); }, patience);
+            return answer->value_or(QJsonObject{{"refused", "no answer"}});
+        };
+        const QJsonObject codex{{"provider", "codex"}};
+        const QJsonObject created = ask(
+            "team.create",
+            {{"repository", shop},
+             {"name", "Shop"},
+             {"integration_branch", "main"},
+             {"merge_policy", "user"},
+             {"execution_policy", "full"},
+             {"risk_acknowledged", true},
+             {"plan", QJsonObject{{"leader", codex},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                  {"reviewers", QJsonArray{}}}}});
+        QCOMPARE(created.value("refused").toString(), QString{});
+        const QJsonObject team = created.value("team").toObject();
+        const QString teamId = team.value("id").toString();
+        QString developer;
+        for (const QJsonValue& member : team.value("members").toArray())
+            if (member["role"].toString() == QStringLiteral("developer"))
+                developer = member["session_id"].toString();
+        QVERIFY(!teamId.isEmpty() && !developer.isEmpty());
+        QCOMPARE(ask("team.task.create", {{"team_id", teamId}, {"title", "Cart"}})
+                     .value("refused")
+                     .toString(),
+                 QString{});
+        const QJsonObject assigned = ask(
+            "team.task.assign", {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
+        QCOMPARE(assigned.value("refused").toString(), QString{});
+        const QString branch = assigned.value("task")["branch"].toString();
+        QVERIFY(!branch.isEmpty());
+        // Only now: assigning a task fetches from an origin.
+        git(shop, {"remote", "add", "origin", "https://github.com/octo/widgets.git"});
+        const QString url = QStringLiteral("https://github.com/octo/widgets/pull/7");
+        write(fixture.path("bin/view.json"),
+              QJsonDocument(QJsonObject{{"url", url},
+                                        {"state", "OPEN"},
+                                        {"title", "Cart on the machine"},
+                                        {"isDraft", false},
+                                        {"headRefName", branch},
+                                        {"headRefOid", head},
+                                        {"baseRefName", "main"},
+                                        {"statusCheckRollup", QJsonArray{}}})
+                  .toJson());
+        QCOMPARE(ask("team.task.update",
+                     {{"team_id", teamId}, {"task_id", "T-1"}, {"pull_request", url}})
+                     .value("refused")
+                     .toString(),
+                 QString{});
+
+        QTRY_VERIFY_WITH_TIMEOUT(teams->team(teamId).has_value(), patience);
+        emit remote.findChild<SidebarRepositoryList*>()->teamRequested(teamId);
+        QTRY_VERIFY_WITH_TIMEOUT(remote.findChild<TeamPage*>("teamPage") != nullptr, patience);
+        auto* page = remote.findChild<TeamPage*>("teamPage");
+        const auto button = [page] {
+            return page->findChild<QAbstractButton*>("teamPullRequestsButton");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(button() != nullptr && button()->isEnabled(), patience);
+        button()->click();
+        QVERIFY(page->pullRequestsVisible());
+        const auto* pane = page->findChild<PullRequestsPane*>();
+        QVERIFY(pane != nullptr);
+        QTRY_VERIFY2_WITH_TIMEOUT(words(pane).contains("T-1 \u00b7 octo/widgets #7"),
+                                  qPrintable(words(pane)), patience);
+        QVERIFY(words(pane).contains("Cart on the machine"));
+        QFile calls(fixture.path("bin/calls"));
+        QVERIFY(calls.open(QIODevice::ReadOnly) && calls.readAll().contains("pr view"));
+        QVERIFY(opened.mac->findChild<TeamDirectory*>()->teams().isEmpty());
+        screenshot(&remote, "machine-team-pull-requests");
+
+        // Away: the last rows stay, with the reason, and the button still opens them.
+        daemon.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            words(pane).contains(QStringLiteral("%1 is not connected.").arg(name)), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(teams->isReadOnly(), patience);
+        QVERIFY(words(pane).contains("octo/widgets #7"));
+        QVERIFY(button() != nullptr && button()->isEnabled());
     }
 
     // The machine's daemon has no gh: the window names that machine, never This Mac.
