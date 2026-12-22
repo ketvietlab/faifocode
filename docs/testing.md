@@ -96,7 +96,11 @@ Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_te
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
-`core/`. The Pro desktop build and Release
+`core/`. On Windows the same function also sets `QT_QPA_FONTDIR` to the system font
+directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
+nothing like the app. A test binary run directly on Windows needs both variables, and
+its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
+without one, Windows drops every write. The Pro desktop build and Release
 characterization run on macOS. Linux Pro desktop packaging is restored on native
 Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
 browser regression and design evidence checks still run on Ubuntu. Pro Windows
@@ -619,9 +623,10 @@ go out: a change of another team, another task or a member's activity builds
 nothing in the dialog, a burst of changes builds each section once, and a section
 is built again only for its own data. It also checks the scroll position, focus,
 current task and an open task dialog across changes, the theme and every zoom step,
-that building makes no top-level window, and that the directory form of a team
-already read changes nothing. Run it with `faifocode_team_page_tests` after changing
-`apps/desktop/src/teams`.
+that building makes no top-level window, that a task going through every state
+moves neither a column of the task table nor a choice of its filter, and that the
+directory form of a team already read changes nothing. Run it with
+`faifocode_team_page_tests` after changing `apps/desktop/src/teams`.
 
 ## Minimum verification
 
@@ -893,15 +898,30 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
-repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+View show the SSH checkout, diff the saved file, stage it and commit the index.
+Discard refuses a file edited after it was shown, then restores it. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
 refusal of `fs.write` and `git.run`.
@@ -2710,6 +2730,17 @@ processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd
 `nativeArguments`, npm shim to `node`), `faifocode_cursor_invocation_tests` (Cursor launch and model
 id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `faifoctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
+
+`faifocode_native_job_windows_tests` covers managed `process` jobs with the built executor and a
+fixture program (workloads, an Engine that dies abruptly, a supervisor with a test-controlled lease
+clock): argv, `cmd.exe` and `.cmd` commands, exit codes, output, timeout and stop with a detached
+grandchild, nothing run before the handshake commit, handle inheritance, the access lists of the
+job directory and control pipe, breakaway refused to ordinary children while the supervisor leaves
+the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
+process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
+and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
+ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
+`faifocode_managed_task_runtime_tests` remain POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`

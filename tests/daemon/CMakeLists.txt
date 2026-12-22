@@ -58,6 +58,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
     faifocode_async_question_lifetime_tests
+    faifocode_session_host_reply_lifetime_tests
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
@@ -125,6 +126,7 @@ if(WIN32)
 endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
 faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

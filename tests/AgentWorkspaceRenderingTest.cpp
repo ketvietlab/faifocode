@@ -145,6 +145,8 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
              QStringLiteral("Anysphere \u2013 Cursor"));
     QCOMPARE(model_provider_select::choice(providers, "copilot").value("label").toString(),
              QStringLiteral("GitHub \u2013 Copilot"));
+    QCOMPARE(model_provider_select::choice(providers, "antigravity").value("label").toString(),
+             QStringLiteral("Google \u2013 Antigravity"));
     for (const auto& id : {"claude", "codex", "cursor", "copilot", "antigravity", "ketrouter"}) {
         const bool expectedEnabled = QString::fromLatin1(id) == QStringLiteral("codex") ||
                                      QString::fromLatin1(id) == QStringLiteral("claude") ||

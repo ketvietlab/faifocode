@@ -82,6 +82,7 @@ if(APPLE)
     add_executable(faifocode_native_job_executor_tests
         ../NativeJobExecutorTest.cpp
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobControlAddress.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobLease.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeProcessIdentity.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobClient.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobRecovery.cpp"
@@ -97,6 +98,7 @@ if(APPLE)
     add_executable(faifocode_managed_task_runtime_tests
         ../ManagedTaskRuntimeTest.cpp
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobControlAddress.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobLease.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskRuntime.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskGitHub.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskProcesses.cpp"
@@ -143,6 +145,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET faifocode_linux_job_executo
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobClient.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobRecovery.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobControlAddress.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobLease.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeProcessIdentity.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/LinuxJobContainment.cpp")
     target_include_directories(faifocode_linux_job_executor_tests PRIVATE
@@ -153,6 +156,31 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET faifocode_linux_job_executo
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
     add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
     add_test(NAME faifocode_linux_job_executor_tests COMMAND faifocode_linux_job_executor_tests)
+endif()
+
+
+# Windows: the executor, its job objects and the runtime, inside the FaifoCode build.
+if(WIN32 AND TARGET faifocode_daemon_core AND TARGET faifocode_job_client)
+    set(faifocode_executor_sources
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor")
+    add_executable(faifocode_native_job_windows_fixture
+        ../NativeJobWindowsFixture.cpp
+        "${faifocode_executor_sources}/NativeJobSupervisor.cpp"
+        "${faifocode_executor_sources}/NativeJobExecution.cpp"
+        "${faifocode_executor_sources}/NativeJobLaunchGateWindows.cpp"
+        "${faifocode_executor_sources}/NativeJobSupervisionWindows.cpp"
+        "${faifocode_executor_sources}/NativeJobCommandWindows.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/providers/WindowsScriptLaunch.cpp")
+    target_link_libraries(faifocode_native_job_windows_fixture PRIVATE
+        faifocode_job_client faifocode_tool_locations)
+    add_executable(faifocode_native_job_windows_tests ../NativeJobWindowsTest.cpp)
+    target_link_libraries(faifocode_native_job_windows_tests PRIVATE faifocode_daemon_core Qt6::Test)
+    target_compile_definitions(faifocode_native_job_windows_tests PRIVATE
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>"
+        FAIFOCODE_JOB_FIXTURE_PATH="$<TARGET_FILE:faifocode_native_job_windows_fixture>")
+    add_dependencies(faifocode_native_job_windows_tests
+        faifocode_job_executor faifocode_native_job_windows_fixture)
+    add_test(NAME faifocode_native_job_windows_tests COMMAND faifocode_native_job_windows_tests)
 endif()
 
 # Area label inside the FaifoCode build (cmake/TestLabels.cmake); a standalone build has none.

@@ -67,9 +67,11 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
     workspaceRepositoryOperations_.insert(repository);
     const bool preview = type == "workspace.repository.preview";
     const auto token = payload.value("plan").toString();
+    // The reasons are part of the plan, so a plan previewed with this is applied only with it.
+    const bool keepAll = payload.value("keep_worktrees").toBool();
     const QPointer<SessionHost> host(this);
     workspaceRepositoryGit_.start(
-        [host, repository, preview, token, done = std::move(done)]() mutable {
+        [host, repository, preview, token, keepAll, done = std::move(done)]() mutable {
             QString error;
             // A repository whose folder is gone, or is on a disk that is not connected, can still
             // leave the workspace. Git cannot list its worktrees, so none is deleted.
@@ -83,7 +85,9 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
                                           "repository is deleted.")}};
             for (auto& checkout : checkouts)
                 if (checkout.keepReason.isEmpty())
-                    checkout.keepReason = team_git::worktreeRemovalRefusal(checkout.path);
+                    checkout.keepReason =
+                        keepAll ? QStringLiteral("Removing the repository leaves its files alone.")
+                                : team_git::worktreeRemovalRefusal(checkout.path);
             QMetaObject::invokeMethod(
                 host,
                 [host, repository, preview, token, checkouts = std::move(checkouts), error,
