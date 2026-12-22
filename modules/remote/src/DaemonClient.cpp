@@ -38,6 +38,8 @@ constexpr int transcriptRequestTimeoutMs = 10'000;
 constexpr int decisionReplyTimeoutMs = 60'000;
 // ADR 0144 phase 3: a machine window waits for fs.* replies, so they never wait unbounded.
 constexpr int fileRequestTimeoutMs = 20'000;
+// The daemon gives `git worktree add` 30 s of its own.
+constexpr int worktreeRequestTimeoutMs = 45'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -301,15 +303,18 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     }
     const auto sequence = ++nextSequence_;
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
-    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) || type == "git.run";
+    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) ||
+                               type.startsWith(QStringLiteral("git.")) ||
+                               type.startsWith(QStringLiteral("search."));
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
         type == QStringLiteral("session.decision.answer") || fileOperation) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
-        const int timeoutMs = type == QStringLiteral("session.decision.answer")
-                                  ? decisionReplyTimeoutMs
-                              : fileOperation ? fileRequestTimeoutMs
-                                              : transcriptRequestTimeoutMs;
+        const int timeoutMs =
+            type == QStringLiteral("session.decision.answer") ? decisionReplyTimeoutMs
+            : type == QStringLiteral("git.worktree.add")      ? worktreeRequestTimeoutMs
+            : fileOperation                                   ? fileRequestTimeoutMs
+                                                              : transcriptRequestTimeoutMs;
         QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
@@ -344,8 +349,10 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
-                     : type == "git.run"
+                     : type.startsWith(QStringLiteral("git."))
                          ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
+                     : type.startsWith(QStringLiteral("search."))
+                         ? QStringLiteral("The machine did not answer in time. Search again.")
                      : type.startsWith(QStringLiteral("fs."))
                          ? QStringLiteral("The machine did not answer in time. Check the file "
                                           "there before you try again.")

@@ -44,7 +44,9 @@ picker, the provider setup guides and the empty state name the machine. The
 header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
 switch stays on Chat. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
-(ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Source Control, the terminal, Atlas,
+(ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Replace All and Quick Open
+work on the machine's checkout through its daemon's `search.*` operations; without
+`search/1` they ask to update FaifoEngine. Source Control, the terminal, Atlas,
 Changes, Teams, and a file link
 refuse there with "Not available on Linux machines yet." until ADR 0144's later
 phases move them. Image attachments work there; see "Images on a Linux machine"

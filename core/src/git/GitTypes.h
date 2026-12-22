@@ -18,6 +18,8 @@ struct GitFileStatus final {
     QChar worktreeCode{QLatin1Char('.')};
     bool untracked{false};
     bool ignored{false};
+    // Which state of the file a machine reported, for discarding just that. Empty on this computer.
+    QString revision{};
 
     [[nodiscard]] bool hasStagedChange() const noexcept {
         return !ignored && !untracked && indexCode != QLatin1Char('.') &&

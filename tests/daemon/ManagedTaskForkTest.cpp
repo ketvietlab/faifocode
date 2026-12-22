@@ -1,5 +1,6 @@
 #include "AgentTestFixture.h"
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/SessionHost.h"
@@ -221,8 +222,7 @@ class ManagedTaskForkTest final : public QObject {
                  "invalid_request");
     }
 
-    // A team developer does its task itself; the leader may still delegate, and the developer
-    // keeps process jobs for builds and tests.
+    // A team developer does its task itself; the leader may still delegate.
     void aTeamDeveloperStartsNoAgentJobs() {
         Host developer;
         const auto cwd = QFileInfo(developer.directory.path()).canonicalFilePath();
@@ -234,6 +234,24 @@ class ManagedTaskForkTest final : public QObject {
             QCOMPARE(refused.value("error_code"), "team_role_refused");
         }
         QVERIFY(!readAll(developer.log).contains("fork:"));
+
+        Host leader;
+        const auto leaderCwd = QFileInfo(leader.directory.path()).canonicalFilePath();
+        QVERIFY(leader.start(leaderCwd, "owner-thread", teams::role::leader));
+        const auto started = command(*leader.host, "session.task.start",
+                                     agentJob("lead", {{"prompt", "Survey the parser"}}));
+        QVERIFY2(started.value("ok").toBool(),
+                 qPrintable(started.value("error_message").toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(task(*leader.host, taskId(started)).value("state"), "completed",
+                                  8000);
+    }
+
+    // It keeps process jobs for builds and tests.
+    void aTeamDeveloperKeepsProcessJobs() {
+        REQUIRE_LOCAL_JOBS();
+        Host developer;
+        const auto cwd = QFileInfo(developer.directory.path()).canonicalFilePath();
+        QVERIFY(developer.start(cwd, "owner-thread", teams::role::developer));
         const auto process =
             command(*developer.host, "session.task.start",
                     {{"client_request_id", "build"},
@@ -246,16 +264,6 @@ class ManagedTaskForkTest final : public QObject {
                                                     {"env_delta", QJsonObject{}}}}});
         QVERIFY2(process.value("ok").toBool(),
                  qPrintable(process.value("error_message").toString()));
-
-        Host leader;
-        const auto leaderCwd = QFileInfo(leader.directory.path()).canonicalFilePath();
-        QVERIFY(leader.start(leaderCwd, "owner-thread", teams::role::leader));
-        const auto started = command(*leader.host, "session.task.start",
-                                     agentJob("lead", {{"prompt", "Survey the parser"}}));
-        QVERIFY2(started.value("ok").toBool(),
-                 qPrintable(started.value("error_message").toString()));
-        QTRY_COMPARE_WITH_TIMEOUT(task(*leader.host, taskId(started)).value("state"), "completed",
-                                  8000);
     }
 
     void aForkNeedsTheOwnersProviderHistory() {

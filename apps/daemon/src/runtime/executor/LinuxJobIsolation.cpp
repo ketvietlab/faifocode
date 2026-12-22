@@ -393,6 +393,8 @@ int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts
     }
     QString error;
     const auto boundary = linuxCreateBoundary(task, lease, &error);
+    if (boundary.isEmpty())
+        isolationFailure(error.toUtf8().constData(), "boundary", "create", 0);
     bool available = !boundary.isEmpty() && (!mounts || !execution.isEmpty());
     int gate[2]{-1, -1};
     if (available && pipe2(gate, O_CLOEXEC) == 0) {
@@ -406,6 +408,8 @@ int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts
         }
         close(gate[0]);
         available = child > 0 && linuxPlaceLauncher(boundary, child);
+        if (child > 0 && !available)
+            isolationFailure("the launcher could not enter the job domain", "boundary", "place");
         if (available)
             available = write(gate[1], "1", 1) == 1;
         close(gate[1]);
@@ -417,7 +421,10 @@ int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts
             }
         }
         available = linuxProbeSucceeded(available, status, [&boundary] {
-            return linuxBoundaryEmptyWithin(boundary, linuxProbeEmptyDeadlineMs);
+            const bool emptied = linuxBoundaryEmptyWithin(boundary, linuxProbeEmptyDeadlineMs);
+            if (!emptied)
+                isolationFailure("the job domain did not empty", "boundary", "empty", 0);
+            return emptied;
         });
     } else {
         available = false;

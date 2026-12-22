@@ -45,6 +45,7 @@ constexpr int diffModeRole = Qt::UserRole + 1;
 constexpr int subtitleRole = Qt::UserRole + 2;
 constexpr int countRole = Qt::UserRole + 3;
 constexpr int untrackedRole = Qt::UserRole + 4;
+constexpr int revisionRole = Qt::UserRole + 8;
 constexpr int kindRole = Qt::UserRole + 5;
 constexpr int depthRole = Qt::UserRole + 6;
 constexpr int folderKeyRole = Qt::UserRole + 7;
@@ -432,6 +433,7 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
         item->setData(0, pathRole, absolutePath);
         item->setData(0, diffModeRole, static_cast<int>(mode));
         item->setData(0, untrackedRole, status.untracked);
+        item->setData(0, revisionRole, status.revision);
         item->setToolTip(0, absolutePath);
         item->setToolTip(1, mode == GitDiffMode::Staged ? QStringLiteral("Staged change")
                                                         : QStringLiteral("Working tree change"));
@@ -507,21 +509,32 @@ void GitChangesPanel::showContextMenu(const QPoint& position) {
         else
             emit stageRequested(path);
     });
-    if (!fileSystem_ && mode != GitDiffMode::Staged) {
+    if (mode != GitDiffMode::Staged) {
         const bool untracked = item->data(0, untrackedRole).toBool();
         auto* discardAction = menu.addAction(tr("Discard Changes"));
-        discardAction->setEnabled(!mutationRunning_);
-        connect(discardAction, &QAction::triggered, this, [this, path, untracked] {
+        // The revision is read now: a refresh while the question is open must not widen the answer.
+        const QString revision = item->data(0, revisionRole).toString();
+        const bool supported = !fileSystem_ || !revision.isEmpty();
+        discardAction->setEnabled(!mutationRunning_ && supported);
+        if (!supported) {
+            menu.setToolTipsVisible(true);
+            discardAction->setToolTip(tr("%1 can't discard this change from here. Update "
+                                         "FaifoEngine there, or use a terminal.")
+                                          .arg(fileSystem_->machineName()));
+        }
+        connect(discardAction, &QAction::triggered, this, [this, path, untracked, revision] {
             // A new file goes to the Trash; a tracked one returns to its staged or committed
             // text, which nothing can undo.
             const QString name = QFileInfo(path).fileName();
             const auto answer = message_dialog::warning(
                 this, tr("Discard Changes"),
-                untracked ? tr("Move the new file %1 to the Trash?").arg(name)
-                          : tr("Discard the changes to %1? This can't be undone.").arg(name),
+                untracked && fileSystem_ ? tr("Move the new file %1 to the Trash on %2?")
+                                               .arg(name, fileSystem_->machineName())
+                : untracked ? tr("Move the new file %1 to the Trash?").arg(name)
+                            : tr("Discard the changes to %1? This can't be undone.").arg(name),
                 QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer == QMessageBox::Discard)
-                emit discardRequested(path);
+                emit discardRequested(path, revision);
         });
     }
     menu.addSeparator();

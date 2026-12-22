@@ -340,6 +340,66 @@ class HeadlessDaemonTest final : public QObject {
         QCOMPARE(refused.value("error_code").toString(), "workspace_in_use");
     }
 
+    // A machine window removes a repository from the machine's list only (ADR 0144).
+    void repositoryRemovalCanKeepEveryWorktree() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto main = directory.filePath("repo");
+        const auto remote = directory.filePath("remote.git");
+        const auto clean = directory.filePath("clean");
+        QVERIFY(QDir().mkpath(main));
+        QVERIFY(git(main, {"init", "-q", "-b", "main"}));
+        QVERIFY(git(main, {"commit", "--allow-empty", "-qm", "Initial"}));
+        QVERIFY(git(main, {"init", "-q", "--bare", remote}));
+        QVERIFY(git(main, {"remote", "add", "origin", remote}));
+        QVERIFY(git(main, {"push", "-q", "origin", "main"}));
+        QVERIFY(git(main, {"worktree", "add", "-q", "-b", "clean", clean}));
+        const auto repository = QFileInfo(main).canonicalFilePath();
+        const auto linked = QFileInfo(clean).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.db"));
+        QVERIFY(journal.rememberWorktree(repository));
+        QVERIFY(journal.rememberWorktree(linked));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        auto previewRequest = command("workspace.repository.preview", repository);
+        const auto deleting = repositoryCommand(host, previewRequest);
+        QCOMPARE(deleting.value("remove_worktrees").toArray(), QJsonArray{linked});
+        previewRequest.insert("payload",
+                              QJsonObject{{"path", repository}, {"keep_worktrees", true}});
+        const auto preview = repositoryCommand(host, previewRequest);
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QVERIFY(preview.value("remove_worktrees").toArray().isEmpty());
+
+        // The plan shown and the plan applied must agree on what happens to the worktrees.
+        QCOMPARE(repositoryCommand(host, removal(repository, preview)).value("error_code"),
+                 QJsonValue("repository_plan_changed"));
+        QVERIFY(QFileInfo(clean).isDir());
+        auto apply = removal(repository, preview);
+        auto payload = apply.value("payload").toObject();
+        payload.insert("keep_worktrees", true);
+        apply.insert("payload", payload);
+        const auto result = repositoryCommand(host, apply);
+        QVERIFY2(result.value("ok").toBool(), qPrintable(result.value("error_message").toString()));
+        QVERIFY(result.value("removed_worktrees").toArray().isEmpty());
+        QVERIFY(QFileInfo(clean + "/.git").isFile());
+        QVERIFY(git(clean, {"status", "--short"}));
+        QVERIFY(QFileInfo(main + "/.git").isDir());
+
+        const auto removed = [&] {
+            return repositoryCommand(host, command("workspace.list"))
+                .value("removed_repositories")
+                .toArray()
+                .contains(repository);
+        };
+        QVERIFY(removed());
+        QVERIFY(repositoryCommand(host, command("workspace.register", repository))
+                    .value("ok")
+                    .toBool());
+        QVERIFY(!removed());
+    }
+
     void repositoryRemovalKeepsUserFilesAndPersistsAcrossRestart() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
