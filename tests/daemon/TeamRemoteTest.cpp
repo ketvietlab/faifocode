@@ -981,8 +981,17 @@ class TeamRemoteTest final : public QObject {
                                       .toArray()
                                       .size();
         const qsizetype sessions = fixture.journal->sessions().size();
+        // team.create answers before the new team's leader is briefed, and queuing and
+        // delivering the brief each move the revision.
+        QTRY_VERIFY([&] {
+            const QJsonObject stored = fixture.journal->teamDocuments().value(0);
+            return stored.value("leader_started").toBool() &&
+                   stored.value("outbox").toArray().isEmpty();
+        }());
         const qint64 seen = revision(fixture, team.id);
-        QVERIFY(QDir(repository(fixture)).removeRecursively());
+        // Windows does not delete a folder that is still in use, which the new team's checkout
+        // can be for a moment.
+        QTRY_VERIFY(QDir(repository(fixture)).removeRecursively());
         const QJsonObject reply =
             phone(fixture, "team.member.add",
                   {{"team_id", team.id},
