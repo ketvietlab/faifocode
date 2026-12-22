@@ -100,7 +100,8 @@ QByteArray readToken(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
 }
 
-// A real faifoengine on the fixture's socket, with FakeCodex as its provider.
+// A real faifoengine on the fixture's socket, with FakeCodex as its provider. The other providers
+// point at files that do not exist, so the daemon never runs a CLI or sidecar this computer has.
 class LoopbackDaemon {
   public:
     explicit LoopbackDaemon(const SshFixture& fixture) : fixture_(fixture) {}
@@ -119,7 +120,10 @@ class LoopbackDaemon {
         process_.start(FAIFOCODE_TEST_DAEMON,
                        {"--socket", fixture_.path("daemon.sock"), "--state",
                         QDir(data).filePath("daemon/journal.sqlite3"), "--token-file",
-                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex")});
+                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex"),
+                        "--claude", fixture_.path("no-claude"), "--cursor",
+                        fixture_.path("no-cursor"), "--copilot", fixture_.path("no-copilot"),
+                        "--antigravity", fixture_.path("no-antigravity")});
         if (!process_.waitForStarted(5000))
             return false;
         return QTest::qWaitFor(
@@ -926,7 +930,23 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(form != nullptr);
         form->nameField()->setText(QStringLiteral("Shop"));
         form->goalField()->setText(QStringLiteral("Checkout in one page"));
-        // Only Codex is here, so the leader reviews, with Full access.
+        // Only Codex runs here. The form still offers Claude, whose models the daemon lists without
+        // its sidecar, and prefers it for the leader.
+        form->findChild<QAbstractButton*>("teamAgent_leader")->click();
+        const auto agentDialog = [&remote]() -> faifo::Dialog* {
+            for (auto* card : remote->findChildren<faifo::Dialog*>("teamAgentDialog"))
+                if (card->isOpen())
+                    return card;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(agentDialog() != nullptr, patience);
+        auto* provider = agentDialog()->findChild<faifo::Select*>("teamAgentProvider");
+        QVERIFY(provider != nullptr);
+        QVERIFY(provider->findData(QStringLiteral("codex")) >= 0);
+        provider->setCurrentIndex(provider->findData(QStringLiteral("codex")));
+        agentDialog()->findChild<QAbstractButton*>("teamAgentUse")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(agentDialog() == nullptr, patience);
+        // So the leader reviews, with Full access.
         auto* reviewers = form->findChild<faifo::SegmentedControl*>("teamReviewerCount");
         auto* permissions = form->findChild<faifo::Select*>("teamPermissions");
         QVERIFY(reviewers != nullptr && permissions != nullptr);
@@ -965,6 +985,8 @@ class MachineEndToEndTest final : public QObject {
             return member(role).value("session_id").toString();
         };
         QVERIFY(!session("leader").isEmpty() && !session("developer").isEmpty());
+        for (const QJsonValue& value : team().value("members").toArray())
+            QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("codex"));
         const auto teamPage = [&remote] { return remote->findChild<TeamPage*>("teamPage"); };
         emit list->teamRequested(teamId);
         QTRY_VERIFY_WITH_TIMEOUT(shown(teamPage()), patience);
@@ -1030,7 +1052,7 @@ class MachineEndToEndTest final : public QObject {
             const bool refused =
                 std::any_of(messages.cbegin(), messages.cend(), [](const QString& message) {
                     return message.startsWith("Please wait") ||
-                           message.contains("already has an active agent turn");
+                           message.contains("already has an active");
                 });
             if (!leaderRow().value("running").toBool() && (!submitted || refused)) {
                 submitted = true;
