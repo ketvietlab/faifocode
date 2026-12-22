@@ -1,3 +1,4 @@
+#include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalWindow.h"
 
 #include "terminal/TerminalSession.h"
@@ -76,7 +77,7 @@ void TerminalAppTest::createsAndClosesTabs() {
     QAction* newTabAction = nullptr;
     QAction* closeTabAction = nullptr;
     for (QAction* action : window.findChildren<QAction*>()) {
-        if (action->text() == QStringLiteral("New Tab")) {
+        if (action->objectName() == QStringLiteral("newTabAction")) {
             newTabAction = action;
         } else if (action->text() == QStringLiteral("Close Tab")) {
             closeTabAction = action;

@@ -53,6 +53,8 @@ struct TerminalProfile final {
     // Bounds every number and drops colors and environment entries that cannot be used.
     [[nodiscard]] TerminalProfile normalized() const;
 
+    // `customFolder` as an absolute path, or empty when no such folder exists.
+    [[nodiscard]] QString customFolderPath() const;
     // The folder a new tab starts in. A custom folder that no longer exists gives the home folder.
     [[nodiscard]] QString directoryFor(const QString& currentTabDirectory) const;
     // Whether a tab whose shell ended with `exitCode` closes.

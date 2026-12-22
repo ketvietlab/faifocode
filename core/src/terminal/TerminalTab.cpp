@@ -137,18 +137,28 @@ void TerminalTab::start() {
         return;
     }
     started_ = true;
-    QTimer::singleShot(0, this, [this] { terminal_->start(workingDirectory_); });
+    QTimer::singleShot(0, this, [this] {
+        TerminalLaunch launch = launch_;
+        // A file to run is typed at a shell's prompt, not into the profile's own command.
+        if (!pendingCommandPath_.isEmpty())
+            launch.command.clear();
+        session_.setLaunch(launch);
+        terminal_->start(workingDirectory_);
+    });
 }
 
-void TerminalTab::setLaunch(const TerminalLaunch& launch) { session_.setLaunch(launch); }
-
-void TerminalTab::setScrollbackLimit(const int lines) { session_.setScrollbackLimit(lines); }
+void TerminalTab::setProfile(const TerminalProfile& profile) {
+    profileId_ = profile.id;
+    launch_ = profile.launch;
+    session_.setScrollbackLimit(profile.scrollbackLines);
+}
 
 bool TerminalTab::restart() {
     pendingCommandPath_.clear();
     pendingRun_.clear();
     runQuiet_.stop();
     runDeadline_.stop();
+    session_.setLaunch(launch_);
     return terminal_->restart();
 }
 

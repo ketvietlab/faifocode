@@ -1,3 +1,4 @@
+#include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
 #include "ui/BundledFonts.h"
@@ -25,17 +26,18 @@ namespace {
 struct LaunchTarget final {
     QString workingDirectory;
     QString commandPath;
+    QString profileId;
 };
 
 LaunchTarget targetForPath(const QString& path) {
     const QFileInfo info(path);
     if (info.isDir()) {
-        return {info.absoluteFilePath(), {}};
+        return {info.absoluteFilePath(), {}, {}};
     }
     if (info.isFile()) {
-        return {info.absolutePath(), info.absoluteFilePath()};
+        return {info.absolutePath(), info.absoluteFilePath(), {}};
     }
-    return {QDir::homePath(), {}};
+    return {QDir::homePath(), {}, {}};
 }
 
 } // namespace
@@ -61,7 +63,8 @@ int main(int argc, char* argv[]) {
     bool openedWindow = false;
     std::function<void(const LaunchTarget&)> openWindow;
     openWindow = [&app, &windows, &openedWindow, &openWindow](const LaunchTarget& target) {
-        auto* window = new faifocode::TerminalWindow(target.workingDirectory, target.commandPath);
+        auto* window = new faifocode::TerminalWindow(target.workingDirectory, target.commandPath,
+                                                     target.profileId);
         openedWindow = true;
         windows.append(window);
         QObject::connect(window, &QObject::destroyed, &app, [&windows] {
@@ -69,9 +72,10 @@ int main(int argc, char* argv[]) {
                                          [](const auto& item) { return item.isNull(); }),
                           windows.end());
         });
-        QObject::connect(
-            window, &faifocode::TerminalWindow::newWindowRequested, &app,
-            [&openWindow](const QString& workingDirectory) { openWindow({workingDirectory, {}}); });
+        QObject::connect(window, &faifocode::TerminalWindow::newWindowRequested, &app,
+                         [&openWindow](const QString& workingDirectory, const QString& profileId) {
+                             openWindow({workingDirectory, {}, profileId});
+                         });
         window->show();
         window->raise();
         window->activateWindow();
@@ -87,7 +91,7 @@ int main(int argc, char* argv[]) {
         }
     }
     if (!openedWindow) {
-        openWindow({QDir::homePath(), {}});
+        openWindow({}); // The default profile, in the folder it names.
     }
 
     return QApplication::exec();

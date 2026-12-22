@@ -127,22 +127,19 @@ TerminalProfile TerminalProfile::normalized() const {
     return profile;
 }
 
+QString TerminalProfile::customFolderPath() const {
+    QString path = customFolder;
+    if (path == QStringLiteral("~") || path.startsWith(QStringLiteral("~/")))
+        path.replace(0, 1, QDir::homePath());
+    return QDir::isAbsolutePath(path) && QFileInfo(path).isDir() ? QDir::cleanPath(path)
+                                                                 : QString();
+}
+
 QString TerminalProfile::directoryFor(const QString& currentTabDirectory) const {
-    switch (startFolder) {
-    case TerminalStartFolder::CurrentTab:
-        return currentTabDirectory.isEmpty() ? QDir::homePath() : currentTabDirectory;
-    case TerminalStartFolder::Home:
-        break;
-    case TerminalStartFolder::Custom: {
-        QString path = customFolder;
-        if (path == QStringLiteral("~") || path.startsWith(QStringLiteral("~/")))
-            path.replace(0, 1, QDir::homePath());
-        if (QDir::isAbsolutePath(path) && QFileInfo(path).isDir())
-            return QDir::cleanPath(path);
-        break;
-    }
-    }
-    return QDir::homePath();
+    const QString path = startFolder == TerminalStartFolder::CurrentTab ? currentTabDirectory
+                         : startFolder == TerminalStartFolder::Custom   ? customFolderPath()
+                                                                        : QString();
+    return path.isEmpty() ? QDir::homePath() : path;
 }
 
 bool TerminalProfile::closesAfterExit(const int exitCode) const {
