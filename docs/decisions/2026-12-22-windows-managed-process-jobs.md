@@ -44,7 +44,12 @@ is kept, as on Linux, so that helpers such as compiler servers do not hold a fin
 The Engine commits the job directory and lease, starts the supervisor, commits the handshake,
 and only then sends the execution spec. The supervisor persists the root identity before it
 calls `ResumeThread`. Any earlier failure ends the suspended process without running it. A
-reconnect never sends `start` again.
+reconnect never sends `start` again. A thread ID is reused once its thread ended, so the
+supervisor holds the workload's process handle while resuming and resumes only a thread whose
+open handle reports that process as its owner.
+
+A program that cannot be found, or a script whose arguments cannot be passed, is a failed spawn:
+the job ends as `failed` with `spawn_failed` and no workload (ADR 0127 §4).
 
 ### Surviving an Engine restart
 
@@ -53,7 +58,9 @@ supervisor: under a lock, `JOB_OBJECT_LIMIT_BREAKAWAY_OK` is set, the supervisor
 `CREATE_BREAKAWAY_FROM_JOB` and no inherited handles, and the flag is withdrawn on every path out.
 If the flag cannot be set, the launch fails. If it cannot be withdrawn, that is an error: the new
 supervisor is ended and later launches are refused until the job forbids breakaway again. An
-Engine that is not in a job of its own starts the supervisor without the flag.
+Engine that is not in a job of its own starts the supervisor without the flag. The Engine calls
+`CreateProcess` itself rather than `QProcess::startDetached`, which returns only a PID: the
+handle it keeps is the one it ends the supervisor with, so a reused PID is never terminated.
 
 The flag cannot stay set. Not every direct child of the Engine has a private job (the Antigravity
 adapter, the model catalogs, the version probe, the provider updater, Git and the pull request
