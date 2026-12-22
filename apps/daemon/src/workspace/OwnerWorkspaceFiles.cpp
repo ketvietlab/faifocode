@@ -1,12 +1,16 @@
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerTrash.h"
 
+#include "core/PathLinks.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QSaveFile>
+
+#include <algorithm>
 
 namespace faifocode::daemon {
 namespace {
@@ -23,19 +27,20 @@ bool inside(const QString& path, const QString& root) {
     return path == root || path.startsWith(root.endsWith('/') ? root : root + '/');
 }
 
-// The path as the file system resolves it: the nearest existing ancestor canonicalized, with
-// the part that does not exist yet appended.
+// The path as the file system resolves it: the nearest existing ancestor resolved through every
+// link, with the part that does not exist yet appended. Empty when a link leads nowhere: what is
+// written there lands wherever the link points.
 QString resolved(const QString& path) {
     QString existing = path;
     QStringList missing;
-    while (!QFileInfo::exists(existing)) {
+    while (!QFileInfo::exists(existing) && !path_links::isLink(existing)) {
         const QString parent = QFileInfo(existing).path();
         if (parent == existing)
             return {};
         missing.prepend(QFileInfo(existing).fileName());
         existing = parent;
     }
-    QString result = QFileInfo(existing).canonicalFilePath();
+    QString result = path_links::resolvedPath(existing);
     if (result.isEmpty())
         return {};
     for (const auto& part : missing)
@@ -43,11 +48,15 @@ QString resolved(const QString& path) {
     return result;
 }
 
+QJsonObject outsideWorkspace() {
+    return failed("outside_workspace", "The path is not in a repository added on this machine.");
+}
+
 } // namespace
 
 OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
     for (const auto& root : roots) {
-        const QString canonical = QFileInfo(root).canonicalFilePath();
+        const QString canonical = path_links::resolvedPath(root);
         if (!canonical.isEmpty() && !roots_.contains(canonical))
             roots_.append(canonical);
     }
@@ -87,13 +96,21 @@ QString OwnerWorkspaceFiles::checked(const QString& supplied, QJsonObject* failu
         return {};
     }
     const QString path = QDir::cleanPath(supplied);
-    const QString target = resolved(path);
-    for (const auto& root : roots_)
-        if (!target.isEmpty() && inside(target, root))
-            return path;
-    *failure =
-        failed("outside_workspace", "The path is not in a repository added on this machine.");
+    if (holds(resolved(path)))
+        return path;
+    *failure = outsideWorkspace();
     return {};
+}
+
+bool OwnerWorkspaceFiles::holds(const QString& target) const {
+    return !target.isEmpty() && std::any_of(roots_.cbegin(), roots_.cend(),
+                                            [&](const auto& root) { return inside(target, root); });
+}
+
+// Removing and renaming act on a name in its folder, not on what that name leads to: links on the
+// way may have taken the folder out of the checkout although the entry leads back into it.
+bool OwnerWorkspaceFiles::holdsEntry(const QString& path) const {
+    return holds(resolved(QFileInfo(path).path()));
 }
 
 QString OwnerWorkspaceFiles::directory(const QString& supplied, QJsonObject* failure) const {
@@ -167,6 +184,9 @@ QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& p
     const QFileInfo entry(path);
     if (entry.isDir())
         return failed("is_directory", "A folder has this name.");
+    // Qt takes a Windows shortcut for a symlink, and saving would replace the file it names.
+    if (QFileInfo(resolved(path)).isShortcut())
+        return failed("unwritable", "A Windows shortcut cannot be saved from here.");
     if (payload.value("create_only").toBool() && entry.exists())
         return failed("exists", "An item with this name already exists.");
     if (payload.contains("expected_sha256")) {
@@ -185,6 +205,8 @@ QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& p
 QJsonObject OwnerWorkspaceFiles::rename(const QString& from, const QString& to) const {
     if (isRoot(from))
         return failed("forbidden", "The repository's own folder cannot be renamed here.");
+    if (!holdsEntry(from) || !holdsEntry(to))
+        return outsideWorkspace();
     if (!QFileInfo::exists(from))
         return failed("not_found", "The item no longer exists.");
     if (QFileInfo::exists(to))
@@ -197,6 +219,8 @@ QJsonObject OwnerWorkspaceFiles::rename(const QString& from, const QString& to) 
 QJsonObject OwnerWorkspaceFiles::remove(const QString& path) const {
     if (isRoot(path))
         return failed("forbidden", "The repository's own folder cannot be moved to the Trash.");
+    if (!holdsEntry(path))
+        return outsideWorkspace();
     if (!QFileInfo::exists(path))
         return failed("not_found", "The item no longer exists.");
     // The account's Trash (XDG on Linux), as Move to Trash does on This Mac.
