@@ -29,6 +29,18 @@ class TeamDirectory final : public QObject {
     explicit TeamDirectory(QObject* parent = nullptr);
 
     void setTransport(Transport transport);
+    // ADR 0144: the Linux machine whose daemon owns these teams. Its paths are never resolved
+    // on This Mac, and its team ids are numbered apart from every other machine's.
+    void setMachine(const QString& id, const QString& name);
+    [[nodiscard]] bool onMachine() const noexcept { return !machineId_.isEmpty(); }
+    // A Linux machine's teams while its daemon cannot take a change: shown as last known.
+    [[nodiscard]] bool isReadOnly() const noexcept { return onMachine() && !available_; }
+    // Why nothing can be changed now; empty while the daemon takes requests.
+    [[nodiscard]] QString unavailableReason() const;
+    // A repository as the sidebar groups it, on the machine that has it.
+    [[nodiscard]] QString repositoryKey(const QString& path) const;
+    // Where the drafts of a team's decision answers are kept (QSettings).
+    [[nodiscard]] QString decisionDraftsKey(const QString& teamId) const;
     // Only a daemon that advertises teams/1 has teams. Turning it off forgets them.
     void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const noexcept { return available_; }
@@ -103,8 +115,12 @@ class TeamDirectory final : public QObject {
 
     Transport transport_;
     TeamCommands* commands_{nullptr};
+    QString machineId_;
+    QString machineName_;
     bool available_{false};
     bool stale_{false};
+    // The daemon answered and does not have teams, unlike one that is away.
+    bool unsupported_{false};
     bool cleanupAvailable_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};

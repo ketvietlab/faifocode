@@ -62,6 +62,11 @@ void MainWindow::scheduleSidebarRefresh(const bool repositoriesChanged) {
 }
 
 QString MainWindow::sidebarRepositoryForPath(const QString& path) {
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's own worktree list; the path is never looked up on This Mac.
+        const QString clean = path.isEmpty() ? QString{} : QDir::cleanPath(path);
+        return machineRepositoryByWorktree_.value(clean, clean);
+    }
     const QString normalized = normalizedPath(path);
     const auto cached = sidebarRepositoryByPath_.constFind(normalized);
     if (cached != sidebarRepositoryByPath_.cend())

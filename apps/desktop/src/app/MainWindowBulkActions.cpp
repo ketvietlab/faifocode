@@ -4,8 +4,8 @@
 
 #include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
-#include "git/GitService.h"
 #include "app/AgentWorktreeDialog.h"
+#include "git/GitService.h"
 #include "teams/SidebarBulkActions.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
@@ -88,6 +88,8 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
     if (agentManager_ == nullptr ||
         agentDialogOpen(this, QStringLiteral("sidebarBulkActionDialog")))
         return;
+    if (!teamIds.isEmpty() && refuseTeamChange())
+        return;
     QList<QJsonObject> teams;
     for (const QString& id : teamIds)
         if (const auto team = teams_ ? teams_->team(id) : std::nullopt)
@@ -99,7 +101,8 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
     const BulkPlan plan = bulkPlan(selection, action);
     // The worktrees an archived team leaves behind, read before its conversations are gone.
     QList<BulkWorktree> worktrees;
-    if (action == BulkAction::Archive)
+    // ADR 0144: a Linux machine's daemon removes its own; git on This Mac never touches them.
+    if (action == BulkAction::Archive && !machine_.isRemote())
         for (const BulkTeam& team : selection.teams) {
             QStringList paths = team.taskWorktrees;
             for (const BulkConversation& member : team.members)
@@ -108,7 +111,7 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
             for (const QString& path : paths)
                 worktrees.append({team.repository, path});
         }
-    auto* dialog = bulkActionConfirmation(this, action, plan);
+    auto* dialog = bulkActionConfirmation(this, action, plan, machine_.isRemote());
     connect(dialog, &faifo::Dialog::accepted, this, [this, dialog, plan, worktrees] {
         const bool discardChanges = discardsWorktreeChanges(dialog);
         if (auto* list = activityBar_->repositoryList())
@@ -133,12 +136,18 @@ void MainWindow::applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWork
     // conversations, then its worktrees, once nothing of the team uses them.
     auto pending = std::make_shared<int>(static_cast<int>(plan.deletedTeams.size()));
     auto errors = std::make_shared<QStringList>();
-    for (const QString& teamId : plan.deletedTeams)
+    for (const QString& teamId : plan.deletedTeams) {
+        QJsonObject payload{{QStringLiteral("team_id"), teamId}};
+        if (machine_.isRemote())
+            payload.insert(QStringLiteral("remove_worktrees"), true);
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
-            QJsonObject{{QStringLiteral("team_id"), teamId}},
-            [this, plan, worktrees, discardChanges, failed, pending, errors](const QJsonObject&,
-                                                                             const QString& error) {
+            payload,
+            [this, plan, worktrees, discardChanges, failed, pending,
+             errors](const QJsonObject& result, const QString& error) {
+                if (machine_.isRemote())
+                    if (auto* kept = teamKeptWorktrees(this, result))
+                        kept->open();
                 if (!error.isEmpty())
                     errors->append(error);
                 if (--*pending > 0)
@@ -154,6 +163,7 @@ void MainWindow::applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWork
                 reportSidebarBulkAction(plan, failures);
                 removeSidebarBulkWorktrees(worktrees, discardChanges);
             });
+    }
 }
 
 void MainWindow::removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees,

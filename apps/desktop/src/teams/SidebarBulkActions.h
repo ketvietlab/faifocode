@@ -73,9 +73,11 @@ struct BulkPlan {
 
 // Asks before the action; says how many conversations and teams it touches and what stays.
 // While any of them runs it only says to stop them first. For Archive with teams it carries the
-// "bulkForceWorktrees" check box, off by default. The caller connects accepted() and opens it.
+// "bulkForceWorktrees" check box, off by default; not with `keepsChanged`, for a machine whose
+// daemon always keeps a worktree with changes. The caller connects accepted() and opens it.
 [[nodiscard]] faifo::Dialog* bulkActionConfirmation(QWidget* anchor, BulkAction action,
-                                                    const BulkPlan& plan);
+                                                    const BulkPlan& plan,
+                                                    bool keepsChanged = false);
 [[nodiscard]] bool discardsWorktreeChanges(const faifo::Dialog* dialog);
 
 } // namespace faifocode

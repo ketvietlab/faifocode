@@ -6,6 +6,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
 #include "git/GitService.h"
+#include "teams/TeamDirectory.h"
 #include "workspace/ActivityBar.h"
 
 #include "FaifoButton.h"
@@ -304,6 +305,25 @@ void MainWindow::refreshMachineSidebar() {
             }
         }
     }
+    // Members stay under their team, as in a This Mac window (ADR 0114).
+    QHash<QString, QList<QJsonObject>> machineTeams;
+    if (teams_ != nullptr && teams_->hasTeams()) {
+        const auto grouped = teams_->sidebarTeamsByRepository();
+        for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
+            machineTeams[machineRepositoryByWorktree_.value(it.key(), it.key())] += it.value();
+    }
+    for (auto it = machineTeams.cbegin(); it != machineTeams.cend(); ++it)
+        if (!roots.contains(it.key()))
+            roots.append(it.key());
+    QHash<QString, QVector<SidebarTeam>> teamsByRepository;
+    for (const QString& root : std::as_const(roots)) {
+        auto folders = takeSidebarTeams(root, machineTeams, conversationsByRepository);
+        for (const auto& team : folders)
+            for (const auto& member : team.members)
+                if (member.toMap().value(QStringLiteral("selected")).toBool())
+                    selectedRepository = root;
+        teamsByRepository.insert(root, folders);
+    }
     const QString activeRepository =
         selectedRepository.isEmpty()
             ? machineRepositoryByWorktree_.value(QDir::cleanPath(workspaceRoot_), workspaceRoot_)
@@ -314,9 +334,11 @@ void MainWindow::refreshMachineSidebar() {
         repositories.append({.path = root,
                              .name = QFileInfo(root).fileName(),
                              .active = !root.isEmpty() && root == activeRepository,
-                             .conversations = conversationsByRepository.value(root)});
+                             .conversations = conversationsByRepository.value(root),
+                             .teams = teamsByRepository.value(root)});
     sortSidebarRepositories(repositories);
     activityBar_->setRepositories(repositories);
+    updateTeamRoles();
     publishAttention(repositories);
 }
 

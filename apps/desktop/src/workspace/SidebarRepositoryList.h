@@ -104,9 +104,11 @@ class SidebarRepositoryList final : public QWidget {
     [[nodiscard]] QString filterText() const { return filterText_; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
     // Keep the repository's add menu while a Teams-capable daemon reconnects.
-    void setTeamsAvailable(bool available, bool reconnecting = false) {
+    // `refusal` keeps the menu too and says why it starts no team (ADR 0144).
+    void setTeamsAvailable(bool available, bool reconnecting = false, const QString& refusal = {}) {
         teamsAvailable_ = available;
-        teamsReconnecting_ = reconnecting;
+        teamsReconnecting_ = reconnecting || !refusal.isEmpty();
+        teamsRefusal_ = refusal;
     }
     // A conversation of `repositoryPath` dragged onto the folder of `teamId` joins as a developer:
     // same repository, a team that is not full, and not on a team already.
@@ -263,6 +265,7 @@ class SidebarRepositoryList final : public QWidget {
     QPoint pressPosition_;
     bool teamsAvailable_{false};
     bool teamsReconnecting_{false};
+    QString teamsRefusal_;
     QSet<QString> showAllPaths_;
     // Conversations selected while the window was open; their rows stay in the preview.
     QSet<QString> revealedIds_;

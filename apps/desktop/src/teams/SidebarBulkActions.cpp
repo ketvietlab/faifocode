@@ -110,7 +110,7 @@ BulkPlan bulkPlan(const BulkSelection& selection, const BulkAction action) {
 }
 
 faifo::Dialog* bulkActionConfirmation(QWidget* anchor, const BulkAction action,
-                                      const BulkPlan& plan) {
+                                      const BulkPlan& plan, const bool keepsChanged) {
     const bool archive = action == BulkAction::Archive;
     const int teams = static_cast<int>(plan.deletedTeams.size());
     const int archived = static_cast<int>(plan.archive.size());
@@ -129,8 +129,10 @@ faifo::Dialog* bulkActionConfirmation(QWidget* anchor, const BulkAction action,
                                teams)
                   << countText("This deletes 1 conversation and its history.",
                                "This deletes %1 conversations and their history.", removed)
-                  << tr("A worktree with uncommitted changes or unpushed commits stays unless you "
-                        "tick the box.");
+                  << (keepsChanged ? tr("A worktree with uncommitted changes or unpushed commits "
+                                        "stays.")
+                                   : tr("A worktree with uncommitted changes or unpushed commits "
+                                        "stays unless you tick the box."));
     } else {
         lines << countText("1 conversation and its history are deleted.",
                            "%1 conversations and their history are deleted.", removed);
@@ -159,7 +161,7 @@ faifo::Dialog* bulkActionConfirmation(QWidget* anchor, const BulkAction action,
     label->setObjectName(QStringLiteral("sidebarBulkActionText"));
     label->setWordWrap(true);
     layout->addWidget(label);
-    if (archive && teams > 0 && !blocked) {
+    if (archive && teams > 0 && !blocked && !keepsChanged) {
         auto* force = new faifo::Checkbox(tr("Also delete worktrees with changes"), body);
         force->setObjectName(QStringLiteral("bulkForceWorktrees"));
         force->setWordWrap(true);
