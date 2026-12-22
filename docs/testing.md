@@ -886,6 +886,10 @@ removes the machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
+`faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
+while the refreshes of two windows hold every slot (real Git behind a script that
+delays reads), a connection that closes with a commit waiting, order around a change,
+the four-command limit, the wait against the client's time, a full queue and shutdown.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
 The paired Control v2 fixture sends authenticated file requests after an owner

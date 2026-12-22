@@ -105,5 +105,26 @@ Stage fails without changing the index if a selected file needs a required
 clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
 The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
+
+The daemon runs at most four of these commands at once, for all windows together.
+A refresh sends two (status and the linked worktree list), and a change makes
+every window on the machine refresh, so two windows can take all four. Further
+commands wait for a turn (`OwnerWorkspaceGitQueue`):
+
+- **Order.** Commands start in the order they arrived. Stage, unstage and commit
+  run one at a time in a checkout, and commands sent after one of them wait until
+  it is done. A change does not wait for status or diff commands already running.
+- **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
+  client still listens (30 seconds from the desktop, less the time spent
+  connecting; 20 when absent, as older apps do). A command waits for at most 15
+  seconds and never into the last 16 seconds of that time, which its own budget
+  and the answer need. After that, or when the queue is full, the answer is
+  `git_busy`.
+- **Never run later.** A command answered with `git_busy` has not run and will not.
+  When a client disconnects, its waiting commands are dropped; the desktop does
+  not send them again. When the daemon stops, it drops all waiting commands and
+  lets the running ones finish. The outcome of a command that was running when the
+  connection closed is unknown to the client, which asks the user to check.
+
 Source Control refreshes after owner Git changes, saves from the machine editor,
 and agent activity. Use Refresh Status for changes made in an external shell.
