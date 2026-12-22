@@ -10,6 +10,8 @@ if(WIN32)
     else()
         add_compile_definitions(FAIFOCODE_SCRIPT_LAUNCHER="") # no interpreter: those tests are disabled
     endif()
+    # Built by tests/daemon (TaskCommands.h).
+    add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 
 if(APPLE)
@@ -109,7 +111,7 @@ target_link_libraries(faifocode_interface_font_tests PRIVATE
 faifocode_add_gui_test(faifocode_background_task_transport_tests AgentBackgroundTaskTransportTest.cpp)
 target_link_libraries(faifocode_background_task_transport_tests PRIVATE Qt6::Test faifocode_ai)
 
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_gui_test(faifocode_managed_background_e2e_tests ManagedBackgroundEndToEndTest.cpp)
     target_link_libraries(faifocode_managed_background_e2e_tests PRIVATE
         Qt6::Test faifocode_ai faifocode_daemon_core)
@@ -502,6 +504,10 @@ if(TARGET faifocode_script_launcher)
             add_dependencies(${target} faifocode_script_launcher)
         endif()
     endforeach()
+endif()
+
+if(TARGET faifocode_task_command_fixture)
+    add_dependencies(faifocode_managed_background_e2e_tests faifocode_task_command_fixture)
 endif()
 
 if(APPLE)

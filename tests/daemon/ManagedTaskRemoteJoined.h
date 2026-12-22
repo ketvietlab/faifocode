@@ -2,6 +2,7 @@
 
 #include "FakeCodex.h"
 #include "RemoteJobsRunnerEnd.h"
+#include "TaskCommands.h"
 #include "providers/CodexAdapter.h"
 #include "runner/entry/RemoteJobEntry.h"
 #include "runtime/ManagedTaskRuntime.h"
@@ -166,7 +167,7 @@ struct Joined {
                 {"kind", "process"},
                 {"title", "Build"},
                 {"timeout_ms", timeoutMs},
-                {"execution_spec", QJsonObject{{"argv", QJsonArray{"/usr/bin/printf", "local"}},
+                {"execution_spec", QJsonObject{{"argv", task_commands::print("local")},
                                                {"cwd", cwd},
                                                {"env_delta", QJsonObject{}}}}};
     }
