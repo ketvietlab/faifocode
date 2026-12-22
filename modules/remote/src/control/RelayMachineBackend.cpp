@@ -1,14 +1,17 @@
 #include "control/RelayMachineBackend.h"
 #include "control/ControlV2Client.h"
+#include "control/RelayAccess.h"
 #include "control/RelayEventStream.h"
 #include <QDateTime>
 #include <QTimer>
 #include <climits>
 
-// Connection states and reads of the Relay backend; RelayMachineCommands.cpp holds the writes.
+// Connection states and reads of the Relay backend; RelayMachineCommands.cpp holds the writes and
+// RelayMachineAccess.cpp how a link ends.
 namespace faifocode::remote {
 namespace {
-// Answers that mean this device may not use the relay any more: no retry until a new sign-in.
+// Answers that mean this device or its account may not use the relay any more: no retry until a
+// new sign-in or, for a refused account, until it has Relay access again.
 bool fatalCode(const QString& error) {
     static const QStringList codes{"invalid_access",
                                    "device_not_paired",
@@ -17,7 +20,7 @@ bool fatalCode(const QString& error) {
                                    "Sign in before connecting to a remote host.",
                                    "Credential subject changed.",
                                    "Account changed."};
-    return codes.contains(error);
+    return relayAccessRefused(error) || codes.contains(error);
 }
 // Failures of the link itself; any other error belongs to one request.
 bool transient(const QString& error) {
@@ -64,7 +67,8 @@ QString RelayMachineBackend::machineId() const {
 QStringList RelayMachineBackend::pendingCommands() const {
     QStringList ids;
     for (const auto& entry : outbox_.pending())
-        ids.append(entry.id());
+        if (!ended_.contains(entry.id()))
+            ids.append(entry.id());
     return ids;
 }
 
@@ -95,38 +99,6 @@ void RelayMachineBackend::connectToRelay() {
 
 void RelayMachineBackend::disconnectFromRelay() {
     fence(QStringLiteral("Disconnected from the relay."));
-}
-
-void RelayMachineBackend::fence(const QString& reason) {
-    ++generation_;
-    if (stream_)
-        stream_->flush();
-    ++eventsRound_;
-    pollingEvents_ = false;
-    retry_->stop();
-    capabilityRetry_->stop();
-    events_->stop();
-    delivering_.clear();
-    recoveringPreparations_.clear();
-    // A new connection reads unrecorded results back at the first retry step again.
-    recordAttempts_.clear();
-    const auto callbacks = std::exchange(callbacks_, {});
-    for (auto it = callbacks.cbegin(); it != callbacks.cend(); ++it) {
-        const auto id = it.key();
-        const auto callback = it.value();
-        QString storage;
-        if (outbox_.isPending(id) && unsent_.contains(id) && outbox_.withdraw(id, &storage)) {
-            // It never left this device and now never will: a failure the UI can trust.
-            unsent_.remove(id);
-            callback({}, reason);
-        } else if (outbox_.isPending(id)) {
-            // The relay may hold it and run it later: not a failure.
-            callback({{"status", "queued"}, {"command_id", id}}, {});
-        } else {
-            callback({}, reason);
-        }
-    }
-    setState(ConnectionState::Offline, reason);
 }
 
 void RelayMachineBackend::probe() {
@@ -188,6 +160,10 @@ bool RelayMachineBackend::fatal(const QString& error) const {
 }
 
 void RelayMachineBackend::failed(const QString& error) {
+    if (relayAccessRefused(error)) {
+        endAccess({});
+        return;
+    }
     if (fatal(error)) {
         // Revoked, signed out or another account: no result in flight may reach the UI.
         fence(error == QLatin1String("Account changed.")
@@ -243,7 +219,7 @@ MachineBackend::Callback RelayMachineBackend::fenced(Callback callback) {
         }
         if (!error.isEmpty())
             failed(error);
-        callback(result, error);
+        callback(result, relayErrorText(error));
     };
 }
 
@@ -259,7 +235,7 @@ void RelayMachineBackend::project(std::function<void(const QJsonObject&, const Q
             }
             if (!error.isEmpty()) {
                 failed(error);
-                done({}, error);
+                done({}, relayErrorText(error));
                 return;
             }
             const auto projection = value.toObject();

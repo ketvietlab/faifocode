@@ -1,5 +1,6 @@
 #include "control/ControlV2Client.h"
 #include "cloud/ControlEndpoint.h"
+#include "control/RelayAccess.h"
 #include "control/RelayEventFeed.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -180,30 +181,38 @@ void ControlV2Client::request(const QByteArray& method, const QString& path, con
             });
 }
 void ControlV2Client::authorized(const QByteArray& method, const QString& path,
-                                 const QJsonValue& body, Callback done) {
+                                 const QJsonValue& body, Callback done, const bool resend) {
     const auto epoch = epoch_;
-    accessToken([this, epoch, method, path, body, done = std::move(done)](const QString& token,
-                                                                          const QString& error) {
+    accessToken([this, epoch, method, path, body, resend,
+                 done = std::move(done)](const QString& token, const QString& error) {
         if (epoch != epoch_ || !error.isEmpty()) {
             done({}, error.isEmpty() ? "Account changed." : error);
             return;
         }
-        request(
-            method, path, body, token,
-            [done = std::move(done)](int status, const QJsonValue& value, const QString& error) {
-                if (!error.isEmpty() || (status >= 200 && status < 300)) {
-                    done(value, error);
-                    return;
-                }
-                // A coded answer is the relay's verdict. Without a code, a server error, a
-                // timeout or a rate limit is the link (kept and retried); anything else refuses
-                // this request.
-                const auto code = value.toObject().value("code").toString();
-                const bool temporary = status >= 500 || status == 408 || status == 429;
-                done(value, !code.isEmpty() ? code
-                            : temporary     ? QStringLiteral("Control transport failed.")
-                                            : QStringLiteral("Control refused the request."));
-            });
+        request(method, path, body, token,
+                [this, method, path, body, token, resend, done = std::move(done)](
+                    int status, const QJsonValue& value, const QString& error) {
+                    if (!error.isEmpty() || (status >= 200 && status < 300)) {
+                        done(value, error);
+                        return;
+                    }
+                    // A coded answer is the relay's verdict. Without a code, a server error, a
+                    // timeout or a rate limit is the link (kept and retried); anything else refuses
+                    // this request.
+                    const auto code = value.toObject().value("code").toString();
+                    const bool temporary = status >= 500 || status == 408 || status == 429;
+                    if (resend && code == QLatin1String("invalid_access") &&
+                        (refreshing_ || token != credential_.value("accessToken").toString())) {
+                        // The session was rotated while this request was in flight.
+                        authorized(method, path, body, done, false);
+                        return;
+                    }
+                    if (relayAccessRefused(code))
+                        entitlementRefused(token);
+                    done(value, !code.isEmpty() ? code
+                                : temporary     ? QStringLiteral("Control transport failed.")
+                                                : QStringLiteral("Control refused the request."));
+                });
     });
 }
 void ControlV2Client::listSessions(Callback done) {

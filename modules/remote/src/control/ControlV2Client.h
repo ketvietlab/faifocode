@@ -42,6 +42,10 @@ class ControlV2Client final : public QObject {
     // The account entitlements the relay named in the signed-in session ("entitlements"), or
     // nullopt when it named none (signed out, or a relay that does not send them yet).
     [[nodiscard]] std::optional<QStringList> entitlements() const;
+    // Rotates the session now, so entitlements() names what the account holds today rather than
+    // what it held at the last rotation. The client does this by itself once when the relay
+    // refuses a request with entitlement_required.
+    void refreshEntitlements();
     // Returns the relay-owned authorization URL; the UI opens it in the system browser.
     void startSignIn(Callback done);
     void cancelSignIn();
@@ -133,6 +137,8 @@ class ControlV2Client final : public QObject {
     // The relay refused the refresh credential: this client is signed out and every response
     // still in flight is fenced.
     void credentialRevoked();
+    // A rotation of the session named other entitlements than the session had.
+    void entitlementsChanged();
     // A worktree.configuration.read verdict landed: a new projection shows or rejects it.
     void worktreesVerified();
 
@@ -190,9 +196,18 @@ class ControlV2Client final : public QObject {
     using Reply = std::function<void(int, const QJsonValue&, const QString&)>;
     void request(const QByteArray& method, const QString& path, const QJsonValue& body,
                  const QString& bearer, Reply done);
+    // `resend`: a request refused only because the session was rotated while it was in flight is
+    // sent once more with the new access token.
     void authorized(const QByteArray& method, const QString& path, const QJsonValue& body,
-                    Callback done);
+                    Callback done, bool resend = true);
     void accessToken(std::function<void(const QString&, const QString&)> done);
+    [[nodiscard]] bool accessTokenFresh() const;
+    // Rotates the session although its access token is still fresh.
+    void rotateNow();
+    // The relay refused the account a request sent with `token`.
+    void entitlementRefused(const QString& token);
+    // Ends a rotation: `answered` when the relay refused it, so the session is as it was.
+    void settleRefresh(const QString& failure, bool answered);
     void sessionKeys(const QJsonObject& session,
                      std::function<void(const QByteArray&, const QString&)> done);
     void senderKey(const QString& id, int version,
@@ -240,6 +255,11 @@ class ControlV2Client final : public QObject {
     QPointer<daemon::BrowserSignIn> browserSignIn_;
     quint64 signInEpoch_{0};
     bool refreshing_{false};
+    // The next access rotates the session first, however fresh its token is.
+    bool rotationDue_{false};
+    // The entitlements were read again after a refusal; no further refusal rotates the session
+    // until it is rotated for another reason.
+    bool refusalRefreshed_{false};
     QList<std::function<void(const QString&, const QString&)>> refreshWaiters_;
 };
 } // namespace faifocode::remote

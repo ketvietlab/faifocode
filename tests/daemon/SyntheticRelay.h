@@ -64,6 +64,14 @@ class SyntheticRelay {
     QSet<QString> refusedKinds;
     // Session command kinds the relay answers with this status and no error code (an outage).
     QHash<QString, int> unavailableKinds;
+    // The account has no Relay access: commands and pairing (refuseCommands) or reads of commands
+    // (refuseReads) are answered 403 entitlement_required, as the relay checks on each request.
+    bool refuseCommands{false};
+    bool refuseReads{false};
+    // POST /v2/auth/refresh: how often, and the entitlements the rotated session names (none
+    // named while unset).
+    int refreshes{0};
+    std::optional<QJsonArray> entitlements;
     // Worktree label the host signs, when it differs from the relay's index.
     QHash<QString, QString> hostLabels;
     QJsonArray worktrees;
@@ -150,6 +158,17 @@ class SyntheticRelay {
             network.nextFailure = QNetworkReply::ConnectionRefusedError;
             return std::pair{0, QJsonObject{}};
         }
+        if (method == "POST" && path == "/v2/auth/refresh") {
+            const auto letter = QChar('a' + refreshes++ % 26);
+            auto rotated = credential();
+            rotated.insert("accessToken", "faifocode_access_" + QString(43, letter));
+            rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, letter));
+            if (entitlements)
+                rotated.insert("entitlements", *entitlements);
+            return std::pair{200, rotated};
+        }
+        if (path.startsWith("/v2/mobile/pairing/") && refuseCommands)
+            return refusedAccount();
         if (method == "PUT" && path == "/v2/mobile/device/capabilities") {
             if (failCapabilityPuts > 0) {
                 --failCapabilityPuts;
@@ -171,7 +190,9 @@ class SyntheticRelay {
             return std::nullopt;
         }
         const auto body = QJsonDocument::fromJson(bytes).object();
-        if (restore != nullptr &&
+        if (refuseCommands && path.startsWith("/v2/mobile/restore-requests/"))
+            return refusedAccount();
+        if (!refuseCommands && restore != nullptr &&
             (path.startsWith("/v2/mobile/restore-requests/") ||
              (body.value("kind") == "transcript.restore_window" &&
               path == "/v2/mobile/sessions/" + restore->session + "/commands")))
@@ -209,12 +230,18 @@ class SyntheticRelay {
         return std::nullopt;
     }
 
+    static std::pair<int, QJsonObject> refusedAccount() {
+        return {403, {{"code", "entitlement_required"}, {"message", "Relay access required."}}};
+    }
+
     // As createSessionCommand / createCommand: a repeated idempotency key with the same body
     // answers the stored command; a different body is idempotency_conflict.
     std::optional<std::pair<int, QJsonObject>> accept(const QJsonObject& body,
                                                       const QByteArray& bytes, bool worktree) {
         const auto id = body.value("id").toString();
         ++submissions[id];
+        if (refuseCommands)
+            return refusedAccount();
         if (refusedKinds.contains(body.value("kind").toString()))
             return std::pair{400, QJsonObject{}};
         if (unavailableKinds.contains(body.value("kind").toString()))
@@ -256,6 +283,8 @@ class SyntheticRelay {
     std::optional<std::pair<int, QJsonObject>> read(const QString& id) {
         ++commandReads;
         ++readsOfCommand[id];
+        if (refuseReads)
+            return refusedAccount();
         if (!commands.contains(id))
             return std::pair{404, QJsonObject{{"code", "command_not_found"}, {"message", ""}}};
         auto dto = commands.value(id);

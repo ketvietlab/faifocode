@@ -2,6 +2,7 @@
 #include "MachineAttachmentUpload.h"
 #include "MachineRows.h"
 #include "SyntheticRelay.h"
+#include "control/RelayAccess.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -1688,6 +1689,176 @@ class RemoteRelayBackendTest final : public QObject {
         settledListing(backend, &listing);
         QCOMPARE(worktreeNamed(listing, "wt-locked").value("verified").toString(), "host_read");
         QVERIFY(rejection(listing, "wt-locked").isEmpty());
+    }
+
+    // The account lost Relay access: the relay answers 403 entitlement_required.
+    void aRefusedAccountEndsItsCommandsForGood_data() {
+        QTest::addColumn<bool>("create");
+        QTest::newRow("turn") << false;
+        QTest::newRow("new-conversation") << true;
+    }
+    void aRefusedAccountEndsItsCommandsForGood() {
+        QFETCH(bool, create);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("outbox.json");
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        relay.entitlements = QJsonArray{};
+        QSignalSpy entitlements(&client, &ControlV2Client::entitlementsChanged);
+        int total = 0;
+        const auto submitted = [&relay] {
+            int count = 0;
+            for (const auto& times : std::as_const(relay.submissions))
+                count += times;
+            return count;
+        };
+        {
+            RelayMachineBackend backend(&client, "linux-host", fastOptions(path));
+            connectAndWait(backend);
+            QJsonObject listing;
+            settledListing(backend, &listing);
+            relay.hostPaused = true;
+            Answer waiting;
+            backend.renameConversation("opaque-session", 3, "Later", waiting.callback());
+            QTRY_COMPARE(readsOf(relay, "session.rename"), 1);
+            QCOMPARE(backend.pendingCommands().size(), 1);
+
+            QSignalSpy completed(&backend, &MachineBackend::commandCompleted);
+            relay.refuseCommands = true;
+            Answer refused;
+            if (create)
+                backend.createSession(
+                    {{"repository_id", "repo-1"}, {"worktree_id", "wt-a"}, {"prompt", "Start"}},
+                    refused.callback());
+            else
+                backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, refused.callback());
+            QTRY_VERIFY(refused.done);
+            // The refused command never ran; the one the relay already held may have.
+            QCOMPARE(refused.error, relayAccessHint());
+            QVERIFY(waiting.done);
+            QVERIFY2(waiting.error.contains("may already have run"), qPrintable(waiting.error));
+            QVERIFY(waiting.error.endsWith(relayAccessHint()));
+            QCOMPARE(completed.size(), 2);
+            QCOMPARE(backend.connectionState(), ConnectionState::Offline);
+            QCOMPARE(backend.connectionReason(), relayAccessHint());
+            QVERIFY(backend.pendingCommands().isEmpty());
+            // The session is read again once, and nothing else is asked.
+            QTRY_COMPARE(entitlements.size(), 1);
+            QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
+            QTest::qWait(50);
+            const auto requests = network.paths.size();
+            QTest::qWait(200);
+            QCOMPARE(network.paths.size(), requests);
+            QCOMPARE(relay.refreshes, 1);
+            // A request made meanwhile fails at once with the hint.
+            Answer later;
+            backend.startTurn("opaque-session", 3, {{"prompt", "Again"}}, later.callback());
+            QVERIFY(later.done);
+            QCOMPARE(later.error, relayAccessHint());
+
+            // Access returns: the same backend connects again and sends nothing old.
+            total = submitted();
+            relay.refuseCommands = false;
+            relay.hostPaused = false;
+            connectAndWait(backend);
+            QTest::qWait(100);
+            QCOMPARE(submitted(), total);
+            QCOMPARE(relay.readsOfCommand.value(commandOf(relay, "session.create")), 0);
+            QCOMPARE(readsOf(relay, "session.start_turn"), 0);
+            Answer again;
+            backend.startTurn("opaque-session", 3, {{"prompt", "Asked again"}}, again.callback());
+            QTRY_VERIFY(again.done);
+            QVERIFY2(again.error.isEmpty(), qPrintable(again.error));
+            total = submitted();
+        }
+        // Nor does the next process.
+        RelayMachineBackend restarted(&client, "linux-host", fastOptions(path));
+        QVERIFY(restarted.pendingCommands().isEmpty());
+        connectAndWait(restarted);
+        QTest::qWait(100);
+        QCOMPARE(submitted(), total);
+    }
+
+    void accessRevokedWhileACommandRunsEndsTheLink() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        connectAndWait(backend);
+        Answer listing;
+        backend.listConversations({}, listing.callback());
+        QTRY_VERIFY(listing.done);
+        relay.hostPaused = true;
+        Answer turn;
+        backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+        const auto reads = relay.commandReads;
+        QTRY_VERIFY(relay.commandReads > reads + 1);
+        QVERIFY(!turn.done);
+        relay.refuseReads = true;
+        QTRY_VERIFY(turn.done);
+        QVERIFY2(turn.error.contains("may already have run"), qPrintable(turn.error));
+        QVERIFY(!turn.error.contains("entitlement_required"));
+        QCOMPARE(backend.connectionState(), ConnectionState::Offline);
+        QCOMPARE(backend.connectionReason(), relayAccessHint());
+        QTRY_COMPARE(relay.refreshes, 1);
+
+        // A read that is refused says the same, and ends the link too.
+        relay.refuseReads = false;
+        relay.hostPaused = false;
+        connectAndWait(backend);
+        relay.refuseCommands = true;
+        Answer approvals;
+        backend.pendingApprovals("opaque-session", 3, {}, approvals.callback());
+        QTRY_VERIFY(approvals.done);
+        QCOMPARE(approvals.error, relayAccessHint());
+        QCOMPARE(backend.connectionState(), ConnectionState::Offline);
+        QCOMPARE(relay.submissions.value(commandOf(relay, "session.start_turn")), 1);
+    }
+
+    void anEndedCommandIsNotSentWhileItsRecordCannotBeWritten() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("outbox.json");
+        const auto backup = dir.filePath("saved.json");
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RelayMachineBackend backend(&client, "linux-host", fastOptions(path));
+        connectAndWait(backend);
+        Answer listing;
+        backend.listConversations({}, listing.callback());
+        QTRY_VERIFY(listing.done);
+        relay.hostPaused = true;
+        Answer turn;
+        backend.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+        QTRY_COMPARE(readsOf(relay, "session.start_turn"), 1);
+        const auto id = commandOf(relay, "session.start_turn");
+        QVERIFY(QFile::rename(path, backup));
+        QVERIFY(QDir().mkdir(path)); // QSaveFile cannot replace a directory.
+        backend.endRelayAccess();
+        QVERIFY(turn.done);
+        QVERIFY(!turn.error.isEmpty());
+        QVERIFY(backend.pendingCommands().isEmpty());
+        relay.hostPaused = false;
+        connectAndWait(backend);
+        QTest::qWait(100);
+        QCOMPARE(relay.submissions.value(id), 1);
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(QFile::rename(backup, path));
+        backend.disconnectFromRelay();
+        connectAndWait(backend);
+        QTRY_VERIFY([&] {
+            CommandOutbox disk(path);
+            return disk.load() && disk.isCompleted(id) && !disk.isPending(id);
+        }());
+        QCOMPARE(relay.submissions.value(id), 1);
+        QCOMPARE(relay.executions.value(id), 0);
     }
 };
 

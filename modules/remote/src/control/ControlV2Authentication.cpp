@@ -51,6 +51,8 @@ bool ControlV2Client::setCredential(const QJsonObject& credential, QString* erro
     pairingClaims_.clear();
     pairingHosts_.clear();
     refreshing_ = false;
+    rotationDue_ = false;
+    refusalRefreshed_ = false;
     ++pairingEpoch_;
     credentials_.remove("refresh-operation");
     const auto waiters = std::exchange(refreshWaiters_, {});
@@ -144,6 +146,43 @@ void ControlV2Client::startSignIn(Callback done) {
             done(QJsonObject{{"authorizationUrl", page.toString(QUrl::FullyEncoded)}}, {});
         });
 }
+bool ControlV2Client::accessTokenFresh() const {
+    return QDateTime::fromString(credential_.value("expiresAt").toString(), Qt::ISODateWithMs) >
+           QDateTime::currentDateTimeUtc().addSecs(30);
+}
+void ControlV2Client::refreshEntitlements() {
+    if (!signedIn())
+        return;
+    refusalRefreshed_ = false;
+    rotateNow();
+}
+void ControlV2Client::rotateNow() {
+    rotationDue_ = true;
+    accessToken([](const QString&, const QString&) {});
+}
+void ControlV2Client::entitlementRefused(const QString& token) {
+    // The relay reads the account's grants on every request, while the session names them as of
+    // its last rotation: rotate it once. Requests refused together share that rotation, and one
+    // sent before it says nothing about the session there is now.
+    if (refusalRefreshed_ || refreshing_ || token != credential_.value("accessToken").toString())
+        return;
+    refusalRefreshed_ = true;
+    rotateNow();
+}
+void ControlV2Client::settleRefresh(const QString& failure, const bool answered) {
+    refreshing_ = false;
+    // Without an answer the relay may have rotated the session already: the next access asks
+    // again with the same operation, which replays that rotation.
+    if (failure.isEmpty() || answered)
+        rotationDue_ = false;
+    if (!failure.isEmpty())
+        refusalRefreshed_ = false;
+    // A rotation that was refused before it was needed leaves a token that still works.
+    const bool usable = failure.isEmpty() || (answered && signedIn() && accessTokenFresh());
+    const auto token = usable ? credential_.value("accessToken").toString() : QString{};
+    for (const auto& waiter : std::exchange(refreshWaiters_, {}))
+        waiter(token, usable ? QString{} : failure);
+}
 void ControlV2Client::accessToken(std::function<void(const QString&, const QString&)> done) {
     if (!storageReadError_.isEmpty()) {
         done({}, storageReadError_);
@@ -159,8 +198,7 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
         credentialUnsaved_ = false;
         credentials_.remove("refresh-operation");
     }
-    if (QDateTime::fromString(credential_.value("expiresAt").toString(), Qt::ISODateWithMs) >
-        QDateTime::currentDateTimeUtc().addSecs(30)) {
+    if (!rotationDue_ && accessTokenFresh()) {
         done(credential_.value("accessToken").toString(), {});
         return;
     }
@@ -168,14 +206,14 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
     if (refreshing_)
         return;
     refreshing_ = true;
+    if (!rotationDue_)
+        refusalRefreshed_ = false;
     const auto epoch = epoch_;
     auto operation = QString::fromUtf8(credentials_.read("refresh-operation"));
     if (operation.isEmpty()) {
         operation = QUuid::createUuid().toString(QUuid::Id128);
         if (!credentials_.write("refresh-operation", operation.toUtf8())) {
-            refreshing_ = false;
-            for (const auto& waiter : std::exchange(refreshWaiters_, {}))
-                waiter({}, "Unable to persist refresh identity.");
+            settleRefresh("Unable to persist refresh identity.", true);
             return;
         }
     }
@@ -187,6 +225,7 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
         {}, [this, epoch](int status, const QJsonValue& response, const QString& error) {
             if (epoch != epoch_)
                 return;
+            const auto named = entitlements();
             QString failure = error;
             if (failure.isEmpty() && (status != 200 || !validCredential(response.toObject())))
                 failure = response.toObject().value("code").toString("Credential refresh failed.");
@@ -227,13 +266,12 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
                 pairingClaims_.clear();
                 credentials_.remove("user-session");
             }
-            refreshing_ = false;
-            const auto waiters = std::exchange(refreshWaiters_, {});
-            for (const auto& waiter : waiters)
-                waiter(failure.isEmpty() ? credential_.value("accessToken").toString() : QString{},
-                       failure);
+            const bool changed = failure.isEmpty() && named != entitlements();
+            settleRefresh(failure, status >= 400 && status < 500);
             if (revoked)
                 emit credentialRevoked();
+            else if (changed)
+                emit entitlementsChanged();
         });
 }
 void ControlV2Client::signOut(Callback done) {
@@ -251,6 +289,8 @@ void ControlV2Client::signOut(Callback done) {
     pairingClaims_.clear();
     pairingHosts_.clear();
     refreshing_ = false;
+    rotationDue_ = false;
+    refusalRefreshed_ = false;
     ++pairingEpoch_;
     // Emptied before the credential is removed, as in setCredential: a credential that
     // survives a failed removal must not adopt host keys on the next start (#88).
