@@ -77,6 +77,36 @@ replace the one the user asked for last. Routine diff errors, such as a file
 outside the repository or Git's own error message, appear in the status bar
 instead of a dialog.
 
+## FaifoTerm tabs
+
+A FaifoTerm tab in a Git repository shows `repository · branch`, followed by the folder name in
+parentheses for a linked worktree, and a dot when there are uncommitted changes. A detached `HEAD`
+shows its short commit instead of a branch. The tooltip has the full path. A tab outside any
+repository keeps its folder's name, and a title the user gave a tab always wins. Long names are
+shortened in the middle, because branches often differ only at their end.
+
+`New Tab in Worktree` lists the worktrees of the current tab's repository and opens a shell in the
+chosen one. It changes no checkout. The tab's context menu also has `Copy Path` and
+`Reveal in Finder`.
+
+`GitLocationReader` answers where a folder is. It is separate from `GitService`, which serves one
+open workspace and watches it:
+
+- A tab asks when its folder changes and when a command finishes in it. There is no timer and no
+  file watcher, so changes made by another program appear after the tab's next command.
+- The folder is touched only in the reader's own thread and in the `git` processes it starts there.
+  A slow, broken or vanished repository delays the label, never typing. Each command has a time
+  limit, a new folder replaces the question about the old one, and repeated questions about one
+  folder collapse into a single later one.
+- A shell can enter a repository that nobody chose to trust. The reader therefore turns off
+  `core.fsmonitor`, blanks the filter drivers that the repository's own config defines, does not
+  look inside submodules, and allows no network access or lazy fetch. Filters from the user's own
+  config, such as Git LFS, still run. A file that needs a blanked filter can count as changed.
+- When Git finds the checkout but cannot read its status, the tab shows the repository without a
+  branch or a dot, and the tooltip says so.
+- Without Git, tabs keep their folder names. On macOS the reader checks for the command line tools
+  before it runs `/usr/bin/git`, so changing folders never opens the system's offer to install them.
+
 ## Linux machine windows over SSH
 
 The desktop sends GitService commands over the SSH-forwarded owner socket when
