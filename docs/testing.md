@@ -159,6 +159,24 @@ test target) with MSVC. What differs from the other jobs:
 `faifocode_agent_tests` takes about 15 minutes on some Windows machines, so these
 jobs run CTest with `--timeout 1800`.
 
+A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
+these out of a Windows tree, so they are not in the exclude list:
+
+- tests of platform code Windows does not have: the runner app, peer, pairing and
+  run suites, macOS packaging, signing, keychain and autorelease tests;
+- the managed task host, continuation, fork, IPC, origin and remote tests and the
+  managed background end-to-end test (macOS and Linux only), and the managed task
+  runtime and native job executor tests (macOS only). Windows managed process jobs
+  are covered by `faifocode_native_job_windows_tests`;
+- the daemon runner link and Linux probe wait tests, and the journal query audit,
+  which is added only where CMake finds a system SQLite.
+
+Two registered tests do not run there either:
+`faifocode_claude_sidecar_posix_tests` is disabled on Windows in
+`tests/daemon/CMakeLists.txt`, because those sidecar files spawn POSIX helpers and
+assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
+itself anywhere but Linux.
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of

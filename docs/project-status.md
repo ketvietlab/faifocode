@@ -1171,8 +1171,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
   Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,
   Atlas WebView, computer use hidden in the UI); this is a separate check that needs an interactive
-  Windows session. The tests not passing yet on Windows are named in
-  `tests/ci-excluded-windows.txt`.
+  Windows session. The `pro-windows` job runs the Pro tests that CMake registers on Windows,
+  which are fewer than on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
   CPU/frame-time/RSS evidence for the bounded transcript renderer. Giant bodies
   already use block rows and the active presentation window is capped at 300
