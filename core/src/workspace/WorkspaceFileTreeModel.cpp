@@ -89,7 +89,7 @@ void WorkspaceFileTreeModel::refresh() {
     while (!pending.empty()) {
         Node* node = pending.back();
         pending.pop_back();
-        if (!node->listed)
+        if (!node->directory || !node->listed)
             continue;
         load(node);
         for (const auto& child : node->children)
@@ -99,7 +99,7 @@ void WorkspaceFileTreeModel::refresh() {
 
 void WorkspaceFileTreeModel::refreshDirectory(const QString& directory) {
     Node* node = nodeFor(directory);
-    if (node != nullptr && (node->listed || node->listing))
+    if (node != nullptr && node->directory && (node->listed || node->listing))
         load(node);
 }
 

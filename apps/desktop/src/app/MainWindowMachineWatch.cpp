@@ -2,6 +2,7 @@
 #include "app/MachineWatch.h"
 #include "app/MainWindow.h"
 
+#include "DaemonClient.h"
 #include "editor/EditorWidget.h"
 #include "git/GitService.h"
 
