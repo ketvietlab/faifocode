@@ -896,10 +896,11 @@ class MachineEndToEndTest final : public QObject {
         });
         auto* repositoryList = remote->findChild<SidebarRepositoryList*>();
         QVERIFY(repositoryList != nullptr);
-        std::unique_ptr<QMenu> menu;
+        QPointer<QMenu> menu; // The window owns it and can close first.
         QAction* removeAction = nullptr;
         const auto offered = [&] {
-            menu.reset(repositoryList->createRepositoryMenu(secondRepository, remote));
+            delete menu.data();
+            menu = repositoryList->createRepositoryMenu(secondRepository, remote);
             removeAction =
                 menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
             return removeAction != nullptr;

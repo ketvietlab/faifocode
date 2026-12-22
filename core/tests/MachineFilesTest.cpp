@@ -1,3 +1,4 @@
+#include "FaifoDialog.h"
 #include "core/Document.h"
 #include "core/WorkspaceFileSystem.h"
 #include "git/GitChangesPanel.h"
@@ -7,6 +8,7 @@
 #include <QAbstractButton>
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMap>
 #include <QMenu>
@@ -159,14 +161,21 @@ class MachineFilesTest final : public QObject {
                     if (!enabled)
                         break;
                     QTimer::singleShot(0, &panel, [&, answer] {
-                        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-                        if (box == nullptr)
+                        auto* dialog = panel.findChild<faifo::Dialog*>("messageDialog");
+                        if (dialog == nullptr)
                             return;
-                        question = box->text();
+                        for (const auto* label : dialog->findChildren<QLabel*>())
+                            question += label->text() + u'\n';
                         for (auto& file : snapshot.files)
                             file.revision = QStringLiteral("later");
                         panel.setSnapshot(snapshot);
-                        box->button(answer)->click();
+                        for (auto* button : dialog->findChildren<QAbstractButton*>())
+                            if (button->property("standardButton").toInt() == int(answer)) {
+                                button->click();
+                                return;
+                            }
+                        // Never leave the question open: the test would wait for it.
+                        dialog->reject();
                     });
                     action->trigger();
                     break;
