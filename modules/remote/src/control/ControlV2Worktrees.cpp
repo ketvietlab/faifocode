@@ -89,7 +89,8 @@ void ControlV2Client::prepareWorktreeCommand(const QJsonObject& intent,
         });
 }
 
-void ControlV2Client::submitWorktreeCommand(const QJsonObject& envelope, Callback done) {
+void ControlV2Client::submitWorktreeCommand(const QJsonObject& envelope, Callback done,
+                                            const Wanted& wanted) {
     const auto content = envelope.value("content").toObject();
     if (deviceId_.isEmpty() || content.value("senderDeviceId").toString() != deviceId_ ||
         content.value("senderKeyVersion").toInt() != keyVersion_ ||
@@ -105,7 +106,7 @@ void ControlV2Client::submitWorktreeCommand(const QJsonObject& envelope, Callbac
     authorized("POST",
                "/v2/mobile/workspaces/" + segment(envelope.value("workspaceId").toString()) +
                    "/session-creates",
-               body, std::move(done));
+               body, std::move(done), wanted);
 }
 
 void ControlV2Client::worktreeCommand(const QJsonObject& envelope, Callback done) {
