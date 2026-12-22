@@ -330,6 +330,14 @@ target_link_libraries(faifocode_conversation_attention_tests PRIVATE
     Qt6::Test faifocode_ai faifocode_desktop_support
 )
 
+# The portable pairing QR, built here on macOS too, where the app draws with CoreImage instead.
+faifocode_add_gui_test(faifocode_pairing_qr_code_tests PairingQrCodeTest.cpp
+    "${PROJECT_SOURCE_DIR}/apps/desktop/src/remote/PairingQrCode.cpp")
+target_include_directories(faifocode_pairing_qr_code_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/apps/desktop/src")
+target_link_libraries(faifocode_pairing_qr_code_tests PRIVATE
+    Qt6::Test Qt6::Gui faifocode_qrcodegen)
+
 faifocode_add_gui_test(faifocode_remote_workspace_tests RemoteControlViewTest.cpp)
 target_include_directories(faifocode_remote_workspace_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_remote_workspace_tests PRIVATE
