@@ -184,11 +184,15 @@ class MachineEndToEndTest final : public QObject {
         QFETCH(bool, dark);
         QVERIFY(QSettings().fileName().startsWith(settings_.path() + "/"));
         QVERIFY(!QSettings().contains(QStringLiteral("workspace/lastRoot")));
-        ThemeManager theme(*qApp);
+        // The selected theme is a file every running copy of these tests would share and follow.
+        ThemeManager theme(*qApp, nullptr, QDir(settings_.path()).filePath("color-schemes"));
         const auto restoreTheme = qScopeGuard([&] { theme.setMode(ThemeManager::Mode::Light); });
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
         bar.applyZoom(100);
+        // As the window does: the application's style sheet, applied again, takes the picker's
+        // height, and the theme's folder can report the selection above only later.
+        connect(&theme, &ThemeManager::themeChanged, &bar, [&bar] { bar.applyZoom(100); });
         bar.resize(ActivityBar::kWidth, 760);
         bar.show();
         QCOMPARE(bar.width(), ActivityBar::kWidth);
