@@ -22,6 +22,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QTemporaryDir>
@@ -740,6 +741,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         ProviderAdapter::DispatchGuard check;
     };
     using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    // A provider holds a call's callback until it answers or is stopped, and either can come
+    // after this host is gone. A callback given to a provider that uses the host goes through
+    // this, and is dropped then.
+    template <typename Callback> [[nodiscard]] auto whileAlive(Callback callback) {
+        return [host = QPointer<SessionHost>(this),
+                callback = std::move(callback)](const auto&... arguments) {
+            if (host)
+                callback(arguments...);
+        };
+    }
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,

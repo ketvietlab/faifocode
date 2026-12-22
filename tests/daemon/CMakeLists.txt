@@ -57,6 +57,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
     faifocode_async_question_lifetime_tests
+    faifocode_session_host_lifetime_tests
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
@@ -672,6 +673,8 @@ add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
 set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
 
 faifocode_add_daemon_test(faifocode_async_question_lifetime_tests AsyncQuestionLifetimeTest.cpp)
+# Provider replies that arrive after the host is gone.
+faifocode_add_daemon_test(faifocode_session_host_lifetime_tests SessionHostLifetimeTest.cpp)
 
 faifocode_tests_offscreen()
 faifocode_label_tests(daemon)
