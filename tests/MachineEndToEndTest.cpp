@@ -38,6 +38,7 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -805,6 +806,59 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(editorFor("a.txt") != nullptr, patience);
         QCOMPARE(editorFor("a.txt")->document().fileSystem(), machineFiles);
         QCOMPARE(editorFor("a.txt")->selectedText(), QStringLiteral("Needle"));
+
+        // Replace All needs every result: a tab with one more match than a search lists, and a
+        // search cancelled between two pages, keep it off.
+        auto* replaceAll =
+            search->findChild<QAbstractButton*>(QStringLiteral("searchReplaceAllButton"));
+        QVERIFY(replaceAll != nullptr);
+        const auto tabWith = [notesEditor](const int lines) {
+            notesEditor->replaceAllText(QByteArray("needle\n").repeated(lines));
+        };
+        tabWith(10'001);
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "notes.md"}));
+        QCOMPARE(search->resultMatchCount(), 10'000);
+        QVERIFY(search->resultsTruncated());
+        QVERIFY(!replaceAll->isEnabled());
+        tabWith(10'000);
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "notes.md"}));
+        QCOMPARE(search->resultMatchCount(), 10'000);
+        QVERIFY(replaceAll->isEnabled());
+
+        // The first files fill pages of their own; the tab after them takes the expression very
+        // long, which must not hold up the window or Cancel.
+        const QByteArray full = ("needle " + QByteArray(250, 'x') + "\n").repeated(2000);
+        QVERIFY(writeHere("found/pages-1.txt", full));
+        QVERIFY(writeHere("found/pages-2.txt", full));
+        notesEditor->replaceAllText((QByteArray(64, 'a') + "b\n").repeated(20'000));
+        search->setOptions({.query = "needle|(?:a+)+$",
+                            .regex = true,
+                            .includePatterns = "found/pages-*, notes.md"});
+        emit search->searchRequested();
+        QTRY_VERIFY_WITH_TIMEOUT(names().contains("found/pages-1.txt"), patience);
+        QElapsedTimer beat;
+        qint64 longest = 0;
+        QTimer beats;
+        connect(&beats, &QTimer::timeout, this,
+                [&] { longest = std::max(longest, beat.restart()); });
+        QTest::qWait(1'000);
+        beat.start();
+        beats.start(10);
+        QTest::qWait(1'000);
+        beats.stop();
+        QVERIFY(search->isSearching());
+        QVERIFY2(longest < 500, qPrintable(QString::number(longest)));
+        QVERIFY(!replaceAll->isEnabled());
+        beat.restart();
+        emit search->cancelRequested();
+        QVERIFY2(beat.elapsed() < 500, qPrintable(QString::number(beat.elapsed())));
+        QVERIFY(!search->isSearching());
+        QVERIFY(search->resultMatchCount() > 0);
+        QVERIFY(search->resultsTruncated());
+        QVERIFY(!replaceAll->isEnabled());
+        QVERIFY(QFile::remove(worktree + "/found/pages-1.txt"));
+        QVERIFY(QFile::remove(worktree + "/found/pages-2.txt"));
+        notesEditor->replaceAllText("needle in a tab\n");
 
         // Replace changes a tab in the editor and saves the other files on the machine; one that
         // cannot be saved there is named with the reason and left alone.

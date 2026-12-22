@@ -1,5 +1,6 @@
 #include "app/MachineFileSystem.h"
 #include "app/MachineSearch.h"
+#include "app/MachineSearchMatcher.h"
 #include "app/MainWindow.h"
 
 #include "editor/EditorWidget.h"
@@ -42,6 +43,8 @@ SearchPanel* MainWindow::ensureSearchPanel() {
     connect(searchPanel_, &SearchPanel::cancelRequested, this, [this] {
         cancelWorkspaceSearch();
         searchPanel_->setSearching(false);
+        // What was found so far stays listed, but Replace All needs every result.
+        searchPanel_->setResultsTruncated(true);
         searchPanel_->setStatusText(QStringLiteral("Search cancelled"));
     });
     connect(searchPanel_, &SearchPanel::replaceAllRequested, this, &MainWindow::replaceInWorkspace);
@@ -152,6 +155,7 @@ void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
     } else {
         if (searchPanel_ != nullptr && searchPanel_->isSearching()) {
             searchPanel_->setSearching(false);
+            searchPanel_->setResultsTruncated(true);
             searchPanel_->setStatusText(QStringLiteral("Search cancelled"));
         }
         statusBar()->showMessage(
@@ -230,6 +234,7 @@ void MainWindow::cancelWorkspaceSearch() {
     }
     if (machineTextSearch_ != nullptr) {
         machineTextSearch_->cancel();
+        machineMatcher_->cancel();
     }
     ++searchGeneration_;
 }

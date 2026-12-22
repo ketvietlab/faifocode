@@ -2,6 +2,7 @@
 // ones a This Mac window uses; only where files are listed and read differs.
 #include "DaemonClient.h"
 #include "app/MachineSearch.h"
+#include "app/MachineSearchMatcher.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
 #include "workspace/SearchPanel.h"
@@ -18,16 +19,6 @@ namespace {
 
 // The most files a machine's daemon lists for one search.
 constexpr int maximumMachineFileLimit = 200'000;
-
-QList<WorkspaceSearchMatch> matchesIn(const QJsonObject& item) {
-    QList<WorkspaceSearchMatch> matches;
-    for (const auto& value : item.value("matches").toArray()) {
-        const auto match = value.toArray();
-        matches.append({match.at(0).toInt(), match.at(1).toInt(), match.at(2).toInt(),
-                        match.at(3).toString()});
-    }
-    return matches;
-}
 
 } // namespace
 
@@ -53,11 +44,6 @@ QString MainWindow::fullScanKey(const QString& root) const {
 void MainWindow::startMachineSearch(const QString& root, const WorkspaceSearchOptions& options,
                                     const QRegularExpression& expression,
                                     const QHash<QString, QString>& openBuffers) {
-    struct Progress final {
-        // A file whose matches continue in the next item.
-        WorkspaceSearchFileResult file;
-        WorkspaceSearchSummary summary;
-    };
     const QDir folder(root);
     QHash<QString, QString> openFiles;
     for (auto it = openBuffers.cbegin(); it != openBuffers.cend(); ++it) {
@@ -65,17 +51,6 @@ void MainWindow::startMachineSearch(const QString& root, const WorkspaceSearchOp
         if (!relative.startsWith(QStringLiteral("../")) && !QDir::isAbsolutePath(relative))
             openFiles.insert(relative, it.value());
     }
-    const auto progress = std::make_shared<Progress>();
-    const auto report = [this, progress] {
-        const auto file = std::exchange(progress->file, {});
-        if (file.matches.isEmpty())
-            return;
-        ++progress->summary.fileCount;
-        if (definitionSearch_)
-            definitionResults_.append(file);
-        else if (searchPanel_ != nullptr)
-            searchPanel_->addFileResult(file);
-    };
     const QJsonObject request{{"kind", "text"},
                               {"path", root},
                               {"maximum_files", workspaceFileLimit(root)},
@@ -85,36 +60,15 @@ void MainWindow::startMachineSearch(const QString& root, const WorkspaceSearchOp
                               {"regex", options.regex},
                               {"include", options.includePatterns},
                               {"open_files", QJsonArray::fromStringList(openFiles.keys())}};
-    machineTextSearch_->start(
-        request,
-        [progress, report, openFiles, expression, folder](const QJsonArray& items) {
-            for (const auto& value : items) {
-                const auto item = value.toObject();
-                const QString relative = item.value("path").toString();
-                const int remaining = defaultSearchMatchLimit - progress->summary.matchCount;
-                if (remaining <= 0) {
-                    progress->summary.truncated = true;
-                    break;
-                }
-                // An open tab's text, saved or not, takes precedence over the file.
-                auto matches = item.value("open").toBool()
-                                   ? searchText(openFiles.value(relative), expression, remaining)
-                                   : matchesIn(item);
-                if (matches.size() > remaining) {
-                    matches.resize(remaining);
-                    progress->summary.truncated = true;
-                }
-                progress->summary.matchCount += static_cast<int>(matches.size());
-                progress->file.path = folder.filePath(relative);
-                progress->file.relativePath = relative;
-                progress->file.matches.append(matches);
-                if (!item.value("more").toBool())
-                    report();
-            }
+    machineMatcher_->start(
+        {.root = root, .expression = expression, .openFiles = openFiles},
+        [this](const WorkspaceSearchFileResult& file) {
+            if (definitionSearch_)
+                definitionResults_.append(file);
+            else if (searchPanel_ != nullptr)
+                searchPanel_->addFileResult(file);
         },
-        [this, progress, report](const MachineSearch::Outcome& outcome) {
-            report();
-            auto summary = progress->summary;
+        [this](WorkspaceSearchSummary summary, const MachineSearch::Outcome& outcome) {
             summary.truncated = summary.truncated || outcome.truncated || !outcome.error.isEmpty();
             const bool definition = definitionSearch_;
             if (definition && !outcome.error.isEmpty()) {
@@ -139,6 +93,9 @@ void MainWindow::startMachineSearch(const QString& root, const WorkspaceSearchOp
                     tr("No results in the files searched. This folder has too many to search "
                        "them all."));
         });
+    machineTextSearch_->start(
+        request, [this](const QJsonArray& items) { machineMatcher_->add(items); },
+        [this](const MachineSearch::Outcome& outcome) { machineMatcher_->end(outcome); });
 }
 
 void MainWindow::listMachineFiles(const QString& root) {

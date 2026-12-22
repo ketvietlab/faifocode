@@ -6,6 +6,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
 #include "app/MachineSearch.h"
+#include "app/MachineSearchMatcher.h"
 #include "git/GitService.h"
 #include "workspace/ActivityBar.h"
 
@@ -42,6 +43,7 @@ void MainWindow::setupMachineWindow() {
     // read and saved through the machine's daemon (phase 3).
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
     machineTextSearch_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
+    machineMatcher_ = new MachineSearchMatcher(this);
     machineFileList_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
     // What the window itself creates, renames or removes shows the next time Quick Open opens.
     connect(machineFiles_, &MachineFileSystem::directoryChanged, this,

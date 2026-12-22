@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceSearch.h"
 
+#include "workspace/PinnedWorktree.h"
 #include "workspace/WorkspaceSearch.h"
 
 #include <QDir>
@@ -126,10 +127,10 @@ QJsonObject OwnerWorkspaceSearch::start(const QJsonObject& payload, const QStrin
     if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
         return failed("invalid_path", "Enter an absolute path on this machine.");
     const QString root = QFileInfo(supplied).canonicalFilePath();
-    const bool registered = std::any_of(roots.cbegin(), roots.cend(), [&root](const auto& known) {
-        return QFileInfo(known).canonicalFilePath() == root;
-    });
-    if (root.isEmpty() || !registered)
+    // Roots are registered canonical. One that resolves elsewhere now was replaced by a link, so
+    // it is compared as registered, never resolved again.
+    const auto worktree = roots.contains(root) ? PinnedWorktree::open(root) : nullptr;
+    if (!worktree)
         return failed("outside_workspace", "Search needs a repository added on this machine.");
 
     const QString kind = payload.value("kind").toString();
@@ -187,9 +188,14 @@ QJsonObject OwnerWorkspaceSearch::start(const QJsonObject& payload, const QStrin
     const int files = std::clamp(payload.value("maximum_files").toInt(defaultWorkspaceFileLimit), 1,
                                  limits_.files);
     // The destructor waits for the workers, so `this` outlives them.
-    workers_.start([this, search, root, kind, files, options, expression, openFiles] {
-        const auto listed =
-            collectWorkspaceFiles(root, files, &search->cancelled, limits_.listingBytes);
+    workers_.start([this, search, root, worktree, kind, files, options, expression, openFiles,
+                    onListed = listedForTest_] {
+        auto listed = collectWorkspaceFiles(root, files, &search->cancelled, limits_.listingBytes);
+        // The listing goes by path. If that path leads elsewhere by now, so may the names.
+        if (!worktree->inPlace())
+            listed = {.relativePaths = {}, .truncated = true};
+        if (onListed)
+            onListed();
         if (kind == "files") {
             for (const auto& path : listed.relativePaths) {
                 if (search->cancelled)
@@ -217,11 +223,16 @@ QJsonObject OwnerWorkspaceSearch::start(const QJsonObject& payload, const QStrin
                 append(search, item, encodedBytes(item));
             }
         };
+        const auto read = [&worktree](const QString& path, QString* text) {
+            QByteArray bytes;
+            return worktree->read(path, maximumSearchFileBytes, &bytes) &&
+                   decodeSearchableText(bytes, text);
+        };
         const auto searchFiles = [&](const QStringList& paths) {
             if (paths.isEmpty() || remaining <= 0)
                 return;
             const auto summary = searchWorkspaceFiles(root, {paths, false}, options, expression, {},
-                                                      &search->cancelled, report, remaining);
+                                                      &search->cancelled, report, remaining, read);
             remaining -= summary.matchCount;
             truncated = truncated || summary.truncated;
         };

@@ -60,11 +60,15 @@ inline constexpr int maximumSearchPreviewLength = 300;
 // Reads a file for searching, decoded as the editor would (UTF-8, UTF-16 with a byte order
 // mark, or Latin-1). Returns false for missing, oversized or binary files.
 [[nodiscard]] bool readSearchableFile(const QString& path, QString* text);
+// The same for bytes already read. Returns false for binary content.
+[[nodiscard]] bool decodeSearchableText(const QByteArray& raw, QString* text);
 // Replaces matches line by line and keeps line endings. With `regex`, \1 or $1 insert groups.
 [[nodiscard]] QString replaceInText(const QString& text, const QRegularExpression& expression,
                                     const QString& replacement, bool regex, int* replacements);
 
 using WorkspaceSearchFileCallback = std::function<void(const WorkspaceSearchFileResult&)>;
+// Reads a listed file as readSearchableFile() does, for a caller that opens files its own way.
+using WorkspaceSearchReader = std::function<bool(const QString& relativePath, QString* text)>;
 
 // Scans workspace files from disk without any content index. `openBuffers` maps canonical
 // absolute paths to unsaved editor text that replaces the file on disk. Safe to call from
@@ -77,11 +81,11 @@ searchWorkspace(const QString& rootPath, const WorkspaceSearchOptions& options,
                 int maximumFiles = defaultWorkspaceFileLimit);
 
 // Searches a file list that was already collected, so a lookup does not walk the tree again.
-[[nodiscard]] WorkspaceSearchSummary
-searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
-                     const WorkspaceSearchOptions& options, const QRegularExpression& expression,
-                     const QHash<QString, QString>& openBuffers, const std::atomic_bool* cancelled,
-                     const WorkspaceSearchFileCallback& onFile,
-                     int maximumMatches = defaultSearchMatchLimit);
+// Files are read with `reader` when there is one, otherwise from `rootPath`.
+[[nodiscard]] WorkspaceSearchSummary searchWorkspaceFiles(
+    const QString& rootPath, const WorkspaceFileList& files, const WorkspaceSearchOptions& options,
+    const QRegularExpression& expression, const QHash<QString, QString>& openBuffers,
+    const std::atomic_bool* cancelled, const WorkspaceSearchFileCallback& onFile,
+    int maximumMatches = defaultSearchMatchLimit, const WorkspaceSearchReader& reader = {});
 
 } // namespace faifocode

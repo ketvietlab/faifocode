@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace faifocode::daemon {
 
@@ -52,6 +53,8 @@ class OwnerWorkspaceSearch final : public QObject {
     // `roots` are the registered worktrees, read only by `search.start`.
     void handle(const QString& type, const QJsonObject& payload, const QStringList& roots,
                 Reply done);
+    // Runs on the worker between listing the files and reading them.
+    void setListedForTest(std::function<void()> listed) { listedForTest_ = std::move(listed); }
     [[nodiscard]] int activeSearches() const { return static_cast<int>(searches_.size()); }
 
   private:
@@ -72,6 +75,7 @@ class OwnerWorkspaceSearch final : public QObject {
     void finish(const SearchPointer& search, bool truncated);
 
     Limits limits_;
+    std::function<void()> listedForTest_;
     QHash<QString, SearchPointer> searches_;
     QTimer idleTimer_;
     QThreadPool workers_;

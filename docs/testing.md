@@ -837,7 +837,8 @@ checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB ref
 hosted route refused and `fs/1` advertised), `faifocode_owner_workspace_search_tests`
 (`search.*`: ignore rules, globs and match options, a repeated page or start, every
 limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
-refused, the hosted route refused), `faifocode_terminal_history_tests` (every
+refused, a worktree, folder or file replaced by a link before or during a search, the hosted
+route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
@@ -864,6 +865,10 @@ The machine picker geometry regression also mounts the real ActivityBar at 240 p
 in light/dark and checks all four connection states remain readable before the
 trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
+
+`faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
+results: their order, a tab past the match limit reported as incomplete, and an expression that
+is slow on an open tab leaving the window's thread and Cancel free.
 
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set

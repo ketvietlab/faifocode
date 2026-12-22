@@ -62,6 +62,7 @@ namespace faifocode {
 class DocumentFormatControls;
 class MachineFileSystem;
 class MachineSearch;
+class MachineSearchMatcher;
 
 class QuickOpenPopup;
 class SearchPanel;
@@ -650,6 +651,7 @@ class MainWindow final : public QMainWindow {
     // null in a This Mac window.
     MachineFileSystem* machineFiles_{nullptr};
     MachineSearch* machineTextSearch_{nullptr};
+    MachineSearchMatcher* machineMatcher_{nullptr};
     MachineSearch* machineFileList_{nullptr};
     quint64 machineFileGeneration_{0};
     // Asks for the absolute path on the machine to save a file at; empty when cancelled.

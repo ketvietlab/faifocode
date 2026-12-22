@@ -196,6 +196,78 @@ class OwnerWorkspaceSearchTest final : public QObject {
         QCOMPARE(search.activeSearches(), 1);
     }
 
+    void refusesAWorktreeReplacedByALink() {
+#if !defined(Q_OS_UNIX)
+        QSKIP("Needs symbolic links.");
+#endif
+        const auto outside = root_ + "-outside";
+        QVERIFY(writeFile(outside + "/repo/secret.txt", "needle\n"));
+        QVERIFY(writeFile(root_ + "/repo/inside.txt", "needle\n"));
+        QCOMPARE(QProcess::execute("git", {"-C", root_ + "/repo", "init", "-q"}), 0);
+        const QString registered = root_ + "/repo";
+        const auto begin = [&registered](OwnerWorkspaceSearch& search, const QString& path) {
+            return code(
+                ask(search, "search.start", startPayload(path, path, "files"), {registered}));
+        };
+        OwnerWorkspaceSearch search;
+        QCOMPARE(run(search, registered, "text", {{"query", "needle"}}).paths(),
+                 QStringList{"inside.txt"});
+
+        // The registered folder itself becomes a link out.
+        QVERIFY(QDir().rename(registered, root_ + "/kept"));
+        QVERIFY(QFile::link(outside + "/repo", registered));
+        QCOMPARE(begin(search, registered), QString("outside_workspace"));
+        QCOMPARE(begin(search, outside + "/repo"), QString("outside_workspace"));
+
+        // A folder above it does.
+        QVERIFY(QFile::remove(registered));
+        QVERIFY(QDir().rename(root_, root_ + "-moved"));
+        QVERIFY(QFile::link(outside, root_));
+        QCOMPARE(begin(search, registered), QString("outside_workspace"));
+
+        // Back in place it is searched again.
+        QVERIFY(QFile::remove(root_));
+        QVERIFY(QDir().rename(root_ + "-moved", root_));
+        QVERIFY(QDir().rename(root_ + "/kept", registered));
+        QCOMPARE(run(search, registered, "text", {{"query", "needle"}}).paths(),
+                 QStringList{"inside.txt"});
+    }
+
+    void readsNothingThroughALinkMadeAfterListing_data() {
+        QTest::addColumn<QString>("replaced");
+        QTest::addColumn<QStringList>("found");
+        const QString last = "z.txt";
+        QTest::newRow("file") << "/src/deep/a.txt" << QStringList{last};
+        QTest::newRow("folder") << "/src/deep" << QStringList{last};
+        QTest::newRow("folder above") << "/src" << QStringList{last};
+        // The folder that was checked is still the one read.
+        QTest::newRow("worktree") << "" << QStringList{"src/deep/a.txt", last};
+    }
+
+    void readsNothingThroughALinkMadeAfterListing() {
+#if !defined(Q_OS_UNIX)
+        QSKIP("Needs symbolic links.");
+#endif
+        QFETCH(const QString, replaced);
+        QFETCH(const QStringList, found);
+        const auto outside = root_ + "-outside";
+        QVERIFY(writeFile(outside + "/src/deep/a.txt", "needle secret\n"));
+        QVERIFY(writeFile(outside + "/z.txt", "needle secret\n"));
+        QVERIFY(writeFile(root_ + "/src/deep/a.txt", "needle\n"));
+        QVERIFY(writeFile(root_ + "/z.txt", "needle\n"));
+        OwnerWorkspaceSearch search;
+        bool swapped = false;
+        search.setListedForTest([&] {
+            swapped = QDir().rename(root_ + replaced, root_ + "-kept") &&
+                      QFile::link(outside + replaced, root_ + replaced);
+        });
+        const auto result = run(search, root_, "text", {{"query", "needle"}});
+        QVERIFY(swapped);
+        QCOMPARE(result.error, QString());
+        QCOMPARE(result.paths(), found);
+        QVERIFY(!QJsonDocument(result.items).toJson().contains("secret"));
+    }
+
     void pagesFitAFrameAndCanBeAskedForAgain() {
         QByteArray lines;
         for (int line = 0; line < 3000; ++line)

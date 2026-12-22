@@ -200,7 +200,10 @@ bool readSearchableFile(const QString& path, QString* text) {
     if (file.size() > maximumSearchFileBytes || !file.open(QIODevice::ReadOnly)) {
         return false;
     }
-    const QByteArray raw = file.readAll();
+    return decodeSearchableText(file.readAll(), text);
+}
+
+bool decodeSearchableText(const QByteArray& raw, QString* text) {
     // The same detection the editor uses, so UTF-16 (which is full of NUL bytes) and Latin-1
     // files are searched as the text the editor shows.
     const TextEncoding encoding = Document::detectEncoding(raw);
@@ -245,7 +248,8 @@ WorkspaceSearchSummary
 searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
                      const WorkspaceSearchOptions& options, const QRegularExpression& expression,
                      const QHash<QString, QString>& openBuffers, const std::atomic_bool* cancelled,
-                     const WorkspaceSearchFileCallback& onFile, const int maximumMatches) {
+                     const WorkspaceSearchFileCallback& onFile, const int maximumMatches,
+                     const WorkspaceSearchReader& reader) {
     WorkspaceSearchSummary summary;
     const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
     summary.truncated = files.truncated;
@@ -268,7 +272,7 @@ searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
         } else if (hasBinaryFileSuffix(relativePath)) {
             // Assets are recognised by name, so thousands of images are never opened.
             continue;
-        } else if (!readSearchableFile(path, &text)) {
+        } else if (!(reader ? reader(relativePath, &text) : readSearchableFile(path, &text))) {
             continue;
         }
 
