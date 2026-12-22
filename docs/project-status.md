@@ -1153,7 +1153,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Codex (per-conversation MCP binding), before/after thumbnails in the
   transcript, minimized windows and other Spaces, shortcuts
   that need a key window in background apps, and Windows.
-- Windows daemon/desktop CI once required Qt WebView packages are available. The daemon is
+- Windows Pro CI: the `pro-windows` job of the build workflow builds and tests the Pro tree
+  on pull requests into `develop` and `main`, like the other native jobs, leaving out the tests
+  named in `tests/ci-excluded-windows.txt`, none at present (see [testing](testing.md)). The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
   MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
@@ -1170,9 +1172,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
   Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,
   Atlas WebView, computer use hidden in the UI); this is a separate check that needs an interactive
-  Windows session. Not passing yet: about 28 Pro tests on Windows (fake shell-script provider
-  fixtures, macOS bundle layouts, POSIX path assumptions), tracked as a separate follow-up; the Codex browser
-  tools and chat Mermaid suites already pass there.
+  Windows session. The `pro-windows` job runs the Pro tests that CMake registers on Windows,
+  which are fewer than on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
   CPU/frame-time/RSS evidence for the bounded transcript renderer. Giant bodies
   already use block rows and the active presentation window is capped at 300

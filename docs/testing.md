@@ -100,12 +100,11 @@ test binary run directly needs it exported. This override does not cover Lite te
 directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
 nothing like the app. A test binary run directly on Windows needs both variables, and
 its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
-without one, Windows drops every write. The Pro desktop build and Release
-characterization run on macOS. Linux Pro desktop packaging is restored on native
-Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
-browser regression and design evidence checks still run on Ubuntu. Pro Windows
-CI remains deferred until the required Qt 6.11 WebView development packages are
-available from Qt's public repository. Integration PRs have the public-tree guard;
+without one, Windows drops every write. The Pro desktop build and tests run on
+macOS and Windows (see the matrix below); Release characterization runs on macOS.
+Linux Pro desktop packaging is restored on native Ubuntu 24.04 amd64/arm64 through
+the shared package recipe. The headless daemon, browser regression and design
+evidence checks still run on Ubuntu. Integration PRs have the public-tree guard;
 Linux packaging PRs additionally run the native ARM build-only job. Other native
 integration builds and branch-push builds remain local; run the targets for the area you changed before pushing
 and list them in the pull request. CI runs on promotion pull requests into
@@ -138,6 +137,50 @@ replaced on PATH, plus missing-interpreter and child failure/skip behavior.
 | `lite-macos` | `macos-15` | `macos-15`, `macos-26` |
 | `lite-windows` | `windows-2022` | `windows-2022`, `windows-2025` |
 | `pro-macos` | `macos-15` | `macos-15`, `macos-26`, 16 shards each (serial CTest) |
+| `pro-windows` | `windows-2022` | `windows-2022`, `windows-2025`, 8 shards each (serial CTest) |
+
+`pro-windows` builds the whole Pro tree (app, FaifoEngine, `faifoctl` and every
+test target) with MSVC. What differs from the other jobs:
+
+- Qt 6.11 for Windows sits in a repository layout that the latest released
+  aqtinstall (3.3.0) cannot read, so the job passes `qt-aqt-source`: aqtinstall
+  from its upstream repository at a full commit SHA. Drop the input once a release
+  reads the layout.
+- OpenSSL 3 is the build Qt publishes (`qt-tools`), as in
+  `tools/windows/install-toolchain.ps1`; `OPENSSL_ROOT_DIR` and its `bin` on
+  `PATH` are set in both the build and the test jobs.
+- Python is one exact version on every runner of the set, because the script
+  fixtures start it by the path the build recorded.
+- The checkout turns line-ending conversion off (see
+  [development](development.md), Windows).
+- The test jobs set `QT_FORCE_STDERR_LOGGING=1`. Without it Qt writes a QtTest
+  report only to the debugger when the process has no console, and a failing test
+  prints nothing.
+- `tests/ci-excluded-windows.txt` names the tests the job does not run, one per
+  line with its reason. Only single tests are listed, never a label or a pattern,
+  and a name that the suite no longer has fails the job. Remove a line in the change
+  that fixes its test.
+
+`faifocode_agent_tests` takes about 15 minutes on some Windows machines, so these
+jobs run CTest with `--timeout 1800`.
+
+A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
+these out of a Windows tree, so they are not in the exclude list:
+
+- tests of platform code Windows does not have: the runner app, peer, pairing and
+  run suites, macOS packaging, signing, keychain and autorelease tests;
+- the managed task host, continuation, fork, IPC, origin and remote tests and the
+  managed background end-to-end test (macOS and Linux only), and the managed task
+  runtime and native job executor tests (macOS only). Windows managed process jobs
+  are covered by `faifocode_native_job_windows_tests`;
+- the daemon runner link and Linux probe wait tests, and the journal query audit,
+  which is added only where CMake finds a system SQLite.
+
+Two registered tests do not run there either:
+`faifocode_claude_sidecar_posix_tests` is disabled on Windows in
+`tests/daemon/CMakeLists.txt`, because those sidecar files spawn POSIX helpers and
+assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
+itself anywhere but Linux.
 
 ### Test labels, costs and CI shards
 
@@ -508,7 +551,7 @@ Claude usage/budget regressions additionally run `faifocode_claude_account_usage
 rotation and sanitized authorization failure), sidecar `session-usage.test.mjs` and
 `usage.test.mjs`, the daemon Claude adapter suite, and native workspace/settings suites.
 These use fake SDK/network/storage only. The native panel test checks distinct query
-budget/session total/account total and captures `/tmp/faifocode-claude-usage.png`.
+budget/session total/account total and captures `faifocode-claude-usage.png` in the temporary directory.
 Live organization reporting requires the user's separately configured Admin key; tests
 never use a real key, Keychain item or inference quota.
 
