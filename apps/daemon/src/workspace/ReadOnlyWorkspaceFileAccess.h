@@ -13,7 +13,12 @@ enum class OpenResult { Opened, Missing, Symlink, NotRegular, Failed };
 bool isGitSegment(const QString& segment);
 // A request path reduced to its plain relative form; empty when it may not be used at all.
 QString relativeClean(const QString& value);
-#ifdef Q_OS_MACOS
+#ifdef Q_OS_WIN
+// Win32 reads ':' as naming a part of a file and drops trailing dots and spaces, so a segment
+// like that names something other than what it says.
+bool namesSomethingElse(const QStringList& segments);
+#endif
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
 // The path the system has for an open file, or for an existing entry (a link itself, not its
 // target), with every name spelled as the file system stores it. Empty when it cannot say.
 QString openedPath(const QFile& file);

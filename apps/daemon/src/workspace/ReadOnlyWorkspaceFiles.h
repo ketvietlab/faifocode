@@ -106,7 +106,7 @@ class ReadOnlyWorkspaceFiles final {
     // The relative path the rules read for a listed entry: the stored one for an entry on
     // disk, whatever spelling Qt or Git reports. Empty when the entry may not be listed.
     [[nodiscard]] QString listedName(const QFileInfo& info) const;
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     // `systemPath`, as the system spells an entry below the root, relative to the root; empty
     // when it is not below it.
     [[nodiscard]] QString storedRelativePath(const QString& systemPath) const;
