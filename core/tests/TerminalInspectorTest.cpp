@@ -82,6 +82,14 @@ void type(faifo::TextField* field, const QString& text) {
     emit field->textEdited(text);
 }
 
+// What the shell prints when it starts a command.
+void feed(TerminalTab* tab, const QByteArray& output) {
+    const_cast<TerminalSession&>(tab->session()).feedOutput(output);
+}
+constexpr auto npmStarts = "\x1b]133;A\x07$ \x1b]133;B\x07npm run dev\r\n"
+                           "\x1b]133;C;cmdline_url=npm%20run%20dev\x07";
+constexpr auto commandEnds = "\x1b]133;D;0\x07";
+
 void answer(const QWidget& inspector, const QString& button) {
     auto* dialog = inspector.findChild<faifo::Dialog*>();
     QVERIFY(dialog != nullptr);
@@ -126,7 +134,7 @@ class TerminalInspectorTest final : public QObject {
         const auto* tabs = window.findChild<QTabWidget*>();
         auto* title = named<faifo::TextField>(inspector, "inspectorTabTitle");
         const auto setByProgram = [tab](const QByteArray& text) {
-            const_cast<TerminalSession&>(tab->session()).feedOutput("\x1b]0;" + text + "\x07");
+            feed(tab, "\x1b]0;" + text + "\x07");
         };
 
         setByProgram("first");
@@ -157,15 +165,22 @@ class TerminalInspectorTest final : public QObject {
         inspector.show();
         TerminalTab* tab = window.currentTab();
         QTRY_VERIFY(tab->isRunning());
-        tab->setRunningCommand(QStringLiteral("npm run dev"));
+        feed(tab, npmStarts);
+        QCOMPARE(tab->session().commands().size(), 1);
         QVERIFY(!part(inspector, QStringLiteral("Active process"))->isChecked());
         part(inspector, QStringLiteral("Program's title"))->setChecked(false);
         part(inspector, QStringLiteral("Active process"))->setChecked(true);
         QCOMPARE(tab->title(), QStringLiteral("npm"));
         part(inspector, QStringLiteral("Arguments"))->setChecked(true);
         QCOMPARE(tab->title(), QStringLiteral("npm run dev"));
-        tab->setRunningCommand({});
+        feed(tab, commandEnds);
         QCOMPARE(tab->title(), QFileInfo(tab->workingDirectory()).fileName());
+        feed(tab, npmStarts);
+        QCOMPARE(tab->title(), QStringLiteral("npm run dev"));
+        feed(tab, commandEnds);
+        // The folder follows the shell.
+        feed(tab, "\x1b]7;file:///usr/share\x07");
+        QCOMPARE(tab->title(), QStringLiteral("share"));
 
         part(inspector, QStringLiteral("Dimensions"))->setChecked(true);
         const QString before = tab->title();
@@ -217,7 +232,8 @@ class TerminalInspectorTest final : public QObject {
         QCOMPARE(system.reads.size(), 3);
 
         inspector.close();
-        window.currentTab()->setRunningCommand(QStringLiteral("npm run dev"));
+        feed(window.currentTab(), npmStarts);
+        QCOMPARE(window.currentTab()->title(), QStringLiteral("npm run dev"));
         QTest::qWait(2300);
         QCOMPARE(system.reads.size(), 3);
         for (const QTimer* timer : inspector.findChildren<QTimer*>())

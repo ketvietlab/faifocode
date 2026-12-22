@@ -1123,6 +1123,12 @@ managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
 
+A repository whose folder is gone, or is on a disk that is not connected, can still
+be removed: its conversations and teams are deleted as for any other, and since Git
+cannot list its worktrees, none is deleted. The folder is returned in
+`keep_worktrees` with that reason. If the folder comes back between the preview and
+the removal, the plan changes and needs a new confirmation.
+
 Git scans run on a dedicated worker and checkout deletion uses the existing
 worktree removal pool. After the scan,
 the host rechecks live activity and confirmed ownership before mutating metadata.

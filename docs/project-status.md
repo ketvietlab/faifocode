@@ -1217,6 +1217,10 @@ future directory without first defining and testing its contract.
 
 ## CM document modes and terminal refresh
 
+The terminal records commands, their output and exit codes, and the shell's directory for zsh,
+bash and fish (#602, [ADR](decisions/2026-12-22-terminal-shell-integration.md)). Nothing shows them
+yet; the features of #599 build on them. PowerShell and cmd have no script.
+
 Desktop consumes the CM terminal with search, selection, clear scrollback and restart controls. Markdown opens in an embedded Preview by default; the floating Preview/Source control is centered horizontally, 100 logical pixels above the document bottom. Source Control keeps Diff as the default and adds Preview/Source for the right-hand Git revision. Content width is capped at 960 px; switching retains the rendered preview and source undo/cursor state.
 
 ### Desktop transcript Atlas alignment
@@ -1269,8 +1273,8 @@ the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
 tab's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
-Titles are not saved yet (#613). Active process and Arguments in a title wait for the command
-record of shell integration (#602) and stay empty until then.
+Titles are not saved yet (#613). Active process and Arguments in a title come from shell
+integration (#602).
 
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI

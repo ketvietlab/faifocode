@@ -110,6 +110,18 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         refreshTitle();
         emit exited(exitCode);
     });
+    connect(&session_, &TerminalSession::commandsChanged, this, [this] {
+        readRunningCommand();
+        refreshTitle();
+    });
+    connect(&session_, &TerminalSession::currentDirectoryChanged, this,
+            [this](const QString& directory) {
+                // Empty on another computer, whose own title usually says so: keep the last one.
+                if (directory.isEmpty())
+                    return;
+                titleSource_.folderName = displayNameForDirectory(directory);
+                refreshTitle();
+            });
     connect(&session_, &TerminalSession::sizeChanged, this, [this] {
         if (titleSettings_.parts.testFlag(TerminalTitlePart::Dimensions))
             refreshTitle();
@@ -220,6 +232,7 @@ void TerminalTab::setTitleSettings(const TerminalTitleSettings& settings) {
     if (titleSettings_ == settings)
         return;
     titleSettings_ = settings;
+    readRunningCommand();
     refreshTitle();
 }
 
@@ -229,9 +242,16 @@ QString TerminalTab::automaticTitle() const {
     return terminalTitle(settings, titleSource_);
 }
 
-void TerminalTab::setRunningCommand(const QString& commandLine) {
-    titleSource_.runningCommand = commandLine;
-    refreshTitle();
+// From the shell's marks, so it needs shell integration and never asks the system. The text is
+// program output and may hold a secret: it is only read for a title that shows it, and not kept.
+void TerminalTab::readRunningCommand() {
+    titleSource_.runningCommand.clear();
+    if (titleSettings_.parts.testFlag(TerminalTitlePart::ActiveProcess) ||
+        titleSettings_.parts.testFlag(TerminalTitlePart::Arguments)) {
+        const QVector<TerminalCommand> commands = session_.commands();
+        if (!commands.isEmpty() && commands.constLast().isRunning())
+            titleSource_.runningCommand = commands.constLast().command;
+    }
 }
 
 void TerminalTab::setProgramTitle(const QString& title) {

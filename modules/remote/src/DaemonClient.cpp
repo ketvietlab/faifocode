@@ -8,10 +8,13 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutex>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRandomGenerator>
@@ -79,6 +82,33 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("remote.pairing.status"),
                                           QStringLiteral("remote.audit")};
     return replayable.contains(type);
+}
+
+// An engine that finds the journal in use waits 5 seconds for it and exits. A new launch comes
+// after that, so a launch lost to an engine that was still closing is made up for.
+constexpr qint64 relaunchAfterMs = 10'000;
+
+QMutex launchMutex;
+
+// When this app last started an engine, by socket, until a client connects to it.
+QHash<QString, QElapsedTimer>& pendingLaunches() {
+    static QHash<QString, QElapsedTimer> launches;
+    return launches;
+}
+
+// An app has many clients of the one engine. Only the first to find it gone starts another.
+bool claimLaunch(const QString& socketPath) {
+    const QMutexLocker lock(&launchMutex);
+    QElapsedTimer& launch = pendingLaunches()[socketPath];
+    if (launch.isValid() && launch.elapsed() < relaunchAfterMs)
+        return false;
+    launch.start();
+    return true;
+}
+
+void forgetLaunch(const QString& socketPath) {
+    const QMutexLocker lock(&launchMutex);
+    pendingLaunches().remove(socketPath);
 }
 
 } // namespace
@@ -167,7 +197,6 @@ void DaemonClient::handleDisconnected() {
     {
         const bool wasReady = ready_;
         stableTimer_.stop();
-        launched_ = false;
         setReady(false);
         buffer_.clear();
         expectedSize_ = 0;
@@ -406,11 +435,11 @@ QString DaemonClient::daemonLogPath() {
 }
 
 void DaemonClient::launchDaemon() {
-    if (adopted_ || launched_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
+    if (adopted_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
         return;
     }
     const QString executable = daemonExecutable();
-    if (executable.isEmpty()) {
+    if (executable.isEmpty() || !claimLaunch(socketPath_)) {
         return;
     }
     QProcess process;
@@ -422,7 +451,8 @@ void DaemonClient::launchDaemon() {
     const QString log = daemonLogPath();
     process.setStandardOutputFile(log.isEmpty() ? QProcess::nullDevice() : log, QIODevice::Append);
     process.setStandardErrorFile(log.isEmpty() ? QProcess::nullDevice() : log, QIODevice::Append);
-    launched_ = process.startDetached();
+    if (!process.startDetached())
+        forgetLaunch(socketPath_);
 }
 
 void DaemonClient::authenticate() {
@@ -495,6 +525,8 @@ void DaemonClient::authenticate() {
 }
 
 void DaemonClient::finishAuthentication() {
+    if (!adopted_)
+        forgetLaunch(socketPath_);
     setReady(true);
     sendQueued();
 }

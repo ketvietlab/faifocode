@@ -29,8 +29,6 @@ class TerminalTab final : public QWidget {
     void setTitleSettings(const TerminalTitleSettings& settings);
     // The title without the custom text, for a field that offers to replace it.
     [[nodiscard]] QString automaticTitle() const;
-    // The command line the shell reports as running, empty once it ends. Only shown, never kept.
-    void setRunningCommand(const QString& commandLine);
     [[nodiscard]] const TerminalSession& session() const { return session_; }
     [[nodiscard]] TerminalView* view() const noexcept;
 
@@ -61,6 +59,7 @@ class TerminalTab final : public QWidget {
   private:
     void setProgramTitle(const QString& title);
     void refreshTitle();
+    void readRunningCommand();
     [[nodiscard]] QByteArray commandForPath(const QString& path);
     void typePendingTextWhenReady();
     [[nodiscard]] bool powerShellPromptVisible() const;
