@@ -1265,7 +1265,22 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("a https://host?x=1&%252561pi_key=zzq b"),
           QStringLiteral("a https://host#%25_pass%2577ord%3Dzzq b")})
         check(line);
-    QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n'))));
+    // However many times a name is encoded, and however long that makes it.
+    const auto layers = [](int count) {
+        return QStringLiteral("access%") + QStringLiteral("25").repeated(count) +
+               QStringLiteral("5Ftoken");
+    };
+    for (const int count : {7, 20, 200, 50000}) {
+        check(QStringLiteral("https://host/?%1=zzq").arg(layers(count)));
+        check(QStringLiteral("a https://host/#%1%3Dzzq b").arg(layers(count)));
+    }
+    check(QStringLiteral("a https://host/?access%%35%46token=zzq b"));
+    QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n')).left(400)));
+    for (const QString& line :
+         {QStringLiteral("a https://host/?%1=zzq b")
+              .arg(QStringLiteral("%") + QStringLiteral("25").repeated(50000)),
+          QStringLiteral("a https://host/?%1 b").arg(QStringLiteral("%3d").repeated(33000))})
+        QCOMPARE(TranscriptSanitizer::text(line), line);
     // The quote that closes a quoted URL is not part of it.
     QCOMPARE(TranscriptSanitizer::text(QStringLiteral("get 'https://user:sample@host/a' done")),
              QStringLiteral("get 'https://redacted:redacted@host/a' done"));

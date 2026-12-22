@@ -1,4 +1,5 @@
 #pragma once
+#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -24,7 +25,7 @@ class TranscriptSanitizer final {
         qsizetype end;
         QLatin1StringView mask;
     };
-    [[nodiscard]] static QString decodedName(QStringView name);
+    static void decodeInto(QByteArray& name, char byte);
     static void coverLinks(const QString& value, bool wholeLink, QList<Cover>& covers);
     [[nodiscard]] static QString masked(const QString& value, QList<Cover> covers);
     static void coverRun(QStringView run, qsizetype at, bool wholeLink, QList<Cover>& covers);
@@ -82,21 +83,20 @@ inline qsizetype TranscriptSanitizer::beforeCloser(QStringView run, QChar opener
     return run.size();
 }
 
-// A name may have been encoded more than once, so it is decoded until nothing changes. A "%" that
-// starts no escape stands for itself; decoding it anyway would eat the two characters after it and
-// could turn "%_password" into a name that no rule knows.
-inline QString TranscriptSanitizer::decodedName(QStringView name) {
-    static const QRegularExpression loneMark(QStringLiteral("%(?![0-9A-Fa-f]{2})"));
-    QString written = name.toString();
-    while (written.contains(QLatin1Char('%'))) {
-        QString escaped = written;
-        escaped.replace(loneMark, QStringLiteral("%25"));
-        QString decoded = QUrl::fromPercentEncoding(escaped.toUtf8());
-        if (decoded == written)
-            break;
-        written = std::move(decoded);
+// Adds a byte to a parameter name being decoded. An escape is resolved as soon as it is complete,
+// and what comes out of it may complete the one before it, so a name encoded any number of times is
+// read in one pass. A "%" that starts no escape stands for itself.
+inline void TranscriptSanitizer::decodeInto(QByteArray& name, char byte) {
+    const auto isHex = [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    };
+    name.append(byte);
+    while (name.size() >= 3 && name[name.size() - 3] == '%' && isHex(name[name.size() - 2]) &&
+           isHex(name.back())) {
+        const char decoded = QByteArray::fromHex(name.last(2)).front();
+        name.chop(3);
+        name.append(decoded);
     }
-    return written;
 }
 
 // A run is text that a link cannot leave: it holds no whitespace, double quote or angle bracket
@@ -156,16 +156,21 @@ inline void TranscriptSanitizer::coverRun(QStringView run, qsizetype at, bool wh
         const qsizetype key = i + delimiter;
         qsizetype end = key;
         qsizetype assigns = 0;
+        QByteArray name; // run[key, read), decoded
+        qsizetype read = key;
         for (; end < run.size() && !delimiters.contains(run[end]) &&
                !encoded(end, QLatin1StringView("%26"));
              ++end) {
             const bool equals = run[end] == u'=';
             if (!equals && !encoded(end, QLatin1StringView("%3d")))
                 continue;
+            for (const char byte : run.mid(read, end - read).toUtf8())
+                decodeInto(name, byte);
+            read = end;
             // Every rule for a name is a short word or a suffix, so its tail is enough and a
             // long run of encoded "=" stays linear.
-            const qsizetype from = std::max(key, end - 256);
-            if (isSensitiveKey(decodedName(run.mid(from, end - from)))) {
+            if (isSensitiveKey(
+                    QString::fromUtf8(name.last(std::min<qsizetype>(name.size(), 256))))) {
                 assigns = equals ? 1 : 3;
                 break;
             }
