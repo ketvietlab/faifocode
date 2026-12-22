@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ""
+      qt-aqt-source:
+        description: "Where install-qt-action gets aqtinstall when no release can install this Qt"
+        required: false
+        type: string
+        default: ""
       test-excludes:
         description: "File in the repository naming tests that sharded jobs leave out, and why"
         required: false
@@ -105,6 +110,7 @@ jobs:
           modules: ${{ inputs.qt-modules }}
           cache: true
           tools: ${{ inputs.qt-tools }}
+          aqtsource: ${{ inputs.qt-aqt-source }}
 
       - name: Use the OpenSSL that Qt publishes
         if: runner.os == 'Windows' && inputs.suite == 'pro'
@@ -263,6 +269,7 @@ jobs:
           modules: ${{ inputs.qt-modules }}
           cache: true
           tools: ${{ inputs.qt-tools }}
+          aqtsource: ${{ inputs.qt-aqt-source }}
 
       - name: Use the OpenSSL that Qt publishes
         if: runner.os == 'Windows' && inputs.suite == 'pro'

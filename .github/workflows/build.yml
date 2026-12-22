@@ -182,6 +182,9 @@ jobs:
       qt-version: "6.11.1"
       qt-modules: qt5compat qtwebsockets qtwebview
       qt-tools: tools_opensslv3_x64,qt.tools.opensslv3.win_x64
+      # Qt 6.11 keeps each Windows architecture in its own directory, which no aqtinstall
+      # release reads yet (3.3.0 fails to locate 6.11.1). Drop this once a release does.
+      qt-aqt-source: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true
       build-timeout: 120
