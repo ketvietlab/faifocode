@@ -178,8 +178,11 @@ void LocalIpcServer::acceptConnections() {
             },
             Qt::QueuedConnection);
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
-            const quint64 id = connections_.take(socket).id;
+            const auto closed = connections_.take(socket);
+            const quint64 id = closed.id;
             socket->deleteLater();
+            if (host_ != nullptr)
+                host_->clientDisconnected(closed.clientId);
             if (terminals_ != nullptr)
                 terminals_->connectionClosed(id);
         });

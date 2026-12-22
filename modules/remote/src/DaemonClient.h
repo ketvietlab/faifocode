@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -91,6 +92,8 @@ class DaemonClient final : public QObject {
         ResponseCallback callback;
         // Order of call(); calls interrupted by a disconnect are sent again in this order.
         quint64 sequence{0};
+        // When call() gives up on the answer; git.run only.
+        QDeadlineTimer deadline{QDeadlineTimer::Forever};
     };
 
     // Calls sent before earlier responses arrive. The rest wait in queued_, so a reconnect

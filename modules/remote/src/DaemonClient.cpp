@@ -38,6 +38,9 @@ constexpr int transcriptRequestTimeoutMs = 10'000;
 constexpr int decisionReplyTimeoutMs = 60'000;
 // ADR 0144 phase 3: a machine window waits for fs.* replies, so they never wait unbounded.
 constexpr int fileRequestTimeoutMs = 20'000;
+// A Git command may run for 15 seconds, after waiting for its turn on the machine. The daemon is
+// told how much of this is left, so it never starts a command this client has given up on.
+constexpr int gitRequestTimeoutMs = 30'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -301,15 +304,19 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     }
     const auto sequence = ++nextSequence_;
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
-    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) || type == "git.run";
+    const bool fileOperation = type.startsWith(QStringLiteral("fs."));
+    const bool git = type == QStringLiteral("git.run");
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
-        type == QStringLiteral("session.decision.answer") || fileOperation) {
+        type == QStringLiteral("session.decision.answer") || fileOperation || git) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
         const int timeoutMs = type == QStringLiteral("session.decision.answer")
                                   ? decisionReplyTimeoutMs
+                              : git           ? gitRequestTimeoutMs
                               : fileOperation ? fileRequestTimeoutMs
                                               : transcriptRequestTimeoutMs;
+        if (git)
+            call.deadline.setRemainingTime(timeoutMs);
         QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
@@ -556,12 +563,15 @@ void DaemonClient::sendCall(QueuedCall call) {
         call.messageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
     const QString messageId = call.messageId;
+    QJsonObject payload = call.payload;
+    if (!call.deadline.isForever())
+        payload.insert(QStringLiteral("timeout_ms"), call.deadline.remainingTime());
     QJsonObject envelope{
         {QStringLiteral("protocol_version"), protocolVersion},
         {QStringLiteral("message_id"), messageId},
         {QStringLiteral("message_type"), call.type},
         {QStringLiteral("sent_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-        {QStringLiteral("payload"), call.payload}};
+        {QStringLiteral("payload"), payload}};
     if (!call.sessionId.isEmpty()) {
         envelope.insert(QStringLiteral("session_id"), call.sessionId);
     }

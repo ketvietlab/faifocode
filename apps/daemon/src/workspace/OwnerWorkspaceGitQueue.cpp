@@ -1,0 +1,127 @@
+#include "workspace/OwnerWorkspaceGitQueue.h"
+
+#include "workspace/OwnerWorkspaceGit.h"
+
+#include <QTimer>
+
+#include <algorithm>
+#include <utility>
+
+namespace faifocode::daemon {
+namespace {
+
+// Clients from before `timeout_ms` stop listening after 20 seconds.
+constexpr int unstatedClientTimeoutMs = 20'000;
+constexpr int maximumWaitMs = 15'000;
+// Starting Git, and the answer's way back over SSH.
+constexpr int answerMarginMs = 1'000;
+
+QJsonObject refusal(const char* code, const char* message) {
+    return {{"ok", false}, {"error_code", code}, {"error_message", message}};
+}
+
+QJsonObject busy() {
+    return refusal("git_busy", "Git is still busy on this machine, so this command did not run. "
+                               "Try again in a moment.");
+}
+
+} // namespace
+
+OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, QObject* parent)
+    : OwnerWorkspaceGitQueue(std::move(registered), runOwnerWorkspaceGit, parent) {}
+
+OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, Execute execute,
+                                               QObject* parent)
+    : QObject(parent), registered_(std::move(registered)), execute_(std::move(execute)) {
+    pool_.setMaxThreadCount(maximumRunning);
+}
+
+OwnerWorkspaceGitQueue::~OwnerWorkspaceGitQueue() = default;
+
+int OwnerWorkspaceGitQueue::waitMilliseconds(const QJsonObject& request) {
+    const qint64 timeout = request.value("timeout_ms").toInteger(unstatedClientTimeoutMs);
+    const qint64 spare = std::max<qint64>(timeout, 0) - ownerWorkspaceGitTimeoutMs - answerMarginMs;
+    return int(std::clamp<qint64>(spare, 0, maximumWaitMs));
+}
+
+void OwnerWorkspaceGitQueue::run(const QString& client, const QJsonObject& request, Reply reply) {
+    const int wait = waitMilliseconds(request);
+    const quint64 id = ++nextId_;
+    waiting_.append({id, client, request.value("path").toString(), changesOwnerWorkspace(request),
+                     request, std::move(reply), QDeadlineTimer(wait)});
+    startWaiting(id);
+    // Everything that can start has started, so a command still last in line has to wait.
+    if (waiting_.isEmpty() || waiting_.constLast().id != id)
+        return;
+    if (wait == 0 || waiting_.size() > maximumWaiting) {
+        const Command refused = waiting_.takeLast();
+        refused.reply(busy());
+        return;
+    }
+    QTimer::singleShot(wait, this, [this, id] { expire(id); });
+}
+
+void OwnerWorkspaceGitQueue::clientDisconnected(const QString& client) {
+    QList<Command> dropped;
+    for (qsizetype index = 0; index < waiting_.size();) {
+        if (waiting_.at(index).client == client)
+            dropped.append(waiting_.takeAt(index));
+        else
+            ++index;
+    }
+    // The client has already told its user that the connection was lost.
+    for (const Command& command : std::as_const(dropped))
+        command.reply(
+            refusal("git_cancelled", "The connection closed before this Git command ran."));
+}
+
+void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
+    // Commands behind a change to the same checkout, running or started here, keep their place.
+    QSet<QString> held = changing_;
+    for (qsizetype index = 0; index < waiting_.size() && running_ < maximumRunning;) {
+        const Command& next = waiting_.at(index);
+        // An overdue command is left to its timer, which a busy event loop can delay.
+        const bool overdue = next.id != arriving && next.deadline.hasExpired();
+        if (overdue || held.contains(next.path)) {
+            ++index;
+            continue;
+        }
+        if (next.change)
+            held.insert(next.path);
+        start(waiting_.takeAt(index));
+    }
+}
+
+void OwnerWorkspaceGitQueue::start(Command command) {
+    ++running_;
+    if (command.change)
+        changing_.insert(command.path);
+    pool_.start([this, roots = registered_(), command = std::move(command)] {
+        const QJsonObject result = execute_(roots, command.request);
+        // The destructor waits for this thread, and drops the event if it was not delivered.
+        QMetaObject::invokeMethod(
+            this, [this, command, result] { finish(command, result); }, Qt::QueuedConnection);
+    });
+}
+
+void OwnerWorkspaceGitQueue::finish(const Command& command, const QJsonObject& result) {
+    --running_;
+    if (command.change)
+        changing_.remove(command.path);
+    startWaiting();
+    command.reply(result);
+    if (result.value("changed").toBool())
+        emit changed(command.path);
+}
+
+void OwnerWorkspaceGitQueue::expire(const quint64 id) {
+    const auto command = std::find_if(waiting_.begin(), waiting_.end(),
+                                      [id](const Command& waiting) { return waiting.id == id; });
+    if (command == waiting_.end())
+        return;
+    const Reply reply = command->reply;
+    waiting_.erase(command);
+    reply(busy());
+}
+
+} // namespace faifocode::daemon

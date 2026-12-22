@@ -30,7 +30,7 @@ class FakeDaemon final : public QObject {
                 connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
                 auto buffer = std::make_shared<QByteArray>();
                 connect(socket, &QLocalSocket::readyRead, this,
-                        [socket, buffer] { answerAll(socket, *buffer); });
+                        [this, socket, buffer] { answerAll(socket, *buffer); });
             }
         });
         listening = server.listen(path);
@@ -40,9 +40,10 @@ class FakeDaemon final : public QObject {
     QPointer<QLocalSocket> current;
     bool listening{false};
     int connections{0};
+    QList<QJsonObject> requests;
 
   private:
-    static void answerAll(QLocalSocket* socket, QByteArray& buffer) {
+    void answerAll(QLocalSocket* socket, QByteArray& buffer) {
         buffer.append(socket->readAll());
         while (buffer.size() >= 4) {
             const quint32 size = qFromBigEndian<quint32>(buffer.constData());
@@ -50,6 +51,7 @@ class FakeDaemon final : public QObject {
                 return;
             const QJsonObject request = QJsonDocument::fromJson(buffer.mid(4, size)).object();
             buffer.remove(0, static_cast<qsizetype>(size) + 4);
+            requests.append(request);
             const bool hello = request.value(QStringLiteral("message_type")).toString() ==
                                QStringLiteral("daemon.hello");
             QJsonObject payload{{QStringLiteral("ok"), true}, {QStringLiteral("answered"), true}};
@@ -143,6 +145,32 @@ class DaemonClientReconnectTest final : public QObject {
         QTRY_VERIFY(first.isNull());
         QTRY_COMPARE(client.findChildren<QLocalSocket*>().size(), 1);
         QVERIFY(callAnswered(client));
+    }
+
+    // The machine holds a Git command that has to wait only for as long as the client listens.
+    void aGitCommandNamesTheTimeLeftForItsAnswer() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-git-time-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        faifocode::remote::DaemonClient client;
+        bool answered = false;
+        client.call("git.run", {{"path", "/repo"}}, {}, -1,
+                    [&answered](const QJsonObject&, const QString&) { answered = true; });
+        // Time spent waiting for the connection counts too.
+        QTest::qWait(300);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        QTRY_VERIFY_WITH_TIMEOUT(answered, 10'000);
+        QVERIFY(callAnswered(client));
+
+        QCOMPARE(daemon.requests.size(), 3);
+        const auto git = daemon.requests.at(1).value("payload").toObject();
+        QCOMPARE(git.value("path").toString(), QString("/repo"));
+        const int left = git.value("timeout_ms").toInt();
+        QVERIFY2(left > 15'000 && left <= 29'700, qPrintable(QString::number(left)));
+        const auto other = daemon.requests.at(2).value("payload").toObject();
+        QVERIFY(!other.contains("timeout_ms"));
     }
 
     void aDaemonThatAppearsAfterRefusedAttemptsGetsRepliesToo() {

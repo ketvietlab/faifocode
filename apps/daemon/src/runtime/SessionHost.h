@@ -14,6 +14,7 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRoutingEvidence.h"
+#include "workspace/OwnerWorkspaceGitQueue.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -84,6 +85,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool teamChecksPending() const;
     void handleCommandDeferred(const QJsonObject& request, const QString& clientId,
                                CommandCallback done);
+    // A local client's connection closed: its Git commands still waiting for a turn never run.
+    void clientDisconnected(const QString& clientId) {
+        ownerWorkspaceGit_.clientDisconnected(clientId);
+    }
     // ADR 0116: a team command a paired phone sent, already opened and scoped by the cloud
     // layer. `request` is a local team.* request whose message_id is the mailbox command id;
     // team.create names its repository by path. The command meets the same TeamCoordinator
@@ -1057,7 +1062,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QSet<QString> workspaceWorktreesBeingRemoved_;
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
-    QThreadPool ownerWorkspaceGit_;
+    OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

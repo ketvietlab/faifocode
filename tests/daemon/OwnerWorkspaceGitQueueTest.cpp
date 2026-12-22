@@ -1,0 +1,423 @@
+#include "workspace/OwnerWorkspaceGitQueue.h"
+
+#include "ipc/LocalIpcServer.h"
+#include "protocol/DaemonProtocol.h"
+#include "providers/CodexAdapter.h"
+#include "runtime/SessionHost.h"
+#include "storage/LocalJournal.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QLocalSocket>
+#include <QMutex>
+#include <QProcess>
+#include <QScopeGuard>
+#include <QSemaphore>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtTest>
+
+#include <memory>
+#include <utility>
+
+using namespace faifocode::daemon;
+
+namespace {
+
+// Longer than the wait of any request here, for checks that something does not happen.
+constexpr int settleMs = 150;
+
+QJsonObject command(const QString& path, const QStringList& arguments) {
+    return {{"path", path},
+            {"arguments",
+             QJsonArray::fromStringList(
+                 QStringList{"--git-dir", path + "/.git", "--work-tree", path} + arguments)}};
+}
+
+// A queue whose commands run until the test finishes them, by name.
+class Rig final {
+  public:
+    std::unique_ptr<OwnerWorkspaceGitQueue> queue{std::make_unique<OwnerWorkspaceGitQueue>(
+        [this] { return registered; },
+        [this](const QStringList& roots, const QJsonObject& request) {
+            const QString name = request.value("name").toString();
+            {
+                const QMutexLocker lock(&mutex_);
+                started_.append(name);
+                roots_ = roots;
+            }
+            gate(name)->acquire();
+            return QJsonObject{{"ok", true}, {"changed", request.value("changes")}};
+        })};
+    QStringList registered{"/a", "/b"};
+    QHash<QString, QString> answers;
+
+    ~Rig() {
+        for (const QString& name : std::as_const(sent_))
+            finish(name);
+        queue.reset();
+    }
+
+    // "read" is a status, "change" a commit.
+    void send(const QString& name, const QString& kind, const QString& path = "/a",
+              const QString& client = "window", const int timeoutMs = 30'000) {
+        sent_.append(name);
+        const bool change = kind == "change";
+        auto request =
+            command(path, change ? QStringList{"commit", "-m", name} : QStringList{"status"});
+        request.insert("name", name);
+        request.insert("changes", change);
+        request.insert("timeout_ms", timeoutMs);
+        queue->run(client, request, [this, name](const QJsonObject& reply) {
+            answers.insert(name, reply.value("ok").toBool() ? QStringLiteral("ok")
+                                                            : reply.value("error_code").toString());
+        });
+    }
+
+    void fillSlots() {
+        for (int slot = 0; slot < OwnerWorkspaceGitQueue::maximumRunning; ++slot)
+            send(QStringLiteral("slot%1").arg(slot), "read", "/b", "other");
+    }
+
+    void finish(const QString& name) { gate(name)->release(); }
+
+    QStringList started() const {
+        const QMutexLocker lock(&mutex_);
+        return started_;
+    }
+
+    QStringList roots() const {
+        const QMutexLocker lock(&mutex_);
+        return roots_;
+    }
+
+  private:
+    std::shared_ptr<QSemaphore> gate(const QString& name) {
+        const QMutexLocker lock(&mutex_);
+        auto& gate = gates_[name];
+        if (!gate)
+            gate = std::make_shared<QSemaphore>();
+        return gate;
+    }
+
+    QStringList sent_;
+    mutable QMutex mutex_;
+    QStringList started_;
+    QStringList roots_;
+    QHash<QString, std::shared_ptr<QSemaphore>> gates_;
+};
+
+#ifndef Q_OS_WIN
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+// A repository behind a `git` whose reads wait until openGate().
+class SlowGit final {
+  public:
+    SlowGit() : path_(qgetenv("PATH")) {
+        root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        const QString real = QStandardPaths::findExecutable("git");
+        const auto git = [this](const QStringList& arguments) {
+            return QProcess::execute("git", QStringList{"-C", root} + arguments) == 0;
+        };
+        const QString bin = directory.filePath("bin");
+        const QString script = bin + "/git";
+        ready = !real.isEmpty() && QDir().mkpath(root) && QDir().mkpath(bin) &&
+                git({"init", "-q"}) && git({"config", "user.name", "Test Author"}) &&
+                git({"config", "user.email", "test@example.invalid"}) &&
+                writeFile(root + "/notes.md", "one\n") && git({"add", "notes.md"}) &&
+                writeFile(script, QStringLiteral("#!/bin/sh\n"
+                                                 "case \" $* \" in *' status '*|*' list '*)\n"
+                                                 "  echo waiting >> '%1/reads'\n"
+                                                 "  while [ ! -e '%1/gate' ]; do sleep 0.02; done\n"
+                                                 "esac\n"
+                                                 "exec '%2' \"$@\"\n")
+                                      .arg(directory.path(), real)
+                                      .toUtf8()) &&
+                QFile::setPermissions(script, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                                  QFileDevice::ExeOwner);
+        qputenv("PATH", bin.toUtf8() + ':' + path_);
+    }
+
+    ~SlowGit() {
+        openGate();
+        qputenv("PATH", path_);
+    }
+
+    void openGate() { writeFile(directory.filePath("gate"), "open"); }
+
+    int waitingReads() const {
+        QFile file(directory.filePath("reads"));
+        return file.open(QIODevice::ReadOnly) ? int(file.readAll().count('\n')) : 0;
+    }
+
+    int commits() const {
+        QProcess git;
+        git.start("git", {"-C", root, "rev-list", "--count", "--all"});
+        git.waitForFinished();
+        return git.readAllStandardOutput().trimmed().toInt();
+    }
+
+    QTemporaryDir directory{QDir::tempPath() + "/fc-git-XXXXXX"};
+    QString root;
+    bool ready{false};
+
+  private:
+    QByteArray path_;
+};
+
+QJsonObject request(const QString& type, const QJsonObject& payload) {
+    return {{"protocol_version", protocol::currentVersion},
+            {"message_id", QUuid::createUuid().toString()},
+            {"message_type", type},
+            {"sent_at", protocol::timestamp()},
+            {"payload", payload}};
+}
+
+// The two commands GitService sends together for every refresh of a window.
+const QList<QStringList> refreshCommands{
+    {"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"},
+    {"worktree", "list", "--porcelain", "-z"}};
+#endif
+
+} // namespace
+
+class OwnerWorkspaceGitQueueTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+#ifndef Q_OS_WIN
+    // Two windows refreshing take all four slots. The commit that follows used to be refused.
+    void aCommitWaitsWhileTwoWindowsRefresh() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        QSignalSpy notices(&host, &SessionHost::noticeReady);
+
+        int refreshed = 0;
+        for (const QString window : {"window-1", "window-2"}) {
+            for (const auto& arguments : refreshCommands)
+                host.handleCommandDeferred(request("git.run", command(git.root, arguments)), window,
+                                           [&refreshed](const QJsonObject& reply) {
+                                               refreshed += reply.value("ok").toBool() ? 1 : 0;
+                                           });
+        }
+        QTRY_COMPARE(git.waitingReads(), 4);
+
+        QJsonObject committed;
+        host.handleCommandDeferred(
+            request("git.run", command(git.root, {"commit", "-m", "Save notes"})), "window-1",
+            [&committed](const QJsonObject& reply) { committed = reply; });
+        QTest::qWait(settleMs);
+        QVERIFY2(committed.isEmpty(), qPrintable(committed.value("error_message").toString()));
+        QCOMPARE(git.commits(), 0);
+
+        git.openGate();
+        QTRY_VERIFY(!committed.isEmpty());
+        QVERIFY2(committed.value("ok").toBool(),
+                 qPrintable(committed.value("error_message").toString()));
+        QCOMPARE(committed.value("exit_code").toInt(-1), 0);
+        QCOMPARE(git.commits(), 1);
+        QTRY_COMPARE(refreshed, 4);
+        QCOMPARE(notices.size(), 1);
+        QCOMPARE(notices.first().first().toString(), QString("workspace.git.changed"));
+    }
+
+    void aClosedConnectionTakesItsWaitingCommitWithIt() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        const QString token(40, 'k');
+        LocalIpcServer server(&host, git.directory.filePath("ipc.sock"), token.toUtf8());
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+
+        QLocalSocket socket;
+        socket.connectToServer(server.fullServerName());
+        QVERIFY(socket.waitForConnected());
+        const auto send = [&socket](const QString& type, const QJsonObject& payload) {
+            socket.write(protocol::encodeFrame(request(type, payload)));
+        };
+        send("daemon.hello", {{"token", token}, {"client_id", "window-1"}});
+        for (int window = 0; window < 2; ++window) {
+            for (const auto& arguments : refreshCommands)
+                send("git.run", command(git.root, arguments));
+        }
+        QTRY_COMPARE(git.waitingReads(), 4);
+        // The answer to a later request shows that the daemon has taken the commit.
+        send("git.run", command(git.root, {"commit", "-m", "Never answered"}));
+        socket.readAll();
+        send("workspace.list", {});
+        QTRY_VERIFY(socket.bytesAvailable() > 0);
+
+        socket.disconnectFromServer();
+        QTRY_COMPARE(server.connectionCount(), 0);
+        git.openGate();
+        // A command sent afterwards runs, so the queue has moved past the dropped commit.
+        QJsonObject status;
+        host.handleCommandDeferred(request("git.run", command(git.root, refreshCommands.first())),
+                                   "window-2",
+                                   [&status](const QJsonObject& reply) { status = reply; });
+        QTRY_VERIFY(status.value("ok").toBool());
+        QTest::qWait(settleMs);
+        QCOMPARE(git.commits(), 0);
+    }
+#endif
+
+    void commandsOfACheckoutKeepTheirOrderAroundAChange() {
+        Rig rig;
+        rig.send("before", "read");
+        rig.send("stage", "change");
+        rig.send("commit", "change");
+        rig.send("after", "read");
+        // Another window's change to the same checkout would only meet Git's index lock.
+        rig.send("their-stage", "change", "/a", "other");
+        rig.send("elsewhere", "change", "/b");
+        // A read still running does not hold a change back; a change holds what follows it.
+        QTRY_COMPARE(rig.started().size(), 3);
+        QTest::qWait(settleMs);
+        QCOMPARE(QSet<QString>(rig.started().cbegin(), rig.started().cend()).size(), 3);
+        for (const QString name : {"before", "stage", "elsewhere"})
+            QVERIFY2(rig.started().contains(name), qPrintable(name));
+
+        QSignalSpy changed(rig.queue.get(), &OwnerWorkspaceGitQueue::changed);
+        rig.finish("stage");
+        QTRY_COMPARE(rig.started().size(), 4);
+        QCOMPARE(rig.started().constLast(), QString("commit"));
+        QCOMPARE(rig.answers.value("stage"), QString("ok"));
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(changed.first().first().toString(), QString("/a"));
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started().size(), 4);
+
+        rig.finish("commit");
+        QTRY_COMPARE(rig.started().size(), 6);
+        QVERIFY(rig.started().contains("after"));
+        QVERIFY(rig.started().contains("their-stage"));
+    }
+
+    void noMoreThanFourRunAtOnce() {
+        Rig rig;
+        rig.fillSlots();
+        for (int index = 0; index < 4; ++index)
+            rig.send(QStringLiteral("next%1").arg(index), "read");
+        QTRY_COMPARE(rig.started().size(), 4);
+        for (int index = 0; index < 4; ++index) {
+            QTest::qWait(20);
+            QCOMPARE(rig.started().size(), 4 + index);
+            rig.finish(QStringLiteral("slot%1").arg(index));
+            QTRY_COMPARE(rig.started().size(), 5 + index);
+            QCOMPARE(rig.started().constLast(), QStringLiteral("next%1").arg(index));
+        }
+    }
+
+    void theWaitEndsBeforeTheClientGivesUp() {
+        const auto wait = [](const QJsonObject& request) {
+            return OwnerWorkspaceGitQueue::waitMilliseconds(request);
+        };
+        // The command's own 15 seconds and a second for the answer are set aside.
+        QCOMPARE(wait({{"timeout_ms", 30'000}}), 14'000);
+        QCOMPARE(wait({{"timeout_ms", 10'000}}), 0);
+        QCOMPARE(wait({{"timeout_ms", -5}}), 0);
+        QCOMPARE(wait({{"timeout_ms", 1e15}}), 15'000);
+        // An app from before `timeout_ms` listens for 20 seconds.
+        QCOMPARE(wait({}), 4'000);
+        QCOMPARE(wait({{"timeout_ms", "30000"}}), 4'000);
+    }
+
+    void aCommandThatWaitedTooLongIsRefusedAndNeverRuns() {
+        Rig rig;
+        rig.fillSlots();
+        rig.send("late", "change", "/a", "window", 16'200);
+        rig.send("no-time", "change", "/a", "window", 1'000);
+        QCOMPARE(rig.answers.value("no-time"), QString("git_busy"));
+        QVERIFY(!rig.answers.contains("late"));
+        QTRY_COMPARE(rig.answers.value("late"), QString("git_busy"));
+
+        for (int slot = 0; slot < OwnerWorkspaceGitQueue::maximumRunning; ++slot)
+            rig.finish(QStringLiteral("slot%1").arg(slot));
+        QTRY_COMPARE(rig.answers.size(), 6);
+        // With a slot free, a request that has no time to wait still runs.
+        rig.send("now", "change", "/a", "window", 1'000);
+        QTRY_VERIFY(rig.started().contains("now"));
+        QVERIFY(!rig.started().contains("late"));
+        QVERIFY(!rig.started().contains("no-time"));
+    }
+
+    void aCommandWhoseTimeRanOutUnnoticedIsNotStarted() {
+        Rig rig;
+        rig.fillSlots();
+        QTRY_COMPARE(rig.started().size(), 4);
+        rig.send("late", "change", "/a", "window", 16'050);
+        // The slot comes free and the time runs out while the event loop is held up.
+        rig.finish("slot0");
+        QTest::qSleep(200);
+        QTRY_COMPARE(rig.answers.value("late"), QString("git_busy"));
+        QTest::qWait(settleMs);
+        QVERIFY(!rig.started().contains("late"));
+    }
+
+    void aFullQueueRefusesTheNextCommand() {
+        Rig rig;
+        rig.fillSlots();
+        for (int index = 0; index < OwnerWorkspaceGitQueue::maximumWaiting; ++index)
+            rig.send(QStringLiteral("waiting%1").arg(index), "read");
+        QVERIFY(rig.answers.isEmpty());
+        rig.send("one-more", "change");
+        QCOMPARE(rig.answers.size(), 1);
+        QCOMPARE(rig.answers.value("one-more"), QString("git_busy"));
+        rig.queue->clientDisconnected("window");
+    }
+
+    void aClosedConnectionDropsOnlyItsOwnWaitingCommands() {
+        Rig rig;
+        rig.fillSlots();
+        rig.send("mine", "change");
+        rig.send("theirs", "change", "/a", "another-window");
+        rig.queue->clientDisconnected("window");
+        QCOMPARE(rig.answers.value("mine"), QString("git_cancelled"));
+        rig.finish("slot0");
+        QTRY_VERIFY(rig.started().contains("theirs"));
+        QVERIFY(!rig.started().contains("mine"));
+    }
+
+    void stoppingFinishesWhatRunsAndDropsWhatWaits() {
+        Rig rig;
+        rig.fillSlots();
+        rig.send("waiting", "change");
+        QTRY_COMPARE(rig.started().size(), 4);
+        for (int slot = 0; slot < OwnerWorkspaceGitQueue::maximumRunning; ++slot)
+            rig.finish(QStringLiteral("slot%1").arg(slot));
+        rig.queue.reset();
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started().size(), 4);
+        QVERIFY(rig.answers.isEmpty());
+    }
+
+    void theCheckoutIsLookedUpWhenTheCommandStarts() {
+        Rig rig;
+        rig.fillSlots();
+        rig.send("waiting", "read");
+        rig.registered = {"/b"};
+        rig.finish("slot0");
+        QTRY_VERIFY(rig.started().contains("waiting"));
+        QCOMPARE(rig.roots(), QStringList{"/b"});
+    }
+};
+
+QTEST_GUILESS_MAIN(OwnerWorkspaceGitQueueTest)
+#include "OwnerWorkspaceGitQueueTest.moc"

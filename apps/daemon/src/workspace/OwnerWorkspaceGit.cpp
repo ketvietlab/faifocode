@@ -15,7 +15,8 @@ namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumOutput = 512 * 1024;
-constexpr int timeoutMilliseconds = 15'000;
+// --git-dir <directory> --work-tree <root>, ahead of every command but discovery.
+constexpr qsizetype pinnedArguments = 4;
 
 QJsonObject failure(const char* code, const char* message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -30,7 +31,7 @@ struct Result {
 
 Result run(const QString& executable, const QStringList& arguments,
            const QProcessEnvironment& environment, QElapsedTimer& deadline) {
-    if (deadline.elapsed() >= timeoutMilliseconds)
+    if (deadline.elapsed() >= ownerWorkspaceGitTimeoutMs)
         return {.failure = failure("git_timeout", "Git timed out on this machine.")};
     QProcess process;
     process.setProgram(executable);
@@ -56,7 +57,7 @@ Result run(const QString& executable, const QStringList& arguments,
                 result.failure = failure("git_failed", "Git stopped unexpectedly on this machine.");
             break;
         }
-        const auto remaining = timeoutMilliseconds - deadline.elapsed();
+        const auto remaining = ownerWorkspaceGitTimeoutMs - deadline.elapsed();
         if (remaining <= 0) {
             result.failure = failure("git_timeout", "Git timed out on this machine.");
             break;
@@ -200,7 +201,15 @@ void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, co
     environment.insert(QStringLiteral("GIT_CONFIG_COUNT"), QString::number(count));
 }
 
+bool changesRepository(const QString& command) {
+    return command == "add" || command == "restore" || command == "rm" || command == "commit";
+}
+
 } // namespace
+
+bool changesOwnerWorkspace(const QJsonObject& request) {
+    return changesRepository(request.value("arguments").toArray().at(pinnedArguments).toString());
+}
 
 QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request) {
     const QString supplied = request.value("path").toString();
@@ -301,8 +310,7 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         arguments.append(QStringLiteral("--ignore-submodules=dirty"));
     const auto result = run(executable, prefix + pin + arguments, environment, deadline);
     auto reply = response(result);
-    if (result.exitCode == 0 &&
-        (command == "add" || command == "restore" || command == "rm" || command == "commit"))
+    if (result.exitCode == 0 && changesRepository(command))
         reply.insert("changed", true);
     return reply;
 }
