@@ -703,8 +703,8 @@ class LiteWindowTest final : public QObject {
         for (auto* item : page->findChildren<faifo::NavItem*>())
             if (item->isVisibleTo(page))
                 sections.append(item->text());
-        QCOMPARE(sections,
-                 (QStringList{QStringLiteral("Appearance"), QStringLiteral("Typography")}));
+        QCOMPARE(sections, (QStringList{QStringLiteral("Appearance"), QStringLiteral("Typography"),
+                                        QStringLiteral("Terminal")}));
         QVERIFY(page->findChild<QWidget*>(QStringLiteral("agentConversationWidth")) == nullptr);
         QVERIFY(page->findChild<QWidget*>(QStringLiteral("interfaceZoom"))->isVisibleTo(page));
 

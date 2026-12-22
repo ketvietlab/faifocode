@@ -24,6 +24,10 @@ class QTimer;
 class QWheelEvent;
 class QWidget;
 
+namespace faifo {
+class Dialog;
+}
+
 namespace faifocode {
 
 class TerminalSession;
@@ -34,6 +38,7 @@ class TerminalView final : public QAbstractScrollArea {
 
   public:
     explicit TerminalView(TerminalSession& session, QWidget* parent = nullptr);
+    ~TerminalView() override;
 
     void applyTheme(const ThemePalette& palette);
     void applyColorScheme(const ColorScheme& scheme);
@@ -144,7 +149,7 @@ class TerminalView final : public QAbstractScrollArea {
     bool selectionActive_{false};
     CellPosition selectionAnchor_;
     CellPosition selectionHead_;
-    QPointer<QWidget> pasteQuestion_;
+    QPointer<faifo::Dialog> pasteQuestion_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

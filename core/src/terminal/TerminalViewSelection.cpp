@@ -16,6 +16,10 @@
 
 namespace faifocode {
 
+// The question belongs to the window, so it would outlive a closed tab. Deleting it sends no
+// answer and, unlike reject(), gives no focus back to a view that is going away.
+TerminalView::~TerminalView() { delete pasteQuestion_.data(); }
+
 void TerminalView::pasteClipboard() {
     if (pasteQuestion_ != nullptr)
         return;
@@ -35,7 +39,7 @@ void TerminalView::paste(const QString& text) {
 }
 
 void TerminalView::askThenPaste(const QString& text, const bool runsLines, const int lineLimit) {
-    faifo::Dialog* question = askBeforePaste(
+    pasteQuestion_ = askBeforePaste(
         this, text, paste_guard::review(text, !runsLines, lineLimit),
         [view = QPointer<TerminalView>(this), text, runsLines, lineLimit](PasteChoice choice) {
             if (view == nullptr)
@@ -54,9 +58,6 @@ void TerminalView::askThenPaste(const QString& text, const bool runsLines, const
                     view->paste(text);
             }
         });
-    pasteQuestion_ = question;
-    // The question belongs to the window, so it would outlive a closed tab.
-    connect(this, &QObject::destroyed, question, &faifo::Dialog::reject);
 }
 
 void TerminalView::copySelection() {

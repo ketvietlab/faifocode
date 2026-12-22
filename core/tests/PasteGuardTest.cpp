@@ -267,6 +267,11 @@ void PasteGuardTest::questionClosesWithItsView() {
     delete std::exchange(terminal.view, nullptr);
     QVERIFY(terminal.question() == nullptr);
     QCOMPARE(terminal.sent, QByteArray());
+
+    // Closing the whole window with the question open is as safe.
+    PasteFixture closed;
+    closed.paste(QStringLiteral("a\nb"));
+    QVERIFY(closed.question() != nullptr);
 }
 
 void PasteGuardTest::questionOffersThreeChoices() {
