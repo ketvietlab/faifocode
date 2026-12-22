@@ -18,7 +18,10 @@ constexpr int patience = 20'000;
 QJsonObject openFile(const QString& path) { return {{"path", path}, {"open", true}}; }
 
 QJsonObject foundOnMachine(const QString& path, const int line, const bool more = false) {
-    QJsonObject item{{"path", path}, {"matches", QJsonArray{QJsonArray{line, 0, 6, "needle"}}}};
+    // Appended: older compilers read QJsonArray{QJsonArray{...}} as a copy of the inner array.
+    QJsonArray matches;
+    matches.append(QJsonArray{line, 0, 6, "needle"});
+    QJsonObject item{{"path", path}, {"matches", matches}};
     if (more)
         item.insert("more", true);
     return item;
