@@ -240,13 +240,15 @@ that size, up to 16 MiB in total.
 
 - **Reading.** `fs.read_part` names an offset and the revision the first part
   reported. A file that changes between two parts fails the read instead of
-  mixing two versions.
+  mixing two versions. The revision holds the file's identity, so a link that
+  leads to another file by the next part counts as a change too.
 - **Writing.** `fs.write_begin` and `fs.write_part` collect the bytes in the
   daemon's memory. `fs.write_commit` checks the size, the SHA-256 of the whole
   content and the expected revision, then replaces the file atomically. Until
   then nothing is on the disk, so `fs.write_abort`, a lost connection or an
   upload idle for two minutes leaves the old file as it was. The daemon holds
-  at most four uploads.
+  at most four uploads. A link that leads to another file by the commit fails
+  the save.
 - **Older daemons.** Without the feature the limit stays 512 KiB, and the
   message says to update FaifoEngine on that machine.
 

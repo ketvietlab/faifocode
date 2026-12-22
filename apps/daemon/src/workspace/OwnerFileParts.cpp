@@ -3,12 +3,14 @@
 #include "workspace/OwnerWorkspaceFiles.h"
 
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QUuid>
 
-#if !defined(Q_OS_WIN)
+#if defined(Q_OS_WIN)
+#include <io.h>
+#include <windows.h>
+#else
 #include <sys/stat.h>
 #endif
 
@@ -24,8 +26,8 @@ QString tooLarge() {
         .arg(OwnerWorkspaceFiles::maximumFileBytes / (1024 * 1024));
 }
 
-// Names one state of the open file: its size and times, and the inode, which an atomic
-// replacement changes even within one clock tick.
+// Names one state of the open file: its size and times, and the inode or Windows file id, which an
+// atomic replacement changes even within one clock tick.
 QString revisionOf(const QFile& file) {
 #if !defined(Q_OS_WIN)
     struct ::stat status{};
@@ -47,9 +49,21 @@ QString revisionOf(const QFile& file) {
         .arg(qint64(changed.tv_sec))
         .arg(qint64(changed.tv_nsec));
 #else
-    return QStringLiteral("%1-%2")
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));
+    FILE_ID_INFO identity{};
+    FILE_BASIC_INFO times{};
+    if (handle == INVALID_HANDLE_VALUE ||
+        !GetFileInformationByHandleEx(handle, FileIdInfo, &identity, sizeof identity) ||
+        !GetFileInformationByHandleEx(handle, FileBasicInfo, &times, sizeof times))
+        return {};
+    const QByteArray id(reinterpret_cast<const char*>(identity.FileId.Identifier),
+                        sizeof identity.FileId.Identifier);
+    return QStringLiteral("%1-%2-%3-%4-%5")
+        .arg(quint64(identity.VolumeSerialNumber))
+        .arg(QString::fromLatin1(id.toHex()))
         .arg(file.size())
-        .arg(QFileInfo(file.fileName()).lastModified().toMSecsSinceEpoch());
+        .arg(qint64(times.LastWriteTime.QuadPart))
+        .arg(qint64(times.ChangeTime.QuadPart));
 #endif
 }
 
@@ -78,9 +92,9 @@ QJsonObject OwnerFileParts::handle(const OwnerWorkspaceFiles& files, const QStri
     if (path.isEmpty())
         return failure;
     if (type == "fs.read_part")
-        return read(path, payload);
+        return read(files, path, payload);
     if (type == "fs.write_begin")
-        return begin(path, payload, clientId);
+        return begin(path, files.resolvedInside(path), payload, clientId);
 
     const QString id = payload.value("upload_id").toString();
     const auto upload = uploads_.find(id);
@@ -99,19 +113,23 @@ QJsonObject OwnerFileParts::handle(const OwnerWorkspaceFiles& files, const QStri
         if (complete.bytes.size() != complete.size ||
             digest != complete.request.value("sha256").toString())
             return failed("incomplete", "The file did not arrive whole, so it was not saved.");
+        // A link on the way may lead to another file by now, which this save was not meant for.
+        if (files.resolvedInside(path) != complete.target)
+            return failed("conflict", "The file changed on the machine after it was opened.");
         return files.replace(path, complete.bytes, complete.request);
     }
     return failed("unknown_operation", "Unknown file operation.");
 }
 
-QJsonObject OwnerFileParts::read(const QString& path, const QJsonObject& payload) {
+QJsonObject OwnerFileParts::read(const OwnerWorkspaceFiles& files, const QString& path,
+                                 const QJsonObject& payload) {
     const QFileInfo entry(path);
     if (entry.isDir())
         return failed("is_directory", "This is a folder.");
     if (!entry.isFile())
         return failed("not_found", "The file no longer exists.");
     QFile file;
-    if (!OwnerWorkspaceFiles::openRegular(path, &file))
+    if (!files.openRegular(files.resolvedInside(path), &file))
         return failed("unreadable", "The file could not be read.");
     if (file.size() > OwnerWorkspaceFiles::maximumFileBytes)
         return failed("too_large", tooLarge());
@@ -139,8 +157,8 @@ QJsonObject OwnerFileParts::read(const QString& path, const QJsonObject& payload
             {"revision", revision}};
 }
 
-QJsonObject OwnerFileParts::begin(const QString& path, const QJsonObject& payload,
-                                  const QString& clientId) {
+QJsonObject OwnerFileParts::begin(const QString& path, const QString& target,
+                                  const QJsonObject& payload, const QString& clientId) {
     const qint64 size = payload.value("size").toInteger(-1);
     if (size < 0 || payload.value("sha256").toString().size() != 64)
         return failed("invalid_range", "The save does not name its size and digest.");
@@ -151,6 +169,7 @@ QJsonObject OwnerFileParts::begin(const QString& path, const QJsonObject& payloa
     Upload upload;
     upload.clientId = clientId;
     upload.path = path;
+    upload.target = target;
     upload.request = payload;
     upload.size = size;
     upload.idle.start();

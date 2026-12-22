@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerTrash.h"
+#include "workspace/ReadOnlyWorkspaceFileAccess.h"
 
 #include "core/PathLinks.h"
 
@@ -11,12 +12,6 @@
 #include <QSaveFile>
 
 #include <algorithm>
-
-#if !defined(Q_OS_WIN)
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 namespace faifocode::daemon {
 namespace {
@@ -68,23 +63,19 @@ OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
     }
 }
 
-bool OwnerWorkspaceFiles::openRegular(const QString& path, QFile* file) {
-#if defined(Q_OS_WIN)
-    file->setFileName(path);
-    return QFileInfo(path).isFile() && file->open(QIODevice::ReadOnly);
-#else
-    // Judged on the open file: the path may be replaced after any earlier look at it.
-    const int descriptor =
-        ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-    if (descriptor < 0)
-        return false;
-    struct ::stat status{};
-    if (::fstat(descriptor, &status) == 0 && S_ISREG(status.st_mode) &&
-        file->open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle))
-        return true;
-    ::close(descriptor);
-    return false;
-#endif
+// Every folder below the root is opened in turn without following a link (on Windows each is
+// checked just before the file is opened), so a link put in the way after `target` was resolved is
+// refused.
+bool OwnerWorkspaceFiles::openRegular(const QString& target, QFile* file) const {
+    // Checkouts nest; the outermost leaves no folder on the way unexamined.
+    QString outermost;
+    for (const auto& root : roots_)
+        if (inside(target, root) && (outermost.isEmpty() || root.size() < outermost.size()))
+            outermost = root;
+    qint64 size = 0;
+    return !outermost.isEmpty() &&
+           workspace_file_access::openBeneath(outermost, target.mid(outermost.size()), file,
+                                              &size) == workspace_file_access::OpenResult::Opened;
 }
 
 bool OwnerWorkspaceFiles::handles(const QString& type) {
@@ -175,7 +166,10 @@ QJsonObject OwnerWorkspaceFiles::list(const QString& path) const {
 }
 
 QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
-    const QFileInfo entry(path);
+    const QString target = resolvedInside(path);
+    if (target.isEmpty())
+        return outsideWorkspace();
+    const QFileInfo entry(target);
     if (!entry.exists())
         return {{"ok", true}, {"exists", false}};
     QJsonObject result{{"ok", true},
@@ -184,7 +178,7 @@ QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
                        {"size", entry.isDir() ? 0 : entry.size()}};
     if (entry.isFile() && entry.size() <= maximumFileBytes) {
         QFile file;
-        if (openRegular(path, &file))
+        if (openRegular(target, &file))
             result.insert("sha256", sha256(file.readAll()));
     }
     return result;
@@ -194,7 +188,7 @@ QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
     if (!QFileInfo(path).isFile())
         return failed("not_found", "The file no longer exists.");
     QFile file;
-    if (!openRegular(path, &file))
+    if (!openRegular(resolvedInside(path), &file))
         return failed("unreadable", "The file could not be read.");
     if (file.size() > maximumPartBytes)
         return failed("too_large", QStringLiteral("Files larger than %1 KiB open from a Linux "
@@ -218,11 +212,15 @@ QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& p
 
 QJsonObject OwnerWorkspaceFiles::replace(const QString& path, const QByteArray& bytes,
                                          const QJsonObject& request) const {
-    const QFileInfo entry(path);
+    // Written where the links lead now, so one changed after this is not followed at the end.
+    const QString target = resolvedInside(path);
+    if (target.isEmpty())
+        return outsideWorkspace();
+    const QFileInfo entry(target);
     if (entry.isDir())
         return failed("is_directory", "A folder has this name.");
     // Qt takes a Windows shortcut for a symlink, and saving would replace the file it names.
-    if (QFileInfo(resolved(path)).isShortcut())
+    if (entry.isShortcut())
         return failed("unwritable", "A Windows shortcut cannot be saved from here.");
     if (entry.exists() && !entry.isFile())
         return failed("not_a_file", "A pipe or a device has this name, so it was not saved.");
@@ -231,11 +229,11 @@ QJsonObject OwnerWorkspaceFiles::replace(const QString& path, const QByteArray& 
     if (request.contains("expected_sha256")) {
         // Saving over what someone else wrote since the editor read the file loses their work.
         QFile current;
-        const bool readable = openRegular(path, &current) && current.size() <= maximumFileBytes;
+        const bool readable = openRegular(target, &current) && current.size() <= maximumFileBytes;
         if (!readable || sha256(current.readAll()) != request.value("expected_sha256").toString())
             return failed("conflict", "The file changed on the machine after it was opened.");
     }
-    QSaveFile file(path);
+    QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         return failed("unwritable", file.errorString());
     return {{"ok", true}, {"sha256", sha256(bytes)}};

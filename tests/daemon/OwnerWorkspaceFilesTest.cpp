@@ -464,9 +464,10 @@ class OwnerWorkspaceFilesTest final : public QObject {
                  QString("not_a_file"));
         // Judged on the open file, so what takes a file's place after every check of the path
         // is refused too.
-        for (const QString& special : {file, socketPath, QStringLiteral("/dev/zero")}) {
+        const OwnerWorkspaceFiles files({root});
+        for (const QString& special : {file, socketPath}) {
             QFile opened;
-            QVERIFY2(!OwnerWorkspaceFiles::openRegular(special, &opened), qPrintable(special));
+            QVERIFY2(!files.openRegular(special, &opened), qPrintable(special));
         }
         ::alarm(0);
 
@@ -611,6 +612,9 @@ class OwnerWorkspaceFilesTest final : public QObject {
         const QJsonObject reply = files.handle(
             "fs.write", {{"path", base + "/repo/note.lnk"}, {"content_base64", "eA=="}});
         QCOMPARE(reply.value("error_code").toString(), QString("unwritable"));
+        // What a save in parts ends with.
+        QCOMPARE(files.replace(base + "/repo/note.lnk", "x", {}).value("error_code").toString(),
+                 QString("unwritable"));
         QCOMPARE(contents(base + "/outside/keep.txt"), QByteArray("private"));
     }
 
@@ -732,6 +736,141 @@ class OwnerWorkspaceFilesTest final : public QObject {
                 .toString(),
             QString("outside_workspace"));
         QVERIFY(!QFileInfo::exists(base + "/outside/new.txt"));
+    }
+
+    // A link can change at any moment, also between the look at a path and opening it.
+    void aFolderSwappedForALinkBeforeOpeningIsNotFollowed() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        QVERIFY(QDir().mkpath(root + "/nested/sub"));
+        QVERIFY(QDir().mkpath(base + "/outside"));
+        QVERIFY(writeFile(root + "/nested/sub/file.txt", "inside"));
+        QVERIFY(writeFile(base + "/outside/file.txt", "private"));
+        using faifocode::test::createFolderLink;
+        QCOMPARE(createFolderLink(root + "/nested/sub", root + "/link"), QString());
+
+        // A worktree inside another checkout is a root of its own.
+        const OwnerWorkspaceFiles files({root + "/nested/sub", root});
+        const QString target = files.resolvedInside(root + "/link/file.txt");
+        QCOMPARE(target, root + "/nested/sub/file.txt");
+        {
+            QFile opened;
+            QVERIFY(files.openRegular(target, &opened));
+            QCOMPARE(opened.readAll(), QByteArray("inside"));
+        }
+        for (const char* type : {"fs.read", "fs.stat"})
+            QCOMPARE(
+                files.handle(type, {{"path", root + "/link/file.txt"}}).value("sha256").toString(),
+                sha256("inside"));
+
+        QVERIFY(QDir().rename(root + "/nested/sub", root + "/nested/moved"));
+        QCOMPARE(createFolderLink(base + "/outside", root + "/nested/sub"), QString());
+        QFile opened;
+        QVERIFY(!files.openRegular(target, &opened));
+        QVERIFY(faifocode::path_links::removeRecursively(root));
+        QCOMPARE(contents(base + "/outside/file.txt"), QByteArray("private"));
+    }
+
+    void aLinkChangedBetweenPartsMixesNoFiles() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        constexpr qsizetype part = OwnerWorkspaceFiles::maximumPartBytes;
+        const QDateTime sameTime = QDateTime::currentDateTime().addDays(-1);
+        const QList<QPair<QString, QByteArray>> folders{{root + "/one", QByteArray(part + 9, 'a')},
+                                                        {root + "/two", QByteArray(part + 9, 'b')},
+                                                        {base + "/outside", "private"}};
+        // The two inside have the same size and modification time.
+        for (const auto& [folder, bytes] : folders) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(writeFile(folder + "/file.txt", bytes));
+            QFile file(folder + "/file.txt");
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(sameTime, QFileDevice::FileModificationTime));
+        }
+        const QString path = root + "/link/file.txt";
+        const auto lead = [&](const QString& folder) {
+            return faifocode::path_links::removeRecursively(root + "/link") &&
+                   faifocode::test::createFolderLink(folder, root + "/link").isEmpty();
+        };
+        const OwnerWorkspaceFiles files({root});
+        OwnerFileParts parts;
+        const auto call = [&](const QString& type, QJsonObject payload) {
+            payload.insert("path", path);
+            return parts.handle(files, type, payload, "admin");
+        };
+        const auto code = [](const QJsonObject& reply) {
+            return reply.value("ok").toBool() ? QString("ok")
+                                              : reply.value("error_code").toString();
+        };
+        QVERIFY(lead(root + "/one"));
+        const auto first = call("fs.read_part", {{"offset", 0}});
+        QCOMPARE(code(first), QString("ok"));
+        const QJsonObject rest{{"offset", part}, {"revision", first.value("revision")}};
+        QCOMPARE(code(call("fs.read_part", rest)), QString("ok"));
+        QVERIFY(lead(root + "/two"));
+        QCOMPARE(code(call("fs.read_part", rest)), QString("changed"));
+        QVERIFY(lead(base + "/outside"));
+        QCOMPARE(code(call("fs.read_part", rest)), QString("outside_workspace"));
+
+        // A save goes to the file it began with or nowhere.
+        const QByteArray saved = "saved";
+        const auto upload = [&] {
+            const auto begun =
+                call("fs.write_begin", {{"size", saved.size()}, {"sha256", sha256(saved)}});
+            const QJsonObject id{{"upload_id", begun.value("upload_id")}};
+            QJsonObject sent = id;
+            sent.insert("offset", 0);
+            sent.insert("content_base64", QString::fromLatin1(saved.toBase64()));
+            return code(call("fs.write_part", sent)) == "ok" ? id : QJsonObject{};
+        };
+        for (const auto& [folder, expected] :
+             {std::pair{root + "/two", QString("conflict")},
+              std::pair{base + "/outside", QString("outside_workspace")},
+              std::pair{root + "/one", QString("ok")}}) {
+            QVERIFY(lead(root + "/one"));
+            const QJsonObject id = upload();
+            QVERIFY(!id.isEmpty());
+            QVERIFY(lead(folder));
+            QCOMPARE(code(call("fs.write_commit", id)), expected);
+        }
+        QCOMPARE(contents(root + "/one/file.txt"), saved);
+        QCOMPARE(contents(root + "/two/file.txt"), folders.at(1).second);
+        QCOMPARE(contents(base + "/outside/file.txt"), QByteArray("private"));
+        QVERIFY(faifocode::path_links::removeRecursively(root));
+    }
+
+    // As aDanglingSymlinkIsNotWrittenThrough, for a file saved in parts.
+    void aDanglingSymlinkIsNotSavedThroughInParts() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString path = base + "/repo/notes.txt";
+        const QString outside = base + "/outside/new.txt";
+        QVERIFY(QDir().mkpath(base + "/repo"));
+        QVERIFY(QDir().mkpath(base + "/outside"));
+        const OwnerWorkspaceFiles files({base + "/repo"});
+        OwnerFileParts parts;
+        const auto call = [&](const QString& type, QJsonObject payload) {
+            payload.insert("path", path);
+            return parts.handle(files, type, payload, "admin");
+        };
+        const QJsonObject begin{{"size", 1}, {"sha256", sha256("x")}};
+        const QString id = call("fs.write_begin", begin).value("upload_id").toString();
+        QVERIFY(
+            call("fs.write_part", {{"upload_id", id}, {"offset", 0}, {"content_base64", "eA=="}})
+                .value("ok")
+                .toBool());
+        const QString error = faifocode::test::createSymlink(outside, path);
+        if (!error.isEmpty())
+            QSKIP(qPrintable("This account cannot create symbolic links: " + error));
+        for (const auto& reply :
+             {call("fs.write_commit", {{"upload_id", id}}), call("fs.write_begin", begin)})
+            QCOMPARE(reply.value("error_code").toString(), QString("outside_workspace"));
+        // The last step refuses it on its own too, should the link appear after every check.
+        QCOMPARE(files.replace(path, "x", {}).value("error_code").toString(),
+                 QString("outside_workspace"));
+        QVERIFY(!QFileInfo::exists(outside));
     }
 
     void onlyTheLocalSocketReachesThem() {

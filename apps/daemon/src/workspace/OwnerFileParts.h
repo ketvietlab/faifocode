@@ -36,15 +36,17 @@ class OwnerFileParts final {
     struct Upload final {
         QString clientId;
         QString path;
+        QString target; // Where the path led when the upload began.
         QJsonObject request;
         qint64 size{0};
         QByteArray bytes;
         QElapsedTimer idle;
     };
 
-    [[nodiscard]] static QJsonObject read(const QString& path, const QJsonObject& payload);
-    [[nodiscard]] QJsonObject begin(const QString& path, const QJsonObject& payload,
-                                    const QString& clientId);
+    [[nodiscard]] static QJsonObject read(const OwnerWorkspaceFiles& files, const QString& path,
+                                          const QJsonObject& payload);
+    [[nodiscard]] QJsonObject begin(const QString& path, const QString& target,
+                                    const QJsonObject& payload, const QString& clientId);
     [[nodiscard]] QJsonObject append(const QString& id, const QJsonObject& payload);
     void expire();
 

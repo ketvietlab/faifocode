@@ -30,9 +30,10 @@ class OwnerWorkspaceFiles final {
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
     // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
     [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;
-    // Opens `path` for reading when it names a regular file. A pipe or a device is refused
-    // without waiting for it, also when it takes the file's place at the last moment.
-    [[nodiscard]] static bool openRegular(const QString& path, QFile* file);
+    // Opens the regular file at `target`, which resolvedInside() returned, for reading. A link, a
+    // pipe or a device is refused without waiting for it, also when it takes the place of the
+    // file or of a folder on the way after `target` was resolved.
+    [[nodiscard]] bool openRegular(const QString& target, QFile* file) const;
     // Replaces `path`, which checked() returned, atomically. `request` may carry create_only and
     // expected_sha256.
     [[nodiscard]] QJsonObject replace(const QString& path, const QByteArray& bytes,
