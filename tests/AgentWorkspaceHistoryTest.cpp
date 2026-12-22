@@ -1176,7 +1176,7 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
     QCOMPARE(TranscriptSanitizer::text(QStringLiteral("{'a':'https://u:sample@host','b':'c'}")),
              QStringLiteral("{'a':'https://redacted:redacted@host','b':'c'}"));
     QCOMPARE(TranscriptSanitizer::text(QStringLiteral("x 'https://host/a?access_token=sample', y")),
-             QStringLiteral("x 'https://host/a?access_token=%5Bredacted%5D', y"));
+             QStringLiteral("x 'https://host/a?access_token=[redacted]', y"));
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
