@@ -130,6 +130,43 @@ class CloudTrustLifecycleTest final : public QObject {
         QVERIFY(Access::pins(*f.client).trusts(f.device));
     }
 
+    void restoreReadFailureIsReadAgainBySync_data() { restoreReadFailure_data(); }
+    void restoreReadFailureIsReadAgainBySync() {
+        QFETCH(QString, account);
+        Fixture f;
+        QVERIFY(Access::pins(*f.client).pin(f.device));
+        f.client.reset();
+        r03::failReadsOf = account;
+        f.client = std::make_unique<CloudControlClient>(&f.journal, &f.host);
+        Access::transport(*f.client, f.transport);
+        QVERIFY(Access::machineId(*f.client).isEmpty());
+        // Still unreadable: the Mac stays without an identity and keeps the error.
+        Access::sync(*f.client);
+        QVERIFY(Access::machineId(*f.client).isEmpty());
+        QVERIFY(Access::error(*f.client).contains("synthetic credential read failure"));
+        // Once the store answers, the next sync restores the same enrollment and its pins,
+        // as a restart would, instead of leaving this Mac signed out until one.
+        r03::failReadsOf.clear();
+        Access::sync(*f.client);
+        QCOMPARE(Access::machineId(*f.client), "machine-synthetic");
+        QVERIFY(Access::error(*f.client).isEmpty());
+        QVERIFY(Access::pins(*f.client).trusts(f.device));
+    }
+    void signedOutMacIsNotRestoredBySync() {
+        r03::resetCredentials();
+        QTemporaryDir directory;
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        CodexAdapter provider(QStringLiteral("/nonexistent/synthetic-provider"));
+        SessionHost host(&journal, &provider);
+        r03::Transport transport;
+        CloudControlClient client(&journal, &host);
+        Access::transport(client, transport);
+        Access::sync(client);
+        QVERIFY(Access::machineId(client).isEmpty());
+        QVERIFY(Access::error(client).isEmpty());
+        QVERIFY(transport.requests.isEmpty());
+    }
+
     void enrollmentWriteFailure_data() {
         QTest::addColumn<QString>("account");
         for (const auto* field :
