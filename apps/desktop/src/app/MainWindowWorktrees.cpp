@@ -76,6 +76,9 @@ void MainWindow::showAgentWorktreeContextMenu(const QString& path) {
 }
 
 void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosition) {
+    // Its actions run this Mac's git and file manager.
+    if (machine_.isRemote())
+        return;
     const QFileInfo candidate(path);
     if (!candidate.isAbsolute() || candidate.isSymLink())
         return;
@@ -251,6 +254,9 @@ bool MainWindow::restoreArchivedWorktree(const QString& path) {
 }
 
 QVariantList MainWindow::archivedWorktrees() const {
+    // The list is kept on This Mac, for its own worktrees.
+    if (machine_.isRemote())
+        return {};
     QVariantList result;
     for (const QString& path : archivedWorktreePaths()) {
         result.append(QVariantMap{

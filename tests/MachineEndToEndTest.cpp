@@ -59,7 +59,6 @@
 #include <QtTest>
 
 #include <algorithm>
-#include <csignal>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -140,14 +139,21 @@ class LoopbackDaemon {
         process_.waitForFinished(5000);
     }
 
-    // Holds the daemon's answers while its connection stays open.
-    void pause() const { ::kill(static_cast<pid_t>(process_.processId()), SIGSTOP); }
-    void resume() const { ::kill(static_cast<pid_t>(process_.processId()), SIGCONT); }
-
   private:
     const SshFixture& fixture_;
     QProcess process_;
 };
+
+// The daemon's answer to one request, or nothing within `timeout`. The callback owns where it
+// writes: the client keeps a request it could not send, so its answer can come after this returned.
+std::optional<QJsonObject> ask(remote::DaemonClient* client, const QString& type,
+                               const int timeout = patience) {
+    const auto answer = std::make_shared<std::optional<QJsonObject>>();
+    client->call(type, {}, {}, -1,
+                 [answer](const QJsonObject& result, const QString&) { *answer = result; });
+    (void)QTest::qWaitFor([&answer] { return answer->has_value(); }, timeout);
+    return *answer;
+}
 
 // What a menu run with exec() offered, by the actions' names, and the one to choose in it.
 QStringList inMenu(const std::function<void()>& open, const QString& choose = {}) {
@@ -1129,8 +1135,33 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(loose != rows.cend());
         const QString path = loose->value("path").toString();
         QCOMPARE(path, repository);
+        // A conversation in the task's worktree, which the machine lists under the repository.
+        const QString worktree = taskNow().value("worktree").toString();
+        QVERIFY(!worktree.isEmpty() && QFileInfo(worktree).isDir());
+        backend()->startTurn({}, -1, {{"worktree_path", worktree}, {"prompt", "linked"}},
+                             [](const QJsonObject&, const QString&) {});
+        const auto linked = [&] {
+            for (const QVariantMap& row : conversations())
+                if (row.value("title").toString() == QStringLiteral("linked") &&
+                    !row.value("running").toBool())
+                    return row;
+            return QVariantMap{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!linked().isEmpty(), patience);
+        QCOMPARE(linked().value("path").toString(), worktree);
+        const auto groups = [&list] {
+            QStringList paths;
+            for (const auto* group : list->findChildren<QWidget*>("productRepositoryGroup"))
+                paths.append(group->property("repositoryPath").toString());
+            return paths;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(groups(), QStringList{repository}, patience);
+        emit bar->conversationRequested(worktree, linked().value("id").toString());
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
+
         const QString moved = repository + QStringLiteral("-moved");
         QStringList offered;
+        QString afterActivation;
         {
             QVERIFY(QDir().rename(repository, moved));
             const auto restore = qScopeGuard([&] {
@@ -1138,22 +1169,41 @@ class MachineEndToEndTest final : public QObject {
                 QDir().rename(moved, repository);
             });
             QVERIFY(QFile::link(moved, repository));
+            // The repository of the conversation on screen is already open.
+            emit bar->repositoryActivationRequested(repository);
+            afterActivation = agent->activePath();
             offered = inMenu([&] {
                 emit bar->conversationContextMenuRequested(path, loose->value("id").toString());
             });
         }
+        QCOMPARE(afterActivation, worktree);
         QVERIFY2(offered.contains(QStringLiteral("joinTeamAction")), qPrintable(offered.join(' ')));
+
+        // Its worktree is on this disk too, recorded as its own: Delete still offers no removal.
+        manager->claimConversationWorktree(worktree, linked().value("id").toString(), worktree);
+        QCOMPARE(manager->conversationOwnedWorktreePaths(worktree, linked().value("id").toString()),
+                 QStringList{worktree});
+        inMenu(
+            [&] {
+                emit bar->conversationContextMenuRequested(worktree,
+                                                           linked().value("id").toString());
+            },
+            QStringLiteral("deleteConversationAction"));
+        auto* deletion = remote->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
+        QVERIFY(deletion != nullptr);
+        QVERIFY(deletion->findChild<QLabel*>("linkedWorktreePaths") == nullptr);
+        deletion->reject();
+
+        // A new conversation starts in the repository, without the form that uses this Mac's git.
+        emit bar->newConversationRequested(repository);
+        QCOMPARE(agent->activePath(), repository);
+        QVERIFY(remote->findChild<faifo::Dialog*>("agentConversationDialogCard") == nullptr);
 
         // Delete was opened while connected and confirmed while away: nothing is deleted, then or
         // once the machine is back.
-        const auto daemonSessions = [&] {
-            std::optional<qsizetype> count;
-            backend()->daemonClient()->call(QStringLiteral("session.list"), {}, {}, -1,
-                                            [&count](const QJsonObject& result, const QString&) {
-                                                count = result.value("sessions").toArray().size();
-                                            });
-            (void)QTest::qWaitFor([&count] { return count.has_value(); }, patience);
-            return count.value_or(-1);
+        const auto daemonSessions = [&]() -> qsizetype {
+            const auto answer = ask(backend()->daemonClient(), QStringLiteral("session.list"));
+            return answer ? answer->value("sessions").toArray().size() : -1;
         };
         const auto bulkDialog = [&remote]() -> faifo::Dialog* {
             for (auto* card : remote->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
@@ -1176,11 +1226,13 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(bulkDialog() == nullptr, patience);
         QVERIFY2(messages.join(' ').contains("is not connected."), qPrintable(messages.join(' ')));
         // Nor is a team request kept.
-        QString refused;
+        const auto refused = std::make_shared<QString>();
         teams->commands()->send(
             QStringLiteral("test"), {}, QStringLiteral("team.delete"), {{"team_id", teamId}},
-            [&refused](const QJsonObject&, const QString& error) { refused = error; });
-        QVERIFY2(refused.contains("is not connected."), qPrintable(refused));
+            [refused](const QJsonObject&, const QString& error) { *refused = error; });
+        QVERIFY2(refused->contains("is not connected."), qPrintable(*refused));
+        // A request the test gave up on is answered after the reconnect, into its own storage.
+        QVERIFY(!ask(backend()->daemonClient(), QStringLiteral("session.list"), 50));
         QVERIFY(daemon.start());
         QTRY_VERIFY_WITH_TIMEOUT(teams->isAvailable(), patience);
         // Requests go out in order, so a kept deletion would have been answered before this.
@@ -1189,36 +1241,21 @@ class MachineEndToEndTest final : public QObject {
 
         // The window closes before the daemon answers: the late answer reaches nobody, and the
         // machine did what it was told. The open task's worktree stays.
-        const QString worktree = taskNow().value("worktree").toString();
-        QVERIFY(!worktree.isEmpty() && QFileInfo(worktree).isDir());
         QTRY_VERIFY_WITH_TIMEOUT(idle(), patience);
         const QPointer<remote::DaemonClient> client = backend()->daemonClient();
-        bool answered = false;
-        daemon.pause();
+        const auto answered = std::make_shared<bool>(false);
         teams->request(QStringLiteral("team.delete"),
                        {{"team_id", teamId}, {"remove_worktrees", true}},
-                       [&answered](const QJsonObject&, const QString&) { answered = true; });
+                       [answered](const QJsonObject&, const QString&) { *answered = true; });
+        // No event has run since, so the answer can only come after the window is gone.
         delete remote.data();
         QVERIFY(client != nullptr);
-        std::optional<QJsonObject> left;
-        client->call(QStringLiteral("team.list"), {}, {}, -1,
-                     [&left](const QJsonObject& result, const QString&) { left = result; });
-        daemon.resume();
-        QTRY_VERIFY_WITH_TIMEOUT(left.has_value(), patience);
-        QVERIFY(left->value("ok").toBool());
-        QVERIFY(!answered);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            [&] {
-                std::optional<qsizetype> count;
-                client->call(QStringLiteral("team.list"), {}, {}, -1,
-                             [&count](const QJsonObject& result, const QString&) {
-                                 count = result.value("teams").toArray().size();
-                             });
-                (void)QTest::qWaitFor([&count] { return count.has_value(); }, patience);
-                return count == 0;
-            }(),
-            patience);
-        QVERIFY(!answered);
+        const auto teamsLeft = [&client]() -> qsizetype {
+            const auto answer = ask(client, QStringLiteral("team.list"));
+            return answer ? answer->value("teams").toArray().size() : -1;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(teamsLeft(), 0, patience);
+        QVERIFY(!*answered);
         QVERIFY(QFileInfo(worktree).isDir());
     }
 

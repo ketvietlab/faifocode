@@ -104,6 +104,9 @@ void MainWindow::createActions() {
 
     recentFilesMenu_ = fileMenu->addMenu(QStringLiteral("Open Recent File"));
     connect(recentFilesMenu_, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentFilesMenu);
+    // Both list This Mac's paths.
+    recentFoldersMenu_->setEnabled(!machine_.isRemote());
+    recentFilesMenu_->setEnabled(!machine_.isRemote());
 
     auto* closeTabAction = fileMenu->addAction(QStringLiteral("&Close Tab"));
     closeTabAction->setShortcut(QKeySequence::Close);

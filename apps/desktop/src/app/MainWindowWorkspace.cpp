@@ -621,7 +621,7 @@ void MainWindow::rememberActiveFileForWorktree() {
     const QString relativePath = currentWorkspaceRelativeFile();
     if (!relativePath.isEmpty() && !workspaceRoot_.isEmpty()) {
         activeFileByWorktree_.insert(
-            normalizedPath(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_),
+            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_),
             relativePath);
     }
 }

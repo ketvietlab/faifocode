@@ -154,7 +154,10 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
         return;
     const QString path = worktreePath;
     const QString id = conversationId;
-    const QStringList owned = agentManager_->conversationOwnedWorktreePaths(path, id);
+    // ADR 0144: only the machine's daemon removes its worktrees, never git on This Mac.
+    const QStringList owned = machine_.isRemote()
+                                  ? QStringList{}
+                                  : agentManager_->conversationOwnedWorktreePaths(path, id);
     QHash<QString, QString> identities;
     for (const auto& worktree : owned) {
         const auto identity = git::linkedWorktreeIdentity(worktree);

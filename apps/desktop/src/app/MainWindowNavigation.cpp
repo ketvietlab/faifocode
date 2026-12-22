@@ -262,7 +262,9 @@ bool MainWindow::isLocationAvailable(const NavigationLocation& location) const {
         !location.filePath.isEmpty() && splitSource_->document().filePath() == location.filePath) {
         return true;
     }
-    return !location.filePath.isEmpty() && QFileInfo(location.filePath).isFile();
+    // Whether a machine's file still exists is known when it opens.
+    return !location.filePath.isEmpty() &&
+           (machine_.isRemote() || QFileInfo(location.filePath).isFile());
 }
 
 void MainWindow::trackNavigation(EditorWidget* editor) {

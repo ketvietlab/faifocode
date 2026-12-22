@@ -320,12 +320,12 @@ void MainWindow::ensureAgentWorkspace() {
     });
     connect(agentManager_, &AgentSessionManager::usageSnapshotChanged, this,
             [this](const QString& path, const QVariantMap& snapshot) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->setUsageSnapshot(snapshot);
             });
     connect(agentManager_, &AgentSessionManager::backgroundTasksChanged, this,
             [this](const QString& path, const QVariantList& tasks) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                     agentWorkspace_->setBackgroundTaskState(
                         agentManager_->backgroundTaskState(path));
                     agentWorkspace_->setBackgroundTasks(tasks);
@@ -334,7 +334,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::backgroundTaskResult, this,
             [this](const QString& path, const QString& taskId, const QString& action,
                    const QVariantMap& result) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->acceptBackgroundTaskResult(taskId, action, result);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskFailed, this,
@@ -349,7 +349,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::heldMessageResult, this,
             [this](const QString& path, const QString&, const QString& messageId,
                    const QVariantMap& result) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->acceptHeldMessageState(messageId, result);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskStopRequested, this,
@@ -382,7 +382,7 @@ void MainWindow::ensureAgentWorkspace() {
                     "Worktree missing. The agent continues from the repository's main worktree."));
                 return;
             }
-            if (normalizedPath(path) == normalizedPath(workspaceRoot_)) {
+            if (gitPathForWindow(path) == gitPathForWindow(workspaceRoot_)) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
                 markShownConversationSeen();
@@ -496,7 +496,7 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& path, const QString& branchName) {
                 statusBar()->showMessage(QStringLiteral("Created worktree for %1").arg(branchName),
                                          3000);
-                promotedWorktreePath_ = normalizedPath(path);
+                promotedWorktreePath_ = gitPathForWindow(path);
                 if (!pickerWorktreeAgentPath_.isEmpty()) {
                     moveConversationToCreatedWorktree(path, branchName);
                     git_->scheduleRefresh(0);
@@ -541,7 +541,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::clearSessionRequested, this,
             [this] { agentManager_->newSession(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::currentFileDiffRequested, this, [this] {
-        if (!QFileInfo(agentWorkspace_->activePath()).isDir()) {
+        if (!agentManager_->worktreeExists(agentWorkspace_->activePath())) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to view file changes."), 7000);
             return;
@@ -578,13 +578,13 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::messagesReset, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                     agentWorkspace_->setExecutionBranch({});
                     agentManager_->executionWorktreeCommand(
                         path, "session.worktrees", {{"limit", 1}},
                         [](const QJsonObject&, const QString&) {});
                     agentWorkspace_->resetMessages(messages,
-                                                   normalizedPath(path) + ":" +
+                                                   gitPathForWindow(path) + ":" +
                                                        agentManager_->activeConversationId(path));
                 }
             });
@@ -616,22 +616,22 @@ void MainWindow::ensureAgentWorkspace() {
             [this] { agentManager_->cancelConversationCopy(agentWorkspace_->activePath()); });
     connect(agentManager_, &AgentSessionManager::messagesPrepended, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->prependMessages(messages);
             });
     connect(agentManager_, &AgentSessionManager::messagesWindowReset, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->replaceMessageWindow(messages);
             });
     connect(agentManager_, &AgentSessionManager::historyStateChanged, this,
             [this](const QString& path, const QVariantMap& state) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->setHistoryState(state);
             });
     connect(agentManager_, &AgentSessionManager::conversationCopyReady, this,
             [this](const QString& path, const QString& id, const QString& text) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()) &&
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()) &&
                     agentManager_->activeConversationId(path) == id)
                     agentWorkspace_->copyText(text);
             });
@@ -640,7 +640,7 @@ void MainWindow::ensureAgentWorkspace() {
     const auto showsExecutionCheckout = [this] {
         const QString checkout = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
         return !checkout.isEmpty() &&
-               normalizedPath(checkout) == normalizedPath(agentWorkspace_->executionPath());
+               gitPathForWindow(checkout) == gitPathForWindow(agentWorkspace_->executionPath());
     };
     auto* liveGitRefresh = new QTimer(this);
     liveGitRefresh->setSingleShot(true);
@@ -660,7 +660,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(
         agentManager_, &AgentSessionManager::messageAppended, this,
         [this, queueLiveGitRefresh](const QString& path, const int, const QVariantMap& message) {
-            if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+            if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                 agentWorkspace_->appendMessage(message);
                 queueLiveGitRefresh(message);
             }
@@ -668,14 +668,14 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::messageUpdated, this,
             [this, queueLiveGitRefresh](const QString& path, const int index,
                                         const QVariantMap& message) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                     agentWorkspace_->updateMessage(index, message);
                     queueLiveGitRefresh(message);
                 }
             });
     connect(agentManager_, &AgentSessionManager::workingDetailChanged, this,
             [this](const QString& path, const QString& detail) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->setWorkingDetail(detail);
             });
     connect(agentManager_, &AgentSessionManager::sessionStateChanged, this,
@@ -683,11 +683,11 @@ void MainWindow::ensureAgentWorkspace() {
                    const bool running) {
                 agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
                 scheduleSidebarRefresh();
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                     agentWorkspace_->setUnsentTurn(agentManager_->unsentTurn(path));
                     agentWorkspace_->setSessionState(
                         title,
-                        QFileInfo(agentWorkspace_->executionPath()).isDir()
+                        agentManager_->worktreeExists(agentWorkspace_->executionPath())
                             ? status
                             : QStringLiteral("Worktree missing"),
                         running);
@@ -696,22 +696,22 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::conversationsChanged, this,
             [this](const QString& path, const QVariantList& conversations) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()))
                     agentWorkspace_->setConversations(conversations);
-                WaitingBadge::instance().report(this, normalizedPath(path),
+                WaitingBadge::instance().report(this, gitPathForWindow(path),
                                                 WaitingBadge::countWaiting(conversations));
                 // The sidebar lists every repository's conversations, not only this worktree's.
                 scheduleSidebarRefresh();
             });
     connect(agentManager_, &AgentSessionManager::conversationConfigurationApplyFinished, this,
             [this](const QString& path, const QString& conversationId, const QString& error) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()) &&
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath()) &&
                     agentManager_->activeConversationId(path) == conversationId)
                     agentWorkspace_->finishModelConfiguration(error);
             });
     connect(agentManager_, &AgentSessionManager::conversationConfigurationChanged, this,
             [this](const QString& path, const QVariantMap& configuration) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath())) {
                     agentWorkspace_->setConversationConfiguration(configuration);
                 }
             });
@@ -746,7 +746,7 @@ void MainWindow::ensureAgentWorkspace() {
                     return;
                 }
                 if (pendingDeleteConversationPath_.isEmpty() ||
-                    normalizedPath(pendingDeleteConversationPath_) != normalizedPath(path))
+                    gitPathForWindow(pendingDeleteConversationPath_) != gitPathForWindow(path))
                     return;
                 pendingDeleteConversationPath_.clear();
                 removeNextPendingLinkedWorktree();
@@ -754,6 +754,8 @@ void MainWindow::ensureAgentWorkspace() {
 }
 
 void MainWindow::createAgentWorktree() {
+    if (refuseOnMachine(tr("Creating a worktree")))
+        return;
     if (workspaceRoot_.isEmpty()) {
         QMessageBox::warning(this, QStringLiteral("Unable to create worktree"),
                              QStringLiteral("Open a Git repository first."));
@@ -789,7 +791,8 @@ void MainWindow::startNewAgentConversation() {
     if (agentManager_ == nullptr || agentWorkspace_ == nullptr)
         return;
     const QString activePath = agentWorkspace_->activePath();
-    if (workspaceRoot_.isEmpty() ||
+    // The form lists and creates worktrees with this Mac's git, never for a machine's path.
+    if (workspaceRoot_.isEmpty() || machine_.isRemote() ||
         !QFileInfo(QDir(workspaceRoot_).filePath(QStringLiteral(".git"))).exists()) {
         agentManager_->newSession(activePath);
         return;

@@ -8,6 +8,9 @@
 
 namespace faifocode {
 void MainWindow::connectAtlasResults(AgentWorkspaceView* chat) {
+    // Atlas reads manifests from This Mac's disk; without an inspector the chat offers no action.
+    if (machine_.isRemote())
+        return;
     connect(ManagedAtlasViewers::instance(), &ManagedAtlasViewers::changed, chat,
             &AgentWorkspaceView::atlasResultsChanged);
     chat->setAtlasResultInspector([](const QString& path, const QString& root) {

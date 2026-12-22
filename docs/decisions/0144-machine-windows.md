@@ -121,7 +121,10 @@ never hidden, and it never reads This Mac.
    - **Source.** The team directory sends every request to the window's daemon
      and follows its `team.*` events. This Mac's teams never show in a machine
      window, nor a machine's in a This Mac window.
-   - **Paths and drafts.** Repository paths are compared lexically. Unsent
+   - **Paths and drafts.** Repository paths are compared lexically, and the
+     repository of the worktree on screen comes from the machine's worktree
+     list. A new conversation starts in the repository; the form that lists
+     and creates worktrees uses this Mac's `git` and does not open. Unsent
      decision answers are stored per machine, because each daemon numbers its
      own teams.
    - **Away.** The last known teams stay visible and read-only. A change is

@@ -36,11 +36,18 @@ QString normalizedPath(const QString& path) {
 } // namespace
 
 QString MainWindow::activeSidebarRepository() const {
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's own worktree list, as in sidebarRepositoryForPath().
+        const bool open = agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty();
+        const QString path =
+            gitPathForWindow(open ? agentWorkspace_->executionPath() : workspaceRoot_);
+        return machineRepositoryByWorktree_.value(path, path);
+    }
     if (agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty()) {
         const auto execution = agentWorkspace_->executionPath();
         // A conversation outlives its checkout. Keep its acknowledged repository
         // identity when the linked .git pointer disappears with that checkout.
-        const auto remembered = sidebarRepositoryByPath_.value(gitPathForWindow(execution));
+        const auto remembered = sidebarRepositoryByPath_.value(normalizedPath(execution));
         if (!QFileInfo(execution).isDir() && !remembered.isEmpty())
             return remembered;
         return conversationRepositoryRoot(execution);
