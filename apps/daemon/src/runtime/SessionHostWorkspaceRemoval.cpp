@@ -71,7 +71,16 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
     workspaceRepositoryGit_.start(
         [host, repository, preview, token, done = std::move(done)]() mutable {
             QString error;
-            auto checkouts = team_git::repositoryCheckouts(repository, &error);
+            // A repository whose folder is gone, or is on a disk that is not connected, can still
+            // leave the workspace. Git cannot list its worktrees, so none is deleted.
+            auto checkouts =
+                QFileInfo::exists(repository)
+                    ? team_git::repositoryCheckouts(repository, &error)
+                    : QList<team_git::Checkout>{
+                          {repository,
+                           {},
+                           QStringLiteral("The folder is not available, so no worktree of this "
+                                          "repository is deleted.")}};
             for (auto& checkout : checkouts)
                 if (checkout.keepReason.isEmpty())
                     checkout.keepReason = team_git::worktreeRemovalRefusal(checkout.path);
