@@ -7,9 +7,10 @@ namespace {
 
 constexpr qsizetype longestTitle = 32;
 constexpr qsizetype longestName = 24;
+constexpr qsizetype shortestName = 8;
 
 // Keeps both ends: branches of one project often share a prefix and differ in their last word.
-QString shortened(const QString& name, const qsizetype limit = longestName) {
+QString shortened(const QString& name, const qsizetype limit) {
     if (name.size() <= limit)
         return name;
     qsizetype head = limit / 2;
@@ -29,7 +30,8 @@ QString branchName(const QString& branch, const QString& head) {
 }
 
 QString toolTipFor(const TabFacts& facts) {
-    QStringList lines{plainName(QDir::toNativeSeparators(facts.directory))};
+    QStringList lines{plainName(
+        facts.directory.isEmpty() ? facts.shellTitle : QDir::toNativeSeparators(facts.directory))};
     const GitLocation& location = facts.location;
     if (location.isRepository()) {
         const QString branch = branchName(location.branch, location.head);
@@ -51,6 +53,22 @@ QString toolTipFor(const TabFacts& facts) {
         .arg(lines.join(QStringLiteral("<br>")));
 }
 
+QString checkoutNameWithin(const QString& branch, const QString& head, const QString& worktree,
+                           const qsizetype limit) {
+    const QString name = shortened(branchName(branch, head), limit);
+    if (worktree.isEmpty())
+        return name;
+    const QString folder = shortened(plainName(worktree), limit);
+    return name.isEmpty() ? folder : QStringLiteral("%1 (%2)").arg(name, folder);
+}
+
+QString repositoryTitle(const GitLocation& location, const qsizetype limit) {
+    const QString checkout =
+        checkoutNameWithin(location.branch, location.head, location.worktree, limit);
+    const QString repository = shortened(plainName(location.repository), limit);
+    return checkout.isEmpty() ? repository : repository + QStringLiteral(" · ") + checkout;
+}
+
 } // namespace
 
 QString plainName(const QString& name) {
@@ -66,28 +84,28 @@ QString plainName(const QString& name) {
 QString menuEscaped(QString text) { return text.replace(QLatin1Char('&'), QStringLiteral("&&")); }
 
 QString checkoutName(const QString& branch, const QString& head, const QString& worktree) {
-    const QString name = shortened(branchName(branch, head));
-    if (worktree.isEmpty())
-        return name;
-    const QString folder = shortened(plainName(worktree));
-    return name.isEmpty() ? folder : QStringLiteral("%1 (%2)").arg(name, folder);
+    return checkoutNameWithin(branch, head, worktree, longestName);
 }
 
-TabLabel tabLabel(const TabFacts& facts) {
+TabLabel tabLabel(const TabFacts& facts, const std::function<bool(const QString&)>& fits) {
     TabLabel label;
     const GitLocation& location = facts.location;
+    const auto tooWide = [&fits](const QString& text) { return fits && !fits(text); };
+    QString text;
     if (!facts.customTitle.isEmpty()) {
-        label.title = plainName(facts.customTitle).left(longestTitle);
+        text = label.title = plainName(facts.customTitle).left(longestTitle);
     } else if (location.isRepository() && !facts.ended) {
-        const QString checkout = checkoutName(location.branch, location.head, location.worktree);
-        label.title = shortened(plainName(location.repository));
-        if (!checkout.isEmpty())
-            label.title += QStringLiteral(" · ") + checkout;
+        text = label.title = repositoryTitle(location, longestName);
+        for (qsizetype limit = longestName - 1; limit >= shortestName && tooWide(text); --limit)
+            text = repositoryTitle(location, limit);
         label.dirty = location.dirty;
     } else {
-        label.title = plainName(facts.shellTitle).left(longestTitle);
+        text = label.title = plainName(facts.shellTitle).left(longestTitle);
     }
-    label.text = menuEscaped(label.title);
+    // A long title, or wide letters.
+    for (qsizetype limit = text.size() - 1; limit >= shortestName && tooWide(text); --limit)
+        text = shortened(text, limit);
+    label.text = menuEscaped(text);
     label.toolTip = toolTipFor(facts);
     label.accessibleName =
         label.dirty ? QStringLiteral("%1, uncommitted changes").arg(label.title) : label.title;

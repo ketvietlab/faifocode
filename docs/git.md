@@ -83,7 +83,9 @@ A FaifoTerm tab in a Git repository shows `repository · branch`, followed by th
 parentheses for a linked worktree, and a dot when there are uncommitted changes. A detached `HEAD`
 shows its short commit instead of a branch. The tooltip has the full path. A tab outside any
 repository keeps its folder's name, and a title the user gave a tab always wins. Long names are
-shortened in the middle, because branches often differ only at their end.
+shortened in the middle until the label fits a fixed width, because branches often differ only at
+their end. While the shell is on another computer, over `ssh` for example, the tab shows the shell's
+own title and asks Git nothing.
 
 `New Tab in Worktree` lists the worktrees of the current tab's repository and opens a shell in the
 chosen one. It changes no checkout. The tab's context menu also has `Copy Path` and

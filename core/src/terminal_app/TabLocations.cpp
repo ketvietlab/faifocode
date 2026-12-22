@@ -1,15 +1,21 @@
 #include "terminal_app/TabLocations.h"
 
+#include "FaifoAppearance.h"
 #include "FaifoIcons.h"
+#include "FaifoRecipes.h"
 
 #include <QApplication>
 #include <QDir>
+#include <QFontMetricsF>
 #include <QIcon>
 #include <QTabBar>
 #include <QTabWidget>
 
 namespace faifocode {
 namespace {
+
+// A long branch must not push the other tabs out of the strip.
+constexpr qreal widestText = 260;
 
 // Compares text only: asking the file system here could block on the very disk that is slow.
 bool isWithin(const QString& path, const QString& root) {
@@ -22,7 +28,15 @@ bool isWithin(const QString& path, const QString& root) {
 
 TabLocations::TabLocations(QTabWidget* tabs, GitLocationReader* reader, QObject* parent)
     : QObject(parent), tabs_(tabs), reader_(reader) {
+    // The labels fit already. Qt would cut them again, to a text box that is narrower than the one
+    // the kit draws in, so even short names would lose letters.
+    tabs_->setElideMode(Qt::ElideNone);
     connect(reader_, &GitLocationReader::located, this, &TabLocations::showLocation);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
+        for (int index = 0; index < tabs_->count(); ++index)
+            if (known_.contains(tabs_->widget(index)))
+                update(tabs_->widget(index));
+    });
 }
 
 TabLocations::~TabLocations() {
@@ -110,10 +124,19 @@ void TabLocations::showLocation(const quint64 key, const GitLocation& location) 
     }
 }
 
+bool TabLocations::fits(const QString& text) const {
+    // The font the kit draws tabs in.
+    const auto& appearance = faifo::Appearance::instance();
+    QFont font = tabs_->tabBar()->font();
+    font.setPixelSize(
+        qRound(appearance.scaled(faifo::tabRecipe(true, {}, appearance.theme()).fontPixels)));
+    return QFontMetricsF(font).horizontalAdvance(text) <= appearance.scaled(widestText);
+}
+
 void TabLocations::update(QWidget* page) {
     const auto tab = known_.find(page);
     const int index = tabs_->indexOf(page);
-    const TabLabel label = tabLabel(tab->facts);
+    const TabLabel label = tabLabel(tab->facts, [this](const QString& text) { return fits(text); });
     if (index < 0 || label == tab->label)
         return;
     tab->label = label;

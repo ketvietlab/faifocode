@@ -1,0 +1,180 @@
+#include "terminal/TerminalTab.h"
+#include "terminal/TerminalView.h"
+#include "terminal_app/TerminalWindow.h"
+#include "terminal_app/WorktreeMenu.h"
+
+#include "FaifoAppearance.h"
+#include "FaifoProfile.h"
+#include "FaifoStyle.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QMenu>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace faifocode {
+namespace {
+
+QAction* actionNamed(const QMenu* menu, const QString& text) {
+    for (QAction* action : menu->actions())
+        if (action->text() == text)
+            return action;
+    return nullptr;
+}
+
+} // namespace
+
+// FaifoTerm's window with real shells and a git that hangs for folders named "slow".
+class TerminalLocationAppTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase() {
+        const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (git.isEmpty())
+            QSKIP("Git is not installed.");
+        // Keep the developer's own FaifoTerm preferences out of the test.
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoTermLocationAppTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("TerminalLocationAppTest"));
+        QSettings().clear();
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
+        faifo::Style::install(*qApp);
+        qputenv("GIT_CONFIG_GLOBAL", QProcess::nullDevice().toUtf8());
+        qputenv("GIT_CONFIG_NOSYSTEM", "1");
+
+        base_ = QFileInfo(temporary_.path()).canonicalFilePath();
+        root_ = base_ + QStringLiteral("/harbor");
+        linked_ = base_ + QStringLiteral("/harbor-login");
+        slow_ = base_ + QStringLiteral("/slow");
+        for (const QString& folder : {root_, slow_, base_ + QStringLiteral("/bin")})
+            QVERIFY(QDir().mkpath(folder));
+        const auto run = [&](const QStringList& arguments) {
+            return QProcess::execute(
+                       git, QStringList{QStringLiteral("-C"), root_, QStringLiteral("-c"),
+                                        QStringLiteral("user.name=Test"), QStringLiteral("-c"),
+                                        QStringLiteral("user.email=t@example.invalid")} +
+                                arguments) == 0;
+        };
+        QVERIFY(run({QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("-b"),
+                     QStringLiteral("main")}));
+        QVERIFY(
+            run({QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("--allow-empty"),
+                 QStringLiteral("-m"), QStringLiteral("first")}));
+        QVERIFY(run({QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-q"),
+                     QStringLiteral("-b"), QStringLiteral("feature/login"), linked_}));
+
+        // The windows share one reader, which takes the first git on PATH.
+        QFile script(base_ + QStringLiteral("/bin/git"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\ncase \"$*\" in */slow*) exec sleep 60;; esac\nexec '" +
+                     git.toUtf8() + "' \"$@\"\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("PATH", base_.toUtf8() + "/bin:" + qgetenv("PATH"));
+    }
+
+    void cleanup() {
+        QSettings().clear();
+        faifo::Appearance::instance().setZoom(1);
+    }
+
+    void namesTheCheckoutOnTheTabAndTheWindow() {
+        TerminalWindow window(linked_);
+        const auto* tabs = window.findChild<QTabWidget*>();
+        QTRY_COMPARE(tabs->tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+        QCOMPARE(window.windowTitle(),
+                 QStringLiteral("harbor · feature/login (harbor-login) — FaifoTerm"));
+        QVERIFY(tabs->tabToolTip(0).contains(linked_.toHtmlEscaped()));
+
+        // Every letter has room: the style gets the title as it is.
+        QCOMPARE(tabs->elideMode(), Qt::ElideNone);
+    }
+
+    void aFolderOutsideARepositoryKeepsItsName() {
+        const QString notes = base_ + QStringLiteral("/Notes");
+        QVERIFY(QDir().mkpath(notes));
+        TerminalWindow window(notes);
+        const auto* tabs = window.findChild<QTabWidget*>();
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Notes"));
+        QTest::qWait(500);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Notes"));
+        QVERIFY(tabs->tabIcon(0).isNull());
+    }
+
+    void opensATabInAnotherWorktree() {
+        TerminalWindow window(root_);
+        const auto* tabs = window.findChild<QTabWidget*>();
+        for (const auto& name :
+             {QStringLiteral("newWorktreeTabMenu"), QStringLiteral("tabWorktreeMenu")}) {
+            tabs->tabBar()->setCurrentIndex(0);
+            auto* menu = window.findChild<QMenu*>(name);
+            QVERIFY(menu != nullptr);
+            emit qobject_cast<QMenu*>(menu->parentWidget())->aboutToShow();
+            QTRY_COMPARE(menu->actions().size(), 2);
+            const int before = tabs->count();
+            menu->actions().at(1)->trigger();
+            QCOMPARE(tabs->count(), before + 1);
+            QCOMPARE(window.currentTab()->workingDirectory(), linked_);
+            QTRY_COMPARE(tabs->tabText(tabs->currentIndex()),
+                         QStringLiteral("harbor · feature/login (harbor-login)"));
+        }
+    }
+
+    void theTabMenuActsOnTheTabUnderThePointer() {
+        TerminalWindow window(root_);
+        window.show();
+        window.addTab(linked_);
+        auto* bar = window.findChild<QTabWidget*>()->tabBar();
+        QCOMPARE(bar->currentIndex(), 1);
+        emit bar->customContextMenuRequested(bar->tabRect(0).center());
+        QCOMPARE(bar->currentIndex(), 0);
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("tabMenu"));
+        QVERIFY(menu->isVisible());
+        QAction* copy = actionNamed(menu, QStringLiteral("Copy Path"));
+        QVERIFY(copy != nullptr && copy->isEnabled());
+        copy->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), root_);
+        QVERIFY(actionNamed(menu, revealActionText()) != nullptr);
+        menu->close();
+        actionNamed(menu, QStringLiteral("Close Tab"))->trigger();
+        QCOMPARE(bar->count(), 1);
+        QCOMPARE(window.currentTab()->workingDirectory(), linked_);
+    }
+
+    void typingWorksWhileGitHangs() {
+        TerminalWindow window(slow_);
+        window.show();
+        TerminalView* view = window.currentTab()->view();
+        QTRY_VERIFY(window.currentTab()->isRunning());
+        QElapsedTimer sinceTyped;
+        sinceTyped.start();
+        QTest::keyClicks(view, QStringLiteral("echo typed-$((40+2))"));
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_VERIFY(view->visibleText().contains(QStringLiteral("typed-42")));
+        QVERIFY2(sinceTyped.elapsed() < 5000, qPrintable(QString::number(sinceTyped.elapsed())));
+        QCOMPARE(window.findChild<QTabWidget*>()->tabText(0), QStringLiteral("slow"));
+    }
+
+  private:
+    QTemporaryDir temporary_;
+    QString base_;
+    QString root_;
+    QString linked_;
+    QString slow_;
+};
+
+} // namespace faifocode
+
+QTEST_MAIN(faifocode::TerminalLocationAppTest)
+#include "TerminalLocationAppTest.moc"

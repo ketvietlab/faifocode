@@ -193,8 +193,8 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 exceed their wait windows when it competes with the rest of the suite.
 
 macOS also runs `faifocode_terminal_app_tests`,
-`faifocode_terminal_profile_app_tests` and `faifocode_terminal_tab_label_tests`,
-which are built only on Apple platforms.
+`faifocode_terminal_profile_app_tests`, `faifocode_terminal_tab_label_tests` and
+`faifocode_terminal_location_app_tests`, which are built only on Apple platforms.
 Run the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,

@@ -56,8 +56,8 @@ class GitLocationReader final : public QObject {
     void forget(quint64 key);
 
   signals:
-    // A folder outside any repository, a missing folder and a machine without Git all answer with
-    // an empty root.
+    // A folder outside any repository, a missing or empty path and a machine without Git all
+    // answer with an empty root.
     void located(quint64 key, const faifocode::GitLocation& location);
     // The main checkout first, as Git lists them; empty outside a repository.
     void worktreesListed(quint64 key, const QString& path,

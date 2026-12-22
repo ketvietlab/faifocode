@@ -21,7 +21,8 @@ class TabLocations final : public QObject {
     TabLocations(QTabWidget* tabs, GitLocationReader* reader, QObject* parent = nullptr);
     ~TabLocations() override;
 
-    // The first call for a page starts its label; later calls with the same folder do nothing.
+    // Later calls with the same folder do nothing. An empty path means the folder is not on this
+    // computer, or not known: the tab then shows its shell's title.
     void setDirectory(QWidget* page, const QString& directory);
     void commandFinished(QWidget* page);
     void setShellTitle(QWidget* page, const QString& title, bool ended = false);
@@ -47,6 +48,7 @@ class TabLocations final : public QObject {
     Tab& tabFor(QWidget* page);
     void showLocation(quint64 key, const GitLocation& location);
     void update(QWidget* page);
+    [[nodiscard]] bool fits(const QString& text) const;
 
     QTabWidget* tabs_;
     GitLocationReader* reader_;

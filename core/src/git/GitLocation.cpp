@@ -136,7 +136,8 @@ class GitLocationReader::Worker final : public QObject {
     }
 
     void checkGitWorks(const Ticket& ticket) {
-        if (git_.isEmpty()) {
+        // Git reads `-C ""` as this process's own folder.
+        if (git_.isEmpty() || ticket.path.isEmpty()) {
             answerOutside(ticket);
             return;
         }

@@ -3,6 +3,7 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "ui/theme/ThemeSchemeController.h"
 
@@ -48,7 +49,8 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
 
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
                                const QString& profileId, QWidget* parent)
-    : QMainWindow(parent), tabs_(new QTabWidget(this)) {
+    : QMainWindow(parent), tabs_(new QTabWidget(this)),
+      locations_(new TabLocations(tabs_, TabLocations::sharedReader(), this)) {
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumSize(480, 280);
     resize(920, 580);
@@ -56,7 +58,6 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     tabs_->setDocumentMode(true);
     tabs_->setTabsClosable(true);
     tabs_->setMovable(true);
-    tabs_->setElideMode(Qt::ElideMiddle);
     tabs_->tabBar()->setExpanding(false);
     setCentralWidget(tabs_);
 
@@ -93,6 +94,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
 
     terminalSchemes();
     createMenus();
+    createTabMenu();
 
     const QByteArray savedGeometry =
         QSettings().value(QStringLiteral("window/geometry")).toByteArray();
@@ -113,6 +115,10 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
             tab->view()->setFocus(Qt::ShortcutFocusReason);
         }
         updateWindowTitle();
+    });
+    connect(locations_, &TabLocations::labelChanged, this, [this](const QWidget* page) {
+        if (page == tabs_->currentWidget())
+            updateWindowTitle();
     });
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
         if (index < 0) {
@@ -145,17 +151,13 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
     workingDirectory_ = tab->workingDirectory();
+    locations_->setShellTitle(tab, tab->title());
+    locations_->setDirectory(tab, workingDirectory_);
 
-    connect(tab, &TerminalTab::titleChanged, this, [this, tab](const QString& title) {
-        const int tabIndex = tabs_->indexOf(tab);
-        if (tabIndex >= 0) {
-            tabs_->setTabText(tabIndex, title.left(32));
-            tabs_->setTabToolTip(tabIndex, title);
-        }
-        if (tab == currentTab()) {
-            updateWindowTitle();
-        }
-    });
+    connect(tab, &TerminalTab::titleChanged, this,
+            [this, tab](const QString& title) { locations_->setShellTitle(tab, title); });
+    connect(tab, &TerminalTab::exited, this,
+            [this, tab] { locations_->setShellTitle(tab, tab->title(), true); });
     connect(tab, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
     // Queued: the tab is still reporting its shell's exit, and closing it deletes it.
     connect(
@@ -243,8 +245,9 @@ void TerminalWindow::showStatus(const QString& message) {
 
 void TerminalWindow::updateWindowTitle() {
     const TerminalTab* tab = currentTab();
-    const QString title = tab == nullptr ? QStringLiteral("FaifoTerm")
-                                         : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
+    const QString title = tab == nullptr
+                              ? QStringLiteral("FaifoTerm")
+                              : QStringLiteral("%1 — FaifoTerm").arg(locations_->label(tab).title);
     setWindowTitle(title);
 }
 

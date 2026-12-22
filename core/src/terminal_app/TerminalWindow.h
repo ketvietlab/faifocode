@@ -11,12 +11,14 @@ class QTabWidget;
 
 namespace faifocode {
 
+class TabLocations;
 class TerminalTab;
 struct TerminalProfile;
 
 // A FaifoTerm window drawn with the Két Qt kit: document tabs with New tab, Find, Clear
 // scrollback and Restart beside them, status messages as Két toasts, and colours from Két DS
-// tokens. Each tab follows its own profile (TerminalProfileStore). faifo::Style must be installed
+// tokens. Each tab follows its own profile (TerminalProfileStore) and says where it is in Git
+// (TabLocations). faifo::Style must be installed
 // on the application.
 class TerminalWindow final : public QMainWindow {
     Q_OBJECT
@@ -40,6 +42,9 @@ class TerminalWindow final : public QMainWindow {
 
   private:
     void createMenus();
+    void createTabMenu();
+    // Opens a tab in another worktree of the current tab's repository.
+    void addWorktreeMenu(QMenu* parent, const QString& name);
     void listProfiles(QMenu* menu, bool markCurrent,
                       const std::function<void(const QString&)>& chosen);
     void openTab(const QString& profileId = {});
@@ -55,6 +60,7 @@ class TerminalWindow final : public QMainWindow {
     void updateWindowTitle();
 
     QTabWidget* tabs_{nullptr};
+    TabLocations* locations_{nullptr};
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.
 };

@@ -3,6 +3,8 @@
 #include "terminal_app/TabLocations.h"
 #include "terminal_app/WorktreeMenu.h"
 
+#include "FaifoAppearance.h"
+
 #include <QAction>
 #include <QDir>
 #include <QFile>
@@ -31,11 +33,14 @@ class TerminalTabLabelTest final : public QObject {
     void showsHowTheShellEnded();
     void outsideARepositoryShowsTheShellTitle();
     void shortensLongNames();
+    void fitsTheRoomATabHas();
     void namesCannotHideOrInject();
 
     void followsTheFolderAndCommands();
     void staysUsableWhileGitHangs();
     void forgetsAClosedTab();
+    void anUnknownFolderShowsTheShellTitle();
+    void keepsLabelsWithinTheWidestTab();
     void listsWorktreesInTheMenu();
 
   private:
@@ -181,6 +186,25 @@ void TerminalTabLabelTest::shortensLongNames() {
     QVERIFY(tabLabel(facts).toolTip.contains(facts.location.branch));
 }
 
+void TerminalTabLabelTest::fitsTheRoomATabHas() {
+    TabFacts facts = linkedCheckout();
+    facts.location.branch = QStringLiteral("fix/search-results-keep-their-order");
+    const auto atMost = [](const qsizetype size) {
+        return [size](const QString& text) { return text.size() <= size; };
+    };
+    // Every name keeps both its ends, and the window's title does not give way.
+    const TabLabel label = tabLabel(facts, atMost(36));
+    QVERIFY2(label.text.size() <= 36, qPrintable(label.text));
+    QVERIFY(label.text.startsWith(QStringLiteral("harbor · fix/")));
+    QVERIFY(label.text.endsWith(QStringLiteral("login)")));
+    QCOMPARE(label.title, tabLabel(facts).title);
+
+    QCOMPARE(tabLabel(facts, atMost(12)).text.size(), 12);
+    facts.customTitle = QStringLiteral("A long title of the user's own");
+    QCOMPARE(tabLabel(facts, atMost(20)).text.size(), 20);
+    QCOMPARE(tabLabel(facts, atMost(40)).text, facts.customTitle);
+}
+
 void TerminalTabLabelTest::namesCannotHideOrInject() {
     TabFacts facts = linkedCheckout();
     facts.location.worktree.clear();
@@ -288,6 +312,50 @@ void TerminalTabLabelTest::forgetsAClosedTab() {
     QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
     QCOMPARE(tabs.count(), 1);
     QCOMPARE(locations.directory(page), QString());
+}
+
+void TerminalTabLabelTest::anUnknownFolderShowsTheShellTitle() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.setShellTitle(page, QStringLiteral("user on elsewhere"));
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+
+    // The shell went to another computer: nothing here is asked about its folder.
+    const qsizetype calls = callCount();
+    locations.setDirectory(page, {});
+    QCOMPARE(tabs.tabText(0), QStringLiteral("user on elsewhere"));
+    QVERIFY(tabs.tabToolTip(0).contains(QStringLiteral("user on elsewhere")));
+    locations.commandFinished(page);
+    QTest::qWait(300);
+    QCOMPARE(tabs.tabText(0), QStringLiteral("user on elsewhere"));
+    QCOMPARE(callCount(), calls);
+
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+}
+
+void TerminalTabLabelTest::keepsLabelsWithinTheWidestTab() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    const QString wide(30, QLatin1Char('W'));
+    locations.setCustomTitle(page, wide);
+    const QString text = tabs.tabText(0);
+    QVERIFY2(text.size() < wide.size() && text.contains(QChar(0x2026)), qPrintable(text));
+    QCOMPARE(locations.label(page).title, wide);
+
+    // The room grows with the letters, so the interface zoom changes little.
+    faifo::Appearance::instance().setZoom(2);
+    const qsizetype zoomed = tabs.tabText(0).size();
+    faifo::Appearance::instance().setZoom(1);
+    QVERIFY(qAbs(zoomed - text.size()) <= 2);
+    QCOMPARE(tabs.tabText(0), text);
 }
 
 void TerminalTabLabelTest::listsWorktreesInTheMenu() {
