@@ -22,6 +22,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QTemporaryDir>
@@ -740,6 +741,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         ProviderAdapter::DispatchGuard check;
     };
     using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    // Wraps a reply that uses this host. An adapter keeps it until the provider answers, which can
+    // be after this host is destroyed; the reply is then dropped. Every callback given to an
+    // adapter that captures `this` goes through here.
+    template <typename Reply> [[nodiscard]] auto whileAlive(Reply reply) {
+        return [host = QPointer<SessionHost>(this),
+                reply = std::move(reply)](const auto&... answer) mutable {
+            if (host)
+                reply(answer...);
+        };
+    }
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
