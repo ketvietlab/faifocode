@@ -912,6 +912,29 @@ differs from macOS/Linux:
   group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
   `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
 
+## Background commands on Linux
+
+A managed `process` task needs capabilities the Linux machine's administrator supplies
+(ADR 0127). FaifoEngine checks them before it accepts each task and never lowers host policy
+or falls back to a weaker boundary:
+
+- FaifoEngine runs as an ordinary account, not root.
+- That account has a running systemd user manager. On a machine nobody stays signed in to,
+  `loginctl enable-linger <account>` keeps one running.
+- cgroup v2 is mounted with `nsdelegate`, offers `cgroup.kill`, and is delegated to the
+  account's user services.
+- The kernel lets FaifoEngine create user, mount, PID and cgroup namespaces. Ubuntu 23.10 and
+  later can restrict this through AppArmor while
+  `kernel.apparmor_restrict_unprivileged_userns` is 1. An AppArmor profile that grants
+  `userns` to `faifocode_job_executor` alone is narrower than turning the restriction off for
+  every program; the runner package installs one for its own copy
+  (`packaging/linux/runner/faifocode-job-executor.apparmor`).
+
+Otherwise the start is refused with `containment_unavailable`, no task is created, and `error`
+says which of these is missing, followed by the probe's diagnostic
+(`linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
+task with `runs_on` needs it on the runner instead.
+
 ## Background job cleanup
 
 The daemon owns the cleanup of every managed background job and never hands it to the user

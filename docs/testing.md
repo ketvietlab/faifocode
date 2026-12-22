@@ -1816,6 +1816,12 @@ capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
 
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe, so it skips only on a
+machine that lacks a capability, names that capability in the skip, and still fails where the
+machine is capable and the daemon's probe is not. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1` on a
+machine that is set up for these jobs to turn such a skip into a failure.
+
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
 map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
