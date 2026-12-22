@@ -10,7 +10,7 @@ user that has been granted input access can watch those keys. macOS Terminal has
 that prevents it with secure event input; FaifoTerm had none (#615).
 
 Secure event input belongs to the login session, not to one window. macOS counts the calls: an
-enable without its disable leaves every app in secure input for as long as the process lives.
+enable without its disable leaves the whole session in secure input.
 
 ## Decision
 
@@ -20,7 +20,8 @@ enable without its disable leaves every app in secure input for as long as the p
 - **Held only while a terminal window is active.** `SecureKeyboardEntry`
   (`core/src/terminal_app`) is the only caller. It takes secure input when the choice is on, the
   application is active and the focused window is a `TerminalWindow`. It releases it when
-  another app, a dialog or a file panel takes over, when the app hides, and when it quits.
+  another app, a dialog or a file panel takes over, when the window or the app hides, and when
+  it quits.
 - **One flag, not a counter.** The class remembers whether it holds secure input and calls the
   system only when that changes, so repeated activations cannot stack. A refused enable is not
   paid back; a refused disable is tried again on the next change. After `aboutToQuit` it takes
@@ -42,4 +43,5 @@ enable without its disable leaves every app in secure input for as long as the p
   stop a computer use turn from FaifoCode instead of with Esc.
 - It protects the keyboard only. Text on screen, scrollback, the clipboard and the shell's own
   history are as visible as before, and so is input to a process that already controls the shell.
-- A crash or a kill runs no release; only a normal exit is covered by this design.
+- A crash or a kill runs no release, so this design covers only a normal exit. On macOS 27.2.1
+  the system dropped secure input by itself when the process was killed.
