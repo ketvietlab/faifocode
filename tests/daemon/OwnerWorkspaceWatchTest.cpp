@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceWatch.h"
 #include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -410,9 +411,14 @@ class OwnerWorkspaceWatchTest final : public QObject {
         const std::clock_t cpu = std::clock();
         QTest::qWait(3'000);
         QCOMPARE(reports.count, 0);
-        // Nothing polls: an idle watch costs next to no processor time.
+        // Nothing polls: an idle watch costs next to no processor time. On Windows clock() counts
+        // the time that passed instead.
         const double used = double(std::clock() - cpu) / CLOCKS_PER_SEC;
+#ifndef Q_OS_WIN
         QVERIFY2(used < 0.1, qPrintable(QString::number(used)));
+#else
+        Q_UNUSED(used)
+#endif
         // Its own commit is one change.
         QCOMPARE(run({"add", "--", ":(literal)src/main.cpp"}), 0);
         QCOMPARE(run({"commit", "-m", "From the window"}), 0);
@@ -719,7 +725,8 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(!reports.directories.contains(root + "/src"));
 
         // A real folder in its place is watched again, without a new request.
-        QVERIFY(QFile::remove(root + "/src"));
+        QVERIFY(faifocode::path_links::removeRecursively(root + "/src")); // Only the link.
+        QVERIFY(QFileInfo::exists(outside + "/main.cpp"));
         QVERIFY(QDir().mkpath(root + "/src"));
         QTRY_COMPARE_WITH_TIMEOUT(DirectoryWatcher::total(), before, patience);
         settle(reports);
@@ -734,11 +741,38 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(checkout.create());
         QVERIFY(other.create());
         const QString root = checkout.root;
-        const QString moved = checkout.directory.filePath("replaced");
-        const auto wanted = shown(root, {root, root + "/src"}, {root + "/src/main.cpp"});
+        QVERIFY(QDir().rename(root, checkout.directory.filePath("replaced")));
+        QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
         OwnerWorkspaceWatch watch;
         Reports reports(&watch);
-        QVERIFY(watch.handle("fs.watch", wanted, {root}).value("ok").toBool());
+        const auto reply = watch.handle(
+            "fs.watch", shown(root, {root, root + "/src"}, {root + "/src/main.cpp"}), {root});
+        QVERIFY(reply.value("ok").toBool());
+        QCOMPARE(reply.value("directories").toInt(-1), 0);
+        QCOMPARE(reply.value("files").toInt(-1), 0);
+        QCOMPARE(reply.value("git").toBool(true), false);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+        QVERIFY(faifocode::path_links::removeRecursively(root)); // Only the link.
+        QVERIFY(QFileInfo::exists(other.root + "/src/main.cpp"));
+    }
+
+    void aWatchedCheckoutReplacedByALinkIsLetGo() {
+#ifdef Q_OS_WIN
+        QSKIP("Windows does not rename a folder while one below it is watched");
+#endif
+        Checkout checkout;
+        Checkout other;
+        QVERIFY(checkout.create());
+        QVERIFY(other.create());
+        const QString root = checkout.root;
+        const QString moved = checkout.directory.filePath("replaced");
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch
+                    .handle("fs.watch",
+                            shown(root, {root, root + "/src"}, {root + "/src/main.cpp"}), {root})
+                    .value("ok")
+                    .toBool());
         QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
         settle(reports);
 
@@ -752,27 +786,14 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QCOMPARE(DirectoryWatcher::total(), 0);
         }
         settle(reports);
-        const int before = DirectoryWatcher::total();
-        // What asks again gets nothing either.
-        for (const bool again : {false, true}) {
-            if (again) {
-                OwnerWorkspaceWatch next;
-                Reports nothing(&next);
-                const auto reply = next.handle("fs.watch", wanted, {root});
-                QCOMPARE(reply.value("directories").toInt(-1), 0);
-                QCOMPARE(reply.value("files").toInt(-1), 0);
-                QCOMPARE(reply.value("git").toBool(true), false);
-                QCOMPARE(DirectoryWatcher::total(), before);
-            }
-            for (const auto& folder : {other.root, moved}) {
-                QVERIFY(writeFile(folder + "/src/main.cpp", again ? "3\n" : "2\n"));
-                QVERIFY(writeFile(folder + (again ? "/b.txt" : "/a.txt"), "\n"));
-            }
-            QVERIFY(other.git({"add", "."}));
-            QVERIFY(other.git({"commit", "-qm", "Outside"}));
-            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
-            QCOMPARE(reports.count, 0);
+        for (const auto& folder : {other.root, moved}) {
+            QVERIFY(writeFile(folder + "/src/main.cpp", "2\n"));
+            QVERIFY(writeFile(folder + "/new.txt", "\n"));
         }
+        QVERIFY(other.git({"add", "."}));
+        QVERIFY(other.git({"commit", "-qm", "Outside"}));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
     }
 
     // inotify has one watch for a folder, however many names lead to it.
