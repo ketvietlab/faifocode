@@ -12,6 +12,7 @@
 
 #include "agent/CodexAppServer.h"
 #include "agent/FileReveal.h"
+#include "agent/QmlViewLoader.h"
 #include "agent/TranscriptNetworkPolicy.h"
 #include "agent/TranscriptTrace.h"
 #include "app/AppearanceSettings.h"
@@ -175,7 +176,7 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     // FaifoTheme's font families are CONSTANT QML properties. Register the bundled
     // faces before the first component reads them, including standalone/Atlas hosts.
     static_cast<void>(InterfaceUiFont::resolvedFamily());
-    view_->setSource(QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
+    loadQmlView(view_, QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
     if (view_->rootObject())
         transcriptPolish_ = new TranscriptPolish(view_->rootObject());
     renderCacheCleanupTimer_ = new QTimer(this);

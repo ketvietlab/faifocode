@@ -74,6 +74,8 @@ add_library(faifocode_ai STATIC
     src/agent/MachineImages.h
     src/agent/AgentWorkspaceMachineImages.cpp
     src/agent/TranscriptFileLinks.h
+    src/agent/QmlViewLoader.cpp
+    src/agent/QmlViewLoader.h
     src/agent/TranscriptNetworkPolicy.cpp
     src/agent/TranscriptNetworkPolicy.h
     src/agent/TranscriptTrace.cpp

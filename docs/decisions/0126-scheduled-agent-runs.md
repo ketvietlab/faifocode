@@ -74,7 +74,8 @@ manages; it does not create.
    still `running`, and each `queued` run whose turn no longer exists, becomes
    `failed` with `runtime_stopped` and `finished_at`, and is emitted as
    `schedule.run`. `next_run_at` stays where it was. A queued run for a session
-   that is idle is resumed.
+   that is idle is resumed. An update that changes the rule
+   replaces `next_run_at` with the new rule's next run.
 
 6. **Requests and events.** Payloads are strict: an unknown field, a missing
    target, an empty prompt (except a team start) and an unknown enum value fail

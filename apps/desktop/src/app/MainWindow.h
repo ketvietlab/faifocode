@@ -321,6 +321,9 @@ class MainWindow final : public QMainWindow {
     // Names the signed-in account on the sidebar identity button (ADR 0109).
     void setupSidebarAccount();
     [[nodiscard]] remote::DaemonClient* accountDaemon();
+    // The daemon of the machine this window belongs to (ADR 0144): This Mac's, or the Linux
+    // machine's. Null when that machine's connection is gone; never This Mac's instead.
+    [[nodiscard]] remote::DaemonClient* windowDaemon();
     // ADR 0114 (#464): teams in the sidebar while the daemon advertises teams/1.
     void setupTeams();
     void setupSchedules();

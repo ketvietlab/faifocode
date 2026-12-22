@@ -1,7 +1,7 @@
 #include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTextField.h"
-#include "FakeCodex.h"
+#include "LoopbackDaemon.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
@@ -76,55 +76,6 @@ QStringList sidebarTitles(const MainWindow& window) {
 }
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
-
-QByteArray readToken(const QString& path) {
-    QFile file(path);
-    return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
-}
-
-// A real faifoengine on the fixture's socket, with FakeCodex as its provider.
-class LoopbackDaemon {
-  public:
-    explicit LoopbackDaemon(const SshFixture& fixture) : fixture_(fixture) {}
-    ~LoopbackDaemon() { stop(); }
-
-    bool start() {
-        if (!QFile::exists(fixture_.path("fake-codex")) &&
-            !writeFakeCodex(fixture_.path("fake-codex"), fixture_.path("provider.log")))
-            return false;
-        const QString data = fixture_.path("data");
-        QFile::remove(fixture_.path("local.token"));
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", data);
-        process_.setProcessEnvironment(environment);
-        process_.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        process_.start(FAIFOCODE_TEST_DAEMON,
-                       {"--socket", fixture_.path("daemon.sock"), "--state",
-                        QDir(data).filePath("daemon/journal.sqlite3"), "--token-file",
-                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex")});
-        if (!process_.waitForStarted(5000))
-            return false;
-        return QTest::qWaitFor(
-            [this] {
-                return QFile::exists(fixture_.path("daemon.sock")) &&
-                       !readToken(fixture_.path("local.token")).isEmpty();
-            },
-            patience);
-    }
-
-    void stop() {
-        if (process_.state() == QProcess::NotRunning)
-            return;
-        process_.terminate();
-        if (!process_.waitForFinished(5000))
-            process_.kill();
-        process_.waitForFinished(5000);
-    }
-
-  private:
-    const SshFixture& fixture_;
-    QProcess process_;
-};
 
 QComboBox* machinePicker(ActivityBar* bar) {
     return bar->findChild<QComboBox*>("productMachineSelect");
