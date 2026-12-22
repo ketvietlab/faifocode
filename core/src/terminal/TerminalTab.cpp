@@ -31,16 +31,19 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)),
       pendingCommandPath_(commandPath), title_(displayNameForDirectory(workingDirectory_)) {
+    titleSource_.folderName = title_;
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(terminal_);
 
-    connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setTitle);
+    connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setProgramTitle);
     connect(terminal_, &TerminalView::statusMessageRequested, this,
             &TerminalTab::statusMessageRequested);
     connect(&session_, &TerminalSession::started, this, [this] {
-        setTitle({});
+        titleSource_.exitCode.reset();
+        titleSource_.runningCommand.clear();
+        setProgramTitle({});
         if (!pendingCommandPath_.isEmpty()) {
             if (const QByteArray command = commandForPath(std::exchange(pendingCommandPath_, {}));
                 !command.isEmpty()) {
@@ -102,8 +105,14 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             session_.sendPaste(std::exchange(pendingTypedText_, {}));
     });
     connect(&session_, &TerminalSession::exited, this, [this](const int exitCode) {
-        setTitle(QStringLiteral("Exited (%1)").arg(exitCode));
+        titleSource_.exitCode = exitCode;
+        titleSource_.runningCommand.clear();
+        refreshTitle();
         emit exited(exitCode);
+    });
+    connect(&session_, &TerminalSession::sizeChanged, this, [this] {
+        if (titleSettings_.parts.testFlag(TerminalTitlePart::Dimensions))
+            refreshTitle();
     });
 }
 
@@ -128,7 +137,8 @@ void TerminalTab::setDirectoryBeforeStart(const QString& path) {
     if (started_)
         return;
     workingDirectory_ = QDir::cleanPath(path.isEmpty() ? QDir::homePath() : path);
-    setTitle({});
+    titleSource_.folderName = displayNameForDirectory(workingDirectory_);
+    setProgramTitle({});
 }
 
 void TerminalTab::start() {
@@ -205,15 +215,36 @@ void TerminalTab::setTypography(const int fontSizePixels, const int lineHeightPi
     terminal_->setTypography(fontSizePixels, lineHeightPixels, fontFamily);
 }
 
-void TerminalTab::setTitle(const QString& title) {
-    QString normalized = title.simplified().left(120);
-    if (normalized.isEmpty()) {
-        normalized = displayNameForDirectory(workingDirectory_);
-    }
-    if (title_ == normalized) {
+void TerminalTab::setTitleSettings(const TerminalTitleSettings& settings) {
+    if (titleSettings_ == settings)
         return;
-    }
-    title_ = normalized;
+    titleSettings_ = settings;
+    refreshTitle();
+}
+
+QString TerminalTab::automaticTitle() const {
+    TerminalTitleSettings settings = titleSettings_;
+    settings.customTitle.clear();
+    return terminalTitle(settings, titleSource_);
+}
+
+void TerminalTab::setRunningCommand(const QString& commandLine) {
+    titleSource_.runningCommand = commandLine;
+    refreshTitle();
+}
+
+void TerminalTab::setProgramTitle(const QString& title) {
+    titleSource_.programTitle = title;
+    refreshTitle();
+}
+
+void TerminalTab::refreshTitle() {
+    titleSource_.rows = session_.rows();
+    titleSource_.columns = session_.columns();
+    const QString title = terminalTitle(titleSettings_, titleSource_);
+    if (title_ == title)
+        return;
+    title_ = title;
     emit titleChanged(title_);
 }
 

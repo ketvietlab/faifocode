@@ -58,7 +58,13 @@ Qt application shell
   `terminal_core` without colors or fonts of their own types; `TerminalTab`
   takes the profile's launch options and scrollback, and the window draws its
   colors and text because both also depend on the app
-  ([settings](settings.md#faifoterm-profiles)). The
+  ([settings](settings.md#faifoterm-profiles)).
+  `terminalTitle()` in `terminal_core` composes a tab's title from its settings, the
+  program's title and the running command. The Inspector (`src/terminal_app/inspector`)
+  finds its tab only through `TerminalWindow::currentTab()` and `currentTabChanged()`,
+  and reaches processes only through `TerminalProcessSystem`: tests replace it, and
+  `signalTerminalProcess()` is the one path that sends a signal, after reading the tab's
+  terminal again. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

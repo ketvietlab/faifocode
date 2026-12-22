@@ -87,6 +87,9 @@ Standard profile follows the app's light or dark appearance.
 - `Cmd+T` opens a tab and `Cmd+N` a window with the default profile; **File > New
   Tab** and **New Window** list the others. `Cmd+W` closes the active tab.
 - **Shell > Profile** changes the active tab's profile; `Cmd+,` manages profiles.
+- `Cmd+I` opens the Inspector of the active tab: its title and the window's, what the
+  title shows, the processes on its terminal, and its TTY, shell, size, scrollback and
+  profile. [Settings](docs/settings.md#titles-and-the-inspector) describes both.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.

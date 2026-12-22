@@ -1267,6 +1267,11 @@ FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
+FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
+tab's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
+Titles are not saved yet (#613). Active process and Arguments in a title wait for the command
+record of shell integration (#602) and stay empty until then.
+
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace

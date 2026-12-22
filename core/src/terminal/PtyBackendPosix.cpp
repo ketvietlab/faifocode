@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -130,6 +131,13 @@ class PosixPtyBackend final : public PtyBackend {
     ~PosixPtyBackend() override { stop(); }
 
     bool isRunning() const noexcept override { return childProcessId_ > 0; }
+
+    QString terminalDevice() const override {
+        if (childProcessId_ <= 0 || masterFileDescriptor_ < 0)
+            return {};
+        const char* name = ::ptsname(masterFileDescriptor_);
+        return name == nullptr ? QString() : QFile::decodeName(name);
+    }
 
     bool start(const QString& workingDirectory, const int rows, const int columns,
                QString& error) override {

@@ -11,6 +11,7 @@ class QTabWidget;
 
 namespace faifocode {
 
+class TerminalInspector;
 class TerminalTab;
 struct TerminalProfile;
 
@@ -30,9 +31,17 @@ class TerminalWindow final : public QMainWindow {
                 const QString& profileId = {});
     // Changes a running tab: what it starts applies from its next start, the rest at once.
     void setTabProfile(TerminalTab* tab, const QString& profileId);
+    // The tab that has the keyboard, and the only way the Inspector finds what it shows.
     [[nodiscard]] TerminalTab* currentTab() const;
+    // The user's own window title. Empty: the window is named after its current tab.
+    [[nodiscard]] const QString& customTitle() const { return customTitle_; }
+    void setCustomTitle(const QString& title);
+    void toggleInspector();
+    [[nodiscard]] bool inspectorVisible() const;
 
   signals:
+    // currentTab() now gives another tab, or none.
+    void currentTabChanged(faifocode::TerminalTab* tab);
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
 
   protected:
@@ -55,6 +64,8 @@ class TerminalWindow final : public QMainWindow {
     void updateWindowTitle();
 
     QTabWidget* tabs_{nullptr};
+    TerminalInspector* inspector_{nullptr}; // Built the first time it opens.
+    QString customTitle_;
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.
 };

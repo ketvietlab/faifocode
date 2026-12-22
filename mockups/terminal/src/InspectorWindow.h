@@ -37,7 +37,7 @@ class InspectorWindow final : public QWidget {
   private:
     void build();
     void addHeading(const QString& text);
-    void addField(const QString& label, QWidget* control);
+    void addField(const QString& label, QWidget* control, const QString& help = {});
     QLabel* addInfo(QGridLayout* grid, const QString& label);
     void updateSignals();
 

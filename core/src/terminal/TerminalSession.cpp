@@ -63,6 +63,8 @@ bool TerminalSession::isRunning() const noexcept { return process_.isRunning(); 
 
 QString TerminalSession::shellPath() const { return process_.shellPath(); }
 
+QString TerminalSession::terminalDevice() const { return process_.terminalDevice(); }
+
 int TerminalSession::rows() const noexcept { return rows_; }
 
 int TerminalSession::columns() const noexcept { return columns_; }
@@ -130,6 +132,7 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
     columns_ = nextColumns;
     vterm_set_size(terminal_, rows_, columns_);
     process_.resizeTerminal(rows_, columns_);
+    emit sizeChanged(rows_, columns_);
     emit contentChanged();
 }
 

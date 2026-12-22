@@ -49,7 +49,7 @@ InspectorWindow::InspectorWindow(TerminalMockWindow* window)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(scroll_);
     build();
-    resize(scaled(340), scaled(640));
+    resize(scaled(340), scaled(720));
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             qOverload<>(&QWidget::update));
     auto* close = new QShortcut(QKeySequence::Close, this);
@@ -67,9 +67,9 @@ void InspectorWindow::addHeading(const QString& text) {
     rows_->addWidget(heading);
 }
 
-void InspectorWindow::addField(const QString& label, QWidget* control) {
+void InspectorWindow::addField(const QString& label, QWidget* control, const QString& help) {
     control->setAccessibleName(label);
-    auto* row = new faifo::FieldRow(label, control);
+    auto* row = new faifo::FieldRow(label, control, help);
     row->setStacked(true);
     rows_->addWidget(row);
 }
@@ -97,9 +97,9 @@ void InspectorWindow::build() {
     windowTitle_ = new faifo::TextField;
     addField(QStringLiteral("Tab title"), tabTitle_);
     addField(QStringLiteral("Window title"), windowTitle_);
-    auto* partsLabel = new QLabel(QStringLiteral("Show in the tab title"));
-    rows_->addWidget(partsLabel);
-    auto* grid = new QGridLayout;
+    auto* group = new QWidget;
+    auto* grid = new QGridLayout(group);
+    grid->setContentsMargins(0, 0, 0, 0);
     grid->setVerticalSpacing(scaled(8));
     for (const QString& part : {QStringLiteral("Program's title"), QStringLiteral("Working folder"),
                                 QStringLiteral("Active process"), QStringLiteral("Arguments"),
@@ -116,11 +116,12 @@ void InspectorWindow::build() {
             window_->setTitleParts(shown);
         });
     }
-    rows_->addLayout(grid);
+    addField(QStringLiteral("Show in the tab title"), group,
+             QStringLiteral("Active process and Arguments need shell integration."));
 
     addHeading(QStringLiteral("Processes"));
     processes_ = new InspectorProcessList;
-    processes_->setFixedHeight(scaled(132));
+    processes_->setFixedHeight(scaled(152));
     rows_->addWidget(processes_);
     auto* actions = new QHBoxLayout;
     actions->setSpacing(scaled(8));
@@ -217,6 +218,7 @@ void InspectorWindow::confirmSignal(const QString& action) {
     connect(confirm, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
+    cancel->setFocus(Qt::PopupFocusReason);
 }
 
 void InspectorWindow::paintEvent(QPaintEvent*) {

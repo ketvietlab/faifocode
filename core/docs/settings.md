@@ -74,6 +74,25 @@ and scrollback at once; the command and environment apply from the next start or
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
 command.
 
+## Titles and the Inspector
+
+**Shell > Show Inspector** (`Cmd+I`) follows the window's active tab. Nothing in it is saved yet.
+
+A title typed for a tab stays when a program sets its own; clearing the field gives the title back
+to the program. A title typed for the window does the same against the active tab's title. **Show in
+the tab title** picks the parts beside it: the program's title (on by default), the working folder,
+the active process, its arguments and the terminal's size. Active process and Arguments come from
+the command the shell reports, never from the system's process list, so they need shell integration
+and are left out when no command runs. That text is untrusted: control characters are removed, its
+length is limited, leading `NAME=value` assignments are left out, and it is never written to
+settings or logs. An argument can still hold a secret, so both are off by default.
+
+The process list reads the system only while the Inspector is on screen, and at most once a second
+for a tab. Hiding or closing the Inspector stops it. **Interrupt**, **Terminate** and **Kill** send
+SIGINT, SIGTERM and SIGKILL to the selected process alone after a confirmation. The tab's terminal
+is read again just before sending, and nothing is sent unless the same process (pid, start time and
+name) is still on it.
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the
