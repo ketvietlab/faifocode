@@ -125,6 +125,61 @@ class LinuxProbeWaitTest final : public QObject {
         QCOMPARE(asked, 1);
         QVERIFY(!linuxProbeSucceeded(true, clean, [] { return false; }));
     }
+
+    // Root is refused before the user manager is asked, so it is never told to start one.
+    void anAccountIsRefusedBeforeTheProbe() {
+        const QString prefix = "Background commands cannot run on this Linux machine: ";
+        for (const bool hasBootIdentity : {true, false}) {
+            const QString root = linuxAccountRefusal(true, hasBootIdentity);
+            QVERIFY2(root.startsWith(prefix + "FaifoEngine runs as root."), qPrintable(root));
+            QVERIFY(!root.contains("enable-linger"));
+        }
+        const QString unidentified = linuxAccountRefusal(false, false);
+        QVERIFY2(unidentified.startsWith(prefix) && unidentified.contains("boot identity"),
+                 qPrintable(unidentified));
+        QCOMPARE(linuxAccountRefusal(false, true), QString());
+    }
+
+    void aRefusalNamesTheMissingCapability_data() {
+        QTest::addColumn<QString>("diagnostic");
+        QTest::addColumn<bool>("apparmor");
+        QTest::addColumn<QString>("cause");
+        QTest::newRow("denied-namespace")
+            << "containment_unavailable: user/mount/PID/cgroup namespaces are required "
+               "[stage=user_namespace op=unshare] (errno=13)"
+            << false << "unprivileged user namespaces";
+        QTest::newRow("denied-by-apparmor")
+            << "containment_unavailable: user/mount/PID/cgroup namespaces are required "
+               "[stage=uid_map op=write] (errno=1)"
+            << true << "kernel.apparmor_restrict_unprivileged_userns";
+        QTest::newRow("no-user-manager")
+            << "Failed to connect to bus: No medium found" << false << "loginctl enable-linger";
+        QTest::newRow("slow-user-manager")
+            << "The user service manager did not answer within its deadline." << false
+            << "Try again";
+        QTest::newRow("no-delegation")
+            << "containment_unavailable: The cgroup v2 hierarchy is not mounted with nsdelegate. "
+               "[stage=boundary op=create] (errno=0)"
+            << true << "cgroup v2 mounted with nsdelegate";
+        QTest::newRow("silent") << QString() << true << "cgroup v2 mounted with nsdelegate";
+        QTest::newRow("other") << "Something new" << false << "the check that isolates a command";
+    }
+
+    // The user reads what the machine lacks; the diagnostic stays, for whoever fixes it.
+    void aRefusalNamesTheMissingCapability() {
+        QFETCH(QString, diagnostic);
+        QFETCH(bool, apparmor);
+        QFETCH(QString, cause);
+        const QString reason = linuxContainmentReason(diagnostic, apparmor);
+        QVERIFY2(reason.startsWith("Background commands cannot run on this Linux machine: "),
+                 qPrintable(reason));
+        QVERIFY2(reason.contains(cause), qPrintable(reason));
+        QVERIFY(!reason.contains("containment_unavailable"));
+        const bool namespaceStage = !diagnostic.contains("stage=boundary") && !diagnostic.isEmpty();
+        QCOMPARE(reason.contains("AppArmor"), apparmor && namespaceStage);
+        QCOMPARE(reason.contains("Details: "), !diagnostic.isEmpty());
+        QCOMPARE(reason.contains("errno=13"), diagnostic.contains("errno=13"));
+    }
 };
 
 QTEST_GUILESS_MAIN(LinuxProbeWaitTest)

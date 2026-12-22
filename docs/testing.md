@@ -699,7 +699,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -887,15 +888,30 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
-repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+View show the SSH checkout, diff the saved file, stage it and commit the index.
+Discard refuses a file edited after it was shown, then restores it. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
 refusal of `fs.write` and `git.run`.
@@ -1844,6 +1860,15 @@ capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
 
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe: a transient user service
+creates and kills a cgroup domain below its own, and a child enters the namespaces. It skips
+only on a machine that lacks a capability, names that capability in the skip, and still fails
+where the machine is capable and the daemon's probe is not. A check that itself breaks (no
+fork, a killed child, an unexpected error) fails the test, since it says nothing about the
+machine; `faifocode_local_job_support_tests` covers both. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1`
+on a machine that is set up for these jobs to turn such a skip into a failure.
+
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
 map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
@@ -2695,6 +2720,17 @@ processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd
 `nativeArguments`, npm shim to `node`), `faifocode_cursor_invocation_tests` (Cursor launch and model
 id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `faifoctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
+
+`faifocode_native_job_windows_tests` covers managed `process` jobs with the built executor and a
+fixture program (workloads, an Engine that dies abruptly, a supervisor with a test-controlled lease
+clock): argv, `cmd.exe` and `.cmd` commands, exit codes, output, timeout and stop with a detached
+grandchild, nothing run before the handshake commit, handle inheritance, the access lists of the
+job directory and control pipe, breakaway refused to ordinary children while the supervisor leaves
+the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
+process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
+and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
+ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
+`faifocode_managed_task_runtime_tests` remain POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
