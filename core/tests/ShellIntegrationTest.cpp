@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <memory>
+
 using namespace faifocode;
 
 namespace {
@@ -84,7 +86,7 @@ class ShellIntegrationTest final : public QObject {
     // Starts the shell in home_ and waits for its first prompt.
     void startShell(TerminalSession& session, const QString& shell);
 
-    QTemporaryDir home_{QStringLiteral("/tmp/faifocode-shell-XXXXXX")};
+    std::unique_ptr<QTemporaryDir> home_; // New for each test: a shell that ends may still write
     QByteArray savedHome_;
     QByteArray savedShell_;
 };
@@ -99,9 +101,9 @@ void ShellIntegrationTest::initTestCase() {
 
 void ShellIntegrationTest::init() {
     QSettings().clear();
-    QVERIFY(home_.isValid());
-    QVERIFY(QDir(home_.path()).removeRecursively());
-    const QString home = home_.path();
+    home_ = std::make_unique<QTemporaryDir>(QStringLiteral("/tmp/faifocode-shell-XXXXXX"));
+    QVERIFY(home_->isValid());
+    const QString home = home_->path();
     QVERIFY(QDir().mkpath(home + QStringLiteral("/dự án")));
     writeFile(home + QStringLiteral("/.zshenv"), "ORDER=zshenv\n");
     writeFile(home + QStringLiteral("/.zprofile"), "ORDER+=,zprofile\n");
@@ -167,7 +169,7 @@ void ShellIntegrationTest::addShells() {
 
 void ShellIntegrationTest::startShell(TerminalSession& session, const QString& shell) {
     qputenv("SHELL", QFile::encodeName(shell));
-    QVERIFY(session.start(home_.path()));
+    QVERIFY(session.start(home_->path()));
     QTRY_VERIFY_WITH_TIMEOUT(
         session.lineText(session.historyLineCount() + session.cursorPosition().row, false)
             .startsWith(QStringLiteral("test> ")),
@@ -194,12 +196,12 @@ void ShellIntegrationTest::marksRealShells() {
                                   recorded.toPercentEncoding(" ;'\r\n").constData(), 10000);
     }
     QTest::qWait(300);
-    verifySession(session, home_.path() + QStringLiteral("/dự án"));
+    verifySession(session, home_->path() + QStringLiteral("/dự án"));
 
     // Records a session for tests/fixtures/shell-sessions; see the README there.
     if (const QString folder = qEnvironmentVariable("FAIFOCODE_RECORD_SHELL_SESSIONS");
         !folder.isEmpty()) {
-        recorded.replace(QFile::encodeName(home_.path()), "/tmp/faifocode-shell");
+        recorded.replace(QFile::encodeName(home_->path()), "/tmp/faifocode-shell");
         QString name = shell;
         writeFile(folder + QLatin1Char('/') + name.replace(QLatin1Char('/'), QLatin1Char('_')),
                   recorded);
@@ -214,7 +216,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     const auto snapshot = [this] {
         QStringList files;
         for (const QFileInfo& file :
-             QDir(home_.path()).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
+             QDir(home_->path()).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
             QFile content(file.absoluteFilePath());
             if (file.fileName().contains(QLatin1String("history")) ||
                 file.fileName().startsWith(QLatin1String(".zcompdump")) ||
@@ -228,7 +230,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     TerminalSession session;
     startShell(session, shell);
     QTest::qWait(300);
-    session.sendBytes("echo \"order:$ORDER:$ZDOTDIR$FAIFOCODE_ZDOTDIR:end\"\r");
+    session.sendBytes("echo \"order:${ORDER}:${ZDOTDIR}${FAIFOCODE_ZDOTDIR}:end\"\r");
     const QString order = name == QLatin1String("zsh")
                               ? QStringLiteral("zshenv,zprofile,zshrc,zlogin")
                           : name == QLatin1String("bash") ? QStringLiteral("bash_profile,bashrc")
@@ -251,7 +253,7 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     }
     if (name == QLatin1String("zsh")) {
         // A ZDOTDIR of the user's own.
-        const QString folder = home_.path() + QStringLiteral("/zsh files");
+        const QString folder = home_->path() + QStringLiteral("/zsh files");
         writeFile(folder + QStringLiteral("/.zshrc"), "ORDER=own\nPS1='test> '\n");
         qputenv("ZDOTDIR", QFile::encodeName(folder));
         TerminalSession second;
@@ -280,7 +282,7 @@ void ShellIntegrationTest::settingTurnsItOff() {
     QTRY_COMPARE_WITH_TIMEOUT(session.lineText(session.cursorPosition().row - 1),
                               QStringLiteral("plain"), 10000);
     QCOMPARE(session.commands().size(), 0);
-    QCOMPARE(session.currentDirectory(), home_.path());
+    QCOMPARE(session.currentDirectory(), home_->path());
 }
 
 void ShellIntegrationTest::repairsItsScripts() {
