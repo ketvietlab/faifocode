@@ -59,12 +59,12 @@ Run the development build:
 
 ```sh
 open "build/lite-dev/core/FaifoText.app"   # macOS
-open "build/lite-dev/core/FaifoTerm.app" # standalone terminal on macOS
+open "build/lite-dev/core/FaifoTerm.app" # FaifoTerm on macOS
 ./build/lite-dev/core/faifocode             # Linux
 build\\lite-dev\\core\\FaifoText.exe        # Windows
 ```
 
-### Standalone terminal for macOS
+### FaifoTerm for macOS
 
 macOS builds `FaifoTerm.app` by default alongside the editor; Finder, the
 Dock and the menu bar show it as FaifoTerm (ADR 0029), while the file name,

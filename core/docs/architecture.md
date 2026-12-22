@@ -19,7 +19,7 @@ Qt application shell
             -> PTY process backend
                 -> forkpty (macOS/Linux)
                 -> ConPTY (future Windows backend)
-    -> standalone macOS terminal shell
+    -> FaifoTerm macOS terminal shell
         -> native windows and menus
         -> one terminal UI/core session per open tab
     -> reusable settings shell
@@ -41,7 +41,10 @@ Qt application shell
   `FaifoCodeCM::terminal_ui`. `TerminalSession` owns VT state, bounded scrollback,
   keyboard encoding and `PtyProcess` without depending on Qt Widgets;
   `TerminalView` and `TerminalPanel` own painting, selection, clipboard, search,
-  and panel actions. `FaifoCodeCM::terminal` remains a compatibility target for
+  and panel actions. `TerminalView` keeps each behaviour in its own file:
+  `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
+  `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`
+  and `TerminalViewContextMenu`; `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
   the complete UI. `PtyProcess` isolates platform process creation so a ConPTY
   backend can be added without changing the session or UI contracts. Its PTY
   master is marked close-on-exec right after `forkpty`, so shells and child

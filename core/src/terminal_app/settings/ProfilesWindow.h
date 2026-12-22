@@ -26,9 +26,11 @@ class ProfilesWindow final : public QWidget {
     void closeEvent(QCloseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
   private:
     void build();
+    void fitForm();
     // The width beside the form: the profile list and the form's scroll bar.
     [[nodiscard]] int widthBesideForm() const;
     void reload(const QString& id);

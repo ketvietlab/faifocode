@@ -145,7 +145,6 @@ ProfileForm::ProfileForm(QWidget* parent)
                QStringLiteral("One variable per line, added to the shell's environment."));
     addRow(QStringLiteral("When the shell exits"), onExit_);
     rows_->addStretch(1);
-    sideBySideWidth_ = minimumSizeHint().width();
 
     for (QLineEdit* field : {static_cast<QLineEdit*>(name_), static_cast<QLineEdit*>(command_),
                              static_cast<QLineEdit*>(customFolder_)})
@@ -197,9 +196,23 @@ faifo::FieldRow* ProfileForm::addRow(const QString& label, QWidget* control, con
     return row;
 }
 
-void ProfileForm::fitWidth(const int width) {
-    for (auto* row : findChildren<faifo::FieldRow*>(Qt::FindDirectChildrenOnly))
-        row->setStacked(width < sideBySideWidth_);
+void ProfileForm::fitWidth(const int width) { setStacked(width < sideBySideWidth_); }
+
+int ProfileForm::measure() {
+    setStacked(false);
+    sideBySideWidth_ = rows_->totalMinimumSize().width();
+    setStacked(true);
+    return rows_->totalMinimumSize().width();
+}
+
+void ProfileForm::setStacked(const bool stacked) {
+    for (auto* row : findChildren<faifo::FieldRow*>(Qt::FindDirectChildrenOnly)) {
+        row->setStacked(stacked);
+        // The layouts keep the sizes they measured before; measure() needs the new ones now.
+        row->layout()->activate();
+        row->updateGeometry();
+    }
+    rows_->invalidate();
 }
 
 void ProfileForm::setProfile(const QString& id) {

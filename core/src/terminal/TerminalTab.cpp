@@ -161,6 +161,7 @@ void TerminalTab::setProfile(const TerminalProfile& profile) {
     profileId_ = profile.id;
     launch_ = profile.launch;
     session_.setScrollbackLimit(profile.scrollbackLines);
+    terminal_->setCursorStyle(profile.cursorShape, profile.cursorBlink);
 }
 
 bool TerminalTab::restart() {
