@@ -82,8 +82,10 @@ void MainWindow::setupMachineWindow() {
             window->fileContextRoot_.isEmpty() ? window->workspaceRoot_ : window->fileContextRoot_;
         window->git_->setWorkspacePath(ready ? path : QString{});
         window->updateGitActions();
-        if (ready)
+        if (ready) {
             window->refreshMachineRepositories();
+            window->agentWorkspace_->retryMachineImages();
+        }
     });
     connect(daemon, &remote::DaemonClient::noticeReceived, this,
             [window](const QString& type, const QJsonObject&) {

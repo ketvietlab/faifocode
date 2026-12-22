@@ -285,8 +285,15 @@ void MainWindow::ensureAgentWorkspace() {
     workspaceSplit_->insertWidget(0, agentWorkspace_);
     agentWorkspace_->applyColorScheme(theme_.colorScheme(),
                                       appearanceSettings_.interfaceZoomPercent);
-    if (machine_.isRemote())
+    if (machine_.isRemote()) {
         agentWorkspace_->setHostName(machine_.name);
+        agentWorkspace_->setMachineImageReader(
+            [this](const QJsonObject& request, const auto& reply) {
+                agentManager_->executionWorktreeCommand(agentWorkspace_->activePath(),
+                                                        QStringLiteral("session.media.read"),
+                                                        request, reply);
+            });
+    }
     agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
     // ADR 0027: `#` completion lists every numbered conversation on this computer.
     agentWorkspace_->setConversationDirectory(

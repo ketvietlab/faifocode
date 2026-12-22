@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QJsonObject>
 #include <QVariantList>
 
@@ -59,10 +61,11 @@ QVariantMap agentMessageNotice(const QJsonObject& data, const QString& itemId);
 // Rows are labelled "Codex" by the shared formatter; a row another provider wrote says so.
 void labelProvider(QVariantMap& entry, const QString& provider);
 
-QVariantMap daemonActivityGroupMessage(const QJsonObject& summary, qint64 turnSequence);
-QVariantList daemonWindowMessages(const QJsonObject& page);
+QVariantMap daemonActivityGroupMessage(const QJsonObject& summary, qint64 turnSequence,
+                                       mcp_media::Machine machine = mcp_media::Machine::This);
+QVariantList daemonWindowMessages(const QJsonObject& page,
+                                  mcp_media::Machine machine = mcp_media::Machine::This);
 QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& newer);
-QVariantMap decisionCard(const QJsonObject& request, bool active,
-                         const QJsonObject& receipt = {});
+QVariantMap decisionCard(const QJsonObject& request, bool active, const QJsonObject& receipt = {});
 
 } // namespace faifocode::agent_message

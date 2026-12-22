@@ -641,7 +641,8 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         entry.insert("itemId", itemId);
         entry.insert("timestamp", params.value("timestamp").toString());
         // The daemon's copy outlives the composer's attachment files.
-        const auto images = mcp_media::messageImages(params.value("images").toArray());
+        const auto images =
+            mcp_media::messageImages(params.value("images").toArray(), rowMachine());
         if (!images.isEmpty())
             entry.insert("images", images);
         if (server_->hasDaemonTranscriptWindow()) {
@@ -863,10 +864,10 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
 
     if (type == QStringLiteral("daemonUserMessage")) {
         if (index < 0) {
-            const auto event =
-                ActivityNormalizer::normalize(item, TranscriptPhase::Completed,
-                                              {session->id, session->transcriptGeneration,
-                                               session->turnId, session->messages.size(), 1});
+            const auto event = ActivityNormalizer::normalize(
+                item, TranscriptPhase::Completed,
+                {session->id, session->transcriptGeneration, session->turnId,
+                 session->messages.size(), 1, rowMachine()});
             auto row = event.toVariantMap();
             if (const auto id = item.value("clientMessageId").toString(); !id.isEmpty())
                 row.insert("clientMessageId", id);
@@ -964,7 +965,7 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
         {session->id, session->transcriptGeneration, session->turnId,
          index >= 0 ? session->messages.at(index).value(QStringLiteral("sequence")).toLongLong()
                     : session->messages.size(),
-         1});
+         1, rowMachine()});
     QVariantMap entry = event.toVariantMap();
     if (const auto cursor = item.value("resourceEventCursor").toInteger(); cursor > 0)
         entry.insert("resourceEventCursor", cursor);

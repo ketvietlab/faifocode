@@ -33,6 +33,12 @@ MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) 
     view_->setTranscriptOnly(
         tr("This file is on the other machine. Open it there; this Mac cannot open, diff or "
            "reveal it."));
+    view_->setMachineImageReader([this](const QJsonObject& request, const auto& reply) {
+        if (session_ == nullptr)
+            reply({}, tr("The other computer is not connected."));
+        else
+            session_->readMedia(request, reply);
+    });
     view_->resetMessages({}, {});
     connect(view_, &AgentWorkspaceView::composerErrorOccurred, this,
             &MachineRichTranscript::actionRefused);
@@ -51,13 +57,21 @@ MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) 
 }
 
 void MachineRichTranscript::show(MachineConversationSession* session) {
+    if (session_ != session) {
+        if (session_ != nullptr)
+            disconnect(session_, &MachineConversationSession::reconnected, this, nullptr);
+        if (session != nullptr)
+            connect(session, &MachineConversationSession::reconnected, this,
+                    [this] { view_->retryMachineImages(); });
+    }
     session_ = session;
     if (session == nullptr) {
         sync({}, {});
     } else {
         const QString scope = session->machineId() + QLatin1Char('\n') + session->sessionId();
         sync(scope, agent_message::daemonWindowMessages(
-                        {{QStringLiteral("events"), session->transcript().events()}}));
+                        {{QStringLiteral("events"), session->transcript().events()}},
+                        mcp_media::Machine::Other));
     }
     publishHistory();
 }

@@ -1,9 +1,11 @@
 #include "app/TranscriptFileType.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QRegularExpression>
 #include <QStringDecoder>
 #include <QUrl>
 
@@ -29,10 +31,12 @@ bool isTranscriptTextFile(const QString& path) {
         return false;
     // Bounded sniffing keeps activation independent of the full document size.
     const QByteArray sample = file.read(8192);
-    if (file.error() != QFileDevice::NoError)
-        return false;
+    return file.error() == QFileDevice::NoError && isTranscriptText(path, sample);
+}
+
+bool isTranscriptText(const QString& name, const QByteArray& sample) {
     const QMimeDatabase database;
-    if (isNonTextFormat(database.mimeTypeForFile(path, QMimeDatabase::MatchExtension)))
+    if (isNonTextFormat(database.mimeTypeForFile(name, QMimeDatabase::MatchExtension)))
         return false;
     if (sample.isEmpty())
         return true;
@@ -51,6 +55,25 @@ bool isTranscriptTextFile(const QString& path) {
             return false;
     }
     return true;
+}
+
+TranscriptFileLocation transcriptFileLocation(const QString& link) {
+    static const QRegularExpression position(QStringLiteral(R"(^(.+?):(\d+)(?::\d+)?$)"));
+    const auto match = position.match(link);
+    const auto decode = [](const QString& value) {
+        const QUrl url(value);
+        if (url.isLocalFile())
+            return url.toLocalFile();
+        if (QDir::isAbsolutePath(value) && !url.scheme().isEmpty())
+            return QUrl::fromPercentEncoding(value.toUtf8()); // A drive letter is not a scheme.
+        return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};
+    };
+    if (match.hasMatch()) {
+        const auto path = decode(match.captured(1));
+        if (!path.isEmpty())
+            return {path, match.captured(2).toInt()};
+    }
+    return {decode(link), 0};
 }
 
 TranscriptFileAction transcriptFileAction(const QString& path) {

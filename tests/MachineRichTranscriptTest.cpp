@@ -4,15 +4,19 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/DaemonTranscriptProjection.h"
+#include "agent/McpToolResultMedia.h"
 #include "machine/MachineCatalog.h"
 #include "machine/MachineConversationSession.h"
 #include "machine/MachineWorkspaceView.h"
 
+#include <QBuffer>
+#include <QImage>
 #include <QJsonArray>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace faifocode;
@@ -242,6 +246,82 @@ class MachineRichTranscriptTest final : public QObject {
         QTRY_COMPARE(catalog.conversations().size(), 1);
         view.openConversation("relay-1");
         verifyRichRows(view);
+    }
+
+    // #637: an image the agent looked at is read from its machine on both routes. A relative
+    // path and a media reference load; a full path loads nowhere here, since this view does not
+    // know the worktree, and says why. The same file on this disk is never the one shown.
+    void imagesAreReadFromTheMachine_data() {
+        QTest::addColumn<bool>("overRelay");
+        QTest::newRow("ssh") << false;
+        QTest::newRow("relay") << true;
+    }
+    void imagesAreReadFromTheMachine() {
+        QFETCH(bool, overRelay);
+        QTemporaryDir disk;
+        const QString local = disk.filePath("shot.png");
+        QImage picture(8, 6, QImage::Format_RGB32);
+        picture.fill(Qt::blue);
+        QVERIFY(picture.save(local));
+        picture.fill(Qt::red);
+        QBuffer jpeg;
+        jpeg.open(QIODevice::WriteOnly);
+        QVERIFY(picture.save(&jpeg, "JPEG"));
+        const QString data = QString::fromLatin1(
+            jpeg.data().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+
+        bool verified = true;
+        const auto base = overRelay ? relayHost(&verified) : sshHost();
+        FakeMachineBackend machine("fp-1", overRelay ? Route::Relay : Route::Ssh);
+        machine.answer = [base, local, data](const FakeMachineBackend::Call& call,
+                                             QJsonObject* result, QString* error) {
+            base(call, result, error);
+            const auto image = [&](qint64 cursor, const QString& path) {
+                return completed(call.sessionId, cursor,
+                                 {{"type", "imageView"},
+                                  {"id", QString("view-%1").arg(cursor)},
+                                  {"path", path}});
+            };
+            if (call.operation == "transcriptWindow")
+                *result = {{"events", QJsonArray{turnEvent(call.sessionId, 1, "user.message",
+                                                           {{"text", "Look"}}),
+                                                 image(2, "shots/a.png"), image(3, local),
+                                                 image(4, "shots/large.png")}},
+                           {"snapshot_cursor", 4}};
+            if (call.operation == "readMedia" &&
+                call.request.value("path").toString() == "shots/a.png")
+                *result = {{"ok", true}, {"mime", "image/jpeg"}, {"data", data}};
+            if (call.operation == "readMedia" &&
+                call.request.value("path").toString() == "shots/large.png") {
+                *result = {{"ok", false}, {"error_code", "oversized"}};
+                *error = "oversized";
+            }
+        };
+        MachineCatalog catalog;
+        MachineWorkspaceView view(&catalog);
+        view.resize(900, 700);
+        view.show();
+        catalog.setBackend(&machine);
+        QTRY_COMPARE(catalog.conversations().size(), 1);
+        view.openConversation(overRelay ? "relay-1" : "linux-1");
+        AgentWorkspaceView* renderer = view.transcript()->view();
+        QVERIFY(renderer->onOtherMachine());
+        const auto shown = [&](const QString& path) {
+            return renderer->machineImage(mcp_media::machineImageSource(path));
+        };
+        QTRY_VERIFY(!shown("shots/a.png").value("source").toUrl().isEmpty());
+        const QColor color =
+            QImage(shown("shots/a.png").value("source").toUrl().toLocalFile()).pixelColor(2, 2);
+        QVERIFY(color.red() > 200 && color.blue() < 60);
+        QTRY_VERIFY(shown("shots/large.png").value("reason").toString().contains("too large"));
+        QVERIFY(shown(local).value("source").toUrl().isEmpty());
+        QVERIFY(!shown(local).value("reason").toString().isEmpty());
+        for (const auto& call : machine.calls("readMedia"))
+            QVERIFY(!call.request.value("path").toString().startsWith('/'));
+        // No row names a file of this disk.
+        for (const QVariant& row : view.transcript()->rows())
+            for (const QVariant& image : row.toMap().value("images").toList())
+                QVERIFY(image.toString().startsWith(mcp_media::machineImagePrefix));
     }
 };
 

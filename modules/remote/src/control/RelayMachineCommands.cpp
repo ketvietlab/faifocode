@@ -416,6 +416,13 @@ void RelayMachineBackend::pendingApprovals(const QString& sessionId, qint64 gene
                    std::move(callback), false);
 }
 
+void RelayMachineBackend::readMedia(const QString& sessionId, qint64 generation,
+                                    const QJsonObject& request, Callback callback) {
+    // A read the host already answers for the phone app; it is not stored either.
+    sessionCommand(QStringLiteral("session.media.read"), sessionId, generation, request,
+                   std::move(callback), false);
+}
+
 void RelayMachineBackend::resolveApproval(const QString& sessionId, qint64 generation,
                                           const QString& approvalId, const QJsonObject& resolution,
                                           Callback callback) {

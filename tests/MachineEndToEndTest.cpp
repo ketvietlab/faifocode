@@ -6,9 +6,11 @@
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/McpToolResultMedia.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -32,6 +34,7 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QImage>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -744,6 +747,68 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(editorFor("from-git.txt") != nullptr, patience);
         QCOMPARE(editorFor("from-git.txt")->document().fileSystem(), machineFiles);
         QCOMPARE(editorFor("from-git.txt")->text(), QByteArray("opened from Git\n"));
+
+        // ADR 0144: an image opens in the image view from the bytes the machine sent.
+        {
+            QImage picture(12, 8, QImage::Format_RGB32);
+            picture.fill(Qt::red);
+            QVERIFY(picture.save(worktree + "/shot.png"));
+            QFile broken(worktree + "/broken.png");
+            QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write("not a picture") > 0);
+            QFile binary(worktree + "/tool.bin");
+            QVERIFY(binary.open(QIODevice::WriteOnly) && binary.write(QByteArray("\x7f"
+                                                                                 "ELF\0\1\2\3",
+                                                                                 8)) == 8);
+        }
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        refresh->click();
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("shot.png").isValid(), patience);
+        emit tree->clicked(fileRow("shot.png"));
+        QTRY_VERIFY_WITH_TIMEOUT(remote->findChild<ImageView*>() != nullptr, patience);
+        QCOMPARE(remote->findChild<ImageView*>()->imageSize(), QSize(12, 8));
+
+        // Links in the transcript open the machine's file at its line; the others say why not.
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
+        QVERIFY(machineFiles->write(worktree + "/lines.txt", "a\nb\nc\nd\n", {}, true).ok);
+        agent->openRelativeFile("lines.txt:3");
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("lines.txt") != nullptr, patience);
+        QCOMPARE(editorFor("lines.txt")->document().fileSystem(), machineFiles);
+        QTRY_COMPARE_WITH_TIMEOUT(editorFor("lines.txt")->currentLine(), 3, patience);
+        const auto refusedLink = [&](const QString& link, const QString& reason) {
+            messages.clear();
+            agent->openRelativeFile(link);
+            return QTest::qWaitFor(
+                [&] {
+                    return std::any_of(
+                        messages.cbegin(), messages.cend(),
+                        [&](const QString& message) { return message.contains(reason); });
+                },
+                patience);
+        };
+        QVERIFY2(refusedLink("/etc/hosts", "outside the worktrees"),
+                 qPrintable(messages.join(" | ")));
+        QVERIFY2(refusedLink("tool.bin", "not text or an image"), qPrintable(messages.join(" | ")));
+        QVERIFY2(refusedLink("gone.txt", "not found"), qPrintable(messages.join(" | ")));
+        agent->requestFileDiff("lines.txt");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                const auto views = remote->findChildren<GitDiffView*>();
+                return std::any_of(views.cbegin(), views.cend(), [&](const auto* diff) {
+                    return diff->filePath() == worktree + "/lines.txt";
+                });
+            }(),
+            patience);
+
+        // Transcript images come through session.media.read of the real daemon.
+        const auto transcriptImage = [&](const QString& name) {
+            return agent->machineImage(mcp_media::machineImageSource(worktree + '/' + name));
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !transcriptImage("shot.png").value("source").toUrl().isEmpty(),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !transcriptImage("broken.png").value("reason").toString().isEmpty(), patience);
 
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.

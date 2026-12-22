@@ -10,6 +10,8 @@ QVariantMap AgentWorkspaceView::inspectAtlasResult(const QString& link) const {
     const auto unavailable = [](const QString& reason) {
         return QVariantMap{{"available", false}, {"error", reason}};
     };
+    if (onOtherMachine())
+        return unavailable(tr("Atlas unavailable in this worktree."));
     if (!url.isValid() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment() ||
         (!url.scheme().isEmpty() && !url.isLocalFile()))
         return unavailable(tr("This is not a local Atlas manifest."));

@@ -421,7 +421,7 @@ void AgentWorkspaceView::rebuildWorktreeModel() {
         });
     } else {
         for (const GitWorktree& worktree : sourceWorktrees_) {
-            const QString path = normalizedPath(worktree.path);
+            const QString path = worktreePath(worktree.path);
             const QString branch = worktree.branch.isEmpty()
                                        ? QStringLiteral("Detached %1").arg(worktree.head.left(8))
                                        : worktree.branch;

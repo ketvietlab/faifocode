@@ -291,9 +291,9 @@ void AgentSessionManager::readDaemonHistoryBatchPage(
         ++batch->projecting;
         offThread(
             this,
-            [page] {
+            [page, machine = rowMachine()] {
                 ProjectedPage result;
-                result.projected = daemonWindowMessages(page);
+                result.projected = daemonWindowMessages(page, machine);
                 result.bytes = messageBytes(result.projected);
                 return result;
             },
@@ -501,9 +501,9 @@ void AgentSessionManager::prefetchDaemonHistoryPage(const SessionPtr& session, c
             }
             offThread(
                 this,
-                [page] {
+                [page, machine = rowMachine()] {
                     ProjectedPage result;
-                    result.projected = daemonWindowMessages(page);
+                    result.projected = daemonWindowMessages(page, machine);
                     result.bytes = messageBytes(result.projected);
                     return result;
                 },
@@ -1315,7 +1315,7 @@ void AgentSessionManager::copyDaemonHistoryPage(const SessionPtr& session, int g
                 return;
             }
             session->copyMessages =
-                mergeDaemonHistory(daemonWindowMessages(page), session->copyMessages);
+                mergeDaemonHistory(daemonWindowMessages(page, rowMachine()), session->copyMessages);
             session->copyCursor = next;
             copyHistoryPage(session, generation);
         });

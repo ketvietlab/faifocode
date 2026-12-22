@@ -277,10 +277,7 @@ void MainWindow::openFileDiff(const QString& filePath) { requestFileDiff(filePat
 void MainWindow::openTranscriptFile(const QString& path, bool diff) {
     pendingTranscriptDiff_.clear();
     if (machine_.isRemote()) {
-        if (diff)
-            requestFileDiff(path);
-        else
-            openFile(path);
+        openMachineCheckoutFile(path, diff);
         return;
     }
     // Use the nearest checkout, including linked worktrees whose .git is a file.
@@ -382,9 +379,9 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
         explorer_->setFileStatuses(statuses);
     }
     if (!pendingTranscriptDiff_.isEmpty() && snapshot.isRepository() &&
-        normalizedPath(snapshot.repositoryRoot) == pendingTranscriptDiffRoot_ &&
-        normalizedPath(snapshot.repositoryRoot) ==
-            normalizedPath(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_)) {
+        gitPathForWindow(snapshot.repositoryRoot) == pendingTranscriptDiffRoot_ &&
+        gitPathForWindow(snapshot.repositoryRoot) ==
+            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_)) {
         const auto path = pendingTranscriptDiff_;
         pendingTranscriptDiff_.clear();
         requestFileDiff(path);
@@ -576,6 +573,8 @@ void MainWindow::setFileContextWorktree(const QString& path) {
         const auto target = QDir::cleanPath(path);
         if (target == (fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
             return;
+        if (target != pendingTranscriptDiffRoot_)
+            pendingTranscriptDiff_.clear();
         fileContextRoot_ = target;
         if (explorer_ != nullptr)
             explorer_->setRootPath(target);

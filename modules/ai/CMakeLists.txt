@@ -70,6 +70,9 @@ add_library(faifocode_ai STATIC
     src/agent/MermaidLabelContrast.cpp
     src/agent/MermaidLabelContrast.h
     src/agent/TranscriptFileLinks.cpp
+    src/agent/MachineImages.cpp
+    src/agent/MachineImages.h
+    src/agent/AgentWorkspaceMachineImages.cpp
     src/agent/TranscriptFileLinks.h
     src/agent/TranscriptNetworkPolicy.cpp
     src/agent/TranscriptNetworkPolicy.h

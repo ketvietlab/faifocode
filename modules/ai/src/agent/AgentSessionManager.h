@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -37,7 +39,7 @@ class AgentSessionManager final : public QObject {
     // ADR 0144: the conversations of a machine reached over SSH. Paths are that host's: they are
     // normalized lexically and never resolved or checked on this computer; whether a worktree
     // still exists is the host daemon's to say. Set before the first activation.
-    void setRemoteHost(bool remote) { remoteHost_ = remote; }
+    void setRemoteHost(bool remote);
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
     // Whether a worktree folder exists where the conversations run. A remote host's folders are
     // assumed present: its daemon refuses work in one that is gone and the error is shown.
@@ -443,6 +445,9 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QString normalizedPath(const QString& path) const;
     // A path on This Mac, canonical; normalizedPath() for a remote host is lexical only.
     [[nodiscard]] static QString localPath(const QString& path);
+    [[nodiscard]] mcp_media::Machine rowMachine() const noexcept {
+        return remoteHost_ ? mcp_media::Machine::Other : mcp_media::Machine::This;
+    }
     bool remoteHost_{false};
 
     CodexAppServer* server_{nullptr};

@@ -1,5 +1,8 @@
 #include "editor/ImageView.h"
 
+#include "core/WorkspaceFileSystem.h"
+#include "editor/MachineImage.h"
+
 #include "FaifoAppearance.h"
 #include "FaifoProfile.h"
 #include "FaifoTokens.h"
@@ -131,9 +134,12 @@ ImageView::ImageView(QWidget* parent) : QWidget(parent) {
     applyAppearance();
 }
 
+bool ImageView::namesImage(const QString& filePath) {
+    return imageSuffixes().contains(QFileInfo(filePath).suffix().toLower());
+}
+
 bool ImageView::canShow(const QString& filePath) {
-    const QFileInfo info(filePath);
-    if (!info.isFile() || !imageSuffixes().contains(info.suffix().toLower()))
+    if (!namesImage(filePath) || !QFileInfo(filePath).isFile())
         return false;
     if (vector(filePath))
         return QSvgRenderer(filePath).isValid();
@@ -149,43 +155,80 @@ ImageView* ImageView::findIn(const QTabWidget* tabs, const QString& filePath) {
     return nullptr;
 }
 
-bool ImageView::load(const QString& filePath, QString* error) {
-    QImage image;
-    QByteArray format;
+void ImageView::setFileSystem(WorkspaceFileSystem* files) {
+    files_ = files;
+    onMachine_ = files != nullptr;
+}
+
+bool ImageView::readLocal(const QString& filePath, QImage* image, QByteArray* format, qint64* bytes,
+                          QString* error) const {
     if (vector(filePath)) {
         QSvgRenderer renderer(filePath);
         const QSize size = renderer.defaultSize();
         if (!renderer.isValid() || size.isEmpty()) {
-            if (error)
-                *error = QStringLiteral("The SVG image could not be read.");
+            *error = QStringLiteral("The SVG image could not be read.");
             return false;
         }
-        image = QImage(size * vectorPixelRatio, QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
+        *image = QImage(size * vectorPixelRatio, QImage::Format_ARGB32_Premultiplied);
+        image->fill(Qt::transparent);
+        QPainter painter(image);
         renderer.render(&painter);
         painter.end();
-        image.setDevicePixelRatio(vectorPixelRatio);
-        format = "svg";
+        image->setDevicePixelRatio(vectorPixelRatio);
+        *format = "svg";
     } else {
         QImageReader reader(filePath);
         reader.setAutoTransform(true);
-        format = reader.format();
-        image = reader.read();
-        if (image.isNull()) {
-            if (error)
-                *error =
-                    QStringLiteral("The image could not be read: %1").arg(reader.errorString());
+        *format = reader.format();
+        *image = reader.read();
+        if (image->isNull()) {
+            *error = QStringLiteral("The image could not be read: %1").arg(reader.errorString());
             return false;
         }
     }
-    if (!filePath_.isEmpty() && filePath_ != filePath)
+    *bytes = QFileInfo(filePath).size();
+    return true;
+}
+
+bool ImageView::readMachine(const QString& filePath, QImage* image, QByteArray* format,
+                            qint64* bytes, QString* error) const {
+    if (files_.isNull()) {
+        *error = QStringLiteral("The machine is not connected.");
+        return false;
+    }
+    const auto file = files_->read(filePath);
+    if (!file.ok) {
+        *error = file.error;
+        return false;
+    }
+    *bytes = file.bytes.size();
+    const auto decoded = vector(filePath) ? machine_image::vector(file.bytes, vectorPixelRatio)
+                                          : machine_image::raster(file.bytes);
+    *image = decoded.image;
+    *format = decoded.format;
+    *error = decoded.error;
+    return !image->isNull();
+}
+
+bool ImageView::load(const QString& filePath, QString* error) {
+    QImage image;
+    QByteArray format;
+    qint64 bytes = 0;
+    QString reason;
+    if (!(onMachine_ ? readMachine(filePath, &image, &format, &bytes, &reason)
+                     : readLocal(filePath, &image, &format, &bytes, &reason))) {
+        if (error)
+            *error = reason;
+        return false;
+    }
+    if (!onMachine_ && !filePath_.isEmpty() && filePath_ != filePath)
         watcher_->removePath(filePath_);
     filePath_ = filePath;
     format_ = format;
     image_ = std::move(image);
-    fileBytes_ = QFileInfo(filePath).size();
-    if (!watcher_->files().contains(filePath))
+    fileBytes_ = bytes;
+    // A machine's path must not watch a file of the same name on this computer.
+    if (!onMachine_ && !watcher_->files().contains(filePath))
         watcher_->addPath(filePath);
     caption_->setText(caption());
     setToolTip(filePath);

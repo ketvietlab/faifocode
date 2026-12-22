@@ -85,6 +85,11 @@ AgentSessionManager::AgentSessionManager(QObject* parent)
     server_->setParent(this);
 }
 
+void AgentSessionManager::setRemoteHost(const bool remote) {
+    remoteHost_ = remote;
+    activityGroups_->setMachine(rowMachine());
+}
+
 AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent)
     : QObject(parent), server_(server),
       worktreeStore_(std::make_unique<ConversationWorktreeStore>(

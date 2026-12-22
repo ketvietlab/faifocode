@@ -68,6 +68,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class ImageView;
 class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
@@ -391,7 +392,12 @@ class MainWindow final : public QMainWindow {
     void showAgentDetailTabContextMenu(const QPoint& position);
     void updateAgentDetailTabs();
     bool showAgentFile(const QString& filePath);
-    void openImageTab(const QString& absolutePath);
+    // Returns false when the file should open as text instead.
+    bool openImageTab(const QString& absolutePath);
+    [[nodiscard]] bool opensAsImage(const QString& absolutePath) const;
+    // Null when the image did not load: the user was told why, or *openAsText is set.
+    ImageView* loadImageView(const QString& absolutePath, bool* openAsText);
+    void reloadImageView(ImageView* view);
     bool showAgentDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void setTerminalVisible(bool visible);
     // Type in Terminal (#170): opens a terminal with `command` typed for the user to run.
@@ -454,6 +460,12 @@ class MainWindow final : public QMainWindow {
     void openRecordedTranscriptLink(const QString& link, qint64 cursor);
     void openResolvedTranscriptFile(const QString& path, int line, bool followFileContext);
     void openTranscriptUrl(const QUrl& url);
+    // The same for a machine window (MainWindowMachineLinks.cpp).
+    [[nodiscard]] QStringList machineWorktrees() const;
+    void openMachineTranscriptLink(const QString& link, bool diff);
+    void openMachineRecordedFile(const QJsonObject& resolved, int line);
+    void openMachineFile(const QString& path, int line, bool followFileContext);
+    void openMachineCheckoutFile(const QString& path, bool diff);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void updateGitSnapshot(const GitSnapshot& snapshot);

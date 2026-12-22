@@ -100,6 +100,8 @@ class RelayMachineBackend final : public MachineBackend {
                          const QJsonObject& resolution, Callback callback) override;
     void answerQuestion(const QString& sessionId, qint64 generation, const QString& questionId,
                         const QJsonObject& resolution, Callback callback) override;
+    void readMedia(const QString& sessionId, qint64 generation, const QJsonObject& request,
+                   Callback callback) override;
     // Of the conversation operations, Control v2 carries session.rename and session.fork (the
     // host's remote operations). Archive (not a host remote operation) and attachment staging
     // through MachineBackend are not offered on this route yet; each fails with
