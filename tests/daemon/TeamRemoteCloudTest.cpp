@@ -116,7 +116,7 @@ struct Relay final {
         return opened(command);
     }
 
-    // The command's result as the phone opens it; empty when it is not sealed to the phone.
+    // The acknowledged result of `command` as the phone's keys open it; empty if they cannot.
     QJsonObject opened(const QJsonObject& command) {
         const QString id = command.value("id").toString();
         const QJsonObject ack = acknowledgement(id);
@@ -369,10 +369,13 @@ class TeamRemoteCloudTest final : public QObject {
             return audit && !audit->isEmpty() &&
                    audit->first().resultCode == QStringLiteral("sender_key_unavailable");
         }());
-        // The relay learns the outcome; the result is sealed to a key nobody holds.
+        // The relay is told the outcome, so it stops leasing the command, but the result is
+        // sealed to a key nobody holds: the unpaired phone reads nothing from it.
+        QTRY_VERIFY(!relay.acknowledgement("unpaired-1").isEmpty());
         const QJsonObject refusal = relay.acknowledgement("unpaired-1");
-        QCOMPARE(refusal.value("status").toString(), QStringLiteral("rejected"));
-        QCOMPARE(refusal.value("resultCode").toString(), QStringLiteral("sender_key_unavailable"));
+        QCOMPARE(refusal.value("status"), QJsonValue("rejected"));
+        QCOMPARE(refusal.value("resultCode"), QJsonValue("sender_key_unavailable"));
+        QVERIFY(!refusal.value("encryptedResult").toObject().isEmpty());
         QVERIFY(relay.opened(unpaired).isEmpty());
         unchanged();
     }
