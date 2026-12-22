@@ -8,6 +8,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
+#include "app/SpotlightDialog.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
@@ -27,12 +28,15 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
+#include "workspace/SearchPanel.h"
 #include <QScopeGuard>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -745,6 +749,118 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(editorFor("from-git.txt")->document().fileSystem(), machineFiles);
         QCOMPARE(editorFor("from-git.txt")->text(), QByteArray("opened from Git\n"));
 
+        // Search runs on the machine: its ignore rules hold, and a tab's unsaved text counts
+        // instead of the file.
+        const auto writeHere = [&worktree](const QString& name, const QByteArray& bytes) {
+            QFile file(worktree + "/" + name);
+            return QDir().mkpath(QFileInfo(file).path()) && file.open(QIODevice::WriteOnly) &&
+                   file.write(bytes) == bytes.size();
+        };
+        const auto readHere = [&worktree](const QString& name) {
+            QFile file(worktree + "/" + name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        QVERIFY(writeHere(".gitignore", "ignored/\n"));
+        QVERIFY(writeHere("ignored/no.txt", "needle\n"));
+        QVERIFY(writeHere("found/a.txt", "one\nsome Needle here\n"));
+        QVERIFY(writeHere("found/b.txt", "needle needles\n"));
+        QVERIFY(writeHere("found/c.log", "needle\n"));
+        QVERIFY(writeHere("found/large.txt", "needle\n" + QByteArray(600 * 1024, 'x') + "\n"));
+        notesEditor->replaceAllText("needle in a tab\n");
+        emit remoteBar->modeRequested(ActivityBar::Mode::Search);
+        auto* search = remote->findChild<SearchPanel*>(QStringLiteral("searchPanel"));
+        QVERIFY(search != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(search->isVisible(), patience);
+        const auto names = [search, &worktree] {
+            QStringList paths;
+            for (const auto& path : search->resultPaths())
+                paths.append(QDir(worktree).relativeFilePath(path));
+            return paths;
+        };
+        const auto lookFor = [&](const WorkspaceSearchOptions& options) {
+            search->setOptions(options);
+            emit search->searchRequested();
+            return QTest::qWaitFor([search] { return !search->isSearching(); }, patience);
+        };
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(names(), QStringList({"found/a.txt", "found/b.txt", "found/c.log",
+                                       "found/large.txt", "notes.md"}));
+        QCOMPARE(search->resultMatchCount(), 6);
+        screenshot(remote, "ssh-machine-search");
+        QVERIFY(lookFor({.query = "needle",
+                         .matchCase = true,
+                         .wholeWord = true,
+                         .includePatterns = "!*.log, !notes.md"}));
+        QCOMPARE(names(), QStringList({"found/b.txt", "found/large.txt"}));
+        QCOMPARE(search->resultMatchCount(), 2);
+        QVERIFY(lookFor({.query = "^some n\\w+", .regex = true}));
+        QCOMPARE(names(), QStringList{"found/a.txt"});
+        emit search->matchActivated(worktree + "/found/a.txt", 2, 5, 6);
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("a.txt") != nullptr, patience);
+        QCOMPARE(editorFor("a.txt")->document().fileSystem(), machineFiles);
+        QCOMPARE(editorFor("a.txt")->selectedText(), QStringLiteral("Needle"));
+
+        // Replace changes a tab in the editor and saves the other files on the machine; one that
+        // cannot be saved there is named with the reason and left alone.
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "found/**, !*.log"}));
+        QCOMPARE(names(), QStringList({"found/a.txt", "found/b.txt", "found/large.txt"}));
+        auto* replacement = search->findChild<QLineEdit*>(QStringLiteral("searchReplaceEdit"));
+        QVERIFY(replacement != nullptr);
+        replacement->setText("pin");
+        QStringList dialogs;
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&dialogs] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (box == nullptr)
+                return;
+            dialogs.append(box->text());
+            box->done(box->standardButtons().testFlag(QMessageBox::Yes) ? QMessageBox::Yes
+                                                                        : QMessageBox::Ok);
+        });
+        answers.start(50);
+        emit search->replaceAllRequested();
+        answers.stop();
+        QCOMPARE(dialogs.size(), 2);
+        QVERIFY2(dialogs.first().contains(remote->windowMachine().name),
+                 qPrintable(dialogs.first()));
+        QVERIFY2(dialogs.last().contains("found/large.txt: "), qPrintable(dialogs.last()));
+        QVERIFY(!dialogs.last().contains("b.txt"));
+        QCOMPARE(readHere("found/b.txt"), QByteArray("pin pins\n"));
+        QCOMPARE(readHere("found/a.txt"), QByteArray("one\nsome Needle here\n"));
+        QCOMPARE(editorFor("a.txt")->text(), QByteArray("one\nsome pin here\n"));
+        QVERIFY(readHere("found/large.txt").startsWith("needle\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
+
+        // Quick Open lists the machine's files and opens one in a tab.
+        auto* spotlight = remote->findChild<QAction*>(QStringLiteral("spotlightAction"));
+        QVERIFY(spotlight != nullptr);
+        spotlight->trigger();
+        QPointer<SpotlightDialog> quickOpen =
+            remote->findChild<SpotlightDialog*>("spotlightDialog");
+        QVERIFY(quickOpen != nullptr);
+        const auto offers = [&worktree](SpotlightDialog* dialog, const QString& name) {
+            dialog->setQuery(QFileInfo(name).fileName());
+            for (const auto& group : dialog->commandPalette()->groups())
+                for (const auto& item : group.items)
+                    if (item.id == "file:" + worktree + "/" + name)
+                        return true;
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(offers(quickOpen, "found/c.log"), patience);
+        QVERIFY(!offers(quickOpen, "ignored/no.txt"));
+        quickOpen->setQuery("c.log");
+        screenshot(quickOpen, "ssh-machine-quick-open");
+        emit quickOpen->entryActivated("file:" + worktree + "/found/c.log");
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("c.log") != nullptr, patience);
+        QCOMPARE(editorFor("c.log")->document().fileSystem(), machineFiles);
+        if (quickOpen)
+            quickOpen->close();
+
+        // Another folder drops the results and an answer still on its way.
+        search->setOptions({.query = "needle"});
+        emit search->searchRequested();
+        QVERIFY(search->isSearching());
+
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.
         const QString second = fixture.path("second");
@@ -772,12 +888,26 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(agent->activePath()).canonicalFilePath(),
                                   QFileInfo(second).canonicalFilePath(), patience);
         QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
+        QVERIFY(!search->isSearching());
+        QCOMPARE(search->resultPaths(), QStringList{});
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
         QCOMPARE(windows.machineWindow(machineId), remote.data());
         QVERIFY(pick(remoteBar, QStringLiteral("local")));
         QCOMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
+
+        // Without its daemon a search says so instead of reading This Mac's disk.
+        daemon.stop();
+        const auto refused = [&] {
+            const auto labels = search->findChildren<QLabel*>();
+            return lookFor({.query = "needle"}) &&
+                   std::any_of(labels.cbegin(), labels.cend(), [&remote](const QLabel* label) {
+                       return label->text() == remote->windowMachine().name + " is not connected.";
+                   });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(refused(), patience);
+        QCOMPARE(search->resultPaths(), QStringList{});
 
         // Connections forgets the machine: its window closes before the backend goes away.
         model.requestRemove(machineId);
