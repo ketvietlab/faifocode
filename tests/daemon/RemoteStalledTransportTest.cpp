@@ -35,6 +35,7 @@ class RemoteStalledTransportTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        faifocode::testing::useShippedTlsBackend();
         identity_ = faifocode::testing::localhostIdentity();
         QVERIFY(!identity_.certificate.isNull());
         QVERIFY(!identity_.key.isNull());
@@ -67,7 +68,7 @@ class RemoteStalledTransportTest final : public QObject {
 
         const auto next = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(next->done, 5000);
-        QCOMPARE(next->status, 202);
+        QVERIFY2(next->status == 202, qPrintable(next->error));
         QVERIFY(next->error.isEmpty());
         QCOMPARE(relay_->connections, 2);
     }
@@ -77,7 +78,7 @@ class RemoteStalledTransportTest final : public QObject {
         relay_->hangingPaths.insert("/v2/mobile/worktrees");
         const auto warm = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(warm->done, 5000);
-        QCOMPARE(warm->status, 202);
+        QVERIFY2(warm->status == 202, qPrintable(warm->error));
         const auto hanging = send("/v2/mobile/worktrees");
         const auto answered = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(hanging->done && answered->done, 5000);
@@ -87,7 +88,7 @@ class RemoteStalledTransportTest final : public QObject {
 
         const auto next = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(next->done, 5000);
-        QCOMPARE(next->status, 202);
+        QVERIFY2(next->status == 202, qPrintable(next->error));
         QCOMPARE(relay_->connections, before);
     }
 };

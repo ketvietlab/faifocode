@@ -60,37 +60,45 @@ class LinuxProbeWaitTest final : public QObject {
         QCOMPARE(events.reads, 2);
     }
 
-    // (2) Still populated at the deadline fails, and the wait ends with the deadline. The poll
-    // sleeps at most until the deadline, so the overrun is one more read plus scheduling delay;
-    // 100 ms of slack covers a loaded machine.
+    // (2) Still populated at the deadline fails, and the wait ends with the deadline: a sleep is
+    // cut to the time left, so a poll far longer than the deadline does not hold it.
     void stillPopulatedAtTheDeadlineFails() {
         constexpr int deadline = 200;
-        constexpr int slack = 100;
+        constexpr int poll = 60'000;
         Events events{{QByteArray("populated 1")}};
         QElapsedTimer elapsed;
         elapsed.start();
-        QVERIFY(!linuxAwaitEmpty(std::ref(events), deadline, 5));
+        QVERIFY(!linuxAwaitEmpty(std::ref(events), deadline, poll));
         const qint64 took = elapsed.elapsed();
         QVERIFY2(took >= deadline, qPrintable(QString::number(took)));
-        QVERIFY2(took <= deadline + slack, qPrintable(QString::number(took)));
+        QVERIFY2(took < poll, qPrintable(QString::number(took)));
         QVERIFY(events.reads > 1);
     }
 
     // The deadline is fixed when the wait starts: a slow reader does not extend it.
     void slowReadsDoNotExtendTheDeadline() {
         constexpr int deadline = 200;
-        Events events{{QByteArray("populated 1")}};
-        QElapsedTimer elapsed;
-        elapsed.start();
+        // When each read ended, counted from the first one. The deadline was fixed before that,
+        // so a read that ends later than this must be the last, however long the machine kept
+        // the reads or the sleeps between them waiting.
+        QElapsedTimer sinceFirstRead;
+        QList<qint64> ended;
         QVERIFY(!linuxAwaitEmpty(
-            [&events] {
+            [&]() -> std::optional<QByteArray> {
+                if (!sinceFirstRead.isValid())
+                    sinceFirstRead.start();
                 QThread::msleep(60);
-                return events();
+                ended.append(sinceFirstRead.elapsed());
+                // A wait that never ends is stopped here and fails below.
+                if (ended.size() > 20)
+                    return std::nullopt;
+                return QByteArray("populated 1");
             },
             deadline, 5));
-        // The last sleep ends by the deadline, so only the read after it can cross it.
-        QVERIFY2(elapsed.elapsed() <= deadline + 60 + 100,
-                 qPrintable(QString::number(elapsed.elapsed())));
+        QVERIFY(!ended.isEmpty());
+        ended.removeLast();
+        for (const qint64 at : std::as_const(ended))
+            QVERIFY2(at <= deadline, qPrintable(QString::number(at)));
     }
 
     // (3) An unreadable file or an unclear text fails at once, also after populated 1.

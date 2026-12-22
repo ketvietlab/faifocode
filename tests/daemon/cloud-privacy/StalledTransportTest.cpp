@@ -45,6 +45,7 @@ class StalledTransportTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        faifocode::testing::useShippedTlsBackend();
         const Identity identity = faifocode::testing::localhostIdentity();
         QVERIFY(!identity.certificate.isNull());
         QVERIFY(!identity.key.isNull());
