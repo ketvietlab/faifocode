@@ -126,6 +126,20 @@ class LinuxProbeWaitTest final : public QObject {
         QVERIFY(!linuxProbeSucceeded(true, clean, [] { return false; }));
     }
 
+    // Root is refused before the user manager is asked, so it is never told to start one.
+    void anAccountIsRefusedBeforeTheProbe() {
+        const QString prefix = "Background commands cannot run on this Linux machine: ";
+        for (const bool hasBootIdentity : {true, false}) {
+            const QString root = linuxAccountRefusal(true, hasBootIdentity);
+            QVERIFY2(root.startsWith(prefix + "FaifoEngine runs as root."), qPrintable(root));
+            QVERIFY(!root.contains("enable-linger"));
+        }
+        const QString unidentified = linuxAccountRefusal(false, false);
+        QVERIFY2(unidentified.startsWith(prefix) && unidentified.contains("boot identity"),
+                 qPrintable(unidentified));
+        QCOMPARE(linuxAccountRefusal(false, true), QString());
+    }
+
     void aRefusalNamesTheMissingCapability_data() {
         QTest::addColumn<QString>("diagnostic");
         QTest::addColumn<bool>("apparmor");

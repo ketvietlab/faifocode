@@ -931,8 +931,8 @@ or falls back to a weaker boundary:
   (`packaging/linux/runner/faifocode-job-executor.apparmor`).
 
 Otherwise the start is refused with `containment_unavailable`, no task is created, and `error`
-says which of these is missing, followed by the probe's diagnostic
-(`linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
+says which of these is missing, followed by the probe's diagnostic if the probe ran
+(`linuxAccountRefusal`, `linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
 task with `runs_on` needs it on the runner instead.
 
 ## Background job cleanup

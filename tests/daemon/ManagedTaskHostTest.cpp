@@ -353,7 +353,8 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     // Without a systemd user manager no Linux machine can contain a job: the start is refused
-    // with what is missing, and leaves no task behind. The other causes: LinuxProbeWaitTest.
+    // with what is missing, and leaves no task behind. Root is refused before the manager is
+    // asked. The other causes: LinuxProbeWaitTest.
     void aMachineThatCannotContainAJobSaysWhy() {
 #ifndef Q_OS_LINUX
         QSKIP("Only Linux jobs need the systemd user manager.");
@@ -377,7 +378,9 @@ class ManagedTaskHostTest final : public QObject {
         const auto shown = QJsonDocument(refused).toJson();
         QVERIFY2(shown.contains("Background commands cannot run on this Linux machine: "),
                  shown.constData());
-        QVERIFY2(shown.contains("loginctl enable-linger"), shown.constData());
+        const bool root = geteuid() == 0;
+        QCOMPARE(shown.contains("FaifoEngine runs as root"), root);
+        QCOMPARE(shown.contains("loginctl enable-linger"), !root);
         QVERIFY(journal.backgroundTasks().nonterminal().value("tasks").toArray().isEmpty());
 #endif
     }

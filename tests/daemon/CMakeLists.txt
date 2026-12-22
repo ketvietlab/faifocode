@@ -342,6 +342,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(faifocode_linux_isolation_diagnostics_tests PRIVATE "-Wl,--wrap=${call}")
     endforeach()
     faifocode_add_daemon_test(faifocode_linux_job_executor_tests LinuxJobExecutorTest.cpp)
+    faifocode_add_daemon_test(faifocode_local_job_support_tests LocalJobSupportTest.cpp)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
     add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)

@@ -91,7 +91,18 @@ bool apparmorRestrictsNamespaces() {
     return read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1";
 }
 #endif
+const auto refusalPrefix = QStringLiteral("Background commands cannot run on this Linux machine: ");
 } // namespace
+
+QString linuxAccountRefusal(const bool root, const bool hasBootIdentity) {
+    if (root)
+        return refusalPrefix + QStringLiteral("FaifoEngine runs as root. An administrator has to "
+                                              "run it as an ordinary account.");
+    if (!hasBootIdentity)
+        return refusalPrefix + QStringLiteral("the kernel gives no boot identity "
+                                              "(/proc/sys/kernel/random/boot_id).");
+    return {};
+}
 
 QString linuxContainmentReason(const QString& diagnostic, const bool apparmorRestricted) {
     const auto mentions = [&diagnostic](std::initializer_list<const char*> parts) {
@@ -123,8 +134,7 @@ QString linuxContainmentReason(const QString& diagnostic, const bool apparmorRes
     }
     QString detail = diagnostic.section('\n', 0, 0).trimmed();
     detail.remove(QStringLiteral("containment_unavailable: "));
-    const auto reason =
-        QStringLiteral("Background commands cannot run on this Linux machine: ") + cause;
+    const auto reason = refusalPrefix + cause;
     return detail.isEmpty() ? reason : reason + QStringLiteral(" Details: ") + detail;
 }
 
@@ -162,8 +172,9 @@ QJsonObject linuxUnitProperties(const QString& unit, QString* error) {
 
 bool linuxContainmentAvailable(const QString& helper, QString* error) {
 #ifdef Q_OS_LINUX
-    if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        *error = "The Linux executor requires a non-root FaifoEngine user and a boot identity.";
+    const auto refusal = linuxAccountRefusal(geteuid() == 0, !linuxBootId().isEmpty());
+    if (!refusal.isEmpty()) {
+        *error = refusal;
         return false;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);
@@ -242,8 +253,9 @@ namespace {
 void probeAsync(const QString& helper, const QStringList& extra, QObject* owner,
                 std::function<void(bool, QString)> done) {
 #ifdef Q_OS_LINUX
-    if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        done(false, "The Linux executor requires a non-root FaifoEngine user and a boot identity.");
+    const auto refusal = linuxAccountRefusal(geteuid() == 0, !linuxBootId().isEmpty());
+    if (!refusal.isEmpty()) {
+        done(false, refusal);
         return;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);
