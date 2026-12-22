@@ -709,7 +709,7 @@ class MachineTerminalTest final : public QObject {
 
     void aSequenceLongerThanTheHistoryReachesItsClient() {
         TerminalLimits limits;
-        limits.historyBytes = 8 * 1024;
+        limits.historyBytes = 16 * 1024;
         limits.sessionUnacknowledged = 4 * 1024;
         Daemon daemon(limits);
         auto client = std::make_unique<Client>(daemon.endpoint());
@@ -719,7 +719,7 @@ class MachineTerminalTest final : public QObject {
         client->type("printf '\\033]52;c;'; head -c 300000 /dev/zero | tr '\\0' A; "
                      "while [ ! -e go ]; do sleep 0.05; done; "
                      "printf '\\007@after=%s;' $((3+3))\n");
-        // Counted from the sequence on: the prompt before it may hold an A too.
+        // Counted from the sequence on: the folder in the prompt before it may hold an A too.
         const auto pasted = [&client] {
             const auto start = client->output.indexOf("\x1b]52;c;");
             return start < 0 ? 0 : client->output.mid(start).count('A');
