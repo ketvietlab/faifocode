@@ -332,7 +332,10 @@ with one owner-only outbox file per host
 (`<GenericDataLocation>/Ketsuite/FaifoCode/hosted service/outbox-<hash>.json`). The links
 run only while the signed-in account holds the hosted service entitlement (ADR 0119
 "hosted service entitlement"). Without it, each hosted service row shows "Needs Pro" with an
-upgrade hint and offers no Connect; SSH stays free. A row named by the pinned
+upgrade hint and offers no Connect; SSH stays free. The same happens when the
+service refuses the account while the session still names the entitlement; the
+links reconnect once access returns. A machine whose SSH route is down keeps its
+SSH row and says why the other route cannot stand in. A row named by the pinned
 host identity shows it as verified in Details. An unpinned host is
 `hosted service:<hosted service id>` and its Details reads "Not verified yet". The listing's
 `machineDisplayName` names the row. The host's `lastSeenAt` in the machine list
@@ -369,7 +372,8 @@ Connections' SSH route through the same fake link and daemon
 (`tests/daemon/FakeSshLink.h`). `faifocode_linux_relay_machines_tests` (offscreen) drives the hosted service route
 with fake links: live state, the entitlement gate, fingerprint keying with SSH
 preferred, the hosted service fallback (Disconnect and Connect again, a user Disconnect
-that keeps SSH), host presence, pending outcomes and the Pro hint.
+that keeps SSH), host presence, pending outcomes, the Pro hint, and access that
+ends and returns while SSH stays usable.
 `faifocode_machine_window_tests` shows two windows on one set: one tunnel and
 one hosted service link per host, the same backend in both windows' `MachineSelection`,
 a prompt opening in one window, and the second window still connected after

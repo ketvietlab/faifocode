@@ -6,6 +6,8 @@
 #include <QCryptographicHash>
 #include <QStandardPaths>
 
+#include <utility>
+
 namespace faifocode {
 
 namespace {
@@ -27,6 +29,7 @@ class SystemRelayLink final : public LinuxRelayLink {
     MachineBackend* backend() override { return backend_; }
     void connectToRelay() override { backend_->connectToRelay(); }
     void disconnectFromRelay() override { backend_->disconnectFromRelay(); }
+    void endRelayAccess() override { backend_->endRelayAccess(); }
     [[nodiscard]] int pendingCommands() const override {
         return static_cast<int>(backend_->pendingCommands().size());
     }
@@ -124,6 +127,7 @@ void LinuxRelayMachines::setListed(const QList<LinuxRelayListing>& listed) {
 }
 
 void LinuxRelayMachines::setEnabled(const bool enabled) {
+    accessEnded_ = false;
     if (enabled_ == enabled) {
         publish();
         return;
@@ -135,6 +139,14 @@ void LinuxRelayMachines::setEnabled(const bool enabled) {
         else if (!stopped_.contains(it.key()))
             it.value()->connectToRelay();
     }
+    publish();
+}
+
+void LinuxRelayMachines::endAccess() {
+    enabled_ = false;
+    if (!std::exchange(accessEnded_, true))
+        for (auto* link : std::as_const(relayLinks_))
+            link->endRelayAccess();
     publish();
 }
 
@@ -151,6 +163,8 @@ void LinuxRelayMachines::ensure(const QString& relayId) {
     connect(raw, &LinuxRelayLink::pendingChanged, this, [this, relayId] { publish(relayId); });
     if (enabled_)
         raw->connectToRelay();
+    else if (accessEnded_)
+        raw->endRelayAccess();
 }
 
 remote::MachineBackend* LinuxRelayMachines::backend(const QString& machineId) const {
