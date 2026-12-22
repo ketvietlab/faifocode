@@ -5,6 +5,11 @@
 #include <QFile>
 #include <QFileInfo>
 
+#ifdef Q_OS_DARWIN
+#include <fcntl.h>
+#include <sys/param.h>
+#endif
+
 #ifdef Q_OS_WIN
 #include <algorithm>
 #include <array>
@@ -14,6 +19,8 @@
 #include <system_error>
 #include <vector>
 
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #include <winioctl.h>
 #endif
@@ -54,6 +61,27 @@ class Handle final {
   private:
     HANDLE handle_;
 };
+
+// The path of what `handle` has open. Empty when the system cannot name it.
+QString handlePath(const HANDLE handle) {
+    std::array<wchar_t, 32'768> buffer{};
+    const auto capacity = static_cast<DWORD>(buffer.size());
+    // Some volumes and servers cannot name a file every way; take the first that works.
+    for (const DWORD form :
+         {FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, FILE_NAME_OPENED | VOLUME_NAME_DOS,
+          FILE_NAME_NORMALIZED | VOLUME_NAME_GUID}) {
+        const DWORD length = GetFinalPathNameByHandleW(handle, buffer.data(), capacity, form);
+        if (length == 0 || length >= capacity)
+            continue;
+        QString name = QString::fromWCharArray(buffer.data(), static_cast<int>(length));
+        if (name.startsWith(QLatin1String("\\\\?\\UNC\\")))
+            name = QStringLiteral("\\\\") + name.mid(8);
+        else if (name.startsWith(QLatin1String("\\\\?\\")) && name.size() > 5 && name[5] == u':')
+            name = name.mid(4);
+        return QDir::cleanPath(QDir::fromNativeSeparators(name));
+    }
+    return {};
+}
 
 // The entry itself, a link included, rather than what it leads to.
 constexpr DWORD entryItself = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
@@ -149,23 +177,7 @@ QString resolvedPath(const QString& path) {
     const Handle handle(nativeEntry(path), 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
     if (!handle.valid())
         return {};
-    std::array<wchar_t, 32'768> buffer{};
-    const auto capacity = static_cast<DWORD>(buffer.size());
-    // Some volumes and servers cannot name a file every way; take the first that works.
-    for (const DWORD form :
-         {FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, FILE_NAME_OPENED | VOLUME_NAME_DOS,
-          FILE_NAME_NORMALIZED | VOLUME_NAME_GUID}) {
-        const DWORD length = GetFinalPathNameByHandleW(handle.get(), buffer.data(), capacity, form);
-        if (length == 0 || length >= capacity)
-            continue;
-        QString name = QString::fromWCharArray(buffer.data(), static_cast<int>(length));
-        if (name.startsWith(QLatin1String("\\\\?\\UNC\\")))
-            name = QStringLiteral("\\\\") + name.mid(8);
-        else if (name.startsWith(QLatin1String("\\\\?\\")) && name.size() > 5 && name[5] == u':')
-            name = name.mid(4);
-        return QDir::cleanPath(QDir::fromNativeSeparators(name));
-    }
-    return {};
+    return handlePath(handle.get());
 #else
     return QFileInfo(path).canonicalFilePath();
 #endif
@@ -177,6 +189,46 @@ bool resolvesInside(const QString& path, const QString& folder) {
     return !target.isEmpty() && !root.isEmpty() &&
            (target == root ||
             target.startsWith(root.endsWith(u'/') ? root : root + QLatin1Char('/')));
+}
+
+bool openForReading(QFile& file, const QString& path) {
+#ifdef Q_OS_WIN
+    // QFile keeps no descriptor for a file it opens by name, so there is nothing to ask later.
+    const HANDLE handle =
+        CreateFileW(nativeEntry(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    const int descriptor =
+        _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+    if (descriptor < 0) {
+        CloseHandle(handle);
+        return false;
+    }
+    if (!file.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        _close(descriptor);
+        return false;
+    }
+    return true;
+#else
+    file.setFileName(path);
+    return file.open(QIODevice::ReadOnly);
+#endif
+}
+
+QString openedPath(const QFile& file) {
+#if defined(Q_OS_WIN)
+    const intptr_t handle = file.handle() < 0 ? -1 : _get_osfhandle(file.handle());
+    return handle == -1 ? QString{} : handlePath(reinterpret_cast<HANDLE>(handle));
+#elif defined(Q_OS_DARWIN)
+    char path[MAXPATHLEN] = {};
+    if (file.handle() < 0 || fcntl(file.handle(), F_GETPATH, path) < 0)
+        return {};
+    return QFile::decodeName(path);
+#else
+    Q_UNUSED(file);
+    return {};
+#endif
 }
 
 bool removeRecursively(const QString& path) {

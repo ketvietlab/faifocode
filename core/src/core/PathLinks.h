@@ -2,6 +2,8 @@
 
 #include <QString>
 
+class QFile;
+
 // Entries that stand for another path: symbolic links, and on Windows also NTFS junctions.
 // QFileInfo::isSymLink() is false for a junction and isDir() is true, so
 // QDir::removeRecursively() walks through one and canonicalFilePath() keeps it in the path.
@@ -20,6 +22,14 @@ namespace faifocode::path_links {
 // Whether the existing entry `path` really is `folder` or lies below it, every link followed.
 // A prefix test on canonicalFilePath() alone lets a junction lead out of `folder`.
 [[nodiscard]] bool resolvesInside(const QString& path, const QString& folder);
+
+// Opens `path` for reading, on a handle that openedPath() can ask about.
+[[nodiscard]] bool openForReading(QFile& file, const QString& path);
+
+// The path the system has for an open file, with every name spelled as the file system stores
+// it, which may differ from the spelling that opened it. Empty where the system cannot say;
+// only macOS and Windows answer.
+[[nodiscard]] QString openedPath(const QFile& file);
 
 // Removes a file, or a folder with its contents, without following links: a link, at `path` or
 // anywhere below it, is removed itself and what it leads to is left alone. True when nothing

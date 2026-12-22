@@ -90,6 +90,15 @@ class ReadOnlyWorkspaceFiles final {
     // Empty when a paired device may see this path; otherwise permission_denied (git-ignored or
     // a secret) or unavailable (the ignore policy could not be evaluated).
     [[nodiscard]] QString exposureError(const QString& relativePath) const;
+    // The same rules on the names the file system stores for the open file, which may not be
+    // the spelling that opened it. Every read of content asks both.
+    [[nodiscard]] QString openedExposureError(const QFile& source,
+                                              const QString& relativePath) const;
+    // The name rules alone (.git and secrets) on the stored names, without asking Git.
+    [[nodiscard]] bool opensWithheldName(const QFile& source) const;
+    // `systemPath`, as the system spells an entry below the root, relative to the root; empty
+    // when it is not below it.
+    [[nodiscard]] QString storedRelativePath(const QString& systemPath) const;
     // The paths Git ignores, from one `check-ignore` run. Empty outside a repository; nullopt
     // when Git cannot evaluate the policy.
     [[nodiscard]] std::optional<QStringList> ignoredPaths(const QStringList& relativePaths) const;
