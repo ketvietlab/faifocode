@@ -141,7 +141,7 @@ void ShellIntegrationTest::replaysRecordedSessions_data() {
     QTest::addColumn<QString>("path");
     const QDir folder(QStringLiteral(FAIFOCODE_SHELL_SESSIONS));
     const QStringList names = folder.entryList({QStringLiteral("*.session")});
-    QVERIFY(names.size() >= 4);
+    QVERIFY(names.size() >= 5);
     for (const QString& name : names)
         QTest::newRow(qPrintable(name)) << folder.filePath(name);
 }
