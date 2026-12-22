@@ -96,7 +96,10 @@ of each session in a ring buffer and sends from it; there is no second copy per 
   above, so Ctrl-C is always read. When the client falls behind, the daemon stops reading the PTY
   and the program waits, as it does over plain SSH.
 - **Stalled.** After 10 seconds with a full window and no acknowledgement, the daemon reads again
-  and the ring drops its oldest bytes. A dead connection cannot hold up a build.
+  and the ring drops its oldest bytes. A dead connection cannot hold up a build. If the client
+  comes back on the same attachment and has missed dropped bytes, it gets a full replay (section 6).
+- **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
+  transcript page, so that a terminal never makes the daemon drop its client.
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
 - **Fairness.** The first output after a pause is sent at once. Sustained output is read at most
   128 KiB every 10 ms over all sessions, so `yes` cannot starve agent turns.
@@ -116,8 +119,8 @@ later. The window takes no input while disconnected.
 **The client still has its parser, and its offset is in the ring.** It gets the bytes it missed and
 nothing else.
 
-**Otherwise** (the app restarted, or the ring moved on), it gets a full replay: `reset: true`, then
-the ring from its start. A byte stream cannot normally start in the middle, so:
+**Otherwise** (the app restarted, or the ring moved on), it gets a full replay: a
+`pty.output` event with `reset: true`, then the ring from its start. A byte stream cannot normally start in the middle, so:
 
 - The ring drops bytes only up to a boundary between characters and escape sequences.
 - A small state machine reads the dropped bytes and records the terminal modes in force: alternate
@@ -156,22 +159,36 @@ discards its parser's replies for bytes before it.
 
 ### 8. Lifetime and limits
 
-A session ends when the shell exits, on `pty.close`, when it has been detached for 24 hours, or
-when the daemon stops. Losing the connection never ends it.
+A session ends when the shell exits, on `pty.close`, or when the daemon stops. Losing the
+connection never ends it.
 
-**Ending cleans up.** The daemon sends SIGHUP to every process in the terminal's session, and
-SIGKILL to those left after 2 seconds. It finds them by session id and reaps the shell last, so the
-id cannot be reused meanwhile. This includes background jobs and `nohup`. A program that moved to a
-session of its own (a tmux server, `setsid`) has left the terminal and is not ended, as when an SSH
-login closes.
+**Ending cleans up.**
 
-**After the shell exits,** the output and exit code stay available until `pty.close` or the same
-24 hours.
+1. The daemon sends SIGHUP to every process in the terminal's session, and SIGCONT so that stopped
+   jobs receive it.
+2. After 2 seconds it sends SIGKILL to those left, except processes that ignore SIGHUP (`SigIgn` in
+   `/proc/<pid>/status`). `nohup` sets that, and it is the user's explicit request to keep a
+   program running.
+3. The shell itself is always ended, and reaped last so that the session id cannot be reused
+   meanwhile.
+
+Each signal goes through a pidfd whose process start time was checked, so a reused PID is never hit.
+A program that moved to a session of its own (a tmux server, `setsid`) has left the terminal and is
+not ended, as when an SSH login closes. `disown` alone does not protect a job.
+
+**After the shell exits,** the output and exit code stay available until `pty.close`, or until
+nobody has been attached for 24 hours.
+
+**An idle shell** closes after 24 hours in which nobody was attached and no other process was in
+its session. While a program runs there, the session stays open however long that takes. It remains
+in `pty.list` and counts towards the 16.
 
 **Updates.** While a shell runs, `daemon.prepare_upgrade` and `daemon.stop_if_idle` answer
-`daemon_busy` and name the open terminal as the reason. An update never ends a shell silently. A
-crash or a restart of the service does: the window then gets `not_found`, says that the session
-ended, and offers a new one. It never opens a shell on This Mac instead.
+`daemon_busy`. The message says that terminals are open and how many, and the reply carries the
+number as `open_terminals`. The SSH installer shows that reason. A session whose shell has exited
+does not block an update. An update never ends a shell silently. A crash or a
+restart of the service does: the window then gets `not_found`, says that the session ended, and
+offers a new one. It never opens a shell on This Mac instead.
 
 | What | Limit |
 | --- | --- |
@@ -182,7 +199,7 @@ ended, and offers a new one. It never opens a shell on This Mac instead.
 | Input in one request | 64 KiB |
 | Input waiting for the program | 256 KiB for each session, then `input_full` |
 | Grid | 2 to 1,000 rows, 2 to 2,000 columns |
-| Detached | 24 hours |
+| Detached, with no program running | 24 hours |
 
 Buffers take at most 20 MiB for all sessions together.
 
@@ -215,7 +232,8 @@ can also move terminals to a second forwarded connection later without a protoco
 
 - **Daemon tests.** Scope, refusal for Control v2 and agents, limits, flow control, stall, input
   offsets, take-over, replay across a dropped escape sequence, clean-up of background processes,
-  and the update refusal.
+  and the update refusal. Also that the local token, provider keys and the daemon's own variables
+  are not in the shell's environment, and that input and output are not in the log or on disk.
 - **On a real Linux host.** vim before and after a reconnect, a large output, a connection cut
   during output, and echo latency while another session prints continuously.
 
