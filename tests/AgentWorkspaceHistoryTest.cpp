@@ -1186,14 +1186,69 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("it's at https://example.test/docs's page"),
           QStringLiteral("read https://example.test's docs"),
           QStringLiteral("don't use http://localhost:8080/' here"),
-          QStringLiteral("{'url':'https://example.test','mail':'me@example.test'}"),
           QStringLiteral("['https://example.test/a','b']"),
           QStringLiteral("['https://example.test/a?page=2','b']"),
           QStringLiteral("['https://example.test:8080','b']"),
-          QStringLiteral("{'url':'http://localhost:8080','mail':'me@example.test'}"),
-          QStringLiteral("{'url':'http://[::1]','mail':'me@example.test'}"),
-          QStringLiteral("[{'u':'https://example.test/a'},{'u':'https://example.test/b'}] ok")})
+          QStringLiteral("[{'u':'https://example.test/a'},{'u':'https://example.test/b'}] ok"),
+          QStringLiteral("see HTTPS://Example.Test/a%20b?q=ü&page=2#top, then (x://h/y)."),
+          QStringLiteral("C:/work/a#1.md and https://example.test/?monkey=1&next=/a?b=2")})
         QCOMPARE(TranscriptSanitizer::text(line), line);
+    // Masked on purpose: with no space between them, an "@" after quotes may still close the user
+    // information of the address before it.
+    QCOMPARE(TranscriptSanitizer::text(
+                 QStringLiteral("{'url':'http://localhost:8080','mail':'me@example.test'}")),
+             QStringLiteral("{'url':'http://redacted:redacted@example.test'}"));
+    // Every mark inside a secret, around a link and between two of them: nothing of it survives.
+    const QString marks = QStringLiteral("!$%&'()*+,-./:;=?@#[]{}|^~_`\\");
+    QStringList joints{QString(),
+                       QStringLiteral(" "),
+                       QStringLiteral("\""),
+                       QStringLiteral("','"),
+                       QStringLiteral("://"),
+                       QStringLiteral(",x://")};
+    for (const QChar mark : marks) {
+        joints << QString(mark) << QStringLiteral("'") + mark << QString(mark) + QLatin1Char('\'');
+    }
+    // The second field holds the marks that end that part of a URL, and so end the secret.
+    const std::pair<QString, QString> links[] = {
+        {QStringLiteral("https://u:zzq%1vvk@host/a"), QStringLiteral("\" /?#")},
+        {QStringLiteral("https://zzq%1vvk@host"), QStringLiteral("\" /?#")},
+        {QStringLiteral("https://host/a?access_token=zzq%1vvk"), QStringLiteral("\" &#")},
+        {QStringLiteral("x://host?page=2&password=zzq%1vvk&n=1"), QStringLiteral("\" &#")},
+        {QStringLiteral("https://host/a#code=zzq%1vvk"), QStringLiteral("\" &")}};
+    const QString wrappers[] = {QStringLiteral("a %1 b"),    QStringLiteral("a '%1' b"),
+                                QStringLiteral("a (%1). b"), QStringLiteral("a `%1`, b"),
+                                QStringLiteral("a '%1','x"), QStringLiteral("%1")};
+    QStringList leaks;
+    const auto check = [&leaks](const QString& line) {
+        const QString safe = TranscriptSanitizer::text(line);
+        if (safe.contains(QStringLiteral("zzq")) || safe.contains(QStringLiteral("vvk")))
+            leaks << line + QStringLiteral(" -> ") + safe;
+    };
+    for (const auto& [link, ends] : links) {
+        for (const QString& joint : std::as_const(joints)) {
+            const bool endsSecret = std::any_of(joint.cbegin(), joint.cend(),
+                                                [&ends](QChar c) { return ends.contains(c); });
+            for (const QString& wrapper : wrappers) {
+                if (!endsSecret)
+                    check(wrapper.arg(link.arg(joint)));
+                // Two links glued or listed together, each with a secret.
+                const QString secret = link.arg(QStringLiteral("'"));
+                for (const auto& [other, unused] : links)
+                    check(wrapper.arg(secret + joint + other.arg(QStringLiteral("'"))));
+            }
+        }
+    }
+    QVERIFY2(leaks.isEmpty(), qPrintable(leaks.mid(0, 10).join(QLatin1Char('\n'))));
+    // Names of parameters are compared decoded, however their "=" is written.
+    for (const QString& line :
+         {QStringLiteral("a https://host?x%3Daccess_token=zzq b"),
+          QStringLiteral("a https://host#access_token%3Dzzq b"),
+          QStringLiteral("a https://host?a=1%26access_token=zzq b"),
+          QStringLiteral("a https://host?access%5Ftoken=zzq b"),
+          QStringLiteral("a https://host?%_password=zzq b"), QStringLiteral("x:?%-token=zzq")})
+        check(line);
+    QVERIFY2(leaks.isEmpty(), qPrintable(leaks.join(QLatin1Char('\n'))));
     // The quote that closes a quoted URL is not part of it.
     QCOMPARE(TranscriptSanitizer::text(QStringLiteral("get 'https://user:sample@host/a' done")),
              QStringLiteral("get 'https://redacted:redacted@host/a' done"));

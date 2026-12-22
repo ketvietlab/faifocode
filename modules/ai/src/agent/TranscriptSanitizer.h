@@ -2,10 +2,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QList>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
-#include <QUrlQuery>
+#include <algorithm>
 
 // QtCore-only redaction shared by persisted retention excerpts and transcript presentation.
 #ifndef Q_MOC_RUN
@@ -18,8 +19,15 @@ class TranscriptSanitizer final {
     [[nodiscard]] static QJsonValue json(const QJsonValue& value, const QString& key = {});
 
   private:
-    [[nodiscard]] static QRegularExpression embeddedUrlPattern(bool endsAtQuotedList);
-    [[nodiscard]] static bool secretBeyondQuote(const QString& cut, const QString& whole);
+    struct Cover {
+        qsizetype begin;
+        qsizetype end;
+        QLatin1StringView mask;
+    };
+    [[nodiscard]] static QString decodedName(QStringView name);
+    [[nodiscard]] static QString maskLinks(const QString& value, bool wholeLink);
+    static void coverRun(QStringView run, qsizetype at, bool wholeLink, QList<Cover>& covers);
+    [[nodiscard]] static qsizetype beforeCloser(QStringView run, QChar opener, qsizetype from);
 };
 
 inline bool TranscriptSanitizer::isSensitiveKey(const QString& key) {
@@ -45,99 +53,169 @@ inline bool TranscriptSanitizer::isSensitiveKey(const QString& key) {
            normalized.endsWith(QStringLiteral("_api_key"));
 }
 
+// Links are masked in place rather than parsed and written back: everything that is not a secret
+// stays byte for byte. Where quoting or punctuation leaves the end of a secret open to doubt, the
+// mask takes more rather than less.
 inline QString TranscriptSanitizer::url(const QString& value) {
-    QUrl parsed(value);
-    if (!parsed.isValid() || parsed.scheme().isEmpty())
-        return value;
-    if (!parsed.userName().isEmpty() || !parsed.password().isEmpty()) {
-        parsed.setUserName(QStringLiteral("redacted"));
-        parsed.setPassword(QStringLiteral("redacted"));
+    const QUrl parsed(value);
+    return maskLinks(value, parsed.isValid() && !parsed.scheme().isEmpty());
+}
+
+// A closing quote or bracket is given back only when it pairs with the character right before the
+// link and nothing but punctuation follows it; otherwise it may be part of the value.
+inline qsizetype TranscriptSanitizer::beforeCloser(QStringView run, QChar opener, qsizetype from) {
+    static constexpr QLatin1StringView openers("'`([{");
+    static constexpr QLatin1StringView closers("'`)]}");
+    static constexpr QLatin1StringView trailing("'`)]},;:.!?");
+    const qsizetype pair = openers.indexOf(opener);
+    if (pair < 0)
+        return run.size();
+    for (qsizetype i = run.size() - 1; i >= from; --i) {
+        if (run[i] == closers[pair])
+            return i;
+        if (!trailing.contains(run[i]))
+            break;
     }
-    QUrlQuery query(parsed);
-    const auto items = query.queryItems(QUrl::FullyDecoded);
-    query.clear();
-    for (const auto& item : items) {
-        query.addQueryItem(item.first,
-                           isSensitiveKey(item.first) ? QStringLiteral("[redacted]") : item.second);
-    }
-    parsed.setQuery(query);
-    if (parsed.hasFragment() && parsed.fragment().contains(QLatin1Char('='))) {
-        QUrlQuery fragmentQuery(parsed.fragment(QUrl::FullyDecoded));
-        const auto fragmentItems = fragmentQuery.queryItems(QUrl::FullyDecoded);
-        fragmentQuery.clear();
-        for (const auto& item : fragmentItems) {
-            fragmentQuery.addQueryItem(item.first, isSensitiveKey(item.first)
-                                                       ? QStringLiteral("[redacted]")
-                                                       : item.second);
+    return run.size();
+}
+
+// A "%" that starts no escape stands for itself; decoding it anyway would eat the two characters
+// after it and could turn "%_password" into a name that no rule knows.
+inline QString TranscriptSanitizer::decodedName(QStringView name) {
+    QString written = name.toString();
+    if (!written.contains(QLatin1Char('%')))
+        return written;
+    static const QRegularExpression loneMark(QStringLiteral("%(?![0-9A-Fa-f]{2})"));
+    written.replace(loneMark, QStringLiteral("%25"));
+    return QUrl::fromPercentEncoding(written.toUtf8());
+}
+
+// A run is text that a link cannot leave: it holds no whitespace, double quote or angle bracket
+// unless the whole string is one link. Each "://" in it starts a link of its own.
+inline void TranscriptSanitizer::coverRun(QStringView run, qsizetype at, bool wholeLink,
+                                          QList<Cover>& covers) {
+    static constexpr QLatin1StringView schemeMarks("+.-");
+    static constexpr QLatin1StringView authorityEnds("/?#");
+    static constexpr QLatin1StringView delimiters("?&#");
+    const auto isLetter = [](QChar c) { return c.unicode() < 128 && c.isLetter(); };
+    const auto inScheme = [&](QChar c) {
+        return isLetter(c) || (c >= u'0' && c <= u'9') || schemeMarks.contains(c);
+    };
+    const auto encoded = [run](qsizetype i, QLatin1StringView escape) {
+        return run[i] == u'%' && run.mid(i, 3).compare(escape, Qt::CaseInsensitive) == 0;
+    };
+
+    QList<qsizetype> links;
+    qsizetype parameters = wholeLink ? 0 : -1;
+    for (qsizetype mark = run.indexOf(QLatin1StringView("://")); mark >= 0;
+         mark = run.indexOf(QLatin1StringView("://"), mark + 3)) {
+        qsizetype start = mark;
+        while (start > 0 && inScheme(run[start - 1]))
+            --start;
+        while (start < mark && !isLetter(run[start]))
+            ++start;
+        if (start == mark)
+            continue;
+        links.append(start);
+        const qsizetype authority = mark + 3;
+        if (parameters < 0)
+            parameters = authority;
+        qsizetype lastAt = -1;
+        for (qsizetype i = authority; i < run.size() && !authorityEnds.contains(run[i]); ++i) {
+            if (run[i] == u'@')
+                lastAt = i;
         }
-        parsed.setFragment(fragmentQuery.toString(QUrl::FullyDecoded));
+        if (lastAt > authority)
+            covers.append({at + authority, at + lastAt, QLatin1StringView("redacted:redacted")});
     }
-    return parsed.toString(QUrl::FullyEncoded);
-}
+    if (parameters < 0)
+        return;
 
-inline QRegularExpression TranscriptSanitizer::embeddedUrlPattern(bool endsAtQuotedList) {
-    // The scheme starts at the first letter of the scheme-character run before "://". Matching
-    // starts only at such a run and never backtracks into it, so long output without "://"
-    // stays linear when PCRE2 runs without JIT.
-    // A single quote may belong to the URL or close the quoting around it, and guessing wrong
-    // leaves the rest of a credential or of a sensitive value as written. So it belongs to the
-    // URL unless the next URL follows it, directly or after punctuation; or punctuation leads
-    // from it to the next quoted string when a quote also opened this URL (group 1, only if
-    // endsAtQuotedList); or, after the authority, only punctuation follows it up to the end of
-    // the word. A host has no quote, so one there ends the URL.
-    QString quote =
-        QStringLiteral(R"re('(?![,;:|+(){}\[\]]*+[A-Za-z][A-Za-z0-9+.-]*+://<quotedList>))re");
-    quote.replace(QLatin1StringView("<quotedList>"),
-                  endsAtQuotedList ? QStringLiteral(R"re(|[,;:|+(){}\[\]]++(?(1)'|(?!)))re")
-                                   : QString());
-    QString pattern = QStringLiteral(
-        R"re((')?+(?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://(?=[^\s"<>]))re"
-        // user information
-        R"re((?:(?:[^\s"'<>/?#@]++|<quote>)*+@)*+)re"
-        // host and port
-        R"re([^\s"'<>/?#]*+)re"
-        // path, query and fragment
-        R"re((?:[/?#](?:[^\s"'<>]++|<quote>(?![,;:.!?|&(){}\[\]]*+(?:[\s"<>]|$)))*+)?+))re");
-    pattern.replace(QLatin1StringView("<quote>"), quote);
-    return QRegularExpression(pattern);
-}
-
-inline bool TranscriptSanitizer::secretBeyondQuote(const QString& cut, const QString& whole) {
-    static const QRegularExpression delimiter(QStringLiteral("[/?#]"));
-    const qsizetype authority = cut.indexOf(QLatin1StringView("://")) + 3;
-    if (cut.indexOf(delimiter, authority) >= 0) {
-        const QUrl parsed(whole);
-        const auto query = QUrlQuery(parsed).queryItems(QUrl::FullyDecoded);
-        const auto fragment =
-            QUrlQuery(parsed.fragment(QUrl::FullyDecoded)).queryItems(QUrl::FullyDecoded);
-        for (const auto& items : {query, fragment}) {
-            for (const auto& item : items) {
-                if (isSensitiveKey(item.first))
-                    return true;
+    bool inQuery = false;
+    bool inFragment = false;
+    qsizetype next = 0;
+    QChar opener;
+    for (qsizetype i = parameters; i < run.size(); ++i) {
+        inFragment = inFragment || run[i] == u'#';
+        inQuery = inQuery || inFragment || run[i] == u'?';
+        const qsizetype delimiter = delimiters.contains(run[i])            ? 1
+                                    : encoded(i, QLatin1StringView("%26")) ? 3
+                                                                           : 0;
+        if (!inQuery || delimiter == 0)
+            continue;
+        // A name may end at "=" or at an encoded one, and may itself contain an encoded one.
+        const qsizetype key = i + delimiter;
+        qsizetype end = key;
+        qsizetype assigns = 0;
+        for (; end < run.size() && !delimiters.contains(run[end]) &&
+               !encoded(end, QLatin1StringView("%26"));
+             ++end) {
+            const bool equals = run[end] == u'=';
+            if (!equals && !encoded(end, QLatin1StringView("%3d")))
+                continue;
+            // Every rule for a name is a short word or a suffix, so its tail is enough and a
+            // long run of encoded "=" stays linear.
+            const qsizetype from = std::max(key, end - 256);
+            if (isSensitiveKey(decodedName(run.mid(from, end - from)))) {
+                assigns = equals ? 1 : 3;
+                break;
             }
+            if (equals)
+                break;
         }
-        return false;
+        if (assigns == 0) {
+            i = end - 1;
+            continue;
+        }
+        // The value takes any link glued into it. A "#" ends a query, not a fragment.
+        const qsizetype begin = end + assigns;
+        for (end = begin; end < run.size() && run[end] != u'&' && (inFragment || run[end] != u'#');)
+            ++end;
+        while (next < links.size() && links[next] < begin) {
+            opener = links[next] > 0 ? run[links[next] - 1] : QChar();
+            ++next;
+        }
+        if (end == run.size())
+            end = beforeCloser(run, opener, begin);
+        if (end > begin)
+            covers.append({at + begin, at + end, QLatin1StringView("[redacted]")});
+        i = end - 1;
     }
-    // Cut inside the authority. Only "name:start-of-password" with an "@" still to come reads
-    // as user information; a lone host followed by quoted mail addresses is ordinary text.
-    QStringView host = QStringView(cut).mid(authority);
-    host = host.mid(host.lastIndexOf(QLatin1Char('@')) + 1);
-    if (host.startsWith(QLatin1Char('[')))
-        host = host.mid(host.indexOf(QLatin1Char(']')) + 1);
-    const qsizetype colon = host.indexOf(QLatin1Char(':'));
-    if (colon < 0)
-        return false;
-    const qsizetype end = whole.indexOf(delimiter, cut.size());
-    const QStringView rest = QStringView(whole).mid(cut.size(), end < 0 ? -1 : end - cut.size());
-    const qsizetype at = rest.indexOf(QLatin1Char('@'));
-    if (at < 0)
-        return false;
-    for (const QChar character : host.mid(colon + 1)) {
-        if (!character.isDigit())
-            return true;
+}
+
+inline QString TranscriptSanitizer::maskLinks(const QString& value, bool wholeLink) {
+    // ASCII whitespace only, as in the other patterns here.
+    const auto breaks = [](QChar c) {
+        return c == u' ' || (c >= u'\t' && c <= u'\r') || c == u'"' || c == u'<' || c == u'>';
+    };
+    const QStringView view(value);
+    QList<Cover> covers;
+    for (qsizetype begin = 0; begin < view.size();) {
+        qsizetype end = wholeLink ? view.size() : begin;
+        while (end < view.size() && !breaks(view[end]))
+            ++end;
+        if (end > begin)
+            coverRun(view.mid(begin, end - begin), begin, wholeLink, covers);
+        begin = end + 1;
     }
-    // "host:8080','key':'name@host" has more quoting before the "@" than one split password.
-    return rest.left(at).count(QLatin1Char('\'')) == 2;
+    if (covers.isEmpty())
+        return value;
+    std::sort(covers.begin(), covers.end(),
+              [](const Cover& left, const Cover& right) { return left.begin < right.begin; });
+    QString result;
+    result.reserve(value.size());
+    qsizetype offset = 0;
+    for (qsizetype i = 0; i < covers.size(); ++i) {
+        const Cover cover = covers[i];
+        qsizetype end = cover.end;
+        while (i + 1 < covers.size() && covers[i + 1].begin < end)
+            end = std::max(end, covers[++i].end);
+        result.append(view.mid(offset, cover.begin - offset));
+        result.append(cover.mask);
+        offset = end;
+    }
+    result.append(view.mid(offset));
+    return result;
 }
 
 inline QString TranscriptSanitizer::text(QString value) {
@@ -147,9 +225,9 @@ inline QString TranscriptSanitizer::text(QString value) {
     // building a history page cost tens of milliseconds.
     static const QRegularExpression whitespace(QStringLiteral("\\s"));
     if (value.contains(QLatin1Char(':')) && !value.contains(whitespace)) {
-        // A drive path, a letter, ':' and a separator, is not a URL: rewriting "C:/…" would
-        // lower its letter and percent-encode the name. "x://" has an authority, so it is a URL.
-        // A drive path that carries a query or a fragment of assignments is redacted as one too.
+        // A drive path, a letter, ':' and a separator, is not a URL: it gets the rules for text.
+        // "x://" has an authority, so it is a URL. A drive path that carries a query or a fragment
+        // of assignments is redacted as one too.
         static const QRegularExpression drivePath(
             QStringLiteral(R"(\A[A-Za-z]:(?!//)[\\/][^?#]*+(?:#[^?=]*+)?\z)"));
         const QUrl possibleUrl(value);
@@ -172,49 +250,7 @@ inline QString TranscriptSanitizer::text(QString value) {
     if (!value.contains(QLatin1StringView("://")))
         return value;
     // A label such as "Ran: curl ..." is prose, not a URL with a "ran" scheme.
-    // Sanitize embedded URLs separately without percent-encoding the whole label.
-    // A URL glued to the one before it is read as part of that one's path or query, and rewriting
-    // that one can disguise it. So plain user information goes first, wherever its URL starts.
-    static const QRegularExpression plainUser(QStringLiteral(
-        R"re((?<![A-Za-z0-9+.-])([0-9+.-]*+[A-Za-z][A-Za-z0-9+.-]*+://)(?:[^\s"'<>/?#@]*+@)++)re"));
-    value.replace(plainUser, QStringLiteral("\\1redacted:redacted@"));
-    static const QRegularExpression embeddedUrl = embeddedUrlPattern(true);
-    static const QRegularExpression wholeUrl = embeddedUrlPattern(false);
-    static const QRegularExpression quotedNext(
-        QStringLiteral(R"('[,;:|+(){}\[\]]++'(?![A-Za-z][A-Za-z0-9+.-]*+://))"));
-    // Matches share the input QString. Mutating it per URL detaches/copies the entire
-    // remaining text each time; build one output while traversing the immutable input.
-    auto matches = embeddedUrl.globalMatch(value);
-    if (!matches.hasNext())
-        return value;
-    QString result;
-    result.reserve(value.size());
-    qsizetype offset = 0;
-    while (matches.hasNext()) {
-        // globalMatch has checked the subject; checking it again per URL is quadratic.
-        constexpr auto anchored = QRegularExpression::AnchorAtOffsetMatchOption |
-                                  QRegularExpression::DontCheckSubjectStringMatchOption;
-        const auto match = matches.next();
-        const qsizetype start = match.capturedStart(2);
-        if (start < offset)
-            continue;
-        QString link = match.captured(2);
-        // A quoted URL ends where the next quoted string seems to start, unless reading on
-        // shows that the quote was inside a password or a query, not around them.
-        if (!match.capturedView(1).isEmpty() &&
-            quotedNext.match(value, match.capturedEnd(2), QRegularExpression::NormalMatch, anchored)
-                .hasMatch()) {
-            const QString whole =
-                wholeUrl.match(value, start, QRegularExpression::NormalMatch, anchored).captured(2);
-            if (whole.size() > link.size() && secretBeyondQuote(link, whole))
-                link = whole;
-        }
-        result.append(QStringView(value).mid(offset, start - offset));
-        result.append(url(link));
-        offset = start + link.size();
-    }
-    result.append(QStringView(value).mid(offset));
-    return result;
+    return maskLinks(value, false);
 }
 
 inline QJsonValue TranscriptSanitizer::json(const QJsonValue& value, const QString& key) {
