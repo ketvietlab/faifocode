@@ -115,13 +115,50 @@ class LocalJobSupportTest final : public QObject {
         QVERIFY(!QFile::exists(hierarchy.service + "/check"));
     }
 
+    // `mkdir` and `rmdir` stand in for the kernel, which fills a new cgroup and empties it.
+    void onlyACgroupTypeThatWasReadCanBeMissing_data() {
+        QTest::addColumn<QByteArray>("type");
+        QTest::addColumn<bool>("missing");
+        QTest::addColumn<bool>("broken");
+        QTest::newRow("domain") << QByteArray("echo domain >") << false << false;
+        QTest::newRow("threaded") << QByteArray("echo threaded >") << true << false;
+        QTest::newRow("invalid") << QByteArray("echo domain invalid >") << true << false;
+        QTest::newRow("unreadable") << QByteArray("/bin/mkdir") << false << true;
+        QTest::newRow("absent") << QByteArray(": ") << false << true;
+        QTest::newRow("empty") << QByteArray(": >") << false << true;
+    }
+    void onlyACgroupTypeThatWasReadCanBeMissing() {
+        QFETCH(QByteArray, type);
+        QFETCH(bool, missing);
+        QFETCH(bool, broken);
+        const Hierarchy hierarchy;
+        QVERIFY(hierarchy.create());
+        const QString tools = hierarchy.root + "/tools";
+        QVERIFY(QDir().mkdir(tools));
+        QVERIFY(writeFile(tools + "/mkdir",
+                          "#!/bin/sh\n/bin/mkdir \"$1\" && : > \"$1/cgroup.kill\" && " + type +
+                              " \"$1/cgroup.type\"\n",
+                          true));
+        QVERIFY(writeFile(tools + "/rmdir", "#!/bin/sh\nexec /bin/rm -r \"$1\"\n", true));
+        const auto answer = delegatedDomain({"/usr/bin/env", "PATH=" + tools + ":/usr/bin:/bin"},
+                                            hierarchy.root, hierarchy.membership);
+        QVERIFY2(!answer.missing.isEmpty() == missing, qPrintable(answer.missing));
+        QVERIFY2(!answer.broken.isEmpty() == broken, qPrintable(answer.broken));
+        QVERIFY(!missing || answer.missing.contains("not a domain"));
+        QVERIFY(!QFile::exists(hierarchy.service + "/check"));
+    }
+
     void aCgroupCheckThatBreaksIsBroken() {
         const Hierarchy hierarchy;
         QVERIFY(hierarchy.create());
+        const Hierarchy withoutProcs;
+        QVERIFY(withoutProcs.create());
+        QVERIFY(QFile::remove(withoutProcs.service + "/cgroup.procs"));
         const QString absent = hierarchy.root + "/absent";
         const QList<Answer> answers{
             delegatedDomain({}, absent, hierarchy.membership),
             delegatedDomain({}, hierarchy.root, absent),
+            withoutProcs.ask(),
             delegatedDomain({"/bin/sh", "-c", "exit 1"}),
             delegatedDomain({"/bin/sh", "-c", "kill -9 $$"}),
             delegatedDomain({absent}),
