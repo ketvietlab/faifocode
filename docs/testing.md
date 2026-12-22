@@ -767,6 +767,12 @@ The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
 
+Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
+It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
+documented command names a target or test that no CMake file defines. The
+`public-tree-hygiene` workflow runs it on pull requests into `integration`, where the
+package recipes themselves do not run.
+
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
 checks through `packaging/linux/build-desktop.sh`. Verify both actual package

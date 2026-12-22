@@ -342,7 +342,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
   -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
-cmake --build build/remote-demo --target faifocode
+cmake --build build/remote-demo --target faifocode_pro
 FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode.app"
 ```
 
