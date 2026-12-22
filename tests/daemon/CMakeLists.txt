@@ -129,6 +129,13 @@ faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFi
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
 target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+# The stored-name rules cover macOS; the fixtures here create names byte for byte with POSIX.
+if(NOT WIN32)
+    faifocode_add_daemon_test(faifocode_daemon_workspace_file_names_tests
+        DaemonWorkspaceFileNamesTest.cpp)
+    target_include_directories(faifocode_daemon_workspace_file_names_tests
+        PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+endif()
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -210,6 +217,7 @@ endif()
 faifocode_add_daemon_test(faifocode_schedule_rule_tests ScheduleRuleTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_protocol_tests ScheduleProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_runner_tests ScheduleRunnerTest.cpp)
+faifocode_add_daemon_test(faifocode_schedule_wake_tests ScheduleWakeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTest.cpp)
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
