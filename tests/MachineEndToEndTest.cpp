@@ -791,10 +791,12 @@ class MachineEndToEndTest final : public QObject {
         QPointer<AgentWorktreeDialog> form;
         QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
                                  patience);
-        QTRY_VERIFY_WITH_TIMEOUT(form->branchesReady(), patience);
         form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
         auto* bases = form->findChild<QComboBox*>("worktreeBaseBranch");
-        QVERIFY(bases != nullptr && bases->findData("refs/heads/machine-base") >= 0);
+        QVERIFY(bases != nullptr);
+        // The field opens once the machine has answered with its branches.
+        QTRY_VERIFY_WITH_TIMEOUT(bases->isEnabled(), patience);
+        QVERIFY(bases->findData("refs/heads/machine-base") >= 0);
         bases->setCurrentIndex(bases->findData("refs/heads/machine-base"));
         form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/ssh");
         auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
