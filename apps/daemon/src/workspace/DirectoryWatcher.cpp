@@ -15,6 +15,7 @@
 #include <utility>
 
 #include <sys/inotify.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #else
 #include <QFileInfo>
@@ -32,6 +33,14 @@ int watched = 0;
 constexpr std::uint32_t watchedEvents = IN_MODIFY | IN_ATTRIB | IN_CREATE | IN_DELETE |
                                         IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF |
                                         IN_MOVE_SELF | IN_ONLYDIR | IN_EXCL_UNLINK;
+
+bool sameFolder(const QString& first, const QString& second) {
+    struct stat a{};
+    struct stat b{};
+    return ::stat(QFile::encodeName(first).constData(), &a) == 0 &&
+           ::stat(QFile::encodeName(second).constData(), &b) == 0 && a.st_dev == b.st_dev &&
+           a.st_ino == b.st_ino;
+}
 
 class InotifyWatcher final : public DirectoryWatcher {
   public:
@@ -60,13 +69,21 @@ class InotifyWatcher final : public DirectoryWatcher {
             returnBudget(1);
             return reason == ENOSPC || reason == ENOMEM ? Added::Limit : Added::Missing;
         }
-        // One inode has one watch: a directory that moved would keep events under its old path.
-        if (const QString previous = byWatch_.value(watch); !previous.isEmpty()) {
-            byPath_.remove(previous);
-            returnBudget(1);
-        }
+        // One inode has one watch. Paths that still lead to it share the watch; one it had before
+        // it moved would keep getting its events.
+        auto& paths = byWatch_[watch];
+        const auto known = paths;
+        for (const auto& path : known)
+            if (!sameFolder(path, directory)) {
+                paths.remove(path);
+                byPath_.remove(path);
+                linked_.remove(path);
+                returnBudget(1);
+            }
+        paths.insert(directory);
         byPath_.insert(directory, watch);
-        byWatch_.insert(watch, directory);
+        if (path_links::resolvedPath(directory) != directory)
+            linked_.insert(directory);
         return Added::Yes;
     }
 
@@ -75,8 +92,15 @@ class InotifyWatcher final : public DirectoryWatcher {
         if (found == byPath_.cend())
             return;
         const int watch = *found;
+        byPath_.erase(found);
+        linked_.remove(directory);
+        returnBudget(1);
+        const auto paths = byWatch_.find(watch);
+        paths->remove(directory);
+        if (!paths->isEmpty())
+            return; // Another path leads to the same folder.
+        byWatch_.erase(paths);
         inotify_rm_watch(descriptor_, watch);
-        forget(watch);
     }
 
     bool contains(const QString& directory) const override { return byPath_.contains(directory); }
@@ -84,17 +108,11 @@ class InotifyWatcher final : public DirectoryWatcher {
     void setFiles(const QStringList&) override {}
 
   private:
-    void forget(const int watch) {
-        const QString directory = byWatch_.take(watch);
-        if (!directory.isEmpty() && byPath_.remove(directory))
-            returnBudget(1);
-    }
-
     // A folder that was renamed took its subfolders along; their old paths mean nothing now.
     // Says whether any of them was watched.
-    bool removeTree(const QString& directory) {
+    bool removeTree(const QString& directory) { return removeTree(directory, byPath_.keys()); }
+    bool removeTree(const QString& directory, const QStringList& paths) {
         const QString below = directory + '/';
-        const auto paths = byPath_.keys();
         bool removed = false;
         for (const auto& path : paths)
             if (path == directory || path.startsWith(below)) {
@@ -110,6 +128,7 @@ class InotifyWatcher final : public DirectoryWatcher {
         const auto previous = std::exchange(byWatch_, {});
         returnBudget(static_cast<int>(byPath_.size()));
         const auto paths = std::exchange(byPath_, {}).keys();
+        linked_.clear();
         // A path left out here is no longer contained, so the owner adds it again or learns why
         // it cannot.
         // That goes for a path that leads through a link now: following it is not decided here.
@@ -143,32 +162,48 @@ class InotifyWatcher final : public DirectoryWatcher {
             emit overflowed();
             return;
         }
-        const QString directory = byWatch_.value(event.wd);
-        if (directory.isEmpty())
+        // A copy: what follows may let go of any of them.
+        const auto directories = byWatch_.value(event.wd);
+        if (directories.isEmpty())
             return; // Removed while its events were still queued.
         if ((event.mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF | IN_UNMOUNT)) != 0) {
             // After a rename the kernel keeps watching the inode under its new name.
-            if ((event.mask & IN_MOVE_SELF) != 0)
-                removeTree(directory);
-            forget(event.wd);
-            emit lost(directory);
+            for (const auto& directory : directories) {
+                if ((event.mask & IN_MOVE_SELF) != 0)
+                    removeTree(directory);
+                else
+                    remove(directory);
+            }
+            for (const auto& directory : directories)
+                emit lost(directory);
             return;
         }
         if (event.len == 0)
             return; // The directory's own attributes.
         const QString name = QFile::decodeName(event.name);
-        // The folder's own IN_MOVE_SELF comes later and finds its watch gone, so say it here.
-        if ((event.mask & IN_MOVED_FROM) != 0 && (event.mask & IN_ISDIR) != 0 &&
-            removeTree(directory + '/' + name))
-            emit lost(directory + '/' + name);
+        const bool isDirectory = (event.mask & IN_ISDIR) != 0;
         const bool listing =
             (event.mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) != 0;
-        emit changed(directory, name, listing, (event.mask & IN_ISDIR) != 0);
+        for (const auto& directory : directories) {
+            const QString path = directory + '/' + name;
+            // The folder's own IN_MOVE_SELF comes later and finds its watch gone, so say it here.
+            // A link that was replaced has no event of its own: the folder it led to is unchanged.
+            // Files come and go in thousands, so only the paths through links are looked at then.
+            const bool replaced = isDirectory
+                                      ? (event.mask & IN_MOVED_FROM) != 0 && removeTree(path)
+                                      : listing && removeTree(path, linked_.values());
+            if (replaced)
+                emit lost(path);
+            emit changed(directory, name, listing, isDirectory);
+        }
     }
 
     int descriptor_{-1};
     QHash<QString, int> byPath_;
-    QHash<int, QString> byWatch_;
+    // Every watched path that leads to the folder.
+    QHash<int, QSet<QString>> byWatch_;
+    // The watched paths that pass through a link.
+    QSet<QString> linked_;
 };
 
 #else
