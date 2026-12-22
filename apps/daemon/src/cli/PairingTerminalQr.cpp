@@ -8,6 +8,11 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #endif
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+
+#include <string>
+#endif
 
 namespace faifocode::cli {
 namespace {
@@ -37,6 +42,29 @@ bool validPairingLink(const QByteArray& bytes, const QString& ticketId) {
                                     QByteArray::OmitTrailingEquals) == fingerprint;
 }
 
+bool writeTerminal(const QByteArray& rendered) {
+#ifdef Q_OS_WIN
+    const HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (!GetConsoleMode(console, &mode) ||
+        !SetConsoleMode(console,
+                        mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        return false;
+    // WriteConsoleW does not depend on the console's code page, which may lack the block glyphs.
+    const std::wstring text = QString::fromUtf8(rendered).toStdWString();
+    DWORD written = 0;
+    const bool complete =
+        WriteConsoleW(console, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) &&
+        written == text.size();
+    SetConsoleMode(console, mode);
+    return complete;
+#else
+    QFile output;
+    return output.open(stdout, QIODevice::WriteOnly) && output.write(rendered) == rendered.size() &&
+           output.flush();
+#endif
+}
+
 } // namespace
 
 int pairingTerminalColumns() {
@@ -45,6 +73,11 @@ int pairingTerminalColumns() {
     if (qgetenv("TERM") != "dumb" && isatty(STDOUT_FILENO) &&
         ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0)
         return size.ws_col;
+#elif defined(Q_OS_WIN)
+    // Fails for a pipe or a file, as isatty() does on Unix.
+    CONSOLE_SCREEN_BUFFER_INFO info{};
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+        return info.srWindow.Right - info.srWindow.Left + 1;
 #endif
     return 0;
 }
@@ -76,9 +109,7 @@ QString printPairingTerminalQr(const QJsonObject& response) {
                 rendered += blocks[2 * qr.getModule(x, y) + qr.getModule(x, y + 1)];
             rendered += "\x1b[0m\n";
         }
-        QFile output;
-        if (!output.open(stdout, QIODevice::WriteOnly) ||
-            output.write(rendered) != rendered.size() || !output.flush())
+        if (!writeTerminal(rendered))
             return QStringLiteral("Cannot write the pairing QR to the terminal.");
     } catch (const qrcodegen::data_too_long&) {
         return QStringLiteral("The pairing link is too long for a QR code.");

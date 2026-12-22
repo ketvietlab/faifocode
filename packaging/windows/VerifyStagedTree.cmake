@@ -22,7 +22,8 @@ endforeach()
 foreach(license_text OpenSSL-Apache-2.0.txt Qt-LGPL-3.0.txt GPL-3.0.txt
         Qt-Third-Party-Notices.txt Scintilla.txt Lexilla.txt KetPlus-Syntax-MPL-2.0.txt
         tree-sitter-MIT.txt tree-sitter-typescript-MIT.txt tree-sitter-javascript-MIT.txt
-        libvterm-MIT.txt Porto-Faifo-OFL-1.1.txt FaifoQt-MPL-2.0.txt Faifo-Design-LICENSE.txt)
+        libvterm-MIT.txt Porto-Faifo-OFL-1.1.txt FaifoQt-MPL-2.0.txt Faifo-Design-LICENSE.txt
+        Nayuki-QR-Code-generator-MIT.txt)
     if(NOT EXISTS "${STAGE}/share/licenses/faifocode/${license_text}")
         message(FATAL_ERROR "Missing license text in the staged tree: ${license_text}")
     endif()
