@@ -66,6 +66,7 @@ class TerminalMarksTest final : public QObject {
     void boundsMemory();
     void forgetsOnReset();
     void leavesUnmarkedOutputAlone();
+    void joinsCharactersCutByARead();
 };
 
 void TerminalMarksTest::recordsCommands() {
@@ -461,6 +462,18 @@ void TerminalMarksTest::leavesUnmarkedOutputAlone() {
     QCOMPARE(session.commands().size(), 0);
     QCOMPARE(changed.size(), 0);
     QCOMPARE(directory.size(), 0);
+}
+
+// Reads end anywhere, also inside a character.
+void TerminalMarksTest::joinsCharactersCutByARead() {
+    const QByteArray text = "ch\xc3\xa0o Vi\xe1\xbb\x87t \xf0\x9f\x8c\xb1 100%";
+    for (qsizetype cut = 1; cut < text.size(); ++cut) {
+        TerminalSession session;
+        session.feedOutput(text.first(cut));
+        session.feedOutput(text.sliced(cut));
+        QCOMPARE(session.lineText(0).left(9), QStringLiteral("chào Việt"));
+        QVERIFY(session.lineText(0).endsWith(QStringLiteral(" 100%")));
+    }
 }
 
 QTEST_GUILESS_MAIN(TerminalMarksTest)

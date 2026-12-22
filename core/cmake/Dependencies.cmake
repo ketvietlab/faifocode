@@ -53,45 +53,58 @@ endif()
 
 FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
-# libvterm's upstream is archived, so compile a copy of screen.c with three resize fixes. The pinned
-# upstream file stays untouched in the shared dependency cache.
+# libvterm's upstream is archived, so compile copies of screen.c with three resize fixes and of
+# state.c with a text fix. The pinned upstream files stay untouched in the shared dependency cache.
 file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
-function(faifocode_fix_libvterm_screen upstream fixed)
-    string(FIND "${libvterm_screen}" "${upstream}" position)
+file(READ "${libvterm_SOURCE_DIR}/src/state.c" libvterm_state)
+function(faifocode_fix_libvterm name upstream fixed)
+    string(FIND "${libvterm_${name}}" "${upstream}" position)
     if(position EQUAL -1)
-        message(FATAL_ERROR "libvterm's screen.c changed; review the resize fix for: ${upstream}")
+        message(FATAL_ERROR "libvterm's ${name}.c changed; review the fix for: ${upstream}")
     endif()
-    string(REPLACE "${upstream}" "${fixed}" patched "${libvterm_screen}")
-    set(libvterm_screen "${patched}" PARENT_SCOPE)
+    string(REPLACE "${upstream}" "${fixed}" patched "${libvterm_${name}}")
+    set(libvterm_${name} "${patched}" PARENT_SCOPE)
 endfunction()
-# It aborts the process when a reflowing resize pushes the cursor's wrapped line off the
+# A resize aborts the process when a reflowing resize pushes the cursor's wrapped line off the
 # top of the screen with the cursor on that line's last row: the check that places the cursor at
 # the top excludes the last row, so no position is found and resize_buffer() calls abort(). A
 # terminal shrunk to a few rows under a long prompt hits it. Neovim's copy of libvterm includes
 # the last row (src/nvim/vterm/screen.c).
-faifocode_fix_libvterm_screen(
+faifocode_fix_libvterm(screen
     "if(old_row_start <= old_cursor.row && old_cursor.row < old_row_end) {"
     "if(old_row_start <= old_cursor.row && old_cursor.row <= old_row_end) { /* FaifoCode: last row too (core/cmake/Dependencies.cmake) */")
 # When the top row continues a wrapped line whose start is in the scrollback, the same function
 # walks up to row -1 and copies cells from before the buffer. Stop at row 0.
-faifocode_fix_libvterm_screen(
+faifocode_fix_libvterm(screen
     "while(REFLOW && old_lineinfo && old_row >= 0 && old_lineinfo[old_row].continuation)"
     "while(REFLOW && old_lineinfo && old_row > 0 && old_lineinfo[old_row].continuation) /* FaifoCode: not above row 0 (core/cmake/Dependencies.cmake) */")
 # Rows of the primary screen that a resize moves to the scrollback are read from the screen that
 # shows. Behind vim that is the alternate one, so its text replaced the shell's output. resize()
 # sets the buffer again when it is done.
-faifocode_fix_libvterm_screen(
+faifocode_fix_libvterm(screen
     "resize_buffer(screen, 0, new_rows, new_cols, !altscreen_active, fields);"
     "screen->buffer = screen->buffers[BUFIDX_PRIMARY]; /* FaifoCode: see core/cmake/Dependencies.cmake */
   resize_buffer(screen, 0, new_rows, new_cols, !altscreen_active, fields);")
-set(libvterm_screen_copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c")
-if(EXISTS "${libvterm_screen_copy}")
-    file(READ "${libvterm_screen_copy}" libvterm_screen_written)
-endif()
-if(NOT libvterm_screen_written STREQUAL libvterm_screen)
-    file(WRITE "${libvterm_screen_copy}" "${libvterm_screen}")
-endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${libvterm_SOURCE_DIR}/src/screen.c")
+# Text that starts with ASCII and text that starts with another character are decoded by two UTF-8
+# decoders. A character cut in two by the end of a read is started by one and finished by the other,
+# and shows as two replacement characters. Use one decoder for both.
+faifocode_fix_libvterm(state
+    "    !(bytes[eaten] & 0x80) ? &state->encoding[state->gl_set] :"
+    "    /* FaifoCode: one decoder for all UTF-8 (core/cmake/Dependencies.cmake) */
+    state->vt->mode.utf8 && state->encoding[state->gl_set].enc == state->encoding_utf8.enc ? &state->encoding_utf8 :
+    !(bytes[eaten] & 0x80) ? &state->encoding[state->gl_set] :")
+foreach(name IN ITEMS screen state)
+    set(copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/${name}.c")
+    set(written "")
+    if(EXISTS "${copy}")
+        file(READ "${copy}" written)
+    endif()
+    if(NOT written STREQUAL libvterm_${name})
+        file(WRITE "${copy}" "${libvterm_${name}}")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY
+        CMAKE_CONFIGURE_DEPENDS "${libvterm_SOURCE_DIR}/src/${name}.c")
+endforeach()
 
 add_library(faifocode_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/encoding.c"
@@ -99,8 +112,8 @@ add_library(faifocode_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/mouse.c"
     "${libvterm_SOURCE_DIR}/src/parser.c"
     "${libvterm_SOURCE_DIR}/src/pen.c"
-    "${libvterm_screen_copy}"
-    "${libvterm_SOURCE_DIR}/src/state.c"
+    "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c"
+    "${CMAKE_CURRENT_BINARY_DIR}/libvterm/state.c"
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"
     "${CMAKE_CURRENT_LIST_DIR}/../src/terminal/VtermLineInfo.c"
