@@ -15,6 +15,7 @@
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
@@ -61,7 +62,8 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     tabs_->setDocumentMode(true);
     tabs_->setTabsClosable(true);
     tabs_->setMovable(true);
-    tabs_->setElideMode(Qt::ElideMiddle);
+    // Titles arrive shortened. Qt would cut them again to a text box narrower than the kit's.
+    tabs_->setElideMode(Qt::ElideNone);
     tabs_->tabBar()->setExpanding(false);
     setCentralWidget(tabs_);
 
@@ -96,6 +98,15 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     });
 
     createMenus();
+    QMenu* tabMenu = createTabMenu();
+    tabs_->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tabs_->tabBar(), &QWidget::customContextMenuRequested, this,
+            [this, tabMenu](const QPoint& position) {
+                if (const int index = tabs_->tabBar()->tabAt(position); index >= 0) {
+                    tabs_->setCurrentIndex(index);
+                    tabMenu->popup(tabs_->tabBar()->mapToGlobal(position));
+                }
+            });
     connect(&MockProfiles::instance(), &MockProfiles::changed, this,
             &TerminalMockWindow::applyTheme);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
@@ -154,6 +165,9 @@ void TerminalMockWindow::createMenus() {
     openMenu(QStringLiteral("New Tab"), QKeySequence(QStringLiteral("Ctrl+T")),
              [this](const QString& profile) { addTab(workingDirectory_, {}, profile); })
         ->setObjectName(QStringLiteral("newTabMenu"));
+    QMenu* worktrees = file->addMenu(QStringLiteral("New Tab in Worktree"));
+    worktrees->setObjectName(QStringLiteral("newWorktreeTabMenu"));
+    listWorktrees(worktrees);
     add(file, QStringLiteral("Open Folder in New Tab…"), QKeySequence(QStringLiteral("Ctrl+O")),
         [this] {
             const QString path = QFileDialog::getExistingDirectory(
@@ -281,6 +295,55 @@ void TerminalMockWindow::listProfiles(QMenu* menu, const bool markCurrent, Chose
         connect(menu, &QMenu::aboutToShow, menu, rebuild);
 }
 
+// The current repository's checkouts, named as their tabs would be. The current one is checked;
+// choosing it opens a second tab there.
+void TerminalMockWindow::listWorktrees(QMenu* menu) {
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] {
+        menu->clear();
+        const QString current = tabs_->currentWidget()->property("locationPath").toString();
+        for (const MockLocation& location : mock_locations::worktrees()) {
+            QAction* action = menu->addAction(mock_locations::checkoutText(location));
+            action->setToolTip(location.path);
+            action->setCheckable(true);
+            action->setChecked(location.path == current);
+            connect(action, &QAction::triggered, this, [this, location] {
+                addTab(workingDirectory_);
+                showLocation(location);
+            });
+        }
+    });
+}
+
+QMenu* TerminalMockWindow::createTabMenu() {
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("tabMenu"));
+    QMenu* worktrees = menu->addMenu(QStringLiteral("New Tab in Worktree"));
+    worktrees->setObjectName(QStringLiteral("tabWorktreeMenu"));
+    listWorktrees(worktrees);
+    menu->addSeparator();
+    menu->addAction(QStringLiteral("Copy Path"), this, [this] {
+        QApplication::clipboard()->setText(
+            tabs_->currentWidget()->property("locationPath").toString());
+    });
+    // "Reveal in File Manager" on Linux. The mock's folders do not exist, so it only says so.
+    menu->addAction(QStringLiteral("Reveal in Finder"), this,
+                    [this] { showStatus(QStringLiteral("The mock's folders are made up.")); });
+    menu->addSeparator();
+    menu->addAction(QStringLiteral("Close Tab"), this, [this] { closeTab(tabs_->currentIndex()); });
+    return menu;
+}
+
+void TerminalMockWindow::showLocation(const MockLocation& location) {
+    const int index = tabs_->count() - 1;
+    tabs_->widget(index)->setProperty("locationPath", location.path);
+    tabs_->setTabText(index, mock_locations::tabText(location));
+    tabs_->setTabToolTip(index, mock_locations::toolTip(location));
+    // A renamed tab shows its title alone; its tooltip still has the location.
+    tabs_->setTabIcon(index, location.dirty && location.customTitle.isEmpty()
+                                 ? faifo::Icons::icon(QStringLiteral("dot"))
+                                 : QIcon());
+}
+
 void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath,
                                 const QString& profileId) {
     auto* tab = new faifocode::TerminalTab(workingDirectory, commandPath, tabs_);
@@ -292,7 +355,8 @@ void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& 
     tabs_->setCurrentIndex(index);
     workingDirectory_ = tab->workingDirectory();
     connect(tab, &faifocode::TerminalTab::titleChanged, this, [this, tab](const QString& title) {
-        if (const int tabIndex = tabs_->indexOf(tab); tabIndex >= 0) {
+        const int tabIndex = tabs_->indexOf(tab);
+        if (tabIndex >= 0 && !tab->property("locationPath").isValid()) {
             tabs_->setTabText(tabIndex, title.left(32));
             tabs_->setTabToolTip(tabIndex, title);
         }

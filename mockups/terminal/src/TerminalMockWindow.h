@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "MockLocations.h"
+
 #include <QMainWindow>
 
 class QMenu;
@@ -22,6 +24,8 @@ class TerminalMockWindow final : public QMainWindow {
     // An empty profile id opens the default profile.
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
+    // Labels the newest tab with a made-up location instead of its shell's title.
+    void showLocation(const MockLocation& location);
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
 
   signals:
@@ -31,6 +35,8 @@ class TerminalMockWindow final : public QMainWindow {
     void createMenus();
     // Lists the profiles after the menu's own entries, again whenever they change.
     template <typename Chosen> void listProfiles(QMenu* menu, bool markCurrent, Chosen chosen);
+    void listWorktrees(QMenu* menu);
+    [[nodiscard]] QMenu* createTabMenu();
     void closeTab(int index);
     void activateAdjacentTab(int delta);
     void changeFontSize(int delta);
