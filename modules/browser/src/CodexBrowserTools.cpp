@@ -121,7 +121,10 @@ bool writeObject(const QJsonObject& object, const QString& path) {
         return false;
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
-    return file.commit();
+    if (file.commit())
+        return true;
+    qWarning("Browser tool settings were not saved: %s", qPrintable(file.errorString()));
+    return false;
 }
 
 } // namespace

@@ -6,6 +6,7 @@ plan   Prints the CTest name regex of one shard (1-based) of the tests in --test
        tree, so they agree on the split: the longest tests go first, each into the shard with
        the least total cost. The cost of a test is its COST property, which
        cmake/TestLabels.cmake sets from tests/test-costs.txt; others count DEFAULT_COST.
+       --exclude names a file of tests that are left out, one "name reason" per line.
 costs  Prints a new tests/test-costs.txt from CTestCostData.txt files (Testing/Temporary in a
        build tree, or the shard artifacts of a CI run), keeping each test's largest cost.
 """
@@ -45,6 +46,31 @@ def name_regex(names):
         if not NAME.match(name):
             raise ValueError("test name needs escaping: %r" % name)
     return "^(" + "|".join(name.replace(".", "\\.") for name in names) + ")$"
+
+
+def read_excludes(path):
+    """{name: reason} from a file of "name reason" lines; # starts a comment line."""
+    excluded = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            name, _, reason = line.partition(" ")
+            if not reason.strip():
+                raise ValueError("excluded test without a reason: %s" % name)
+            if name in excluded:
+                raise ValueError("test excluded twice: %s" % name)
+            excluded[name] = reason.strip()
+    return excluded
+
+
+def without_excluded(tests, excluded):
+    """The tests that still run. A name the suite does not have means the list is stale."""
+    unknown = sorted(set(excluded) - {name for name, _ in tests})
+    if unknown:
+        raise ValueError("excluded tests that do not exist: %s" % ", ".join(unknown))
+    return [test for test in tests if test[0] not in excluded]
 
 
 def suite_tests(test_dir, ctest):
@@ -93,6 +119,7 @@ def main(argv):
     plan.add_argument("--shards", type=int, required=True)
     plan.add_argument("--index", type=int, required=True, help="1-based shard")
     plan.add_argument("--ctest", default="ctest")
+    plan.add_argument("--exclude", help="file of tests to leave out, with their reasons")
     costs = commands.add_parser("costs")
     costs.add_argument("--min-seconds", type=float, default=10.0)
     costs.add_argument("cost_data", nargs="+")
@@ -104,6 +131,11 @@ def main(argv):
     if not 1 <= args.index <= args.shards:
         parser.error("--index must be between 1 and --shards")
     tests = suite_tests(args.test_dir, args.ctest)
+    if args.exclude:
+        excluded = read_excludes(args.exclude)
+        tests = without_excluded(tests, excluded)
+        for name, reason in sorted(excluded.items()):
+            sys.stderr.write("excluded %s: %s\n" % (name, reason))
     shards = partition(tests, args.shards)
     cost = dict(tests)
     for number, names in enumerate(shards, 1):

@@ -487,6 +487,23 @@ target_link_libraries(faifocode_schedule_window_tests PRIVATE Qt6::Test faifocod
 
 add_subdirectory(daemon)
 
+# The GUI tests above that write script fixtures need the launcher too when only they are built.
+if(TARGET faifocode_script_launcher)
+    foreach(target IN ITEMS
+            faifocode_agent_shell_tests
+            faifocode_agent_tests
+            faifocode_conversation_attention_tests
+            faifocode_machine_end_to_end_tests
+            faifocode_managed_background_e2e_tests
+            faifocode_rate_limits_tests
+            faifocode_transcript_file_opening_tests
+            faifocode_working_line_tests)
+        if(TARGET ${target})
+            add_dependencies(${target} faifocode_script_launcher)
+        endif()
+    endforeach()
+endif()
+
 if(APPLE)
     add_test(
         NAME faifocode_macos_bundle_layout_tests
