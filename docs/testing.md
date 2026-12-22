@@ -2004,7 +2004,7 @@ flag) is retired. Its guarantees are covered by:
 
 `faifocode_linux_probe_wait_tests` covers the containment probe's bounded wait for an
 emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
-at the one-second deadline fails within the deadline plus a stated slack; an
+at the deadline fails exactly there, checked on a fake clock that records every sleep; an
 unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
 exited nonzero or was killed fails without waiting.
 
