@@ -691,6 +691,12 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_cm_add_test(faifocode_scheme_manager_tests faifocode_scheme_manager_tests)
     set_tests_properties(faifocode_scheme_manager_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(faifocode_lsp_definition_tests tests/LspDefinitionClientTest.cpp)
+    target_link_libraries(faifocode_lsp_definition_tests PRIVATE Qt6::Test faifocode_editor)
+    faifocode_enable_warnings(faifocode_lsp_definition_tests)
+    faifocode_cm_add_test(faifocode_lsp_definition_tests faifocode_lsp_definition_tests)
+    set_tests_properties(faifocode_lsp_definition_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(faifocode_image_view_tests tests/ImageViewTest.cpp)
     target_link_libraries(faifocode_image_view_tests PRIVATE Qt6::Test faifocode_editor)
     faifocode_enable_warnings(faifocode_image_view_tests)
