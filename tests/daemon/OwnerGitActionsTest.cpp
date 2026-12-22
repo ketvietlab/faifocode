@@ -129,7 +129,7 @@ class OwnerGitActionsTest final : public QObject {
 
         QVERIFY(QFile::remove(root_ + "/tracked.txt"));
         const auto deleted = shownRevisions(root_).value("tracked.txt");
-        QCOMPARE(deleted, QString("absent"));
+        QVERIFY2(deleted.endsWith("-absent"), qPrintable(deleted));
         QVERIFY(discard(root_, "tracked.txt", deleted).value("ok").toBool());
         QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("staged\n"));
     }

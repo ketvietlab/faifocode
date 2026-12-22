@@ -40,7 +40,9 @@ struct Result {
 Result run(const QString& executable, const QStringList& arguments,
            const QProcessEnvironment& environment, QElapsedTimer& deadline) {
     if (deadline.elapsed() >= timeoutMilliseconds)
-        return {.failure = failure("git_timeout", "Git timed out on this machine.")};
+        return {.output = {},
+                .error = {},
+                .failure = failure("git_timeout", "Git timed out on this machine.")};
     QProcess process;
     process.setProgram(executable);
     process.setArguments(arguments);
