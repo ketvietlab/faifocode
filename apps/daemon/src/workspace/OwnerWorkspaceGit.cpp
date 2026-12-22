@@ -1,8 +1,10 @@
 #include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerTrash.h"
 
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -11,6 +13,13 @@
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
+
+#include <algorithm>
+
+#if defined(Q_OS_UNIX)
+#include <cerrno>
+#include <sys/stat.h>
+#endif
 
 namespace faifocode::daemon {
 namespace {
@@ -30,9 +39,12 @@ struct Result {
 };
 
 Result run(const QString& executable, const QStringList& arguments,
-           const QProcessEnvironment& environment, QElapsedTimer& deadline) {
+           const QProcessEnvironment& environment, QElapsedTimer& deadline,
+           const qsizetype limit = maximumOutput) {
     if (deadline.elapsed() >= timeoutMilliseconds)
-        return {.failure = failure("git_timeout", "Git timed out on this machine.")};
+        return {.output = {},
+                .error = {},
+                .failure = failure("git_timeout", "Git timed out on this machine.")};
     QProcess process;
     process.setProgram(executable);
     process.setArguments(arguments);
@@ -46,7 +58,7 @@ Result run(const QString& executable, const QStringList& arguments,
     for (;;) {
         result.output += process.readAllStandardOutput();
         result.error += process.readAllStandardError();
-        if (result.output.size() + result.error.size() > maximumOutput) {
+        if (result.output.size() + result.error.size() > limit) {
             result.failure = failure("git_oversized", "Git output exceeded the machine limit.");
             break;
         }
@@ -107,6 +119,11 @@ bool checkoutMetadataMatches(const QFileInfo& marker, const QString& gitDirector
                marker.absoluteFilePath();
 }
 
+// A link Git does not know as one: it walks into a junction as into a folder.
+bool isJunction(const QString& path) {
+    return path_links::isLink(path) && !QFileInfo(path).isSymLink();
+}
+
 bool validPath(const QString& root, const QString& relative) {
     if (relative.isEmpty() || QDir::isAbsolutePath(relative) ||
         relative != QDir::cleanPath(relative))
@@ -119,7 +136,7 @@ bool validPath(const QString& root, const QString& relative) {
     // Keep the final symlink as a Git entry, but require its parents to be actual directories
     // inside the checkout. A deleted entry may also have deleted parents. A junction is no
     // symlink to Git, which would walk into it, so it is refused at the end of the path too.
-    if (path_links::isLink(path) && !QFileInfo(path).isSymLink())
+    if (isJunction(path))
         return false;
     QString parent = QFileInfo(path).path();
     while (parent != root) {
@@ -178,6 +195,26 @@ bool allowed(const QString& root, const QStringList& args) {
            literalPaths(root, paths);
 }
 
+#ifdef Q_OS_WIN
+// A listing read here and never sent: every new file below a folder, far more than a reply holds.
+constexpr qsizetype maximumListing = 32 * 1024 * 1024;
+
+// Whether a junction stands between the checkout and any of the files in `listed`, as
+// `ls-files -z` wrote them.
+bool anyBehindJunction(const QString& root, const QByteArray& listed) {
+    QSet<QString> seen;
+    for (const auto& raw : listed.split('\0')) {
+        for (QString path = QString::fromUtf8(raw); !path.isEmpty() && !seen.contains(path);
+             path.truncate(qMax(qsizetype{0}, path.lastIndexOf(u'/')))) {
+            if (isJunction(QDir(root).filePath(path)))
+                return true;
+            seen.insert(path);
+        }
+    }
+    return false;
+}
+#endif
+
 void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, const bool staging) {
     QSet<QString> drivers;
     for (const auto& raw : keys.split('\0')) {
@@ -204,64 +241,178 @@ void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, co
     environment.insert(QStringLiteral("GIT_CONFIG_COUNT"), QString::number(count));
 }
 
-} // namespace
+// Which state of a file on disk the owner was shown: any write, replacement or removal since
+// gives another value. Empty for what Discard does not handle, such as a folder.
+QByteArray fileRevision(const QString& path) {
+#if defined(Q_OS_UNIX)
+    struct stat status{};
+    if (::lstat(QFile::encodeName(path).constData(), &status) != 0)
+        return errno == ENOENT || errno == ENOTDIR ? QByteArrayLiteral("absent") : QByteArray{};
+    if (!S_ISREG(status.st_mode) && !S_ISLNK(status.st_mode))
+        return {};
+#if defined(Q_OS_DARWIN)
+    const auto modified = status.st_mtimespec;
+    const auto changed = status.st_ctimespec;
+#else
+    const auto modified = status.st_mtim;
+    const auto changed = status.st_ctim;
+#endif
+    return QStringLiteral("%1-%2-%3.%4-%5.%6-%7")
+        .arg(quint64(status.st_mode), 0, 8)
+        .arg(qint64(status.st_size))
+        .arg(qint64(modified.tv_sec))
+        .arg(qint64(modified.tv_nsec))
+        .arg(qint64(changed.tv_sec))
+        .arg(qint64(changed.tv_nsec))
+        .arg(quint64(status.st_ino))
+        .toLatin1();
+#else
+    const QFileInfo entry(path);
+    if (!entry.exists() && !entry.isSymLink())
+        return QByteArrayLiteral("absent");
+    if (!entry.isFile() && !entry.isSymLink())
+        return {};
+    return QStringLiteral("%1-%2")
+        .arg(entry.size())
+        .arg(entry.lastModified().toMSecsSinceEpoch())
+        .toLatin1();
+#endif
+}
 
-QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request) {
-    const QString supplied = request.value("path").toString();
+struct StatusEntry {
+    QByteArray path;
+    // What Discard would do and bring back: the kind of change, and the staged mode and object.
+    QByteArray change;
+    char worktree{'.'};
+    bool untracked{false};
+    bool unmerged{false};
+};
+
+QList<StatusEntry> statusEntries(const QByteArray& porcelain) {
+    QList<StatusEntry> entries;
+    const auto records = porcelain.split('\0');
+    for (qsizetype index = 0; index < records.size(); ++index) {
+        const auto& record = records.at(index);
+        if (record.startsWith("? ")) {
+            entries.append(
+                {.path = record.mid(2), .change = "?", .worktree = '?', .untracked = true});
+            continue;
+        }
+        const int fields = record.startsWith("1 ")   ? 8
+                           : record.startsWith("2 ") ? 9
+                           : record.startsWith("u ") ? 10
+                                                     : 0;
+        if (fields == 0 || record.size() < 4)
+            continue;
+        qsizetype position = 0;
+        for (int field = 0; field < fields && position >= 0; ++field) {
+            position = record.indexOf(' ', position);
+            position = position < 0 ? -1 : position + 1;
+        }
+        if (position > 0) {
+            // `1 XY <sub> <mH> <mI> <mW> <hH> <hI> <path>`; a renamed entry starts the same way.
+            const auto values = record.first(position).split(' ');
+            const QByteArray change =
+                fields == 10 ? QByteArray("u")
+                             : record.mid(3, 1) + '-' + values.value(4) + '-' + values.value(7);
+            entries.append({.path = record.mid(position),
+                            .change = change,
+                            .worktree = record.at(3),
+                            .unmerged = fields == 10});
+        }
+        // The path a renamed entry had follows as a record of its own.
+        if (fields == 9)
+            ++index;
+    }
+    return entries;
+}
+
+// The revision of one entry: the change Git reports and the file on disk. The file alone is not
+// enough. Unstaging a deletion turns a new file, which goes to the Trash, into a tracked one,
+// which is overwritten, without touching the file.
+QByteArray entryRevision(const QString& root, const StatusEntry& entry) {
+    const auto file = fileRevision(QDir(root).filePath(QString::fromUtf8(entry.path)));
+    return file.isEmpty() ? QByteArray{} : entry.change + '-' + file;
+}
+
+// Adds one header record per discardable entry to a status reply. Porcelain v2 tells readers to
+// ignore headers they do not know, so an older window shows the same status.
+void appendRevisions(const QString& root, QByteArray& porcelain) {
+    QByteArray headers;
+    for (const auto& entry : statusEntries(porcelain)) {
+        if (entry.worktree == '.')
+            continue;
+        const auto revision = entryRevision(root, entry);
+        if (revision.isEmpty())
+            continue;
+        const QByteArray header = "# faifocode.revision " + revision + ' ' + entry.path + '\0';
+        if (porcelain.size() + headers.size() + header.size() > maximumOutput)
+            break;
+        headers += header;
+    }
+    porcelain += headers;
+}
+
+struct Checkout {
+    QString root;
+    QString executable;
+    QProcessEnvironment environment;
+    QStringList prefix;
+    QStringList pin;
+    QElapsedTimer deadline;
+    // `rev-parse --show-toplevel --absolute-git-dir`, for a window that is discovering.
+    Result discovered;
+};
+
+const QStringList discovery{"rev-parse", "--show-toplevel"};
+const QStringList discoveryWithMetadata = discovery + QStringList{"--absolute-git-dir"};
+
+// The checks every operation shares: a registered checkout, and a Git directory that is its own.
+// Returns the refusal, or nothing.
+QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
+                         Checkout& checkout) {
     if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
         return failure("invalid_worktree", "Choose an absolute checkout path on this machine.");
     const QString root = QFileInfo(supplied).canonicalFilePath();
     if (root.isEmpty() || !registered.contains(root) || QDir::cleanPath(supplied) != root)
         return failure("invalid_worktree", "Git requires a registered checkout on this machine.");
-
-    const auto rawArguments = request.value("arguments").toArray();
-    QStringList arguments;
-    qsizetype argumentBytes = 0;
-    for (const auto& value : rawArguments) {
-        const auto argument = value.toString();
-        argumentBytes += argument.toUtf8().size();
-        if (!value.isString() || argument.contains(QChar(0)) || argumentBytes > 64 * 1024 ||
-            arguments.size() >= 20)
-            return failure("invalid_git_arguments", "Git arguments exceed the machine limit.");
-        arguments.append(argument);
-    }
-    const QStringList discovery{"rev-parse", "--show-toplevel"};
-    const QStringList discoveryWithMetadata = discovery + QStringList{"--absolute-git-dir"};
-    const bool discovering = arguments == discovery || arguments == discoveryWithMetadata;
-    const QString executable = QStandardPaths::findExecutable(QStringLiteral("git"));
-    if (executable.isEmpty())
+    checkout.root = root;
+    checkout.executable = QStandardPaths::findExecutable(QStringLiteral("git"));
+    if (checkout.executable.isEmpty())
         return failure("git_unavailable", "Git is unavailable on this machine.");
 
-    auto environment = ReadOnlyWorkspaceFiles::hardenedGitEnvironment();
+    auto& environment = checkout.environment;
+    environment = ReadOnlyWorkspaceFiles::hardenedGitEnvironment();
     for (const auto& key : environment.keys()) {
         if (key.startsWith("GIT_") || key.startsWith("LD_") || key.startsWith("DYLD_"))
             environment.remove(key);
     }
     environment.insert("GIT_TERMINAL_PROMPT", "0");
     environment.insert("GIT_CONFIG_NOSYSTEM", "1");
-    const QStringList prefix = ReadOnlyWorkspaceFiles::hardenedGitArguments(root) +
-                               QStringList{"--no-pager",
-                                           "-c",
-                                           "core.hooksPath=/dev/null",
-                                           "-c",
-                                           "commit.gpgSign=false",
-                                           "-c",
-                                           "gc.auto=0",
-                                           "-c",
-                                           "maintenance.auto=false",
-                                           "-c",
-                                           "core.splitIndex=false",
-                                           "-c",
-                                           "protocol.allow=never",
-                                           "-c",
-                                           "core.alternateRefsCommand="};
+    checkout.prefix = ReadOnlyWorkspaceFiles::hardenedGitArguments(root) +
+                      QStringList{"--no-pager",
+                                  "-c",
+                                  "core.hooksPath=/dev/null",
+                                  "-c",
+                                  "commit.gpgSign=false",
+                                  "-c",
+                                  "gc.auto=0",
+                                  "-c",
+                                  "maintenance.auto=false",
+                                  "-c",
+                                  "core.splitIndex=false",
+                                  "-c",
+                                  "protocol.allow=never",
+                                  "-c",
+                                  "core.alternateRefsCommand="};
 
     const QFileInfo metadata(QDir(root).filePath(".git"));
     if (metadata.isSymLink() || (!metadata.isFile() && !metadata.isDir()))
         return failure("invalid_worktree", "The registered checkout has no usable Git metadata.");
-    QElapsedTimer deadline;
-    deadline.start();
-    const auto discovered = run(executable, prefix + discoveryWithMetadata, environment, deadline);
+    checkout.deadline.start();
+    checkout.discovered = run(checkout.executable, checkout.prefix + discoveryWithMetadata,
+                              environment, checkout.deadline);
+    const auto& discovered = checkout.discovered;
     if (!discovered.failure.isEmpty() || discovered.exitCode != 0)
         return response(discovered);
     const QByteArray rootLine = root.toUtf8() + '\n';
@@ -273,42 +424,168 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         QFileInfo(gitDirectory).canonicalFilePath() != gitDirectory ||
         !checkoutMetadataMatches(metadata, gitDirectory))
         return failure("invalid_worktree", "Git resolved an invalid metadata path.");
-    if (discovering) {
-        if (arguments == discoveryWithMetadata)
-            return response(discovered);
-        Result result = discovered;
-        result.output = rootLine;
-        return response(result);
-    }
+    checkout.pin = {"--git-dir", gitDirectory, "--work-tree", root};
+    return {};
+}
 
-    const QStringList pin{"--git-dir", gitDirectory, "--work-tree", root};
-    const bool matchingPin = arguments.mid(0, pin.size()) == pin;
-    arguments = arguments.mid(pin.size());
-    if (!matchingPin || !allowed(root, arguments))
-        return failure("invalid_git_arguments", "This Git command is unavailable on the machine.");
+Result runIn(Checkout& checkout, const QStringList& arguments,
+             const qsizetype limit = maximumOutput) {
+    return run(checkout.executable, checkout.prefix + checkout.pin + arguments,
+               checkout.environment, checkout.deadline, limit);
+}
 
+// The filter keys the checkout's configuration sets, as `git config -z --name-only` prints them.
+QJsonObject readFilters(Checkout& checkout, QByteArray& keys) {
     const auto filters =
-        run(executable,
-            prefix + pin + QStringList{"config", "-z", "--name-only", "--get-regexp", "^filter\\."},
-            environment, deadline);
+        runIn(checkout, {"config", "-z", "--name-only", "--get-regexp", "^filter\\."});
     if (!filters.failure.isEmpty())
         return filters.failure;
     if (filters.exitCode > 1)
         return failure("git_config", "Unable to verify the checkout's Git filters.");
+    keys = filters.output;
+    return {};
+}
+
+QJsonObject gitFailure(const Result& result, const char* message) {
+    if (!result.failure.isEmpty())
+        return result.failure;
+    const QString detail = QString::fromUtf8(result.error).trimmed().left(500);
+    return {{"ok", false},
+            {"error_code", "git_failed"},
+            {"error_message", detail.isEmpty() ? QString::fromLatin1(message) : detail}};
+}
+
+} // namespace
+
+QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request) {
+    const auto rawArguments = request.value("arguments").toArray();
+    QStringList arguments;
+    qsizetype argumentBytes = 0;
+    for (const auto& value : rawArguments) {
+        const auto argument = value.toString();
+        argumentBytes += argument.toUtf8().size();
+        if (!value.isString() || argument.contains(QChar(0)) || argumentBytes > 64 * 1024 ||
+            arguments.size() >= 20)
+            return failure("invalid_git_arguments", "Git arguments exceed the machine limit.");
+        arguments.append(argument);
+    }
+    Checkout checkout;
+    if (const auto refused = openCheckout(registered, request.value("path").toString(), checkout);
+        !refused.isEmpty())
+        return refused;
+    if (arguments == discoveryWithMetadata)
+        return response(checkout.discovered);
+    if (arguments == discovery) {
+        Result result = checkout.discovered;
+        result.output = checkout.root.toUtf8() + '\n';
+        return response(result);
+    }
+
+    const bool matchingPin = arguments.mid(0, checkout.pin.size()) == checkout.pin;
+    arguments = arguments.mid(checkout.pin.size());
+    if (!matchingPin || !allowed(checkout.root, arguments))
+        return failure("invalid_git_arguments", "This Git command is unavailable on the machine.");
+
+    QByteArray filters;
+    if (const auto refused = readFilters(checkout, filters); !refused.isEmpty())
+        return refused;
     const auto command = arguments.first();
-    disableFilters(environment, filters.output, command == "add");
+    disableFilters(checkout.environment, filters, command == "add");
+#ifdef Q_OS_WIN
+    // Naming a folder above a junction would stage, or show, files from outside the checkout.
+    // Ask Git which working files the command would reach and look at the way to each.
+    if (command == "add" || (command == "diff" && !arguments.contains("--no-index") &&
+                             !arguments.contains("--cached"))) {
+        QStringList listing{"ls-files", "-z", "--full-name", "--modified"};
+        // A comparison reads tracked files only. Staging takes new ones too, except ignored ones.
+        if (command == "add")
+            listing += QStringList{"--others", "--exclude-standard"};
+        const auto listed =
+            runIn(checkout, listing + arguments.mid(arguments.indexOf("--")), maximumListing);
+        if (!listed.failure.isEmpty() || listed.exitCode != 0)
+            return response(listed);
+        if (anyBehindJunction(checkout.root, listed.output))
+            return failure("outside_workspace",
+                           "A junction below this folder would lead Git out of it. Choose the "
+                           "files one by one.");
+    }
+#endif
     if (command == "diff" || command == "show")
         arguments.insert(1, QStringLiteral("--no-textconv"));
     if (command == "show")
         arguments.last().insert(1, QStringLiteral("0:"));
     if (command == "status")
         arguments.append(QStringLiteral("--ignore-submodules=dirty"));
-    const auto result = run(executable, prefix + pin + arguments, environment, deadline);
+    auto result = runIn(checkout, arguments);
+    if (command == "status" && result.failure.isEmpty() && result.exitCode == 0)
+        appendRevisions(checkout.root, result.output);
     auto reply = response(result);
     if (result.exitCode == 0 &&
         (command == "add" || command == "restore" || command == "rm" || command == "commit"))
         reply.insert("changed", true);
     return reply;
+}
+
+QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJsonObject& request) {
+    const QString file = request.value("file").toString();
+    const QByteArray expected = request.value("revision").toString().toLatin1();
+    Checkout checkout;
+    if (const auto refused = openCheckout(registered, request.value("path").toString(), checkout);
+        !refused.isEmpty())
+        return refused;
+    if (file.contains(QChar(0)) || file.toUtf8().size() > 4096 || !validPath(checkout.root, file))
+        return failure("invalid_path", "Choose a changed file inside this checkout.");
+    if (expected.isEmpty())
+        return failure("revision_required", "Refresh Source Control before discarding this file.");
+    QByteArray filters;
+    if (const auto refused = readFilters(checkout, filters); !refused.isEmpty())
+        return refused;
+    disableFilters(checkout.environment, filters, false);
+
+    // Read before the status, so only the checks below stand between the status and the change.
+    const auto attribute = runIn(checkout, {"check-attr", "-z", "filter", "--", file});
+    if (!attribute.failure.isEmpty() || attribute.exitCode != 0)
+        return gitFailure(attribute, "Git could not read this file's attributes.");
+    const auto filter = attribute.output.split('\0').value(2);
+
+    // Git says what the change is now; the window only names the file and what it was shown.
+    const QString pathspec = ":(literal)" + file;
+    const auto status = runIn(checkout, {"status", "--porcelain=v2", "-z", "--untracked-files=all",
+                                         "--ignore-submodules=dirty", "--", pathspec});
+    if (!status.failure.isEmpty() || status.exitCode != 0)
+        return gitFailure(status, "Git could not read this file's state.");
+    const auto entries = statusEntries(status.output);
+    // A staged deletion and a new file of the same name are two entries. Discard is about the one
+    // in the working tree.
+    const auto entry = std::find_if(entries.cbegin(), entries.cend(), [&](const auto& candidate) {
+        return candidate.path == file.toUtf8() && candidate.worktree != '.';
+    });
+    const auto conflict = [] {
+        return failure("conflict", "The file changed on the machine after it was shown. Review it "
+                                   "again before discarding.");
+    };
+    const auto unchanged = [&] { return entryRevision(checkout.root, *entry) == expected; };
+    if (entry == entries.cend() || !unchanged())
+        return conflict();
+    if (entry->untracked) {
+        // Git has no copy of a new file, so it goes to the account's Trash on this machine.
+        if (!moveFileToTrash(QDir(checkout.root).filePath(file), unchanged))
+            return failure("trash_failed", "The file could not be moved to this machine's Trash.");
+        return {{"ok", true}, {"changed", true}, {"trashed", true}};
+    }
+    // Restoring an added-later or unmerged entry would not bring back a version of the file.
+    if (entry->unmerged || !QByteArrayView("MTD").contains(entry->worktree))
+        return failure("unsupported_change",
+                       "Use a terminal on this machine to discard this kind of change.");
+    // Filters never run here, so a file that needs one would come back as its stored form, such as
+    // a Git LFS pointer. The attribute decides: its driver may be set where this cannot see it.
+    if (filter != "unspecified" && filter != "unset")
+        return failure("filter_required", "This file uses a Git filter, such as Git LFS. Discard "
+                                          "it from a terminal on this machine.");
+    const auto restored = runIn(checkout, {"restore", "--worktree", "--", pathspec});
+    if (!restored.failure.isEmpty() || restored.exitCode != 0)
+        return gitFailure(restored, "Git could not restore this file.");
+    return {{"ok", true}, {"changed", true}, {"trashed", false}};
 }
 
 } // namespace faifocode::daemon

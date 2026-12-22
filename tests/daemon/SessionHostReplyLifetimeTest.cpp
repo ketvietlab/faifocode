@@ -5,6 +5,8 @@
 #include <QCoreApplication>
 #include <QtTest>
 
+#include <cstring>
+#include <new>
 #include <optional>
 
 using namespace faifocode::daemon;
@@ -68,6 +70,36 @@ class HeldAdapter final : public ProviderAdapter {
     QString name_;
 };
 
+// Owns the host's memory, so that a reply which still reaches a destroyed host reads garbage and
+// crashes on every run, not only when the allocator happens to have reused the block.
+class PoisonedHost final {
+  public:
+    PoisonedHost(LocalJournal* journal, CodexAdapter* codex)
+        : storage_(::operator new(sizeof(SessionHost))),
+          host_(new (storage_) SessionHost(journal, codex, QList<ProviderAdapter*>{})) {}
+    ~PoisonedHost() {
+        destroy();
+        ::operator delete(storage_);
+    }
+    Q_DISABLE_COPY_MOVE(PoisonedHost)
+
+    SessionHost* operator->() const { return host_; }
+
+    void destroy() {
+        if (host_ == nullptr)
+            return;
+        std::exchange(host_, nullptr)->~SessionHost();
+        std::memset(storage_, 0xA5, sizeof(SessionHost));
+    }
+
+  private:
+    void* storage_;
+    SessionHost* host_;
+};
+
+// The Codex call, after the thread exists, whose answer the destroyed host no longer waits for.
+enum class Pending { threadResume, turnStart, compaction, interrupt };
+
 } // namespace
 
 class SessionHostReplyLifetimeTest final : public QObject {
@@ -94,6 +126,74 @@ class SessionHostReplyLifetimeTest final : public QObject {
         // A reply that reached the dead host would have gone on to start the turn.
         QVERIFY(!agent_test::logText(fixture.codexLog).contains("turn-start:"));
         QVERIFY(fixture.journal->sessions().constFirst().threadId.isEmpty());
+    }
+
+    void codexReplyAfterTheHostIsGone_data() {
+        QTest::addColumn<Pending>("pending");
+        QTest::newRow("thread/resume") << Pending::threadResume;
+        QTest::newRow("turn/start") << Pending::turnStart;
+        QTest::newRow("thread/compact/start") << Pending::compaction;
+        QTest::newRow("turn/interrupt") << Pending::interrupt;
+    }
+
+    void codexReplyAfterTheHostIsGone() {
+        QFETCH(Pending, pending);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString codexPath = directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(codexPath, directory.filePath("codex.log")));
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        CodexAdapter codex(codexPath);
+        PoisonedHost host(&journal, &codex);
+
+        QString id;
+        const auto send = [&](const QString& type, const QJsonObject& payload) {
+            const QJsonObject answer = host->handleCommand(
+                agent_test::request(type, payload, id, id.isEmpty() ? -1 : 1), "desktop-test");
+            if (id.isEmpty())
+                id = answer.value("session_id").toString();
+            return answer.value("ok").toBool();
+        };
+        const auto start = [&](const QString& prompt, const QJsonObject& options = {}) {
+            return send(
+                "session.start_turn",
+                {{"worktree_path", directory.path()}, {"prompt", prompt}, {"options", options}});
+        };
+        const auto state = [&journal] {
+            const auto sessions = journal.sessions();
+            return sessions.size() == 1 ? sessions.first().state : QString{};
+        };
+        // Each row ends right after its call, without running the event loop again, so the
+        // answer is still to come. A finished first turn leaves the thread attached, which
+        // makes the next call leave at once.
+        if (pending == Pending::interrupt) {
+            QVERIFY(start("hang"));
+            QTRY_COMPARE_WITH_TIMEOUT(state(), QStringLiteral("running"), waitMs);
+            QVERIFY(send("session.interrupt", {}));
+        } else {
+            QVERIFY(start("hello"));
+            QTRY_COMPARE_WITH_TIMEOUT(state(), QStringLiteral("ready"), waitMs);
+            QTRY_VERIFY_WITH_TIMEOUT(codex.isIdle(), waitMs);
+            if (pending == Pending::compaction)
+                QVERIFY(send("session.compact", {}));
+            else if (pending == Pending::threadResume)
+                // Another compaction window makes the host attach the thread again.
+                QVERIFY(start("again", {{"compactWindow", 300000}}));
+            else
+                QVERIFY(start("again"));
+        }
+        // A row whose call already had its answer would pass without testing anything.
+        QVERIFY(!codex.isIdle());
+
+        host.destroy();
+        const auto before = journal.eventsAfter(id, 1, 0);
+        // Stopping the adapter answers every call it still holds with a failure.
+        codex.stop();
+        // The version probe a turn asked for answers first; wait for it too.
+        bool probed = false;
+        codex.runtimeStatus([&probed](const auto&) { probed = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(probed, waitMs);
+        QCOMPARE(journal.eventsAfter(id, 1, 0), before);
     }
 
     void adapterRepliesAfterTheHostIsGone_data() {

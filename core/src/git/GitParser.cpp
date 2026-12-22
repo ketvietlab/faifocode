@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QList>
 
 namespace faifocode::git_parser {
@@ -47,6 +48,7 @@ GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot,
     GitSnapshot snapshot;
     snapshot.repositoryRoot = localPaths ? normalizedPath(repositoryRoot) : repositoryRoot;
 
+    QHash<QString, QString> revisions;
     const QList<QByteArray> records = output.split('\0');
     for (qsizetype index = 0; index < records.size(); ++index) {
         const QByteArray& record = records.at(index);
@@ -66,6 +68,13 @@ GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot,
                 snapshot.ahead = counts.at(0).mid(1).toInt();
                 snapshot.behind = counts.at(1).mid(1).toInt();
             }
+        } else if (record.startsWith("# faifocode.revision ")) {
+            // FaifoEngine's own header: `<revision> <path>`.
+            const auto value = record.mid(21);
+            const auto space = value.indexOf(' ');
+            if (space > 0)
+                revisions.insert(QString::fromUtf8(value.mid(space + 1)),
+                                 QString::fromLatin1(value.first(space)));
         } else if (record.startsWith("1 ")) {
             snapshot.files.append({
                 .path = pathAfterFields(record, 8),
@@ -105,6 +114,8 @@ GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot,
         }
     }
 
+    for (auto& file : snapshot.files)
+        file.revision = revisions.value(file.path);
     if (snapshot.branch == QStringLiteral("(detached)")) {
         snapshot.branch.clear();
     }

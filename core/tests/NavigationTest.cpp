@@ -242,6 +242,13 @@ void NavigationTest::listsRepositoryFilesByIgnoreRules() {
     const auto limited = faifocode::collectWorkspaceFiles(directory.path(), 2);
     QCOMPARE(limited.relativePaths.size(), 2);
     QVERIFY(limited.truncated);
+    // A listing cut by size keeps whole names only.
+    const auto cut = faifocode::collectWorkspaceFiles(directory.path(), 100, nullptr, 20);
+    QVERIFY(cut.truncated);
+    QVERIFY(cut.relativePaths.size() < files.relativePaths.size());
+    for (const QString& path : cut.relativePaths) {
+        QVERIFY(files.relativePaths.contains(path));
+    }
 
     // The index still names src/out/gen.c after src/ became a link out of the workspace.
     QTemporaryDir outside;

@@ -11,6 +11,12 @@
 #include <QTimer>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
 using namespace faifocode::daemon::agent_updates;
 
 namespace {
@@ -56,6 +62,48 @@ struct FakeRunner final {
 AgentUpdater::Result output(const QString& text, const int exitCode = 0) {
     return {true, exitCode, text};
 }
+
+// Keeps the entry itself from being removed, as another program holding it open does on Windows
+// and a folder without write access does elsewhere.
+class HeldEntry final {
+  public:
+    explicit HeldEntry(const QString& path) {
+#ifdef Q_OS_WIN
+        handle_ = CreateFileW(QDir::toNativeSeparators(path).toStdWString().c_str(), GENERIC_READ,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+#else
+        folder_ = QFileInfo(path).path();
+        permissions_ = QFile::permissions(folder_);
+        held_ =
+            geteuid() != 0 && QFile::setPermissions(folder_, QFile::ReadOwner | QFile::ExeOwner);
+#endif
+    }
+    ~HeldEntry() {
+#ifdef Q_OS_WIN
+        if (holds())
+            CloseHandle(handle_);
+#else
+        if (held_)
+            QFile::setPermissions(folder_, permissions_);
+#endif
+    }
+    HeldEntry(const HeldEntry&) = delete;
+    HeldEntry& operator=(const HeldEntry&) = delete;
+#ifdef Q_OS_WIN
+    [[nodiscard]] bool holds() const { return handle_ != INVALID_HANDLE_VALUE; }
+
+  private:
+    HANDLE handle_{INVALID_HANDLE_VALUE};
+#else
+    [[nodiscard]] bool holds() const { return held_; }
+
+  private:
+    QString folder_;
+    QFile::Permissions permissions_;
+    bool held_{false};
+#endif
+};
 
 } // namespace
 
@@ -349,6 +397,61 @@ class AgentUpdaterTest final : public QObject {
         QCOMPARE(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
                  QStringList({"1.2.0", "1.3.0"}));
         QCOMPARE(readText(kept + "/keep.txt"), QString("keep"));
+    }
+
+    // A staging folder that is a link and cannot be removed must not be filled: the copies
+    // would replace files where it leads.
+    void aStagingLinkThatCannotBeRemovedStopsTheUpdate() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "export {};\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"1.0.0"})"));
+        const QString npm = base + "/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString outside = base + "/outside";
+        QVERIFY(writeFile(outside + "/index.mjs", "keep"));
+        const QString root = base + "/updates";
+        const QString staging = root + "/1.1.0.partial";
+        QVERIFY(QDir().mkpath(root));
+        QCOMPARE(faifocode::test::createFolderLink(outside, staging), QString());
+        setUpdatedSidecarRoot(root);
+        FakeRunner fake;
+        fake.answer = [&](const AgentUpdater::Command& command) {
+            if (command.arguments.value(0) == "view")
+                return output("1.1.0");
+            writeFile(command.workingDirectory +
+                          "/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                      packageJson("@anthropic-ai/claude-agent-sdk", "1.1.0"));
+            return output("ok");
+        };
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.findTool = [&](const QString&) { return npm; };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        {
+            const HeldEntry held(staging);
+            if (!held.holds())
+                QSKIP("This account can remove the link whatever holds it.");
+            updater.runPass();
+            QVERIFY(finished.wait(5000));
+        }
+        QCOMPARE(readText(outside + "/index.mjs"), QString("keep"));
+        QCOMPARE(QDir(outside).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+                 QStringList({"index.mjs"}));
+        QCOMPARE(fake.commands.size(), 1);
+        QCOMPARE(readText(root + "/current"), QString());
+
+        // Once it can be removed the update goes through.
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(readText(root + "/current"), QString("1.1.0"));
+        QCOMPARE(readText(outside + "/index.mjs"), QString("keep"));
     }
 
     // The running sidecar loads its SDK's files long after it started, so its copy is never

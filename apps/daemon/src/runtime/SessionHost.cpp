@@ -1,7 +1,7 @@
 #include "runtime/SessionHost.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
-#include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -567,10 +567,14 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
     // Durable allocation receipts provide idempotency scoped to their owner, rather than
     // the ordinary global command-result cache. Authorize before any cache lookup.
-    if (type == "git.run")
+    if (type.startsWith("git."))
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    if (OwnerWorkspaceSearch::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Search requires deferred dispatch.")
+                   : error("forbidden", "Search requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -2160,31 +2164,23 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
-    if (type == "git.run") {
-        if (!localClient(clientId)) {
+    if (type.startsWith("git.")) {
+        if (localClient(clientId))
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+        else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerWorkspaceSearch::handles(type)) {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Search requires the machine's local socket."));
             return;
         }
-        const QPointer<SessionHost> host(this);
-        const auto roots = journal_->worktreePaths();
-        const auto payload = request.value("payload").toObject();
-        const bool started = ownerWorkspaceGit_.tryStart([host, roots, payload, done] {
-            const auto reply = runOwnerWorkspaceGit(roots, payload);
-            if (host)
-                QMetaObject::invokeMethod(
-                    host.data(),
-                    [host, done, reply, payload] {
-                        if (!host)
-                            return;
-                        done(reply);
-                        if (reply.value("changed").toBool())
-                            emit host->noticeReady("workspace.git.changed",
-                                                   {{"path", payload.value("path")}});
-                    },
-                    Qt::QueuedConnection);
-        });
-        if (!started)
-            done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
+        if (ownerWorkspaceSearch_ == nullptr)
+            ownerWorkspaceSearch_ = new OwnerWorkspaceSearch(this);
+        ownerWorkspaceSearch_->handle(
+            type, request.value("payload").toObject(),
+            type == "search.start" ? journal_->worktreePaths() : QStringList{}, std::move(done));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {

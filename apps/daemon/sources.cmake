@@ -13,13 +13,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
     src/platform/ProcessTree.cpp
     src/providers/WindowsScriptLaunch.cpp
     src/providers/WindowsScriptLaunch.h
-    src/runtime/executor/NativeJobUnsupported.cpp
     src/runtime/SessionHostWorktrees.cpp
     src/storage/LocalJournalContexts.cpp
     src/storage/LocalJournalTurnStart.cpp
@@ -50,6 +50,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeJobRecovery.cpp
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
+    src/runtime/executor/NativeJobLease.cpp
+    src/runtime/executor/NativeJobWindows.cpp
+    src/runtime/executor/NativeProcessIdentityWindows.cpp
     src/runtime/ManagedTaskRuntime.cpp
     src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
@@ -361,8 +364,14 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
+    src/workspace/OwnerTrash.cpp
+    src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceSearch.cpp
+    src/workspace/OwnerWorkspaceSearch.h
+    src/workspace/PinnedWorktree.cpp
+    src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp

@@ -308,8 +308,9 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
                                   const QString& version, const Next& next) {
     const QDir root(options_.sidecarRoot);
     const QString staging = root.filePath(version + QStringLiteral(".partial"));
-    path_links::removeRecursively(staging);
-    if (!QDir().mkpath(staging)) {
+    // A staging folder left behind may be a link, and filling it would replace files where the
+    // link leads: nothing is written unless the old one is gone.
+    if (!path_links::removeRecursively(staging) || !QDir().mkpath(staging)) {
         qWarning("agent updates: cannot create the Claude sidecar's update folder");
         next();
         return;

@@ -799,8 +799,14 @@ paths are listed and writes are allowed.
   resolved through every link (symlinks and, on Windows, junctions), lie inside a
   registered worktree (`outside_workspace`), so `..` and links cannot leave it. A
   link that leads nowhere is refused too, since a write would land at its target.
+  `fs.remove` and `fs.rename` also require the folder holding the named entry to
+  resolve inside, since an entry outside may itself be a link leading back in.
   A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
   no path that goes through a junction or ends at one, since Git walks into it.
+  On Windows `git add` and a working-tree `git diff` of a folder are refused
+  (`outside_workspace`) when a file Git would reach there lies behind a junction.
+  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
+  the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
@@ -808,9 +814,43 @@ paths are listed and writes are allowed.
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
-  on Linux).
+  on Linux). When the item is on another disk whose top folder the account
+  cannot write, the daemon copies it to the trash in the account's home and then
+  removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
+  and is refused when the item changes meanwhile or holds something that cannot
+  be copied. The original is first renamed to `.faifocode-trash-<id>` in its own
+  folder, so a program that writes to the old path cannot lose text in what is
+  being removed. Each entry is compared again right before it is removed. If one
+  changed, it and the rest get their name back, and the trash keeps the complete
+  copy. If something new has that name by then, the message gives the temporary
+  one. A program that already had a file open and writes between that comparison
+  and the removal is not detected.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
+
+### Owner search operations (ADR 0144 phase 3)
+
+A machine window's Search and Quick Open use `search.start`, `search.next` and
+`search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
+apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
+
+- **Start.** `search_id` is chosen by the client, so a request replayed after a
+  reconnect finds the search it began. `path` must be a registered worktree
+  (`outside_workspace`), and `kind` is `files` or `text`. A text search takes
+  `query`, `match_case`, `whole_word`, `regex`, `include` (globs, `!` excludes)
+  and `open_files`, the relative paths the client searches itself.
+- **Pages.** `search.next` takes a `cursor` and returns `items`, the next
+  `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
+  1 second when nothing is ready. The last page can be asked for again.
+- **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
+  match as `[line, column, length, preview]` and `more` when the file goes on in
+  the next item, or `{path, open}` for a file named in `open_files`.
+- **Scope.** The listing and matching are core's, on worker threads: what Git
+  ignores and anything behind a symlink is left out, and so are files over 5 MiB.
+- **Limits.** 50,000 files unless the client asks for more, up to 200,000;
+  10,000 matches; 32 MiB of results; 64 MiB of Git listing; 8 searches
+  (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
+  dropped (`search_expired`).
 
 ### Terminals of a Linux machine
 
@@ -966,9 +1006,14 @@ differs from macOS/Linux:
   `nativeArguments`, and a path or argument containing quotes, percent signs or newlines is
   refused, not run. Cursor model ids, which reach that command line, must also match
   `[A-Za-z0-9][A-Za-z0-9._:/@+-]*`; the launch check reports a refusal as the provider error.
-- **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
-  group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
-  `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+- **Managed background process jobs.** `faifocode_job_executor` runs beside the daemon, outside
+  its job: the daemon permits breakaway only around the `CreateProcess` call that starts it
+  (`launchOutsideDaemonProcessTree`). The supervisor holds a kill-on-close job of its own and one
+  per workload, creates the workload suspended and resumes it once its identity is journaled, and
+  talks to the daemon over `\\.\pipe\faifocode-job-<hash>`. The client, supervisor, receipt and
+  protocol are those of macOS and Linux; the `*Windows.cpp` files under `runtime/executor` supply
+  identity, the launch gate, tracking and command resolution. Contract and limits:
+  [Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md).
 
 ## Background commands on Linux
 
@@ -1203,6 +1248,10 @@ changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
+
+Both operations accept `keep_worktrees: true`, which keeps every linked worktree
+with its reason. A machine window always sends it (ADR 0144). The option is part of
+the plan, so a preview made with it cannot confirm a removal without it.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
