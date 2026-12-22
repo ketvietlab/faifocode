@@ -7,6 +7,7 @@
 #include "FaifoProfile.h"
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
+#include "InspectorWindow.h"
 #include "MockProfiles.h"
 #include "ProfilePreview.h"
 #include "ProfilesWindow.h"
@@ -18,6 +19,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -108,7 +110,9 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
             workingDirectory_ = tab->workingDirectory();
             tab->view()->setFocus(Qt::ShortcutFocusReason);
         }
-        updateWindowTitle();
+        updateTitles();
+        if (inspector_ != nullptr && inspector_->isVisible())
+            inspector_->showTab();
     });
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](int index) {
         if (index < 0)
@@ -201,12 +205,20 @@ void TerminalMockWindow::createMenus() {
             ProfilesWindow::showWindow(tab->property("profileId").toString());
     });
     profiles->addSeparator();
-    listProfiles(profiles, true, [this](const QString& profile) {
-        if (auto* tab = currentTab()) {
-            tab->setProperty("profileId", profile);
-            applyTheme();
-        }
+    listProfiles(profiles, true, [this](const QString& profile) { setTabProfile(profile); });
+    shell->addSeparator();
+    QAction* inspector = add(shell, {}, QKeySequence(QStringLiteral("Ctrl+I")), [this] {
+        if (inspector_ != nullptr && inspector_->isVisible())
+            inspector_->close();
+        else
+            showInspector();
     });
+    connect(shell, &QMenu::aboutToShow, inspector, [this, inspector] {
+        inspector->setText(inspector_ != nullptr && inspector_->isVisible()
+                               ? QStringLiteral("Hide Inspector")
+                               : QStringLiteral("Show Inspector"));
+    });
+    inspector->setText(QStringLiteral("Show Inspector"));
 
     QMenu* view = menuBar()->addMenu(QStringLiteral("&View"));
     QAction* next =
@@ -291,18 +303,11 @@ void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& 
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
     workingDirectory_ = tab->workingDirectory();
-    connect(tab, &faifocode::TerminalTab::titleChanged, this, [this, tab](const QString& title) {
-        if (const int tabIndex = tabs_->indexOf(tab); tabIndex >= 0) {
-            tabs_->setTabText(tabIndex, title.left(32));
-            tabs_->setTabToolTip(tabIndex, title);
-        }
-        if (tab == currentTab())
-            updateWindowTitle();
-    });
+    connect(tab, &faifocode::TerminalTab::titleChanged, this, &TerminalMockWindow::updateTitles);
     connect(tab, &faifocode::TerminalTab::statusMessageRequested, this,
             &TerminalMockWindow::showStatus);
     tab->start();
-    updateWindowTitle();
+    updateTitles();
 }
 
 faifocode::TerminalTab* TerminalMockWindow::currentTab() const {
@@ -356,8 +361,81 @@ void TerminalMockWindow::showStatus(const QString& message) {
     faifo::Toast::showMessage(this, message);
 }
 
-void TerminalMockWindow::updateWindowTitle() {
+// A title the user set replaces the one a program sets; the chosen parts follow it.
+QString TerminalMockWindow::titleOf(const faifocode::TerminalTab* tab, const bool custom) const {
+    const QVariant saved = tab->property("titleParts");
+    const QStringList chosen =
+        saved.isValid() ? saved.toStringList() : QStringList{QStringLiteral("Program's title")};
+    QStringList shown;
+    if (const QString own = tab->property("customTitle").toString(); custom && !own.isEmpty())
+        shown.append(own);
+    else if (chosen.contains(QStringLiteral("Program's title")))
+        shown.append(tab->title());
+    if (chosen.contains(QStringLiteral("Working folder")))
+        shown.append(QFileInfo(tab->workingDirectory()).fileName());
+    if (chosen.contains(QStringLiteral("Active process")) ||
+        chosen.contains(QStringLiteral("Arguments")))
+        shown.append(chosen.contains(QStringLiteral("Arguments")) ? QStringLiteral("npm run dev")
+                                                                  : QStringLiteral("npm"));
+    if (chosen.contains(QStringLiteral("Dimensions")))
+        shown.append(QStringLiteral("120 × 32"));
+    return shown.isEmpty() ? tab->title() : shown.join(QStringLiteral(" — "));
+}
+
+void TerminalMockWindow::updateTitles() {
+    for (int index = 0; index < tabs_->count(); ++index) {
+        const auto* tab = qobject_cast<faifocode::TerminalTab*>(tabs_->widget(index));
+        const QString title = titleOf(tab);
+        tabs_->setTabText(index, title.left(32));
+        tabs_->setTabToolTip(index, title);
+    }
     const faifocode::TerminalTab* tab = currentTab();
-    setWindowTitle(tab ? QStringLiteral("%1 — FaifoTerm").arg(tab->title())
-                       : QStringLiteral("FaifoTerm"));
+    setWindowTitle(!customTitle_.isEmpty() ? customTitle_
+                   : tab                   ? QStringLiteral("%1 — FaifoTerm").arg(titleOf(tab))
+                                           : QStringLiteral("FaifoTerm"));
+}
+
+MockTabDetails TerminalMockWindow::currentTabDetails() const {
+    const faifocode::TerminalTab* tab = currentTab();
+    if (tab == nullptr)
+        return {};
+    const QVariant parts = tab->property("titleParts");
+    return {tab->property("customTitle").toString(),
+            titleOf(tab, false),
+            customTitle_,
+            parts.isValid() ? parts.toStringList() : QStringList{QStringLiteral("Program's title")},
+            QStringLiteral("120 columns × 32 rows"),
+            MockProfiles::instance().profile(tab->property("profileId").toString()).id};
+}
+
+void TerminalMockWindow::setTabTitle(const QString& title) {
+    if (auto* tab = currentTab())
+        tab->setProperty("customTitle", title.simplified());
+    updateTitles();
+}
+
+void TerminalMockWindow::setCustomTitle(const QString& title) {
+    customTitle_ = title.simplified();
+    updateTitles();
+}
+
+void TerminalMockWindow::setTitleParts(const QStringList& parts) {
+    if (auto* tab = currentTab())
+        tab->setProperty("titleParts", parts);
+    updateTitles();
+}
+
+void TerminalMockWindow::setTabProfile(const QString& profileId) {
+    if (auto* tab = currentTab())
+        tab->setProperty("profileId", profileId);
+    applyTheme();
+}
+
+InspectorWindow* TerminalMockWindow::showInspector() {
+    if (inspector_ == nullptr)
+        inspector_ = new InspectorWindow(this);
+    inspector_->showTab();
+    inspector_->move(frameGeometry().topRight() + QPoint(12, 0));
+    inspector_->show();
+    return inspector_;
 }
