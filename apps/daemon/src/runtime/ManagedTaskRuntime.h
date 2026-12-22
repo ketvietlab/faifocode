@@ -50,6 +50,13 @@ class ManagedTaskRuntime final : public QObject {
     // runner; empty when it may.
     using LaunchCheck = std::function<QString(const QJsonObject& task)>;
     void setLaunchCheck(LaunchCheck check) { launchCheck_ = std::move(check); }
+    // What else decides about a job that got its turn on this machine, when that takes time: the
+    // job keeps its slot meanwhile. Ask gives the slot back and asks for its permission again;
+    // Refuse ends it as denied. The gate returns false for a job it has no say in.
+    enum class Launch { Start, Ask, Refuse };
+    using LaunchAnswer = std::function<void(Launch)>;
+    using LaunchGate = std::function<bool(const QJsonObject& task, LaunchAnswer answer)>;
+    void setLaunchGate(LaunchGate gate) { launchGate_ = std::move(gate); }
     void start(const BackgroundTaskIntent& intent, const QJsonObject& execution, Done done);
     QJsonObject stop(const QString& taskId, const BackgroundTaskOwner& owner,
                      bool localAdministration = false);
@@ -102,6 +109,9 @@ class ManagedTaskRuntime final : public QObject {
     void finishStoppedGitHub(const QString& taskId, const QString& reason);
     void shutdownGitHub();
     void startProcess(const QString& taskId);
+    void launchAnswered(const QString& taskId, Launch answer);
+    void launchProcess(const QString& taskId);
+    void failBeforeLaunch(const QString& taskId, const QString& reason);
     void observeProcess(const QString& taskId, const QJsonObject& event);
     void reconcileProcess(const QString& taskId);
     // The daemon owns cleanup: it ends the job at its target state even when it could not
@@ -124,6 +134,7 @@ class ManagedTaskRuntime final : public QObject {
     ChildStart childStart_;
     ChildStop childStop_;
     LaunchCheck launchCheck_;
+    LaunchGate launchGate_;
     bool pumping_{false};
     qint64 cleanupWindowMs_{30000};
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};

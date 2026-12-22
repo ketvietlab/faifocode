@@ -17,6 +17,8 @@ QString setupLiveTitle(const QJsonObject& current) {
     const bool remote = current.value("runs_on").isArray();
     if (state == u"stopping")
         return tr("Stopping the setup…");
+    if (current.value("asks").toBool())
+        return tr("Waiting for your answer in its conversation");
     if (state == u"queued" || (remote && runner.isEmpty()))
         return remote ? tr("Waiting for a Runner with %1")
                             .arg(current.value("runs_on").toArray().first().toString())
@@ -35,11 +37,16 @@ QString setupFailure(const QJsonObject& current) {
     const auto progress = current.value("progress").toObject();
     const auto outcome = progress.value("outcome").toString();
     const auto detail = progress.value("detail").toString();
-    if (current.value("reason") == "setup_changed")
-        return tr("The commands or the files they use changed while it waited. Read them and "
-                  "approve them again.");
-    if (outcome == u"changed")
-        return tr("%1 changed after you approved it, so nothing after it ran.").arg(detail);
+    const auto reason = current.value("reason").toString();
+    if (reason == u"approval_withdrawn")
+        return tr("Its approval was withdrawn while it waited, so nothing ran.");
+    if (reason == u"worktree_replaced")
+        return tr("The worktree was removed and made again while it waited, so nothing ran.");
+    if (reason == u"permission_denied")
+        return tr("The worktree changed while it waited and the conversation’s permission did not "
+                  "let it start, so nothing ran.");
+    if (reason == u"daemon_restart_before_launch")
+        return tr("FaifoCode restarted while it waited, so nothing ran.");
     if (outcome == u"directory")
         return tr("The folder %1 was not there.").arg(detail);
     if (outcome == u"output")
@@ -51,7 +58,6 @@ QString setupFailure(const QJsonObject& current) {
                   "this step.")
             .arg(progress.value("name").toString())
             .arg(progress.value("exit_code").toInt());
-    const auto reason = current.value("reason").toString();
     return reason.isEmpty() ? tr("It ended before it finished.")
                             : tr("It ended before it finished (%1).").arg(reason);
 }

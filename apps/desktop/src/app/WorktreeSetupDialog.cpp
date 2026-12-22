@@ -148,12 +148,18 @@ class SetupDialog final : public QObject {
         approval->addWidget(files_);
         state_ = new faifo::Banner(faifo::BannerTone::Warning, {}, {}, approval_);
         state_->setObjectName("worktreeSetupApproval");
+        withdraw_ = state_->setAction(tr("Withdraw approval"));
+        withdraw_->setObjectName("worktreeSetupWithdraw");
+        connect(withdraw_, &QAbstractButton::clicked, this, [this] { withdraw(); });
         approval->addWidget(state_);
-        read_ = new faifo::Choice(tr("I read these commands and want to run them there"), {},
-                                  faifo::ToggleKind::Checkbox, approval_);
+        read_ = new faifo::Choice(tr("I read these commands and approve them for this repository"),
+                                  {}, faifo::ToggleKind::Checkbox, approval_);
         read_->setObjectName("worktreeSetupRead");
         read_->setCheckable(true);
-        connect(read_, &QAbstractButton::toggled, this, [this] { refreshButtons(); });
+        connect(read_, &QAbstractButton::toggled, this, [this](const bool read) {
+            readDigest_ = read ? preview_.value("digest").toString() : QString();
+            refreshButtons();
+        });
         approval->addWidget(read_);
         layout->addWidget(approval_);
         layout->addStretch(1);
@@ -197,7 +203,6 @@ class SetupDialog final : public QObject {
     void load() {
         const int serial = ++serial_;
         loading_ = true;
-        read_->setChecked(false);
         refreshButtons();
         const QPointer<SetupDialog> guard(this);
         send("session.setup.preview", wanted(),
@@ -292,10 +297,7 @@ class SetupDialog final : public QObject {
         return preview_.value("config").toObject().value("state") == "ready";
     }
     [[nodiscard]] QJsonObject job() const { return preview_.value("job").toObject(); }
-    [[nodiscard]] bool approvedBefore() const {
-        const auto digest = preview_.value("digest").toString();
-        return !digest.isEmpty() && job().value("digest").toString() == digest;
-    }
+    [[nodiscard]] bool approved() const { return preview_.value("approved").toBool(); }
 
     void show() {
         const auto problem = preview_.value("problem").toObject();
@@ -426,69 +428,71 @@ class SetupDialog final : public QObject {
             base_->setCurrentIndex(index < 0 ? base_->count() - 1 : index);
         }
         const auto folder = QDir::toNativeSeparators(preview_.value("worktree_path").toString());
+        const auto commit = base.value("commit").toString().left(9);
         source_->setText(
             place() == Place::Runner
-                ? tr("%1 at %2 · runs on a Runner with %3, in a snapshot of %4")
-                      .arg(config.value("path").toString(), base.value("commit").toString().left(9),
+                ? tr("%1 from %2 at %3 · runs on a Runner with %4, in a snapshot of %5")
+                      .arg(config.value("path").toString(), base.value("label").toString(), commit,
                            label_->currentText(), folder)
-                : tr("%1 at %2 · runs on %3, in %4")
-                      .arg(config.value("path").toString(), base.value("commit").toString().left(9),
+                : tr("%1 from %2 at %3 · runs on %4, in %5")
+                      .arg(config.value("path").toString(), base.value("label").toString(), commit,
                            preview_.value("machine").toString(), folder));
         QStringList lines;
         for (const auto value : preview_.value("steps").toArray()) {
             const auto step = value.toObject();
             const auto directory = step.value("directory").toString();
-            lines.append(QStringLiteral("# %1: %2%3")
-                             .arg(step.value("section").toString(), step.value("name").toString(),
-                                  directory == u"." ? QString() : tr(" · in %1").arg(directory)));
+            // The approval is for the whole file, so what does not run this time is shown too.
+            lines.append(
+                QStringLiteral("# %1: %2%3%4")
+                    .arg(step.value("section").toString(), step.value("name").toString(),
+                         directory == u"." ? QString() : tr(" · in %1").arg(directory),
+                         step.value("runs").toBool() ? QString() : tr(" · not this time")));
             lines.append(step.value("command").toString().trimmed());
         }
         if (const auto shown = lines.join(u'\n'); commands_->text() != shown)
             commands_->setText(shown);
-        QStringList checked;
-        QStringList unsent;
-        for (const auto value : preview_.value("files").toArray()) {
-            const auto file = value.toObject();
-            (file.value("state") == "ignored" ? unsent : checked)
-                .append(file.value("path").toString());
-        }
-        QStringList notes;
-        if (!checked.isEmpty())
-            notes.append(tr("Approved as they are now: %1. A change asks you again.")
-                             .arg(checked.join(QStringLiteral(", "))));
-        if (!unsent.isEmpty())
-            notes.append(tr("Ignored by Git, so not sent to the Runner: %1. A step has to make "
-                            "them there.")
-                             .arg(unsent.join(QStringLiteral(", "))));
-        files_->setText(notes.join(u'\n'));
-        files_->setVisible(!notes.isEmpty());
-        const bool before = approvedBefore();
-        state_->setVisible(!before);
+        QStringList inputs;
+        for (const auto value : preview_.value("files").toArray())
+            inputs.append(value.toString());
+        files_->setText(tr("Finished setup is used again until the commands or one of these files "
+                           "change: %1.")
+                            .arg(inputs.join(QStringLiteral(", "))));
+        files_->setVisible(!inputs.isEmpty());
+
+        if (preview_.value("digest").toString() != readDigest_)
+            read_->setChecked(false);
+        const bool before = approved();
+        const bool remote = place() == Place::Runner;
         read_->setVisible(!before);
-        const bool samePlace = !job().isEmpty() &&
-                               job().value("runs_on") == preview_.value("runs_on") &&
-                               job().value("build") == preview_.value("build") &&
-                               job().value("test") == preview_.value("test");
-        state_->setTitle(samePlace ? tr("Changed since you approved it")
-                                   : tr("You have not approved these commands yet"));
+        withdraw_->setVisible(before);
+        state_->setTone(before ? faifo::BannerTone::Info : faifo::BannerTone::Warning);
+        state_->setTitle(before ? tr("You approved these commands")
+                         : preview_.value("approved_other").toBool()
+                             ? tr("The commands changed since you approved them")
+                             : tr("You have not approved these commands yet"));
+        const QString scope =
+            remote
+                ? tr("One approval covers every worktree of this repository on Runners with %1. "
+                     "You are asked again only when the file changes.")
+                      .arg(label_->currentText())
+                : tr("One approval covers every worktree of this repository on this machine, and "
+                     "sets up a team’s new tasks by itself. You are asked again only when the "
+                     "file changes.");
         const QString access =
-            place() == Place::Runner
-                ? tr("These commands come from the repository and have the access of the Runner’s "
-                     "user.")
-                : tr("These commands come from the repository and have your account’s access.");
-        state_->setMessage(samePlace
-                               ? tr("A command, a file it uses or its folder is different now.") +
-                                     QLatin1Char(' ') + access
-                               : access);
+            remote ? tr("The commands have the access of the Runner’s user.")
+                   : tr("There is no sandbox: the commands run with your account’s access and can "
+                        "read or change anything you can.");
+        state_->setMessage(scope + QLatin1Char(' ') + access);
     }
 
     void refreshButtons() {
         const bool live = job().value("live").toBool();
         const bool remote = place() == Place::Runner;
-        const bool before = approvedBefore();
+        const bool before = approved();
         const bool ready = !loading_ && !starting_ && !live && failed_.isEmpty() &&
                            place() != Place::None &&
                            !preview_.value("digest").toString().isEmpty() &&
+                           preview_.value("problem").toObject().isEmpty() &&
                            preview_.value("refusal").toString().isEmpty();
         start_->setEnabled(ready && (before || read_->isChecked()) &&
                            (!remote || label_->currentIndex() >= 0));
@@ -502,12 +506,14 @@ class SetupDialog final : public QObject {
                                                            : tr("Approve and set up"));
         stop_->setVisible(live);
         stop_->setEnabled(live && job().value("state") != "stopping");
+        withdraw_->setEnabled(!loading_ && !starting_);
         cancel_->setText(live ? tr("Close") : tr("Cancel"));
     }
 
     void start() {
         auto payload = wanted();
         payload.insert("digest", preview_.value("digest"));
+        payload.insert("approve", read_->isVisibleTo(dialog_) && read_->isChecked());
         payload.insert("fresh", fresh_->isVisibleTo(dialog_) && fresh_->isChecked());
         payload.insert("expected_context_revision", preview_.value("context_revision"));
         payload.insert("client_request_id", QUuid::createUuid().toString(QUuid::WithoutBraces));
@@ -540,6 +546,25 @@ class SetupDialog final : public QObject {
                                   : !reply.value("error_message").toString().isEmpty()
                                       ? reply.value("error_message").toString()
                                       : tr("The setup could not start.");
+                 guard->show();
+             });
+    }
+
+    void withdraw() {
+        loading_ = true;
+        const int serial = ++serial_;
+        refreshButtons();
+        const QPointer<SetupDialog> guard(this);
+        send("session.setup.revoke", wanted(),
+             [guard, serial](const QJsonObject& reply, const QString& error) {
+                 if (!guard || guard->serial_ != serial)
+                     return;
+                 guard->loading_ = false;
+                 if (error.isEmpty() && reply.value("ok").toBool())
+                     guard->preview_ = reply;
+                 else
+                     guard->failed_ =
+                         !error.isEmpty() ? error : reply.value("error_message").toString();
                  guard->show();
              });
     }
@@ -581,6 +606,7 @@ class SetupDialog final : public QObject {
     std::function<void()> started_;
     QJsonObject preview_;
     QString failed_;
+    QString readDigest_; // what the person ticked as read
     runners::RunnerList runners_;
     bool runnersRead_{false};
     bool loading_{false};
@@ -606,6 +632,7 @@ class SetupDialog final : public QObject {
     faifo::TextArea* commands_{};
     QLabel* files_{};
     faifo::Banner* state_{};
+    faifo::Button* withdraw_{};
     faifo::Choice* read_{};
     faifo::Button* stop_{};
     faifo::Button* cancel_{};

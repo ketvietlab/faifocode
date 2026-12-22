@@ -328,7 +328,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         faifocode_runner_pairing faifocode_control_crypto_primitives)
     add_dependencies(faifocode_managed_task_remote_jobs_tests faifocode_job_executor)
     # On-demand worktree setup: the plan and its script, then the host with real processes here
-    # and a Runner the test plays.
+    # and a Runner the test plays, and a team whose worktrees are set up by themselves.
     faifocode_add_daemon_test(faifocode_worktree_setup_plan_tests WorktreeSetupPlanTest.cpp)
     target_sources(faifocode_worktree_setup_plan_tests PRIVATE WorktreeSetupFixture.h)
     faifocode_add_daemon_test(faifocode_worktree_setup_host_tests WorktreeSetupHostTest.cpp)
@@ -338,6 +338,9 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(faifocode_worktree_setup_host_tests PRIVATE
         faifocode_runner_pairing faifocode_control_crypto_primitives)
     add_dependencies(faifocode_worktree_setup_host_tests faifocode_job_executor)
+    faifocode_add_daemon_test(faifocode_worktree_setup_team_tests WorktreeSetupTeamTest.cpp)
+    target_sources(faifocode_worktree_setup_team_tests PRIVATE WorktreeSetupFixture.h)
+    add_dependencies(faifocode_worktree_setup_team_tests faifocode_job_executor)
 endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.

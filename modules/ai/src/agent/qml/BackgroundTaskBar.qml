@@ -82,11 +82,14 @@ Rectangle {
     function github(task) {
         return task.kind === "github";
     }
-    // A worktree setup a person approved (session.setup.start).
+    // A worktree setup a person approved (session.setup.start, or for a team's task).
     function setup(task) {
         return !!(task.execution || {}).worktree_setup;
     }
     function setupQueued(task) {
+        // Its approval is stored: it asks only when a team's worktree changed before its turn.
+        if (task.permission_approved === false)
+            return "Waiting for your answer · its worktree changed";
         const labels = task.execution.worktree_setup.runs_on || [];
         return labels.length ? "Waiting for a Runner with " + labels.join(", ") : "Waiting for another setup on this machine";
     }
@@ -164,7 +167,7 @@ Rectangle {
             return "Starting…";
         if (!live(task)) {
             const outcome = github(task) ? githubOutcome(task) : "";
-            const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.reason === "setup_changed" ? "Changed while it waited · needs your approval" : outcome ? githubLabel(task) + " " + outcome : task.error || task.result || "";
+            const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.reason === "approval_withdrawn" ? "Its approval was withdrawn while it waited" : task.reason === "worktree_replaced" ? "Its worktree was replaced while it waited" : outcome ? githubLabel(task) + " " + outcome : task.error || task.result || "";
             const duration = elapsed(task);
             if (reported.length > 0)
                 return duration ? reported + " · " + duration : reported;

@@ -24,7 +24,8 @@ struct Daemon {
     QJsonObject problem;
     QJsonObject job;
     QJsonObject startAnswer;
-    QString digestSuffix;
+    QString content{"one"}; // of the configuration
+    QStringList approvals;  // digests the person approved
     QString previewError;
     int completed{0};
     bool hasSetup{true};
@@ -34,25 +35,30 @@ struct Daemon {
     QList<QJsonObject> previews;
     QList<QJsonObject> starts;
     QList<QJsonObject> stops;
+    QList<QJsonObject> revokes;
     QList<QJsonObject> statuses;
 
     [[nodiscard]] QJsonObject preview(const QJsonObject& asked) const {
         QJsonArray steps{QJsonObject{{"section", "setup"},
                                      {"name", "Install packages"},
                                      {"command", "npm ci"},
-                                     {"directory", "web"}},
+                                     {"directory", "web"},
+                                     {"runs", true}},
                          QJsonObject{{"section", "setup"},
                                      {"name", "Generate code"},
                                      {"command", "sh scripts/generate.sh"},
-                                     {"directory", "."}}};
+                                     {"directory", "."},
+                                     {"runs", true}}};
         const bool build = asked.value("build").toBool();
         if (!hasSetup)
             steps = {};
-        if (build)
+        // Every step of the file is approved, so every one is shown.
+        if (hasBuild)
             steps.append(QJsonObject{{"section", "build"},
                                      {"name", "Build the app"},
                                      {"command", "npm run build"},
-                                     {"directory", "web"}});
+                                     {"directory", "web"},
+                                     {"runs", build}});
         const auto labels = asked.value("runs_on").toArray();
         const QJsonObject main{{"ref", "refs/heads/main"},
                                {"label", "main"},
@@ -71,6 +77,9 @@ struct Daemon {
         const auto state = code == "config_missing"   ? "missing"
                            : code == "config_invalid" ? "invalid"
                                                       : "ready";
+        const auto digest = !problem.isEmpty() ? QString()
+                            : labels.isEmpty() ? content + "@here"
+                                               : content + '@' + labels.first().toString();
         QJsonObject reply{
             {"ok", true},
             {"worktree_path", "/work/app-feature"},
@@ -87,22 +96,15 @@ struct Daemon {
             {"test", false},
             {"runs_on", labels.isEmpty() ? QJsonValue() : QJsonValue(labels)},
             {"steps", problem.isEmpty() ? steps : QJsonArray()},
-            {"files",
-             QJsonArray{QJsonObject{{"path", "web/package-lock.json"}, {"state", "present"}},
-                        QJsonObject{{"path", "scripts/generate.sh"}, {"state", "present"}}}},
+            {"files", QJsonArray{"web/package-lock.json"}},
             {"finished", QJsonObject{{"completed", completed}, {"total", 2}}},
-            {"digest",
-             problem.isEmpty()
-                 ? QStringLiteral("digest%1%2%3")
-                       .arg(build ? "-build" : "",
-                            labels.isEmpty() ? QString() : "-" + labels[0].toString(), digestSuffix)
-                 : QString()}};
+            {"digest", digest},
+            {"approved", approvals.contains(digest)},
+            {"approved_other", !approvals.isEmpty() && !approvals.contains(digest)}};
         if (!problem.isEmpty())
             reply.insert("problem", problem);
-        else if (!hasSetup && !build) {
+        else if (!hasSetup && !build)
             reply.insert("problem", QJsonObject{{"code", "no_setup"}, {"message", "No setup."}});
-            reply.insert("digest", QString());
-        }
         if (!job.isEmpty())
             reply.insert("job", job);
         return reply;
@@ -118,6 +120,10 @@ struct Daemon {
             } else if (type == "session.setup.start") {
                 starts.append(payload);
                 done(startAnswer.isEmpty() ? QJsonObject{{"ok", true}} : startAnswer, {});
+            } else if (type == "session.setup.revoke") {
+                revokes.append(payload);
+                approvals.clear();
+                done(preview(payload), {});
             } else if (type == "session.setup.stop") {
                 stops.append(payload);
                 job.insert("state", "stopping");
@@ -186,28 +192,70 @@ class WorktreeSetupDialogTest final : public QObject {
         const auto source = find<QLabel>(*window_, "worktreeSetupSource")->text();
         for (const auto* fact : {".faifocode/worktree.yaml", "012345678", "studio", "app-feature"})
             QVERIFY2(source.contains(fact), qPrintable(source));
-        QVERIFY(find<QLabel>(*window_, "worktreeSetupFiles")->text().contains("generate.sh"));
+        QVERIFY(source.contains("from main at"));
+        // The build is approved with the rest, and said not to run now.
+        QVERIFY(commands.contains("npm run build") && commands.contains("not this time"));
+        QVERIFY(find<QLabel>(*window_, "worktreeSetupFiles")->text().contains("package-lock.json"));
+        const auto* approval = find<faifo::Banner>(*window_, "worktreeSetupApproval");
+        QVERIFY(approval->message().contains("every worktree of this repository"));
+        QVERIFY(approval->message().contains("no sandbox") &&
+                approval->message().contains("your account"));
+        QVERIFY(!shown("worktreeSetupWithdraw"));
         auto* start = button("worktreeSetupStart");
         QCOMPARE(start->text(), QStringLiteral("Approve and set up"));
         QVERIFY(!start->isEnabled());
         button("worktreeSetupRead")->click();
         QVERIFY(start->isEnabled());
         look("2-approve-here");
-        // Another action is another approval.
+        // The approval is for the file: building as well needs no other.
+        button("worktreeSetupBuild")->click();
+        QVERIFY(button("worktreeSetupRead")->isChecked());
+        QVERIFY(!find<faifo::TextArea>(*window_, "worktreeSetupCommands")
+                     ->text()
+                     .contains("not this time"));
+        // Another file is.
+        daemon.content = "two";
         button("worktreeSetupBuild")->click();
         QVERIFY(!start->isEnabled());
         QVERIFY(!button("worktreeSetupRead")->isChecked());
         button("worktreeSetupRead")->click();
+        button("worktreeSetupBuild")->click();
         start->click();
         QCOMPARE(daemon.starts.size(), 1);
         const auto sent = daemon.starts.first();
-        QCOMPARE(sent.value("digest").toString(), QStringLiteral("digest-build"));
+        QCOMPARE(sent.value("digest").toString(), QStringLiteral("two@here"));
+        QCOMPARE(sent.value("approve").toBool(), true);
         QCOMPARE(sent.value("build").toBool(), true);
         QCOMPARE(sent.value("expected_context_revision").toInt(), 3);
         QVERIFY(!sent.contains("runs_on"));
         QVERIFY(!sent.value("client_request_id").toString().isEmpty());
         QCOMPARE(started_, 1);
         QTRY_VERIFY(!window_->findChild<faifo::Dialog*>("worktreeSetupDialog"));
+    }
+
+    // Approved once, a click starts it, in any worktree of the repository, until it is withdrawn.
+    void aStoredApprovalIsUsedAndCanBeWithdrawn() {
+        Daemon daemon;
+        daemon.approvals = {"one@here"};
+        open(daemon, {runner("run_aaaaaaaaaaaa", "forge", "idle")});
+        button("worktreeSetupHere")->click();
+        const auto* approval = find<faifo::Banner>(*window_, "worktreeSetupApproval");
+        QCOMPARE(approval->title(), QStringLiteral("You approved these commands"));
+        QVERIFY(!shown("worktreeSetupRead") && shown("worktreeSetupWithdraw"));
+        QCOMPARE(button("worktreeSetupStart")->text(), QStringLiteral("Set up"));
+        QVERIFY(button("worktreeSetupStart")->isEnabled());
+        look("11-approved");
+        // A Runner is another place.
+        button("worktreeSetupRunner")->click();
+        QVERIFY(shown("worktreeSetupRead") && !shown("worktreeSetupWithdraw"));
+        button("worktreeSetupHere")->click();
+        button("worktreeSetupWithdraw")->click();
+        QCOMPARE(daemon.revokes.size(), 1);
+        QVERIFY(!daemon.revokes.first().contains("runs_on"));
+        QCOMPARE(approval->title(), QStringLiteral("You have not approved these commands yet"));
+        QVERIFY(shown("worktreeSetupRead") && !shown("worktreeSetupWithdraw"));
+        QVERIFY(!button("worktreeSetupStart")->isEnabled());
+        QVERIFY(daemon.starts.isEmpty());
     }
 
     // A larger interface in the same window scrolls: the buttons stay in the card and the
@@ -269,9 +317,8 @@ class WorktreeSetupDialogTest final : public QObject {
         open(daemon);
         button("worktreeSetupHere")->click();
         button("worktreeSetupRead")->click();
-        daemon.digestSuffix = "-changed";
-        daemon.job = {{"state", "completed"}, {"digest", "digest"}, {"build", false},
-                      {"test", false},        {"live", false},      {"runs_on", QJsonValue()}};
+        daemon.approvals = {"one@here"};
+        daemon.content = "two";
         daemon.startAnswer = {
             {"ok", false}, {"error_code", "approval_changed"}, {"preview", daemon.preview({})}};
         button("worktreeSetupStart")->click();
@@ -279,19 +326,19 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(!button("worktreeSetupRead")->isChecked());
         QVERIFY(!button("worktreeSetupStart")->isEnabled());
         QCOMPARE(find<faifo::Banner>(*window_, "worktreeSetupApproval")->title(),
-                 QStringLiteral("Changed since you approved it"));
+                 QStringLiteral("The commands changed since you approved them"));
         look("4-changed");
         daemon.startAnswer = {};
         button("worktreeSetupRead")->click();
         button("worktreeSetupStart")->click();
-        QCOMPARE(daemon.starts.last().value("digest").toString(), QStringLiteral("digest-changed"));
+        QCOMPARE(daemon.starts.last().value("digest").toString(), QStringLiteral("two@here"));
     }
 
     void aFailedRunSaysWhereAndIsTriedAgain() {
         Daemon daemon;
         daemon.completed = 1;
+        daemon.approvals = {"one@here"};
         daemon.job = {{"state", "failed"},
-                      {"digest", "digest"},
                       {"live", false},
                       {"progress", QJsonObject{{"outcome", "failed"},
                                                {"name", "Generate code"},
@@ -304,7 +351,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(notice->message().contains("Generate code"));
         QVERIFY(notice->message().contains("code 3"));
         button("worktreeSetupHere")->click();
-        // The same commands were approved before; the click is the intent.
+        // The commands were approved before; the click is the intent.
         QVERIFY(!shown("worktreeSetupRead"));
         look("5-failed");
         button("worktreeSetupFresh")->click();

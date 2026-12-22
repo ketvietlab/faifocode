@@ -4,6 +4,7 @@
 
 #include "runtime/ManagedTaskRuntime.h"
 #include "runtime/ManagedTaskSpec.h"
+#include "setup/SetupApprovals.h"
 #include "setup/SetupDriver.h"
 
 #include <QDeadlineTimer>
@@ -30,6 +31,19 @@ class ManagedTaskBridge final : public QObject {
     // On-demand worktree setup (ManagedTaskSetup.cpp), for the local client only.
     [[nodiscard]] static bool isSetupCommand(const QString& type);
     void setupCommand(const QJsonObject& request, Done done);
+    // A team task's setup (ManagedTaskSetupJobs.cpp). The plan of a worktree the team just made,
+    // read at its base commit.
+    void keepTeamSetup(const std::shared_ptr<setup::SetupPlan>& plan);
+    // Queues it for the task's owner when the user approved it, and returns what the assignment
+    // says of it; empty when none runs, or none is known to yet.
+    QString startTeamSetup(const QString& sessionId, const QString& worktree,
+                           const QString& baseCommit);
+    // Before a worktree is removed: withdraws a setup that only waits for the user's answer, and
+    // ends a live one, calling `then` once nothing of it runs.
+    void dropSetupQuestion(const QString& worktree);
+    // Whether the conversation is asked, only, whether the worktree's setup may start.
+    [[nodiscard]] bool setupAsks(const QString& sessionId, const QString& worktree) const;
+    void endSetup(const QString& worktree, std::function<void()> then);
     bool permission(const QJsonValue& requestId, const QJsonObject& result);
     void hold(const BackgroundTaskOwner& owner, const QString& reason);
     void releaseStartReplies(const BackgroundTaskOwner& owner);
@@ -39,9 +53,10 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] QString
     removalBlocker(const QSet<QString>& sessions,
                    const std::function<bool(const QString&)>& inRepository) const;
-    // Whether `owner` has a job that is not ended and will wake it.
+    // Whether `owner` has a job that is not ended and will wake it. A worktree setup wakes
+    // nobody when it succeeds, so nobody waits for one.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
-        return ledger_.ownsLiveJobs(owner);
+        return ledger_.ownsLiveJobs(owner, false);
     }
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
@@ -73,9 +88,21 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] QJsonObject setupPreview(const setup::SetupPlan& plan,
                                            const setup::SetupState& state, const QString& policy,
                                            qint64 contextRevision) const;
+    [[nodiscard]] QJsonObject askingSetup(const QString& worktree) const;
     [[nodiscard]] QJsonObject latestSetup(const QString& worktree) const;
     [[nodiscard]] QJsonObject setupJob(const QString& worktree) const;
+    struct SetupRun {
+        BackgroundTaskOwner owner;
+        QString key;
+        bool fresh{false};
+        bool automatic{false}; // for a team's task, without a person at it
+    };
+    void queueSetup(const setup::SetupPlan& plan, const SetupRun& run, Done done);
+    bool queueTeamSetup(const setup::SetupPlan& plan, const BackgroundTaskOwner& owner);
     [[nodiscard]] QString setupLaunchProblem(const QJsonObject& task) const;
+    bool admitSetup(const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer);
+    void setupChanged(const QJsonObject& task);
+    [[nodiscard]] QJsonObject withSetupLog(QJsonObject record) const;
     void requestPermission(const QJsonObject& task, const QJsonObject& execution);
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);
@@ -158,6 +185,11 @@ class ManagedTaskBridge final : public QObject {
     QHash<QString, CheckoutRetry> checkoutRetries_;
     QHash<QString, QList<QByteArray>> streamedItems_;
     bool deliveryPending_{false};
+    setup::SetupApprovals approvals_;
+    QHash<QString, std::shared_ptr<setup::SetupPlan>> teamSetups_; // by worktree, while it exists
+    QSet<QString> teamSetupsStarting_;                             // worktrees, until accepted
+    QSet<QString> setupQuestions_; // setup jobs whose member's permission was asked for
+    QHash<QString, std::function<void()>> setupEnds_; // by task, called when it ended
     QThreadPool setupReads_;
     int setupReadsPending_{0};
     // How far each worktree's newest setup log was read, by worktree.

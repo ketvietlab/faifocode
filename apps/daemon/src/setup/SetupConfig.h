@@ -28,7 +28,7 @@ struct SetupConfig final {
     QList<SetupStep> setup;
     QList<SetupStep> build;
     QList<SetupStep> test;
-    QStringList files;   // inputs of the setup: approved, and a change sets up again
+    QStringList files;   // what the setup reads: a changed one sets up again
     QStringList outputs; // what the setup makes: a missing one sets up again
 };
 

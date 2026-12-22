@@ -52,12 +52,14 @@ QString outcomeOf(Rig& rig) {
 
 // Previews the setup for the paired runner, approves exactly that and starts it: the task id, or
 // empty with the answer in the log.
-QString begin(Rig& rig) {
+QString begin(Rig& rig, const bool fresh = false) {
     static int requests = 0;
     QJsonObject payload{{"runs_on", QJsonArray::fromStringList(Rig::defaultRunsOn())},
-                        {"build", true}};
+                        {"build", true},
+                        {"fresh", fresh}};
     const QJsonObject preview = rig.desktop->setup(QStringLiteral("preview"), payload);
     payload.insert("digest", preview.value("digest"));
+    payload.insert("approve", true);
     payload.insert("client_request_id", QStringLiteral("setup-%1").arg(++requests));
     const QJsonObject started = rig.desktop->setup(QStringLiteral("start"), payload);
     const QString task = started.value("job").toObject().value("task_id").toString();
@@ -93,7 +95,7 @@ class RunnerSetupTest final : public QObject {
     }
 
     // 180 s: setup and build run on the runner with the worktree as it is, not here. The next job
-    // finds the finished setup in the kept workspace; a file no command names undoes that.
+    // finds the finished setup in the kept workspace and builds the worktree as it is then.
     void setsUpOnTheRunnerAndReusesIt() {
         const Limit limit(180'000);
         Rig rig(QStringLiteral("repo-1"));
@@ -136,9 +138,18 @@ class RunnerSetupTest final : public QObject {
         QVERIFY(record);
         output = rig.desktop->output(third);
         QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 2/2"), output.constData());
+        QVERIFY(!output.contains("ran-"));
+        QVERIFY(output.contains("tool-made\nmodule-two\n"));
+
+        const QString fresh = begin(rig, true);
+        QVERIFY(!fresh.isEmpty());
+        record = rig.waitTerminal(fresh, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(fresh);
+        QVERIFY2(record->state == state::completed, output.constData());
         QVERIFY2(output.contains("reused 0/2"), output.constData());
         QVERIFY(output.contains("ran-modified\n") && output.contains("ran-install\n"));
-        QVERIFY(output.contains("tool-made\nmodule-two\n"));
         verifyClean(rig, {}, m_unitsBefore);
         QVERIFY(limit.within());
     }
@@ -201,14 +212,13 @@ class RunnerSetupTest final : public QObject {
         QVERIFY(limit.within());
     }
 
-    // 90 s: a worktree that changed while its setup waited for the runner is not set up there.
-    void asksAgainWhenTheWorktreeChangedInTheQueue() {
+    // 90 s: a setup whose approval was withdrawn while it waited for the runner does not run.
+    void runsNothingOnceItsApprovalIsWithdrawn() {
         const Limit limit(90'000);
         Rig rig(QStringLiteral("repo-1"));
         QVERIFY(rig.ready());
         QVERIFY(!rig.pairAndRun().isEmpty());
-        const QString repo = rig.repository(files());
-        QVERIFY(!repo.isEmpty());
+        QVERIFY(!rig.repository(files()).isEmpty());
         QVERIFY(rig.runner->stop(10'000));
         const QString task = begin(rig);
         QVERIFY(!task.isEmpty());
@@ -218,12 +228,16 @@ class RunnerSetupTest final : public QObject {
                 return waiting && waiting->placement == placement::relayQueued;
             },
             20'000));
-        QVERIFY(write(repo + "/src/module.txt", "module-two\n"));
+        QVERIFY(rig.desktop
+                    ->setup(QStringLiteral("revoke"),
+                            {{"runs_on", QJsonArray::fromStringList(Rig::defaultRunsOn())}})
+                    .value("ok")
+                    .toBool());
         QVERIFY(rig.runner->startRun());
         const auto record = rig.waitTerminal(task, 60'000);
         QVERIFY(record);
         QCOMPARE(record->state, state::failed);
-        QCOMPARE(record->reason, QStringLiteral("setup_changed"));
+        QCOMPARE(record->reason, QStringLiteral("approval_withdrawn"));
         QCOMPARE(rig.desktop->output(task), QByteArray());
         verifyClean(rig, {}, m_unitsBefore);
         QVERIFY(limit.within());

@@ -382,8 +382,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   conversation, from New conversation or the repository picker's Create
   worktree… card, which moves that conversation to the new worktree, and
   switched from inside the conversation. Set up or test… runs the commands of
-  `.faifocode/worktree.yaml` on the worktree's base branch, only after a person
-  approves them, here or on a Runner ([guide](worktree-setup.md)). It has offline
+  `.faifocode/worktree.yaml` on the worktree's base branch, here or on a Runner,
+  after a person approves them once for the repository; the worktree of each new
+  team task is then set up by itself on this machine ([guide](worktree-setup.md)).
+  Local commands have the account's access, without a sandbox. It has offline
   fixture tests; it has not run on a hosted Runner pool, and it is not offered in
   remote-machine windows or on Windows machines.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one

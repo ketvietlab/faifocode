@@ -116,6 +116,9 @@ class BackgroundTaskLedger final {
     QJsonObject change(const QString& taskId, qint64 expectedRevision,
                        const BackgroundTaskChange& change);
     QJsonObject claimNext();
+    // Gives a claimed local job that never launched back to the queue, without its slot and
+    // without the permission it had: it waits for another answer.
+    QJsonObject releaseUnlaunched(const QString& taskId, qint64 expectedRevision);
     QJsonObject park(const QString& taskId, qint64 expectedRevision, bool noInferenceRunning);
     QJsonObject readyToResume(const QString& taskId, qint64 expectedRevision);
     // Persist the recoverable executor address before spawning its supervisor.
@@ -141,7 +144,8 @@ class BackgroundTaskLedger final {
     bool forgetAgentWorktree(const QString& childSessionId);
     // Whether `owner` has a queued, starting, running or stopping job; runtime only.
     [[nodiscard]] bool hasPendingWake(const BackgroundTaskOwner& owner) const;
-    [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const;
+    [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner,
+                                    bool worktreeSetups = true) const;
     // Runtime-only recovery scan; callers must apply authorization to every API projection.
     [[nodiscard]] QJsonObject nonterminal(bool includeRemoteExecutions = false) const;
     // Commits completion dedup and its queued owner-turn record in one transaction.

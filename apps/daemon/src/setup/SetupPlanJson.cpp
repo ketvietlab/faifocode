@@ -3,19 +3,6 @@
 #include <QJsonArray>
 
 namespace faifocode::daemon::setup {
-namespace {
-QString stateName(const PlanFile::State state) {
-    switch (state) {
-    case PlanFile::State::Present:
-        return QStringLiteral("present");
-    case PlanFile::State::Ignored:
-        return QStringLiteral("ignored");
-    case PlanFile::State::Absent:
-        break;
-    }
-    return QStringLiteral("absent");
-}
-} // namespace
 
 QJsonObject planJson(const SetupPlan& plan) {
     const auto baseJson = [](const BaseRef& base) {
@@ -36,25 +23,22 @@ QJsonObject planJson(const SetupPlan& plan) {
     QJsonArray candidates;
     for (const BaseRef& base : plan.candidates)
         candidates.append(baseJson(base));
+    // Every step of the file: the approval is for all of them, whichever run this time.
     QJsonArray steps;
-    for (int i = 0; i < plan.steps.size() && i < plan.directories.size(); ++i)
-        steps.append(QJsonObject{{QStringLiteral("section"), plan.steps.at(i).section},
-                                 {QStringLiteral("name"), plan.steps.at(i).name},
-                                 {QStringLiteral("command"), plan.steps.at(i).run},
-                                 {QStringLiteral("directory"), plan.directories.at(i)}});
-    QJsonArray files;
-    for (const PlanFile& file : plan.files) {
-        QJsonArray used;
-        for (const int step : file.steps)
-            used.append(step);
-        files.append(QJsonObject{{QStringLiteral("path"), file.path},
-                                 {QStringLiteral("state"), stateName(file.state)},
-                                 {QStringLiteral("sha256"), file.sha256},
-                                 {QStringLiteral("steps"), used},
-                                 {QStringLiteral("input"), file.input}});
-    }
+    const auto add = [&](const QList<SetupStep>& section, const bool runs) {
+        for (const SetupStep& step : section)
+            steps.append(QJsonObject{{QStringLiteral("section"), step.section},
+                                     {QStringLiteral("name"), step.name},
+                                     {QStringLiteral("command"), step.run},
+                                     {QStringLiteral("directory"), step.directory},
+                                     {QStringLiteral("runs"), runs}});
+    };
+    add(plan.config.setup, true);
+    add(plan.config.build, plan.build);
+    add(plan.config.test, plan.test);
     QJsonObject result{
         {QStringLiteral("worktree_path"), plan.worktree.root},
+        {QStringLiteral("repository"), plan.worktree.repository},
         {QStringLiteral("branch"), plan.worktree.branch},
         {QStringLiteral("config"), config},
         {QStringLiteral("base_candidates"), candidates},
@@ -67,8 +51,12 @@ QJsonObject planJson(const SetupPlan& plan) {
         {QStringLiteral("runs_on"),
          plan.labels ? QJsonValue(QJsonArray::fromStringList(*plan.labels)) : QJsonValue()},
         {QStringLiteral("steps"), steps},
-        {QStringLiteral("files"), files},
-        {QStringLiteral("digest"), plan.digest}};
+        {QStringLiteral("files"), QJsonArray::fromStringList(plan.config.files)},
+        {QStringLiteral("outputs"), QJsonArray::fromStringList(plan.config.outputs)},
+        {QStringLiteral("digest"),
+         plan.configState == ConfigFile::State::Found && plan.errorCode != u"config_invalid"
+             ? plan.approval.digest()
+             : QString()}};
     if (!plan.ok())
         result.insert(QStringLiteral("problem"),
                       QJsonObject{{QStringLiteral("code"), plan.errorCode},

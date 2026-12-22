@@ -63,6 +63,7 @@ struct Local {
     // Approves what the preview shows and starts it.
     QJsonObject approve(QJsonObject payload = {}, const QString& session = "owner") {
         payload.insert("digest", preview(payload, session).value("digest"));
+        payload.insert("approve", true);
         return begin(payload, session);
     }
     QJsonObject begin(QJsonObject payload, const QString& session = "owner") {
@@ -143,33 +144,70 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.preview().value("finished").toObject().value("completed").toInt(), 2);
     }
 
-    void aStartNeedsTheDigestThatWasSeen() {
+    // The first start needs the user's word for exactly what was shown; later ones find it stored,
+    // in every worktree of the repository and after a restart, until it is withdrawn.
+    void anApprovalIsGivenOnceAndCanBeWithdrawn() {
         Local l;
-        const auto seen = l.preview().value("digest").toString();
-        QVERIFY(write(l.f.worktree + "/scripts/prepare.sh", "echo swapped >> runs.txt\n"));
-        const auto refused = l.begin({{"digest", seen}});
-        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("approval_changed"));
-        const auto now = refused.value("preview").toObject().value("digest").toString();
-        QVERIFY(!now.isEmpty() && now != seen);
-        // The approval is for these actions and this place only.
-        QCOMPARE(l.begin({{"digest", now}, {"build", true}}).value("error_code").toString(),
+        const auto seen = l.preview();
+        QCOMPARE(seen.value("approved"), QJsonValue(false));
+        const auto digest = seen.value("digest").toString();
+        const auto codeOf = [&](const QJsonObject& payload, const QString& session = "owner") {
+            return l.begin(payload, session).value("error_code").toString();
+        };
+        QCOMPARE(codeOf({}), QStringLiteral("invalid_request"));
+        QCOMPARE(codeOf({{"digest", digest}}), QStringLiteral("approval_required"));
+        QCOMPARE(codeOf({{"digest", "other"}, {"approve", true}}),
                  QStringLiteral("approval_changed"));
-        QCOMPARE(l.begin({{"digest", now}, {"runs_on", QJsonArray{"os:linux"}}})
-                     .value("error_code")
-                     .toString(),
-                 QStringLiteral("approval_changed"));
-        QCOMPARE(l.begin({}).value("error_code").toString(), QStringLiteral("invalid_request"));
+        QCOMPARE(l.preview().value("approved"), QJsonValue(false));
         QVERIFY(l.f.runs().isEmpty());
-        QVERIFY(l.begin({{"digest", now}}).value("ok").toBool());
+        QVERIFY(l.begin({{"digest", digest}, {"approve", true}}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
+
+        // Another worktree with other files, and a build after the setup.
+        const auto other = l.f.root + "/other";
+        QVERIFY(git(l.f.repository, {"worktree", "add", "-q", "-b", "other", other, "main"}));
+        QVERIFY(write(other + "/scripts/prepare.sh", "echo mine >> runs.txt\n"));
+        l.stop();
+        l.seed("other", other);
+        l.start();
+        const auto there = l.preview({}, "other");
+        QCOMPARE(there.value("approved"), QJsonValue(true));
+        QCOMPARE(there.value("digest").toString(), digest);
+        QVERIFY(l.begin({{"digest", digest}, {"build", true}}, "other").value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("other"), QStringLiteral("completed"), 15000);
+        QCOMPARE(read(other + "/runs.txt"), QByteArray("mine\ninstall\nbuild\n"));
+
+        // A Runner is another place, and another content is another approval.
+        const auto runner = l.preview({{"runs_on", QJsonArray{"os:linux"}}});
+        QCOMPARE(runner.value("approved"), QJsonValue(false));
+        QVERIFY(runner.value("digest").toString() != digest);
+        QVERIFY(l.f.configure(QByteArray(configuration).replace("echo test", "echo tested")));
+        const auto changed = l.begin({{"digest", digest}, {"approve", true}});
+        QCOMPARE(changed.value("error_code").toString(), QStringLiteral("approval_changed"));
+        const auto now = changed.value("preview").toObject();
+        QCOMPARE(now.value("approved"), QJsonValue(false));
+        QCOMPARE(now.value("approved_other"), QJsonValue(true));
+        QCOMPARE(runner.value("approved_other"), QJsonValue(false));
+        QVERIFY(now.value("digest").toString() != digest);
+
+        // Withdrawing takes back every content of the repository in this place.
+        QCOMPARE(l.run("session.setup.revoke").value("approved"), QJsonValue(false));
+        QVERIFY(l.f.configure(configuration));
+        QCOMPARE(l.preview().value("digest").toString(), digest);
+        QCOMPARE(l.preview().value("approved"), QJsonValue(false));
+        QCOMPARE(codeOf({{"digest", digest}}, "other"), QStringLiteral("approval_required"));
     }
 
     void onlyTheLocalClientInAWritableConversationMayStart() {
         Local l;
         for (const auto* type :
-             {"session.setup.preview", "session.setup.start", "session.setup.status"})
-            QCOMPARE(l.run(type, {}, "owner", "cloud-control-v2").value("error_code").toString(),
+             {"session.setup.preview", "session.setup.start", "session.setup.status",
+              "session.setup.stop", "session.setup.revoke"})
+            QCOMPARE(l.run(type, {{"approve", true}}, "owner", "cloud-control-v2")
+                         .value("error_code")
+                         .toString(),
                      QStringLiteral("forbidden"));
-        l.seed("reader", l.f.worktree, "read_only");
+        l.seed("reader", l.f.worktree, "read-only");
         l.stop();
         l.start();
         QVERIFY(!l.preview({}, "reader").value("refusal").toString().isEmpty());
@@ -196,7 +234,7 @@ class WorktreeSetupHostTest final : public QObject {
         QVERIFY(!QFile::exists(l.f.worktree + "/forged"));
     }
 
-    void oneSetupRunsAtATimeAndAWaitingOneIsCheckedAgain() {
+    void oneSetupRunsAtATimeInItsOwnWorktree() {
         Local l(
             QByteArray(configuration)
                 .replace("mkdir -p made", "mkdir -p made; while [ ! -e go ]; do sleep 0.05; done"));
@@ -222,26 +260,39 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.state("third"), QStringLiteral("queued"));
         // The same worktree has one setup at a time.
         QCOMPARE(l.approve().value("error_code").toString(), QStringLiteral("setup_running"));
-        // Changed while it waited: it needs another approval, and the next one gets its turn.
-        QVERIFY(write(second + "/scripts/prepare.sh", "echo swapped >> runs.txt\n"));
-        // So does a file that no command names.
-        QVERIFY(write(fourth + "/src/module.txt", "new\n"));
-        // A folder: a file that a command names would be a change of its own.
-        QVERIFY(QDir(third).mkdir("go"));
+        // The user started them for these worktrees as they are: work that goes on there does not
+        // matter. A worktree made again at the path is another one.
+        QVERIFY(write(second + "/src/module.txt", "new\n"));
+        QVERIFY(git(l.f.repository, {"worktree", "remove", "--force", fourth}));
+        QVERIFY(git(l.f.repository, {"worktree", "add", "-q", fourth, "fourth"}));
+        for (const auto& path : {l.f.worktree, second, third, fourth})
+            QVERIFY(QDir(path).mkdir("go"));
+        for (const auto* session : {"owner", "second", "third"})
+            QTRY_COMPARE_WITH_TIMEOUT(l.state(session), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("failed"), 15000);
+        QCOMPARE(l.job("fourth").value("reason").toString(), QStringLiteral("worktree_replaced"));
+        QVERIFY(!QFile::exists(fourth + "/runs.txt"));
+    }
+    void aWithdrawnApprovalStopsWhatStillWaits() {
+        Local l(
+            QByteArray(configuration)
+                .replace("mkdir -p made", "mkdir -p made; while [ ! -e go ]; do sleep 0.05; done"));
+        const auto second = l.f.root + "/second";
+        QVERIFY(git(l.f.repository, {"worktree", "add", "-q", "-b", "second", second, "main"}));
+        l.stop();
+        l.seed("second", second);
+        l.start();
+        QVERIFY(l.approve().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("running"), 10000);
+        QVERIFY(l.approve({}, "second").value("ok").toBool());
+        QCOMPARE(l.run("session.setup.revoke").value("approved"), QJsonValue(false));
+        // What runs goes on: the user can stop it.
+        QCOMPARE(l.state(), QStringLiteral("running"));
         QVERIFY(QDir(l.f.worktree).mkdir("go"));
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
         QTRY_COMPARE_WITH_TIMEOUT(l.state("second"), QStringLiteral("failed"), 15000);
-        QCOMPARE(l.job("second").value("reason").toString(), QStringLiteral("setup_changed"));
+        QCOMPARE(l.job("second").value("reason").toString(), QStringLiteral("approval_withdrawn"));
         QVERIFY(!QFile::exists(second + "/runs.txt"));
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("third"), QStringLiteral("completed"), 15000);
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("failed"), 15000);
-        QCOMPARE(l.job("fourth").value("reason").toString(), QStringLiteral("setup_changed"));
-        QVERIFY(!QFile::exists(fourth + "/runs.txt"));
-        // Approved again as it is now, it runs.
-        QVERIFY(l.approve({}, "fourth").value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("running"), 15000);
-        QVERIFY(QDir(fourth).mkdir("go"));
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("completed"), 15000);
     }
 
     void aFailedSetupIsRetriedFromItsStep() {
@@ -358,22 +409,18 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(j.deliveries(id), 0); // the agent is not started for it
     }
 
-    void aSetupThatChangedWhileItWaitedIsNotSentToTheRunner_data() {
-        QTest::addColumn<QString>("path");
-        QTest::newRow("a script of a step") << "scripts/prepare.sh";
-        QTest::newRow("a file no command names") << "src/module.txt";
-    }
-    void aSetupThatChangedWhileItWaitedIsNotSentToTheRunner() {
-        QFETCH(QString, path);
+    void aWithdrawnApprovalIsNotSentToTheRunner() {
         managed_remote_test::Joined j;
         prepare(j);
         const auto id = queuedSetup(j, {});
         QVERIFY(!id.isEmpty());
-        QVERIFY(write(j.e->repo + '/' + path, "echo swapped\n"));
+        QCOMPARE(
+            j.run("session.setup.revoke", {{"runs_on", QJsonArray{"os:linux"}}}).value("approved"),
+            QJsonValue(false));
         j.e->assign();
         auto end = j.e->connect(1);
         QVERIFY(j.until([&] { return j.state(id) == "failed"; }));
-        QCOMPARE(status(j).value("reason").toString(), QStringLiteral("setup_changed"));
+        QCOMPARE(status(j).value("reason").toString(), QStringLiteral("approval_withdrawn"));
         for (const auto& frame : end.take())
             QVERIFY(!std::holds_alternative<managed_remote_test::protocol::JobSpec>(frame));
         QVERIFY(j.until([&] { return j.e->h.relay.pending(QStringLiteral("cancel")) == 1; }));
@@ -394,6 +441,7 @@ class WorktreeSetupHostTest final : public QObject {
     static QString queuedSetup(managed_remote_test::Joined& j, QJsonObject payload) {
         payload.insert("runs_on", QJsonArray{"os:linux"});
         payload.insert("digest", j.run("session.setup.preview", payload).value("digest"));
+        payload.insert("approve", true);
         payload.insert("client_request_id", "setup");
         const auto started = j.run("session.setup.start", payload);
         const auto id = started.value("job").toObject().value("task_id").toString();

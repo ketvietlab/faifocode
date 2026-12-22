@@ -368,7 +368,9 @@ void ManagedTaskRuntime::pump() {
             pumpGitHub(id, now);
         // An approved job still queued well before its timeout: tell its owner once, and why,
         // instead of leaving it to guess (ADR 0127 §7a).
+        // Nobody waits for a worktree setup, so its owner is not woken about its place either.
         if (!live->queuedNoticed && live->record.value("state") == "queued" &&
+            !live->record.value("execution").toObject().contains("worktree_setup") &&
             live->record.value("permission_approved").toBool() &&
             now >= createdAt + BackgroundTaskLedger::queuedNoticeAfterMs(timeoutMs))
             live->queuedNoticed = ledger_.noticeQueued(id, now).value("queued").toBool();

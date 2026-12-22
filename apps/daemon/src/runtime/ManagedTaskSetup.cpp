@@ -1,11 +1,11 @@
-// ADR 2026-12-22 (worktree setup on demand): preview, start and status of a worktree's setup, and
-// the check of the approved facts at the moment a job gets its slot or its Runner.
+// ADR 2026-12-22 (worktree setup on demand): the local client's requests about a worktree's setup,
+// and the only place an approval is given or withdrawn. The jobs are in ManagedTaskSetupJobs.cpp.
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
-#include <QCryptographicHash>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
@@ -21,38 +21,12 @@ QJsonObject failure(const QString& code, const QString& message) {
 
 bool terminal(const QJsonObject& task) { return task.value("ended_at").isDouble(); }
 
-QString titleOf(const setup::SetupPlan& plan) {
-    const auto folder = QFileInfo(plan.worktree.root).fileName();
-    const auto title = plan.config.setup.isEmpty()
-                           ? (!plan.test   ? QStringLiteral("Build %1")
-                              : plan.build ? QStringLiteral("Build and test %1")
-                                           : QStringLiteral("Test %1"))
-                       : plan.build && plan.test ? QStringLiteral("Set up, build and test %1")
-                       : plan.build              ? QStringLiteral("Set up and build %1")
-                       : plan.test               ? QStringLiteral("Set up and test %1")
-                                                 : QStringLiteral("Set up %1");
-    return title.arg(folder).left(200);
-}
-
-setup::SetupRequest requestOf(const QJsonObject& recorded) {
-    setup::SetupRequest request;
-    request.worktree = recorded.value("worktree").toString();
-    request.baseRef = recorded.value("base_ref").toString();
-    request.build = recorded.value("build").toBool();
-    request.test = recorded.value("test").toBool();
-    if (recorded.value("runs_on").isArray()) {
-        QStringList labels;
-        for (const auto value : recorded.value("runs_on").toArray())
-            labels.append(value.toString());
-        request.labels = labels;
-    }
-    return request;
-}
 } // namespace
 
 bool ManagedTaskBridge::isSetupCommand(const QString& type) {
     return type == "session.setup.preview" || type == "session.setup.start" ||
-           type == "session.setup.status" || type == "session.setup.stop";
+           type == "session.setup.status" || type == "session.setup.stop" ||
+           type == "session.setup.revoke";
 }
 
 // The newest setup job of a worktree, whichever conversation started it. Finished jobs are kept
@@ -103,6 +77,7 @@ QJsonObject ManagedTaskBridge::setupJob(const QString& worktree) const {
             {"state", task.value("state")},
             {"reason", task.value("reason")},
             {"live", !terminal(task)},
+            {"asks", task.value("state") == "queued" && setupQuestions_.contains(id)},
             {"owner_session_id", owner.sessionId},
             {"owner_generation", owner.generation},
             {"created_at", task.value("created_at")},
@@ -112,6 +87,7 @@ QJsonObject ManagedTaskBridge::setupJob(const QString& worktree) const {
             {"digest", recorded.value("digest")},
             {"base_ref", recorded.value("base_ref")},
             {"runs_on", recorded.value("runs_on")},
+            {"automatic", recorded.value("automatic")},
             {"build", recorded.value("build")},
             {"test", recorded.value("test")},
             {"identity", recorded.value("identity")},
@@ -237,6 +213,15 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
                     guard->startSetup(*plan, state, owner, payload, done);
                     return;
                 }
+                if (type == "session.setup.revoke") {
+                    // Everything approved for the repository in this place, not only the content
+                    // shown. A setup that still waits finds it gone when its turn comes.
+                    if (plan->approval.repository.isEmpty() ||
+                        !guard->approvals_.withdraw(plan->approval)) {
+                        done(failure("storage_error", "The approval could not be withdrawn."));
+                        return;
+                    }
+                }
                 done(guard->setupPreview(*plan, state, current->stored.executionPolicy, context));
             },
             Qt::QueuedConnection);
@@ -250,6 +235,8 @@ QJsonObject ManagedTaskBridge::setupPreview(const setup::SetupPlan& plan,
     reply.insert("ok", true);
     reply.insert("context_revision", contextRevision);
     reply.insert("machine", QSysInfo::machineHostName());
+    reply.insert("approved", approvals_.holds(reply.value("digest").toString()));
+    reply.insert("approved_other", approvals_.holdsOther(plan.approval));
     // Setup steps that finished on this machine and still count; a Runner says it in its log.
     if (plan.ok() && !plan.remote())
         reply.insert("finished",
@@ -282,12 +269,17 @@ void ManagedTaskBridge::startSetup(const setup::SetupPlan& plan, const setup::Se
     }
     const auto key = payload.value("client_request_id").toString();
     if (key.isEmpty() || payload.value("digest").toString().isEmpty()) {
-        done(failure("invalid_request", "A setup needs a request key and the approved digest."));
+        done(failure("invalid_request", "A setup needs a request key and the digest shown."));
         return;
     }
-    // The digest is the approval: anything that changed since it was shown needs another one.
-    if (payload.value("digest").toString() != plan.digest) {
-        done(previewed(failure("approval_changed", "The setup changed since you approved it.")));
+    // What was shown is what may be approved: another file or another target is shown first.
+    const auto digest = plan.approval.digest();
+    if (payload.value("digest").toString() != digest) {
+        done(previewed(failure("approval_changed", "The setup changed since it was shown.")));
+        return;
+    }
+    if (!approvals_.holds(digest) && payload.value("approve") != true) {
+        done(previewed(failure("approval_required", "Approve this setup first.")));
         return;
     }
     if (host_->workspaceWorktreeRemovalPending(plan.worktree.root)) {
@@ -301,85 +293,11 @@ void ManagedTaskBridge::startSetup(const setup::SetupPlan& plan, const setup::Se
         done(refused);
         return;
     }
-    const bool fresh = payload.value("fresh").toBool();
-    const auto tag = QString::fromLatin1(
-        QCryptographicHash::hash((key + u'\n' + plan.digest).toUtf8(), QCryptographicHash::Sha256)
-            .toHex()
-            .left(12));
-    QJsonObject spec{{"client_request_id", key},
-                     {"kind", "process"},
-                     {"title", titleOf(plan)},
-                     {"timeout_ms", qint64(plan.config.timeoutMinutes) * 60 * 1000},
-                     // A person asked for this and sees its state; the agent's turn is not resumed.
-                     {"on_completion", "notify"},
-                     {"execution_spec", QJsonObject{{"explicit_shell_command",
-                                                     setup::driverScript(plan, {tag, fresh})},
-                                                    {"cwd", plan.worktree.root},
-                                                    {"env_delta", QJsonObject{}}}}};
-    if (plan.labels)
-        spec.insert("runs_on", QJsonArray::fromStringList(*plan.labels));
-    const auto root = plan.worktree.root;
-    ManagedTaskContext context{owner,
-                               root,
-                               stored.adapter,
-                               stored.model,
-                               stored.effort,
-                               [root](const QString& candidate) { return candidate == root; },
-                               {}};
-    context.executionPolicy = policy;
-    auto admitted = validateManagedTask(runner::entry::normalizedRequest(spec), context);
-    if (!admitted.error.isEmpty()) {
-        done(failure(admitted.errorCode, admitted.error));
+    if (!approvals_.grant(plan.approval, QDateTime::currentMSecsSinceEpoch())) {
+        done(failure("storage_error", "The approval could not be stored."));
         return;
     }
-    if (admitted.intent.runsOn) {
-        const auto refused =
-            remoteJobs_ ? remoteJobs_->admit(admitted.intent, admitted.execution)
-                        : failure("runner_unavailable", "No runner is available to this machine.");
-        if (!refused.isEmpty()) {
-            done(refused);
-            return;
-        }
-    }
-    // Only this path writes it: a job that carries it was approved by its digest.
-    admitted.intent.executionMetadata.insert(
-        "worktree_setup",
-        QJsonObject{{"worktree", root},
-                    {"identity", plan.worktree.identity},
-                    {"base_ref", plan.base->ref},
-                    {"base_commit", plan.base->commit},
-                    {"runs_on", plan.labels ? QJsonValue(QJsonArray::fromStringList(*plan.labels))
-                                            : QJsonValue()},
-                    {"build", plan.build},
-                    {"test", plan.test},
-                    {"digest", plan.digest},
-                    {"tag", tag}});
-    const QPointer<ManagedTaskBridge> guard(this);
-    runtime_->start(admitted.intent, admitted.execution,
-                    [guard, root, done = std::move(done)](const QJsonObject& reply) {
-                        if (!reply.value("ok").toBool() || !guard) {
-                            done(reply);
-                            return;
-                        }
-                        done({{"ok", true},
-                              {"reused", reply.value("reused").toBool()},
-                              {"job", guard->setupJob(root)}});
-                    });
-}
-
-// A setup can wait long for its slot or its Runner. What it was approved for is read again just
-// before it leaves the queue; empty when nothing changed, and for every other job.
-QString ManagedTaskBridge::setupLaunchProblem(const QJsonObject& task) const {
-    const auto recorded = task.value("execution").toObject().value("worktree_setup").toObject();
-    if (recorded.isEmpty())
-        return {};
-    const auto owner = host_->sessions_.constFind(task.value("owner_session_id").toString());
-    if (owner == host_->sessions_.cend() ||
-        (owner->stored.executionPolicy != "ask" && owner->stored.executionPolicy != "full"))
-        return QStringLiteral("permission_denied");
-    const auto plan = setup::buildPlan(requestOf(recorded));
-    if (!plan.ok() || plan.digest != recorded.value("digest").toString())
-        return QStringLiteral("setup_changed");
-    return {};
+    queueSetup(plan, {.owner = owner, .key = key, .fresh = payload.value("fresh").toBool()},
+               std::move(done));
 }
 } // namespace faifocode::daemon

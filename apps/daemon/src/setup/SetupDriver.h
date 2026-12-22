@@ -6,9 +6,9 @@
 #include <QJsonObject>
 #include <QString>
 
-// The one shell script a setup job runs, on this machine or on a Runner: it checks the approved
-// files and directories, skips setup steps that already finished there, runs the rest in order
-// and stops at the first that fails. It says where it is in lines only it knows the tag of.
+// The one shell script a setup job runs, on this machine or on a Runner: it skips setup steps that
+// already finished there, runs the rest in order and stops at the first that fails. It says where
+// it is in lines only it knows the tag of.
 namespace faifocode::daemon::setup {
 
 struct DriverOptions final {
@@ -25,8 +25,8 @@ struct SetupProgress final {
     QString section;
     QString name;
     int reused{-1};  // setup steps skipped because they had finished; -1 when not said yet
-    QString outcome; // done, failed, cancelled, changed, directory, output or empty
-    QString detail;  // the path of changed, directory and output
+    QString outcome; // done, failed, cancelled, directory, output or empty
+    QString detail;  // the path of directory and output
     int exitCode{0};
 };
 // Follows a job's output page by page, so a long log never hides which step is running.

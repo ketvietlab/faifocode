@@ -1186,10 +1186,29 @@ class BackgroundTaskLedgerTest final : public QObject {
             QCOMPARE(taskId(ledger.claimNext()), first);
             QCOMPARE(taskId(ledger.claimNext()), build); // passes the waiting setup
             QVERIFY(ledger.claimNext().value("task").isNull());
+            // Back in the queue it holds nothing, and waits for another answer.
+            const auto claimed = ledger.runtimeTask(first).value("revision").toInteger();
+            QCOMPARE(ledger.releaseUnlaunched(first, claimed - 1).value("error_code"),
+                     "revision_conflict");
+            const auto released = ledger.releaseUnlaunched(first, claimed);
+            QVERIFY(released.value("ok").toBool());
+            QCOMPARE(released.value("task").toObject().value("state"), "queued");
+            QCOMPARE(released.value("task").toObject().value("permission_approved"), false);
+            QVERIFY(!ledger.releaseUnlaunched(first, claimed + 1).value("ok").toBool());
+            QCOMPARE(taskId(ledger.claimNext()), second);
+            const auto turn = ledger.runtimeTask(second).value("revision").toInteger();
+            QVERIFY(ledger.releaseUnlaunched(second, turn).value("ok").toBool());
+            BackgroundTaskChange again;
+            again.state = "queued";
+            again.permissionApproved = true;
+            for (const auto& [id, revision] :
+                 {std::pair{first, claimed + 1}, std::pair{second, turn + 1}})
+                QVERIFY(ledger.change(id, revision, again).value("ok").toBool());
+            QCOMPARE(taskId(ledger.claimNext()), first);
             // What a job is refused for when it leaves the queue.
             BackgroundTaskChange changed;
             changed.state = "failed";
-            changed.reason = "setup_changed";
+            changed.reason = "approval_withdrawn";
             changed.neverLaunched = true;
             const auto revision = ledger.runtimeTask(first).value("revision").toInteger();
             QVERIFY(ledger.change(first, revision, changed).value("ok").toBool());

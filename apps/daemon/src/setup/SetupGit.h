@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -51,24 +50,13 @@ struct ConfigFile final {
 [[nodiscard]] std::optional<BaseRef> resolveBaseRef(const WorktreeFacts& worktree,
                                                     const QString& ref, const QString& reason);
 [[nodiscard]] ConfigFile readConfigFile(const WorktreeFacts& worktree, const BaseRef& base);
-// Those of `paths` (relative to the root) that Git ignores; nullopt when Git could not tell.
-[[nodiscard]] std::optional<QStringList> ignoredPaths(const WorktreeFacts& worktree,
-                                                      const QStringList& paths);
-// Whether the worktree has a file at or below `path` that Git does not ignore, which is what a
-// snapshot takes; nullopt when Git could not tell.
-[[nodiscard]] std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& path);
-
-// Every file of the worktree that Git does not ignore, as it is now, as one digest: the index, and
-// the content (or where a link leads) of each file that differs from it or that Git does not
-// track. What a command runs without naming it, such as a module it imports, is in it. `error`
-// says why it could not be read; the digest is empty then.
-struct WorktreeContent final {
-    QString digest;
-    // The same without what is at or below an output, and with the commit that is checked out.
-    QString inputs;
-    QString error;
-};
-[[nodiscard]] WorktreeContent worktreeContent(const WorktreeFacts& worktree,
-                                              const QStringList& outputs);
+// Whether `path` is there and really below the worktree's root, outside its Git files, wherever
+// its links lead.
+[[nodiscard]] bool holds(const WorktreeFacts& worktree, const QString& path);
+// Whether the worktree is still what `commit` holds: that commit, and no file changed or added
+// that Git does not ignore. False as well when Git could not tell.
+[[nodiscard]] bool untouchedSince(const QString& worktree, const QString& commit);
+// What tells a worktree from one made again at the same path, from its own git directory.
+[[nodiscard]] QString worktreeIdentity(const QString& gitDirectory);
 
 } // namespace faifocode::daemon::setup

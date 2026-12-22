@@ -3,10 +3,7 @@
 #include "ToolLocations.h"
 #include "setup/SetupConfig.h"
 
-#include <QCryptographicHash>
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -26,13 +23,10 @@ QString labelOf(const QString& ref) {
     return ref;
 }
 
-struct GitAnswer {
-    int exitCode{-1};
-    QByteArray output;
-};
+} // namespace
 
-std::optional<GitAnswer> answerOf(const QString& directory, const QStringList& arguments,
-                                  const QByteArray& input, const qsizetype maximumBytes) {
+std::optional<QByteArray> runSetupGit(const QString& directory, const QStringList& arguments,
+                                      const qsizetype maximumBytes) {
     const QString executable = tool_locations::findTool(QStringLiteral("git"));
     if (executable.isEmpty() || directory.isEmpty())
         return std::nullopt;
@@ -49,27 +43,16 @@ std::optional<GitAnswer> answerOf(const QString& directory, const QStringList& a
     process.start(executable,
                   QStringList{QStringLiteral("-c"), QStringLiteral("core.fsmonitor=false")} +
                       arguments);
-    if (!input.isEmpty())
-        process.write(input);
     process.closeWriteChannel();
     if (!process.waitForFinished(gitTimeoutMs)) {
         process.kill();
         process.waitForFinished(1000);
         return std::nullopt;
     }
-    if (process.exitStatus() != QProcess::NormalExit)
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
         return std::nullopt;
-    GitAnswer answer{process.exitCode(), process.readAllStandardOutput()};
-    if (answer.output.size() > maximumBytes)
-        return std::nullopt;
-    return answer;
-}
-} // namespace
-
-std::optional<QByteArray> runSetupGit(const QString& directory, const QStringList& arguments,
-                                      const qsizetype maximumBytes) {
-    const auto answer = answerOf(directory, arguments, {}, maximumBytes);
-    return answer && answer->exitCode == 0 ? std::optional(answer->output) : std::nullopt;
+    const QByteArray output = process.readAllStandardOutput();
+    return output.size() <= maximumBytes ? std::optional(output) : std::nullopt;
 }
 
 std::optional<WorktreeFacts> readWorktree(const QString& path) {
@@ -89,10 +72,7 @@ std::optional<WorktreeFacts> readWorktree(const QString& path) {
     facts.repository = QFileInfo(lines.at(2)).canonicalFilePath();
     if (facts.gitDirectory.isEmpty() || facts.repository.isEmpty())
         return std::nullopt;
-    const QDateTime born = directory.birthTime();
-    facts.identity =
-        facts.gitDirectory + u'|' +
-        (born.isValid() ? QString::number(born.toMSecsSinceEpoch()) : QStringLiteral("0"));
+    facts.identity = worktreeIdentity(facts.gitDirectory);
     facts.branch =
         line(runSetupGit(facts.root, {QStringLiteral("symbolic-ref"), QStringLiteral("--quiet"),
                                       QStringLiteral("--short"), QStringLiteral("HEAD")}));
@@ -184,121 +164,30 @@ ConfigFile readConfigFile(const WorktreeFacts& worktree, const BaseRef& base) {
     return file;
 }
 
-std::optional<QStringList> ignoredPaths(const WorktreeFacts& worktree, const QStringList& paths) {
-    if (paths.isEmpty())
-        return QStringList();
-    QByteArray input;
-    for (const QString& path : paths)
-        input += path.toUtf8() + '\0';
-    const auto answer =
-        answerOf(worktree.root,
-                 {QStringLiteral("check-ignore"), QStringLiteral("-z"), QStringLiteral("--stdin")},
-                 input, 256 * 1024);
-    // 1 when no path is ignored.
-    if (!answer || answer->exitCode < 0 || answer->exitCode > 1)
-        return std::nullopt;
-    QStringList ignored;
-    for (const QByteArray& path : answer->output.split('\0'))
-        if (!path.isEmpty())
-            ignored.append(QString::fromUtf8(path));
-    return ignored;
+bool holds(const WorktreeFacts& worktree, const QString& path) {
+    const QString place = QFileInfo(path).canonicalFilePath();
+    return place == worktree.root ||
+           (place.startsWith(worktree.root + u'/') &&
+            !(place + u'/').startsWith(worktree.root + QStringLiteral("/.git/")));
 }
 
-std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& path) {
-    const auto answer =
-        answerOf(worktree.root,
-                 {QStringLiteral("--literal-pathspecs"), QStringLiteral("ls-files"),
-                  QStringLiteral("-z"), QStringLiteral("--cached"), QStringLiteral("--others"),
-                  QStringLiteral("--exclude-standard"), QStringLiteral("--"), path},
-                 {}, 16 * 1024 * 1024);
-    if (!answer || answer->exitCode != 0)
-        return std::nullopt;
-    return !answer->output.isEmpty();
+QString worktreeIdentity(const QString& gitDirectory) {
+    const QDateTime born = QFileInfo(gitDirectory).birthTime();
+    return gitDirectory + u'|' +
+           (born.isValid() ? QString::number(born.toMSecsSinceEpoch()) : QStringLiteral("0"));
 }
 
-WorktreeContent worktreeContent(const WorktreeFacts& worktree, const QStringList& outputs) {
-    constexpr qsizetype maximumListing = 64 * 1024 * 1024;
-    constexpr int maximumChanged = 4096;
-    constexpr qint64 maximumBytes = 256 * 1024 * 1024;
-    const auto index =
-        runSetupGit(worktree.root,
-                    {QStringLiteral("ls-files"), QStringLiteral("--stage"), QStringLiteral("-z")},
-                    maximumListing);
+bool untouchedSince(const QString& worktree, const QString& commit) {
+    if (commit.isEmpty() ||
+        line(runSetupGit(worktree, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                    QStringLiteral("--quiet"), QStringLiteral("HEAD")})) != commit)
+        return false;
+    // One changed file is enough to know, so a long answer is not read: it fails as too large.
     const auto status =
-        runSetupGit(worktree.root,
-                    {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
-                     QStringLiteral("-z"), QStringLiteral("--untracked-files=all"),
-                     QStringLiteral("--no-renames"), QStringLiteral("--ignore-submodules=none")},
-                    maximumListing);
-    const QString head =
-        line(runSetupGit(worktree.root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
-                                         QStringLiteral("--quiet"), QStringLiteral("HEAD")}));
-    if (!index || !status)
-        return {{}, {}, QStringLiteral("Git could not list this worktree's files.")};
-    QList<QByteArray> made;
-    for (const QString& output : outputs)
-        made.append(output.toUtf8());
-    const auto isMade = [&](const QByteArray& path) {
-        return std::any_of(made.cbegin(), made.cend(), [&](const QByteArray& output) {
-            return path == output || path.startsWith(output + '/');
-        });
-    };
-    QCryptographicHash all(QCryptographicHash::Sha256);
-    QCryptographicHash inputs(QCryptographicHash::Sha256);
-    all.addData(*index);
-    inputs.addData(head.toUtf8());
-    // <mode> SP <object> SP <stage> TAB <path>
-    for (const QByteArray& entry : index->split('\0'))
-        if (!isMade(entry.sliced(entry.indexOf('\t') + 1)))
-            inputs.addData(entry + '\0');
-    int changed = 0;
-    qint64 bytes = 0;
-    const QDir root(worktree.root);
-    for (const QByteArray& entry : status->split('\0')) {
-        // "XY path": Y says how the file differs from the index, ?? that Git does not track it.
-        if (entry.size() < 4 || (entry.at(1) == ' ' && !entry.startsWith("??")))
-            continue;
-        const QByteArray name = entry.sliced(3);
-        if (++changed > maximumChanged)
-            return {{},
-                    {},
-                    QStringLiteral("More than %1 files of this worktree are not committed. Commit "
-                                   "them, or let Git ignore what a build makes.")
-                        .arg(maximumChanged)};
-        const QFileInfo file(root.filePath(QString::fromUtf8(name)));
-        QByteArray found;
-        if (file.isSymLink()) {
-            found = "link " + file.symLinkTarget().toUtf8();
-        } else if (file.isFile()) {
-            bytes += file.size();
-            QFile content(file.filePath());
-            QCryptographicHash hash(QCryptographicHash::Sha256);
-            if (bytes > maximumBytes)
-                return {{},
-                        {},
-                        QStringLiteral("The files of this worktree that are not committed are "
-                                       "too large to check before every run.")};
-            if (!content.open(QIODevice::ReadOnly) || !hash.addData(&content))
-                return {{}, {}, QStringLiteral("%1 could not be read.").arg(file.filePath())};
-            found = "file " + hash.result();
-        } else if (!file.exists()) {
-            found = "absent";
-        } else {
-            return {{},
-                    {},
-                    QStringLiteral("%1 has changes that Git does not list file by file, such as a "
-                                   "submodule or another repository. Commit them, or remove it.")
-                        .arg(QString::fromUtf8(name))};
-        }
-        const QByteArray fact = QByteArray::number(name.size()) + ' ' + name + '\0' +
-                                QByteArray::number(found.size()) + ' ' + found;
-        all.addData(fact);
-        if (!isMade(name))
-            inputs.addData(fact);
-    }
-    return {QString::fromLatin1(all.result().toHex()),
-            QString::fromLatin1(inputs.result().toHex()),
-            {}};
+        runSetupGit(worktree, {QStringLiteral("status"), QStringLiteral("--porcelain"),
+                               QStringLiteral("--untracked-files=normal"),
+                               QStringLiteral("--ignore-submodules=none")});
+    return status && status->isEmpty();
 }
 
 } // namespace faifocode::daemon::setup

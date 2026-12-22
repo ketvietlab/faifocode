@@ -328,13 +328,13 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     QTRY_VERIFY((card = findVisualItem(root, "backgroundTaskCard_job")) &&
                 card->property("meta").toString() == "Waiting for a Runner with os:linux");
     setup.insert("state", "failed");
-    setup.insert("reason", "setup_changed");
+    setup.insert("reason", "approval_withdrawn");
     setup.insert("ended_at", QDateTime::currentMSecsSinceEpoch());
     setup.insert("revision", 23);
     view.setBackgroundTasks({setup});
     QQuickItem* again = nullptr;
     QTRY_VERIFY((again = findVisualItem(root, "setupAgain_job")) && again->isVisible());
-    capture("setup-changed");
+    capture("setup-withdrawn");
     QSignalSpy setupRequested(&view, &faifocode::AgentWorkspaceView::worktreeSetupRequested);
     QVERIFY(QMetaObject::invokeMethod(again, "clicked"));
     QCOMPARE(setupRequested.size(), 1);
