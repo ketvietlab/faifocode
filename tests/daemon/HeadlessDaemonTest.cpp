@@ -123,6 +123,18 @@ bool prepareCredential(const QString& path, const QString& kind) {
            QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                            QFileDevice::ReadGroup);
 }
+// The daemon writes local.token before it opens its endpoint, so only a connection shows that
+// faifoctl can be answered.
+bool acceptsConnections(const QString& endpoint) {
+    QLocalSocket socket;
+    socket.connectToServer(endpoint);
+    return socket.waitForConnected(100);
+}
+// What one faifoctl run left behind, for the message of a failed check.
+QByteArray outcome(const QProcess& cli, const QByteArray& errors) {
+    return cli.arguments().join(' ').toUtf8() + ": exit " + QByteArray::number(cli.exitCode()) +
+           ", stderr: " + errors;
+}
 } // namespace
 class HeadlessDaemonTest final : public QObject {
     Q_OBJECT
@@ -864,12 +876,14 @@ class HeadlessDaemonTest final : public QObject {
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")),
                                  10000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
 
         QProcess cli;
         cli.setProcessEnvironment(environment);
         cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
         QVERIFY(cli.waitForFinished(20000));
-        QCOMPARE(cli.exitCode(), 0);
+        QVERIFY2(cli.exitCode() == 0, outcome(cli, cli.readAllStandardError()).constData());
         QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
 
         // The local credential is required even for a client that reaches the pipe.
@@ -880,7 +894,7 @@ class HeadlessDaemonTest final : public QObject {
         cli.start(FAIFOCODE_TEST_CTL,
                   {"--timeout", "2", "--token-file", wrong.fileName(), "workspace", "list"});
         QVERIFY(cli.waitForFinished(8000));
-        QVERIFY(cli.exitCode() != 0);
+        QVERIFY2(cli.exitCode() != 0, outcome(cli, cli.readAllStandardError()).constData());
 
         // Clean stop: the console event ends the loop and the process exits normally.
         if (!::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(daemon.processId())) ||
@@ -927,15 +941,17 @@ class HeadlessDaemonTest final : public QObject {
             }
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
         QProcess cli;
         cli.setProcessEnvironment(environment);
         cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "5", "workspace", "add", directory.path()});
         QVERIFY(cli.waitForFinished(8000));
-        QCOMPARE(cli.exitCode(), 0);
+        QVERIFY2(cli.exitCode() == 0, outcome(cli, cli.readAllStandardError()).constData());
         QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
         cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
         QVERIFY(cli.waitForFinished(20000));
-        QCOMPARE(cli.exitCode(), 0);
+        QVERIFY2(cli.exitCode() == 0, outcome(cli, cli.readAllStandardError()).constData());
         const auto catalog = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
         QVERIFY(catalog.value("ok").toBool());
         QVERIFY(catalog.value("sessions").isArray());
@@ -952,7 +968,7 @@ class HeadlessDaemonTest final : public QObject {
         cli.start(FAIFOCODE_TEST_CTL,
                   {"--timeout", "1", "--token-file", wrong.fileName(), "workspace", "list"});
         QVERIFY(cli.waitForFinished(4000));
-        QVERIFY(cli.exitCode() != 0);
+        QVERIFY2(cli.exitCode() != 0, outcome(cli, cli.readAllStandardError()).constData());
         daemon.terminate();
         QVERIFY(daemon.waitForFinished(5000));
         QCOMPARE(daemon.exitStatus(), QProcess::NormalExit);
@@ -985,6 +1001,8 @@ class HeadlessDaemonTest final : public QObject {
             }
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
         const QList<QStringList> commands{{"runner", "pair", "create"},
                                           {"--runner", "runner-a", "runner", "pair", "create"},
                                           {"runner", "pair", "status", "ticket-a"},
@@ -1000,10 +1018,11 @@ class HeadlessDaemonTest final : public QObject {
         for (const QStringList& command : commands) {
             cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
             QVERIFY(cli.waitForFinished(8000));
-            QCOMPARE(cli.exitCode(), 1);
-            QVERIFY(cli.readAllStandardOutput().isEmpty());
-            QVERIFY2(cli.readAllStandardError().startsWith("runner_unavailable: "),
-                     qPrintable(command.join(' ')));
+            const QByteArray errors = cli.readAllStandardError();
+            const QByteArray context = outcome(cli, errors);
+            QVERIFY2(cli.exitCode() == 1, context.constData());
+            QVERIFY2(cli.readAllStandardOutput().isEmpty(), context.constData());
+            QVERIFY2(errors.startsWith("runner_unavailable: "), context.constData());
         }
         // Usage errors never reach the daemon; there is no approval without a code.
         for (const QStringList& command :
@@ -1013,8 +1032,10 @@ class HeadlessDaemonTest final : public QObject {
                                 {"runner", "pair", "create", "--yes"}}) {
             cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
             QVERIFY(cli.waitForFinished(8000));
-            QVERIFY2(cli.exitCode() != 0, qPrintable(command.join(' ')));
-            QVERIFY(!cli.readAllStandardError().startsWith("runner_unavailable"));
+            const QByteArray errors = cli.readAllStandardError();
+            const QByteArray context = outcome(cli, errors);
+            QVERIFY2(cli.exitCode() != 0, context.constData());
+            QVERIFY2(!errors.startsWith("runner_unavailable"), context.constData());
         }
 #endif
     }
