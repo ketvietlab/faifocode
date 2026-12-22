@@ -523,7 +523,7 @@ Claude usage/budget regressions additionally run `faifocode_claude_account_usage
 rotation and sanitized authorization failure), sidecar `session-usage.test.mjs` and
 `usage.test.mjs`, the daemon Claude adapter suite, and native workspace/settings suites.
 These use fake SDK/network/storage only. The native panel test checks distinct query
-budget/session total/account total and captures `/tmp/faifocode-claude-usage.png`.
+budget/session total/account total and captures `faifocode-claude-usage.png` in the temporary directory.
 Live organization reporting requires the user's separately configured Admin key; tests
 never use a real key, Keychain item or inference quota.
 
