@@ -398,7 +398,7 @@ class MachineImageSendTest final : public QObject {
             QStringLiteral("faifocode-image-refused-%1").arg(QCoreApplication::applicationPid());
         FakeDaemon daemon(name);
         daemon.features.append("provider.runtime_status");
-        daemon.providers = {QJsonObject{{"provider", "copilot"}, {"capabilities", QJsonArray{}}}};
+        daemon.providers = {QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{}}}};
         SshMachineStore store(directory.filePath("machines.json"));
         const SshTarget target{"devbox", "dev", 2222};
         QVERIFY(store.add(target));
@@ -412,14 +412,13 @@ class MachineImageSendTest final : public QObject {
         manager.activate("/home/dev/app");
         QTRY_VERIFY(manager.isAvailable());
         manager.providerStatus()->refresh();
-        QTRY_VERIFY(manager.providerStatus()->refuses("copilot", "images"));
+        QTRY_VERIFY(manager.providerStatus()->refuses("codex", "images"));
         QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
-        manager.submitPrompt("/home/dev/app", "look", {{"provider", "copilot"}},
+        manager.submitPrompt("/home/dev/app", "look", {},
                              {imageAttachment(writeImage(files_.filePath("refused.png"), 8))});
         QCOMPARE(changes.size(), 1);
         const QString error = changes.first().at(2).toMap().value("error").toString();
-        QVERIFY2(error.contains("GitHub Copilot on this machine does not take images"),
-                 qPrintable(error));
+        QVERIFY2(error.contains("Codex on this machine does not take images"), qPrintable(error));
         QVERIFY(error.contains("Your draft has been kept."));
         QVERIFY(!daemon.requests.contains("session.start_turn"));
     }
