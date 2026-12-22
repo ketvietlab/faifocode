@@ -133,6 +133,7 @@ if(NOT WIN32)
     target_include_directories(faifocode_daemon_workspace_file_names_tests
         PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 endif()
+faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
 faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)

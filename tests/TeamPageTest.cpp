@@ -18,6 +18,7 @@
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
 #include "TeamLanguage.h"
+#include "daemon/TestSettings.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamGoal.h"
@@ -196,6 +197,7 @@ class TeamPageTest final : public QObject {
 
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings("TeamPageTest");
         faifo::Style::install(*qApp);
     }
 

@@ -826,6 +826,30 @@ paths are listed and writes are allowed.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
 
+### Owner search operations (ADR 0144 phase 3)
+
+A machine window's Search and Quick Open use `search.start`, `search.next` and
+`search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
+apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
+
+- **Start.** `search_id` is chosen by the client, so a request replayed after a
+  reconnect finds the search it began. `path` must be a registered worktree
+  (`outside_workspace`), and `kind` is `files` or `text`. A text search takes
+  `query`, `match_case`, `whole_word`, `regex`, `include` (globs, `!` excludes)
+  and `open_files`, the relative paths the client searches itself.
+- **Pages.** `search.next` takes a `cursor` and returns `items`, the next
+  `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
+  1 second when nothing is ready. The last page can be asked for again.
+- **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
+  match as `[line, column, length, preview]` and `more` when the file goes on in
+  the next item, or `{path, open}` for a file named in `open_files`.
+- **Scope.** The listing and matching are core's, on worker threads: what Git
+  ignores and anything behind a symlink is left out, and so are files over 5 MiB.
+- **Limits.** 50,000 files unless the client asks for more, up to 200,000;
+  10,000 matches; 32 MiB of results; 64 MiB of Git listing; 8 searches
+  (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
+  dropped (`search_expired`).
+
 ### Terminals of a Linux machine
 
 The daemon of a Linux host runs shells for a machine window

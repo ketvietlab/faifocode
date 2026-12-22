@@ -217,9 +217,14 @@ void MainWindow::ensureAgentWorkspace() {
                                             QDir::cleanPath(executionPath), executionPath)
                                       : sidebarRepositoryForPath(executionPath))
                             .fileName());
-                    if (gitPathForWindow(executionPath) !=
-                        gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
-                                                                    : fileContextRoot_))
+                    // A repository taken off the machine's list is not shown again until it is
+                    // back.
+                    const bool removed =
+                        machine_.isRemote() && machineFolderRemoved(QDir::cleanPath(executionPath));
+                    if (!removed &&
+                        gitPathForWindow(executionPath) !=
+                            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
+                                                                        : fileContextRoot_))
                         setFileContextWorktree(executionPath);
                     scheduleSidebarRefresh(true);
                     agentWorkspace_->setSessionState(agentManager_->title(path),

@@ -1123,6 +1123,29 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
     QVERIFY(label.endsWith(QStringLiteral(" x")));
     const QString output = QString(1024 * 1024, QLatin1Char('m')) + QStringLiteral(" done");
     QCOMPARE(TranscriptSanitizer::text(output), output);
+
+    // A Windows path is not a URL: it stays as written, and is redacted like any other text.
+    for (const QString& file :
+         {QStringLiteral("C:/work/100%20.md"), QString::fromUtf8("D:\\dự-án\\kế-hoạch#1.md"),
+          QStringLiteral("c:/work/./README.md")})
+        QCOMPARE(TranscriptSanitizer::text(file), file);
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("C:/work/token=leak")),
+             QStringLiteral("C:/work/token=[redacted]"));
+    // One letter does not make a drive, and a drive path hides no secret: a query or a
+    // fragment of assignments is redacted either way.
+    for (const QString& link :
+         {QStringLiteral("x:login?access_token=sample"), QStringLiteral("x:login#code=sample"),
+          QStringLiteral("C:/work/a.md?access_token=sample"),
+          QStringLiteral("C:/work/a.md#code=sample"),
+          QStringLiteral("C:\\work\\a.md?access_token=sample"),
+          QStringLiteral("C:\\work\\a.md#code=sample"),
+          QStringLiteral("x://user:sample@host/login"),
+          QStringLiteral("x://o'neil:sample@host/login"),
+          QStringLiteral("x://user:o'sample@host/login")}) {
+        const QString safe = TranscriptSanitizer::text(link);
+        QVERIFY2(!safe.contains(QStringLiteral("sample")), qPrintable(safe));
+        QVERIFY2(safe.contains(QStringLiteral("redacted")), qPrintable(safe));
+    }
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
