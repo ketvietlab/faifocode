@@ -243,11 +243,13 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
         // Qt resolves a path to remove it, so one removed while a link stood there is still listed.
         if (watcher_.directories().contains(directory))
             watcher_.removePath(directory);
+        removeFilesBelow(directory);
         if (!watcher_.addPath(directory)) {
             returnBudget(1);
             return Added::Limit;
         }
         directories_.insert(directory);
+        watchFiles();
         return Added::Yes;
     }
     void remove(const QString& directory) override {
@@ -276,6 +278,16 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
         for (const auto& path : paths)
             if (path == directory || path.startsWith(directory + '/'))
                 remove(path);
+        removeFilesBelow(directory);
+    }
+
+    // A file keeps the watch on the folder it was in. On Windows both share one handle, so a new
+    // folder at the same path would go on reporting the old one.
+    void removeFilesBelow(const QString& directory) {
+        const auto files = watcher_.files();
+        for (const auto& file : files)
+            if (file.startsWith(directory + '/'))
+                watcher_.removePath(file);
     }
 
     // Qt says nothing about a folder replaced by a link to another one; its parent did change.
