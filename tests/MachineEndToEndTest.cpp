@@ -895,6 +895,16 @@ class MachineEndToEndTest final : public QObject {
                                        "found/large.txt", "notes.md"}));
         QCOMPARE(search->resultMatchCount(), 6);
         screenshot(remote, "ssh-machine-search");
+        // notes.md is open in two tabs. The one with unsaved text counts, whichever it is.
+        QCOMPARE(notesTabs().size(), 2);
+        auto* otherNotes =
+            notesTabs().first() == notesEditor ? notesTabs().last() : notesTabs().first();
+        QVERIFY(notesEditor->reloadFromDisk().ok);
+        otherNotes->replaceAllText("needle in the other tab\n");
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "notes.md"}));
+        QCOMPARE(names(), QStringList{"notes.md"});
+        QVERIFY(otherNotes->reloadFromDisk().ok);
+        notesEditor->replaceAllText("needle in a tab\n");
         QVERIFY(lookFor({.query = "needle",
                          .matchCase = true,
                          .wholeWord = true,
