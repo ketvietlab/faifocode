@@ -1,16 +1,3 @@
 # Tests the pro-windows CI job does not run, one "name reason" per line
 # (tools/ci/shard_tests.py --exclude). A name the suite does not have fails the job.
 # Remove a line when the named task has merged its fix.
-faifocode_agent_tests T-2: expects five providers, the table lists six
-faifocode_conversation_attention_tests T-2: desktop test assumes a POSIX system
-faifocode_desktop_daemon_client_tests T-2: desktop test assumes a POSIX system
-faifocode_desktop_default_provider_tests T-2: desktop test assumes a POSIX system
-faifocode_desktop_document_modes_tests T-2: offscreen Windows finds no fonts
-faifocode_sidebar_repository_order_tests T-2: relies on QFile::link making a symlink
-faifocode_team_commands_tests T-2: no organization name, so QSettings drops writes
-faifocode_team_goal_form_tests T-2: offscreen Windows finds no fonts
-faifocode_team_page_tests T-2: no organization name, so QSettings drops writes
-faifocode_team_sidebar_window_tests T-2: offscreen Windows finds no fonts
-faifocode_team_task_tests T-4: FaifoEngine can crash in SessionHost::beginTurn
-faifocode_transcript_file_opening_tests T-2: drive letter paths are read as URLs
-faifocode_workspace_tests T-2: offscreen Windows finds no fonts

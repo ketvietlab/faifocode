@@ -120,6 +120,8 @@ QJsonArray features(const int minor) {
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),
+            // git.branches and git.worktree.add; git.discard and the revisions it checks.
+            QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
             QStringLiteral("transport.oversized/1")};
 }
 

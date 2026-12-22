@@ -47,6 +47,7 @@ class GitParserTest final : public QObject {
   private slots:
     void parsesPorcelainV2Status();
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
+    void machineDiscardKeepsTheSamePathLocalFile();
     void machineDiscoveryCanRetryAfterBusy_data();
     void machineDiscoveryCanRetryAfterBusy();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
@@ -728,6 +729,74 @@ void GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched() {
     QFile localFile(filePath);
     QVERIFY(localFile.open(QIODevice::ReadOnly));
     QCOMPARE(localFile.readAll(), QByteArray("local copy\n"));
+}
+
+// Discard Changes on a machine names the file and the revision that was shown; the local file at
+// the same path is neither restored nor moved to this computer's Trash.
+void GitParserTest::machineDiscardKeepsTheSamePathLocalFile() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath("notes.md"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "notes.md"}));
+    QVERIFY(commitGitFixture(git, root));
+    QVERIFY(writeGitFixture(root.filePath("notes.md"), "local edit\n"));
+
+    faifocode::GitService service;
+    service.setRunner([&](const QStringList& args, const QString&,
+                          faifocode::GitService::CommandCallback done) {
+        const QByteArray rootLine = root.path().toUtf8() + '\n';
+        if (args.contains("rev-parse"))
+            done(0, args.contains("--absolute-git-dir") ? rootLine + "/machine/.git\n" : rootLine,
+                 {}, true);
+        else if (args.contains("status"))
+            done(0,
+                 nulSeparated({"# branch.head main", "1 .M N... 100644 100644 100644 a a notes.md",
+                               "? new file.md", "? plain.md", "# faifocode.revision r-1 notes.md",
+                               "# faifocode.revision r-2 new file.md"}),
+                 {}, true);
+        else
+            done(0, {}, {}, true);
+    });
+    service.setWorkspacePath(root.path());
+    QHash<QString, QString> revisions;
+    for (const auto& file : service.snapshot().files)
+        revisions.insert(file.path, file.revision);
+    QCOMPARE(revisions.value("notes.md"), QString("r-1"));
+    QCOMPARE(revisions.value("new file.md"), QString("r-2"));
+    QCOMPARE(revisions.value("plain.md"), QString());
+
+    QSignalSpy finished(&service, &faifocode::GitService::mutationFinished);
+    // Without a machine that can discard, nothing falls back to this computer.
+    service.discardFile(root.filePath("notes.md"), "r-1");
+    QCOMPARE(finished.size(), 1);
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+
+    QStringList asked;
+    QString refusal;
+    service.setDiscarder(
+        [&](const QString& repository, const QString& file, const QString& revision, auto done) {
+            asked = {repository, file, revision};
+            done(refusal);
+        });
+    service.discardFile(root.filePath("notes.md"));
+    QVERIFY(asked.isEmpty());
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+    service.discardFile(root.filePath("notes.md"), "r-1");
+    QCOMPARE(asked, (QStringList{root.path(), "notes.md", "r-1"}));
+    QVERIFY(finished.takeFirst().at(1).toBool());
+    refusal = "The file changed.";
+    service.discardFile(root.filePath("new file.md"), "r-2");
+    QCOMPARE(finished.first().at(2).toString(), refusal);
+    QVERIFY(!finished.first().at(1).toBool());
+
+    QFile local(root.filePath("notes.md"));
+    QVERIFY(local.open(QIODevice::ReadOnly));
+    QCOMPARE(local.readAll(), QByteArray("local edit\n"));
 }
 
 void GitParserTest::machineDiscoveryCanRetryAfterBusy_data() {

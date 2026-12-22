@@ -1,6 +1,5 @@
 #include "runtime/SessionHost.h"
 #include "workspace/OwnerWorkspaceFiles.h"
-#include "workspace/OwnerWorkspaceGit.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -566,7 +565,7 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
     // Durable allocation receipts provide idempotency scoped to their owner, rather than
     // the ordinary global command-result cache. Authorize before any cache lookup.
-    if (type == "git.run")
+    if (type.startsWith("git."))
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
@@ -2159,31 +2158,11 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
-    if (type == "git.run") {
-        if (!localClient(clientId)) {
+    if (type.startsWith("git.")) {
+        if (localClient(clientId))
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+        else
             done(error("forbidden", "Git requires the machine's local socket."));
-            return;
-        }
-        const QPointer<SessionHost> host(this);
-        const auto roots = journal_->worktreePaths();
-        const auto payload = request.value("payload").toObject();
-        const bool started = ownerWorkspaceGit_.tryStart([host, roots, payload, done] {
-            const auto reply = runOwnerWorkspaceGit(roots, payload);
-            if (host)
-                QMetaObject::invokeMethod(
-                    host.data(),
-                    [host, done, reply, payload] {
-                        if (!host)
-                            return;
-                        done(reply);
-                        if (reply.value("changed").toBool())
-                            emit host->noticeReady("workspace.git.changed",
-                                                   {{"path", payload.value("path")}});
-                    },
-                    Qt::QueuedConnection);
-        });
-        if (!started)
-            done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {

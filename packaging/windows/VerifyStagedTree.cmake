@@ -9,7 +9,7 @@ endif()
 get_filename_component(STAGE "${STAGE}" ABSOLUTE)
 
 foreach(required
-        bin/faifoengine.exe bin/faifoctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
+        bin/faifoengine.exe bin/faifoctl.exe bin/faifocode_job_executor.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
         bin/vcruntime140.dll bin/msvcp140.dll plugins/sqldrivers/qsqlite.dll
         share/licenses/faifocode/LICENSE share/licenses/faifocode/THIRD_PARTY_NOTICES.md
         lib/faifocode/claude-sidecar/index.mjs)
@@ -77,6 +77,11 @@ execute_process(COMMAND "${STAGE}/bin/faifoengine.exe" --check-runtime RESULT_VA
     OUTPUT_QUIET)
 if(NOT result EQUAL 0)
     message(FATAL_ERROR "faifoengine --check-runtime failed (${result}): a Qt plugin is missing")
+endif()
+execute_process(COMMAND "${STAGE}/bin/faifocode_job_executor.exe" --check-runtime
+    RESULT_VARIABLE result OUTPUT_QUIET)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "faifocode_job_executor --check-runtime failed (${result})")
 endif()
 execute_process(COMMAND "${STAGE}/bin/faifoctl.exe" --help RESULT_VARIABLE result OUTPUT_QUIET)
 if(NOT result EQUAL 0)

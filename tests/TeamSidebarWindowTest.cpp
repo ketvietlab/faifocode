@@ -521,7 +521,8 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.pullRequests["team:7"] = {merged};
                 QVERIFY(openPullRequestFact(window));
                 QTRY_COMPARE(pullRequestDetail(), QString{});
-                QVERIFY(listsPullRequest(window, 4));
+                // A row the All filter just added is shown on the next turn of the event loop.
+                QTRY_VERIFY(listsPullRequest(window, 4));
             },
             true,
             [](ScriptedDaemon& daemon, const QString&) {
@@ -606,12 +607,14 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
                 using faifocode::attention::Board;
                 const auto results = [] { return Board::instance().total().results; };
-                const auto openSolo = [&window] {
+                const auto soloRows = [&window] {
+                    QList<QAbstractButton*> rows;
                     for (auto* row : window.findChildren<QAbstractButton*>(
                              QStringLiteral("productConversationButton")))
                         if (row->property("conversationId").toString() ==
                             window.property("soloId").toString())
-                            row->click();
+                            rows.append(row);
+                    return rows;
                 };
                 faifocode::AgentSessionManager* manager = nullptr;
                 QTRY_VERIFY_WITH_TIMEOUT(
@@ -629,7 +632,9 @@ class TeamSidebarWindowTest final : public QObject {
                     const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
                     return agent != nullptr && agent->isVisible();
                 };
-                openSolo();
+                // The manager knows the conversation before the sidebar has its row.
+                QTRY_COMPARE(soloRows().size(), 1);
+                soloRows().constFirst()->click();
                 QTRY_VERIFY(shown());
                 QTest::qWait(300);
                 daemon.finishTurn("s-solo");
@@ -657,7 +662,8 @@ class TeamSidebarWindowTest final : public QObject {
                     QVERIFY(!solo().value("seen").toBool());
                     QVERIFY(!daemon.commands.contains("session.mark_seen"));
 
-                    openSolo();
+                    QTRY_COMPARE(soloRows().size(), 1);
+                    soloRows().constFirst()->click();
                     QTRY_VERIFY(shown());
                     QTRY_COMPARE(results(), 0);
                     QTRY_VERIFY(daemon.commands.contains("session.mark_seen"));
