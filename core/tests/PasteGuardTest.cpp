@@ -39,6 +39,7 @@ class PasteGuardTest final : public QObject {
     void viewAsksBeforeRiskyPaste_data();
     void viewAsksBeforeRiskyPaste();
     void viewPastesTheChosenForm();
+    void viewPastesWindowsLineBreaks();
     void viewAsksAgainWhenLinesWouldNowRun();
     void questionClosesWithItsView();
     void questionOffersThreeChoices();
@@ -243,6 +244,31 @@ void PasteGuardTest::viewPastesTheChosenForm() {
     terminal.answer("pasteAccept");
     QCOMPARE(terminal.sent, QByteArray("a\nb\n"));
     QVERIFY(terminal.question() == nullptr);
+}
+
+void PasteGuardTest::viewPastesWindowsLineBreaks() {
+    PasteFixture terminal;
+    // The Windows clipboard hands CRLF over as LF; elsewhere it stays CRLF. Either way it is
+    // one line break: two lines, and no control character to warn about.
+    const QString text = QStringLiteral("a\r\nb");
+    const auto sentLines = [&terminal] { return QByteArray(terminal.sent).replace("\r\n", "\n"); };
+    terminal.paste(text);
+    QVERIFY(terminal.question() != nullptr);
+    QCOMPARE(terminal.sent, QByteArray());
+    QCOMPARE(terminal.window.findChild<faifo::Dialog*>(QStringLiteral("pasteQuestion"))->title(),
+             QStringLiteral("Paste 2 lines?"));
+    const auto* reasons = terminal.question()->findChild<QLabel*>(QStringLiteral("pasteReasons"));
+    QVERIFY(!reasons->text().contains(QStringLiteral("control character")));
+    terminal.answer("pasteAccept");
+    QCOMPARE(sentLines(), QByteArray("a\nb"));
+    terminal.paste(text);
+    terminal.answer("pasteAsOneLine");
+    QCOMPARE(terminal.sent, QByteArray("a b"));
+
+    terminal.session.feedOutput("\x1b[?2004h");
+    terminal.paste(text);
+    QVERIFY(terminal.question() == nullptr);
+    QCOMPARE(sentLines(), QByteArray("\x1b[200~a\nb\x1b[201~"));
 }
 
 void PasteGuardTest::viewAsksAgainWhenLinesWouldNowRun() {
