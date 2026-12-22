@@ -2492,7 +2492,8 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(log.contains("set_mode:ask"));
         QCOMPARE(log.count("fixture-image:" + originalDigest), 1);
         QVERIFY(!log.contains("fixture-image:" + alternateDigest));
-        const auto records = log.split('\n');
+        // Python writes the log in text mode, so its lines end in CRLF on Windows.
+        const auto records = QByteArray(log).replace("\r\n", "\n").split('\n');
         QCOMPARE(std::count_if(records.cbegin(), records.cend(),
                                [&](const QByteArray& line) {
                                    return line.startsWith("prompt:") &&
@@ -2522,7 +2523,7 @@ class DesktopDaemonClientTest final : public QObject {
             QFile mcp(app + QStringLiteral("/src/mcp.mjs"));
             QVERIFY(mcp.open(QIODevice::WriteOnly));
         }
-        const QString node = directory.filePath(QStringLiteral("node"));
+        const QString node = directory.filePath(fixtureName(QStringLiteral("node")));
         {
             QFile nodeFile(node);
             QVERIFY(nodeFile.open(QIODevice::WriteOnly));

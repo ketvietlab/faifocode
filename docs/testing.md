@@ -90,7 +90,11 @@ Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_te
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
-`core/`. The Pro desktop build and Release
+`core/`. On Windows the same function also sets `QT_QPA_FONTDIR` to the system font
+directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
+nothing like the app. A test binary run directly on Windows needs both variables, and
+its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
+without one, Windows drops every write. The Pro desktop build and Release
 characterization run on macOS. Linux Pro desktop packaging is restored on native
 Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
 browser regression and design evidence checks still run on Ubuntu. Pro Windows
