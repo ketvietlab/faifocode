@@ -126,16 +126,30 @@ struct Machine {
     }
     [[nodiscard]] QString error() const { return state().value("error").toString(); }
     // Every image the provider was given, in order, as it read them on the machine.
-    [[nodiscard]] QStringList providerImages(const QByteArray& kind = "input:") const {
+    [[nodiscard]] QStringList providerImages() const {
         QStringList paths;
         for (const QByteArray& line : readFile(fixture.path("provider.log")).split('\n')) {
-            if (!line.startsWith(kind))
+            if (!line.startsWith("input:"))
                 continue;
-            for (const QJsonValue& block : QJsonDocument::fromJson(line.mid(kind.size())).array())
+            for (const QJsonValue& block : QJsonDocument::fromJson(line.mid(6)).array())
                 if (block.toObject().value("type") == "localImage")
                     paths.append(block.toObject().value("path").toString());
         }
         return paths;
+    }
+    // Guidance may wait behind a running tool, so Codex gets those images inline, not by path.
+    [[nodiscard]] QList<QByteArray> steeredImages() const {
+        const QString prefix = QStringLiteral("data:image/png;base64,");
+        QList<QByteArray> images;
+        for (const QByteArray& line : readFile(fixture.path("provider.log")).split('\n')) {
+            if (!line.startsWith("steer-input:"))
+                continue;
+            for (const QJsonValue& block : QJsonDocument::fromJson(line.mid(12)).array())
+                if (const QString url = block.toObject().value("url").toString();
+                    block.toObject().value("type") == "image" && url.startsWith(prefix))
+                    images.append(QByteArray::fromBase64(url.mid(prefix.size()).toLatin1()));
+        }
+        return images;
     }
     [[nodiscard]] int turns() const {
         int count = 0;
@@ -225,8 +239,8 @@ class MachineImageSendTest final : public QObject {
                 return false;
             }(),
             qPrintable(machine.error()), patience);
-        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages("steer-input:").size(), 1, patience);
-        QCOMPARE(readFile(machine.providerImages("steer-input:").first()), readFile(photo));
+        QTRY_COMPARE_WITH_TIMEOUT(machine.steeredImages().size(), 1, patience);
+        QCOMPARE(machine.steeredImages().first(), readFile(photo));
         QCOMPARE(machine.turns(), 2);
         QVERIFY(machine.errors->isEmpty());
     }
