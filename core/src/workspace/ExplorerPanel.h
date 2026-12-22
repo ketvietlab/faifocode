@@ -33,6 +33,7 @@ class ExplorerPanel final : public QWidget {
     // A panel that was hidden with hide() keeps the new root and loads it when it is shown
     // again: loading a folder starts watching it, which on macOS blocks until FSEvents
     // flushes, and nobody sees the tree meanwhile.
+    // On a machine an empty path closes the folder, and its folders are watched no more.
     void setRootPath(const QString& path);
     // Expands the folders down to `path` and selects it. Folders load in the background, so
     // a path whose folders are not there yet is revealed once they arrive.

@@ -170,7 +170,8 @@ used only where a window sets one, instead of wrapping the local path.
   the results incomplete. An older daemon is reported as needing an update.
   When the folder shown belongs to a repository taken off the machine's list,
   Files, Source Control and Search return to the window's own repository, and an
-  open Quick Open lists that one's files.
+  open Quick Open lists that one's files. When it was the last repository, the
+  Explorer shows no folder, and the machine watches none for it.
 - **Replace All.** A file open in a tab changes in the editor. Every other file is
   read and saved like an editor save, against the SHA-256 of what was read, so a
   file changed meanwhile, or one over the size limit, is listed with the reason

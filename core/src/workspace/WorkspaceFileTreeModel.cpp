@@ -70,7 +70,10 @@ void WorkspaceFileTreeModel::setRootPath(const QString& path) {
     root_ = std::make_unique<Node>();
     root_->name = QDir::cleanPath(path);
     endResetModel();
-    load(root_.get());
+    if (root_->name.isEmpty())
+        reportShown();
+    else
+        load(root_.get());
 }
 
 QString WorkspaceFileTreeModel::rootPath() const { return root_->name; }

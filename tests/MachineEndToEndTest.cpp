@@ -1316,8 +1316,28 @@ class MachineEndToEndTest final : public QObject {
                                                   "topic/ssh", folder, 1'000);
         };
         const auto shownFolder = [&] { return QFileInfo(files->rootPath()).canonicalFilePath(); };
+        // The folders the Explorer asks the machine to watch, and those it reports changes of.
+        // A hidden Explorer changes folder when it is shown again.
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QTRY_VERIFY_WITH_TIMEOUT(files->isVisible(), patience);
+        QSignalSpy watched(machineFiles, SIGNAL(directoriesShown(QStringList)));
+        QVERIFY(watched.isValid());
+        const auto watchedFolders = [&watched] {
+            return watched.isEmpty() ? QStringList{"none reported"}
+                                     : watched.last().first().toStringList();
+        };
+        QSignalSpy notices(remote->windowMachine().daemon.data(),
+                           &remote::DaemonClient::noticeReceived);
+        const auto reported = [&notices](const QString& folder) {
+            for (const auto& notice : notices)
+                if (notice.at(0).toString() == "fs.changed" &&
+                    notice.at(1).toJsonObject().value("directories").toArray().contains(folder))
+                    return true;
+            return false;
+        };
         conversationWorksIn(topic);
         QCOMPARE(shownFolder(), topic);
+        QTRY_VERIFY_WITH_TIMEOUT(watchedFolders().contains(topic), patience);
         QVERIFY(lookFor({.query = "needle"}));
         QCOMPARE(search->resultPaths(), QStringList{topic + "/moved.txt"});
         QVERIFY(openQuickOpen());
@@ -1333,6 +1353,20 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(
             QFileInfo(gitService->snapshot().repositoryRoot).canonicalFilePath(), secondRepository,
             patience);
+        QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
+        // Once the machine reports this folder, a write in both is reported for this one only.
+        notices.clear();
+        QVERIFY(writeHere("../second/watched.txt", "x\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(secondRepository), patience);
+        QTest::qWait(500);
+        notices.clear();
+        QVERIFY(writeHere("../" + QFileInfo(topic).fileName() + "/unwatched.txt", "x\n"));
+        QVERIFY(writeHere("../second/watched-too.txt", "x\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(secondRepository), patience);
+        QVERIFY(!reported(topic));
+        QVERIFY(QFile::remove(second + "/watched-too.txt"));
+        QVERIFY(QFile::remove(topic + "/unwatched.txt"));
+        QVERIFY(QFile::remove(second + "/watched.txt"));
         // The conversation repeats its folder with every change of its settings.
         conversationWorksIn(topic);
         QCOMPARE(shownFolder(), secondRepository);
@@ -1359,8 +1393,14 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(search->resultPaths(), QStringList{}, patience);
         QVERIFY(quickOpen != nullptr && !quickOpenShows(secondRepository + "/listed.txt"));
         delete quickOpen.data();
+        // The Explorer shows no folder either, and nothing asks for the old one's changes.
+        QCOMPARE(files->rootPath(), QString());
+        QCOMPARE(tree->model()->rowCount(), 0);
+        QCOMPARE(watchedFolders(), QStringList{});
         QVERIFY(QFile::remove(second + "/listed.txt"));
         QVERIFY(addSecond());
+        QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));

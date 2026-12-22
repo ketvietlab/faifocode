@@ -9,6 +9,7 @@
 #include "app/MachineSearchMatcher.h"
 #include "git/GitService.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/ExplorerPanel.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -257,6 +258,8 @@ void MainWindow::closeMachineRepository() {
     repositoryDisplayRoot_.clear();
     fileContextRoot_.clear();
     resetMachineSearch();
+    if (explorer_ != nullptr)
+        explorer_->setRootPath({});
     git_->setWorkspacePath({});
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();

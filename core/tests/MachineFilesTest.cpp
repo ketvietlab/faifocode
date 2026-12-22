@@ -310,6 +310,22 @@ class MachineFilesTest final : public QObject {
         explorerModel->setShowHidden(true);
         QTRY_VERIFY(rowNames(model).contains(".env"));
         QCOMPARE(rowNames(model).constFirst(), QString("src"));
+
+        // Closing the folder leaves none of it, also when its last listing is still on its way.
+        auto* root = panel.findChild<QWidget*>("explorerRoot");
+        QVERIFY(root != nullptr && root->isVisible());
+        explorerModel->refresh();
+        panel.setRootPath({});
+        QCOMPARE(panel.rootPath(), QString());
+        QVERIFY(!root->isVisible() && !tree->isVisible());
+        QCOMPARE(machine.shown, QStringList{});
+        panel.findChild<QAbstractButton*>("refreshExplorer")->click();
+        QTest::qWait(20);
+        QCOMPARE(model->rowCount(), 0);
+        QCOMPARE(machine.shown, QStringList{});
+        panel.setRootPath("/srv/repo");
+        QTRY_VERIFY(rowNames(model).contains("README.md"));
+        QVERIFY(root->isVisible() && tree->isVisible());
     }
 
     // Changes made on the machine by someone else, as the machine's watch reports them.
