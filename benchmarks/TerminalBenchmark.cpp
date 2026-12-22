@@ -104,10 +104,13 @@ void runEventLoopFor(const int milliseconds) {
 
 void waitUntil(const std::function<bool()>& ready, const char* what) {
     const QDeadlineTimer deadline(20'000);
+    // Sleeps between events: processEvents() with a time limit would spin and count as CPU time.
+    QTimer poll;
+    poll.start(10);
     while (!ready()) {
         if (deadline.hasExpired())
             fail(QStringLiteral("timed out waiting for %1").arg(QLatin1String(what)));
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
     }
 }
 
