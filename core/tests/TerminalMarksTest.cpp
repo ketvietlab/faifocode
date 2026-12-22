@@ -55,6 +55,7 @@ class TerminalMarksTest final : public QObject {
     void followsClearedScreen();
     void followsResize_data();
     void followsResize();
+    void growsOverNarrowScrollback();
     void resizesUnderAWrappedTopRow();
     void ignoresTheAlternateScreen();
     void followsResizeBehindTheAlternateScreen();
@@ -285,6 +286,28 @@ void TerminalMarksTest::followsResize() {
     session.feedOutput("last\r\n" + osc("133;C") + "out\r\n" + osc("133;D;0"));
     verifyRows(session, session.commands().constLast(), QStringLiteral("out"),
                QStringLiteral("out"));
+}
+
+// Taking narrow lines back from the scrollback into a wider screen used to loop forever.
+void TerminalMarksTest::growsOverNarrowScrollback() {
+    TerminalSession session;
+    session.resizeTerminal(10, 20);
+    session.feedOutput(lines(6000) + "end");
+    QCOMPARE(session.historyLineCount(), 5000);
+    const auto verifyLines = [&session] {
+        const int last = session.historyLineCount() + session.cursorPosition().row;
+        QCOMPARE(session.lineText(last), QStringLiteral("end"));
+        for (int row = 0; row < last; ++row)
+            QCOMPARE(session.lineText(row), QStringLiteral("line %1").arg(6000 - last + row));
+    };
+    verifyLines();
+    session.resizeTerminal(10, 100);
+    verifyLines();
+    session.resizeTerminal(60, 100);
+    QVERIFY(session.historyLineCount() < 5000); // Lines did come back.
+    verifyLines();
+    session.resizeTerminal(80, 200); // Both at once
+    verifyLines();
 }
 
 void TerminalMarksTest::resizesUnderAWrappedTopRow() {

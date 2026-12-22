@@ -967,6 +967,9 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_tests)
 
     faifocode_cm_add_test(faifocode_terminal_tests faifocode_terminal_tests)
+    # A resize that never ends must fail the run, not hold it.
+    set_tests_properties(faifocode_terminal_tests faifocode_terminal_marks_tests
+        PROPERTIES TIMEOUT 180)
     set_tests_properties(faifocode_terminal_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
