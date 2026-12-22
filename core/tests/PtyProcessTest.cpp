@@ -690,6 +690,17 @@ void PtyProcessTest::boundsCoreScrollback() {
     session.feedOutput(output);
 
     QCOMPARE(session.historyLineCount(), 5000);
+
+    // A lower limit drops the oldest lines at once and holds for later output.
+    QSignalSpy trimmed(&session, &TerminalSession::historyTrimmed);
+    session.setScrollbackLimit(100);
+    QCOMPARE(session.historyLineCount(), 100);
+    QCOMPARE(trimmed.takeFirst().at(0).toInt(), 4900);
+    session.feedOutput("y\r\ny\r\ny\r\n");
+    QCOMPARE(session.historyLineCount(), 100);
+    session.setScrollbackLimit(0);
+    session.feedOutput("z\r\nz\r\nz\r\n");
+    QCOMPARE(session.historyLineCount(), 0);
 }
 
 void PtyProcessTest::shrinkKeepsCursorOnAWrappedLineThatNoLongerFits_data() {

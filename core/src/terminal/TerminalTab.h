@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
 
 #include <QElapsedTimer>
@@ -27,6 +28,11 @@ class TerminalTab final : public QWidget {
     void start();
     void setDirectoryBeforeStart(const QString& path);
     [[nodiscard]] bool isRunning() const { return session_.isRunning(); }
+    // The scrollback limit applies at once; what the tab runs applies from its next start or
+    // restart. The owner draws the profile's colors and text (applyColorScheme, setTypography),
+    // since both depend on the app too. A tab without a profile runs the login shell.
+    void setProfile(const TerminalProfile& profile);
+    [[nodiscard]] QString profileId() const { return profileId_; }
     bool restart();
     void stop();
     // Types `text` at the prompt as a paste, without Return, so the user decides to run it. Text
@@ -40,6 +46,8 @@ class TerminalTab final : public QWidget {
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    // The shell ended by itself; the tab stays until its owner closes it.
+    void exited(int exitCode);
 
   private:
     void setTitle(const QString& title);
@@ -48,6 +56,8 @@ class TerminalTab final : public QWidget {
     [[nodiscard]] bool powerShellPromptVisible() const;
 
     TerminalSession session_;
+    QString profileId_;
+    TerminalLaunch launch_;
     TerminalView* terminal_{nullptr};
     QString workingDirectory_;
     QString pendingCommandPath_;

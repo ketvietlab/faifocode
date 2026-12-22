@@ -7,10 +7,11 @@
 #include "FaifoProfile.h"
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
-#include "FaifoTokens.h"
+#include "MockProfiles.h"
+#include "ProfilePreview.h"
+#include "ProfilesWindow.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
-#include "ui/Theme.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -28,23 +29,6 @@
 #include <utility>
 
 namespace {
-
-QString token(QStringView name, faifo::Theme theme) {
-    return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
-}
-
-// The roles TerminalView reads, taken from Két Design System tokens instead of the FaifoCode
-// palette: the grid on the page background, the cursor in the accent, matches in warning.
-faifocode::ThemePalette terminalPalette(faifo::Theme theme) {
-    faifocode::ThemePalette palette;
-    palette.dark = theme == faifo::Theme::Dark;
-    palette.textMain = token(u"text-main", theme);
-    palette.panelSubtle = token(u"page-bg", theme);
-    palette.accent = token(u"accent", theme);
-    palette.accentMuted = token(u"accent-muted", theme);
-    palette.warning = token(u"warning", theme);
-    return palette;
-}
 
 // The tab strip's trailing area: the strip background and its bottom edge, so the actions sit
 // on the strip instead of the page.
@@ -122,6 +106,8 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     });
 
     createMenus();
+    connect(&MockProfiles::instance(), &MockProfiles::changed, this,
+            &TerminalMockWindow::applyTheme);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &TerminalMockWindow::applyTheme);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, actions,
@@ -156,10 +142,28 @@ void TerminalMockWindow::createMenus() {
     };
 
     QMenu* file = menuBar()->addMenu(QStringLiteral("&File"));
-    add(file, QStringLiteral("New Window"), QKeySequence::New,
-        [this] { emit newWindowRequested(workingDirectory_); });
-    add(file, QStringLiteral("New Tab"), QKeySequence(QStringLiteral("Ctrl+T")),
-        [this] { addTab(workingDirectory_); });
+    // As in macOS Terminal: the shortcut opens the default profile, which the first entry names,
+    // and the profiles follow in their Settings order.
+    const auto openMenu = [&](const QString& title, const QKeySequence& shortcut, auto open) {
+        QMenu* menu = file->addMenu(title);
+        QAction* standard = add(menu, {}, shortcut, [open] { open(QString()); });
+        const auto name = [standard, title] {
+            const auto& profiles = MockProfiles::instance();
+            standard->setText(QStringLiteral("%1 with Default Profile (%2)")
+                                  .arg(title, profiles.profile(profiles.defaultId()).name));
+        };
+        name();
+        connect(&MockProfiles::instance(), &MockProfiles::changed, standard, name);
+        menu->addSeparator();
+        listProfiles(menu, false, open);
+        return menu;
+    };
+    openMenu(QStringLiteral("New Window"), QKeySequence::New, [this](const QString& profile) {
+        emit newWindowRequested(workingDirectory_, profile);
+    })->setObjectName(QStringLiteral("newWindowMenu"));
+    openMenu(QStringLiteral("New Tab"), QKeySequence(QStringLiteral("Ctrl+T")),
+             [this](const QString& profile) { addTab(workingDirectory_, {}, profile); })
+        ->setObjectName(QStringLiteral("newTabMenu"));
     add(file, QStringLiteral("Open Folder in New Tab…"), QKeySequence(QStringLiteral("Ctrl+O")),
         [this] {
             const QString path = QFileDialog::getExistingDirectory(
@@ -174,6 +178,9 @@ void TerminalMockWindow::createMenus() {
         [this] { closeTab(tabs_->currentIndex()); });
     add(file, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
+    QAction* settings = add(file, QStringLiteral("Settings…"), QKeySequence::Preferences,
+                            [] { ProfilesWindow::showWindow(); });
+    settings->setMenuRole(QAction::PreferencesRole);
     QAction* quit = add(file, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                         [] { QApplication::closeAllWindows(); });
     quit->setMenuRole(QAction::QuitRole);
@@ -197,6 +204,21 @@ void TerminalMockWindow::createMenus() {
         });
     add(shell, QStringLiteral("Clear Scrollback"), QKeySequence(QStringLiteral("Ctrl+K")),
         onView(&faifocode::TerminalView::clearScrollback));
+
+    shell->addSeparator();
+    QMenu* profiles = shell->addMenu(QStringLiteral("Profile"));
+    profiles->setObjectName(QStringLiteral("tabProfileMenu"));
+    add(profiles, QStringLiteral("Edit Profile…"), {}, [this] {
+        if (const auto* tab = currentTab())
+            ProfilesWindow::showWindow(tab->property("profileId").toString());
+    });
+    profiles->addSeparator();
+    listProfiles(profiles, true, [this](const QString& profile) {
+        if (auto* tab = currentTab()) {
+            tab->setProperty("profileId", profile);
+            applyTheme();
+        }
+    });
 
     QMenu* view = menuBar()->addMenu(QStringLiteral("&View"));
     add(view, QStringLiteral("Split Right"), QKeySequence(QStringLiteral("Ctrl+D")),
@@ -230,8 +252,7 @@ void TerminalMockWindow::createMenus() {
     add(view, QStringLiteral("Smaller Text"), QKeySequence::ZoomOut,
         [this] { changeFontSize(-1); });
     add(view, QStringLiteral("Actual Size"), QKeySequence(QStringLiteral("Ctrl+0")), [this] {
-        fontSizePixels_ = 14;
-        lineHeightPixels_ = 22;
+        zoomPixels_ = 0;
         applyTheme();
     });
     view->addSeparator();
@@ -264,11 +285,38 @@ void TerminalMockWindow::createMenus() {
     });
 }
 
+template <typename Chosen>
+void TerminalMockWindow::listProfiles(QMenu* menu, const bool markCurrent, Chosen chosen) {
+    auto* group = new QActionGroup(menu);
+    const auto rebuild = [this, menu, group, markCurrent, chosen] {
+        qDeleteAll(group->actions());
+        const auto* tab = currentTab();
+        const QString current =
+            tab == nullptr
+                ? QString()
+                : MockProfiles::instance().profile(tab->property("profileId").toString()).id;
+        for (const MockProfile& profile : MockProfiles::instance().all()) {
+            QAction* action = menu->addAction(profile.name);
+            group->addAction(action);
+            action->setCheckable(markCurrent);
+            action->setChecked(markCurrent && profile.id == current);
+            connect(action, &QAction::triggered, this, [chosen, id = profile.id] { chosen(id); });
+        }
+    };
+    rebuild();
+    connect(&MockProfiles::instance(), &MockProfiles::changed, menu, rebuild);
+    if (markCurrent)
+        connect(menu, &QMenu::aboutToShow, menu, rebuild);
+}
+
 faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::TerminalPaneSpec& spec,
                                                        QWidget* parent) {
     auto* pane =
         new faifocode::TerminalTab(spec.directory, std::exchange(nextCommand_, {}), parent);
-    pane->applyTheme(terminalPalette(faifo::Appearance::instance().theme()));
+    // The id, not the name or position: renaming or reordering keeps the pane's profile.
+    const MockProfile profile = MockProfiles::instance().profile(spec.profileId);
+    pane->setProperty("profileId", profile.id);
+    pane->applyColorScheme(profileScheme(profile));
     applyTypography(pane);
     connect(pane, &faifocode::TerminalTab::titleChanged, this, &TerminalMockWindow::showTitles);
     connect(pane, &faifocode::TerminalTab::statusMessageRequested, this,
@@ -276,14 +324,16 @@ faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::Terminal
     return pane;
 }
 
-void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath) {
+void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath,
+                                const QString& profileId) {
     nextCommand_ = commandPath;
     auto* panes = new faifocode::TerminalPaneArea(
         {[this](const auto& spec, QWidget* parent) { return createPane(spec, parent); },
          [](const faifocode::TerminalTab& pane) {
-             return faifocode::TerminalPaneSpec{pane.workingDirectory(), {}};
+             return faifocode::TerminalPaneSpec{pane.workingDirectory(),
+                                                pane.property("profileId").toString()};
          }},
-        faifocode::TerminalPaneSpec{workingDirectory, {}}, tabs_);
+        faifocode::TerminalPaneSpec{workingDirectory, profileId}, tabs_);
     connect(panes, &faifocode::TerminalPaneArea::focusedPaneChanged, this,
             &TerminalMockWindow::showTitles);
     connect(panes, &faifocode::TerminalPaneArea::arrangementChanged, this,
@@ -331,26 +381,32 @@ void TerminalMockWindow::activateAdjacentTab(int delta) {
 }
 
 void TerminalMockWindow::changeFontSize(int delta) {
-    fontSizePixels_ = qBound(10, fontSizePixels_ + delta, 28);
-    lineHeightPixels_ = qRound(fontSizePixels_ * 22.0 / 14.0);
+    zoomPixels_ = qBound(-4, zoomPixels_ + delta, 14);
     applyTheme();
-    showStatus(QStringLiteral("Text size %1 px").arg(fontSizePixels_));
+    if (const auto* tab = currentTab())
+        showStatus(QStringLiteral("Text size %1 px").arg(tab->view()->font().pixelSize()));
 }
 
 void TerminalMockWindow::applyTheme() {
-    const faifocode::ThemePalette palette = terminalPalette(faifo::Appearance::instance().theme());
     for (int index = 0; index < tabs_->count(); ++index) {
         const auto* panes = qobject_cast<faifocode::TerminalPaneArea*>(tabs_->widget(index));
         for (faifocode::TerminalTab* pane : panes->panes()) {
-            pane->applyTheme(palette);
+            pane->applyColorScheme(profileScheme(
+                MockProfiles::instance().profile(pane->property("profileId").toString())));
             applyTypography(pane);
         }
     }
 }
 
-// Porto Faifo Mono from the profile; only its Regular face is bundled.
+// The profile's family and size, with Bigger Text on top. The shipped view draws a blinking block
+// cursor only, so the profile's cursor shows in the Settings preview.
 void TerminalMockWindow::applyTypography(faifocode::TerminalTab* tab) const {
-    tab->setTypography(fontSizePixels_, lineHeightPixels_, faifo::Profile::current().monoFamily());
+    const MockProfile profile =
+        MockProfiles::instance().profile(tab->property("profileId").toString());
+    const int size = qBound(8, profile.fontSizePixels + zoomPixels_, 62);
+    tab->setTypography(
+        size, qRound(size * double(profile.lineHeightPixels) / profile.fontSizePixels),
+        profile.fontFamily.isEmpty() ? faifo::Profile::current().monoFamily() : profile.fontFamily);
 }
 
 void TerminalMockWindow::showStatus(const QString& message) {

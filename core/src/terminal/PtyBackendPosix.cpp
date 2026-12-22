@@ -15,6 +15,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -158,6 +159,15 @@ class PosixPtyBackend final : public PtyBackend {
         if (terminalProgramVersion.isEmpty()) {
             terminalProgramVersion = QByteArrayLiteral("0.1.0");
         }
+        // Encoded before the fork, so the child does no work in Qt.
+        const QByteArray commandBytes = QFile::encodeName(launch_.command);
+        std::vector<std::pair<QByteArray, QByteArray>> environment;
+        for (const QString& entry : std::as_const(launch_.environment)) {
+            const qsizetype separator = entry.indexOf(QLatin1Char('='));
+            if (separator > 0)
+                environment.emplace_back(QFile::encodeName(entry.left(separator)),
+                                         QFile::encodeName(entry.mid(separator + 1)));
+        }
         struct winsize size{};
         size.ws_row = static_cast<unsigned short>(std::clamp(rows, 1, 65535));
         size.ws_col = static_cast<unsigned short>(std::clamp(columns, 1, 65535));
@@ -177,7 +187,13 @@ class PosixPtyBackend final : public PtyBackend {
             ::setenv("COLORTERM", "truecolor", 1);
             ::setenv("TERM_PROGRAM", terminalProgram.constData(), 1);
             ::setenv("TERM_PROGRAM_VERSION", terminalProgramVersion.constData(), 1);
-            ::execl(shellBytes.constData(), loginName.constData(), "-i", nullptr);
+            for (const auto& [name, value] : environment)
+                ::setenv(name.constData(), value.constData(), 1);
+            if (commandBytes.isEmpty())
+                ::execl(shellBytes.constData(), loginName.constData(), "-i", nullptr);
+            else
+                ::execl(shellBytes.constData(), loginName.constData(), "-i", "-c",
+                        commandBytes.constData(), nullptr);
             _exit(127);
         }
 
