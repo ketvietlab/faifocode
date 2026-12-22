@@ -224,8 +224,13 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalPanel.cpp
     src/terminal/TerminalPanel.h
     src/terminal/TerminalView.cpp
-    src/terminal/TerminalColorScheme.cpp
     src/terminal/TerminalView.h
+    src/terminal/TerminalViewContextMenu.cpp
+    src/terminal/TerminalViewInput.cpp
+    src/terminal/TerminalViewPainting.cpp
+    src/terminal/TerminalViewSearch.cpp
+    src/terminal/TerminalViewSelection.cpp
+    src/terminal/TerminalColorScheme.cpp
 )
 target_link_libraries(faifocode_terminal_ui
     PUBLIC Qt6::Widgets faifocode_terminal_core faifocode_ui
