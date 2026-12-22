@@ -231,7 +231,10 @@ class SnapshotStoreTest final : public QObject {
         const Snapshot snapshot = snapshotOf("whole\n");
         QVERIFY(!snapshot.commit.isEmpty());
         QCOMPARE(snapshotComplete(store_, snapshot.commit).value(), true);
-        QVERIFY(QFile::remove(looseObject(store_, snapshot.tree)));
+        // Git keeps objects read-only, and Windows removes no read-only file.
+        const QString object = looseObject(store_, snapshot.tree);
+        QVERIFY(QFile::setPermissions(object, QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(QFile::remove(object));
         QCOMPARE(snapshotComplete(store_, snapshot.commit).value(), false);
         QCOMPARE(snapshotComplete(store_, QString(40, QLatin1Char('f'))).value(), false);
         QCOMPARE(snapshotComplete(store_, QStringLiteral("HEAD")).error().code,
