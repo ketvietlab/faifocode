@@ -432,4 +432,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/schedule/JournalScheduleStore.h
     src/schedule/TeamStartRuntime.cpp
     src/schedule/TeamStartRuntime.h
+    src/schedule/WakeWatch.cpp
+    src/schedule/WakeWatch.h
 )

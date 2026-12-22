@@ -52,6 +52,8 @@ add_library(faifocode_ai STATIC
     src/agent/AgentBackgroundTasks.cpp
     src/agent/AgentSessionState.cpp
     src/agent/AgentSessionState.h
+    src/agent/AgentImageSend.h
+    src/agent/AgentSessionImageSends.cpp
     src/agent/AgentSessionTurns.cpp
     src/agent/AgentSessionWorktrees.cpp
     src/agent/AgentSessionFork.cpp
@@ -88,6 +90,7 @@ add_library(faifocode_ai STATIC
     src/agent/AgentWorkspaceMedia.cpp
     src/agent/AgentWorkspaceWorkingChanges.cpp
     src/agent/AgentWorkspaceImages.cpp
+    src/agent/AgentWorkspaceImageSends.cpp
     src/agent/AgentWorkspaceMentions.cpp
     src/agent/AgentWorkspaceRenderCache.cpp
     src/agent/AgentWorkspaceSkills.cpp
@@ -148,6 +151,8 @@ target_link_libraries(faifocode_ai
         FaifoCodeCM::preview
         FaifoCodeCM::settings_ui
         FaifoCodeCM::ui
+    PRIVATE
+        Qt6::Concurrent
 )
 target_include_directories(faifocode_ai PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

@@ -1,13 +1,16 @@
 #include "runtime/executor/LinuxJobContainment.h"
 
 #include <QElapsedTimer>
-#include <QThread>
 #include <QtTest>
 
 #include <algorithm>
+#include <chrono>
 #include <csignal>
+#include <functional>
+#include <optional>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace faifocode::daemon::executor;
 
@@ -21,6 +24,28 @@ struct Events {
         const auto answer = answers.at(std::min<qsizetype>(reads, answers.size() - 1));
         ++reads;
         return answer;
+    }
+};
+
+// Time in milliseconds that passes only in the sleeps a wait asks for and in what a test adds.
+struct FakeClock {
+    qint64 now = 0;
+    QList<qint64> sleeps;
+    LinuxWaitClock clock() {
+        return {[this] { return std::chrono::milliseconds(now); },
+                [this](const std::chrono::nanoseconds time) {
+                    sleeps.append(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(time).count());
+                    now += sleeps.constLast();
+                }};
+    }
+    // `read`, ended after 100 calls so that a wait that misses its deadline fails instead of
+    // hanging.
+    std::function<std::optional<QByteArray>()>
+    limited(std::function<std::optional<QByteArray>()> read) {
+        return [read = std::move(read), calls = 0]() mutable {
+            return ++calls > 100 ? std::nullopt : read();
+        };
     }
 };
 
@@ -60,37 +85,52 @@ class LinuxProbeWaitTest final : public QObject {
         QCOMPARE(events.reads, 2);
     }
 
-    // (2) Still populated at the deadline fails, and the wait ends with the deadline. The poll
-    // sleeps at most until the deadline, so the overrun is one more read plus scheduling delay;
-    // 100 ms of slack covers a loaded machine.
-    void stillPopulatedAtTheDeadlineFails() {
-        constexpr int deadline = 200;
-        constexpr int slack = 100;
-        Events events{{QByteArray("populated 1")}};
-        QElapsedTimer elapsed;
-        elapsed.start();
-        QVERIFY(!linuxAwaitEmpty(std::ref(events), deadline, 5));
-        const qint64 took = elapsed.elapsed();
-        QVERIFY2(took >= deadline, qPrintable(QString::number(took)));
-        QVERIFY2(took <= deadline + slack, qPrintable(QString::number(took)));
-        QVERIFY(events.reads > 1);
+    // (2) Still populated at the deadline fails, and the wait ends exactly there: every sleep is
+    // the poll, cut to the time left before the deadline.
+    void stillPopulatedAtTheDeadlineFails_data() {
+        QTest::addColumn<int>("poll");
+        QTest::addColumn<QList<qint64>>("sleeps");
+        QTest::newRow("poll-divides-the-deadline") << 50 << QList<qint64>{50, 50, 50, 50};
+        QTest::newRow("last-sleep-is-cut") << 60 << QList<qint64>{60, 60, 60, 20};
+        QTest::newRow("poll-beyond-the-deadline") << 60'000 << QList<qint64>{200};
     }
 
-    // The deadline is fixed when the wait starts: a slow reader does not extend it.
-    void slowReadsDoNotExtendTheDeadline() {
-        constexpr int deadline = 200;
+    void stillPopulatedAtTheDeadlineFails() {
+        QFETCH(int, poll);
+        QFETCH(QList<qint64>, sleeps);
+        FakeClock clock;
         Events events{{QByteArray("populated 1")}};
+        QVERIFY(!linuxAwaitEmpty(clock.limited(std::ref(events)), 200, poll, clock.clock()));
+        QCOMPARE(clock.sleeps, sleeps);
+        QCOMPARE(clock.now, 200);
+        QCOMPARE(events.reads, sleeps.size() + 1);
+    }
+
+    // The deadline is fixed when the wait starts: slow reads do not extend it, and the sleep before
+    // the last read is cut to it, so only that read can end later.
+    void slowReadsDoNotExtendTheDeadline() {
+        FakeClock clock;
+        Events events{{QByteArray("populated 1")}};
+        const auto slowRead = [&] {
+            clock.now += 60;
+            return events();
+        };
+        QVERIFY(!linuxAwaitEmpty(clock.limited(slowRead), 200, 50, clock.clock()));
+        QCOMPARE(clock.sleeps, QList<qint64>({50, 30}));
+        QCOMPARE(clock.now, 260);
+        QCOMPARE(events.reads, 3);
+    }
+
+    // The clock the daemon uses: it advances with real time and sleeps at least as long as asked.
+    // How much longer is the scheduler's doing, so there is no upper bound here.
+    void theMonotonicClockSleeps() {
+        const auto clock = LinuxWaitClock::monotonic();
         QElapsedTimer elapsed;
         elapsed.start();
-        QVERIFY(!linuxAwaitEmpty(
-            [&events] {
-                QThread::msleep(60);
-                return events();
-            },
-            deadline, 5));
-        // The last sleep ends by the deadline, so only the read after it can cross it.
-        QVERIFY2(elapsed.elapsed() <= deadline + 60 + 100,
-                 qPrintable(QString::number(elapsed.elapsed())));
+        const auto before = clock.now();
+        clock.sleep(std::chrono::milliseconds(20));
+        QVERIFY(clock.now() - before >= std::chrono::milliseconds(20));
+        QVERIFY(elapsed.nsecsElapsed() >= 20'000'000);
     }
 
     // (3) An unreadable file or an unclear text fails at once, also after populated 1.
