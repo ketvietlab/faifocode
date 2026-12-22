@@ -34,11 +34,23 @@ jobs:
     with:
       architecture: ${{ matrix.architecture }}
 
+  # Three shards, each building the product and only its own test executables
+  # (tools/ci/shard_tests.py): one runner needs longer than the limit when the
+  # compiler cache is cold. Shard 1 also stages and packages the daemon.
   linux-daemon:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: linux-daemon (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       SCCACHE_GHA_ENABLED: "true"
+      # The server exits after ten idle minutes and takes its statistics with it.
+      SCCACHE_IDLE_TIMEOUT: "0"
+      SHARDS: ${{ strategy.job-total }}
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -63,21 +75,31 @@ jobs:
       # AppArmor (EACCES); a Linux build node allows them.
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Build and test without a display or provider quota
+      - name: Build the product and this shard's tests
         run: |
-          cmake --build build/daemon --parallel 4
-          ctest --test-dir build/daemon --output-on-failure --parallel 2
+          targets="$(python3 -I tools/ci/shard_tests.py targets --test-dir build/daemon \
+            --shards "$SHARDS" --index "$SHARD")"
+          cmake --build build/daemon --parallel 4 --target $targets
+          "$SCCACHE_PATH" --show-stats
+      - name: Test without a display or provider quota
+        run: |
+          regex="$(python3 -I tools/ci/shard_tests.py plan --test-dir build/daemon \
+            --shards "$SHARDS" --index "$SHARD")"
+          ctest --test-dir build/daemon --output-on-failure --parallel 2 -R "$regex"
       - name: Stage complete runtime and inspect build information
+        if: matrix.shard == 1
         run: |
           cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoengine"
           env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoengine/bin/faifoengine" --check-runtime
           "$RUNNER_TEMP/faifoengine/bin/faifoengine" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
+        if: matrix.shard == 1
         run: |
           docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
           docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.shard == 1
         with:
           name: linux-daemon-x86_64
           path: build/packages/*.tar.gz
