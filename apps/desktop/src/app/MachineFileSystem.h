@@ -31,6 +31,14 @@ class MachineFileSystem final : public WorkspaceFileSystem {
     [[nodiscard]] Result rename(const QString& from, const QString& to) override;
     [[nodiscard]] Result moveToTrash(const QString& path) override;
     [[nodiscard]] Result makeDirectory(const QString& path) override;
+    void showDirectories(const QStringList& directories) override;
+
+  signals:
+    // This window itself created, renamed, removed or wrote an entry.
+    void entryChanged();
+    // A file was read, written or renamed, so the window's open files may be others now.
+    void fileUsed();
+    void directoriesShown(const QStringList& directories);
 
   private:
     // Sends `type` and waits for the reply with user input held back. DaemonClient bounds every

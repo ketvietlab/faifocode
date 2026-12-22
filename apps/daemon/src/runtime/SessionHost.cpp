@@ -577,6 +577,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     initializeManagedTasks();
 }
 
+bool SessionHost::isLocalClient(const QString& clientId) { return localClient(clientId); }
+
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();

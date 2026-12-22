@@ -674,9 +674,6 @@ class MachineEndToEndTest final : public QObject {
                      ->write(scratch + "/large.bin",
                              QByteArray(machineFiles->maximumFileBytes() + 1, 'x'), {}, true)
                      .ok);
-        auto* refresh = files->findChild<QAbstractButton*>(QStringLiteral("refreshExplorer"));
-        QVERIFY(refresh != nullptr);
-        refresh->click();
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("scratch").isValid(), patience);
 
         auto* gitService = remote->findChild<GitService*>();
@@ -707,6 +704,68 @@ class MachineEndToEndTest final : public QObject {
         gitService->commitStaged(QStringLiteral("Save machine notes"));
         QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 2, patience);
         QVERIFY2(mutations.last().at(1).toBool(), qPrintable(mutations.last().at(2).toString()));
+
+        // A shell on the machine changes the worktree; the window follows without Refresh.
+        const auto shellWrite = [&worktree](const QString& name, const QByteArray& bytes) {
+            QFile file(worktree + '/' + name);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        const auto changed = [gitService](const QString& name) {
+            const auto entries = gitService->snapshot().files;
+            return std::any_of(entries.cbegin(), entries.cend(),
+                               [&name](const auto& entry) { return entry.path == name; });
+        };
+        QVERIFY(shellWrite("draft.md", "draft\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("draft.md").isValid(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("draft.md"), patience);
+        emit tree->clicked(fileRow("draft.md"));
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("draft.md") != nullptr, patience);
+        editorFor("draft.md")->replaceAllText("not saved yet\n");
+        tree->setCurrentIndex(fileRow("notes.md"));
+        QVERIFY(shellWrite("notes.md", "three\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(editorFor("notes.md")->text(), QByteArray("three\n"), patience);
+        QVERIFY(!editorFor("notes.md")->document().isModified());
+        QTRY_VERIFY_WITH_TIMEOUT(changed("notes.md"), patience);
+        QVERIFY(shellWrite("draft.md", "from the shell\n"));
+        QVERIFY(QFile::rename(worktree + "/scratch", worktree + "/moved"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("moved").isValid() && !fileRow("scratch").isValid(),
+                                 patience);
+        QCOMPARE(editorFor("draft.md")->text(), QByteArray("not saved yet\n"));
+        QVERIFY(editorFor("draft.md")->document().isModified());
+        QCOMPARE(tree->currentIndex().data().toString(), QStringLiteral("notes.md"));
+        QVERIFY(QDir(worktree + "/moved").removeRecursively());
+        QTRY_VERIFY_WITH_TIMEOUT(!fileRow("moved").isValid(), patience);
+
+        QCOMPARE(repositoryGit({"add", "."}), 0);
+        QCOMPARE(repositoryGit({"commit", "-qm", "From a shell"}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(gitService->snapshot().files.isEmpty(), patience);
+        QCOMPARE(repositoryGit({"switch", "-qc", "shell-topic"}), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(gitService->snapshot().branch, QStringLiteral("shell-topic"),
+                                  patience);
+
+        // Once nothing changes, the window's own reads do not start another refresh.
+        QTest::qWait(2'000);
+        QSignalSpy refreshes(gitService, &GitService::snapshotChanged);
+        QTest::qWait(3'000);
+        QCOMPARE(refreshes.size(), 0);
+
+        // What changed while the connection was away is read once it is back, and the window
+        // keeps following after that.
+        daemon.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() != State::Connected, patience);
+        QVERIFY(shellWrite("notes.md", "four\n"));
+        QVERIFY(shellWrite("while-away.txt", "\n"));
+        QVERIFY(daemon.start());
+        QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() == State::Connected, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("while-away.txt").isValid(), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(editorFor("notes.md")->text(), QByteArray("four\n"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("while-away.txt"), patience);
+        QCOMPARE(editorFor("draft.md")->text(), QByteArray("not saved yet\n"));
+        QVERIFY(shellWrite("after.txt", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("after.txt").isValid(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("after.txt"), patience);
+        // The tab's unsaved text would ask when the window closes.
+        QVERIFY(editorFor("draft.md")->reloadFromDisk().ok);
 
         emit remoteBar->modeRequested(ActivityBar::Mode::SourceControl);
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);

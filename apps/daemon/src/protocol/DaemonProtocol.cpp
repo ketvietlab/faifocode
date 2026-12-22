@@ -120,7 +120,8 @@ QJsonArray features(const int minor) {
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),
-            QStringLiteral("transport.oversized/1")};
+            // fs.watch and fs.unwatch, with the fs.changed and fs.watch.state notices.
+            QStringLiteral("fs.watch/1"), QStringLiteral("transport.oversized/1")};
 }
 
 QString timestamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }

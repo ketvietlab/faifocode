@@ -5,6 +5,7 @@
 #include "protocol/DaemonProtocol.h"
 #include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
+#include "workspace/OwnerWorkspaceWatch.h"
 
 #include "FaifoCodeProductVersion.h"
 
@@ -45,6 +46,13 @@ QString lockPathFor(const QString& serverName) {
 // sent. The answer to one request is at most a frame, so it always fits under
 // maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
+
+QJsonObject noticeEnvelope(const QString& type, const QJsonObject& payload) {
+    return {{QStringLiteral("protocol_version"), protocol::currentVersion},
+            {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {QStringLiteral("message_type"), type},
+            {QStringLiteral("payload"), payload}};
+}
 
 } // namespace
 
@@ -494,6 +502,10 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             it->clientId);
         return;
     }
+    if (OwnerWorkspaceWatch::handles(type) && host_->isLocalClient(it->clientId)) {
+        watchWorkspace(socket, request);
+        return;
+    }
     auto result = host_->handleCommand(request, it->clientId);
     if (it->activityGroups &&
         !request.value("payload").toObject().value("raw_activity_details").toBool() &&
@@ -593,13 +605,28 @@ void LocalIpcServer::broadcastEvent(const QJsonObject& event) {
     }
 }
 
+// The watch belongs to this connection: its notices go nowhere else and it ends with the socket.
+void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& request) {
+    OwnerWorkspaceWatch* watch = connections_[socket].watch;
+    if (watch == nullptr) {
+        watch = new OwnerWorkspaceWatch(socket);
+        connections_[socket].watch = watch;
+        connect(watch, &OwnerWorkspaceWatch::notice, this,
+                [this, socket](const QString& type, const QJsonObject& payload) {
+                    if (connections_.contains(socket))
+                        send(socket, noticeEnvelope(type, payload));
+                });
+    }
+    send(socket,
+         protocol::response(request,
+                            watch->handle(request.value(QStringLiteral("message_type")).toString(),
+                                          request.value(QStringLiteral("payload")).toObject(),
+                                          host_->ownerWorkspaceRoots())));
+}
+
 // Not journaled and not replayed: a client that misses one reads the state again on connect.
 void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& payload) {
-    const QJsonObject envelope{
-        {QStringLiteral("protocol_version"), protocol::currentVersion},
-        {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {QStringLiteral("message_type"), type},
-        {QStringLiteral("payload"), payload}};
+    const QJsonObject envelope = noticeEnvelope(type, payload);
     const QList<QLocalSocket*> sockets = connections_.keys();
     for (QLocalSocket* socket : sockets) {
         const auto it = connections_.constFind(socket);

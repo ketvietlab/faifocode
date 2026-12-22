@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <functional>
@@ -17,6 +18,7 @@ namespace faifocode::daemon {
 class ClaudeCredentials;
 class SessionHost;
 class CloudControlClient;
+class OwnerWorkspaceWatch;
 
 class LocalIpcServer final : public QObject {
     Q_OBJECT
@@ -60,6 +62,8 @@ class LocalIpcServer final : public QObject {
         // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
         QString agentToken;
+        // ADR 0144: what this machine window watches; a child of the socket, gone with it.
+        QPointer<OwnerWorkspaceWatch> watch;
     };
 
     void acceptConnections();
@@ -68,6 +72,7 @@ class LocalIpcServer final : public QObject {
     void send(QLocalSocket* socket, const QJsonObject& envelope);
     void broadcastEvent(const QJsonObject& event);
     void broadcastTeamEvent(const QString& type, const QJsonObject& payload);
+    void watchWorkspace(QLocalSocket* socket, const QJsonObject& request);
     void broadcastNotice(const QString& type, const QJsonObject& payload);
     [[nodiscard]] bool tokenMatches(const QByteArray& candidate) const;
 

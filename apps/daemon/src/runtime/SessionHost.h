@@ -75,6 +75,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     using CommandCallback = std::function<void(const QJsonObject&)>;
 
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
+    // Whether `clientId` came over the owner's local socket, not the hosted service.
+    [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // The registered checkouts the owner's fs.* and git.run operations may reach.
+    [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
     // refused the text. A phone clears its draft on success, so "accepted" before the provider
     // answers lost the text whenever the provider then refused it. A steer whose provider never

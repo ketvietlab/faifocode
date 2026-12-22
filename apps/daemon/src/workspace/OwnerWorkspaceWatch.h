@@ -1,0 +1,95 @@
+#pragma once
+
+#include "workspace/WorktreeDirectories.h"
+
+#include <QElapsedTimer>
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+#include <QSet>
+#include <QStringList>
+#include <QTimer>
+
+#include <memory>
+
+namespace faifocode::daemon {
+
+class DirectoryWatcher;
+
+// ADR 0144: what one machine window shows, watched for changes made by anything on the machine.
+// The window names the folders its Explorer lists, the files its editors hold and the checkout
+// its Source Control shows. LocalIpcServer keeps one of these per connection and deletes it with
+// the connection, so nothing stays watched for a window that is gone.
+//
+// `fs.watch` {path, directories, files, git} replaces the whole set; `fs.unwatch` clears it.
+// Notices, sent to that connection only:
+//   fs.changed      {path, directories, files, git}: read these again. No content is sent.
+//   fs.watch.state  {path, state, message}: whether the checkout's Git status is covered:
+//                   "watching", "limited" (the inotify allowance is used up) or "unavailable".
+class OwnerWorkspaceWatch final : public QObject {
+    Q_OBJECT
+
+  public:
+    static constexpr int maximumShownDirectories = 2'000;
+    static constexpr int maximumFiles = 1'000;
+    // Folders of one checkout watched for its Git status.
+    static constexpr int maximumWorktreeDirectories = 8'192;
+    // A burst is reported once it pauses, or at the latest after `longestDelayMs`.
+    static constexpr int quietMs = 200;
+    static constexpr int longestDelayMs = 1'000;
+
+    explicit OwnerWorkspaceWatch(QObject* parent = nullptr);
+    ~OwnerWorkspaceWatch() override;
+
+    [[nodiscard]] static bool handles(const QString& type);
+    // `roots` are the registered checkouts, as for OwnerWorkspaceFiles.
+    [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload,
+                                     const QStringList& roots);
+    [[nodiscard]] int watchedDirectories() const;
+
+  signals:
+    void notice(const QString& type, const QJsonObject& payload);
+
+  private:
+    // Which directories arm() started to watch are reported as changed.
+    enum class Report { None, Recent, All };
+    enum class GitState { Off, Scanning, Watching, Limited, Unavailable };
+
+    [[nodiscard]] QJsonObject watch(const QJsonObject& payload, const QStringList& roots);
+    void clear();
+    void clearGit();
+    // Watches the wanted directories that are not watched yet and drops the others. False when
+    // the limit was reached for what the window shows; nothing is watched then.
+    [[nodiscard]] bool arm(Report report);
+    void setGitState(GitState state, const QString& message);
+    void scan();
+    void scanned(const WorktreeDirectories& result);
+    void changed(const QString& directory, const QString& name, bool listing, bool isDirectory);
+    void lost(const QString& directory);
+    void everythingChanged();
+    void schedule();
+    void flush();
+
+    std::unique_ptr<DirectoryWatcher> watcher_;
+    QString root_;
+    // Watched path to the paths the window used for it, which may pass through a link.
+    QHash<QString, QSet<QString>> shown_;
+    QHash<QString, QSet<QString>> files_;
+    QSet<QString> fileDirectories_;
+
+    GitState gitState_{GitState::Off};
+    QString gitDirectory_;
+    QSet<QString> worktree_;
+    // Bumped when the checkout changes, so a scan of the previous one is dropped.
+    quint64 generation_{0};
+    bool scanning_{false};
+    bool rescan_{false};
+
+    QSet<QString> changedDirectories_;
+    QSet<QString> changedFiles_;
+    bool gitChanged_{false};
+    QTimer flushTimer_;
+    QElapsedTimer waiting_;
+};
+
+} // namespace faifocode::daemon

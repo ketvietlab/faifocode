@@ -358,10 +358,16 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostQuestions.cpp
     src/runtime/SessionHostTurns.cpp
     src/runtime/SessionHostTranscriptWindow.cpp
+    src/workspace/DirectoryWatcher.cpp
+    src/workspace/DirectoryWatcher.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceWatch.cpp
+    src/workspace/OwnerWorkspaceWatch.h
+    src/workspace/WorktreeDirectories.cpp
+    src/workspace/WorktreeDirectories.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp

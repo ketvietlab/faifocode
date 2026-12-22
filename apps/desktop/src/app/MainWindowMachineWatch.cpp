@@ -1,0 +1,96 @@
+#include "app/MachineFileSystem.h"
+#include "app/MachineWatch.h"
+#include "app/MainWindow.h"
+
+#include "editor/EditorWidget.h"
+#include "git/GitService.h"
+
+#include <QStatusBar>
+#include <QTabWidget>
+#include <QTimer>
+
+#include <utility>
+
+namespace faifocode {
+
+// ADR 0144: a machine window shows changes made on the machine without Refresh.
+void MainWindow::setupMachineWatch() {
+    machineWatch_ = new MachineWatch(machine_.daemon.data(), this);
+    connect(machineWatch_, &MachineWatch::directoryChanged, machineFiles_,
+            &MachineFileSystem::directoryChanged);
+    connect(machineWatch_, &MachineWatch::gitChanged, this, [this] { git_->scheduleRefresh(0); });
+    connect(machineWatch_, &MachineWatch::fileChanged, this, [this](const QString& path) {
+        machineChangedFiles_.insert(path);
+        machineFileTimer_->start();
+    });
+    // The window's Git status starts over on its own when the connection is ready again.
+    connect(machineWatch_, &MachineWatch::everythingChanged, this, [this] {
+        emit machineFiles_->contentsUnknown();
+        for (const auto* editor : machineEditors())
+            machineChangedFiles_.insert(editor->document().filePath());
+        machineFileTimer_->start();
+    });
+    connect(machineWatch_, &MachineWatch::unavailable, this,
+            [this](const QString& reason) { statusBar()->showMessage(reason, 15'000); });
+
+    machineFileTimer_ = new QTimer(this);
+    machineFileTimer_->setSingleShot(true);
+    machineFileTimer_->setInterval(0);
+    connect(machineFileTimer_, &QTimer::timeout, this, &MainWindow::refreshNextMachineFile);
+
+    machineWatchTimer_ = new QTimer(this);
+    machineWatchTimer_->setSingleShot(true);
+    machineWatchTimer_->setInterval(0);
+    connect(machineWatchTimer_, &QTimer::timeout, this, &MainWindow::updateMachineWatch);
+    connect(machineFiles_, &MachineFileSystem::directoriesShown, machineWatch_,
+            &MachineWatch::setDirectories);
+    // Every tab reads its file when it opens, and Save As and Rename write one.
+    connect(machineFiles_, &MachineFileSystem::fileUsed, machineWatchTimer_,
+            qOverload<>(&QTimer::start));
+    connect(git_, &GitService::snapshotChanged, machineWatchTimer_, qOverload<>(&QTimer::start));
+}
+
+QList<EditorWidget*> MainWindow::machineEditors() const {
+    QList<EditorWidget*> editors;
+    for (const auto* tabs : {tabs_, agentDetailTabs_}) {
+        for (int index = 0; tabs != nullptr && index < tabs->count(); ++index) {
+            auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index));
+            if (editor != nullptr && !editor->document().isUntitled())
+                editors.append(editor);
+        }
+    }
+    return editors;
+}
+
+void MainWindow::updateMachineWatch() {
+    QStringList files;
+    for (const auto* editor : machineEditors())
+        files.append(editor->document().filePath());
+    machineWatch_->setFiles(files);
+    machineWatch_->setCheckout(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_);
+}
+
+// Reading a file waits for the machine with user input held back, so files are read one at a
+// time and typing gets its turn in between.
+void MainWindow::refreshNextMachineFile() {
+    if (machineChangedFiles_.isEmpty() || readingMachineFile_)
+        return;
+    const QString path = *machineChangedFiles_.cbegin();
+    machineChangedFiles_.erase(machineChangedFiles_.cbegin());
+    for (auto* editor : machineEditors()) {
+        // A tab with unsaved text keeps it, and saving it asks first. An unloaded tab reads its
+        // file when it is shown.
+        if (editor->document().filePath() != path || editor->isHibernated() ||
+            editor->document().isModified())
+            continue;
+        readingMachineFile_ = true;
+        // A file deleted on the machine keeps its last text.
+        (void)editor->refreshFromDisk();
+        readingMachineFile_ = false;
+        break;
+    }
+    if (!machineChangedFiles_.isEmpty())
+        machineFileTimer_->start();
+}
+
+} // namespace faifocode

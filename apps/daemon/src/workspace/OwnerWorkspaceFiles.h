@@ -24,6 +24,9 @@ class OwnerWorkspaceFiles final {
     [[nodiscard]] static bool handles(const QString& type);
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
 
+    // Where `supplied` leads once links are followed, when that is inside a root; else empty.
+    [[nodiscard]] QString resolvedInside(const QString& supplied) const;
+
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;
     [[nodiscard]] QJsonObject stat(const QString& path) const;

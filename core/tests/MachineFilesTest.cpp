@@ -26,11 +26,14 @@ class FakeMachine final : public WorkspaceFileSystem {
   public:
     QMap<QString, QByteArray> files;
     QStringList expectations;
+    QStringList shown;
+    int listings{0};
 
     [[nodiscard]] QString machineName() const override { return QStringLiteral("build-node"); }
     [[nodiscard]] qint64 maximumFileBytes() const override { return 1024; }
 
     void list(const QString& directory, QObject* context, ListCallback callback) override {
+        ++listings;
         Listing listing{true, {}, {}};
         const QString prefix = directory + '/';
         for (auto it = files.cbegin(); it != files.cend(); ++it) {
@@ -89,6 +92,7 @@ class FakeMachine final : public WorkspaceFileSystem {
         emit directoryChanged(QFileInfo(path).path());
         return {true, {}, {}};
     }
+    void showDirectories(const QStringList& directories) override { shown = directories; }
 };
 
 QStringList rowNames(const QAbstractItemModel* model, const QModelIndex& parent = {}) {
@@ -210,6 +214,60 @@ class MachineFilesTest final : public QObject {
         explorerModel->setShowHidden(true);
         QTRY_VERIFY(rowNames(model).contains(".env"));
         QCOMPARE(rowNames(model).constFirst(), QString("src"));
+    }
+
+    // Changes made on the machine by someone else, as the machine's watch reports them.
+    void reportedChangesKeepThePlaceInTheTree() {
+        FakeMachine machine;
+        machine.files.insert("/srv/repo/src/", {});
+        machine.files.insert("/srv/repo/docs/", {});
+        for (int index = 0; index < 100; ++index)
+            machine.files.insert(QStringLiteral("/srv/repo/src/file%1.cpp").arg(index), {});
+        ExplorerPanel panel;
+        panel.setFileSystem(&machine);
+        panel.setRootPath("/srv/repo");
+        panel.resize(320, 300);
+        panel.show();
+        auto* tree = panel.findChild<QTreeView*>("explorerTree");
+        QVERIFY(tree != nullptr);
+        auto* model = qobject_cast<WorkspaceFileTreeModel*>(tree->model());
+        QVERIFY(model != nullptr);
+        QTRY_COMPARE(rowNames(model), (QStringList{"docs", "src"}));
+        // Only the folders whose entries are in the tree are to be watched.
+        QCOMPARE(machine.shown, QStringList{"/srv/repo"});
+        tree->expand(model->index("/srv/repo/src"));
+        QTRY_COMPARE(model->rowCount(model->index("/srv/repo/src")), 100);
+        QCOMPARE(machine.shown, (QStringList{"/srv/repo", "/srv/repo/src"}));
+
+        tree->setCurrentIndex(model->index("/srv/repo/src/file60.cpp"));
+        tree->scrollTo(tree->currentIndex(), QAbstractItemView::PositionAtTop);
+        const QModelIndex top = tree->indexAt({5, 5});
+        const QString topPath = model->filePath(top);
+        machine.files.insert("/srv/repo/src/zeta.cpp", {});
+        machine.files.remove("/srv/repo/src/file99.cpp");
+        emit machine.directoryChanged("/srv/repo/src");
+        QTRY_VERIFY(model->index("/srv/repo/src/zeta.cpp").isValid());
+        QVERIFY(!model->index("/srv/repo/src/file99.cpp").isValid());
+        QCOMPARE(model->filePath(tree->currentIndex()), QString("/srv/repo/src/file60.cpp"));
+        QCOMPARE(model->filePath(tree->indexAt({5, 5})), topPath);
+        QVERIFY(tree->isExpanded(model->index("/srv/repo/src")));
+
+        // A change that arrives while the folder is being listed is not lost.
+        emit machine.directoryChanged("/srv/repo/src");
+        machine.files.insert("/srv/repo/src/late.cpp", {});
+        emit machine.directoryChanged("/srv/repo/src");
+        QTRY_VERIFY(model->index("/srv/repo/src/late.cpp").isValid());
+
+        // A folder nobody expanded is not listed for its changes.
+        machine.listings = 0;
+        emit machine.directoryChanged("/srv/repo/docs");
+        QCOMPARE(machine.listings, 0);
+
+        // After a reconnect every folder in the tree is read once.
+        machine.files.remove("/srv/repo/docs/");
+        emit machine.contentsUnknown();
+        QTRY_COMPARE(rowNames(model), QStringList{"src"});
+        QCOMPARE(machine.listings, 2);
     }
 };
 

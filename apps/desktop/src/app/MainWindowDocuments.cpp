@@ -433,8 +433,10 @@ void MainWindow::configureTabCloseButton(const int index, QWidget* tab,
 EditorWidget* MainWindow::createEditor() {
     auto* editor = new EditorWidget(this);
     // ADR 0144 phase 3: a machine window's editors read and save through the machine.
-    if (machineFiles_ != nullptr)
+    if (machineFiles_ != nullptr) {
         editor->document().setFileSystem(machineFiles_);
+        connect(editor, &QObject::destroyed, machineWatchTimer_, qOverload<>(&QTimer::start));
+    }
     editor->setPreviewTypography(appearanceSettings_.preview.fontSizePixels,
                                  appearanceSettings_.preview.lineHeightPixels);
     connect(editor, &EditorWidget::previewFileOpenRequested, this, &MainWindow::openFile);

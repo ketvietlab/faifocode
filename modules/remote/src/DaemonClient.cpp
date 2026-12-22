@@ -41,6 +41,17 @@ constexpr int fileRequestTimeoutMs = 20'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
+// Daemon pushes that belong to no session; everything else without a session answers a call.
+bool isNotice(const QString& type) {
+    static const QSet<QString> notices{
+        QStringLiteral("tags.changed"), QStringLiteral("runner.pairing.changed"),
+        QStringLiteral("workspace.repository.changed"), QStringLiteral("workspace.git.changed"),
+        QStringLiteral("pull_requests.changed"), QStringLiteral("session.compact_support"),
+        // ADR 0144: only the connection that sent fs.watch gets these.
+        QStringLiteral("fs.changed"), QStringLiteral("fs.watch.state")};
+    return notices.contains(type);
+}
+
 bool mergesWhileQueued(const QString& type) {
     static const QSet<QString> reads{QStringLiteral("session.list"),
                                      QStringLiteral("session.pending_approvals"),
@@ -635,38 +646,9 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
         emit scheduleEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-        QStringLiteral("tags.changed")) {
-        emit noticeReceived(QStringLiteral("tags.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("runner.pairing.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("runner.pairing.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("workspace.repository.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("workspace.repository.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("pull_requests.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("pull_requests.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("session.compact_support") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("session.compact_support"),
-                            envelope.value(QStringLiteral("payload")).toObject());
+    if (const QString type = envelope.value(QStringLiteral("message_type")).toString();
+        isNotice(type) && !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(type, envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
     const QString correlationId = envelope.value(QStringLiteral("correlation_id")).toString();

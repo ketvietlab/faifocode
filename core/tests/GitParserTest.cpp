@@ -47,6 +47,7 @@ class GitParserTest final : public QObject {
   private slots:
     void parsesPorcelainV2Status();
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
+    void machineRefreshesDoNotOverlap();
     void machineDiscoveryCanRetryAfterBusy_data();
     void machineDiscoveryCanRetryAfterBusy();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
@@ -728,6 +729,45 @@ void GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched() {
     QFile localFile(filePath);
     QVERIFY(localFile.open(QIODevice::ReadOnly));
     QCOMPARE(localFile.readAll(), QByteArray("local copy\n"));
+}
+
+void GitParserTest::machineRefreshesDoNotOverlap() {
+    const QString root = QStringLiteral("/srv/repo");
+    const QByteArray rootLine = root.toUtf8() + '\n';
+    faifocode::GitService service;
+    QList<faifocode::GitService::CommandCallback> statuses;
+    service.setRunner([&](const QStringList& args, const QString&,
+                          faifocode::GitService::CommandCallback done) {
+        if (args.first() == "rev-parse")
+            done(0, args.size() == 2 ? rootLine : rootLine + root.toUtf8() + "/.git\n", {}, true);
+        else if (args.at(4) == "status")
+            statuses.append(std::move(done));
+        else
+            done(0, nulSeparated({"worktree " + root.toUtf8()}), {}, true);
+    });
+    service.setWorkspacePath(root);
+    QCOMPARE(statuses.size(), 1);
+    // Changes keep arriving while a slow status runs: its answer still counts, and one more
+    // status follows for all of them.
+    for (int change = 0; change < 5; ++change)
+        service.refresh();
+    QCOMPARE(statuses.size(), 1);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head first"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("first"));
+    QTRY_COMPARE(statuses.size(), 1);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head second"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("second"));
+    QTest::qWait(50);
+    QVERIFY(statuses.isEmpty());
+    // A new folder does not wait for the previous one's status.
+    service.refresh();
+    QCOMPARE(statuses.size(), 1);
+    service.setWorkspacePath(root);
+    QCOMPARE(statuses.size(), 2);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head stale"}), {}, true);
+    QVERIFY(service.snapshot().branch != QString("stale"));
+    statuses.takeFirst()(0, nulSeparated({"# branch.head third"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("third"));
 }
 
 void GitParserTest::machineDiscoveryCanRetryAfterBusy_data() {

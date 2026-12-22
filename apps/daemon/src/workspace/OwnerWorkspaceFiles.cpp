@@ -7,6 +7,8 @@
 #include <QJsonArray>
 #include <QSaveFile>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -85,14 +87,21 @@ QString OwnerWorkspaceFiles::checked(const QString& supplied, QJsonObject* failu
         *failure = failed("invalid_path", "Enter an absolute path on this machine.");
         return {};
     }
-    const QString path = QDir::cleanPath(supplied);
-    const QString target = resolved(path);
-    for (const auto& root : roots_)
-        if (!target.isEmpty() && inside(target, root))
-            return path;
+    if (!resolvedInside(supplied).isEmpty())
+        return QDir::cleanPath(supplied);
     *failure =
         failed("outside_workspace", "The path is not in a repository added on this machine.");
     return {};
+}
+
+QString OwnerWorkspaceFiles::resolvedInside(const QString& supplied) const {
+    if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
+        return {};
+    const QString target = resolved(QDir::cleanPath(supplied));
+    const bool contained = std::any_of(roots_.cbegin(), roots_.cend(), [&target](const auto& root) {
+        return !target.isEmpty() && inside(target, root);
+    });
+    return contained ? target : QString{};
 }
 
 bool OwnerWorkspaceFiles::isRoot(const QString& path) const {
