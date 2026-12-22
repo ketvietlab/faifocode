@@ -77,8 +77,9 @@ struct SlowGit final {
     SlowGit& operator=(const SlowGit&) = delete;
 };
 
+#ifndef Q_OS_WIN
 // Puts a `git` first on PATH whose `worktree add` waits up to a second for another one to run
-// beside it, and writes down whether it met any.
+// beside it, and writes down whether it met any. It is a shell script, which Windows cannot run.
 struct MeetingGit final {
     QByteArray path = qgetenv("PATH");
     QString notes;
@@ -124,6 +125,7 @@ exit $status
     MeetingGit(const MeetingGit&) = delete;
     MeetingGit& operator=(const MeetingGit&) = delete;
 };
+#endif
 
 } // namespace
 
@@ -217,10 +219,12 @@ class TeamTaskGitTest final : public QObject {
         task.branchType = "fix";
         task.branchSlug = "checkout";
 
+#ifndef Q_OS_WIN
         const QString running = directory.filePath("running");
         QVERIFY(QDir().mkpath(running));
         const MeetingGit meeting(directory.filePath("bin"), running);
         QVERIFY(meeting.installed);
+#endif
         teams::WorktreeAnswer forTask;
         team_git::LeaderCheckout forLeader;
         agent_worktree::Created forJob;
@@ -238,8 +242,10 @@ class TeamTaskGitTest final : public QObject {
         QVERIFY2(forLeader.error.isEmpty(), qPrintable(forLeader.error));
         QVERIFY2(forJob.error.isEmpty(), qPrintable(forJob.error));
         QVERIFY2(forPhone.errorCode.isEmpty(), qPrintable(forPhone.message));
+#ifndef Q_OS_WIN
         QCOMPARE(meeting.lines("added"), 4);
         QCOMPARE(meeting.lines("met"), 0);
+#endif
     }
 
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
