@@ -273,14 +273,25 @@ void TerminalAppTest::markMenusHaveKeysOfTheirOwn() {
 void TerminalAppTest::namesABookmark() {
     TerminalWindow window(QDir::tempPath());
     window.show();
+    // The dialog submits through a shortcut, which only an active window gets.
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
     TerminalView* view = window.currentTab()->view();
-    QTimer::singleShot(0, &window, [&window] {
+    bool submitted = false;
+    QTimer::singleShot(0, &window, [&window, &submitted] {
         auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("textDialog"));
-        QVERIFY(dialog != nullptr);
-        QTest::keyClicks(dialog->findChild<QLineEdit*>(QStringLiteral("textField")), "Green run");
-        QTest::keyClick(dialog->findChild<QLineEdit*>(QStringLiteral("textField")), Qt::Key_Return);
+        auto* field = window.findChild<QLineEdit*>(QStringLiteral("textField"));
+        if (dialog == nullptr || field == nullptr)
+            return;
+        QTest::keyClicks(field, "Green run");
+        QTest::keyClick(field, Qt::Key_Return);
+        submitted = !dialog->isOpen();
+        // A dialog that ignored Return would wait forever; Escape ends the case.
+        if (!submitted)
+            QTest::keyClick(dialog, Qt::Key_Escape);
     });
     view->insertNamedBookmark();
+    QVERIFY(submitted);
     QCOMPARE(view->bookmarks().size(), 1);
     QCOMPARE(view->bookmarks().constFirst().name, QStringLiteral("Green run"));
 }
