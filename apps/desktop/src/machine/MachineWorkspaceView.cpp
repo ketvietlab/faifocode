@@ -75,6 +75,7 @@ MachineWorkspaceView::MachineWorkspaceView(MachineCatalog* catalog, QWidget* par
     composer_->setMaximumHeight(120);
     composerReason_ = new QLabel(this);
     composerReason_->setObjectName(QStringLiteral("machineComposerReason"));
+    composerReason_->setWordWrap(true);
     attach_ = new QPushButton(tr("Attach"), this);
     attach_->setObjectName(QStringLiteral("machineAttach"));
     send_ = new QPushButton(tr("Send"), this);
