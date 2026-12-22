@@ -471,17 +471,14 @@ class SetupDialog final : public QObject {
                              ? tr("The commands changed since you approved them")
                              : tr("You have not approved these commands yet"));
         const QString scope =
-            remote
-                ? tr("One approval covers every worktree of this repository on Runners with %1. "
-                     "You are asked again only when the file changes.")
-                      .arg(label_->currentText())
-                : tr("One approval covers every worktree of this repository on this machine, and "
-                     "sets up a team’s new tasks by itself. You are asked again only when the "
-                     "file changes.");
+            remote ? tr("One approval covers every worktree of this repository on Runners with %1, "
+                        "until the file changes.")
+                         .arg(label_->currentText())
+                   : tr("One approval covers every worktree of this repository on this machine, "
+                        "a team’s new tasks included, until the file changes.");
         const QString access =
             remote ? tr("The commands have the access of the Runner’s user.")
-                   : tr("There is no sandbox: the commands run with your account’s access and can "
-                        "read or change anything you can.");
+                   : tr("There is no sandbox: the commands run with your account’s full access.");
         state_->setMessage(scope + QLatin1Char(' ') + access);
     }
 

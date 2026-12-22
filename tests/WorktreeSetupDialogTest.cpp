@@ -207,6 +207,9 @@ class WorktreeSetupDialogTest final : public QObject {
         button("worktreeSetupRead")->click();
         QVERIFY(start->isEnabled());
         look("2-approve-here");
+        // What the user must tick is in view without scrolling, in a window of this size.
+        const auto* read = button("worktreeSetupRead");
+        QCOMPARE(read->visibleRegion().boundingRect(), read->rect());
         // The approval is for the file: building as well needs no other.
         button("worktreeSetupBuild")->click();
         QVERIFY(button("worktreeSetupRead")->isChecked());
