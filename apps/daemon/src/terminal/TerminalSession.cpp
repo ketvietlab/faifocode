@@ -275,9 +275,13 @@ void TerminalSession::beginReplay() {
 void TerminalSession::pump() {
     const QString attachment = attachment_;
     while (!attachment.isEmpty() && attachment == attachment_ && ready_) {
-        // The client was behind for so long that output it never got is gone.
-        if (sent_ < history_.start())
+        if (sent_ < history_.start()) {
+            // The client was behind for so long that output it never got is gone. It starts over
+            // once it answers: until then its connection may be dead.
+            if (stalled_)
+                return;
             beginReplay();
+        }
         const qint64 waiting = history_.end() - sent_;
         if (waiting <= 0 && !replay_)
             break;

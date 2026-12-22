@@ -103,13 +103,15 @@ class Client final : public QObject {
         return {{"terminal_id", terminal}, {"attachment_id", attachment}};
     }
 
-    // The value a command printed as <name>=<value>;
+    // The value a command printed as @<name>=<value>; The terminal also shows the command itself,
+    // with %s there, before it has run.
     [[nodiscard]] QByteArray printed(const QByteArray& name) const {
-        const qsizetype from = output.lastIndexOf(name + '=');
+        const qsizetype from = output.lastIndexOf('@' + name + '=');
         const qsizetype end = output.indexOf(';', from);
-        return from < 0 || end < 0
-                   ? QByteArray{}
-                   : output.mid(from + name.size() + 1, end - from - name.size() - 1);
+        if (from < 0 || end < 0)
+            return {};
+        const QByteArray value = output.mid(from + name.size() + 2, end - from - name.size() - 2);
+        return value.startsWith('%') ? QByteArray{} : value;
     }
 
     QLocalSocket socket_;
@@ -187,6 +189,12 @@ struct Daemon final {
         root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
         QDir().mkpath(root + "/sub");
         journal = std::make_unique<LocalJournal>(directory.filePath("journal.sqlite3"));
+        StoredSession conversation; // For a connection of an agent.
+        conversation.id = "conversation";
+        conversation.worktreePath = root;
+        conversation.adapter = "codex";
+        conversation.state = "ready";
+        journal->upsertSession(conversation);
         host = std::make_unique<SessionHost>(journal.get(), &adapter);
         terminals =
             std::make_unique<TerminalHost>([this] { return QStringList{root}; }, limits, nullptr);
@@ -212,7 +220,7 @@ QString code(const QJsonObject& reply) { return reply.value("error_code").toStri
 } // namespace
 
 // The terminals of a Linux machine window, over the daemon's real socket and with real shells
-// (docs/decisions/2026-12-22-linux-machine-terminal.md). Commands print name=value; with the
+// (docs/decisions/2026-12-22-linux-machine-terminal.md). Commands print @name=value; with the
 // value computed, so that the echo of the command line never matches.
 class MachineTerminalTest final : public QObject {
     Q_OBJECT
@@ -273,7 +281,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY2(opened.value("ok").toBool(), QJsonDocument(opened).toJson());
         QCOMPARE(opened.value("shell_integration").toString(), QString("none"));
         QVERIFY(opened.value("no_new_privileges").isBool());
-        client.type("printf 'where=%s;' \"$(pwd)\"; printf 'grid=%s;' \"$(stty size)\"\n");
+        client.type("printf '@where=%s;' \"$(pwd)\"; printf '@grid=%s;' \"$(stty size)\"\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("grid"), QByteArray("24 80"), wait);
         QCOMPARE(client.printed("where"), QFile::encodeName(daemon.root + "/sub"));
 
@@ -281,7 +289,7 @@ class MachineTerminalTest final : public QObject {
         resize.insert("rows", 40);
         resize.insert("columns", 132);
         QVERIFY(client.call("pty.resize", resize).value("ok").toBool());
-        client.type("printf 'grid=%s;' \"$(stty size)\"\n");
+        client.type("printf '@grid=%s;' \"$(stty size)\"\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("grid"), QByteArray("40 132"), wait);
         QCOMPARE(client.outputs.last().value("rows").toInt(), 40);
 
@@ -307,12 +315,15 @@ class MachineTerminalTest final : public QObject {
         const auto opened = client.open(daemon.root);
         // The environment the shell was started with, before any profile ran.
         client.type("for v in $(tr '\\0 ' '\\n_' < /proc/$$/environ); do printf 'E:%s\\n' \"$v\"; "
-                    "done; ls -l /proc/$$/fd > fds; printf 'mask=%s;' \"$(umask)\"; "
-                    "grep Sig[BI] /proc/$$/status; printf 'typed=%s;' $((40+2))marker\n");
+                    "done; ls -l /proc/$$/fd > fds; printf '@mask=%s;' \"$(umask)\"; "
+                    "grep Sig[BI] /proc/$$/status; printf '@typed=%s;' $((40+2))marker\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("typed"), QByteArray("42marker"), wait);
         const QByteArray input = "secret-input-7f3a";
-        client.type("cat > /dev/null\n" + input + "\n\x04");
-        client.type("printf 'done=%s;' $((1+1))\n");
+        client.type("printf '@reads=%s;' $((1)); cat > /dev/null\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("reads"), QByteArray("1"), wait);
+        QTest::qWait(200); // For cat to start: the shell would take ^D as text.
+        client.type(input + "\n\x04");
+        client.type("printf '@done=%s;' $((1+1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("done"), QByteArray("2"), wait);
         const auto closed = client.call("pty.close", client.target());
         qInstallMessageHandler(previousHandler);
@@ -375,13 +386,13 @@ class MachineTerminalTest final : public QObject {
         Daemon daemon(limits);
         Client client(daemon.endpoint());
         client.open(daemon.root);
-        QVERIFY(client.type("printf 'one=%s;' $((1))\n").value("ok").toBool());
+        QVERIFY(client.type("printf '@one=%s;' $((1))\n").value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("one"), QByteArray("1"), wait);
 
         const qint64 expected = client.inputOffset;
         for (const qint64 wrong : {expected + 5, expected - 1, qint64(0)}) {
             client.inputOffset = wrong;
-            const auto gap = client.type("printf 'wrong=%s;' $((1))\n");
+            const auto gap = client.type("printf '@wrong=%s;' $((1))\n");
             QCOMPARE(code(gap), QString("input_gap"));
             QCOMPARE(gap.value("input_offset").toInteger(), expected);
         }
@@ -400,7 +411,7 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(code(other.call("pty.resize", stolen)), QString("not_attached"));
 
         // A program that reads nothing: the daemon keeps a bounded amount for it.
-        client.type("stty raw -echo; printf 'raw=%s;' $((1)); sleep 30\n");
+        client.type("stty raw -echo; printf '@raw=%s;' $((1)); sleep 30\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("raw"), QByteArray("1"), wait);
         QString last;
         for (int piece = 0; piece < 40 && last.isEmpty(); ++piece)
@@ -413,10 +424,10 @@ class MachineTerminalTest final : public QObject {
         Daemon daemon;
         auto client = std::make_unique<Client>(daemon.endpoint());
         client->open(daemon.root);
-        client->type("stty -echo; PS1=; printf 'ready=%s;' $((1))\n");
+        client->type("stty -echo; PS1=; printf '@ready=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(client->printed("ready"), QByteArray("1"), wait);
         client->type("i=0; while [ $i -lt 4000 ]; do i=$((i+1)); echo \"line $i of it\"; "
-                     "[ $((i % 100)) = 0 ] && sleep 0.02; done; printf 'end=%s;' $((2+2))\n");
+                     "[ $((i % 100)) = 0 ] && sleep 0.02; done; printf '@end=%s;' $((2+2))\n");
         QTRY_VERIFY_WITH_TIMEOUT(client->output.contains("line 500 of it"), wait);
         const QString terminal = client->terminal;
         const QString attachment = client->attachment;
@@ -448,7 +459,7 @@ class MachineTerminalTest final : public QObject {
             at = found + text.size();
         }
         // It types on, from the offset the daemon named.
-        again.type("printf 'after=%s;' $((3+3))\n");
+        again.type("printf '@after=%s;' $((3+3))\n");
         QTRY_COMPARE_WITH_TIMEOUT(again.printed("after"), QByteArray("6"), wait);
     }
 
@@ -457,12 +468,12 @@ class MachineTerminalTest final : public QObject {
         auto client = std::make_unique<Client>(daemon.endpoint());
         QVERIFY(!client->open(daemon.root).value("paste_open").toBool(true));
         client->type("exec bash --norc -i\n");
-        client->type("bind 'set enable-bracketed-paste on'; PS1='> '; printf 'on=%s;' $((1))\n");
+        client->type("bind 'set enable-bracketed-paste on'; PS1='> '; printf '@on=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(client->printed("on"), QByteArray("1"), wait);
         QTRY_VERIFY_WITH_TIMEOUT(client->output.endsWith("> "), wait);
         // The start arrives in two pieces, and the connection is lost before the end.
         client->type("\x1b[20");
-        client->type("0~printf 'pasted=%s;' $((4+4))\n");
+        client->type("0~printf '@pasted=%s;' $((4+4))\n");
         const QJsonObject returning{{"terminal_id", client->terminal},
                                     {"previous_attachment_id", client->attachment}};
         client.reset();
@@ -471,7 +482,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(again.attach(returning).value("paste_open").toBool());
         again.type("\n");
         QTest::qWait(300);
-        QVERIFY(again.printed("pasted").isEmpty() || again.printed("pasted").startsWith("%s"));
+        QVERIFY(again.printed("pasted").isEmpty());
         again.type("\x1b[201~");
         again.type("\n");
         QTRY_COMPARE_WITH_TIMEOUT(again.printed("pasted"), QByteArray("8"), wait);
@@ -491,7 +502,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(taken.value("reset").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(first.detachments.size(), 1, wait);
         QCOMPARE(first.detachments.first().value("reason").toString(), QString("taken_over"));
-        QCOMPARE(code(first.type("printf 'stale=%s;' $((1))\n")), QString("not_attached"));
+        QCOMPARE(code(first.type("printf '@stale=%s;' $((1))\n")), QString("not_attached"));
 
         // The same client on a new connection, while the old one still looks alive.
         Client back(daemon.endpoint());
@@ -499,7 +510,7 @@ class MachineTerminalTest final : public QObject {
                              {"previous_attachment_id", second.attachment}})
                     .value("ok")
                     .toBool());
-        back.type("printf 'mine=%s;' $((1))\n");
+        back.type("printf '@mine=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(back.printed("mine"), QByteArray("1"), wait);
         QVERIFY(!back.output.contains("stale=1"));
         QVERIFY(back.call("pty.detach", back.target()).value("ok").toBool());
@@ -516,13 +527,13 @@ class MachineTerminalTest final : public QObject {
         Daemon daemon(limits);
         Client client(daemon.endpoint());
         client.open(daemon.root);
-        client.type("stty -echo; printf 'ready=%s;' $((1))\n");
+        client.type("stty -echo; printf '@ready=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("ready"), QByteArray("1"), wait);
         QTest::qWait(100);
         client.acknowledges = false;
         const qint64 from = client.offset;
         client.type("i=0; while [ $i -lt 9000 ]; do i=$((i+1)); echo \"row $i of many\"; done; "
-                    "touch finished; printf 'end=%s;' $((2+2))\n");
+                    "touch finished; printf '@end=%s;' $((2+2))\n");
         QTRY_VERIFY_WITH_TIMEOUT(client.offset - from >= limits.sessionUnacknowledged, wait);
         QTest::qWait(400);
         QCOMPARE(client.offset - from, limits.sessionUnacknowledged);
@@ -555,10 +566,10 @@ class MachineTerminalTest final : public QObject {
         auto client = std::make_unique<Client>(daemon.endpoint());
         client->open(daemon.root);
         client->type(
-            "exec sh -c 'trap \"printf repaint=%s\\; \\$(stty size | tr \\\" \\\" x)\" "
-            "WINCH; printf \"\\033[?1049h\\033[?1h\\033[?2004h\"; i=0; "
+            "exec sh -c 'trap \"printf @repaint=%s\\; \\$(stty size | tr \\\" \\\" x)\" "
+            "WINCH; printf \"\\033[?1049h\\033[?1h\\033[?2004h\033]2;drawing\007\"; i=0; "
             "while [ $i -lt 2000 ]; do i=$((i+1)); printf \"\\033[1;3%dmr\303\251\" "
-            "$((i % 8)); done; printf \"full=%s;\" $((1)); while :; do sleep 0.05; done'\n");
+            "$((i % 8)); done; printf \"@full=%s;\" $((1)); while :; do sleep 0.05; done'\n");
         QTRY_COMPARE_WITH_TIMEOUT(client->printed("full"), QByteArray("1"), wait);
         const QString terminal = client->terminal;
         client.reset();
@@ -569,7 +580,8 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(again.resets.size(), 1);
         const auto reset = again.resets.first();
         const auto prologue = QByteArray::fromBase64(reset.value("prologue").toString().toLatin1());
-        QCOMPARE(prologue, QByteArray("\x1b[?1049h\x1b[?1h\x1b[?2004h"));
+        QVERIFY2(prologue.startsWith("\x1b[?1049h\x1b[?1h\x1b[?2004h"), prologue.toHex());
+        QVERIFY2(prologue.contains("\x1b]2;drawing\x1b\\"), prologue.toHex());
         QVERIFY(reset.value("offset").toInteger() > 0);
         QVERIFY(reset.value("live_offset").toInteger() >= reset.value("offset").toInteger());
         // It starts with a whole sequence or character, never in the middle of one.
@@ -585,11 +597,11 @@ class MachineTerminalTest final : public QObject {
         Client client(daemon.endpoint());
         client.open(daemon.root);
         client.type(
-            "sleep 1001 & printf 'plain=%s;' $!; "
-            "sh -c 'trap : HUP TERM; while :; do sleep 0.2; done' & printf 'stubborn=%s;' $!; "
-            "nohup sleep 1002 > /dev/null 2>&1 & printf 'nohup=%s;' $!; "
+            "sleep 1001 & printf '@plain=%s;' $!; "
+            "sh -c 'trap : HUP TERM; while :; do sleep 0.2; done' & printf '@stubborn=%s;' $!; "
+            "nohup sleep 1002 > /dev/null 2>&1 & printf '@nohup=%s;' $!; "
             "setsid sh -c 'echo $$ > own; exec sleep 1003' & "
-            "printf 'shell=%s;' $$\n");
+            "printf '@shell=%s;' $$\n");
         QTRY_VERIFY_WITH_TIMEOUT(!client.printed("shell").isEmpty(), wait);
         QFile own(daemon.root + "/own");
         QTRY_VERIFY_WITH_TIMEOUT(own.exists() && own.size() > 0, wait);
@@ -626,7 +638,7 @@ class MachineTerminalTest final : public QObject {
         Daemon daemon;
         Client client(daemon.endpoint());
         client.open(daemon.root);
-        client.type("printf 'last=%s;' $((5+5)); exit 7\n");
+        client.type("printf '@last=%s;' $((5+5)); exit 7\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.exits.size(), 1, wait);
         QCOMPARE(client.exits.first().value("exit_code").toInt(), 7);
         QCOMPARE(client.exits.first().value("offset").toInteger(), client.offset);
@@ -713,7 +725,7 @@ class MachineTerminalTest final : public QObject {
             return client.call("pty.list").value("terminals").toArray().size();
         };
         client.open(daemon.root);
-        client.type("printf 'ready=%s;' $((1))\n");
+        client.type("printf '@ready=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(client.printed("ready"), QByteArray("1"), wait);
         QTest::qWait(1'500);
         QCOMPARE(count(), 1); // Attached.
@@ -734,7 +746,7 @@ class MachineTerminalTest final : public QObject {
 
         // Another program in place of the shell is not an idle shell.
         client.open(daemon.root);
-        client.type("printf 'pid=%s;' $$; exec sleep 1005\n");
+        client.type("printf '@pid=%s;' $$; exec sleep 1005\n");
         QTRY_VERIFY_WITH_TIMEOUT(!client.printed("pid").isEmpty(), wait);
         QTest::qWait(200);
         client.call("pty.detach", client.target());
@@ -750,8 +762,8 @@ class MachineTerminalTest final : public QObject {
         Daemon daemon(limits);
         Client client(daemon.endpoint());
         client.open(daemon.root);
-        client.type("sh -c 'trap : HUP; while :; do sleep 0.2; done' & printf 'job=%s;' $!; "
-                    "printf 'shell=%s;' $$\n");
+        client.type("sh -c 'trap : HUP; while :; do sleep 0.2; done' & printf '@job=%s;' $!; "
+                    "printf '@shell=%s;' $$\n");
         QTRY_VERIFY_WITH_TIMEOUT(!client.printed("shell").isEmpty(), wait);
         const auto job = client.printed("job").toLongLong();
         const auto shell = client.printed("shell").toLongLong();
@@ -774,13 +786,13 @@ class MachineTerminalTest final : public QObject {
         busy.output.clear();
         QElapsedTimer timer;
         timer.start();
-        quiet.type("printf 'quick=%s;' $((1))\n");
+        quiet.type("printf '@quick=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(quiet.printed("quick"), QByteArray("1"), wait);
         QVERIFY2(timer.elapsed() < 2'000, qPrintable(QString::number(timer.elapsed())));
         // Ctrl-C reaches the program that prints all the time.
         busy.type("\x03");
         QTest::qWait(300);
-        busy.type("printf 'stopped=%s;' $((1))\n");
+        busy.type("printf '@stopped=%s;' $((1))\n");
         QTRY_COMPARE_WITH_TIMEOUT(busy.printed("stopped"), QByteArray("1"), wait);
         QVERIFY(busy.inOrder);
     }
