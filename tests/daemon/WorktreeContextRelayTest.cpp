@@ -1,3 +1,4 @@
+#include "ScriptFixture.h"
 #include "cloud-privacy/CloudPrivacyTestAccess.h"
 #include "cloud-privacy/FakeTransport.h"
 #include "cloud-privacy/MemoryCredentials.h"
@@ -274,20 +275,28 @@ class WorktreeContextRelayTest final : public QObject {
         const QString gate = dir.filePath("gate");
         const QString real = QStandardPaths::findExecutable("git");
         QVERIFY(!real.isEmpty() && QDir().mkpath(bin));
-        QFile script(bin + "/git");
+        QFile script(bin + "/" + fixtureName("git"));
         QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("#!/bin/sh\n: > '" + started.toUtf8() + "'\nn=0\nwhile [ ! -f '" +
-                     gate.toUtf8() + "' ] && [ $n -lt 1000 ]; do sleep 0.01; n=$((n+1)); done\n" +
-                     "exec '" + real.toUtf8() + "' \"$@\"\n");
-        script.close();
-        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto quoted =
+            QJsonDocument(QJsonArray{started, gate, real}).toJson(QJsonDocument::Compact);
+        script.write("#!/usr/bin/env python3\n"
+                     "import os, subprocess, sys, time\n"
+                     "started, gate, real = " +
+                     quoted +
+                     "\n"
+                     "open(started, 'w').close()\n"
+                     "deadline = time.monotonic() + 10\n"
+                     "while not os.path.isfile(gate) and time.monotonic() < deadline:\n"
+                     "    time.sleep(0.01)\n"
+                     "sys.exit(subprocess.run([real] + sys.argv[1:]).returncode)\n");
+        QVERIFY(finalizeScriptFixture(script));
         const QByteArray oldPath = qgetenv("PATH");
         const auto restore = qScopeGuard([&] {
             QFile open(gate);
             (void)open.open(QIODevice::WriteOnly);
             qputenv("PATH", oldPath);
         });
-        qputenv("PATH", bin.toUtf8() + ':' + oldPath);
+        qputenv("PATH", bin.toUtf8() + QDir::listSeparator().toLatin1() + oldPath);
 
         Access::execute(client, command);
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(started), 10000);

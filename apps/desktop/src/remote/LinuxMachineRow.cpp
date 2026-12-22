@@ -6,6 +6,7 @@
 #include "FaifoIcons.h"
 #include "FaifoProfile.h"
 #include "FaifoTokens.h"
+#include "control/RelayAccess.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -30,10 +31,7 @@ bool hostAway(const LinuxMachine& machine) {
 
 // What the route cannot do right now, for the row and Details: the Relay without access.
 QString unavailableText(const LinuxMachine& machine) {
-    return machine.connectable
-               ? QString()
-               : tr("This route requires Relay access. Upgrade your KetSuite account "
-                    "to use this route. SSH stays free.");
+    return machine.connectable ? QString() : remote::relayAccessHint();
 }
 
 // Requests over the Relay wait for the host (ADR 0119: up to 15 minutes), so nothing may suggest
@@ -206,6 +204,15 @@ QFrame* makeLinuxMachineRow(const LinuxMachine& machine, LinuxMachineModel* mode
                                        .arg(machine.sshFailure),
                                    row);
         failure->setObjectName(QStringLiteral("linuxMachineSshFailure"));
+        failure->setProperty("remoteTone", QStringLiteral("warning"));
+        failure->setWordWrap(true);
+        failure->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        copy->addWidget(failure);
+    }
+    if (!machine.relayFailure.isEmpty()) {
+        auto* failure =
+            new QLabel(tr("The Relay cannot stand in for SSH. %1").arg(machine.relayFailure), row);
+        failure->setObjectName(QStringLiteral("linuxMachineRelayFailure"));
         failure->setProperty("remoteTone", QStringLiteral("warning"));
         failure->setWordWrap(true);
         failure->setTextInteractionFlags(Qt::TextSelectableByMouse);

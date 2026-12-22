@@ -211,23 +211,6 @@ QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QStri
     return request;
 }
 
-// Appends each provider's model list to `merged` in order; a provider that fails adds nothing.
-void appendModelLists(QList<ProviderAdapter*> providers, QJsonArray merged,
-                      std::function<void(const QJsonArray&)> done) {
-    if (providers.isEmpty()) {
-        done(merged);
-        return;
-    }
-    ProviderAdapter* const next = providers.takeFirst();
-    next->call(QStringLiteral("model/list"), {},
-               [providers = std::move(providers), merged = std::move(merged),
-                done = std::move(done)](const QJsonObject& result, const QString&) mutable {
-                   for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
-                       merged.append(value);
-                   appendModelLists(std::move(providers), std::move(merged), std::move(done));
-               });
-}
-
 bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
            adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
@@ -587,6 +570,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    // The local socket answers these itself (TerminalHost); no other route has terminals.
+    if (type.startsWith("pty."))
+        return localClient(clientId)
+                   ? error("unsupported", "This FaifoEngine has no terminals.")
+                   : error("forbidden", "Terminals require the machine's local socket.");
     if (type == "session.prepare")
         return prepareSession(request);
     if (type == "session.prepare.cancel")
@@ -831,6 +819,25 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     });
 }
 
+void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                                   std::function<void(const QJsonArray&)> done) {
+    QPointer<ProviderAdapter> next;
+    while (next.isNull() && !providers.isEmpty())
+        next = providers.takeFirst();
+    if (next.isNull()) {
+        done(merged);
+        return;
+    }
+    next->call(
+        QStringLiteral("model/list"), {},
+        whileAlive([this, providers = std::move(providers), merged = std::move(merged),
+                    done = std::move(done)](const QJsonObject& result, const QString&) mutable {
+            for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
+                merged.append(value);
+            appendModelLists(std::move(providers), std::move(merged), std::move(done));
+        }));
+}
+
 void SessionHost::handleProviderQuery(
     const QJsonObject& request, std::function<void(const QJsonObject&, const QString&)> callback) {
     const QString type = request.value(QStringLiteral("message_type")).toString();
@@ -843,12 +850,12 @@ void SessionHost::handleProviderQuery(
         }
         adapter_->call(
             QStringLiteral("model/list"), params,
-            [this, callback = std::move(callback), cursor](QJsonObject result,
-                                                           const QString& providerError) {
+            whileAlive([this, callback = std::move(callback),
+                        cursor](QJsonObject result, const QString& providerError) {
                 if (providerError.isEmpty())
                     tagCodexModels(result);
                 // Other providers list everything on Codex's first page, in registry order.
-                QList<ProviderAdapter*> others;
+                QList<QPointer<ProviderAdapter>> others;
                 if (cursor.isEmpty())
                     for (ProviderAdapter* provider : std::as_const(providers_))
                         if (provider != adapter_ && provider->isAvailable())
@@ -869,7 +876,7 @@ void SessionHost::handleProviderQuery(
                     callback(response, {});
                 };
                 appendModelLists(others, result.value(QStringLiteral("data")).toArray(), finish);
-            });
+            }));
         return;
     }
     if (type == QStringLiteral("provider.configuration_catalog")) {
@@ -2074,8 +2081,9 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
             outcome(journal_->commandResult(commandId));
         });
     }
-    auto finish = [this, sessionId, generation, displayText, images, commandId, turn, answered,
-                   outcome, agentOrigin](const QJsonObject&, const QString& providerError) {
+    auto finish = whileAlive([this, sessionId, generation, displayText, images, commandId, turn,
+                              answered, outcome,
+                              agentOrigin](const QJsonObject&, const QString& providerError) {
         QJsonObject result;
         if (providerError.isEmpty()) {
             result = ok({{QStringLiteral("accepted"), true}, {QStringLiteral("applied"), true}});
@@ -2113,7 +2121,7 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         journal_->replaceCommandResult(commandId, result);
         if (!std::exchange(*answered, true))
             outcome(result);
-    };
+    });
     if (agentOrigin.isEmpty())
         addAgentContext(*session, displayText, input, false);
     if (claude) {
@@ -2369,15 +2377,15 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
                              [](const QJsonObject&, const QString&) {});
             return ok({{QStringLiteral("accepted"), true}});
         }
-        const auto finish = [this, sessionId, generation](const QJsonObject&,
-                                                          const QString& providerError) {
-            auto it = sessions_.find(sessionId);
-            if (it != sessions_.end() && it->stored.generation == generation &&
-                !providerError.isEmpty()) {
-                appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                            {{QStringLiteral("message"), providerError}});
-            }
-        };
+        const auto finish = whileAlive(
+            [this, sessionId, generation](const QJsonObject&, const QString& providerError) {
+                auto it = sessions_.find(sessionId);
+                if (it != sessions_.end() && it->stored.generation == generation &&
+                    !providerError.isEmpty()) {
+                    appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                                {{QStringLiteral("message"), providerError}});
+                }
+            });
         target->call(QStringLiteral("turn/interrupt"), {{QStringLiteral("sessionId"), sessionId}},
                      finish);
         return ok({{QStringLiteral("accepted"), true}});
@@ -2392,18 +2400,19 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to interrupt."));
     }
-    adapter_->call(QStringLiteral("turn/interrupt"),
-                   {{QStringLiteral("threadId"), session->stored.threadId},
-                    {QStringLiteral("turnId"), session->stored.turnId}},
-                   [this, sessionId, generation](const QJsonObject&, const QString& providerError) {
-                       auto it = sessions_.find(sessionId);
-                       if (it != sessions_.end() && it->stored.generation == generation &&
-                           !providerError.isEmpty()) {
-                           // The turn keeps running when an interrupt fails.
-                           appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                                       {{QStringLiteral("message"), providerError}});
-                       }
-                   });
+    adapter_->call(
+        QStringLiteral("turn/interrupt"),
+        {{QStringLiteral("threadId"), session->stored.threadId},
+         {QStringLiteral("turnId"), session->stored.turnId}},
+        whileAlive([this, sessionId, generation](const QJsonObject&, const QString& providerError) {
+            auto it = sessions_.find(sessionId);
+            if (it != sessions_.end() && it->stored.generation == generation &&
+                !providerError.isEmpty()) {
+                // The turn keeps running when an interrupt fails.
+                appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                            {{QStringLiteral("message"), providerError}});
+            }
+        }));
     return ok({{QStringLiteral("accepted"), true}});
 }
 

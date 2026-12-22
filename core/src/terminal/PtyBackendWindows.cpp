@@ -68,6 +68,45 @@ void closeHandle(HANDLE& handle) {
     handle = nullptr;
 }
 
+// One argument as the Microsoft C runtime reads it: a backslash is literal unless a quote follows.
+QString quotedArgument(const QString& text) {
+    QString quoted(QLatin1Char('"'));
+    qsizetype backslashes = 0;
+    for (const QChar character : text) {
+        if (character == QLatin1Char('"')) {
+            quoted += QString(backslashes + 1, QLatin1Char('\\'));
+        }
+        backslashes = character == QLatin1Char('\\') ? backslashes + 1 : 0;
+        quoted += character;
+    }
+    return quoted + QString(backslashes, QLatin1Char('\\')) + QLatin1Char('"');
+}
+
+// The arguments that make a shell run the start command. May add to the shell's environment.
+QString commandArguments(const QString& shell, const QString& command, QStringList& environment) {
+    if (shell == QLatin1String("pwsh") || shell == QLatin1String("powershell")) {
+        // Base64 of UTF-16LE, so no quoting rule changes the command.
+        const QByteArray utf16(reinterpret_cast<const char*>(command.utf16()),
+                               command.size() * static_cast<qsizetype>(sizeof(char16_t)));
+        return QStringLiteral(" -EncodedCommand ") + QString::fromLatin1(utf16.toBase64());
+    }
+    if (shell == QLatin1String("cmd")) {
+        // With /S, cmd removes the outer quotes and keeps everything between them.
+        return QStringLiteral(" /S /C \"") + command + QLatin1Char('"');
+    }
+    static const QStringList posixShells{QStringLiteral("bash"), QStringLiteral("dash"),
+                                         QStringLiteral("fish"), QStringLiteral("ksh"),
+                                         QStringLiteral("mksh"), QStringLiteral("sh"),
+                                         QStringLiteral("zsh")};
+    if (posixShells.contains(shell)) {
+        // Git Bash and other Cygwin programs split a command line by rules of their own, which
+        // turn a double backslash into one, so the command does not travel on the command line.
+        environment.append(QStringLiteral("FAIFOCODE_START_COMMAND=") + command);
+        return QStringLiteral(" -i -c \"eval \\\"$FAIFOCODE_START_COMMAND\\\"\"");
+    }
+    return QStringLiteral(" -i -c ") + quotedArgument(command);
+}
+
 // Environment block (sorted, double-NUL terminated) for the child: ours plus terminal hints.
 std::vector<wchar_t> environmentBlock(const QStringList& additions) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
@@ -185,25 +224,14 @@ class WindowsPtyBackend final : public PtyBackend {
             const QString name = QFileInfo(shellPath_).completeBaseName().toLower();
             if (name == QLatin1String("pwsh") || name == QLatin1String("powershell")) {
                 commandLine += QStringLiteral(" -NoLogo");
-                if (!launch_.command.isEmpty()) {
-                    // Base64 of UTF-16LE, so no quoting rule changes the command.
-                    const QByteArray utf16(reinterpret_cast<const char*>(launch_.command.utf16()),
-                                           launch_.command.size() *
-                                               static_cast<qsizetype>(sizeof(char16_t)));
-                    commandLine +=
-                        QStringLiteral(" -EncodedCommand ") + QString::fromLatin1(utf16.toBase64());
-                }
-            } else if (!launch_.command.isEmpty()) {
-                commandLine +=
-                    name == QLatin1String("cmd")
-                        ? QStringLiteral(" /S /C \"%1\"").arg(launch_.command)
-                        : QStringLiteral(" -i -c \"%1\"")
-                              .arg(QString(launch_.command)
-                                       .replace(QLatin1Char('"'), QStringLiteral("\\\"")));
+            }
+            QStringList additions = launch_.environment;
+            if (!launch_.command.isEmpty()) {
+                commandLine += commandArguments(name, launch_.command, additions);
             }
             std::wstring mutableCommand = commandLine.toStdWString();
             mutableCommand.push_back(L'\0');
-            std::vector<wchar_t> environment = environmentBlock(launch_.environment);
+            std::vector<wchar_t> environment = environmentBlock(additions);
             const std::wstring directoryWide = QDir::toNativeSeparators(directory).toStdWString();
             ok = ::CreateProcessW(
                 nullptr, mutableCommand.data(), nullptr, nullptr, FALSE,

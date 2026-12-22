@@ -70,6 +70,9 @@ and a WebSocket server that drops a connection) and covers a successful sample, 
 reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
 token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
 
+The app's pairing QR on Windows and Linux is checked module by module against the
+encoder by `faifocode_pairing_qr_code_tests`, which builds on macOS too.
+
 Terminal device pairing (`faifoctl pairing create --qr`) runs
 `faifocode_pairing_terminal_qr_tests` with a synthetic daemon and pseudo-terminal
 on Unix. It checks the old JSON and runner modes, one create call per ticket, option
@@ -77,8 +80,11 @@ scope, malformed replies, and the exact column limit with a four-module quiet zo
 For independent decoder verification, install the test tool `zbarimg` and run
 `python3 tests/daemon/PairingTerminalQrTest.py build/daemon-dev/faifoctl --decoder zbarimg`.
 This reconstructs an image from the terminal cells and compares the decoded bytes
-with the original synthetic link. Verify the iPhone scanner separately when an
-authorized test device and pairing environment are available.
+with the original synthetic link. On Windows the test of the same name is
+`PairingTerminalQrWindowsTest.cpp`: it prints into a console screen buffer and checks
+every cell and its colours, the exact column limit, and a redirected output. Verify
+the iPhone scanner separately when an authorized test device and pairing environment
+are available.
 
 Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
@@ -359,6 +365,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Transcript row window | `faifocode_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
 | Provider limits | `faifocode_rate_limits_tests` | Codex rate-limit parsing and state |
 | Chat Markdown | `faifocode_chat_markdown_tests` | raw HTML escaping, bare HTTP(S) autolinks without changing code/existing links, whole answer visible, URL hover/open and source copy in light/dark transcript delegates |
+| Chat QML loading | `faifocode_qml_view_loader_tests` | `loadQmlView` loads 150 views while child processes end, which deadlocks `QQuickView::setSource` in Qt 6.12; other queued events wait until the view is ready; a missing file still reports its error |
 | Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
 | Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
 | Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
@@ -384,7 +391,8 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Daemon protocol/storage | `faifocode_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks, a deleted worktree matched to its repository by name without listing its folder |
 | Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
 | Schedule protocol (ADR 0126) | `faifocode_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
-| Schedules window | `faifocode_schedule_client_tests`, `faifocode_schedule_window_tests`, `faifocode_composer_schedule_tests` | one client applies schedule events without a reload; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `FAIFOCODE_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
+| Schedules and Pull requests of a Linux machine window (ADR 0144) | `faifocode_machine_services_end_to_end_tests`, `faifocode_pull_request_facts_tests`, `faifocode_schedule_client_tests` | a real `faifoengine` behind a loopback `sshd` (skips without one) in another time zone, with FakeCodex and a scripted `gh`: a composer send creates a schedule there, its times name their zone, edit, pause and delete, This Mac's window stays empty; signed-out guidance names the machine and its rows appear after sign-in; a lost connection keeps the last state read-only; an old daemon on a fake link asks for an update. `FAIFOCODE_E2E_SCREENSHOTS=<folder>` saves the windows |
+| Schedules window | `faifocode_schedule_client_tests`, `faifocode_schedule_window_tests`, `faifocode_composer_schedule_tests` | one client applies schedule events without a reload and keeps them over an older answer, even one stamped the same millisecond; a rule names the offset of its own date across a summer time change; the next run shown is the one the daemon's `nextRunAfter` picks, for every kind of rule and for skipped and repeated clock times; a send whose time has passed, by this computer's clock or the machine's, keeps the draft and leaves no schedule behind; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `FAIFOCODE_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
 | Daemon challenge v2 (#85) | `faifocode_daemon_machine_challenge_tests` | hosted service conformance bytes/signature, strict schema and machine/key binding, no legacy retry or credential request on rejection, and real HTTP serialization/signing with an in-memory credential store |
 | Control v2 primitives | `faifocode_control_crypto_primitives_tests`, `faifocode_control_crypto_parity_tests` | `faifocode_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
 | Journal usage retention (#128) | `faifocode_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
@@ -692,7 +700,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -769,6 +778,12 @@ The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
 
+Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
+It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
+documented command names a target or test that no CMake file defines. The
+`public-tree-hygiene` workflow runs it on pull requests into `integration`, where the
+package recipes themselves do not run.
+
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
 checks through `packaging/linux/build-desktop.sh`. Verify both actual package
@@ -829,7 +844,12 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
+hosted route refused and `fs/1` advertised), `faifocode_terminal_history_tests` (every
+platform: kept output, cuts between characters and escape sequences, the modes a replay
+restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
+`pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
+processes, the shell's environment, nothing logged, the hosted route refused and the update
+refusal), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
 isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
 cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
@@ -900,7 +920,15 @@ the outbox or a restart, a refusal without a code fails only its command while
 a 503 without a code keeps it for the link, event polls stop for twenty closed
 conversations (a read does not restart them) and stay bounded to the one that
 is open, and a worktree granted after a `worktree_not_granted` verdict appears
-once the verdict expires.
+once the verdict expires. An account refused with `entitlement_required`, on
+sending a command, while one runs or on a read, ends the link and its commands;
+nothing is sent again after access returns, after a restart, by a new backend
+whose outbox could not record the end, or because the session rotated while the
+command was in flight, also when another machine of the account was the one
+refused. `faifocode_remote_control_client_tests` covers the session rotation
+behind it, once per refusal and also when it names no entitlements, and
+`faifocode_machine_end_to_end_tests` the hint in Connections, the conversation
+window and the pairing card.
 No network, account or provider is used.
 
 The worktree-context lane is isolated: `faifocode_daemon_worktree_context_tests`
@@ -1818,6 +1846,15 @@ capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
 
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe: a transient user service
+creates and kills a cgroup domain below its own, and a child enters the namespaces. It skips
+only on a machine that lacks a capability, names that capability in the skip, and still fails
+where the machine is capable and the daemon's probe is not. A check that itself breaks (no
+fork, a killed child, an unexpected error) fails the test, since it says nothing about the
+machine; `faifocode_local_job_support_tests` covers both. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1`
+on a machine that is set up for these jobs to turn such a skip into a failure.
+
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
 map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
@@ -2554,7 +2591,7 @@ These offscreen checks do not replace native DELL or Pro chat acceptance.
 configuration. `faifocode_ssh_install_transaction_tests` exercises the actual
 Python transaction with disposable fixture runtimes: interrupted transfer,
 checksum/archive/runtime failures, decline/EOF rollback, ownership guards,
-busy stop refusal, downgrade refusal, upgrade rollback and data retention.
+busy stop refusal and its reason for open terminals, downgrade refusal, upgrade rollback and data retention.
 `faifocode_daemon_upgrade_tests` covers the authenticated idle-only upgrade and
 `daemon.stop_if_idle` gates, including an active provider fixture.
 

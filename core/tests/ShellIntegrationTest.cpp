@@ -129,6 +129,9 @@ void ShellIntegrationTest::init() {
     qunsetenv("XDG_DATA_HOME");
     qunsetenv("PROMPT_COMMAND");
     qputenv("LC_ALL", "en_US.UTF-8");
+    // Ubuntu's /etc/zsh/zshrc runs compinit, which asks a question before the first prompt when a
+    // completion folder of the machine is writable by others.
+    qputenv("skip_global_compinit", "1");
 }
 
 void ShellIntegrationTest::cleanup() {
