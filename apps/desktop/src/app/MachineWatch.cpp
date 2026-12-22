@@ -4,6 +4,8 @@
 
 #include <QJsonArray>
 
+#include <utility>
+
 namespace faifocode {
 
 MachineWatch::MachineWatch(remote::DaemonClient* daemon, QObject* parent)
@@ -17,11 +19,15 @@ MachineWatch::MachineWatch(remote::DaemonClient* daemon, QObject* parent)
     connect(daemon, &remote::DaemonClient::readyChanged, this, [this](const bool ready) {
         sent_ = {};
         reported_ = false;
+        // Whatever happened while the connection was down was not reported. Reading waits until
+        // the machine watches again, so a change made meanwhile is not missed or read twice.
+        reread_ = ready && supportedBy(daemon_);
         if (!ready)
             return;
-        // Whatever happened while the connection was down was not reported.
-        emit everythingChanged();
-        sendTimer_.start();
+        if (reread_)
+            sendTimer_.start();
+        else
+            emit everythingChanged();
     });
     connect(daemon, &remote::DaemonClient::noticeReceived, this, &MachineWatch::receive);
 }
@@ -65,16 +71,23 @@ void MachineWatch::send() {
     if (wanted == sent_)
         return;
     sent_ = wanted;
-    daemon_->call(
-        QStringLiteral("fs.watch"), wanted, {}, -1,
-        [watch = QPointer<MachineWatch>(this)](const QJsonObject& reply, const QString& error) {
-            if (!watch || error.isEmpty())
-                return;
-            // A dropped connection answers without an error code; the next one asks
-            // again.
-            if (!reply.value("error_code").toString().isEmpty())
-                watch->reportUnavailable(error);
-        });
+    const bool reread = std::exchange(reread_, false);
+    auto request = wanted;
+    if (reread)
+        request.insert("reread", true);
+    daemon_->call(QStringLiteral("fs.watch"), request, {}, -1,
+                  [watch = QPointer<MachineWatch>(this), reread](const QJsonObject& reply,
+                                                                 const QString& error) {
+                      // A dropped connection answers without an error code; the next one asks
+                      // again.
+                      const bool refused = !reply.value("error_code").toString().isEmpty();
+                      if (!watch || (!error.isEmpty() && !refused))
+                          return;
+                      if (refused)
+                          watch->reportUnavailable(error);
+                      if (reread)
+                          emit watch->everythingChanged();
+                  });
 }
 
 void MachineWatch::receive(const QString& type, const QJsonObject& payload) {

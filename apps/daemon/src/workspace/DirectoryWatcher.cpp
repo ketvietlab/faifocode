@@ -10,6 +10,7 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <utility>
 
 #include <sys/inotify.h>
 #include <unistd.h>
@@ -96,6 +97,21 @@ class InotifyWatcher final : public DirectoryWatcher {
                 remove(path);
     }
 
+    // The dropped events may say that a folder was replaced: its path would then stay tied to the
+    // inode that is gone. Adding a watch again answers with the same number for the same inode.
+    void renewWatches() {
+        const auto previous = std::exchange(byWatch_, {});
+        returnBudget(static_cast<int>(byPath_.size()));
+        const auto paths = std::exchange(byPath_, {}).keys();
+        // A path left out here is no longer contained, so the owner adds it again or learns why
+        // it cannot.
+        for (const auto& path : paths)
+            (void)add(path);
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+            if (!byWatch_.contains(it.key()))
+                inotify_rm_watch(descriptor_, it.key());
+    }
+
     void readEvents() {
         alignas(inotify_event) std::array<char, 64 * 1024> buffer;
         // Bounded, so a storm of events cannot keep the daemon from its other work; the
@@ -114,6 +130,7 @@ class InotifyWatcher final : public DirectoryWatcher {
 
     void dispatch(const inotify_event& event) {
         if ((event.mask & IN_Q_OVERFLOW) != 0) {
+            renewWatches();
             emit overflowed();
             return;
         }

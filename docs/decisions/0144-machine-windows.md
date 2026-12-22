@@ -167,8 +167,9 @@ again, never the content.
 - **One set per connection.** `fs.watch` replaces the connection's whole set. The
   daemon drops it when the connection ends, so a closed window or a lost tunnel
   leaves nothing behind. Other connections see none of its notices.
-- **Two tiers.** What the window shows is watched first. The checkout's other
-  folders that Git does not ignore are watched for its Git status only.
+- **Two tiers.** What the window shows is watched first. The checkout's Git
+  directory, then its other folders that Git does not ignore, are watched for its
+  Git status only.
 - **Bursts.** Changes are reported once they pause for 200 ms, at the latest
   after one second, so a branch switch is a few notices, not thousands.
 - **Limits.** inotify watches belong to the whole account. When they run out for
@@ -178,8 +179,9 @@ again, never the content.
 - **Place and text.** The Explorer keeps its selection, expansion and scroll
   position. A tab without unsaved text reads its file again and keeps its caret; a
   tab with unsaved text is left alone and meets the conflict check on save.
-- **Reconnect.** The window sends its set again and reads everything it shows
-  once, since notices sent meanwhile are lost.
+- **Reconnect.** The window sends its set again, then reads everything it shows
+  once, since notices sent meanwhile are lost. Watching first leaves no gap between
+  the two.
 - **No loop.** Reading does not write: `git status` runs with optional locks
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.

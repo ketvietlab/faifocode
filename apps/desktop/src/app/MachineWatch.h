@@ -14,7 +14,7 @@ namespace faifocode {
 
 // ADR 0144: keeps the machine's daemon watching what one machine window shows, and says what to
 // read again. The daemon watches for this window's connection only and forgets everything when
-// it drops, so each new connection gets the whole set again after one full read.
+// it drops, so each new connection gets the whole set again, then one full read.
 //
 // Without fs.watch/1, or once the machine has no watches left, nothing is emitted and the window
 // is refreshed by hand as before.
@@ -38,7 +38,7 @@ class MachineWatch final : public QObject {
     void directoryChanged(const QString& path);
     void fileChanged(const QString& path);
     void gitChanged();
-    // The connection is new, or the daemon could not say what changed.
+    // The connection is back, or the daemon could not say what changed.
     void everythingChanged();
     // Changes are not reported any more, with the reason; said once per connection.
     void unavailable(const QString& reason);
@@ -54,6 +54,8 @@ class MachineWatch final : public QObject {
     QString checkout_;
     // What this connection was last asked to watch.
     QJsonObject sent_;
+    // The next request is the first of a new connection; its reply starts the full read.
+    bool reread_{false};
     bool reported_{false};
     QTimer sendTimer_;
 };

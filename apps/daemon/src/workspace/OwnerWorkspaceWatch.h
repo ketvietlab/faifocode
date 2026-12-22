@@ -23,7 +23,9 @@ class DirectoryWatcher;
 // its Source Control shows. LocalIpcServer keeps one of these per connection and deletes it with
 // the connection, so nothing stays watched for a window that is gone.
 //
-// `fs.watch` {path, directories, files, git} replaces the whole set; `fs.unwatch` clears it.
+// `fs.watch` {path, directories, files, git, reread} replaces the whole set; `fs.unwatch` clears
+// it. An entry the request adds is reported when it was written just before, since the window may
+// have read it earlier; not with `reread`, which says the window reads everything after the reply.
 // Notices, sent to that connection only:
 //   fs.changed      {path, directories, files, git}: read these again. No content is sent.
 //   fs.watch.state  {path, state, message}: whether the checkout's Git status is covered:
@@ -56,16 +58,17 @@ class OwnerWorkspaceWatch final : public QObject {
     void notice(const QString& type, const QJsonObject& payload);
 
   private:
-    // Which directories arm() started to watch are reported as changed.
-    enum class Report { None, Recent, All };
     enum class GitState { Off, Scanning, Watching, Limited, Unavailable };
 
     [[nodiscard]] QJsonObject watch(const QJsonObject& payload, const QStringList& roots);
     void clear();
     void clearGit();
-    // Watches the wanted directories that are not watched yet and drops the others. False when
-    // the limit was reached for what the window shows; nothing is watched then.
-    [[nodiscard]] bool arm(Report report);
+    // Watches the wanted directories that are not watched yet and drops the others. What they
+    // hold is reported as changed, except the `fresh` entries of a request. False when the limit
+    // was reached for what the window shows.
+    [[nodiscard]] bool arm(const QSet<QString>& fresh = {});
+    // Reports the `fresh` entries that were written just before they were watched.
+    void reportRecent(const QSet<QString>& fresh);
     void setGitState(GitState state, const QString& message);
     void scan();
     void scanned(const WorktreeDirectories& result);

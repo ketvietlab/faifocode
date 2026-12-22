@@ -704,17 +704,67 @@ class MachineEndToEndTest final : public QObject {
         QTest::qWait(3'000);
         QCOMPARE(refreshes.size(), 0);
 
+        // The same file open in Agent Workspace too: both tabs follow the machine, and a tab
+        // with unsaved text keeps it.
+        const auto notesTabs = [&remote] {
+            QList<EditorWidget*> editors;
+            for (auto* editor : remote->findChildren<EditorWidget*>())
+                if (QFileInfo(editor->document().filePath()).fileName() == "notes.md")
+                    editors.append(editor);
+            return editors;
+        };
+        const auto notesRead = [&notesTabs](const QByteArray& text) {
+            const auto editors = notesTabs();
+            return std::all_of(editors.cbegin(), editors.cend(),
+                               [&text](const auto* editor) { return editor->text() == text; });
+        };
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
+        remote->openFile(worktree + "/notes.md");
+        QTRY_COMPARE_WITH_TIMEOUT(notesTabs().size(), 2, patience);
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QTRY_VERIFY_WITH_TIMEOUT(files->isVisible(), patience);
+        QVERIFY(shellWrite("notes.md", "in both tabs\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(notesRead("in both tabs\n"), patience);
+        auto* edited = notesTabs().last();
+        auto* clean = notesTabs().first();
+        edited->replaceAllText("mine\n");
+        QVERIFY(shellWrite("notes.md", "in the clean tab\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(clean->text(), QByteArray("in the clean tab\n"), patience);
+        QCOMPARE(edited->text(), QByteArray("mine\n"));
+        QVERIFY(edited->document().isModified());
+        QVERIFY(edited->reloadFromDisk().ok);
+        QTest::qWait(2'000);
+
         // What changed while the connection was away is read once it is back, and the window
         // keeps following after that.
         daemon.stop();
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() != State::Connected, patience);
         QVERIFY(shellWrite("notes.md", "four\n"));
         QVERIFY(shellWrite("while-away.txt", "\n"));
+        // However long connecting takes, these count as written just before it.
+        QCOMPARE(
+            QProcess::execute(
+                "touch", {"-t", QDateTime::currentDateTime().addDays(2).toString("yyyyMMddHHmm"),
+                          worktree + "/notes.md", worktree}),
+            0);
+        QSignalSpy reads(machineFiles, SIGNAL(fileUsed()));
+        QSignalSpy listings(tree->model(), SIGNAL(directoryLoaded(QString)));
+        QVERIFY(reads.isValid() && listings.isValid());
         QVERIFY(daemon.start());
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() == State::Connected, patience);
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("while-away.txt").isValid(), patience);
-        QTRY_COMPARE_WITH_TIMEOUT(editorFor("notes.md")->text(), QByteArray("four\n"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(notesRead("four\n"), patience);
         QTRY_VERIFY_WITH_TIMEOUT(changed("while-away.txt"), patience);
+        // Each tab without unsaved text and each listed folder was read once, not once for the
+        // new connection and again for the recent change.
+        QTest::qWait(3'000);
+        QCOMPARE(reads.size(), 2);
+        QStringList folders;
+        for (const auto& listing : std::as_const(listings))
+            folders.append(listing.at(0).toString());
+        QCOMPARE(folders.count(files->rootPath()), 1);
+        QCOMPARE(QSet<QString>(folders.cbegin(), folders.cend()).size(), folders.size());
         QCOMPARE(editorFor("draft.md")->text(), QByteArray("not saved yet\n"));
         QVERIFY(shellWrite("after.txt", "\n"));
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("after.txt").isValid(), patience);

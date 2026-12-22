@@ -6,6 +6,7 @@
 #include "editor/EditorWidget.h"
 #include "git/GitService.h"
 
+#include <QPointer>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -78,18 +79,23 @@ void MainWindow::refreshNextMachineFile() {
         return;
     const QString path = *machineChangedFiles_.cbegin();
     machineChangedFiles_.erase(machineChangedFiles_.cbegin());
-    for (auto* editor : machineEditors()) {
+    // The same file can be open in the Explorer's tabs and in Agent Workspace. A read runs an
+    // event loop, in which a tab may close.
+    QList<QPointer<EditorWidget>> editors;
+    for (auto* editor : machineEditors())
+        if (editor->document().filePath() == path)
+            editors.append(editor);
+    readingMachineFile_ = true;
+    for (const auto& editor : std::as_const(editors)) {
         // A tab with unsaved text keeps it, and saving it asks first. An unloaded tab reads its
         // file when it is shown.
-        if (editor->document().filePath() != path || editor->isHibernated() ||
+        if (!editor || editor->document().filePath() != path || editor->isHibernated() ||
             editor->document().isModified())
             continue;
-        readingMachineFile_ = true;
         // A file deleted on the machine keeps its last text.
         (void)editor->refreshFromDisk();
-        readingMachineFile_ = false;
-        break;
     }
+    readingMachineFile_ = false;
     if (!machineChangedFiles_.isEmpty())
         machineFileTimer_->start();
 }

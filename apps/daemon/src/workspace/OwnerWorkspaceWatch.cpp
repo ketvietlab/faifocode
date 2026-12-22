@@ -33,7 +33,12 @@ QJsonObject failed(const QString& code, const QString& message) {
 
 bool changedRecently(const QString& path) {
     const QFileInfo entry(path);
-    return entry.exists() && entry.lastModified().msecsTo(QDateTime::currentDateTime()) < recentMs;
+    if (!entry.exists())
+        return false;
+    // A file moved into place keeps its old modification time; its metadata time is new.
+    const auto written =
+        qMax(entry.lastModified(), entry.fileTime(QFileDevice::FileMetadataChangeTime));
+    return written.msecsTo(QDateTime::currentDateTime()) < recentMs;
 }
 
 QString parentOf(const QString& path) { return path.left(qMax(1, path.lastIndexOf('/'))); }
@@ -78,16 +83,23 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
     }
     const OwnerWorkspaceFiles access(roots);
     // An entry outside the checkouts, or one that is gone, is left out: the rest still counts.
-    shown_.clear();
-    files_.clear();
+    const auto previousShown = std::exchange(shown_, {});
+    const auto previousFiles = std::exchange(files_, {});
     fileDirectories_.clear();
+    // Entries this request adds. Their folder may be watched already for something else.
+    QSet<QString> fresh;
     for (const auto& value : directories)
-        if (const auto path = access.resolvedInside(value.toString()); !path.isEmpty())
+        if (const auto path = access.resolvedInside(value.toString()); !path.isEmpty()) {
             shown_[path].insert(value.toString());
+            if (!previousShown.value(path).contains(value.toString()))
+                fresh.insert(value.toString());
+        }
     for (const auto& value : files)
         if (const auto path = access.resolvedInside(value.toString()); !path.isEmpty()) {
             files_[path].insert(value.toString());
             fileDirectories_.insert(parentOf(path));
+            if (!previousFiles.value(path).contains(value.toString()))
+                fresh.insert(value.toString());
         }
 
     QString root;
@@ -111,10 +123,13 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         connect(watcher_.get(), &DirectoryWatcher::overflowed, this,
                 &OwnerWorkspaceWatch::everythingChanged);
     }
-    if (!arm(Report::Recent)) {
+    if (!arm(fresh)) {
         clear();
         return failed("watch_limit", limitMessage());
     }
+    // A window that reads everything after this reply needs no second reason to.
+    if (!payload.value("reread").toBool())
+        reportRecent(fresh);
     if (!root_.isEmpty() && gitState_ == GitState::Off)
         scan();
     return {{"ok", true},
@@ -152,60 +167,74 @@ void OwnerWorkspaceWatch::clearGit() {
     gitChanged_ = false;
 }
 
-bool OwnerWorkspaceWatch::arm(const Report report) {
+bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
     QSet<QString> needed = fileDirectories_;
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         needed.insert(it.key());
-    if (!gitDirectory_.isEmpty()) {
-        needed.insert(gitDirectory_);
-        // Every commit, checkout and reset appends to it, also one that leaves HEAD unchanged.
-        needed.insert(gitDirectory_ + QStringLiteral("/logs"));
-    }
-    for (const auto& directory : watcher_->directories())
-        if (!needed.contains(directory) && !worktree_.contains(directory))
-            watcher_->remove(directory);
-    watcher_->setFiles(files_.keys() +
-                       (gitDirectory_.isEmpty()
-                            ? QStringList{}
-                            : QStringList{gitDirectory_ + QStringLiteral("/logs/HEAD")}));
-
     QSet<QString> added;
-    for (const auto& directory : std::as_const(needed)) {
-        if (watcher_->contains(directory))
-            continue;
-        const auto outcome = watcher_->add(directory);
-        if (outcome == DirectoryWatcher::Added::Limit) {
-            // What the window shows goes before the checkout's other folders.
-            if (worktree_.isEmpty())
+    const auto addAll = [this, &added](const QSet<QString>& directories) {
+        for (const auto& directory : directories) {
+            if (watcher_->contains(directory))
+                continue;
+            const auto outcome = watcher_->add(directory);
+            if (outcome == DirectoryWatcher::Added::Limit)
                 return false;
-            setGitState(GitState::Limited, limitMessage());
-            return arm(report);
+            if (outcome == DirectoryWatcher::Added::Yes)
+                added.insert(directory);
         }
-        if (outcome == DirectoryWatcher::Added::Yes)
-            added.insert(directory);
-    }
-    for (const auto& directory : std::as_const(worktree_)) {
-        if (watcher_->contains(directory))
-            continue;
-        if (watcher_->add(directory) == DirectoryWatcher::Added::Limit) {
-            setGitState(GitState::Limited, limitMessage());
-            return arm(report);
-        }
-    }
-    if (report == Report::None || added.isEmpty())
         return true;
-    const auto reported = [report](const QString& path) {
-        return report == Report::All || changedRecently(path);
     };
+    for (;;) {
+        QSet<QString> git;
+        QStringList files = files_.keys();
+        if (!gitDirectory_.isEmpty()) {
+            // Every commit, checkout and reset appends to the reflog, also one that leaves HEAD
+            // unchanged.
+            git = {gitDirectory_, gitDirectory_ + QStringLiteral("/logs")};
+            files.append(gitDirectory_ + QStringLiteral("/logs/HEAD"));
+        }
+        for (const auto& directory : watcher_->directories())
+            if (!needed.contains(directory) && !git.contains(directory) &&
+                !worktree_.contains(directory))
+                watcher_->remove(directory);
+        watcher_->setFiles(files);
+        if (addAll(needed) && addAll(git) && addAll(worktree_))
+            break;
+        // What the window shows goes first, then the Git directory, then the checkout's other
+        // folders. The last of them gives way.
+        if (worktree_.isEmpty()) {
+            if (gitDirectory_.isEmpty())
+                return false;
+            gitDirectory_.clear();
+        }
+        setGitState(GitState::Limited, limitMessage());
+    }
+    // Changes made while these were not watched were not reported.
     for (const auto& directory : std::as_const(added))
-        if (shown_.contains(directory) && reported(directory))
-            changedDirectories_.unite(shown_.value(directory));
+        for (const auto& path : shown_.value(directory))
+            if (!fresh.contains(path))
+                changedDirectories_.insert(path);
     for (auto it = files_.cbegin(); it != files_.cend(); ++it)
-        if (added.contains(parentOf(it.key())) && reported(it.key()))
-            changedFiles_.unite(it.value());
+        if (added.contains(parentOf(it.key())))
+            for (const auto& path : it.value())
+                if (!fresh.contains(path))
+                    changedFiles_.insert(path);
     if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
         schedule();
     return true;
+}
+
+void OwnerWorkspaceWatch::reportRecent(const QSet<QString>& fresh) {
+    const auto collect = [&fresh](const QHash<QString, QSet<QString>>& entries,
+                                  QSet<QString>& changed) {
+        for (auto it = entries.cbegin(); it != entries.cend(); ++it)
+            if (it.value().intersects(fresh) && changedRecently(it.key()))
+                changed.unite(it.value() & fresh);
+    };
+    collect(shown_, changedDirectories_);
+    collect(files_, changedFiles_);
+    if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
+        schedule();
 }
 
 void OwnerWorkspaceWatch::setGitState(const GitState state, const QString& message) {
@@ -254,7 +283,7 @@ void OwnerWorkspaceWatch::scanned(const WorktreeDirectories& result) {
     const bool grew = std::any_of(worktree_.cbegin(), worktree_.cend(),
                                   [&previous](const auto& d) { return !previous.contains(d); });
     const bool first = gitState_ == GitState::Scanning;
-    if (!arm(Report::None)) {
+    if (!arm()) {
         const QString root = root_;
         clear();
         emit notice(QStringLiteral("fs.watch.state"),
@@ -342,7 +371,8 @@ void OwnerWorkspaceWatch::everythingChanged() {
     for (const auto& paths : std::as_const(files_))
         changedFiles_.unite(paths);
     gitChanged_ = !root_.isEmpty();
-    rescan_ = gitState_ == GitState::Watching;
+    // Also while a scan runs: it may have passed a folder before the change that was missed.
+    rescan_ = gitState_ == GitState::Watching || gitState_ == GitState::Scanning;
     schedule();
 }
 
@@ -360,7 +390,7 @@ void OwnerWorkspaceWatch::flush() {
         return;
     }
     // Folders that were removed and made again, as a branch switch does.
-    if (watcher_ && !arm(Report::All)) {
+    if (watcher_ && !arm()) {
         const QString root = root_;
         clear();
         emit notice(QStringLiteral("fs.watch.state"),
