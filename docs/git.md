@@ -95,7 +95,10 @@ chosen one. It changes no checkout. The tab's context menu also has `Copy Path` 
 open workspace and watches it:
 
 - A tab asks when its folder changes and when a command finishes in it. There is no timer and no
-  file watcher, so changes made by another program appear after the tab's next command.
+  file watcher, so changes made by another program appear after the tab's next command. Both
+  signals come from the shell's marks
+  ([ADR](decisions/2026-12-22-terminal-shell-integration.md)); in a shell without them, the label
+  stays with the folder the tab was opened in.
 - The folder is touched only in the reader's own thread and in the `git` processes it starts there.
   A slow, broken or vanished repository delays the label, never typing. Each command has a time
   limit, a new folder replaces the question about the old one, and repeated questions about one

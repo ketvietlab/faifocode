@@ -158,6 +158,10 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
             [this, tab](const QString& title) { locations_->setShellTitle(tab, title); });
     connect(tab, &TerminalTab::exited, this,
             [this, tab] { locations_->setShellTitle(tab, tab->title(), true); });
+    connect(tab, &TerminalTab::directoryChanged, this,
+            [this, tab](const QString& directory) { locations_->setDirectory(tab, directory); });
+    connect(tab, &TerminalTab::commandFinished, this,
+            [this, tab] { locations_->commandFinished(tab); });
     connect(tab, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
     // Queued: the tab is still reporting its shell's exit, and closing it deletes it.
     connect(

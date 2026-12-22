@@ -48,6 +48,10 @@ class TerminalTab final : public QWidget {
     void statusMessageRequested(const QString& message);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
+    // What the shell says about itself (TerminalSession): the folder it is in now, empty while it
+    // is on another computer, and the end of a command. Shells without the marks say neither.
+    void directoryChanged(const QString& directory);
+    void commandFinished();
 
   private:
     void setTitle(const QString& title);

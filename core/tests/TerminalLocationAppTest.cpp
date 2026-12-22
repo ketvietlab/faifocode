@@ -152,6 +152,42 @@ class TerminalLocationAppTest final : public QObject {
         QCOMPARE(window.currentTab()->workingDirectory(), linked_);
     }
 
+    // The shell prints the marks itself, so the test needs no shell with integration.
+    void followsTheShellAndItsCommands() {
+        TerminalWindow window(root_);
+        window.show();
+        const auto* tabs = window.findChild<QTabWidget*>();
+        QTRY_COMPARE(tabs->tabText(0), QStringLiteral("harbor · main"));
+        QTRY_VERIFY(window.currentTab()->isRunning());
+
+        const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
+        run(window,
+            QStringLiteral("cd '%1'; printf '\\033]7;file://%s\\007' \"$PWD\"").arg(linked_));
+        QTRY_COMPARE(tabs->tabText(0), inLinked);
+        QVERIFY(tabs->tabIcon(0).isNull());
+
+        // Nothing watches the checkout: a change shows once a command ends.
+        QFile change(linked_ + QStringLiteral("/notes.txt"));
+        QVERIFY(change.open(QIODevice::WriteOnly));
+        change.close();
+        QTest::qWait(1000);
+        QVERIFY(tabs->tabIcon(0).isNull());
+        run(window, QStringLiteral("printf '\\033]133;C\\007\\033]133;D;0\\007'"));
+        QTRY_VERIFY(!tabs->tabIcon(0).isNull());
+        QCOMPARE(tabs->tabText(0), inLinked);
+        QVERIFY(change.remove());
+
+        // On another computer the folder is not one of ours, so there is nothing to copy or ask.
+        run(window,
+            QStringLiteral("printf '\\033]0;far away\\007\\033]7;file://far.invalid/srv\\007'"));
+        QTRY_COMPARE(tabs->tabText(0), QStringLiteral("far away"));
+        QVERIFY(tabs->tabIcon(0).isNull());
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("tabMenu"));
+        emit menu->aboutToShow();
+        QVERIFY(!actionNamed(menu, QStringLiteral("Copy Path"))->isEnabled());
+        QVERIFY(!actionNamed(menu, revealActionText())->isEnabled());
+    }
+
     void typingWorksWhileGitHangs() {
         TerminalWindow window(slow_);
         window.show();
@@ -167,6 +203,12 @@ class TerminalLocationAppTest final : public QObject {
     }
 
   private:
+    static void run(const TerminalWindow& window, const QString& command) {
+        TerminalView* view = window.currentTab()->view();
+        QTest::keyClicks(view, command);
+        QTest::keyClick(view, Qt::Key_Return);
+    }
+
     QTemporaryDir temporary_;
     QString base_;
     QString root_;

@@ -82,7 +82,9 @@ void revealFolder(const QString& path) {
 #if defined(Q_OS_MACOS)
     QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-R"), path});
 #else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    // Program output can name any path as the shell's folder; opening a file could run it.
+    if (QFileInfo(path).isDir())
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 #endif
 }
 
