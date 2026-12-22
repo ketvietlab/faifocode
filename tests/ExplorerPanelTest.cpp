@@ -174,6 +174,13 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QVERIFY(name->fontMetrics().horizontalAdvance(name->text()) <= name->width());
     QCOMPARE(identity->toolTip(), longName);
     QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
+    // So does the second line, where wider fonts or a narrower sidebar leave it too little room.
+    QFont wide = subtitle->font();
+    wide.setLetterSpacing(QFont::AbsoluteSpacing, 8);
+    subtitle->setFont(wide);
+    QTRY_VERIFY2(subtitle->text().endsWith(QChar(0x2026)), qPrintable(subtitle->text()));
+    QVERIFY(subtitle->fontMetrics().horizontalAdvance(subtitle->text()) <= subtitle->width());
+    QVERIFY(identity->accessibleName().endsWith(QStringLiteral(" Personal workspace")));
     // Signing out returns to the product name.
     bar.setAccount({});
     QCOMPARE(name->text(), QStringLiteral("FaifoCode"));

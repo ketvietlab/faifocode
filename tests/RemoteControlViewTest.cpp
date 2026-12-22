@@ -1008,6 +1008,13 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QCOMPARE(dialog->card()->width(), 500);
     captureWindow(view, QStringLiteral("pairing"));
     QVERIFY(!qr->pixmap().isNull());
+    // The white surface has whole corners: a border under a rounded radius left notches.
+    const QImage surface = qr->grab().toImage();
+    const int inset = qRound(2 * surface.devicePixelRatio());
+    for (const QPoint corner : {QPoint(inset, inset), QPoint(surface.width() - 1 - inset, inset),
+                                QPoint(inset, surface.height() - 1 - inset),
+                                QPoint(surface.width() - 1 - inset, surface.height() - 1 - inset)})
+        QCOMPARE(surface.pixelColor(corner), QColor(Qt::white));
     QCOMPARE(pairTitle->text(), QStringLiteral("Take your workspace with you."));
     QCOMPARE(pairHelp->text(), QStringLiteral("In FaifoCode on your phone, choose Scan QR code."));
     QVERIFY(pairTimer->isVisible());
