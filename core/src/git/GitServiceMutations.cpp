@@ -21,18 +21,24 @@ void GitService::refreshAfterChange() {
 void GitService::changeStatusFailed(const quint64 change) {
     if (!changeStatusPending_ || change != changeGeneration_)
         return;
-    if (changeStatusRetries_ < maximumChangeStatusRetries && !changeStatusDeadline_.hasExpired()) {
-        const int delay = firstChangeStatusRetryMs << changeStatusRetries_;
+    // A refresh for another reason, such as a change notice, can fail before the next try is due.
+    // It does not use that try up.
+    const bool tryIsDue = changeStatusRetries_ == 0 || changeStatusRetryDue_.hasExpired();
+    if (tryIsDue && changeStatusRetries_ < maximumChangeStatusRetries &&
+        !changeStatusDeadline_.hasExpired()) {
+        changeStatusRetryDue_.setRemainingTime(firstChangeStatusRetryMs << changeStatusRetries_,
+                                               Qt::PreciseTimer);
         ++changeStatusRetries_;
-        // A refresh that is already due sooner is the next try.
-        if (!refreshTimer_->isActive() || refreshTimer_->remainingTime() > delay)
-            refreshTimer_->start(delay);
+    } else if (tryIsDue) {
+        if (!statusOutdated_) {
+            statusOutdated_ = true;
+            emit statusOutdatedChanged(true);
+        }
         return;
     }
-    if (!statusOutdated_) {
-        statusOutdated_ = true;
-        emit statusOutdatedChanged(true);
-    }
+    const int delay = std::max(1, static_cast<int>(changeStatusRetryDue_.remainingTime()));
+    if (!refreshTimer_->isActive() || refreshTimer_->remainingTime() > delay)
+        refreshTimer_->start(delay);
 }
 void GitService::changeStatusSettled(const quint64 change) {
     if (change != changeGeneration_)

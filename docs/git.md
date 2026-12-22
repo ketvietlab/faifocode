@@ -128,10 +128,11 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
 
 When the status after a change made in Source Control cannot be read, on this
 computer or on a machine, Source Control tries again after 1, 2 and 4 seconds, and
-not once a minute has passed since the change. A refresh that is due anyway counts
-as a try. After the last one the panel says that the files may be out of date,
-until a refresh succeeds or another folder opens. A failed refresh that follows no
-change is not tried again.
+not once a minute has passed since the change. A refresh for another
+reason, such as a change notice, ends the tries when it succeeds and does not use
+one up when it fails. After the last try the panel says that the files may be out
+of date, until a refresh succeeds or another folder opens. A failed refresh that
+follows no change is not tried again.
 
 Source Control refreshes after owner Git changes, saves from the machine editor,
 and agent activity. Use Refresh Status for changes made in an external shell.

@@ -4,6 +4,7 @@
 #include "git/GitService.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QHash>
 #include <QPointer>
@@ -14,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThreadPool>
+#include <QTimer>
 #include <QtTest>
 
 #include <initializer_list>
@@ -53,6 +55,8 @@ class GitParserTest final : public QObject {
     void theListCatchesUpWhenTheStatusAfterAStageFails();
     void theStatusAfterAStageIsNotRetriedForever_data();
     void theStatusAfterAStageIsNotRetriedForever();
+    void changeNoticesDoNotUseUpTheTriesAfterAStage_data();
+    void changeNoticesDoNotUseUpTheTriesAfterAStage();
     void aFailedRefreshWithoutAChangeIsNotRetried();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
@@ -915,6 +919,45 @@ void GitParserTest::theStatusAfterAStageIsNotRetriedForever() {
     QVERIFY(machine.showsStaged());
     QVERIFY(!machine.service.statusOutdated());
     QCOMPARE(outdated.size(), 2);
+}
+
+void GitParserTest::changeNoticesDoNotUseUpTheTriesAfterAStage_data() {
+    QTest::addColumn<bool>("recovers");
+    QTest::newRow("status keeps failing") << false;
+    QTest::newRow("status works once the notices stopped") << true;
+}
+
+void GitParserTest::changeNoticesDoNotUseUpTheTriesAfterAStage() {
+    QFETCH(bool, recovers);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
+    QTimer notices;
+    connect(&notices, &QTimer::timeout, &machine.service,
+            [&machine] { machine.service.scheduleRefresh(0); });
+    machine.failures = 1000;
+    QElapsedTimer sinceStage;
+    sinceStage.start();
+    machine.service.stageFile(directory.filePath("notes.md"));
+    notices.start(200);
+
+    if (recovers) {
+        QTest::qWait(1500);
+        notices.stop();
+        machine.failures = 0;
+        QTRY_VERIFY_WITH_TIMEOUT(machine.showsStaged(), 5000);
+        QVERIFY(outdated.isEmpty());
+        return;
+    }
+    // The last try is due 1 + 2 + 4 seconds after the first failure, whatever failed in between.
+    QTRY_COMPARE_WITH_TIMEOUT(outdated.size(), 1, 12'000);
+    QVERIFY2(sinceStage.elapsed() >= 6900, qPrintable(QString::number(sinceStage.elapsed())));
+    notices.stop();
+    QTest::qWait(300);
+    const int calls = machine.statusCalls;
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls, calls);
 }
 
 void GitParserTest::aFailedRefreshWithoutAChangeIsNotRetried() {

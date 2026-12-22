@@ -82,6 +82,7 @@ class GitService final : public QObject {
     quint64 changeGeneration_{0};
     bool changeStatusPending_{false};
     int changeStatusRetries_{0};
+    QDeadlineTimer changeStatusRetryDue_;
     QDeadlineTimer changeStatusDeadline_;
     bool statusOutdated_{false};
 
