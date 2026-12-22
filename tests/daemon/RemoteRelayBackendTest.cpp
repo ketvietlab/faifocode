@@ -1865,6 +1865,63 @@ class RemoteRelayBackendTest final : public QObject {
         QCOMPARE(readsOf(relay, "session.rename"), 0);
     }
 
+    // Two machines share the client. One is refused, which rotates the session; the other's command
+    // is answered invalid_access meanwhile and waits for the new access token. The session that
+    // comes back has no Relay access, so that command ends too instead of being sent again.
+    void aCommandOfAnotherMachineIsNotSentAgainAfterTheRefusal() {
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        RelayMachineBackend first(&client, "linux-host", fastOptions(dir.filePath("first.json")));
+        RelayMachineBackend second(&client, "linux-host", fastOptions(dir.filePath("second.json")));
+        // As Desktop does for every machine of the account.
+        connect(&client, &ControlV2Client::entitlementsChanged, &client, [&] {
+            if (!client.entitlements()->contains("ketplus.relay")) {
+                first.endRelayAccess();
+                second.endRelayAccess();
+            }
+        });
+        for (auto* backend : {&first, &second}) {
+            connectAndWait(*backend);
+            QJsonObject listing;
+            settledListing(*backend, &listing);
+        }
+        const auto before = relay.submissions;
+        relay.entitlements = QJsonArray{};
+        relay.refuseNext = {{"session.start_turn", {403, "entitlement_required"}},
+                            {"session.rename", {401, "invalid_access"}}};
+        Answer turn;
+        Answer rename;
+        first.startTurn("opaque-session", 3, {{"prompt", "Go"}}, turn.callback());
+        second.renameConversation("opaque-session", 3, "Later", rename.callback());
+        QTRY_VERIFY(turn.done && rename.done);
+        QCOMPARE(turn.error, relayAccessHint());
+        QVERIFY2(rename.error.endsWith(relayAccessHint()), qPrintable(rename.error));
+        QVERIFY(relay.refuseNext.isEmpty()); // both had been sent
+        QTest::qWait(100);
+        QCOMPARE(relay.refreshes, 1);
+        const auto sentOnce = [&] {
+            int sent = 0;
+            for (auto it = relay.submissions.cbegin(); it != relay.submissions.cend(); ++it)
+                if (!before.contains(it.key())) {
+                    if (it.value() != 1)
+                        return false;
+                    ++sent;
+                }
+            return sent == 2;
+        };
+        QVERIFY(sentOnce());
+        QCOMPARE(second.connectionState(), ConnectionState::Offline);
+        QVERIFY(second.pendingCommands().isEmpty());
+        // Nor when access returns.
+        connectAndWait(second);
+        QTest::qWait(100);
+        QVERIFY(sentOnce());
+    }
+
     // A command that waits for a new access token when the access ends never leaves this device.
     void aCommandEndedWhileTheSessionRotatesIsNotSent() {
         QTemporaryDir dir;

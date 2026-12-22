@@ -24,7 +24,6 @@ std::optional<QStringList> ControlV2Client::entitlements() const {
 void ControlV2Client::refreshEntitlements() {
     if (!signedIn())
         return;
-    refusalRefreshed_ = false;
     rotateNow();
 }
 
@@ -33,17 +32,19 @@ void ControlV2Client::rotateNow() {
     accessToken([](const QString&, const QString&) {});
 }
 
-void ControlV2Client::entitlementRefused() {
+void ControlV2Client::entitlementRefused(const QString& token) {
     // The relay reads the account's grants on every request, while the session names them as of
-    // its last rotation: rotate it once. Requests refused together share that rotation, and what
-    // it named stands until the next one.
-    if (refusalRefreshed_ && !refreshing_)
+    // its last rotation: rotate it once. Requests refused together were sent with the same access
+    // token and share that rotation; one that arrives after it says nothing about the new session.
+    if (token != credential_.value("accessToken").toString())
+        return;
+    // The session already says what the relay says.
+    const auto names = entitlements();
+    if (names && !names->contains(QLatin1String(relayEntitlementName)))
         return;
     relayRefused_ = true;
-    if (refreshing_)
-        return;
-    refusalRefreshed_ = true;
-    rotateNow();
+    if (!refreshing_)
+        rotateNow();
 }
 
 QJsonArray ControlV2Client::keptEntitlements() const {

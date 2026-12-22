@@ -596,6 +596,52 @@ class RemoteControlClientTest final : public QObject {
         QCOMPARE(network.paths.count(refresh), 2);
         QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{"ketplus.relay"}));
     }
+    // The first rotation still names the Relay; the relay refuses the account again later.
+    void aLaterRefusalReadsTheEntitlementsAgain() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        const auto refresh = prefix + "/v2/auth/refresh";
+        const auto worktrees = prefix + "/v2/mobile/worktrees";
+        const auto rotateTo = [&](const QChar letter, const QJsonArray& entitlements) {
+            auto rotated = credential();
+            rotated.insert("accessToken", "faifocode_access_" + QString(43, letter));
+            rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, letter));
+            rotated.insert("entitlements", entitlements);
+            network.replies.insert(refresh, rotated);
+        };
+        network.replies.insert(worktrees, QJsonObject{{"code", "entitlement_required"}});
+        network.statuses.insert(worktrees, 403);
+        QSignalSpy changed(&client, &ControlV2Client::entitlementsChanged);
+        int refused = 0;
+        const auto askTwice = [&] {
+            for (int request = 0; request < 2; ++request)
+                client.listWorktrees([&](auto, auto error) {
+                    QCOMPARE(error, QStringLiteral("entitlement_required"));
+                    ++refused;
+                });
+        };
+        rotateTo('C', {"ketplus.relay"});
+        askTwice();
+        QTRY_COMPARE(refused, 2);
+        QTest::qWait(50);
+        QCOMPARE(network.paths.count(refresh), 1);
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{"ketplus.relay"}));
+
+        rotateTo('D', {});
+        askTwice();
+        QTRY_COMPARE(refused, 4);
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
+        // The session now says what the relay says: another refusal asks nothing.
+        askTwice();
+        QTRY_COMPARE(refused, 6);
+        QTest::qWait(50);
+        QCOMPARE(network.paths.count(refresh), 2);
+    }
     // The relay refused the account, and the rotation does not say what it holds.
     void aRefusedEntitlementIsNotKeptByASilentRotation_data() {
         QTest::addColumn<bool>("rotated");

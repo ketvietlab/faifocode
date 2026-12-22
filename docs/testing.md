@@ -902,8 +902,9 @@ once the verdict expires. An account refused with `entitlement_required`, on
 sending a command, while one runs or on a read, ends the link and its commands;
 nothing is sent again after access returns, after a restart, by a new backend
 whose outbox could not record the end, or because the session rotated while the
-command was in flight. `faifocode_remote_control_client_tests` covers the single
-session rotation behind it, also when it names no entitlements, and
+command was in flight, also when another machine of the account was the one
+refused. `faifocode_remote_control_client_tests` covers the session rotation
+behind it, once per refusal and also when it names no entitlements, and
 `faifocode_machine_end_to_end_tests` the hint in Connections, the conversation
 window and the pairing card.
 No network, account or provider is used.

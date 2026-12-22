@@ -214,14 +214,15 @@ class ControlV2Client final : public QObject {
     [[nodiscard]] bool accessTokenFresh() const;
     // Rotates the session although its access token is still fresh.
     void rotateNow();
-    // The relay refused the account a request.
-    void entitlementRefused();
+    // The relay refused the account a request that was sent with this access token.
+    void entitlementRefused(const QString& token);
     // The session's entitlements, without the Relay once it was refused.
     [[nodiscard]] QJsonArray keptEntitlements() const;
     // Takes the refused Relay out of the session; false when the session did not name it.
     bool dropRefusedEntitlement();
-    // Ends a rotation: `answered` when the relay refused it, so the session is as it was.
-    void settleRefresh(const QString& failure, bool answered);
+    // Ends a rotation: `answered` when the relay refused it, so the session is as it was;
+    // `changed` when the rotated session names other entitlements.
+    void settleRefresh(const QString& failure, bool answered, bool changed = false);
     void sessionKeys(const QJsonObject& session,
                      std::function<void(const QByteArray&, const QString&)> done);
     void senderKey(const QString& id, int version,
@@ -271,9 +272,6 @@ class ControlV2Client final : public QObject {
     bool refreshing_{false};
     // The next access rotates the session first, however fresh its token is.
     bool rotationDue_{false};
-    // The entitlements were read again after a refusal; no further refusal rotates the session
-    // until it is rotated for another reason.
-    bool refusalRefreshed_{false};
     // The relay refused the account, and no rotation has settled since what it holds.
     bool relayRefused_{false};
     QList<std::function<void(const QString&, const QString&)>> refreshWaiters_;

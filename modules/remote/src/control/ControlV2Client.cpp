@@ -204,7 +204,7 @@ void ControlV2Client::authorized(const QByteArray& method, const QString& path,
                         return;
                     }
                     if (relayAccessRefused(code))
-                        entitlementRefused();
+                        entitlementRefused(token);
                     done(value, !code.isEmpty() ? code
                                 : temporary     ? QStringLiteral("Control transport failed.")
                                                 : QStringLiteral("Control refused the request."));

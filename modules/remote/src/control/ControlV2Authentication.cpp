@@ -52,7 +52,6 @@ bool ControlV2Client::setCredential(const QJsonObject& credential, QString* erro
     pairingHosts_.clear();
     refreshing_ = false;
     rotationDue_ = false;
-    refusalRefreshed_ = false;
     relayRefused_ = false;
     ++pairingEpoch_;
     credentials_.remove("refresh-operation");
@@ -151,7 +150,8 @@ bool ControlV2Client::accessTokenFresh() const {
     return QDateTime::fromString(credential_.value("expiresAt").toString(), Qt::ISODateWithMs) >
            QDateTime::currentDateTimeUtc().addSecs(30);
 }
-void ControlV2Client::settleRefresh(const QString& failure, const bool answered) {
+void ControlV2Client::settleRefresh(const QString& failure, const bool answered,
+                                    const bool changed) {
     refreshing_ = false;
     // Without an answer the relay may have rotated the session already: the next access asks
     // again with the same operation, which replays that rotation.
@@ -161,15 +161,18 @@ void ControlV2Client::settleRefresh(const QString& failure, const bool answered)
     // refusal stands until a later rotation names the Relay again.
     const bool dropped =
         !failure.isEmpty() && answered && signedIn() && relayRefused_ && dropRefusedEntitlement();
-    if (!failure.isEmpty())
-        refusalRefreshed_ = false;
     // A rotation that was refused before it was needed leaves a token that still works.
     const bool usable = failure.isEmpty() || (answered && signedIn() && accessTokenFresh());
     const auto token = usable ? credential_.value("accessToken").toString() : QString{};
-    for (const auto& waiter : std::exchange(refreshWaiters_, {}))
-        waiter(token, usable ? QString{} : failure);
-    if (dropped)
+    const auto waiters = std::exchange(refreshWaiters_, {});
+    // Before the requests that waited are sent: a session without the Relay ends the commands
+    // of every machine first, so none of them is sent with the new access token.
+    const QPointer<ControlV2Client> self(this);
+    if (changed || dropped)
         emit entitlementsChanged();
+    for (const auto& waiter : waiters)
+        if (self)
+            waiter(token, usable ? QString{} : failure);
 }
 void ControlV2Client::accessToken(std::function<void(const QString&, const QString&)> done) {
     if (!storageReadError_.isEmpty()) {
@@ -194,8 +197,6 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
     if (refreshing_)
         return;
     refreshing_ = true;
-    if (!rotationDue_)
-        refusalRefreshed_ = false;
     const auto epoch = epoch_;
     auto operation = QString::fromUtf8(credentials_.read("refresh-operation"));
     if (operation.isEmpty()) {
@@ -258,11 +259,9 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
                 credentials_.remove("user-session");
             }
             const bool changed = failure.isEmpty() && named != entitlements();
-            settleRefresh(failure, status >= 400 && status < 500);
+            settleRefresh(failure, status >= 400 && status < 500, changed);
             if (revoked)
                 emit credentialRevoked();
-            else if (changed)
-                emit entitlementsChanged();
         });
 }
 void ControlV2Client::signOut(Callback done) {
@@ -281,7 +280,6 @@ void ControlV2Client::signOut(Callback done) {
     pairingHosts_.clear();
     refreshing_ = false;
     rotationDue_ = false;
-    refusalRefreshed_ = false;
     relayRefused_ = false;
     ++pairingEpoch_;
     // Emptied before the credential is removed, as in setCredential: a credential that
