@@ -8,15 +8,13 @@
 
 namespace faifocode {
 
-// Desktop editor shape for a schedule rule. ADR 0126 leaves `rule` an opaque JSON
-// object string; the recurrence engine (a later task) owns the schema. Until that
-// lands, the editor reads and writes only this shape and leaves any other object
-// untouched:
-//   once      {kind, at: "YYYY-MM-DDTHH:mm", timezone}
-//   daily     {kind, time: "HH:mm", timezone}
-//   weekdays  {kind, time, timezone}
-//   weekly    {kind, days: ["mon".."sun"], time, timezone}
-//   interval  {kind, every_hours: 1..24, anchor: "YYYY-MM-DDTHH:mm", timezone}
+// Desktop editor shape for a schedule rule, the one the daemon's ScheduleRule.h parses.
+// The editor reads and writes only this shape and leaves any other object untouched:
+//   once      {kind, at: "YYYY-MM-DDTHH:mm", time_zone}
+//   daily     {kind, time: "HH:mm", time_zone}
+//   weekdays  {kind, time, time_zone}
+//   weekly    {kind, days: ["mon".."sun"], time, time_zone}
+//   interval  {kind, every_hours: 1..24, anchor: "YYYY-MM-DDTHH:mm", time_zone}
 struct ScheduleRule final {
     QString kind;
     QString at;

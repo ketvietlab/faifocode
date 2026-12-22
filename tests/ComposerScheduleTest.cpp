@@ -1,5 +1,6 @@
 #include "schedules/ComposerSchedule.h"
 #include "schedules/ScheduleClient.h"
+#include "schedules/ScheduleRules.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
@@ -132,6 +133,13 @@ void ComposerScheduleTest::sendCreatesTheScheduleAndKeepsTheDraftOnError() {
     QCOMPARE(rule.value(QStringLiteral("kind")).toString(), QStringLiteral("daily"));
     QCOMPARE(rule.value(QStringLiteral("time_zone")).toString(),
              QStringLiteral("Asia/Ho_Chi_Minh"));
+    // The Schedules window reads the same rule back, so its time and zone stay editable.
+    const QString ruleText = payload.value(QStringLiteral("rule")).toString();
+    const auto editable = scheduleRuleFromText(ruleText);
+    QVERIFY(editable.has_value());
+    QCOMPARE(editable->time, QStringLiteral("08:00"));
+    QCOMPARE(editable->timezone, QStringLiteral("Asia/Ho_Chi_Minh"));
+    QCOMPARE(scheduleRuleSummary(ruleText), QStringLiteral("Daily 08:00 (GMT+7)"));
     QVERIFY(composer.draftKept());
     QCOMPARE(composer.draftPrompt(), draft);
     QVERIFY(composer.scheduleSet());

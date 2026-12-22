@@ -18,7 +18,7 @@ QJsonObject conversationSchedule() {
                          {QStringLiteral("session_id"), QStringLiteral("sess-1")}}},
             {QStringLiteral("rule"),
              QStringLiteral(
-                 "{\"kind\":\"daily\",\"time\":\"08:00\",\"timezone\":\"Asia/Ho_Chi_Minh\"}")},
+                 "{\"kind\":\"daily\",\"time\":\"08:00\",\"time_zone\":\"Asia/Ho_Chi_Minh\"}")},
             {QStringLiteral("busy_policy"), QStringLiteral("queue")},
             {QStringLiteral("missed_policy"), QStringLiteral("run_once")},
             {QStringLiteral("created_by"), QStringLiteral("user")},
@@ -39,7 +39,7 @@ QJsonObject teamStartSchedule() {
     schedule.insert(
         QStringLiteral("rule"),
         QStringLiteral(
-            "{\"at\":\"2026-11-14T22:00\",\"kind\":\"once\",\"timezone\":\"Asia/Ho_Chi_Minh\"}"));
+            "{\"at\":\"2026-11-14T22:00\",\"kind\":\"once\",\"time_zone\":\"Asia/Ho_Chi_Minh\"}"));
     return schedule;
 }
 
@@ -78,6 +78,7 @@ class ScheduleClientTest final : public QObject {
     void rejectsEmptyPromptBadIntervalAndTeamStartConstraints();
     void teamStartUpdateKeepsTheTargetAndClearsThePrompt();
     void leavesAnUnknownRuleUntouched();
+    void readsTheOldZoneKeyAndWritesTheDaemons();
     void eventsUpdateTheCacheWithoutAnotherList();
     void pagesRunsAndIgnoresADuplicateEvent();
     void notImplementedLeavesTheScheduleInPlace();
@@ -145,7 +146,7 @@ void ScheduleClientTest::teamStartUpdateKeepsTheTargetAndClearsThePrompt() {
 
 void ScheduleClientTest::leavesAnUnknownRuleUntouched() {
     const QString raw =
-        QStringLiteral("{\"kind\":\"daily\",\"time\":\"08:00\",\"timezone\":\"UTC\",\"extra\":1}");
+        QStringLiteral("{\"kind\":\"daily\",\"time\":\"08:00\",\"time_zone\":\"UTC\",\"extra\":1}");
     QVERIFY(!scheduleRuleFromText(raw));
     QCOMPARE(scheduleRuleSummary(raw), QStringLiteral("Custom rule"));
     ScheduleEdit edit = dailyEdit();
@@ -155,6 +156,25 @@ void ScheduleClientTest::leavesAnUnknownRuleUntouched() {
                  .toString(),
              raw);
     QVERIFY(validateScheduleEdit(conversationSchedule(), edit).ok());
+}
+
+void ScheduleClientTest::readsTheOldZoneKeyAndWritesTheDaemons() {
+    const auto old = scheduleRuleFromText(
+        QStringLiteral("{\"kind\":\"daily\",\"time\":\"08:00\",\"timezone\":\"Asia/Tokyo\"}"));
+    QVERIFY(old.has_value());
+    QCOMPARE(old->timezone, QStringLiteral("Asia/Tokyo"));
+    // The daemon refuses a rule without `time_zone`.
+    const QString written = scheduleRuleText(*old);
+    QCOMPARE(written, QStringLiteral(
+                          "{\"kind\":\"daily\",\"time\":\"08:00\",\"time_zone\":\"Asia/Tokyo\"}"));
+    QCOMPARE(scheduleRuleSummary(written), QStringLiteral("Daily 08:00 (GMT+9)"));
+    // Saving an edit of such a schedule keeps its zone under the daemon's key.
+    ScheduleEdit edit = dailyEdit();
+    edit.rule = *old;
+    QCOMPARE(scheduleUpdatePayload(conversationSchedule(), edit)
+                 .value(QStringLiteral("rule"))
+                 .toString(),
+             written);
 }
 
 void ScheduleClientTest::eventsUpdateTheCacheWithoutAnotherList() {

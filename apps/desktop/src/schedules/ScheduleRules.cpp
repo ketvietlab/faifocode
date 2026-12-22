@@ -10,17 +10,21 @@
 namespace faifocode {
 namespace {
 
+const auto zoneKey = QStringLiteral("time_zone");
+// What this editor wrote before it used the daemon's key; still read, never written.
+const auto oldZoneKey = QStringLiteral("timezone");
+
 QStringList keysFor(const QString& kind) {
     if (kind == QLatin1String("once"))
-        return {QStringLiteral("kind"), QStringLiteral("at"), QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("at"), zoneKey, oldZoneKey};
     if (kind == QLatin1String("daily") || kind == QLatin1String("weekdays"))
-        return {QStringLiteral("kind"), QStringLiteral("time"), QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("time"), zoneKey, oldZoneKey};
     if (kind == QLatin1String("weekly"))
-        return {QStringLiteral("kind"), QStringLiteral("days"), QStringLiteral("time"),
-                QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("days"), QStringLiteral("time"), zoneKey,
+                oldZoneKey};
     if (kind == QLatin1String("interval"))
         return {QStringLiteral("kind"), QStringLiteral("every_hours"), QStringLiteral("anchor"),
-                QStringLiteral("timezone")};
+                zoneKey, oldZoneKey};
     return {};
 }
 
@@ -84,10 +88,12 @@ std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule) {
 
     ScheduleRule parsed;
     parsed.kind = kind;
-    parsed.timezone = object.value(QStringLiteral("timezone")).toString();
-    if (object.contains(QStringLiteral("timezone")) &&
-        !object.value(QStringLiteral("timezone")).isString())
+    if (object.contains(zoneKey) && object.contains(oldZoneKey))
         return std::nullopt;
+    const QJsonValue zone = object.value(object.contains(oldZoneKey) ? oldZoneKey : zoneKey);
+    if (!zone.isUndefined() && !zone.isString())
+        return std::nullopt;
+    parsed.timezone = zone.toString();
     parsed.at = object.value(QStringLiteral("at")).toString();
     parsed.time = object.value(QStringLiteral("time")).toString();
     parsed.anchor = object.value(QStringLiteral("anchor")).toString();
@@ -112,8 +118,7 @@ std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule) {
 }
 
 QString scheduleRuleText(const ScheduleRule& rule) {
-    QJsonObject object{{QStringLiteral("kind"), rule.kind},
-                       {QStringLiteral("timezone"), rule.timezone}};
+    QJsonObject object{{QStringLiteral("kind"), rule.kind}, {zoneKey, rule.timezone}};
     if (rule.kind == QLatin1String("once"))
         object.insert(QStringLiteral("at"), rule.at);
     if (rule.kind == QLatin1String("daily") || rule.kind == QLatin1String("weekdays") ||
