@@ -839,6 +839,10 @@ with the fake Claude provider: the leader's interrupt message and urgent or norm
 sent before the provider ends the turn go to the next turn, in order and once, and none is
 steered into the stopping turn. The cases read the next turn's own prompt, because the
 provider log also holds a steer the provider refused.
+A provider that refuses the stop (fake Claude and fake Codex) keeps its turn: what waited and
+the next urgent message steer that turn, and a later stop still ends it.
+`faifocode_session_host_reply_lifetime_tests` covers several stops of one turn, answered in
+either order or after their turn.
 
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a

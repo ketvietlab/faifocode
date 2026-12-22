@@ -270,6 +270,9 @@ for line in sys.stdin:
                                    'title': 'Sleep', 'status': 'stopped'}]}}})
     elif method == 'turn/interrupt':
         log('interrupt:' + str(params.get('sessionId')))
+        if os.path.exists(log_path + '.refuse-interrupt'):
+            emit({'id': message_id, 'error': {'message': 'The stop was refused.'}})
+            continue
         emit({'id': message_id, 'result': {}})
         if params.get('sessionId') in hanging:
             hanging.pop(params.get('sessionId'))

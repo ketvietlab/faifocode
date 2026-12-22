@@ -1384,7 +1384,9 @@ aliases, five digits once half are held, 30-day quarantine after deletion) and
 generation, answers `agents.whoami/list/send/inbox`, delivers queued messages
 when a receiver becomes idle (or steers an `urgent` one), turns a final answer
 into the reply and applies the hop, chain and hourly limits, the per-sender
-backlog and the per-turn delivery budget. `SessionHost`
+backlog and the per-turn delivery budget. An `urgent` message to a turn that is being
+stopped waits for its end; once the provider refused every interrupt of that stop, the
+turn takes the message as a steer again. `SessionHost`
 implements its narrow `AgentHostPort` in `SessionHostAgents.cpp`: an agent turn
 journals `user.message` with `origin: "agent"`, and `agent_message.state`
 reports a message the conversation sent (`sent`, with its delivery) or answered

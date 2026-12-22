@@ -262,6 +262,87 @@ class SessionHostReplyLifetimeTest final : public QObject {
             QVERIFY(session.threadId != QStringLiteral("late-thread"));
     }
 
+    void onlyTheRefusalOfEveryInterruptEndsAStop_data() {
+        QTest::addColumn<QStringList>("answers");
+        QTest::addColumn<bool>("stopped");
+        QTest::newRow("open") << QStringList{"open"} << true;
+        QTest::newRow("taken") << QStringList{"taken"} << true;
+        QTest::newRow("refused") << QStringList{"refused"} << false;
+        QTest::newRow("refused, open") << QStringList{"refused", "open"} << true;
+        QTest::newRow("refused, taken") << QStringList{"refused", "taken"} << true;
+        QTest::newRow("taken, refused") << QStringList{"taken", "refused"} << true;
+        QTest::newRow("refused, refused") << QStringList{"refused", "refused"} << false;
+        QTest::newRow("answered after its turn") << QStringList{"late", "open"} << true;
+    }
+
+    // Stop pressed once per answer. A turn whose Stop stands says at its end that the user
+    // stopped it; one whose every interrupt was refused ran on, so its end does not.
+    void onlyTheRefusalOfEveryInterruptEndsAStop() {
+        QFETCH(QStringList, answers);
+        QFETCH(bool, stopped);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        QVERIFY(journal.isOpen());
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        HeldAdapter held("claude");
+        SessionHost host(&journal, &codex, QList<ProviderAdapter*>{&held});
+
+        QString id;
+        int turns = 0;
+        const auto send = [&](const QString& type, const QJsonObject& payload) {
+            const QJsonObject answer = host.handleCommand(
+                agent_test::request(type, payload, id, id.isEmpty() ? -1 : 1), "desktop-test");
+            if (id.isEmpty())
+                id = answer.value("session_id").toString();
+            return answer.value("ok").toBool();
+        };
+        const auto runTurn = [&] {
+            const QJsonObject options{{"provider", "claude"}, {"permission", "workspace-write"}};
+            if (!send("session.start_turn", {{"worktree_path", directory.path()},
+                                             {"prompt", "hold"},
+                                             {"options", options}}) ||
+                !QTest::qWaitFor([&] { return held.holds("turn/start"); }, waitMs))
+                return false;
+            const QString turn = QStringLiteral("turn-%1").arg(++turns);
+            (*held.take("turn/start"))(
+                {{"thread", QJsonObject{{"id", "thread"}}}, {"turn", QJsonObject{{"id", turn}}}},
+                {});
+            return true;
+        };
+        const auto stop = [&]() -> std::optional<ProviderAdapter::Callback> {
+            if (!send("session.interrupt", {}))
+                return std::nullopt;
+            return held.take("turn/interrupt");
+        };
+        const auto end = [&] {
+            emit held.canonicalEvent(id, "turn.completed", {{"status", "interrupted"}});
+            QJsonObject last;
+            for (const QJsonValue& event : journal.eventsAfter(id, 1, 0))
+                if (event.toObject().value("event_type").toString() == "turn.completed")
+                    last = event.toObject().value("payload").toObject();
+            return last;
+        };
+
+        QVERIFY(runTurn());
+        QList<ProviderAdapter::Callback> callbacks;
+        for (const QString& answer : std::as_const(answers)) {
+            const auto callback = stop();
+            QVERIFY(callback);
+            callbacks.append(*callback);
+            if (answer == "late") {
+                QCOMPARE(end().value("reason").toString(), QStringLiteral("user"));
+                QVERIFY(runTurn());
+            }
+        }
+        for (qsizetype i = 0; i < answers.size(); ++i)
+            if (answers.at(i) != "open")
+                callbacks.at(i)({}, answers.at(i) == "taken" ? QString() : answers.at(i));
+        const QJsonObject ended = end();
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("reason").toString(), stopped ? QStringLiteral("user") : QString());
+    }
+
     // provider.models asks Codex, then the other providers the host knows.
     void modelListAnswersAfterTheHostIsGone() {
         agent_test::Fixture fixture;

@@ -460,6 +460,10 @@ for line in sys.stdin:
     elif method == 'turn/steer' or method == 'turn/interrupt':
         if method == 'turn/interrupt':
             log('interrupt:' + str(message['params'].get('turnId')))
+            if os.path.exists(log_path + '.refuse-interrupt'):
+                emit({'id': message_id, 'error': {'code': -32000,
+                                                  'message': 'The stop was refused.'}})
+                continue
         elif os.environ.get('FAIFOCODE_FAKE_CODEX_LOG_INPUT'):
             log('steer-input:' + json.dumps(message['params'].get('input', [])))
         emit({'id': message_id, 'result': {}})

@@ -643,6 +643,24 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
     }
 }
 
+ProviderAdapter::Callback SessionHost::interruptReply(Session& session) {
+    ++session.openInterrupts;
+    return whileAlive([this, sessionId = session.stored.id, generation = session.stored.generation,
+                       stop = session.stopId](const QJsonObject&, const QString& providerError) {
+        const auto it = sessions_.find(sessionId);
+        if (providerError.isEmpty() || it == sessions_.end() || it->stored.generation != generation)
+            return;
+        // The turn keeps running when an interrupt fails, so it takes a steer again. Another
+        // interrupt may still end it, and a late answer says nothing about a later turn's Stop.
+        if (it->stopRequested && it->stopId == stop && --it->openInterrupts == 0) {
+            it->stopRequested = false;
+            it->stoppedBy.clear();
+        }
+        appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                    {{QStringLiteral("message"), providerError}});
+    });
+}
+
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
     if (managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});

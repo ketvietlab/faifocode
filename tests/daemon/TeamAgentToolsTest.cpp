@@ -956,7 +956,7 @@ class TeamAgentToolsTest final : public QObject {
         const qsizetype queued = prompt.indexOf("queued earlier");
         QVERIFY2(urgent >= 0 && queued >= 0, qPrintable(prompt));
         QVERIFY(urgent < queued);
-        QVERIFY(prompt.contains("stopped your previous turn"));
+        QVERIFY(prompt.contains("asked to stop your turn"));
         QVERIFY(!logged.contains("\nsteer:"));
         QVERIFY(!logged.contains("task-stop:"));
     }
@@ -1009,6 +1009,83 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(fixture.journal->agentMessagesTo(team.developer, 1, {QStringLiteral("delivered")})
                      .size(),
                  3);
+    }
+
+    void aRefusedStopLetsTheTurnTakeASteerAgain_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("prompt");
+        QTest::newRow("claude") << "claude" << "hang";
+        QTest::newRow("codex") << "codex" << "hang-until-stopped";
+    }
+
+    void aRefusedStopLetsTheTurnTakeASteerAgain() {
+        QFETCH(QString, provider);
+        QFETCH(QString, prompt);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", provider);
+        QVERIFY(!team.id.isEmpty());
+        QFile refusal((provider == "claude" ? fixture.claudeLog : fixture.codexLog) +
+                      ".refuse-interrupt");
+        QVERIFY(refusal.open(QIODevice::WriteOnly));
+        refusal.close();
+        QCOMPARE(
+            fixture.start(provider, prompt, team.developer, fixture.directory.filePath("shop")),
+            team.developer);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.started") >= 1, 5000);
+        const int started = fixture.count(team.developer, "turn.started");
+        const int completed = fixture.count(team.developer, "turn.completed");
+        const auto stop = [&](const QString& body) {
+            return fixture
+                .agents(team.leader, "agents.team_member_interrupt",
+                        {{"member", fixture.number(team.developer)},
+                         {"text", body},
+                         {"reason", "wrong_way"}})
+                .value("interrupted")
+                .toBool();
+        };
+        const auto urgent = [&](const QString& body) {
+            return fixture.agents(
+                team.leader, "agents.send",
+                {{"to", fixture.number(team.developer)}, {"text", body}, {"urgent", true}});
+        };
+        const auto steered = [&] {
+            QString all;
+            for (const QJsonObject& payload : fixture.payloads(team.developer, "turn.steered"))
+                all += payload.value("text").toString() + QLatin1Char('\n');
+            return all;
+        };
+        QVERIFY(stop("Use the new API instead"));
+        // Not answered yet: the stop may still end the turn.
+        const QJsonObject early = urgent("urgent before the answer");
+        QCOMPARE(early.value("delivery").toString(), QStringLiteral("urgent_waiting"));
+        QCOMPARE(early.value("waiting_on").toString(), QStringLiteral("its turn to stop"));
+
+        // Refused: what waited steers the turn that goes on, and so does the next message.
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.developer, "turn.interrupt_failed"), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.steered") >= 1, 5000);
+        const QJsonObject late = urgent("urgent after the refusal");
+        QCOMPARE(late.value("delivery").toString(), QStringLiteral("steering"));
+        QTRY_VERIFY_WITH_TIMEOUT(steered().contains("urgent after the refusal"), 5000);
+        QCOMPARE(steered().count("Use the new API instead"), 1);
+        QCOMPARE(steered().count("urgent before the answer"), 1);
+        QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);
+        QCOMPARE(fixture.count(team.developer, "turn.started"), started);
+        QCOMPARE(fixture.count(team.developer, "turn.completed"), completed);
+
+        // The same turn can still be stopped, and a stop that is taken holds messages again.
+        QVERIFY(refusal.remove());
+        QVERIFY(stop("Stop for good"));
+        QCOMPARE(urgent("urgent while stopping").value("delivery").toString(),
+                 QStringLiteral("urgent_waiting"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") > completed, 5000);
+        const QJsonObject ended = fixture.payloads(team.developer, "turn.completed").at(completed);
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("stopped_by").toString(), QStringLiteral("leader"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.started") > started, 5000);
+        QVERIFY(!steered().contains("Stop for good"));
+        QVERIFY(!steered().contains("urgent while stopping"));
+        QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);
     }
 
     void leaderInterruptOfAnIdleMemberStillDeliversAndIsLimited() {
