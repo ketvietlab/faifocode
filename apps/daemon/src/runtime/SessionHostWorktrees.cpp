@@ -109,6 +109,20 @@ QByteArray git(const QString& directory, const QStringList& arguments) {
     return output;
 }
 
+// Git follows a `.git` that is a junction, and then names both the common directory and the main
+// checkout after where it leads. The checkout that holds that junction, or empty when none does.
+QString checkoutBehindGitJunction(const QString& directory) {
+    const auto repository = discoverSidebarRepository(directory);
+    if (!repository || repository->isEmpty() ||
+        !QFileInfo(QDir(*repository).filePath(QStringLiteral(".git"))).isJunction())
+        return {};
+    return *repository;
+}
+
+QString gitJunctionTarget(const QString& checkout) {
+    return followJunctions(QDir(checkout).filePath(QStringLiteral(".git")));
+}
+
 QString commonDirectory(const QString& directory) {
     // An empty directory would run Git in the daemon's own working directory.
     if (directory.isEmpty())
@@ -116,9 +130,16 @@ QString commonDirectory(const QString& directory) {
     auto output = git(directory, {"rev-parse", "--path-format=absolute", "--git-common-dir"});
     if (output.endsWith('\n'))
         output.chop(1);
-    return output.isEmpty()
-               ? QString{}
-               : followGitDirectory(QFileInfo(QString::fromUtf8(output)).canonicalFilePath());
+    if (output.isEmpty())
+        return {};
+    const auto common =
+        followGitDirectory(QFileInfo(QString::fromUtf8(output)).canonicalFilePath());
+    if (QFileInfo(common).fileName() == ".git")
+        return common;
+    const auto checkout = checkoutBehindGitJunction(directory);
+    if (checkout.isEmpty() || gitJunctionTarget(checkout).compare(common, Qt::CaseInsensitive) != 0)
+        return common;
+    return QDir(checkout).filePath(QStringLiteral(".git"));
 }
 
 QJsonArray worktrees(const QString& root) {
@@ -142,6 +163,17 @@ QJsonArray worktrees(const QString& root) {
             entry.insert("detached", true);
         } else if (field == "bare" || field.startsWith("prunable")) {
             unavailable = true;
+        }
+    }
+    if (const auto checkout = checkoutBehindGitJunction(root); !checkout.isEmpty()) {
+        const auto target = gitJunctionTarget(checkout);
+        for (qsizetype i = 0; i < result.size(); ++i) {
+            auto listed = result.at(i).toObject();
+            if (listed.value("worktree_path").toString().compare(target, Qt::CaseInsensitive) ==
+                0) {
+                listed.insert("worktree_path", checkout);
+                result.replace(i, listed);
+            }
         }
     }
     return result;

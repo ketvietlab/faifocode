@@ -264,12 +264,23 @@ class SidebarRepositoryJunctionTest final : public QObject {
         LocalJournal journal(root_ + QStringLiteral("/journal.sqlite3"));
         QVERIFY(journal.upsertSession(conversation(linked)));
         QVERIFY(journal.rememberWorktree(linked));
+        QVERIFY(journal.rememberWorktreeRepository(linked, repository));
         CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
         SessionHost host(&journal, &adapter);
         const auto page = worktreeListing(host, journal);
         QVERIFY2(page.value("ok").toBool(), qPrintable(page.value("error_message").toString()));
         QCOMPARE(page.value("repository_path").toString(), repository);
-        QCOMPARE(page.value("worktrees").toArray().size(), 2);
+        QStringList listed;
+        QString main;
+        for (const auto& value : page.value("worktrees").toArray()) {
+            const auto entry = value.toObject();
+            listed.append(entry.value("worktree_path").toString());
+            if (entry.value("main").toBool())
+                main = listed.last();
+        }
+        listed.sort();
+        QCOMPARE(listed, (QStringList{repository, linked}));
+        QCOMPARE(main, repository);
     }
 
     // Saved paths are followed when they are read; looking at the list must not rewrite them.
