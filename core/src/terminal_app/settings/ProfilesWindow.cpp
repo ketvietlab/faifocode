@@ -116,6 +116,8 @@ void ProfilesWindow::build() {
     columns->addWidget(side_);
     columns->addWidget(scroll_, 1);
     layout()->addWidget(content_);
+    if (isVisible())
+        content_->show(); // A layout would show it only from the event loop.
 
     connect(add, &QAbstractButton::clicked, this,
             [this] { select(TerminalProfileStore::shared().add()); });
@@ -132,9 +134,13 @@ void ProfilesWindow::build() {
         updateActions(id);
     });
     select(id);
-    form_->fitWidth(0);
+    fitForm();
+}
+
+void ProfilesWindow::fitForm() {
+    const int formWidth = form_->measure();
     const QSize available = screen()->availableSize();
-    setMinimumSize(qMin(widthBesideForm() + form_->minimumSizeHint().width(), available.width()),
+    setMinimumSize(qMin(widthBesideForm() + formWidth, available.width()),
                    qMin(scaled(420), available.height()));
     form_->fitWidth(width() - widthBesideForm());
 }
@@ -185,6 +191,12 @@ void ProfilesWindow::confirmRemoval() {
     });
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
+}
+
+// Fonts and the selects' widths are settled once the controls are shown.
+void ProfilesWindow::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    fitForm();
 }
 
 void ProfilesWindow::closeEvent(QCloseEvent* event) {

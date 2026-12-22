@@ -28,11 +28,14 @@ class ProfileForm final : public QWidget {
     void setProfile(const QString& id);
     // Puts the labels above their controls when `width` is too narrow for both side by side.
     void fitWidth(int width);
+    // Measures the form again, and returns the least width it needs with its labels above.
+    int measure();
     [[nodiscard]] int sideBySideWidth() const { return sideBySideWidth_; }
     // Saves a text field that is still being edited.
     void save();
 
   private:
+    void setStacked(bool stacked);
     void addHeading(const QString& text);
     faifo::FieldRow* addRow(const QString& label, QWidget* control, const QString& help = {});
     void display(const TerminalProfile& profile);

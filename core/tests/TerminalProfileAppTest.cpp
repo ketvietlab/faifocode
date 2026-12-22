@@ -21,6 +21,7 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QPointer>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -349,15 +350,17 @@ class TerminalProfileAppTest final : public QObject {
                     scroll->horizontalScrollBar()->maximum() == 0};
         };
         settings.resize(1100, 600);
-        QCOMPARE(stackedAndFits(), std::pair(false, true));
+        QTRY_COMPARE(stackedAndFits(), std::pair(false, true));
+        // Less than the screen, so the minimum is the form's own.
+        QVERIFY(settings.minimumWidth() < settings.screen()->availableSize().width());
         settings.resize(settings.minimumSize());
-        QCOMPARE(stackedAndFits(), std::pair(true, true));
+        QTRY_COMPARE(stackedAndFits(), std::pair(true, true));
         // The window's content is made again for the zoom and keeps the window's size.
         settings.resize(1100, 600);
         faifo::Appearance::instance().setZoom(1.5);
-        QCOMPARE(stackedAndFits(), std::pair(true, true));
+        QTRY_COMPARE(stackedAndFits(), std::pair(true, true));
         faifo::Appearance::instance().setZoom(0.75);
-        QCOMPARE(stackedAndFits(), std::pair(false, true));
+        QTRY_COMPARE(stackedAndFits(), std::pair(false, true));
         QCOMPARE(settings.width(), 1100);
     }
 
