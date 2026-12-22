@@ -91,7 +91,8 @@ class InstallerTransactionTests(unittest.TestCase):
                   "  except socket.timeout: pass\n"
                   "finally:\n s.close();Path(path).unlink(missing_ok=True);p.unlink(missing_ok=True)\n").encode()
         cli = ("#!/usr/bin/env python3\nimport os,sys,socket,json\nfrom pathlib import Path\n"
-               "if (Path(os.environ['HOME'])/'busy').exists(): sys.exit(1)\n"
+               "busy=Path(os.environ['HOME'])/'busy'\n"
+               "if busy.exists(): sys.exit(busy.read_text())\n"
                "s=socket.socket(socket.AF_UNIX);s.connect(os.environ['FAIFOCODE_DAEMON_SOCKET']);s.sendall(b'stop');s.close()\n"
                "print(json.dumps({'ok':True}))\n").encode()
         output = io.BytesIO()
@@ -160,6 +161,21 @@ class InstallerTransactionTests(unittest.TestCase):
         with patch.object(Path, 'read_text', reaped_after_open):
             stopping.stop_old()
         self.assertEqual(reads, [Path('/proc') / str(daemon.pid) / 'stat'])
+
+    def test_open_terminals_are_named_as_the_reason(self):
+        self.installed()
+        before = (self.root / 'ssh-install.json').read_bytes()
+        for count, words in ((1, '1 terminal still open'), (3, '3 terminals still open')):
+            noun = 'terminal is' if count == 1 else 'terminals are'
+            (self.home / 'busy').write_text(f'{count} {noun} open on this machine. /home/secret')
+            result, rows = self.call(self.request(b'', action='uninstall'), b'commit\n')
+            self.assertNotEqual(result.returncode, 0, rows)
+            errors = [row['error'] for row in rows if 'error' in row]
+            self.assertEqual(len(errors), 1, rows)
+            self.assertIn(words, errors[0])
+            self.assertNotIn('secret', json.dumps(rows))
+        self.assertEqual((self.root / 'ssh-install.json').read_bytes(), before)
+        self.assertTrue((self.home / 'daemon.sock').exists())
 
     def test_uninstall_refuses_user_added_runtime_files(self):
         self.installed()
