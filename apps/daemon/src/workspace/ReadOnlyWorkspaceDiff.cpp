@@ -65,18 +65,16 @@ QString copyAttributes(const QString& top, const QString& file, const QString& c
 
 QByteArray ReadOnlyWorkspaceFiles::patchAgainstHead(const QString& relativePath, QFile* checked,
                                                     QString* errorCode) const {
-    // One value per call: a folder name may itself hold line breaks.
-    const auto ask = [this, errorCode](const QString& option) {
-        QByteArray value = git({QStringLiteral("rev-parse"), option}, 64 * 1024, errorCode);
-        if (value.endsWith('\n'))
-            value.chop(1);
-        return QString::fromUtf8(value);
-    };
-    const QString gitDirectory = ask(QStringLiteral("--absolute-git-dir"));
+    QByteArray answer = git({QStringLiteral("rev-parse"), QStringLiteral("--absolute-git-dir")},
+                            64 * 1024, errorCode);
     if (!errorCode->isEmpty())
         return {};
+    // A folder name may itself hold line breaks, so only the last one goes.
+    if (answer.endsWith('\n'))
+        answer.chop(1);
+    const QString gitDirectory = QString::fromUtf8(answer);
     // Where this root sits below the top of the worktree.
-    const QString prefix = ask(QStringLiteral("--show-prefix"));
+    const QString prefix = rootPrefix(errorCode);
     if (!errorCode->isEmpty())
         return {};
     // Git would open a worktree path on its own, so its worktree here is a private folder that
@@ -104,10 +102,12 @@ QByteArray ReadOnlyWorkspaceFiles::patchAgainstHead(const QString& relativePath,
     if (!errorCode->isEmpty())
         return {};
     // diff-index, unlike porcelain `git diff`, never rewrites the index for stat-only changes.
+    // --relative keeps the folders above the root out of the patch headers.
     return git({QStringLiteral("--git-dir=") + gitDirectory, QStringLiteral("--work-tree=") + base,
                 QStringLiteral("-C"), folder, QStringLiteral("diff-index"), QStringLiteral("-p"),
-                QStringLiteral("--no-ext-diff"), QStringLiteral("--no-textconv"),
-                QStringLiteral("--unified=3"), QStringLiteral("HEAD"), QStringLiteral("--"),
+                QStringLiteral("--relative"), QStringLiteral("--no-ext-diff"),
+                QStringLiteral("--no-textconv"), QStringLiteral("--unified=3"),
+                QStringLiteral("HEAD"), QStringLiteral("--"),
                 QStringLiteral(":(literal)") + relativePath},
                maximumDiffBytes, errorCode);
 }

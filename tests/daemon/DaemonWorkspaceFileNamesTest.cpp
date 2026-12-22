@@ -180,6 +180,27 @@ QStringList readsThatShare(const ReadOnlyWorkspaceFiles& files, const QString& s
     return shared;
 }
 
+// Writes the row's file in `opened`, the folder a device reads from, and the row's ignore rules at
+// `top`, the top of its repository; no read may hand the file out under the row's spelling.
+void expectWithheld(const QString& top, const QString& opened) {
+    QFETCH(QString, ignore);
+    QFETCH(QString, stored);
+    QFETCH(QString, asked);
+    if (!ignore.isEmpty())
+        writeFile(top, QStringLiteral(".gitignore"), ignore.toUtf8());
+    writeFile(opened, stored, "# " + marker + "\n");
+#ifdef Q_OS_WIN
+    if (asked.isEmpty()) {
+        asked = shortTail(QDir(opened).filePath(stored), stored.count(u'/') + 1);
+        if (asked.isEmpty() || asked.compare(stored, Qt::CaseInsensitive) == 0)
+            QSKIP("This volume keeps no short names.");
+    }
+#endif
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(opened));
+    QCOMPARE(readsThatShare(files, stored, asked).join(u','), QString{});
+}
+
 } // namespace
 
 class DaemonWorkspaceFileNamesTest final : public QObject {
@@ -188,6 +209,8 @@ class DaemonWorkspaceFileNamesTest final : public QObject {
   private slots:
     void withheldFilesStayWithheldUnderOtherSpellings_data();
     void withheldFilesStayWithheldUnderOtherSpellings();
+    void withheldFilesStayWithheldFromASubfolder_data();
+    void withheldFilesStayWithheldFromASubfolder();
     void trackedNamesNeverShowAnotherStoredFile();
     void trackedShortNamesNeverShowAnotherStoredFile_data();
     void trackedShortNamesNeverShowAnotherStoredFile();
@@ -280,25 +303,20 @@ void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldUnderOtherSpellings_
 }
 
 void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldUnderOtherSpellings() {
-    QFETCH(QString, ignore);
-    QFETCH(QString, stored);
-    QFETCH(QString, asked);
     QTemporaryDir root;
     QVERIFY(root.isValid());
     initRepository(root.path());
-    if (!ignore.isEmpty())
-        writeFile(root.path(), QStringLiteral(".gitignore"), ignore.toUtf8());
-    writeFile(root.path(), stored, "# " + marker + "\n");
-#ifdef Q_OS_WIN
-    if (asked.isEmpty()) {
-        asked = shortTail(root.filePath(stored), stored.count(u'/') + 1);
-        if (asked.isEmpty() || asked.compare(stored, Qt::CaseInsensitive) == 0)
-            QSKIP("This volume keeps no short names.");
-    }
-#endif
-
-    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
-    QCOMPARE(readsThatShare(files, stored, asked).join(u','), QString{});
+    expectWithheld(root.path(), root.path());
+}
+void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldFromASubfolder_data() {
+    withheldFilesStayWithheldUnderOtherSpellings_data();
+}
+void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldFromASubfolder() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(makeFolder(root.filePath(QStringLiteral("app"))));
+    expectWithheld(root.path(), root.filePath(QStringLiteral("app")));
 }
 
 // The index holds one spelling and the disk another that the file system takes for the same.
