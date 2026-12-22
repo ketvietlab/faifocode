@@ -52,8 +52,13 @@ Qt application shell
   hangup. At application exit the reaper is joined once its shells are gone, so
   quitting right after closing a terminal leaves no stray shell behind.
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
-  windows, tabs, native menu actions, Finder open requests, and LaunchServices
-  metadata, while reusing `terminal_core` and `terminal_ui` unchanged. The
+  windows, tabs, native menu actions, the profile Settings window, Finder open
+  requests, and LaunchServices metadata, while reusing `terminal_core` and
+  `terminal_ui` unchanged. `TerminalProfile` and `TerminalProfileStore` live in
+  `terminal_core` without colors or fonts of their own types; `TerminalTab`
+  takes the profile's launch options and scrollback, and the window draws its
+  colors and text because both also depend on the app
+  ([settings](settings.md#faifoterm-profiles)). The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

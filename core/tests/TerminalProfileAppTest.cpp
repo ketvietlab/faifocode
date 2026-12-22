@@ -374,7 +374,5 @@ class TerminalProfileAppTest final : public QObject {
 
 } // namespace faifocode
 
-Q_DECLARE_METATYPE(faifocode::TerminalExitBehavior)
-
 QTEST_MAIN(faifocode::TerminalProfileAppTest)
 #include "TerminalProfileAppTest.moc"
