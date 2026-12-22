@@ -497,7 +497,6 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
-    // The queue overflows, and what it drops includes a folder replaced by another one.
     // The request to watch may arrive long after the read: over a slow connection, or behind
     // other requests.
     void aChangeLongBeforeAnEntryIsWatchedIsReported() {
@@ -541,6 +540,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(reports.directories.isEmpty());
     }
 
+    // The queue overflows, and what it drops includes a folder replaced by another one.
     void aFolderReplacedDuringAnOverflowIsWatchedAgain() {
 #ifndef Q_OS_LINUX
         QSKIP("Only inotify has an event queue that overflows");
