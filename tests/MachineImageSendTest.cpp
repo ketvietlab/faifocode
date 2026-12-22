@@ -692,6 +692,75 @@ class MachineImageSendTest final : public QObject {
         QCOMPARE(daemon.requests.count("session.start_turn"), 1);
     }
 
+    // The images arrived, but the conversation, opened again meanwhile, never finishes loading: the
+    // message ends with a reason, and history that comes later does not send it.
+    void historyThatNeverComesEndsTheMessage() {
+        const QString path = "/home/dev/app";
+        AskedMachine machine;
+        FakeDaemon& daemon = machine.daemon;
+        daemon.answers["provider.runtime_status"] = AskedMachine::status({"images"});
+        daemon.answers["session.list"] = {
+            {"ok", true},
+            {"transcript_window_version", 1},
+            {"sessions", QJsonArray{QJsonObject{{"session_id", "stored-1"},
+                                                {"worktree_path", path},
+                                                {"session_generation", 1},
+                                                {"state", "ready"},
+                                                {"last_event_cursor", 1}}}}};
+        // The first read fails, which leaves the conversation open for a message.
+        daemon.answers["session.transcript_window"] = {{"ok", false},
+                                                       {"error_message", "The disk is busy."}};
+        QVERIFY(machine.start());
+        AgentSessionManager& manager = *machine.manager;
+        QTRY_VERIFY(manager.providerStatus()->supports("codex", "images"));
+        const auto history = [&](const char* key) { return manager.historyState(path).value(key); };
+        QTRY_VERIFY(!history("error").toString().isEmpty() && !history("loading").toBool());
+
+        daemon.heldOperation = "session.transcript_window";
+        manager.setImageSendWait(std::chrono::milliseconds(400));
+        const QString image = writeImage(files_.filePath("unread.png"), 8);
+        machine.send(image);
+        QVERIFY(machine.state().value("active").toBool());
+        manager.activate(path);
+        QTRY_VERIFY(!daemon.held.isEmpty());
+        QTRY_VERIFY(daemon.requests.contains("attachment.stage.commit"));
+        QTRY_VERIFY(!machine.state().value("active").toBool());
+        QVERIFY(history("loading").toBool());
+        const QString error = machine.state().value("error").toString();
+        QVERIFY2(error.contains("did not finish loading the conversation"), qPrintable(error));
+        QVERIFY(error.contains("Your draft has been kept."));
+        QCOMPARE(machine.accepted->size(), 0);
+
+        daemon.answers["session.transcript_window"] = {
+            {"ok", true},
+            {"transcript_window_version", 1},
+            {"session_id", "stored-1"},
+            {"session_generation", 1},
+            {"events", QJsonArray{QJsonObject{{"event_type", "user.message"},
+                                              {"payload", QJsonObject{{"text", "earlier"}}},
+                                              {"cursor", 1},
+                                              {"turn_sequence", 1},
+                                              {"session_id", "stored-1"},
+                                              {"session_generation", 1}}}},
+            {"before_cursor", 1},
+            {"has_more_before", false},
+            {"snapshot_cursor", 1},
+            {"projection_revision", 1},
+            {"current_turn_sequence", 1},
+            {"state", "ready"},
+            {"pending_approvals", QJsonArray{}}};
+        daemon.release();
+        QTRY_COMPARE(manager.messages(path).size(), 1);
+        QTRY_VERIFY(!history("loading").toBool());
+        QTest::qWait(500);
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+        QCOMPARE(machine.accepted->size(), 0);
+
+        machine.send(image);
+        QTRY_VERIFY(daemon.requests.contains("session.start_turn"));
+        QCOMPARE(daemon.requests.count("session.start_turn"), 1);
+    }
+
     // Guidance written for one turn never reaches the next, which another device started.
     void guidanceStaysWithItsTurn() {
         START(machine)

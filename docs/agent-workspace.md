@@ -1121,7 +1121,9 @@ models and modes depends on the installed daemon's Copilot adapter.
   what its providers take, the first time or again, the message waits for that answer after
   the upload, and for the conversation's history if that is still loading: 30 seconds at
   most. Without an answer, or when the connection is lost meanwhile, it ends with the reason
-  and the draft stays; an answer that comes later sends nothing. The draft leaves the composer
+  and the draft stays; an answer that comes later sends nothing. A history
+  read that fails or gives up first (15 seconds for a transcript window) no longer holds the
+  message, just as it does not hold one without images. The draft leaves the composer
   only when the daemon has accepted the turn or the guidance. A failed image, a lost
   connection, or a turn that ended before the images arrived sends nothing and says why
   under the images. A connection lost after the message left cannot be told apart from a
