@@ -162,6 +162,18 @@ target_include_directories(faifocode_git PUBLIC
 faifocode_enable_warnings(faifocode_git)
 add_library(FaifoCodeCM::git ALIAS faifocode_git)
 
+# Listing and searching a workspace's files, without widgets: the panels here and Pro's daemon
+# (for a machine window) share one implementation.
+add_library(faifocode_workspace_search STATIC
+    src/workspace/WorkspaceFileIndex.cpp
+    src/workspace/WorkspaceFileIndex.h
+    src/workspace/WorkspaceSearch.cpp
+    src/workspace/WorkspaceSearch.h
+)
+target_link_libraries(faifocode_workspace_search PUBLIC faifocode_core)
+faifocode_enable_warnings(faifocode_workspace_search)
+add_library(FaifoCodeCM::workspace_search ALIAS faifocode_workspace_search)
+
 add_library(faifocode_workspace STATIC
     src/workspace/ExplorerPanel.cpp
     src/workspace/ExplorerPanelRows.cpp
@@ -177,14 +189,11 @@ add_library(faifocode_workspace STATIC
     src/workspace/QuickOpenPopup.h
     src/workspace/SearchPanel.cpp
     src/workspace/SearchPanel.h
-    src/workspace/WorkspaceFileIndex.cpp
     src/workspace/WorkspaceFileTreeModel.cpp
     src/workspace/WorkspaceFileTreeModel.h
-    src/workspace/WorkspaceFileIndex.h
-    src/workspace/WorkspaceSearch.cpp
-    src/workspace/WorkspaceSearch.h
 )
-target_link_libraries(faifocode_workspace PUBLIC Qt6::Widgets faifocode_core faifocode_ui)
+target_link_libraries(faifocode_workspace PUBLIC Qt6::Widgets faifocode_core faifocode_ui
+    faifocode_workspace_search)
 target_include_directories(faifocode_workspace PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )

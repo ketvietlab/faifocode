@@ -578,9 +578,13 @@ void MainWindow::setFileContextWorktree(const QString& path) {
         if (target == (fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
             return;
         fileContextRoot_ = target;
+        resetMachineSearch();
         if (explorer_ != nullptr)
             explorer_->setRootPath(target);
         git_->setWorkspacePath(target);
+        // Its repository has to be known by the time that one is removed.
+        if (!machineRepositoryByWorktree_.contains(target))
+            refreshMachineRepositories();
         return;
     }
     const QString target = normalizedPath(path);

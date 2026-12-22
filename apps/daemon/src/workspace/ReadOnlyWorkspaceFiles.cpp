@@ -37,19 +37,17 @@ bool isGitSegment(const QString& segment) {
     return segment.compare(QStringLiteral(".git"), Qt::CaseInsensitive) == 0;
 }
 
-// Opens a regular file beneath root without following a symlink at any component. Checking
+#if defined(Q_OS_UNIX)
+// Opens a regular file beneath a folder without following a symlink at any component. Checking
 // paths first and opening them later let a component be swapped for a link that escapes the
 // worktree in between; descriptor-relative opens close that window. Non-blocking open keeps a
 // FIFO from stalling the daemon before fstat rejects it.
-OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
-                       QByteArray* stamp) {
-    const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
-    if (root.isEmpty() || segments.isEmpty())
+OpenResult openBeneathDirectory(int directory, const QStringList& segments, QFile* file,
+                                qint64* size, QByteArray* stamp) {
+    if (segments.isEmpty()) {
+        ::close(directory);
         return OpenResult::Missing;
-#if defined(Q_OS_UNIX)
-    int directory = ::open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (directory < 0)
-        return OpenResult::Failed;
+    }
     for (qsizetype index = 0; index < segments.size(); ++index) {
         const bool last = index + 1 == segments.size();
         const QByteArray name = QFile::encodeName(segments.at(index));
@@ -104,6 +102,20 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
                      .toLatin1();
     }
     return OpenResult::Opened;
+}
+#endif
+
+OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
+                       QByteArray* stamp) {
+    const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
+    if (root.isEmpty() || segments.isEmpty())
+        return OpenResult::Missing;
+#if defined(Q_OS_UNIX)
+    const int directory =
+        ::open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (directory < 0)
+        return OpenResult::Failed;
+    return openBeneathDirectory(directory, segments, file, size, stamp);
 #else
     QString current = root;
     for (const QString& segment : segments) {
