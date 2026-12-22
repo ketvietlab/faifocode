@@ -185,6 +185,7 @@ class Client final : public QObject {
 struct Daemon final {
     explicit Daemon(TerminalLimits limits = {}) {
         root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        roots = {root};
         QDir().mkpath(root + "/sub");
         journal = std::make_unique<LocalJournal>(directory.filePath("journal.sqlite3"));
         StoredSession conversation; // For a connection of an agent.
@@ -194,8 +195,7 @@ struct Daemon final {
         conversation.state = "ready";
         journal->upsertSession(conversation);
         host = std::make_unique<SessionHost>(journal.get(), &adapter);
-        terminals =
-            std::make_unique<TerminalHost>([this] { return QStringList{root}; }, limits, nullptr);
+        terminals = std::make_unique<TerminalHost>([this] { return roots; }, limits, nullptr);
         server = std::make_unique<LocalIpcServer>(host.get(), directory.filePath("daemon.sock"),
                                                   localToken);
         server->setTerminals(terminals.get());
@@ -205,6 +205,7 @@ struct Daemon final {
 
     QTemporaryDir directory;
     QString root;
+    QStringList roots; // The registered checkouts.
     CodexAdapter adapter{QStringLiteral("/nonexistent/faifocode-codex")};
     std::unique_ptr<LocalJournal> journal;
     std::unique_ptr<SessionHost> host;
@@ -296,6 +297,26 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(listed.first().toObject().value("path").toString(), daemon.root + "/sub");
         QVERIFY(listed.first().toObject().value("attached").toBool());
         QVERIFY(client.inOrder);
+    }
+
+    // A link in the checkout's place may lead anywhere. A checkout that moved and left the link
+    // itself looks the same, and opens again once it is added where it is now.
+    void aCheckoutReplacedByALinkOpensNoTerminal() {
+        Daemon daemon;
+        Client client(daemon.endpoint());
+        const QString moved = daemon.directory.filePath("moved");
+        QVERIFY(QDir().rename(daemon.root, moved));
+        QVERIFY(QFile::link(moved, daemon.root));
+        for (const auto& path : {daemon.root, daemon.root + "/sub", moved}) {
+            const auto reply =
+                client.call("pty.open", {{"path", path}, {"rows", 24}, {"columns", 80}});
+            QCOMPARE(code(reply), QString("outside_workspace"));
+        }
+        QCOMPARE(daemon.terminals->openCount(), 0);
+
+        daemon.roots.append(QFileInfo(moved).canonicalFilePath());
+        const auto opened = client.open(moved);
+        QVERIFY2(opened.value("ok").toBool(), QJsonDocument(opened).toJson());
     }
 
     void theShellGetsNothingOfTheDaemons() {

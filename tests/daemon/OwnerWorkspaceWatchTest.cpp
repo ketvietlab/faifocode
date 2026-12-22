@@ -727,6 +727,50 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
+    // The link leads to another checkout: neither its files nor its Git state are the window's.
+    void aCheckoutReplacedByALinkIsNotWatched() {
+        Checkout checkout;
+        Checkout other;
+        QVERIFY(checkout.create());
+        QVERIFY(other.create());
+        const QString root = checkout.root;
+        const QString moved = checkout.directory.filePath("replaced");
+        const auto wanted = shown(root, {root, root + "/src"}, {root + "/src/main.cpp"});
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", wanted, {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        QVERIFY(QFile::rename(root, moved));
+        QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
+        // The window is told that this checkout is no longer covered.
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, (QStringList{"watching", "unavailable"}),
+                                  patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+        // What asks again gets nothing either.
+        for (const bool again : {false, true}) {
+            if (again) {
+                OwnerWorkspaceWatch next;
+                Reports nothing(&next);
+                const auto reply = next.handle("fs.watch", wanted, {root});
+                QCOMPARE(reply.value("directories").toInt(-1), 0);
+                QCOMPARE(reply.value("files").toInt(-1), 0);
+                QCOMPARE(reply.value("git").toBool(true), false);
+                QCOMPARE(DirectoryWatcher::total(), 0);
+            }
+            for (const auto& folder : {other.root, moved}) {
+                QVERIFY(writeFile(folder + "/src/main.cpp", again ? "3\n" : "2\n"));
+                QVERIFY(writeFile(folder + (again ? "/b.txt" : "/a.txt"), "\n"));
+            }
+            QVERIFY(other.git({"add", "."}));
+            QVERIFY(other.git({"commit", "-qm", "Outside"}));
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            QCOMPARE(reports.count, 0);
+        }
+    }
+
     // inotify has one watch for a folder, however many names lead to it.
     void aFolderWatchedUnderTwoNamesIsReportedUnderBoth() {
         if (!reportsOnlyLaterChanges)
