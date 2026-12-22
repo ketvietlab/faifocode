@@ -1,5 +1,7 @@
 #include "workspace/WorkspaceFileIndex.h"
 
+#include "core/PathLinks.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -78,7 +80,7 @@ bool hasSymlinkedParent(const QDir& root, const QString& relative, QHash<QString
         const QString folder = relative.left(slash);
         auto known = folders->constFind(folder);
         if (known == folders->cend()) {
-            known = folders->insert(folder, QFileInfo(root.filePath(folder)).isSymLink());
+            known = folders->insert(folder, path_links::isLink(root.filePath(folder)));
         }
         if (*known) {
             return true;
@@ -101,6 +103,10 @@ bool walkFiles(const QDir& root, const QString& start, const int maximumFiles,
             QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks,
             QDir::Name);
         for (const QFileInfo& entry : entries) {
+            // QDir::NoSymLinks still lists a junction.
+            if (path_links::isLink(entry.absoluteFilePath())) {
+                continue;
+            }
             if (entry.isDir()) {
                 if (!isSkippedDirectory(entry.fileName())) {
                     pendingDirectories.append(entry.absoluteFilePath());
@@ -178,7 +184,8 @@ WorkspaceFileList collectWorkspaceFiles(const QString& rootPath, const int maxim
                 break;
             }
             const QFileInfo entry(root.filePath(relative));
-            if (entry.isSymLink() || hasSymlinkedParent(root, relative, &symlinkedFolders)) {
+            if (path_links::isLink(entry.absoluteFilePath()) ||
+                hasSymlinkedParent(root, relative, &symlinkedFolders)) {
                 continue;
             }
             if (entry.isDir()) {

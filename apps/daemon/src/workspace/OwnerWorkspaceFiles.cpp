@@ -1,5 +1,7 @@
 #include "workspace/OwnerWorkspaceFiles.h"
 
+#include "core/PathLinks.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -22,19 +24,20 @@ bool inside(const QString& path, const QString& root) {
     return path == root || path.startsWith(root.endsWith('/') ? root : root + '/');
 }
 
-// The path as the file system resolves it: the nearest existing ancestor canonicalized, with
-// the part that does not exist yet appended.
+// The path as the file system resolves it: the nearest existing ancestor resolved through every
+// link, with the part that does not exist yet appended. Empty when a link leads nowhere: what is
+// written there lands wherever the link points.
 QString resolved(const QString& path) {
     QString existing = path;
     QStringList missing;
-    while (!QFileInfo::exists(existing)) {
+    while (!QFileInfo::exists(existing) && !path_links::isLink(existing)) {
         const QString parent = QFileInfo(existing).path();
         if (parent == existing)
             return {};
         missing.prepend(QFileInfo(existing).fileName());
         existing = parent;
     }
-    QString result = QFileInfo(existing).canonicalFilePath();
+    QString result = path_links::resolvedPath(existing);
     if (result.isEmpty())
         return {};
     for (const auto& part : missing)
@@ -46,7 +49,7 @@ QString resolved(const QString& path) {
 
 OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
     for (const auto& root : roots) {
-        const QString canonical = QFileInfo(root).canonicalFilePath();
+        const QString canonical = path_links::resolvedPath(root);
         if (!canonical.isEmpty() && !roots_.contains(canonical))
             roots_.append(canonical);
     }

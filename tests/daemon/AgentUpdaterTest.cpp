@@ -1,4 +1,5 @@
 #include "providers/updates/AgentUpdater.h"
+#include "TestSymlink.h"
 #include "providers/updates/AgentUpdatePlan.h"
 
 #include <QDir>
@@ -333,14 +334,21 @@ class AgentUpdaterTest final : public QObject {
         options.runner = fake.runner();
         AgentUpdater updater(options);
         QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        const QString kept = base + "/linked-from-a-copy";
+        QVERIFY(writeFile(kept + "/keep.txt", "keep"));
         for (const QString& version : {"1.1.0", "1.2.0", "1.3.0"}) {
             newest = version;
             updater.runPass();
             QVERIFY(finished.wait(5000));
             QCOMPARE(readText(root + "/current"), version);
+            // npm may link packages; pruning this copy later must not reach through them.
+            if (version == "1.1.0")
+                QCOMPARE(faifocode::test::createFolderLink(kept, root + "/1.1.0/node_modules/link"),
+                         QString());
         }
         QCOMPARE(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
                  QStringList({"1.2.0", "1.3.0"}));
+        QCOMPARE(readText(kept + "/keep.txt"), QString("keep"));
     }
 
     // The running sidecar loads its SDK's files long after it started, so its copy is never

@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceGit.h"
 
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -116,11 +117,14 @@ bool validPath(const QString& root, const QString& relative) {
     }
     const QString path = QDir(root).filePath(relative);
     // Keep the final symlink as a Git entry, but require its parents to be actual directories
-    // inside the checkout. A deleted entry may also have deleted parents.
+    // inside the checkout. A deleted entry may also have deleted parents. A junction is no
+    // symlink to Git, which would walk into it, so it is refused at the end of the path too.
+    if (path_links::isLink(path) && !QFileInfo(path).isSymLink())
+        return false;
     QString parent = QFileInfo(path).path();
     while (parent != root) {
         const QFileInfo info(parent);
-        if (info.isSymLink() || (info.exists() && !info.isDir()))
+        if (path_links::isLink(parent) || (info.exists() && !info.isDir()))
             return false;
         const QString next = info.path();
         if (next == parent)
