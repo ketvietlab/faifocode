@@ -139,11 +139,58 @@ used only where a window sets one, instead of wrapping the local path.
 - **Waiting.** Read, save, create, rename and trash wait for the daemon (at most
   20 seconds) with user input held, so the save and close prompts keep their
   synchronous shape.
-- **Limits.** Files up to 512 KiB open and save, inside the 1 MiB frame.
-- **Deferred.** Watch, Search, Quick Open, the image view and a file's Git
-  status stay for a later slice. Until watch exists, the Explorer lists again
+- **Limits.** Files up to 16 MiB open and save. One request carries at most
+  512 KiB, inside the 1 MiB frame; see "Large files travel in parts".
+- **Deferred.** Watch, Search, Quick Open and a file's Git status stay for a
+  later slice. Until watch exists, the Explorer lists again
   after the window's own operations and on Refresh, and a file changed on the
   machine is noticed when the editor checks it on focus or save.
+
+### Large files travel in parts
+
+A daemon that advertises `fs.parts/1` moves a file above 512 KiB in parts of
+that size, up to 16 MiB in total.
+
+- **Reading.** `fs.read_part` names an offset and the revision the first part
+  reported. A file that changes between two parts fails the read instead of
+  mixing two versions.
+- **Writing.** `fs.write_begin` and `fs.write_part` collect the bytes in the
+  daemon's memory. `fs.write_commit` checks the size, the SHA-256 of the whole
+  content and the expected revision, then replaces the file atomically. Until
+  then nothing is on the disk, so `fs.write_abort`, a lost connection or an
+  upload idle for two minutes leaves the old file as it was. The daemon holds
+  at most four uploads.
+- **Older daemons.** Without the feature the limit stays 512 KiB, and the
+  message says to update FaifoEngine on that machine.
+
+The parts have the same owner-only rule as the rest of `fs.*`.
+
+### Images, links and diffs name the machine's files
+
+A path in a machine's transcript is text about that machine. This computer may
+hold a different file at the same path, so nothing resolves such a path here.
+
+- **Files.** An image in the Explorer opens in the image view from the bytes
+  `fs.*` returned. An SVG is drawn after its document type, processing
+  instructions and references outside itself are removed; one that does not
+  draw opens as text.
+- **Links.** A file link opens the machine's file at its line and a diff link
+  opens the machine's diff. The target is compared as text with the machine's
+  worktrees, and the daemon checks symlinks on its own disk. A link outside the
+  worktrees, to a network location, to a folder, or to a file that is neither
+  text nor an image is refused with the reason.
+- **Transcript images.** Rows carry a `faifocode-machine-image:` source instead
+  of a file URL. `MachineImages` reads each through `session.media.read` into an
+  owner-only temporary folder: four reads at a time, 300 kept, bytes checked by
+  decoding them. While it loads, or when it cannot be shown, the slot says so.
+  Reads that failed for want of the connection start again when it returns.
+- **Markdown.** Images are rewritten to those cached files before the text is
+  parsed. The parsed document is then checked, and a message that still names
+  another image shows links instead.
+- **Hosted service.** Its transcript uses the same read, which the host already
+  answered for paired phones; no operation or permission is added. The hosted
+  route does not name the worktree, so an image given by its full path shows a
+  placeholder that says to connect over SSH.
 
 ### The new operations are for the owner only
 

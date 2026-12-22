@@ -342,6 +342,14 @@ The code is `ControlV2Client::entitlements()` and `apps/desktop/src/remote/Accou
 - **Password authentication for SSH.** Rejected: FaifoCode would hold or hosted service a
   secret it cannot protect better than the user's SSH agent.
 
+## Transcript images
+
+`MachineBackend::readMedia` reads one image of a transcript as a bounded preview.
+Every route sends the existing `session.media.read`; over the hosted service it is
+a read, so it is not stored in the outbox. The transcript of another machine never
+names a file of this computer: see "Images, links and diffs name the machine's
+files" in [ADR 0144](0144-machine-windows.md).
+
 ## Remote attachment staging
 
 The remote workspace stages files and clipboard images for an existing conversation

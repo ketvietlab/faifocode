@@ -44,8 +44,9 @@ picker, the provider setup guides and the empty state name the machine. The
 header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
 switch stays on Chat. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
-(ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Source Control, the terminal, Atlas,
-Changes, Pull requests, Teams, Schedules, a file link, and image attachments
+(ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
+diff links open the machine's files, never this computer's. Search, the terminal, Atlas,
+Pull requests, Teams, Schedules and image attachments
 refuse there with "Not available on Linux machines yet." until ADR 0144's later
 phases move them. The window closes when Connections no longer lists the machine's SSH
 route, before its backend is deleted. Without the registry (tests, and a

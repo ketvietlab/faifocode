@@ -792,7 +792,10 @@ paths are listed and writes are allowed.
   and symlinks cannot leave it. A worktree's root cannot be renamed or removed
   (`forbidden`).
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
-  frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
+  frame (`too_large`). With the hello feature `fs.parts/1`, `fs.read_part` and
+  `fs.write_begin`, `fs.write_part`, `fs.write_commit` and `fs.write_abort`
+  (`OwnerFileParts`) move files up to 16 MiB in parts of that size, with the
+  same scope, revision check and atomic replacement; `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
