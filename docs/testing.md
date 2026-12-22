@@ -1060,6 +1060,8 @@ separate source receipts for new fork turns.
   old one is destroyed) and that replies arrive afterwards, and that a client started before
   the daemon exists still gets replies once it appears. The hang seen on Windows when an aborted
   socket was reused is documented in `AgentMessagingTest` (T-17); this test does not reproduce it.
+  It also checks, with a script in place of the engine, that several clients start one engine
+  between them and start another after 10 seconds when none answered.
 - `core/` change: the Lite suite (`ctest --preset lite-dev`), then the full Pro suite.
 - C/C++ definition navigation: run `faifocode_lite_window_tests` with `clangd` on
   `PATH`. Its disposable compilation database and source files exercise exact
@@ -2149,12 +2151,14 @@ Native signed upgrades and platform packaging remain separate acceptance checks.
 Repository removal also runs `faifocode_headless_daemon_tests` (preview versus
 apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
 failure and retry, restart and restore by opening or creating a conversation,
+a repository whose folder is gone or is a link to a missing disk,
 and responsiveness while Git is blocked), `faifocode_team_storage_tests` (the
 existing worktree cleanup path), and
 `faifocode_team_sidebar_window_tests` (menu, confirmation details, destructive
 button, Cancel focus, immediate removal and reopening; it also checks that selecting
 a team member whose task runs in another repository's checkout adds no group for
-that repository). The repository fixtures
+that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
+of one name are told apart and how a missing folder is marked. The repository fixtures
 use a temporary Git remote and a fake provider. The desktop-shell wiring runs
 the full Pro suite.
 

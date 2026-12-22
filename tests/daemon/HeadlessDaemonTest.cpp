@@ -501,6 +501,55 @@ class HeadlessDaemonTest final : public QObject {
         QCOMPARE(catalogAfterConversation.value("workspaces").toArray().size(), 1);
     }
 
+    void aRepositoryWhoseFolderIsGoneCanBeRemoved_data() {
+        QTest::addColumn<bool>("link");
+        QTest::newRow("deleted folder") << false;
+#ifdef Q_OS_UNIX
+        QTest::newRow("link to a disk that is not connected") << true;
+#endif
+    }
+    void aRepositoryWhoseFolderIsGoneCanBeRemoved() {
+        QFETCH(bool, link);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto repository =
+            QDir(QFileInfo(directory.path()).canonicalFilePath()).filePath("repo");
+        if (link)
+            QVERIFY(QFile::link(directory.filePath("disk/repo"), repository));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "stranded-conversation";
+        session.worktreePath = repository;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto previewRequest = command("workspace.repository.preview", repository);
+        const auto stale = repositoryCommand(host, previewRequest);
+        QVERIFY2(stale.value("ok").toBool(), qPrintable(stale.value("error_message").toString()));
+        const auto kept = stale.value("keep_worktrees").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("path").toString(), repository);
+        QVERIFY(kept.first().toObject().value("reason").toString().contains("not available"));
+
+        // The folder came back after the review: what was confirmed no longer holds.
+        const auto target = link ? directory.filePath("disk/repo") : repository;
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(initializeGit(target));
+        QVERIFY(!repositoryCommand(host, removal(repository, stale)).value("ok").toBool());
+        QCOMPARE(journal.sessions().size(), 1);
+        QVERIFY(QDir(target).removeRecursively());
+
+        const auto preview = repositoryCommand(host, previewRequest);
+        const auto removed = repositoryCommand(host, removal(repository, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(removed.value("removed_worktrees").toArray().isEmpty());
+        QVERIFY(removed.value("warning").toString().isEmpty());
+        QVERIFY(journal.sessions().isEmpty());
+    }
+
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

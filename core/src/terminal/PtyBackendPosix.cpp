@@ -1,5 +1,7 @@
 #include "terminal/PtyBackend.h"
 
+#include "terminal/ShellIntegration.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -147,8 +149,12 @@ class PosixPtyBackend final : public PtyBackend {
         }
 
         const QByteArray shellBytes = QFile::encodeName(shellPath_);
-        const QByteArray shellName = QFileInfo(shellPath_).fileName().toLocal8Bit();
-        const QByteArray loginName = QByteArray("-") + shellName;
+        // Encoded before the fork, so the child does no work in Qt.
+        ShellStart shell = shellStartFor(shellPath_, launch_, shellIntegrationEnabled());
+        std::vector<char*> arguments;
+        for (QByteArray& argument : shell.arguments)
+            arguments.push_back(argument.data());
+        arguments.push_back(nullptr);
         const QByteArray directoryBytes = QFile::encodeName(cleanWorkingDirectory);
         QByteArray terminalProgram = QCoreApplication::applicationName().toUtf8();
         terminalProgram.replace(" ", "");
@@ -158,15 +164,6 @@ class PosixPtyBackend final : public PtyBackend {
         QByteArray terminalProgramVersion = QCoreApplication::applicationVersion().toUtf8();
         if (terminalProgramVersion.isEmpty()) {
             terminalProgramVersion = QByteArrayLiteral("0.1.0");
-        }
-        // Encoded before the fork, so the child does no work in Qt.
-        const QByteArray commandBytes = QFile::encodeName(launch_.command);
-        std::vector<std::pair<QByteArray, QByteArray>> environment;
-        for (const QString& entry : std::as_const(launch_.environment)) {
-            const qsizetype separator = entry.indexOf(QLatin1Char('='));
-            if (separator > 0)
-                environment.emplace_back(QFile::encodeName(entry.left(separator)),
-                                         QFile::encodeName(entry.mid(separator + 1)));
         }
         struct winsize size{};
         size.ws_row = static_cast<unsigned short>(std::clamp(rows, 1, 65535));
@@ -187,13 +184,9 @@ class PosixPtyBackend final : public PtyBackend {
             ::setenv("COLORTERM", "truecolor", 1);
             ::setenv("TERM_PROGRAM", terminalProgram.constData(), 1);
             ::setenv("TERM_PROGRAM_VERSION", terminalProgramVersion.constData(), 1);
-            for (const auto& [name, value] : environment)
+            for (const auto& [name, value] : shell.environment)
                 ::setenv(name.constData(), value.constData(), 1);
-            if (commandBytes.isEmpty())
-                ::execl(shellBytes.constData(), loginName.constData(), "-i", nullptr);
-            else
-                ::execl(shellBytes.constData(), loginName.constData(), "-i", "-c",
-                        commandBytes.constData(), nullptr);
+            ::execv(shellBytes.constData(), arguments.data());
             _exit(127);
         }
 

@@ -149,7 +149,6 @@ class DaemonClient final : public QObject {
     bool activityGroupsEnabled_{false};
     int protocolMinor_{0};
     bool ready_{false};
-    bool launched_{false};
     bool replacementAttempted_{false};
     int reconnectAttempt_{0};
     quint64 nextSequence_{0};
