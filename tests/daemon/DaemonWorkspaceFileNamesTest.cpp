@@ -298,7 +298,7 @@ void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldUnderOtherSpellings(
 #endif
 
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
-    QCOMPARE(readsThatShare(files, stored, asked), QStringList{});
+    QCOMPARE(readsThatShare(files, stored, asked).join(u','), QString{});
 }
 
 // The index holds one spelling and the disk another that the file system takes for the same.
@@ -351,7 +351,7 @@ void DaemonWorkspaceFileNamesTest::trackedShortNamesNeverShowAnotherStoredFile()
     git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("entry")});
 
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
-    QCOMPARE(readsThatShare(files, stored, tracked), QStringList{});
+    QCOMPARE(readsThatShare(files, stored, tracked).join(u','), QString{});
 #endif
 }
 
@@ -381,11 +381,13 @@ void DaemonWorkspaceFileNamesTest::otherCaseStaysWithheldWhenGitComparesCase() {
     writeFile(root.path(), stored, marker + "\n");
 
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
-    QCOMPARE(readsThatShare(files, stored, asked), QStringList{});
+    QStringList shared = readsThatShare(files, stored, asked);
     QString top = faifocode::path_links::resolvedPath(root.path());
     if (top.isEmpty())
         top = QFileInfo(root.path()).canonicalFilePath();
-    QVERIFY(!carriesMarker(ReadOnlyWorkspaceFiles::readRecordedFile(top + u'/' + asked)));
+    if (carriesMarker(ReadOnlyWorkspaceFiles::readRecordedFile(top + u'/' + asked)))
+        shared << QStringLiteral("recorded");
+    QCOMPARE(shared.join(u','), QString{});
 #endif
 }
 
