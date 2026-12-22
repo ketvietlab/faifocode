@@ -199,7 +199,9 @@ void AgentWorkspaceViewTest::screenshotPathsWithDriveLettersKeepThumbnails() {
     };
     const QVariantList expected{QUrl::fromLocalFile("C:/shots/a b.png").toString()};
     QCOMPARE(images("C:/shots/a b.png"), expected);
-    QCOMPARE(images("C:\\shots\\a b.png"), expected);
+    // A backslash is a separator only on Windows.
+    QCOMPARE(images("C:\\shots\\a b.png"),
+             QVariantList{QUrl::fromLocalFile("C:\\shots\\a b.png").toString()});
     for (const QString& path :
          {QStringLiteral("x://host/a.png"), QStringLiteral("https://example.test/a.png"),
           QStringLiteral("x:a.png"), QStringLiteral("data:image/png;base64,AAAA"),
