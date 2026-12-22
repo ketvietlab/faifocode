@@ -11,7 +11,6 @@
 
 #include <QAction>
 #include <QDir>
-#include <QFileInfo>
 #include <QHash>
 #include <QMessageBox>
 #include <QPointer>
@@ -27,16 +26,6 @@ namespace {
 constexpr int searchPanelWidth = 320;
 
 } // namespace
-
-// Two spellings of one file compare equal. A machine's path is only cleaned, never resolved on
-// This Mac (ADR 0144).
-QString MainWindow::comparablePath(const QString& path) const {
-    if (machine_.isRemote())
-        return QDir::cleanPath(path);
-    const QFileInfo file(path);
-    const QString canonical = file.canonicalFilePath();
-    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
-}
 
 SearchPanel* MainWindow::ensureSearchPanel() {
     if (searchPanel_ != nullptr) {
@@ -173,7 +162,7 @@ void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
     QHash<QString, QString> openBuffers;
     for (auto* editor : openEditors()) {
         if (!editor->isHibernated() && !editor->document().isUntitled()) {
-            openBuffers.insert(comparablePath(editor->document().filePath()),
+            openBuffers.insert(gitPathForWindow(editor->document().filePath()),
                                QString::fromUtf8(editor->text()));
         }
     }
@@ -278,10 +267,10 @@ void MainWindow::finishWorkspaceSearch(const WorkspaceSearchSummary& summary,
 }
 
 EditorWidget* MainWindow::openEditorForPath(const QString& path) const {
-    const QString target = comparablePath(path);
+    const QString target = gitPathForWindow(path);
     for (auto* editor : openEditors()) {
         if (editor != splitEditor_ && !editor->document().isUntitled() &&
-            comparablePath(editor->document().filePath()) == target) {
+            gitPathForWindow(editor->document().filePath()) == target) {
             return editor;
         }
     }
@@ -411,7 +400,7 @@ void MainWindow::openSearchMatch(const QString& path, const int line, const int 
 
     auto* editor = currentEditor();
     if (editor == nullptr || editor->isHibernated() ||
-        comparablePath(documentOwner()->document().filePath()) != comparablePath(path)) {
+        gitPathForWindow(documentOwner()->document().filePath()) != gitPathForWindow(path)) {
         return;
     }
     editor->selectTextRange(line, column, length);

@@ -323,7 +323,7 @@ void MainWindow::openDefinitionLocation(const QString& path, const int line, con
     restoringNavigation_ = false;
     if (auto* opened = currentEditor();
         opened != nullptr && !opened->isHibernated() &&
-        comparablePath(opened->document().filePath()) == comparablePath(path)) {
+        gitPathForWindow(opened->document().filePath()) == gitPathForWindow(path)) {
         if (column < 0) {
             opened->goToLine(line);
         } else {

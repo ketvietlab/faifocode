@@ -133,7 +133,10 @@ void MainWindow::showSpotlight() {
     dialog->activateWindow();
 }
 
-void MainWindow::refreshAtlasIndex() { atlasIndex_->setRoot(workspaceRoot_); }
+void MainWindow::refreshAtlasIndex() {
+    // The index reads This Mac's disk, where a machine's path may name another folder.
+    atlasIndex_->setRoot(machine_.isRemote() ? QString{} : workspaceRoot_);
+}
 
 void MainWindow::populateSpotlight() {
     const auto fileRoot = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
@@ -148,9 +151,7 @@ void MainWindow::populateSpotlight() {
         if (editor == nullptr || editor->document().isUntitled())
             continue;
         // ADR 0144: a machine's path is only cleaned, never resolved on This Mac.
-        const auto path = machine_.isRemote()
-                              ? QDir::cleanPath(editor->document().filePath())
-                              : normalizedSpotlightPath(editor->document().filePath());
+        const auto path = gitPathForWindow(editor->document().filePath());
         if (path.isEmpty() || indexedFiles.contains(path))
             continue;
         indexedFiles.insert(path);

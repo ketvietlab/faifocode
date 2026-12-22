@@ -28,6 +28,7 @@
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AtlasIndex.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
 #include <QScopeGuard>
@@ -851,6 +852,10 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(offers(quickOpen, "found/c.log"), patience);
         QVERIFY(!offers(quickOpen, "ignored/no.txt"));
+        // Its Atlases would come from This Mac's disk, where this path also exists here.
+        auto* atlases = remote->findChild<AtlasIndex*>();
+        QVERIFY(atlases != nullptr);
+        QCOMPARE(atlases->workspaceRoot(), QString());
         quickOpen->setQuery("c.log");
         screenshot(quickOpen, "ssh-machine-quick-open");
         emit quickOpen->entryActivated("file:" + worktree + "/found/c.log");

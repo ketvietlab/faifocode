@@ -319,7 +319,6 @@ class MainWindow final : public QMainWindow {
     void replaceInWorkspace();
     void openSearchMatch(const QString& path, int line, int column, int length);
     [[nodiscard]] EditorWidget* openEditorForPath(const QString& path) const;
-    [[nodiscard]] QString comparablePath(const QString& path) const;
     void showSettings();
     void setupSidebarStorage();
     // Names the signed-in account on the sidebar identity button (ADR 0109).
