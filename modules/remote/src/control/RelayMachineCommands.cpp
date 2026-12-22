@@ -1,4 +1,5 @@
 #include "control/ControlV2Client.h"
+#include "control/RelayAccess.h"
 #include "control/RelayMachineBackend.h"
 #include <QDateTime>
 #include <QTimer>
@@ -85,7 +86,9 @@ void RelayMachineBackend::sessionCommand(const QString& kind, const QString& ses
                                     return;
                                 }
                                 if (!error.isEmpty()) {
-                                    callback({}, error);
+                                    if (relayAccessRefused(error))
+                                        failed(error);
+                                    callback({}, relayErrorText(error));
                                     return;
                                 }
                                 if (!durable) {
@@ -110,7 +113,7 @@ void RelayMachineBackend::submitRead(const QJsonObject& envelope, Callback callb
                         if (!error.isEmpty()) {
                             if (linkFailure(error) || fatal(error))
                                 failed(error);
-                            callback({}, error);
+                            callback({}, relayErrorText(error));
                             return;
                         }
                         pollRead(envelope,
@@ -133,7 +136,7 @@ void RelayMachineBackend::pollRead(const QJsonObject& envelope, qint64 deadline,
             if (!error.isEmpty()) {
                 if (linkFailure(error) || fatal(error))
                     failed(error);
-                callback({}, error);
+                callback({}, relayErrorText(error));
                 return;
             }
             const auto command = value.toObject();
@@ -178,6 +181,12 @@ void RelayMachineBackend::persistAndDeliver(OutboxRoute route, const QJsonObject
 }
 
 void RelayMachineBackend::resume() {
+    if (!loadEnded()) {
+        // Some of these may have ended with the relay access: they wait for the next connection.
+        qWarning("Relay commands not resumed: the ended ones could not be read.");
+        return;
+    }
+    recordEnded({});
     for (const auto& entry : outbox_.pending())
         deliver(entry);
 }
@@ -186,6 +195,9 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
     const auto id = entry.id();
     if (state_ != ConnectionState::Connected || delivering_.contains(id))
         return;
+    // Reported as failed when Relay access ended: only its record is missing.
+    if (ended_.contains(id))
+        return;
     if (QDateTime::currentMSecsSinceEpoch() - entry.createdAt >
         options_.commandLifetimeMilliseconds) {
         finish(id, {}, QStringLiteral("The command expired before the host answered."));
@@ -193,10 +205,10 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
     }
     delivering_.insert(id);
     // From here the relay may hold it, even when its answer is lost.
-    unsent_.remove(id);
+    const bool first = unsent_.remove(id);
     const auto generation = generation_;
     const auto submitted =
-        guarded([this, entry, id, generation](const QJsonValue&, const QString& error) {
+        guarded([this, entry, id, generation, first](const QJsonValue&, const QString& error) {
             if (generation != generation_)
                 return;
             if (error.isEmpty()) {
@@ -204,6 +216,11 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
                 return;
             }
             delivering_.remove(id);
+            if (relayAccessRefused(error)) {
+                // Refused the first time it was sent, the relay never held it.
+                endAccess(first ? id : QString{});
+                return;
+            }
             // A link failure, or this device signed out: the relay may still hold it.
             if (linkFailure(error) || fatal(error)) {
                 failed(error);
@@ -212,11 +229,16 @@ void RelayMachineBackend::deliver(const CommandOutbox::Entry& entry) {
             // The relay refused this envelope for good (scope, grant, idempotency conflict).
             finish(id, {}, error);
         });
+    // Once this link has stopped, the client neither sends the command nor repeats it for a new
+    // access token: it has ended, or waits in the outbox for the next connection.
+    const auto wanted = [self = QPointer<RelayMachineBackend>(this), generation] {
+        return self && self->generation_ == generation;
+    };
     // The same envelope every time: the relay answers a repeat with the command it already has.
     if (entry.route == OutboxRoute::Worktree)
-        client_->submitWorktreeCommand(entry.envelope, submitted);
+        client_->submitWorktreeCommand(entry.envelope, submitted, wanted);
     else
-        client_->submit(entry.envelope, submitted);
+        client_->submit(entry.envelope, submitted, wanted);
 }
 
 void RelayMachineBackend::poll(const CommandOutbox::Entry& entry) {

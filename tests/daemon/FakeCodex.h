@@ -13,6 +13,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     QString escapedLog = logPath;
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
+    // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
 import json, os, shlex, sys, threading, time
 
@@ -358,7 +359,8 @@ for line in sys.stdin:
             emit({'id': request_id, 'method': 'item/commandExecution/requestApproval',
                   'params': {'threadId': thread_id, 'itemId': 'command-' + turn_id,
                              'command': ['echo', 'approved'], 'reason': 'test'}})
-        elif text == 'mcp-requests':
+)PY"
+                                             R"PY(        elif text == 'mcp-requests':
             # Browser tool approval, an unsupported request, then another server's approval.
             # The turn finishes once the other server's approval is answered.
             base = 800 + turns * 10

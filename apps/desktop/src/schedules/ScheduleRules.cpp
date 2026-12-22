@@ -7,20 +7,26 @@
 #include <QJsonDocument>
 #include <QTimeZone>
 
+#include <algorithm>
+
 namespace faifocode {
 namespace {
 
+const auto zoneKey = QStringLiteral("time_zone");
+// What this editor wrote before it used the daemon's key; still read, never written.
+const auto oldZoneKey = QStringLiteral("timezone");
+
 QStringList keysFor(const QString& kind) {
     if (kind == QLatin1String("once"))
-        return {QStringLiteral("kind"), QStringLiteral("at"), QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("at"), zoneKey, oldZoneKey};
     if (kind == QLatin1String("daily") || kind == QLatin1String("weekdays"))
-        return {QStringLiteral("kind"), QStringLiteral("time"), QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("time"), zoneKey, oldZoneKey};
     if (kind == QLatin1String("weekly"))
-        return {QStringLiteral("kind"), QStringLiteral("days"), QStringLiteral("time"),
-                QStringLiteral("timezone")};
+        return {QStringLiteral("kind"), QStringLiteral("days"), QStringLiteral("time"), zoneKey,
+                oldZoneKey};
     if (kind == QLatin1String("interval"))
         return {QStringLiteral("kind"), QStringLiteral("every_hours"), QStringLiteral("anchor"),
-                QStringLiteral("timezone")};
+                zoneKey, oldZoneKey};
     return {};
 }
 
@@ -32,11 +38,7 @@ bool clockTime(const QString& text) {
     return QTime::fromString(text, QStringLiteral("HH:mm")).isValid();
 }
 
-QString zoneOffset(const QString& timezone) {
-    const QTimeZone zone(timezone.toUtf8());
-    if (!zone.isValid())
-        return timezone;
-    const int seconds = zone.offsetFromUtc(QDateTime::currentDateTimeUtc());
+QString offsetText(const int seconds) {
     const int absolute = seconds < 0 ? -seconds : seconds;
     const QString sign = seconds < 0 ? QStringLiteral("-") : QStringLiteral("+");
     const int minutes = (absolute % 3600) / 60;
@@ -46,6 +48,36 @@ QString zoneOffset(const QString& timezone) {
         .arg(sign)
         .arg(absolute / 3600, 2, 10, QChar('0'))
         .arg(minutes, 2, 10, QChar('0'));
+}
+
+QString zoneOffset(const QString& timezone) {
+    const QTimeZone zone(timezone.toUtf8());
+    return zone.isValid() ? offsetText(zone.offsetFromUtc(QDateTime::currentDateTimeUtc()))
+                          : timezone;
+}
+
+// The moment of a clock time in `zone`, resolved as the daemon's ScheduleRule.cpp does: a time that
+// a fall-back repeats is the first of the two, and one that a spring-forward skips is the
+// transition itself.
+QDateTime localMoment(const QDate& date, const QTime& time, const QTimeZone& zone) {
+    using Resolution = QDateTime::TransitionResolution;
+    const QDateTime before(date, time, zone, Resolution::PreferBefore);
+    const QDateTime after(date, time, zone, Resolution::PreferAfter);
+    if (!before.isValid() || !after.isValid())
+        return {};
+    const QDateTime& first = std::min(before, after);
+    if (first.date() == date && first.time() == time)
+        return first;
+    const QDateTime& last = std::max(before, after);
+    for (const auto& transition : zone.transitions(first.addDays(-1), last.addDays(1)))
+        if (transition.atUtc > first && transition.atUtc <= last)
+            return transition.atUtc.toTimeZone(zone);
+    return {};
+}
+
+QDateTime localMoment(const QString& text, const QTimeZone& zone) {
+    const QDateTime at = QDateTime::fromString(text, QStringLiteral("yyyy-MM-ddTHH:mm"));
+    return at.isValid() ? localMoment(at.date(), at.time(), zone) : QDateTime{};
 }
 
 EditIssue issue(const char* code, const QString& message, const QString& field) {
@@ -84,10 +116,12 @@ std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule) {
 
     ScheduleRule parsed;
     parsed.kind = kind;
-    parsed.timezone = object.value(QStringLiteral("timezone")).toString();
-    if (object.contains(QStringLiteral("timezone")) &&
-        !object.value(QStringLiteral("timezone")).isString())
+    if (object.contains(zoneKey) && object.contains(oldZoneKey))
         return std::nullopt;
+    const QJsonValue zone = object.value(object.contains(oldZoneKey) ? oldZoneKey : zoneKey);
+    if (!zone.isUndefined() && !zone.isString())
+        return std::nullopt;
+    parsed.timezone = zone.toString();
     parsed.at = object.value(QStringLiteral("at")).toString();
     parsed.time = object.value(QStringLiteral("time")).toString();
     parsed.anchor = object.value(QStringLiteral("anchor")).toString();
@@ -112,8 +146,7 @@ std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule) {
 }
 
 QString scheduleRuleText(const ScheduleRule& rule) {
-    QJsonObject object{{QStringLiteral("kind"), rule.kind},
-                       {QStringLiteral("timezone"), rule.timezone}};
+    QJsonObject object{{QStringLiteral("kind"), rule.kind}, {zoneKey, rule.timezone}};
     if (rule.kind == QLatin1String("once"))
         object.insert(QStringLiteral("at"), rule.at);
     if (rule.kind == QLatin1String("daily") || rule.kind == QLatin1String("weekdays") ||
@@ -133,7 +166,40 @@ QString scheduleRuleText(const ScheduleRule& rule) {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
-QString scheduleRuleSummary(const QString& rule) {
+QDateTime scheduleRuleMoment(const ScheduleRule& rule, const QDateTime& now) {
+    const QTimeZone zone(rule.timezone.toUtf8());
+    if (!zone.isValid())
+        return {};
+    if (rule.kind == QLatin1String("once"))
+        return localMoment(rule.at, zone);
+    if (rule.kind == QLatin1String("interval")) {
+        const QDateTime anchor = localMoment(rule.anchor, zone);
+        if (!anchor.isValid() || rule.everyHours < 1 || rule.everyHours > 24)
+            return {};
+        if (anchor > now)
+            return anchor;
+        // Elapsed hours from the anchor, so a summer time change moves the clock time.
+        const qint64 period = rule.everyHours * qint64{3600} * 1000;
+        return anchor.addMSecs((anchor.msecsTo(now) / period + 1) * period);
+    }
+    const QDate today = now.toTimeZone(zone).date();
+    const QTime time = QTime::fromString(rule.time, QStringLiteral("HH:mm"));
+    if (!time.isValid())
+        return {};
+    const QStringList keys = scheduleDayKeys();
+    for (int day = 0; day <= keys.size(); ++day) {
+        const QDate date = today.addDays(day);
+        const QDateTime at = localMoment(date, time, zone);
+        const int weekday = date.dayOfWeek();
+        if (!at.isValid() || at <= now || (rule.kind == QLatin1String("weekdays") && weekday > 5) ||
+            (rule.kind == QLatin1String("weekly") && !rule.days.contains(keys.at(weekday - 1))))
+            continue;
+        return at;
+    }
+    return {};
+}
+
+QString scheduleRuleSummary(const QString& rule, const QDateTime& now) {
     const std::optional<ScheduleRule> parsed = scheduleRuleFromText(rule);
     if (!parsed)
         return QStringLiteral("Custom rule");
@@ -162,7 +228,9 @@ QString scheduleRuleSummary(const QString& rule) {
     }
     if (parsed->timezone.isEmpty())
         return body;
-    return QStringLiteral("%1 (%2)").arg(body, zoneOffset(parsed->timezone));
+    const QDateTime moment = scheduleRuleMoment(*parsed, now);
+    return QStringLiteral("%1 (%2)").arg(body, moment.isValid() ? offsetText(moment.offsetFromUtc())
+                                                                : zoneOffset(parsed->timezone));
 }
 
 QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy) {
@@ -194,7 +262,11 @@ QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy)
     return kind;
 }
 
-QString scheduleWhenLabel(const QString& iso, const QString& timezone) {
+QString scheduleZoneLabel(const QString& timezone) {
+    return QStringLiteral("%1 (%2)").arg(timezone, zoneOffset(timezone));
+}
+
+QString scheduleWhenLabel(const QString& iso, const QString& timezone, const bool nameZone) {
     if (iso.isEmpty())
         return QStringLiteral("Not scheduled");
     QDateTime when = QDateTime::fromString(iso, Qt::ISODateWithMs);
@@ -205,12 +277,14 @@ QString scheduleWhenLabel(const QString& iso, const QString& timezone) {
     const QTimeZone zone(timezone.toUtf8());
     if (zone.isValid())
         when = when.toTimeZone(zone);
-    return when.toString(QStringLiteral("dd/MM HH:mm"));
+    const QString text = when.toString(QStringLiteral("dd/MM HH:mm"));
+    // The offset at that time: a zone may be on summer time by then.
+    return nameZone ? QStringLiteral("%1 (%2)").arg(text, offsetText(when.offsetFromUtc())) : text;
 }
 
-QString scheduleRunLabel(const QJsonObject& run) {
-    const QString when =
-        scheduleWhenLabel(run.value(QStringLiteral("scheduled_for")).toString(), {});
+QString scheduleRunLabel(const QJsonObject& run, const QString& timezone, const bool nameZone) {
+    const QString when = scheduleWhenLabel(run.value(QStringLiteral("scheduled_for")).toString(),
+                                           timezone, nameZone);
     const QString status = run.value(QStringLiteral("status")).toString();
     if (status == QLatin1String("succeeded"))
         return QStringLiteral("✓ %1 Succeeded").arg(when);
@@ -228,16 +302,17 @@ QString scheduleRunLabel(const QJsonObject& run) {
     return QStringLiteral("%1 %2").arg(when, status);
 }
 
-QString scheduleLastLabel(const QJsonObject& schedule, const QJsonObject& latestRun) {
+QString scheduleLastLabel(const QJsonObject& schedule, const QJsonObject& latestRun,
+                          const bool nameZone) {
+    const std::optional<ScheduleRule> rule =
+        scheduleRuleFromText(schedule.value(QStringLiteral("rule")).toString());
+    const QString timezone = rule ? rule->timezone : QString{};
     if (!latestRun.isEmpty())
-        return scheduleRunLabel(latestRun);
+        return scheduleRunLabel(latestRun, timezone, nameZone);
     const QString last = schedule.value(QStringLiteral("last_run_at")).toString();
     if (last.isEmpty())
         return QStringLiteral("Not run yet");
-    const std::optional<ScheduleRule> rule =
-        scheduleRuleFromText(schedule.value(QStringLiteral("rule")).toString());
-    return QStringLiteral("Last %1").arg(
-        scheduleWhenLabel(last, rule ? rule->timezone : QString{}));
+    return QStringLiteral("Last %1").arg(scheduleWhenLabel(last, timezone, nameZone));
 }
 
 QString scheduleCreatedByLabel(const QString& createdBy) {

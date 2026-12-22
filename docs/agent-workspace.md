@@ -45,9 +45,25 @@ header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
 switch stays on Chat. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Source Control, the terminal, Atlas,
-Changes, Pull requests, Schedules, a file link, and image attachments
+Changes, a file link, and image attachments
 refuse there with "Not available on Linux machines yet." until ADR 0144's later
-phases move them. The window closes when Connections no longer lists the machine's SSH
+phases move them.
+
+Schedules and Pull requests in that window belong to the machine. The Schedules
+window and the composer's scheduled send use the machine's daemon, so This Mac's
+schedules never appear there. The Schedules window names the machine; when its time
+zone differs from This Mac's (or an older daemon does not say its own), it names both zones
+and every time carries its offset on that date, such as `08:00 (GMT+9)`. A scheduled
+send whose time has already passed in the chosen zone, by either computer's clock, is
+refused and the draft stays in the composer. Pull requests are read by
+the machine's daemon with the machine's own GitHub CLI and sign-in, never This
+Mac's: when `gh` is missing or signed out there, the pane says so and names the
+machine. After a lost connection both keep the last state, read-only, with
+"… is not connected."; a conversation that moves to another worktree starts its
+pull requests over; an older daemon shows "Update FaifoEngine on this machine."
+The Attention board still follows only This Mac's pull requests.
+
+The window closes when Connections no longer lists the machine's SSH
 route, before its backend is deleted. Without the registry (tests, and a
 machine reached only through the hosted service) a pick still binds the window
 as below.
@@ -61,8 +77,9 @@ kept per machine. While the machine is away its teams stay as last known and
 read-only, with the reason on the page; opening a member, a task or older updates
 still works. A daemon without `teams/1` shows **New team…** disabled with "Update
 FaifoEngine on this machine."; one without `teams.planning/1` says the same on the
-team page. The page's Pull requests button is disabled until that feed reads the
-machine. Archiving selected teams asks the machine's daemon to remove the
+team page. The page's Pull requests are the ones the machine's daemon reads with the
+machine's `gh`; when that is signed out, a team's pane shows only its last known
+status and does not say why. Archiving selected teams asks the machine's daemon to remove the
 worktrees of their done tasks (`team.delete` with `remove_worktrees`). Every other
 worktree stays: those of tasks that are not done, the members' own, and any with
 changes; the confirmation says so. A change confirmed after the machine went away
