@@ -64,7 +64,6 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
-#include <optional>
 
 // #419 end to end (ADR 0119): Connections connects a Linux machine, the picker selects it and
 // the window's sidebar, Agent Workspace, worktree picker, composer and approval cards follow its
@@ -98,15 +97,32 @@ QStringList sidebarTeams(const MainWindow& window) {
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
 
-// The daemon's answer to one request, or nothing within `timeout`. The callback owns where it
-// writes: the client keeps a request it could not send, so its answer can come after this returned.
-std::optional<QJsonObject> ask(remote::DaemonClient* client, const QString& type,
-                               const int timeout = patience) {
-    const auto answer = std::make_shared<std::optional<QJsonObject>>();
-    client->call(type, {}, {}, -1,
-                 [answer](const QJsonObject& result, const QString&) { *answer = result; });
-    (void)QTest::qWaitFor([&answer] { return answer->has_value(); }, timeout);
-    return *answer;
+// What came back for one request: nothing in time, a refusal or lost connection, or a result.
+struct Reply {
+    bool answered{false};
+    QString error;
+    QJsonObject result;
+};
+
+// The daemon's answer to one request, given `timeout` to come. The callback owns where it writes:
+// the client keeps a request it could not send, so its answer can come after this returned.
+Reply ask(remote::DaemonClient* client, const QString& type, const int timeout = patience) {
+    const auto reply = std::make_shared<Reply>();
+    client->call(type, {}, {}, -1, [reply](const QJsonObject& result, const QString& error) {
+        *reply = {true, error, result};
+    });
+    (void)QTest::qWaitFor([&reply] { return reply->answered; }, timeout);
+    return *reply;
+}
+
+// How many entries a list request returned, or -1 when it did not return that list: a refusal is
+// never an empty list.
+qsizetype countIn(const Reply& reply, const QString& list) {
+    const QJsonValue entries = reply.result.value(list);
+    if (!reply.answered || !reply.error.isEmpty() || !reply.result.value("ok").toBool() ||
+        !entries.isArray())
+        return -1;
+    return entries.toArray().size();
 }
 
 // What a menu run with exec() offered, by the actions' names, and the one to choose in it.
@@ -574,9 +590,8 @@ class MachineEndToEndTest final : public QObject {
         // The daemon refuses a second turn while this one runs, so the window sends only once the
         // machine reports it over.
         const auto seededState = [&] {
-            const auto answer = ask(backend->daemonClient(), QStringLiteral("session.list"));
-            return answer.value_or(QJsonObject{})
-                .value("sessions")
+            return ask(backend->daemonClient(), QStringLiteral("session.list"))
+                .result.value("sessions")
                 .toArray()
                 .first()
                 .toObject()
@@ -1187,9 +1202,9 @@ class MachineEndToEndTest final : public QObject {
 
         // Delete was opened while connected and confirmed while away: nothing is deleted, then or
         // once the machine is back.
-        const auto daemonSessions = [&]() -> qsizetype {
-            const auto answer = ask(backend()->daemonClient(), QStringLiteral("session.list"));
-            return answer ? answer->value("sessions").toArray().size() : -1;
+        const auto daemonSessions = [&] {
+            return countIn(ask(backend()->daemonClient(), QStringLiteral("session.list")),
+                           QStringLiteral("sessions"));
         };
         const auto bulkDialog = [&remote]() -> faifo::Dialog* {
             for (auto* card : remote->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
@@ -1218,7 +1233,7 @@ class MachineEndToEndTest final : public QObject {
             [refused](const QJsonObject&, const QString& error) { *refused = error; });
         QVERIFY2(refused->contains("is not connected."), qPrintable(*refused));
         // A request the test gave up on is answered after the reconnect, into its own storage.
-        QVERIFY(!ask(backend()->daemonClient(), QStringLiteral("session.list"), 50));
+        QVERIFY(!ask(backend()->daemonClient(), QStringLiteral("session.list"), 50).answered);
         QVERIFY(daemon.start());
         QTRY_VERIFY_WITH_TIMEOUT(teams->isAvailable(), patience);
         // Requests go out in order, so a kept deletion would have been answered before this.
@@ -1236,13 +1251,23 @@ class MachineEndToEndTest final : public QObject {
         // No event has run since, so the answer can only come after the window is gone.
         delete remote.data();
         QVERIFY(client != nullptr);
-        const auto teamsLeft = [&client]() -> qsizetype {
-            const auto answer = ask(client, QStringLiteral("team.list"));
-            return answer ? answer->value("teams").toArray().size() : -1;
+        const auto teamsLeft = [&client] {
+            return countIn(ask(client, QStringLiteral("team.list")), QStringLiteral("teams"));
         };
         QTRY_COMPARE_WITH_TIMEOUT(teamsLeft(), 0, patience);
         QVERIFY(!*answered);
         QVERIFY(QFileInfo(worktree).isDir());
+
+        // Only a team list counts as no teams left: not a request this daemon refuses, a lost
+        // connection, or an answer without the list.
+        const Reply refusal = ask(client, QStringLiteral("team.get"));
+        QVERIFY(refusal.answered);
+        QVERIFY(!refusal.error.isEmpty());
+        const QString key = QStringLiteral("teams");
+        QCOMPARE(countIn(refusal, key), -1);
+        QCOMPARE(countIn({true, QStringLiteral("disconnected"), {}}, key), -1);
+        QCOMPARE(countIn({true, {}, {{"ok", true}}}, key), -1);
+        QCOMPARE(countIn({}, key), -1);
     }
 
     void aLinuxMachineOverTheRelayDrivesTheWindow() {
