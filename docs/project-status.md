@@ -426,9 +426,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
   daemon over the same owner socket (`git/1`). Discard Changes (`git.discard/1`),
   choosing and creating worktrees (`git.worktrees/1`) and removing a repository
-  from the machine's list work there too. A Linux daemon can run terminals
-  (`pty/1`), but the window does not show them yet. Search, Quick Open, file watching
-  and the window's terminal are later phases.
+  from the machine's list work there too. Search, Replace All and Quick Open
+  run on the machine through its daemon (`search/1`). A Linux daemon can run
+  terminals (`pty/1`), but the window does not show them yet. File watching and
+  the window's terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

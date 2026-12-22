@@ -286,6 +286,9 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineSearch.cpp
+    src/app/MachineSearchMatcher.cpp
+    src/app/MainWindowMachineSearch.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp

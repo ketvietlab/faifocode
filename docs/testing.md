@@ -873,7 +873,11 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_terminal_history_tests` (every
+hosted route refused and `fs/1` advertised), `faifocode_owner_workspace_search_tests`
+(`search.*`: ignore rules, globs and match options, a repeated page or start, every
+limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
+refused, a worktree, folder or file replaced by a link before or during a search, the hosted
+route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
@@ -901,6 +905,11 @@ in light/dark and checks all four connection states remain readable before the
 trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
+`faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
+results: their order, a tab past the match limit reported as incomplete, and an expression that
+is slow on an open tab leaving the window's thread and Cancel free. A lost connection, between pages
+or after the last one, ends the search at once with what was listed, as incomplete results.
+
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
@@ -919,7 +928,11 @@ machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
 View show the SSH checkout, diff the saved file, stage it and commit the index.
-Discard refuses a file edited after it was shown, then restores it. A new
+Discard refuses a file edited after it was shown, then restores it. Search
+finds saved files and a tab's unsaved text with each option and opens a match at its
+line, Replace All saves on the machine and names a file it could not save, Quick Open
+opens a listed file, and another folder, a stopped daemon or removing the last
+repository drops the results. A new
 conversation gets a worktree cut from a branch of the machine, and an existing
 conversation moves to it from the picker. Add repository registers a checkout on
 the machine (and keeps the dialog for a folder that is not a checkout's root).
@@ -944,7 +957,7 @@ being removed.
 a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
-refusal of `fs.write` and `git.run`.
+refusal of `fs.write`, `git.run` and `search.start`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's
