@@ -19,6 +19,9 @@ class ClaudeCredentials;
 class SessionHost;
 class CloudControlClient;
 class OwnerWorkspaceWatch;
+namespace terminal {
+class TerminalHost;
+}
 
 class LocalIpcServer final : public QObject {
     Q_OBJECT
@@ -35,6 +38,8 @@ class LocalIpcServer final : public QObject {
     [[nodiscard]] QString fullServerName() const;
     void close();
     void setClaudeCredentials(ClaudeCredentials* credentials) { credentials_ = credentials; }
+    // The machine's terminals (pty.*, advertised as pty/1); unset, this daemon has none.
+    void setTerminals(terminal::TerminalHost* terminals);
     // Answers daemon.hello's host_key_fingerprint (ADR 0119 "Machine identity"); unset, the hello
     // carries none and an SSH client cannot name the machine.
     void setHostKeyFingerprint(std::function<QString()> fingerprint) {
@@ -54,6 +59,7 @@ class LocalIpcServer final : public QObject {
 
   private:
     struct Connection final {
+        quint64 id{0};
         QByteArray frame;
         quint32 expectedSize{0};
         QString clientId;
@@ -74,11 +80,16 @@ class LocalIpcServer final : public QObject {
     void broadcastTeamEvent(const QString& type, const QJsonObject& payload);
     void watchWorkspace(QLocalSocket* socket, const QJsonObject& request);
     void broadcastNotice(const QString& type, const QJsonObject& payload);
+    void sendTerminalEvent(quint64 connection, const QString& type, const QJsonObject& payload);
+    [[nodiscard]] QLocalSocket* socketOf(quint64 connection) const;
+    // Empty while nothing would be lost by stopping the daemon.
+    [[nodiscard]] QJsonObject busyReason() const;
     [[nodiscard]] bool tokenMatches(const QByteArray& candidate) const;
 
     ClaudeCredentials* credentials_{nullptr};
     SessionHost* host_{nullptr};
     CloudControlClient* cloud_{nullptr};
+    terminal::TerminalHost* terminals_{nullptr};
     std::function<QString()> hostKeyFingerprint_;
     QLocalServer* server_{nullptr};
     std::unique_ptr<QLockFile> lock_;
@@ -88,6 +99,7 @@ class LocalIpcServer final : public QObject {
     bool shuttingDown_{false};
     int helloTimeoutMs_{defaultHelloTimeoutMs};
     int maximumConnections_{defaultMaximumConnections};
+    quint64 lastConnectionId_{0};
     QHash<QLocalSocket*, Connection> connections_;
 };
 

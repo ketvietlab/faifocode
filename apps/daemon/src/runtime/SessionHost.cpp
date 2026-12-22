@@ -589,6 +589,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    // The local socket answers these itself (TerminalHost); no other route has terminals.
+    if (type.startsWith("pty."))
+        return localClient(clientId)
+                   ? error("unsupported", "This FaifoEngine has no terminals.")
+                   : error("forbidden", "Terminals require the machine's local socket.");
     if (type == "session.prepare")
         return prepareSession(request);
     if (type == "session.prepare.cancel")

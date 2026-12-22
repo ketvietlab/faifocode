@@ -104,6 +104,14 @@ QString OwnerWorkspaceFiles::resolvedInside(const QString& supplied) const {
     return contained ? target : QString{};
 }
 
+QString OwnerWorkspaceFiles::directory(const QString& supplied, QJsonObject* failure) const {
+    const QString path = checked(supplied, failure);
+    if (path.isEmpty() || QFileInfo(path).isDir())
+        return path;
+    *failure = failed("not_found", "The folder no longer exists.");
+    return {};
+}
+
 bool OwnerWorkspaceFiles::isRoot(const QString& path) const {
     return roots_.contains(resolved(path));
 }
