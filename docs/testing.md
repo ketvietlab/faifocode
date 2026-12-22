@@ -777,6 +777,12 @@ The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
 
+Messages to a turn that is being stopped are checked in `faifocode_team_agent_tools_tests`
+with the fake Claude provider: the leader's interrupt message and urgent or normal messages
+sent before the provider ends the turn go to the next turn, in order and once, and none is
+steered into the stopping turn. The cases read the next turn's own prompt, because the
+provider log also holds a steer the provider refused.
+
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
 documented command names a target or test that no CMake file defines. The

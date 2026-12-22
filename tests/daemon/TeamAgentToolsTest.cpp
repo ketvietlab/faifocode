@@ -938,17 +938,77 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
         QCOMPARE(ended.value("stopped_by").toString(), QStringLiteral("leader"));
         QVERIFY(ended.value("reason").toString() != QStringLiteral("user"));
-        // The next turn carries both messages, the priority one first.
+        // The next turn carries both messages, the priority one first. user.message is journaled
+        // before the provider is asked; the provider logs a prompt before it ends that turn.
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "user.message") >= 2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") > completed + 1,
+                                 5000);
         QFile log(fixture.claudeLog);
         QVERIFY(log.open(QIODevice::ReadOnly));
         const QString logged = QString::fromUtf8(log.readAll());
-        const qsizetype urgent = logged.indexOf("Use the new API instead");
-        const qsizetype queued = logged.indexOf("queued earlier");
-        QVERIFY(urgent >= 0 && queued >= 0);
+        // Only the prompt of the turn after the stop counts: a stopped turn takes no steer.
+        const qsizetype stopped = logged.indexOf("\ninterrupt:");
+        QVERIFY(stopped >= 0);
+        const qsizetype next = logged.indexOf("\nturn:", stopped);
+        QVERIFY(next >= 0);
+        const QString prompt = logged.mid(next);
+        const qsizetype urgent = prompt.indexOf("Use the new API instead");
+        const qsizetype queued = prompt.indexOf("queued earlier");
+        QVERIFY2(urgent >= 0 && queued >= 0, qPrintable(prompt));
         QVERIFY(urgent < queued);
-        QVERIFY(logged.contains("stopped your previous turn"));
+        QVERIFY(prompt.contains("stopped your previous turn"));
+        QVERIFY(!logged.contains("\nsteer:"));
         QVERIFY(!logged.contains("task-stop:"));
+    }
+
+    void messagesSentWhileATurnStopsReachTheNextTurnOnce() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", "claude");
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(
+            fixture.start("claude", "hang", team.developer, fixture.directory.filePath("shop")),
+            team.developer);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.started") >= 1, 5000);
+        const int completed = fixture.count(team.developer, "turn.completed");
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_member_interrupt",
+                            {{"member", fixture.number(team.developer)},
+                             {"text", "Use the new API instead"},
+                             {"reason", "wrong_way"}})
+                    .value("interrupted")
+                    .toBool());
+        // No event has run since the stop, so the provider has not ended the turn.
+        QCOMPARE(fixture.count(team.developer, "turn.completed"), completed);
+        const QJsonObject normal = fixture.agents(
+            team.leader, "agents.send",
+            {{"to", fixture.number(team.developer)}, {"text", "normal while stopping"}});
+        QCOMPARE(normal.value("delivery").toString(), QStringLiteral("queued"));
+        const QJsonObject urgent = fixture.agents(team.leader, "agents.send",
+                                                  {{"to", fixture.number(team.developer)},
+                                                   {"text", "urgent while stopping"},
+                                                   {"urgent", true}});
+        QCOMPARE(urgent.value("delivery").toString(), QStringLiteral("urgent_waiting"));
+        QCOMPARE(urgent.value("waiting_on").toString(), QStringLiteral("its turn to stop"));
+
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") > completed + 1,
+                                 5000);
+        QCOMPARE(fixture.count(team.developer, "user.message"), 2);
+        const QString logged = QString::fromUtf8(logText(fixture.claudeLog));
+        QVERIFY(!logged.contains("\nsteer:"));
+        const qsizetype next = logged.indexOf("\nturn:", logged.indexOf("\ninterrupt:"));
+        QVERIFY(next >= 0);
+        const QString prompt = logged.mid(next);
+        QCOMPARE(prompt.count("Use the new API instead"), 1);
+        QCOMPARE(prompt.count("urgent while stopping"), 1);
+        QCOMPARE(prompt.count("normal while stopping"), 1);
+        QVERIFY(prompt.indexOf("urgent while stopping") < prompt.indexOf("normal while stopping"));
+        // Nothing is left to deliver a second time.
+        QVERIFY(fixture.journal->agentMessagesTo(team.developer, 1, {QStringLiteral("queued")})
+                    .isEmpty());
+        QCOMPARE(fixture.journal->agentMessagesTo(team.developer, 1, {QStringLiteral("delivered")})
+                     .size(),
+                 3);
     }
 
     void leaderInterruptOfAnIdleMemberStillDeliversAndIsLimited() {
