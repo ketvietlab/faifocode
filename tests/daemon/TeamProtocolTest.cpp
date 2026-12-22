@@ -30,7 +30,8 @@ QJsonObject plan(const QString& reviewerProvider = QStringLiteral("claude"), int
             {"reviewer", QJsonObject{{"provider", reviewerProvider}, {"model", "sonnet"}}}};
 }
 
-// Puts a `git` that fails first on PATH while it lives; with a log, each call adds a line.
+// Puts a `git` that fails first on PATH while it lives; with a log, each call adds a line
+// with its arguments.
 struct FailingGit final {
     QByteArray path = qgetenv("PATH");
     bool installed = false;
@@ -41,7 +42,7 @@ struct FailingGit final {
             return;
         script.write("#!/bin/sh\n");
         if (!log.isEmpty())
-            script.write("printf 'call\\n' >> '" + log.toUtf8() + "'\n");
+            script.write("printf '%s\\n' \"$*\" >> '" + log.toUtf8() + "'\n");
         script.write("exit 1\n");
         script.close();
         installed = script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -338,6 +339,12 @@ class TeamProtocolTest final : public QObject {
         const QString log = fixture.directory.filePath(QStringLiteral("git-calls"));
         const FailingGit git(fixture.directory.filePath(QStringLiteral("bin")), log);
         QVERIFY(git.installed);
+        // The team's own lookups. A new conversation's repository is also recorded for the
+        // workspace list, by another git on another thread, which can end at any moment here.
+        const auto lookups = [&log] {
+            const QStringList calls = logText(log).split('\n', Qt::SkipEmptyParts);
+            return calls.filter(QStringLiteral("--no-optional-locks rev-parse")).size();
+        };
         const QString inside = fixture.directory.filePath(QStringLiteral("apps"));
         QVERIFY(QDir().mkpath(inside));
         const auto list = [&] {
@@ -345,22 +352,22 @@ class TeamProtocolTest final : public QObject {
         };
         QVERIFY(list());
         QVERIFY(list());
-        QCOMPARE(logText(log).count('\n'), 1);
+        QCOMPARE(lookups(), 1);
         QCoreApplication::processEvents();
         QVERIFY(list());
-        QCOMPARE(logText(log).count('\n'), 2);
+        QCOMPARE(lookups(), 2);
 
         const QJsonObject made = create(fixture);
         QVERIFY2(made.value("ok").toBool(), qPrintable(text(made)));
         QCoreApplication::processEvents();
-        const qsizetype before = logText(log).count('\n');
+        const qsizetype before = lookups();
         QVERIFY(
             command(fixture, "team.get", {{"team_id", made.value("team").toObject().value("id")}})
                 .value("ok")
                 .toBool());
         // Reading a team reads its members, and their repositories are not asked for: only a
         // conversation that is to join a team has its repository looked up.
-        QCOMPARE(logText(log).count('\n'), before);
+        QCOMPARE(lookups(), before);
     }
 
     // A team created while git did not answer is filed under the path it was given. It stays

@@ -70,6 +70,12 @@ and a WebSocket server that drops a connection) and covers a successful sample, 
 reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
 token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
 
+The suites on a TLS loopback server (`faifocode_relay_probe_tests` and the two stalled-transport
+suites) run on Secure Transport on macOS, also where Qt has OpenSSL, because the app and its
+engine ship with that backend alone; each prints the backend it uses. Secure Transport trusts a
+test certificate only if it names the `serverAuth` use, and as a server it does not select an
+ALPN protocol, so the h2 cases talk to an OpenSSL server (`tests/daemon/TlsTerminator.h`).
+
 The app's pairing QR on Windows and Linux is checked module by module against the
 encoder by `faifocode_pairing_qr_code_tests`, which builds on macOS too.
 

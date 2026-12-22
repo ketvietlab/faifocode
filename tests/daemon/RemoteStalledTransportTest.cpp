@@ -3,6 +3,7 @@
 #include "RemoteControlFixture.h"
 #include "cloud-privacy/StalledTlsRelay.h"
 #include <memory>
+#include <optional>
 
 using faifocode::testing::Identity;
 using Relay = faifocode::testing::StalledTlsRelay;
@@ -18,7 +19,8 @@ struct Outcome {
 class RemoteStalledTransportTest final : public QObject {
     Q_OBJECT
 
-    Identity identity_;
+    // Made after the TLS backend is chosen: a certificate object makes Qt choose one.
+    std::optional<Identity> identity_;
     std::unique_ptr<Relay> relay_;
     std::unique_ptr<ControlV2Client> client_;
 
@@ -37,13 +39,13 @@ class RemoteStalledTransportTest final : public QObject {
     void initTestCase() {
         faifocode::testing::useShippedTlsBackend();
         identity_ = faifocode::testing::localhostIdentity();
-        QVERIFY(!identity_.certificate.isNull());
-        QVERIFY(!identity_.key.isNull());
-        faifocode::testing::trust(identity_);
+        QVERIFY(!identity_->certificate.isNull());
+        QVERIFY(!identity_->key.isNull());
+        faifocode::testing::trust(*identity_);
     }
 
     void init() {
-        relay_ = std::make_unique<Relay>(identity_);
+        relay_ = std::make_unique<Relay>(*identity_);
         client_ = std::make_unique<ControlV2Client>(
             QUrl(QStringLiteral("https://localhost:%1").arg(relay_->serverPort())));
         RemoteControlTestAccess::requestTimeout(*client_, 700);
