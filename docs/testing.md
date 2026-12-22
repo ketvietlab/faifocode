@@ -2806,8 +2806,8 @@ job directory and control pipe, breakaway refused to ordinary children while the
 the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
 process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
 and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
-ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
-`faifocode_managed_task_runtime_tests` remain POSIX.
+ledger, output, spec and managed task runtime suites run on Windows as well;
+`faifocode_native_job_executor_tests` remains POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
@@ -2816,7 +2816,9 @@ configured `python.exe` on `<name>.exe.py` with the same arguments and stdio, se
 `PYTHONUTF8=1`, and ends the interpreter when the launcher is killed (Job Object). A fixture name
 therefore goes through `fixtureName()`, and a test that needs an absolute path that does not exist
 uses `absoluteTestPath()` (`"/repo"` is not absolute on Windows). Fixture logs written by Python
-carry `\r\n` on Windows; a test that matches a whole line normalises it first.
+carry `\r\n` on Windows; a test that matches a whole line normalises it first. Where CMake finds no
+Python 3 interpreter, these tests and `faifocode_managed_background_e2e_tests` are registered as
+disabled.
 
 The tests that use these fixtures carry the label `windows-script-fixture`, so
 `ctest --preset daemon-dev -L windows-script-fixture` runs them. They were disabled on Windows

@@ -510,6 +510,11 @@ if(TARGET faifocode_task_command_fixture)
     add_dependencies(faifocode_managed_background_e2e_tests faifocode_task_command_fixture)
 endif()
 
+# Its provider is a script fixture: like those in tests/daemon, it cannot run without the launcher.
+if(WIN32 AND NOT TARGET faifocode_script_launcher)
+    set_tests_properties(faifocode_managed_background_e2e_tests PROPERTIES DISABLED TRUE)
+endif()
+
 if(APPLE)
     add_test(
         NAME faifocode_macos_bundle_layout_tests

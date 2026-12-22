@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QMap>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -25,20 +26,20 @@ namespace {
 // Fixture git with a private HOME, so no developer configuration shapes the repositories.
 QByteArray git(const QString& home, const QString& directory, const QStringList& arguments,
                bool* ok = nullptr) {
-#if defined(Q_OS_WIN)
-    // Git for Windows needs the system's own variables to start.
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("USERPROFILE"), home);
-    const auto noConfig = QStringLiteral("NUL");
-#else
+    // Only what git needs to start. An inherited GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE would
+    // point the fixture at a repository of the caller's.
+    const QProcessEnvironment system = QProcessEnvironment::systemEnvironment();
     QProcessEnvironment environment;
-    environment.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH"));
-    const auto noConfig = QStringLiteral("/dev/null");
-#endif
+    for (const auto* name : {"PATH", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "DEVELOPER_DIR"}) {
+        const auto variable = QString::fromLatin1(name);
+        if (system.contains(variable))
+            environment.insert(variable, system.value(variable));
+    }
     environment.insert(QStringLiteral("HOME"), home);
+    environment.insert(QStringLiteral("USERPROFILE"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), home + QStringLiteral("/.config"));
     environment.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), noConfig);
+    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QProcess::nullDevice());
     for (const auto* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"})
         environment.insert(QString::fromLatin1(name), QStringLiteral("Fixture"));
     for (const auto* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"})
@@ -148,6 +149,31 @@ class SnapshotStoreTest final : public QObject {
         write(repo_ + QStringLiteral("/a.txt"), "one\n");
         git(home_, repo_, {QStringLiteral("add"), QStringLiteral("a.txt")});
         git(home_, repo_, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("one")});
+    }
+
+    void fixtureGitIgnoresTheCallersRepositoryVariables() {
+        // A repository of the caller's, named the way a shell or a git hook exports it.
+        const QString outside = temp_.path() + QStringLiteral("/callers-repo");
+        QDir().mkpath(outside);
+        git(home_, outside, {QStringLiteral("init"), QStringLiteral("-q")});
+        write(outside + QStringLiteral("/kept.txt"), "kept\n");
+        git(home_, outside, {QStringLiteral("add"), QStringLiteral("kept.txt")});
+        const auto before = fingerprint(outside);
+        QVERIFY(before.contains(outside + QStringLiteral("/.git/index")));
+
+        qputenv("GIT_DIR", (outside + QStringLiteral("/.git")).toUtf8());
+        qputenv("GIT_WORK_TREE", outside.toUtf8());
+        qputenv("GIT_INDEX_FILE", (outside + QStringLiteral("/.git/index")).toUtf8());
+        const auto restore = qScopeGuard([] {
+            for (const auto* name : {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"})
+                qunsetenv(name);
+        });
+        write(repo_ + QStringLiteral("/b.txt"), "two\n");
+        bool ok = false;
+        git(home_, repo_, {QStringLiteral("add"), QStringLiteral("b.txt")}, &ok);
+        QVERIFY(ok);
+        QCOMPARE(git(home_, repo_, {QStringLiteral("ls-files")}), QByteArray("a.txt\nb.txt"));
+        QCOMPARE(fingerprint(outside), before);
     }
 
     void refNamesAreChecked_data() {
@@ -313,8 +339,13 @@ class SnapshotStoreTest final : public QObject {
         std::filesystem::create_symlink(std::filesystem::path(moved.toStdU16String()),
                                         std::filesystem::path(target.toStdU16String()), linkError);
 #if defined(Q_OS_WIN)
-        if (linkError)
-            QSKIP("This account may not create symbolic links.");
+        // Skip only where links cannot be made at all: without the privilege, or on a volume
+        // that has none. Any other error is a broken fixture and fails.
+        if (linkError.category() == std::system_category() &&
+            (linkError.value() == ERROR_PRIVILEGE_NOT_HELD ||
+             linkError.value() == ERROR_NOT_SUPPORTED ||
+             linkError.value() == ERROR_INVALID_FUNCTION))
+            QSKIP("Symbolic links cannot be created here.");
 #endif
         QVERIFY2(!linkError, linkError.message().c_str());
         auto layout = readRepositoryLayout(repo_);
