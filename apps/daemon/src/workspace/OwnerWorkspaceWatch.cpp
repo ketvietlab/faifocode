@@ -388,8 +388,9 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
 }
 
 void OwnerWorkspaceWatch::lost(const QString& directory) {
-    if (const auto found = shown_.constFind(directory); found != shown_.cend())
-        changedDirectories_.unite(*found);
+    for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
+        if (inside(it.key(), directory))
+            changedDirectories_.unite(it.value());
     for (auto it = files_.cbegin(); it != files_.cend(); ++it)
         if (inside(it.key(), directory))
             changedFiles_.unite(it.value());

@@ -708,6 +708,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(QFile::rename(root + "/src", checkout.directory.filePath("replaced")));
         QCOMPARE(faifocode::test::createFolderLink(outside, root + "/src"), QString());
         QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
         settle(reports);
         QCOMPARE(DirectoryWatcher::total(), before - 1);
         QVERIFY(writeFile(outside + "/main.cpp", "2\n"));
