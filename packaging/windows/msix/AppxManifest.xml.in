@@ -36,7 +36,8 @@
   </Resources>
 
   <Applications>
-    <Application Id="FaifoCode" Executable="bin\FaifoCode.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="FaifoCode" Executable="bin\FaifoCode.exe" EntryPoint="Windows.FullTrustApplication"
+      desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
         DisplayName="FaifoCode"
         Description="FaifoCode: code editor and agent workspace"
@@ -44,7 +45,8 @@
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
       <!-- faifoctl on PATH through an execution alias. The alias starts its own program from
-           inside this application: the Store accepts one application per package. -->
+           inside this application: the Store accepts one application per package. A console alias
+           requires SupportsMultipleInstances on that application. -->
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="bin\faifoctl.exe"
           EntryPoint="Windows.FullTrustApplication">
