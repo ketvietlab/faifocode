@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -121,6 +122,27 @@ class MachineWatchTest final : public QObject {
         QTest::qWait(faifocode::MachineWatch::retryMs + 1'000);
         QCOMPARE(daemon.count("fs.watch"), 2);
         QCOMPARE(everything.size(), 1);
+    }
+
+    // Only the reply was lost: the daemon watches, and the connection outlives the window.
+    void aWindowClosedBeforeTheRetryStopsItsWatch() {
+        FakeDaemon daemon(directory_.filePath("fake.sock"));
+        QVERIFY(daemon.listening);
+        daemon.ignoredWatches = 2;
+        faifocode::remote::DaemonClient client;
+        auto watch = std::make_unique<faifocode::MachineWatch>(&client);
+        watch->setDirectories({"/srv/repo"});
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(daemon.count("fs.watch"), 1);
+        // The window's request came first, so it was given up on once this one is.
+        bool givenUp = false;
+        client.call("fs.watch", {}, {}, -1,
+                    [&givenUp](const QJsonObject&, const QString&) { givenUp = true; });
+        QTRY_VERIFY_WITH_TIMEOUT(givenUp, patience);
+        QCOMPARE(daemon.count("fs.watch"), 2);
+        watch.reset();
+        QTRY_COMPARE(daemon.count("fs.unwatch"), 1);
+        QCOMPARE(daemon.connections, 1);
     }
 
     void aSetLargerThanAFrameKeepsTheConnection() {

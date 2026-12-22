@@ -23,6 +23,7 @@
 #include <QtEndian>
 #include <QtTest>
 
+#include <cstdio>
 #include <ctime>
 
 using namespace faifocode::daemon;
@@ -724,6 +725,72 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+    }
+
+    // inotify has one watch for a folder, however many names lead to it.
+    void aFolderWatchedUnderTwoNamesIsReportedUnderBoth() {
+        if (!reportsOnlyLaterChanges)
+            QSKIP("Only inotify reports a folder under each of its names");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString kept = root + "/lib";
+        const QString replaced = root + "/src";
+        QVERIFY(QDir().mkpath(kept));
+        QVERIFY(writeFile(kept + "/main.cpp", "1\n"));
+        const QSet<QString> files{kept + "/main.cpp", replaced + "/main.cpp"};
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch
+                    .handle("fs.watch",
+                            shown(root, {root, kept, replaced}, QStringList(files.values()), false),
+                            {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+
+        QVERIFY(QFile::rename(replaced, checkout.directory.filePath("replaced")));
+        QCOMPARE(faifocode::test::createFolderLink(kept, replaced), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        // Each write is reported under both names, whichever of them it went through.
+        for (const auto& name : {kept, replaced, kept}) {
+            settle(reports);
+            QCOMPARE(DirectoryWatcher::total(), before);
+            QVERIFY(writeFile(name + "/main.cpp", "2\n"));
+            QTRY_COMPARE_WITH_TIMEOUT(reports.files, files, patience);
+        }
+
+        // Another link in its place leads elsewhere; the folder it led to before stays watched.
+        const QString other = root + "/other";
+        QVERIFY(QDir().mkpath(other));
+        QVERIFY(writeFile(other + "/main.cpp", "1\n"));
+        settle(reports);
+        QCOMPARE(faifocode::test::createFolderLink(other, root + "/next"), QString());
+        QVERIFY(::rename(QFile::encodeName(root + "/next").constData(),
+                         QFile::encodeName(replaced).constData()) == 0);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before);
+        QVERIFY(writeFile(other + "/main.cpp", "2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{replaced + "/main.cpp"}, patience);
+        settle(reports);
+        QVERIFY(writeFile(kept + "/main.cpp", "3\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{kept + "/main.cpp"}, patience);
+
+        // Letting go of one name keeps the other.
+        QVERIFY(QFile::remove(replaced));
+        QCOMPARE(faifocode::test::createFolderLink(kept, replaced), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        settle(reports);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {root, kept}, {kept + "/main.cpp"}, false), {root})
+                .value("ok")
+                .toBool());
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before - 1);
+        QVERIFY(writeFile(kept + "/main.cpp", "4\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{kept + "/main.cpp"}, patience);
     }
 
     void aConnectionOwnsItsWatch() {
