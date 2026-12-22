@@ -88,7 +88,7 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
     if (agentManager_ == nullptr ||
         agentDialogOpen(this, QStringLiteral("sidebarBulkActionDialog")))
         return;
-    if (!teamIds.isEmpty() && refuseTeamChange())
+    if (refuseWhileMachineAway() || (!teamIds.isEmpty() && refuseTeamChange()))
         return;
     QList<QJsonObject> teams;
     for (const QString& id : teamIds)
@@ -112,7 +112,10 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
                 worktrees.append({team.repository, path});
         }
     auto* dialog = bulkActionConfirmation(this, action, plan, machine_.isRemote());
-    connect(dialog, &faifo::Dialog::accepted, this, [this, dialog, plan, worktrees] {
+    connect(dialog, &faifo::Dialog::accepted, this, [this, dialog, plan, worktrees, teamIds] {
+        // The machine may have gone away while the dialog was open.
+        if (refuseWhileMachineAway() || (!teamIds.isEmpty() && refuseTeamChange()))
+            return;
         const bool discardChanges = discardsWorktreeChanges(dialog);
         if (auto* list = activityBar_->repositoryList())
             list->clearSelection();

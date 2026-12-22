@@ -181,7 +181,7 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
             [this, path, id] { archiveAgentConversation(path, id); });
     connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, path, id, linkedPaths, identities] {
-                if (agentManager_ == nullptr)
+                if (agentManager_ == nullptr || refuseWhileMachineAway())
                     return;
                 clearPendingWorktreeDeletion();
                 if (form->deleteLinkedWorktree()) {

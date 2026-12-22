@@ -38,19 +38,24 @@ void MainWindow::setupTeams() {
     const QPointer<remote::DaemonClient> daemon(windowDaemon());
     if (!daemon)
         return;
-    teams_->setTransport([daemon, name = machine_.name](const QString& type,
-                                                        const QJsonObject& payload,
-                                                        TeamDirectory::Reply reply) {
-        if (!daemon) {
-            if (reply)
-                reply({}, tr("%1 is not connected.").arg(name));
+    // A machine's connection outlives its window (ADR 0144), so an answer that arrives after the
+    // window closed is dropped: whoever asked is gone.
+    const QPointer<MainWindow> window(this);
+    teams_->setTransport([window, daemon](const QString& type, const QJsonObject& payload,
+                                          TeamDirectory::Reply reply) {
+        // The client would keep the request and send it once the machine is back, long after the
+        // user was told that its teams are read-only.
+        if (!daemon || !window || (window->machine_.isRemote() && !daemon->isReady())) {
+            if (reply && window)
+                reply({}, tr("%1 is not connected.").arg(window->machine_.name));
             return;
         }
-        daemon->call(type, payload, {}, -1,
-                     [reply = std::move(reply)](const QJsonObject& result, const QString& error) {
-                         if (reply)
-                             reply(result, error);
-                     });
+        daemon->call(
+            type, payload, {}, -1,
+            [window, reply = std::move(reply)](const QJsonObject& result, const QString& error) {
+                if (window && reply)
+                    reply(result, error);
+            });
     });
     // The daemon reports its disconnect while the window is torn down; the list may be gone.
     const QPointer<SidebarRepositoryList> list(activityBar_->repositoryList());
@@ -386,6 +391,13 @@ bool MainWindow::refuseTeamChange() {
     return true;
 }
 
+bool MainWindow::refuseWhileMachineAway() {
+    if (!machine_.isRemote() || (machine_.daemon && machine_.daemon->isReady()))
+        return false;
+    statusBar()->showMessage(tr("%1 is not connected.").arg(machine_.name), 5000);
+    return true;
+}
+
 void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
     if (refuseTeamChange())
         return;
@@ -396,6 +408,8 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
     auto* dialog = teamLeaveConfirmation(this, *team, name);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
+        if (refuseTeamChange()) // the machine may have gone away meanwhile
+            return;
         // The page's Remove… for this member waits for the answer (TeamCommands).
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("member/%1/remove").arg(sessionId)), {},
@@ -422,6 +436,8 @@ void MainWindow::deleteTeam(const QString& teamId) {
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     auto* dialog = teamDeleteConfirmation(this, *team, members);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
+        if (refuseTeamChange())
+            return;
         const bool withConversations = deletesTeamConversations(dialog);
         const bool withWorktrees = removesTeamWorktrees(dialog);
         QJsonObject payload{{QStringLiteral("team_id"), teamId}};

@@ -62,8 +62,12 @@ read-only, with the reason on the page; opening a member, a task or older update
 still works. A daemon without `teams/1` shows **New team…** disabled with "Update
 FaifoEngine on this machine."; one without `teams.planning/1` says the same on the
 team page. The page's Pull requests button is disabled until that feed reads the
-machine. Archiving selected teams asks the machine's daemon to remove their
-worktrees (`team.delete` with `remove_worktrees`), which keeps any with changes.
+machine. Archiving selected teams asks the machine's daemon to remove the
+worktrees of their done tasks (`team.delete` with `remove_worktrees`). Every other
+worktree stays: those of tasks that are not done, the members' own, and any with
+changes; the confirmation says so. A change confirmed after the machine went away
+is refused, not kept for when it is back, and an answer that arrives after the
+window closed is dropped.
 
 ADR 0119 "Binding to the selected machine". The window keeps one
 `MachineSelection` (`apps/desktop/src/machine`): This Mac's

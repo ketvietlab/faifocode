@@ -173,7 +173,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
             [this](const QString& path) {
                 // Open in this window; the sidebar spans repositories.
-                if (normalizedPath(path) != activeSidebarRepository())
+                if (gitPathForWindow(path) != activeSidebarRepository())
                     openFolder(path);
             });
     connect(activityBar_, &ActivityBar::newConversationRequested, this,
@@ -186,7 +186,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 }
                 // The action is offered on every repository; open another one in this window.
                 if (!repositoryPath.isEmpty() &&
-                    normalizedPath(repositoryPath) != activeSidebarRepository())
+                    gitPathForWindow(repositoryPath) != activeSidebarRepository())
                     openFolder(repositoryPath);
                 setAgentWorkspaceVisible(true);
                 startNewAgentConversation();
@@ -200,7 +200,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                     return;
                 }
                 ensureAgentWorkspace();
-                showAgentConversationContextMenu(normalizedPath(worktreePath), conversationId);
+                showAgentConversationContextMenu(gitPathForWindow(worktreePath), conversationId);
             });
     connect(activityBar_->repositoryList(), &SidebarRepositoryList::selectionContextMenuRequested,
             this, &MainWindow::showSidebarSelectionMenu);
@@ -214,7 +214,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 // Leave the double-click event before running the modal dialog.
                 QMetaObject::invokeMethod(
                     this,
-                    [this, path = normalizedPath(worktreePath), conversationId] {
+                    [this, path = gitPathForWindow(worktreePath), conversationId] {
                         renameAgentConversation(path, conversationId);
                     },
                     Qt::QueuedConnection);

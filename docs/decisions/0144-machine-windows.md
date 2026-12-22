@@ -124,10 +124,12 @@ never hidden, and it never reads This Mac.
    - **Paths and drafts.** Repository paths are compared lexically. Unsent
      decision answers are stored per machine, because each daemon numbers its
      own teams.
-   - **Away.** The last known teams stay visible and read-only.
-   - **Worktrees.** Only the machine's daemon removes them. This Mac's `git`
-     is never run on a machine's path, so the option to discard changes is not
-     offered there.
+   - **Away.** The last known teams stay visible and read-only. A change is
+     refused, also one confirmed in a dialog that was already open; it is never
+     queued for the reconnection.
+   - **Worktrees.** Only the machine's daemon removes them, and only those of
+     done tasks. This Mac's `git` is never run on a machine's path, so the option
+     to discard changes is not offered there.
 5. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
    operations and decision. Until then the Terminal is disabled in a machine
    window.

@@ -327,6 +327,9 @@ class MainWindow final : public QMainWindow {
     void setupTeams();
     // Says why a Linux machine's teams cannot change now, and returns whether it did.
     bool refuseTeamChange();
+    // The same for a change to its conversations, which the client would otherwise keep and send
+    // once the machine is back.
+    bool refuseWhileMachineAway();
     void setupSchedules();
     // Takes the members of the repository's teams out of `conversations`, into their folders.
     // `teams` is TeamDirectory::sidebarTeamsByRepository(), read once per sidebar refresh.

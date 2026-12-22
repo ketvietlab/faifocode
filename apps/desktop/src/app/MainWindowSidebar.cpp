@@ -40,7 +40,7 @@ QString MainWindow::activeSidebarRepository() const {
         const auto execution = agentWorkspace_->executionPath();
         // A conversation outlives its checkout. Keep its acknowledged repository
         // identity when the linked .git pointer disappears with that checkout.
-        const auto remembered = sidebarRepositoryByPath_.value(normalizedPath(execution));
+        const auto remembered = sidebarRepositoryByPath_.value(gitPathForWindow(execution));
         if (!QFileInfo(execution).isDir() && !remembered.isEmpty())
             return remembered;
         return conversationRepositoryRoot(execution);
@@ -188,8 +188,8 @@ void MainWindow::refreshSidebarRepositories() {
         const QString transcriptPath =
             agentWorkspace_ != nullptr ? agentWorkspace_->activePath() : QString{};
         const QString currentWorktree =
-            normalizedPath(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
-        const QString shownWorktree = normalizedPath(shownConversationWorktree());
+            gitPathForWindow(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
+        const QString shownWorktree = gitPathForWindow(shownConversationWorktree());
         QStringList paths = agentManager_->conversationPaths().values();
         // A stable order: moving the open worktree first would reshuffle rows on every click.
         std::sort(paths.begin(), paths.end());
