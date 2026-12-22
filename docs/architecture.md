@@ -90,7 +90,8 @@ Qt application shell
   database, with the source file's own Git worktree as the language-server root.
   It sends the source buffer and modified C/C++ buffers in that root over stdio,
   uses UTF-16 positions, and discards cancelled responses and replies to changed
-  source buffers. The existing declaration index and text lookup remain available
+  source buffers. Starting the server has 30 seconds and each lookup 8. The
+  existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
 - Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
   TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (FaifoCode
