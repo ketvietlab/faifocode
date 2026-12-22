@@ -58,7 +58,6 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
     faifocode_async_question_lifetime_tests
-    faifocode_session_host_lifetime_tests
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
@@ -328,6 +327,7 @@ faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscr
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
@@ -362,6 +362,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(faifocode_linux_isolation_diagnostics_tests PRIVATE "-Wl,--wrap=${call}")
     endforeach()
     faifocode_add_daemon_test(faifocode_linux_job_executor_tests LinuxJobExecutorTest.cpp)
+    faifocode_add_daemon_test(faifocode_local_job_support_tests LocalJobSupportTest.cpp)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
     add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
@@ -689,8 +690,6 @@ add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
 set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
 
 faifocode_add_daemon_test(faifocode_async_question_lifetime_tests AsyncQuestionLifetimeTest.cpp)
-# Provider replies that arrive after the host is gone.
-faifocode_add_daemon_test(faifocode_session_host_lifetime_tests SessionHostLifetimeTest.cpp)
 
 faifocode_tests_offscreen()
 faifocode_label_tests(daemon)

@@ -741,16 +741,20 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         ProviderAdapter::DispatchGuard check;
     };
     using RetryScope = std::shared_ptr<const RetryTurnScope>;
-    // A provider holds a call's callback until it answers or is stopped, and either can come
-    // after this host is gone. A callback given to a provider that uses the host goes through
-    // this, and is dropped then.
-    template <typename Callback> [[nodiscard]] auto whileAlive(Callback callback) {
+    // Wraps a reply that uses this host. An adapter keeps it until the provider answers, which can
+    // be after this host is destroyed; the reply is then dropped. Every callback given to an
+    // adapter that captures `this` goes through here.
+    template <typename Reply> [[nodiscard]] auto whileAlive(Reply reply) {
         return [host = QPointer<SessionHost>(this),
-                callback = std::move(callback)](const auto&... arguments) {
+                reply = std::move(reply)](const auto&... answer) mutable {
             if (host)
-                callback(arguments...);
+                reply(answer...);
         };
     }
+    // Asks each provider in turn for its models and appends them to `merged`; one that fails or is
+    // gone adds nothing. Once this host is destroyed, no further provider is asked.
+    void appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                          std::function<void(const QJsonArray&)> done);
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,

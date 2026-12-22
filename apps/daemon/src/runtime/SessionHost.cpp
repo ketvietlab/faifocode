@@ -211,23 +211,6 @@ QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QStri
     return request;
 }
 
-// Appends each provider's model list to `merged` in order; a provider that fails adds nothing.
-void appendModelLists(QList<ProviderAdapter*> providers, QJsonArray merged,
-                      std::function<void(const QJsonArray&)> done) {
-    if (providers.isEmpty()) {
-        done(merged);
-        return;
-    }
-    ProviderAdapter* const next = providers.takeFirst();
-    next->call(QStringLiteral("model/list"), {},
-               [providers = std::move(providers), merged = std::move(merged),
-                done = std::move(done)](const QJsonObject& result, const QString&) mutable {
-                   for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
-                       merged.append(value);
-                   appendModelLists(std::move(providers), std::move(merged), std::move(done));
-               });
-}
-
 bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
            adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
@@ -836,6 +819,25 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     });
 }
 
+void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                                   std::function<void(const QJsonArray&)> done) {
+    QPointer<ProviderAdapter> next;
+    while (next.isNull() && !providers.isEmpty())
+        next = providers.takeFirst();
+    if (next.isNull()) {
+        done(merged);
+        return;
+    }
+    next->call(
+        QStringLiteral("model/list"), {},
+        whileAlive([this, providers = std::move(providers), merged = std::move(merged),
+                    done = std::move(done)](const QJsonObject& result, const QString&) mutable {
+            for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
+                merged.append(value);
+            appendModelLists(std::move(providers), std::move(merged), std::move(done));
+        }));
+}
+
 void SessionHost::handleProviderQuery(
     const QJsonObject& request, std::function<void(const QJsonObject&, const QString&)> callback) {
     const QString type = request.value(QStringLiteral("message_type")).toString();
@@ -853,7 +855,7 @@ void SessionHost::handleProviderQuery(
                 if (providerError.isEmpty())
                     tagCodexModels(result);
                 // Other providers list everything on Codex's first page, in registry order.
-                QList<ProviderAdapter*> others;
+                QList<QPointer<ProviderAdapter>> others;
                 if (cursor.isEmpty())
                     for (ProviderAdapter* provider : std::as_const(providers_))
                         if (provider != adapter_ && provider->isAvailable())
