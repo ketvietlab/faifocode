@@ -197,8 +197,10 @@ as awaiting a reply or unread. Settings → Providers → Context while away tur
 Desktop read acknowledgements use the latest event cursor received by the daemon
 transport for that session generation, rather than the older catalog snapshot.
 Opening a completed conversation and switching away keeps it read; a subsequent
-background completion still makes it unread. This is covered through a real local
-daemon with a fake provider, without consuming provider quota.
+background completion still makes it unread. A rename, usage row, work report or
+background job state that the daemon records around that moment does not. This is
+covered through a real local daemon with a fake provider, without consuming provider
+quota.
 
 New conversations receive a short title from the first request. When a pasted
 handoff contains an explicit `User request:` line, that request supplies the

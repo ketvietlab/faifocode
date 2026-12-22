@@ -982,6 +982,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] std::optional<bool> sessionCompactSupport(const StoredSession& stored) const;
     void announceCompactSupport(const QString& sessionId);
     void markCompactionSeen(Session& session);
+    // SessionHostReadMarker.cpp: a read conversation stays read past the daemon's bookkeeping.
+    void keepReadPast(Session& session, const QString& type, qint64 cursor);
     [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
     QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.

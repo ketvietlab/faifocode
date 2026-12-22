@@ -1854,6 +1854,9 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
         cursor = 0;
     if (cursor > session->stored.lastCursor)
         cursor = session->stored.lastCursor;
+    if (cursor < session->stored.lastCursor)
+        cursor = journal_->readThrough(session->stored.id, session->stored.generation,
+                                       qMax(cursor, session->stored.lastSeenCursor));
     if (!journal_->markSessionSeen(session->stored.id, session->stored.generation, cursor)) {
         // No row matched (should not happen after checkedSession) or journal error.
         if (!journal_->errorString().isEmpty())
@@ -3151,6 +3154,7 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     const QString sessionId = session.stored.id;
     const qint64 generation = session.stored.generation;
     const QPointer<SessionHost> alive(this);
+    keepReadPast(session, type, cursor);
     session.stored.lastCursor = cursor;
     if (type == QStringLiteral("user.message")) {
         ++session.stored.currentTurnSequence;
