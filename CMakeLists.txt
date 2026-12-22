@@ -220,6 +220,8 @@ if(FAIFOCODE_BUILD_TESTS)
     set_tests_properties(faifocode_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME faifocode_agent_updates_policy_tests
         COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/AgentUpdatesPolicyTest.cmake")
+    add_test(NAME faifocode_msix_version_tests
+        COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/MsixVersionTest.cmake")
     faifocode_label_tests(packaging)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
     if(FAIFOCODE_BUILD_DESKTOP)

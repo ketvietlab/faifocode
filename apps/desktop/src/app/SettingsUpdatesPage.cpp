@@ -76,6 +76,18 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
         refresh();
     });
     connect(check_, &QAbstractButton::clicked, this, [this] { updater_.checkForUpdates(); });
+    // Where Windows installs FaifoCode's versions there is no feed to check: the Store package
+    // offers the Store's updates page, and the ZIP has nothing to press.
+    const auto source = updater_.externalUpdates();
+    if (source != AppUpdater::ExternalUpdates::None) {
+        automaticChecks_->hide();
+        automaticDownloads_->hide();
+    }
+    if (source == AppUpdater::ExternalUpdates::MicrosoftStore) {
+        check->setText(tr("Open Microsoft Store updates"));
+        check->setIcon(faifo::Icons::icon(u"arrow-up-right"));
+    }
+    check->setVisible(source != AppUpdater::ExternalUpdates::PortableArchive);
     // Downloading in the background needs the scheduled checks: turning checks off turns
     // downloads off, and turning downloads on turns checks on.
     connect(automaticChecks_, &QAbstractButton::toggled, this, [this](const bool enabled) {
@@ -98,7 +110,18 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
 void SettingsUpdatesPage::refresh() {
     const bool configured = updater_.isConfigured();
     const bool checks = configured && updater_.automaticallyChecksForUpdates();
-    if (!configured)
+    const auto source = updater_.externalUpdates();
+    const bool fromStore = source == AppUpdater::ExternalUpdates::MicrosoftStore;
+    if (fromStore)
+        intro_->setText(tr("You have FaifoCode %1 from the Microsoft Store. The Store downloads "
+                           "and installs new versions; FaifoCode does not update itself.")
+                            .arg(QCoreApplication::applicationVersion()));
+    else if (source == AppUpdater::ExternalUpdates::PortableArchive)
+        intro_->setText(tr("You have FaifoCode %1, which was not installed from the Microsoft "
+                           "Store and does not update itself. Update it manually: quit FaifoCode, "
+                           "then replace its folder with a newer version.")
+                            .arg(QCoreApplication::applicationVersion()));
+    else if (!configured)
         intro_->setText(tr("Updates are not configured for this build. Install new versions "
                            "manually; FaifoCode does not contact an update server."));
     else if (checks)
@@ -141,7 +164,7 @@ void SettingsUpdatesPage::refresh() {
     restart_->parentWidget()->setVisible(downloaded && laterVersion_ != pending);
     restart_->setEnabled(updater_.canCheckForUpdates());
 
-    check_->setEnabled(configured && updater_.canCheckForUpdates());
+    check_->setEnabled(fromStore || (configured && updater_.canCheckForUpdates()));
     {
         const QSignalBlocker block(automaticDownloads_);
         const QSignalBlocker blockChecks(automaticChecks_);
