@@ -77,7 +77,11 @@ void GitLocationTest::initTestCase() {
     if (git_.isEmpty())
         QSKIP("Git is not installed.");
     // The developer's own Git config must not change what the tests see.
+#if defined(Q_OS_WIN)
+    qputenv("GIT_CONFIG_GLOBAL", "NUL"); // Git cannot open Qt's name for it, \\.\NUL.
+#else
     qputenv("GIT_CONFIG_GLOBAL", QProcess::nullDevice().toUtf8());
+#endif
     qputenv("GIT_CONFIG_NOSYSTEM", "1");
 }
 
