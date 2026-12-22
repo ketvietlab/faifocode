@@ -990,8 +990,10 @@ class TeamRemoteTest final : public QObject {
         }());
         const qint64 seen = revision(fixture, team.id);
         // Windows does not delete a folder that is still in use, which the new team's checkout
-        // can be for a moment.
-        QTRY_VERIFY(QDir(repository(fixture)).removeRecursively());
+        // can be for a moment. The path is taken once because repository() makes a missing checkout
+        // again and QTRY_VERIFY evaluates its expression more than once.
+        const QString checkout = repository(fixture);
+        QTRY_VERIFY(QDir(checkout).removeRecursively());
         const QJsonObject reply =
             phone(fixture, "team.member.add",
                   {{"team_id", team.id},
