@@ -6,10 +6,12 @@
 #include <QClipboard>
 #include <QMouseEvent>
 #include <QStringList>
+#include <QVector>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <utility>
 
 namespace faifocode {
@@ -64,11 +66,7 @@ QString TerminalView::selectedText() const {
     for (int row = first.row; row <= last.row; ++row) {
         const int firstColumn = row == first.row ? first.column : 0;
         const int lastColumn = row == last.row ? last.column : session_.columns() - 1;
-        QString line;
-        for (int column = firstColumn; column <= lastColumn; ++column) {
-            const QString cellText = session_.textForCell(session_.cellAt(row, column));
-            line.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
-        }
+        QString line = session_.textInColumns(row, firstColumn, lastColumn);
         while (line.endsWith(QLatin1Char(' '))) {
             line.chop(1);
         }
@@ -168,15 +166,23 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     const CellPosition position = positionForPoint(event->position().toPoint());
-    const QString line = session_.lineText(position.row, false);
-    int first = std::clamp(position.column, 0, std::max(0, static_cast<int>(line.size()) - 1));
-    int last = first;
+    QVector<int> columns;
+    const QString line = session_.textInColumns(position.row, 0, session_.columns() - 1, &columns);
+    if (line.isEmpty()) {
+        event->accept();
+        return;
+    }
+    // Characters and columns differ after a double-width character, an emoji or a combining mark.
+    const auto next = std::upper_bound(columns.cbegin(), columns.cend(), position.column);
+    qsizetype first = std::max<qsizetype>(0, std::distance(columns.cbegin(), next) - 1);
+    qsizetype last = first;
     const auto isWord = [](const QChar character) {
-        return character.isLetterOrNumber() || character == QLatin1Char('_') ||
-               character == QLatin1Char('-') || character == QLatin1Char('.') ||
-               character == QLatin1Char('/') || character == QLatin1Char('~');
+        return character.isLetterOrNumber() || character.isMark() ||
+               character == QLatin1Char('_') || character == QLatin1Char('-') ||
+               character == QLatin1Char('.') || character == QLatin1Char('/') ||
+               character == QLatin1Char('~');
     };
-    const bool word = !line.isEmpty() && isWord(line.at(first));
+    const bool word = isWord(line.at(first));
     while (first > 0 && (isWord(line.at(first - 1)) == word) && !line.at(first - 1).isSpace()) {
         --first;
     }
@@ -184,8 +190,8 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event) {
            !line.at(last + 1).isSpace()) {
         ++last;
     }
-    selectionAnchor_ = CellPosition{position.row, first};
-    selectionHead_ = CellPosition{position.row, last};
+    selectionAnchor_ = CellPosition{position.row, columns.at(first)};
+    selectionHead_ = CellPosition{position.row, columns.at(last)};
     selectionActive_ = true;
     selecting_ = false;
     viewport()->update();

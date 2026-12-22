@@ -29,14 +29,19 @@ void TerminalView::paintEvent(QPaintEvent* event) {
             break;
         }
         const int absoluteRow = offset + row;
-        for (int column = 0; column < session_.columns(); ++column) {
+        int span = 1;
+        for (int column = 0; column < session_.columns(); column += span) {
             VTermScreenCell cell = cellAtVisiblePosition(row, column);
+            // A double-width character is filled and drawn as one piece: filling its right cell
+            // afterwards would cover half of it.
+            span = TerminalSession::isWide(cell) ? 2 : 1;
             QColor foreground = colorFor(cell.fg, true);
             QColor background = colorFor(cell.bg, false);
             if (cell.attrs.reverse != 0U) {
                 std::swap(foreground, background);
             }
-            const QRect cellRect(leftPadding_ + column * cellWidth_, y, cellWidth_, cellHeight_);
+            const QRect cellRect(leftPadding_ + column * cellWidth_, y, span * cellWidth_,
+                                 cellHeight_);
             if (background != background_) {
                 painter.fillRect(cellRect, background);
             }
@@ -45,7 +50,8 @@ void TerminalView::paintEvent(QPaintEvent* event) {
                 painter.fillRect(cellRect, matchIndex == currentSearchMatch_ ? currentSearchColor_
                                                                              : searchColor_);
             }
-            if (cellIsSelected(absoluteRow, column)) {
+            if (cellIsSelected(absoluteRow, column) ||
+                (span == 2 && cellIsSelected(absoluteRow, column + 1))) {
                 painter.fillRect(cellRect, selectionColor_);
             }
 

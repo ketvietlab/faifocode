@@ -237,12 +237,10 @@ QString TerminalSession::textForCell(const VTermScreenCell& cell) const {
                        : QString::fromUcs4(reinterpret_cast<const char32_t*>(cell.chars), length);
 }
 
-bool TerminalSession::isRightHalf(const VTermScreenCell& left,
-                                  const VTermScreenCell& cell) noexcept {
-    // libvterm leaves the mark behind when only the left half is overwritten or erased; such a
-    // cell is a blank.
-    return cell.chars[0] == rightHalfMark && left.chars[0] != rightHalfMark &&
-           left.chars[0] >= firstWideCodepoint;
+bool TerminalSession::isWide(const VTermScreenCell& cell) noexcept {
+    // libvterm reports the width from the mark in the next cell, and leaves that mark behind when
+    // only the left half is overwritten or erased; the right cell is then a blank.
+    return cell.width == 2 && cell.chars[0] >= firstWideCodepoint && cell.chars[0] != rightHalfMark;
 }
 
 QString TerminalSession::textInColumns(const int absoluteRow, const int firstColumn,
@@ -251,26 +249,19 @@ QString TerminalSession::textInColumns(const int absoluteRow, const int firstCol
         columns->clear();
     }
     int column = std::max(0, firstColumn);
-    VTermScreenCell left = cellAt(absoluteRow, column - 1);
-    VTermScreenCell cell = cellAt(absoluteRow, column);
-    if (isRightHalf(left, cell)) {
+    if (column > 0 && isWide(cellAt(absoluteRow, column - 1))) {
         --column;
-        cell = left;
-        left = cellAt(absoluteRow, column - 1);
     }
     QString text;
     const int end = std::min(lastColumn, columns_ - 1);
     while (column <= end) {
-        if (!isRightHalf(left, cell)) {
-            const QString cellText = textForCell(cell);
-            text.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
-            if (columns != nullptr) {
-                columns->resize(text.size(), column);
-            }
+        const VTermScreenCell cell = cellAt(absoluteRow, column);
+        const QString cellText = textForCell(cell);
+        text.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
+        if (columns != nullptr) {
+            columns->resize(text.size(), column);
         }
-        ++column;
-        left = cell;
-        cell = cellAt(absoluteRow, column);
+        column += isWide(cell) ? 2 : 1;
     }
     return text;
 }

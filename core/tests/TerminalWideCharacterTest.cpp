@@ -71,6 +71,7 @@ class TerminalWideCharacterTest final : public QObject {
     void lineKeepsItsText_data();
     void lineKeepsItsText();
     void scrollbackKeepsItsText();
+    void textKnowsItsColumns();
     void halfOverwrittenCharacterLeavesABlank_data();
     void halfOverwrittenCharacterLeavesABlank();
     void copiesTheTextUnderTheSelection_data();
@@ -110,6 +111,17 @@ void TerminalWideCharacterTest::scrollbackKeepsItsText() {
     session.feedOutput(QStringLiteral("你好 😀!\r\n\r\n\r\n").toUtf8());
     QVERIFY(session.historyLineCount() > 0);
     QCOMPARE(session.lineText(0), QStringLiteral("你好 😀!"));
+}
+
+void TerminalWideCharacterTest::textKnowsItsColumns() {
+    TerminalSession session;
+    session.feedOutput(QStringLiteral("a你😀e\u0301b").toUtf8());
+    QVector<int> columns;
+    QCOMPARE(session.textInColumns(0, 0, 6, &columns), QStringLiteral("a你😀e\u0301b"));
+    // An emoji is two UTF-16 units and é here is two characters, each in the columns of one cell.
+    QCOMPARE(columns, QVector<int>({0, 1, 3, 3, 5, 5, 6}));
+    QCOMPARE(session.textInColumns(0, 4, 5, &columns), QStringLiteral("😀e\u0301"));
+    QCOMPARE(columns, QVector<int>({3, 3, 5, 5}));
 }
 
 void TerminalWideCharacterTest::halfOverwrittenCharacterLeavesABlank_data() {
@@ -169,6 +181,9 @@ void TerminalWideCharacterTest::doubleClickSelectsTheWordUnderThePointer_data() 
         << QStringLiteral("你好 world end") << 6 << QStringLiteral("world");
     QTest::newRow("after emoji") << QStringLiteral("😀 world end") << 4 << QStringLiteral("world");
     QTest::newRow("on a right half") << QStringLiteral("a 你好 end") << 3 << QStringLiteral("你好");
+    QTest::newRow("spelled with combining marks")
+        << QStringLiteral("a tiếng end").normalized(QString::NormalizationForm_D) << 4
+        << QStringLiteral("tiếng").normalized(QString::NormalizationForm_D);
     QTest::newRow("after combining marks")
         << QStringLiteral("tiếng Việt end").normalized(QString::NormalizationForm_D) << 12
         << QStringLiteral("end");
