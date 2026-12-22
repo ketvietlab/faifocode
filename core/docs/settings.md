@@ -24,6 +24,17 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+## FaifoTerm settings
+
+The standalone terminal keeps its own settings domain and sets them from its menus:
+
+- `appearance/theme` and `appearance/interfaceZoom`;
+- `terminal/fontFamily`, which has no menu item;
+- `terminal/secureKeyboardEntry` (macOS, off by default): Secure Keyboard Entry in the
+  FaifoTerm menu. While it is on and a FaifoTerm window is active, other apps cannot read what
+  is typed, and screen-control and text-expansion tools cannot type into the terminal. See the
+  [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the

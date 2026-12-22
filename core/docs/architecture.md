@@ -53,7 +53,10 @@ Qt application shell
   quitting right after closing a terminal leaves no stray shell behind.
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, Finder open requests, and LaunchServices
-  metadata, while reusing `terminal_core` and `terminal_ui` unchanged. The
+  metadata, while reusing `terminal_core` and `terminal_ui` unchanged.
+  `SecureKeyboardEntry` there is the only code that calls secure event input: it
+  holds it while the user's choice is on and a terminal window is active, and
+  releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

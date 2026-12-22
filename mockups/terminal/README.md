@@ -18,6 +18,9 @@ What the mock owns:
   on `page-bg`, `accent` cursor, `accent-muted` selection, `warning` matches);
 - type: Porto Faifo Mono at 14 px on a 22 px line (the app's actual size),
   Porto Faifo Sans for the chrome; status messages are Két toasts.
+- Secure Keyboard Entry: the item in the application menu, the labelled lock that
+  leads the tab strip's actions while it is on, and the help it opens. The mock
+  only shows the look and never turns on the system's secure input;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -49,11 +52,13 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
 FaifoTermMock --cwd=<folder> --zoom=1.25
 ```
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
-the first tab. The prompt and tab titles come from your own shell, so captures
+the first tab. `--app-menu` draws the application menu into the capture with the
+kit, because macOS draws the real one outside the window. The prompt and tab titles come from your own shell, so captures
 show your user and host name: do not commit them.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the
