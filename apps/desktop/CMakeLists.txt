@@ -285,6 +285,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MachineFileSystem.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowMachineWindow.cpp
+    src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp

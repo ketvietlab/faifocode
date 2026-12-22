@@ -322,6 +322,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QJsonObject workspaceCatalog(const QString& type, const QJsonObject& payload);
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
+    // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
+    void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
+                              CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
                                                const QString& confirmedPlan,
                                                QList<team_git::Checkout>& checkouts);

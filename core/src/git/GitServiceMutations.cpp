@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <algorithm>
+#include <utility>
 namespace faifocode {
 void GitService::stageFile(const QString& path) { mutateFile(path, true); }
 void GitService::unstageFile(const QString& path) { mutateFile(path, false); }
@@ -30,14 +31,11 @@ void GitService::mutateFile(const QString& path, bool stage) {
         args << QStringLiteral(":(literal)%1").arg(found->originalPath);
     runMutation(operation, args);
 }
-void GitService::discardFile(const QString& path) {
+void GitService::setDiscarder(Discarder discarder) { discarder_ = std::move(discarder); }
+
+void GitService::discardFile(const QString& path, const QString& revision) {
     const QString operation = QStringLiteral("discard");
-    if (runner_) {
-        emit mutationFinished(operation, false,
-                              tr("Discard Changes is unavailable on this machine."));
-        return;
-    }
-    const QString absolutePath = canonicalEntryPath(path);
+    const QString absolutePath = resolveEntryPath(path);
     const QString relative = QDir(repositoryRoot_).relativeFilePath(absolutePath);
     const auto found = std::find_if(snapshot_.files.cbegin(), snapshot_.files.cend(),
                                     [&](const GitFileStatus& file) {
@@ -47,6 +45,10 @@ void GitService::discardFile(const QString& path) {
         relative == ".." || relative.startsWith("../") || found == snapshot_.files.cend()) {
         emit mutationFinished(operation, false,
                               tr("Refresh Source Control before changing this file."));
+        return;
+    }
+    if (runner_) {
+        discardOnMachine(relative, revision);
         return;
     }
     if (found->untracked) {
@@ -59,6 +61,31 @@ void GitService::discardFile(const QString& path) {
     }
     runMutation(operation, {QStringLiteral("restore"), QStringLiteral("--worktree"),
                             QStringLiteral("--"), QStringLiteral(":(literal)%1").arg(relative)});
+}
+
+void GitService::discardOnMachine(const QString& relative, const QString& revision) {
+    const QString operation = QStringLiteral("discard");
+    if (!discarder_ || revision.isEmpty()) {
+        emit mutationFinished(operation, false,
+                              tr("Discard Changes is unavailable for this file on the machine."));
+        return;
+    }
+    if (mutationRunning_) {
+        emit mutationFinished(operation, false, tr("Another Git action is running."));
+        return;
+    }
+    const quint64 generation = workspaceGeneration_;
+    mutationRunning_ = true;
+    emit mutationRunningChanged(true);
+    discarder_(repositoryRoot_, relative, revision,
+               [this, generation, operation](const QString& error) {
+                   mutationRunning_ = false;
+                   emit mutationRunningChanged(false);
+                   if (generation != workspaceGeneration_)
+                       return;
+                   emit mutationFinished(operation, error.isEmpty(), error);
+                   refresh();
+               });
 }
 
 void GitService::commitStaged(const QString& message) {
