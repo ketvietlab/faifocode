@@ -162,12 +162,13 @@ class OwnerGitActionsTest final : public QObject {
         for (const QString& file :
              {QString(), QString("../outside.txt"), outside, QString("sub/../../outside.txt"),
               QString("./tracked.txt"), QString(".git/config"), QString("sub/.git/config"),
-              QString("tracked.txt/"), QString("tracked.txt") + QChar(0) + "x"})
+              QString("tracked.txt/"), QString(":(top)tracked.txt"), QString(":/"),
+              QString("tracked.txt") + QChar(0) + "x"})
             QVERIFY2(code(discard(root_, file, revision)) == "invalid_path", qPrintable(file));
-        // An option, pathspec magic or a glob is only ever a file name.
-        for (const QString& file : {QString("--staged"), QString("--source=HEAD~1"),
-                                    QString("--pathspec-from-file=x"), QString(":(top)tracked.txt"),
-                                    QString(":/"), QString("*.txt"), QString("tracked.tx?")})
+        // An option or a glob is only ever a file name.
+        for (const QString& file :
+             {QString("--staged"), QString("--source=HEAD~1"), QString("--pathspec-from-file=x"),
+              QString("*.txt"), QString("tracked.tx?")})
             QVERIFY2(code(discard(root_, file, revision)) == "conflict", qPrintable(file));
         QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("edited\n"));
         QCOMPARE(contents(outside), QByteArray("outside\n"));
