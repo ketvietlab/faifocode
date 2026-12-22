@@ -53,7 +53,7 @@ class CodexAppServer final : public QObject {
     [[nodiscard]] QString executable() const;
     [[nodiscard]] bool usesDaemon() const noexcept { return daemonMode_; }
     // The daemon connection, shared with the machine's backend; null in direct mode.
-    [[nodiscard]] remote::DaemonClient* daemonClient() const noexcept { return daemon_; }
+    [[nodiscard]] remote::DaemonClient* daemonClient() const noexcept;
     [[nodiscard]] QVariantMap backgroundTaskAccess() const;
     [[nodiscard]] bool hasCompactWindowSupport() const noexcept;
     [[nodiscard]] bool hasArchiveSupport() const noexcept;

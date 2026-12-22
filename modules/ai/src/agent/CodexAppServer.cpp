@@ -322,6 +322,8 @@ QJsonObject CodexAppServer::permissionParams(const QString& profile, bool turn) 
     return result;
 }
 
+remote::DaemonClient* CodexAppServer::daemonClient() const noexcept { return daemon_; }
+
 QJsonObject CodexAppServer::daemonTurnOptions(const QString& model, const QString& effort,
                                               const QString& sandboxType, const QString& provider) {
     QJsonObject options{{QStringLiteral("permission"),
