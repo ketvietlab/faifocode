@@ -1146,6 +1146,37 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
         QVERIFY2(!safe.contains(QStringLiteral("sample")), qPrintable(safe));
         QVERIFY2(safe.contains(QStringLiteral("redacted")), qPrintable(safe));
     }
+
+    // A single quote inside an embedded URL does not end it before its credentials.
+    for (const QString& line : {QStringLiteral("Ran: curl https://user:sam'ple@host/a now"),
+                                QStringLiteral("Ran: curl https://sam'ple:x@host/a now"),
+                                QStringLiteral("Ran: curl \"https://user:sam'ple@host/a\" -v"),
+                                QStringLiteral("Ran: curl 'https://user:sam'ple@host/a' -v"),
+                                QStringLiteral("Ran: curl https://user:sam'@host/a now"),
+                                QStringLiteral("Ran: curl https://host/a?access_token=sam'ple now"),
+                                QStringLiteral("see https://host/a#code=sam'ple now")}) {
+        const QString safe = TranscriptSanitizer::text(line);
+        QVERIFY2(!safe.contains(QStringLiteral("sam")) && !safe.contains(QStringLiteral("ple")),
+                 qPrintable(safe));
+        QVERIFY2(safe.contains(QStringLiteral("redacted")), qPrintable(safe));
+    }
+    // Quotes around or after a URL stay as written.
+    for (const QString& line :
+         {QStringLiteral("open 'https://example.test/a' now"),
+          QStringLiteral("('https://example.test/a?page=2'), next"),
+          QStringLiteral("it's at https://example.test/docs's page"),
+          QStringLiteral("read https://example.test's docs"),
+          QStringLiteral("don't use http://localhost:8080/' here"),
+          QStringLiteral("{'url':'https://example.test','mail':'me@example.test'}"),
+          QStringLiteral("['https://example.test/a','b']")})
+        QCOMPARE(TranscriptSanitizer::text(line), line);
+    // The quote that closes a quoted URL is not part of it.
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("get 'https://user:sample@host/a' done")),
+             QStringLiteral("get 'https://redacted:redacted@host/a' done"));
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("{'a':'https://u:sample@host','b':'c'}")),
+             QStringLiteral("{'a':'https://redacted:redacted@host','b':'c'}"));
+    QCOMPARE(TranscriptSanitizer::text(QStringLiteral("x 'https://host/a?token=sample', y")),
+             QStringLiteral("x 'https://host/a?token=%5Bredacted%5D', y"));
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {
