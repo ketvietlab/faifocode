@@ -88,7 +88,8 @@ class ConnectionsScene final : public QWidget {
     explicit ConnectionsScene(QWidget* parent) : QWidget(parent) {
         setObjectName(QStringLiteral("remoteConnectionsScene"));
         setAccessibleName(
-            QStringLiteral("FaifoCode Agent Workspace on a Mac and FaifoCode App on a phone"));
+            QStringLiteral("FaifoCode Agent Workspace on a %1 and FaifoCode App on a phone")
+                .arg(faifocode::remote::machineNoun()));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setNarrow(false);
     }
@@ -343,7 +344,9 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
 
     stepsHeader_ = new QGridLayout;
     chrome_geometry::verticalSpacing(stepsHeader_, 8);
-    auto* stepsTitle = text(QStringLiteral("From this Mac to your phone"), "introSection", this);
+    auto* stepsTitle =
+        text(QStringLiteral("From this %1 to your phone").arg(faifocode::remote::machineNoun()),
+             "introSection", this);
     stepsTitle->setWordWrap(false);
     stepsHeader_->addWidget(stepsTitle, 0, 0);
     stepsNote_ =
@@ -354,10 +357,14 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
     steps_ = new QGridLayout;
     chrome_geometry::horizontalSpacing(steps_, 28);
     chrome_geometry::verticalSpacing(steps_, 22);
-    const std::pair<const char*, const char*> stepTexts[] = {
-        {"Sign in on this Mac", "Use the same KetSuite account on both devices."},
-        {"Scan with FaifoCode App", "Open the app on your phone and scan the pairing code."},
-        {"Confirm, then continue", "Match the codes and approve your phone on this Mac."}};
+    const QString noun = faifocode::remote::machineNoun();
+    const std::pair<QString, QString> stepTexts[] = {
+        {QStringLiteral("Sign in on this %1").arg(noun),
+         QStringLiteral("Use the same KetSuite account on both devices.")},
+        {QStringLiteral("Scan with FaifoCode App"),
+         QStringLiteral("Open the app on your phone and scan the pairing code.")},
+        {QStringLiteral("Confirm, then continue"),
+         QStringLiteral("Match the codes and approve your phone on this %1.").arg(noun)}};
     for (int index = 0; index < 3; ++index) {
         auto* cell = new QWidget(this);
         cell->setObjectName(QStringLiteral("remoteWelcomeStep%1").arg(index + 1));
@@ -378,13 +385,12 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
         auto* words = new QVBoxLayout;
         chrome_geometry::margins(words, 0, 8, 0, 0);
         chrome_geometry::spacing(words, 7);
-        auto* stepTitle = text(QString::fromUtf8(stepTexts[index].first), "introStepTitle", cell);
+        auto* stepTitle = text(stepTexts[index].first, "introStepTitle", cell);
         cell->setAccessibleName(QStringLiteral("Step %1: %2. %3")
                                     .arg(index + 1)
-                                    .arg(QString::fromUtf8(stepTexts[index].first),
-                                         QString::fromUtf8(stepTexts[index].second)));
+                                    .arg(stepTexts[index].first, stepTexts[index].second));
         words->addWidget(stepTitle);
-        words->addWidget(text(QString::fromUtf8(stepTexts[index].second), "introNote", cell));
+        words->addWidget(text(stepTexts[index].second, "introNote", cell));
         words->addStretch();
         row->addLayout(words, 1);
         stepCells_.append(cell);

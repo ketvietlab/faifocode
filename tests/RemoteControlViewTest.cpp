@@ -33,6 +33,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPixmap>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSignalSpy>
@@ -63,6 +64,7 @@ class RemoteControlViewTest final : public QObject {
 
   private slots:
     void initTestCase();
+    void thisComputerIsNamedForItsSystem();
     void opensOnSignInPrompt();
     void sectionsFollowTheMock();
     void linuxPairingStaysReachableWithoutThePhoneRelay();
@@ -82,6 +84,15 @@ class RemoteControlViewTest final : public QObject {
 namespace {
 // The application's theme, as main() has it: the palette and stylesheet follow faifo::Appearance.
 ThemeManager* appTheme = nullptr;
+
+// How the screens call this computer, spelled out here so the test checks the words themselves.
+#if defined(Q_OS_MACOS)
+const QString thisComputerNoun = QStringLiteral("Mac");
+#elif defined(Q_OS_WIN)
+const QString thisComputerNoun = QStringLiteral("PC");
+#else
+const QString thisComputerNoun = QStringLiteral("computer");
+#endif
 } // namespace
 
 void RemoteControlViewTest::initTestCase() {
@@ -513,6 +524,25 @@ void RemoteControlViewTest::linuxMachineIconsFollowTheTheme() {
     appearance.setMode(faifo::Appearance::Mode::Light);
 }
 
+void RemoteControlViewTest::thisComputerIsNamedForItsSystem() {
+    RemoteControlView view;
+    auto* steps = view.findChild<QLabel*>(QStringLiteral("remotePairingSteps"));
+    QVERIFY(steps);
+    QCOMPARE(steps->text(), QStringLiteral("1.  Scan this code.\n"
+                                           "2.  Compare the confirmation codes.\n"
+                                           "3.  Approve this device on your %1.")
+                                .arg(thisComputerNoun));
+#if !defined(Q_OS_MACOS)
+    // Nothing on the page, its pairing dialog or its introduction calls this computer a Mac.
+    static const QRegularExpression mac(QStringLiteral("\\bMac\\b"));
+    for (const QWidget* widget : view.findChildren<QWidget*>()) {
+        const auto* label = qobject_cast<const QLabel*>(widget);
+        const QString shown = label != nullptr ? label->text() : widget->accessibleName();
+        QVERIFY2(!shown.contains(mac), qPrintable(shown));
+    }
+#endif
+}
+
 void RemoteControlViewTest::opensOnSignInPrompt() {
     RemoteControlView view;
     view.resize(840, 720);
@@ -733,9 +763,9 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
         view.findChild<QLabel*>(QStringLiteral("remoteOverviewDescription"));
     QVERIFY(pageTitle && pageSubtitle && overviewDescription);
     QVERIFY(pageTitle->isVisible());
-    QCOMPARE(
-        pageSubtitle->text(),
-        QStringLiteral("Phones that access this Mac and Linux machines this desktop can use."));
+    QCOMPARE(pageSubtitle->text(),
+             QStringLiteral("Phones that access this %1 and Linux machines this desktop can use.")
+                 .arg(thisComputerNoun));
     QCOMPARE(overviewDescription->text(), QStringLiteral("Ready for your connected devices"));
     auto* overview = view.findChild<QWidget*>(QStringLiteral("remoteConnectionOverview"));
     QVERIFY(overview && overview->isVisible());

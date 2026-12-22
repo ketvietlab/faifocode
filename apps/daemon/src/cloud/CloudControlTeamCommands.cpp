@@ -1,4 +1,5 @@
 #include "SidebarRepository.h"
+#include "ThisMachine.h"
 // ADR 0116: team commands from paired phones, sealed to this Mac and answered sealed to the
 // device that sent them. The rules are the session host's; this file only checks that the
 // command is for this Mac and its owner, and names repositories by their catalog ids.
@@ -58,7 +59,8 @@ void CloudControlClient::executeTeamCommand(const QJsonObject& command, const QJ
         content.value(QStringLiteral("recipientDeviceId")).toString() != machineId_ ||
         content.value(QStringLiteral("recipientKeyVersion")).toInt() != machineKeyVersion_) {
         answer(scoped, refusal(QStringLiteral("team_scope_forbidden"),
-                               QStringLiteral("This device may not act on this Mac's teams.")));
+                               QStringLiteral("This device may not act on this %1's teams.")
+                                   .arg(faifocode::remote::machineNoun())));
         return;
     }
     QJsonObject localPayload = payload;
@@ -84,7 +86,8 @@ void CloudControlClient::executeTeamCommand(const QJsonObject& command, const QJ
         }
         if (repository.isEmpty()) {
             answer(scoped, refusal(QStringLiteral("repository_not_found"),
-                                   QStringLiteral("The repository is no longer on this Mac.")));
+                                   QStringLiteral("The repository is no longer on this %1.")
+                                       .arg(faifocode::remote::machineNoun())));
             return;
         }
         localPayload.insert(QStringLiteral("repository"), repository);
