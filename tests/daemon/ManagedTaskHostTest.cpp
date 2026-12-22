@@ -352,6 +352,36 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(turns(log), 2);
     }
 
+    // Without a systemd user manager no Linux machine can contain a job: the start is refused
+    // with what is missing, and leaves no task behind. The other causes: LinuxProbeWaitTest.
+    void aMachineThatCannotContainAJobSaysWhy() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only Linux jobs need the systemd user manager.");
+#else
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath("never-start-provider"));
+        SessionHost host(&journal, &adapter);
+        const auto bus = qgetenv("DBUS_SESSION_BUS_ADDRESS");
+        const bool hadBus = qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS");
+        const auto restore = qScopeGuard([&] {
+            hadBus ? qputenv("DBUS_SESSION_BUS_ADDRESS", bus)
+                   : qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+        });
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/faifocode-test-bus");
+        const auto refused =
+            command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
+        QCOMPARE(refused.value("error_code"), "containment_unavailable");
+        const auto shown = QJsonDocument(refused).toJson();
+        QVERIFY2(shown.contains("Background commands cannot run on this Linux machine: "),
+                 shown.constData());
+        QVERIFY2(shown.contains("loginctl enable-linger"), shown.constData());
+        QVERIFY(journal.backgroundTasks().nonterminal().value("tasks").toArray().isEmpty());
+#endif
+    }
+
     void childKeepsItsOwnApprovalBrokerAfterOwnerApprovesStart() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
