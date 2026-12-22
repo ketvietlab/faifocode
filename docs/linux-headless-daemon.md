@@ -167,7 +167,8 @@ daemon automatically and must run as the daemon's OS user.
 
 SIGTERM/SIGINT wake the Qt event loop and shut the daemon down normally; the next
 start reconciles interrupted turns from the journal. Restarting the service still
-interrupts provider work. Check active turns/approvals and wait for idle before
+interrupts provider work and ends the terminals open on the machine (`faifoctl call
+pty.list` lists them). Check active turns/approvals and wait for idle before
 switching `current` to a complete new version and restarting. Never replace a
 single executable in an existing deployment.
 

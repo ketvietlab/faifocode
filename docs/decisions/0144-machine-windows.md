@@ -120,6 +120,7 @@ never hidden, and it never reads This Mac.
 4. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
    operations and decision. Until then the Terminal is disabled in a machine
    window.
+   Decided in [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md).
 
 After phase 3, `MachineWorkspaceView` serves only the hosted-service route.
 
