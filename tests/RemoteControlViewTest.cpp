@@ -589,6 +589,12 @@ void RemoteControlViewTest::theDesktopCaptureNamesThisComputer() {
                 QStringLiteral("intro-desktop-capture-%1.png")
                     .arg(dark ? QStringLiteral("dark") : QStringLiteral("light")))));
     }
+    // The page the capture is shown on, for the screenshots.
+    RemoteControlView view;
+    view.resize(1100, 900);
+    view.show();
+    QTest::qWait(1);
+    captureWindow(view, QStringLiteral("signed-out-page"));
 }
 
 void RemoteControlViewTest::opensOnSignInPrompt() {
