@@ -1,0 +1,138 @@
+#include "editor/LspDefinitionClient.h"
+#include "editor/EditorWidget.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <chrono>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <thread>
+
+#ifdef Q_OS_WIN
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace {
+
+// Each step of the slow server stays within the client's 8 second limit; both together do not.
+constexpr auto serverStepDelay = std::chrono::milliseconds(4500);
+
+// This test binary, started under the name clangd, is the language server the client talks to.
+int serveSlowly() {
+#ifdef Q_OS_WIN
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
+    for (;;) {
+        constexpr std::string_view lengthHeader = "Content-Length: ";
+        qsizetype length = 0;
+        std::string line;
+        while (std::getline(std::cin, line) && line != "\r") {
+            if (line.starts_with(lengthHeader))
+                length = std::stoll(line.substr(lengthHeader.size()));
+        }
+        if (!std::cin || length <= 0)
+            return 0;
+        QByteArray body(length, '\0');
+        if (!std::cin.read(body.data(), length))
+            return 0;
+        const auto message = QJsonDocument::fromJson(body).object();
+        const auto method = message.value(QStringLiteral("method")).toString();
+        QJsonObject result;
+        if (method == QStringLiteral("initialize")) {
+            result = {{QStringLiteral("capabilities"),
+                       QJsonObject{{QStringLiteral("textDocumentSync"), 1},
+                                   {QStringLiteral("definitionProvider"), true}}}};
+        } else if (method == QStringLiteral("textDocument/definition")) {
+            const QJsonObject start{{QStringLiteral("line"), 0}, {QStringLiteral("character"), 4}};
+            result = {{QStringLiteral("uri"), message.value(QStringLiteral("params"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("textDocument"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("uri"))},
+                      {QStringLiteral("range"), QJsonObject{{QStringLiteral("start"), start}}}};
+        } else {
+            continue;
+        }
+        std::this_thread::sleep_for(serverStepDelay);
+        const auto reply =
+            QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                                      {QStringLiteral("id"), message.value(QStringLiteral("id"))},
+                                      {QStringLiteral("result"), result}})
+                .toJson(QJsonDocument::Compact);
+        const QByteArray frame =
+            "Content-Length: " + QByteArray::number(reply.size()) + "\r\n\r\n" + reply;
+        std::fwrite(frame.constData(), 1, static_cast<std::size_t>(frame.size()), stdout);
+        std::fflush(stdout);
+    }
+}
+
+bool write(const QString& path, const QByteArray& content) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+} // namespace
+
+class LspDefinitionClientTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    // The first lookup of a session starts clangd. On Windows that start alone can take seconds,
+    // so it must not be taken out of the time the lookup itself is allowed.
+    void aSlowStartLeavesTheLookupItsOwnTime() {
+        QTemporaryDir bin;
+        QTemporaryDir workspace;
+        QVERIFY(bin.isValid() && workspace.isValid());
+#ifdef Q_OS_WIN
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), bin.filePath("clangd.exe")));
+#else
+        QVERIFY(QFile::link(QCoreApplication::applicationFilePath(), bin.filePath("clangd")));
+#endif
+        const QByteArray searchPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", searchPath); });
+        qputenv("PATH", QFile::encodeName(QDir::toNativeSeparators(bin.path())) +
+                            QDir::listSeparator().toLatin1() + searchPath);
+
+        const QString source = workspace.filePath(QStringLiteral("source.cpp"));
+        QVERIFY(write(source, "int value;\n"));
+        QVERIFY(write(workspace.filePath(QStringLiteral("compile_commands.json")), "[]\n"));
+        faifocode::EditorWidget editor;
+        QVERIFY(editor.loadFile(source).ok);
+
+        faifocode::LspDefinitionClient client;
+        bool answered = false;
+        faifocode::LspDefinitionClient::Result result;
+        QVERIFY(client.request(&editor, QPoint(4, 0), workspace.path(), {&editor},
+                               [&](const faifocode::LspDefinitionClient::Result& found) {
+                                   answered = true;
+                                   result = found;
+                               }));
+        QTRY_VERIFY_WITH_TIMEOUT(answered, 30000);
+        QVERIFY2(result.has_value(), "The client gave up on a server that was still within time");
+        QCOMPARE(result->size(), 1);
+        QCOMPARE(result->constFirst().line, 1);
+        QCOMPARE(result->constFirst().column, 4);
+    }
+};
+
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]).starts_with("--compile-commands-dir="))
+        return serveSlowly();
+    QApplication application(argc, argv);
+    LspDefinitionClientTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "LspDefinitionClientTest.moc"

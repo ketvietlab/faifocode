@@ -375,6 +375,9 @@ void LspDefinitionClient::sendDefinition() {
         {QStringLiteral("textDocument"), QJsonObject{{QStringLiteral("uri"), pending_->uri}}},
         {QStringLiteral("position"), lspPosition(pending_->position.y(), pending_->position.x())}};
     pending_->id = ++nextId_;
+    // Starting the server has a limit of its own. The lookup is timed from here, so a slow first
+    // start, seen on Windows, does not leave it with too little.
+    timeout_.start(requestTimeoutMs);
     write({{QStringLiteral("id"), pending_->id},
            {QStringLiteral("method"), QStringLiteral("textDocument/definition")},
            {QStringLiteral("params"), params}});
