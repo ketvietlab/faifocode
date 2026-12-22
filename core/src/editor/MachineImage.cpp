@@ -27,12 +27,19 @@ QByteArray selfContained(const QByteArray& svg) {
     while (!reader.atEnd()) {
         switch (reader.readNext()) {
         case QXmlStreamReader::StartElement: {
-            writer.writeStartElement(reader.namespaceUri().toString(), reader.name().toString());
+            // Names keep the prefixes they came with: Qt SVG looks for "xlink:href" by that name.
+            writer.writeStartElement(reader.qualifiedName().toString());
+            for (const QXmlStreamNamespaceDeclaration& declared : reader.namespaceDeclarations())
+                writer.writeAttribute(declared.prefix().isEmpty()
+                                          ? QStringLiteral("xmlns")
+                                          : QStringLiteral("xmlns:") + declared.prefix(),
+                                      declared.namespaceUri().toString());
             for (const QXmlStreamAttribute& attribute : reader.attributes()) {
                 if (attribute.name().compare(QLatin1String("href"), Qt::CaseInsensitive) == 0 &&
                     !staysInside(attribute.value().toString()))
                     continue;
-                writer.writeAttribute(attribute);
+                writer.writeAttribute(attribute.qualifiedName().toString(),
+                                      attribute.value().toString());
             }
             break;
         }
