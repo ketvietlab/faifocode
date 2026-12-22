@@ -17,6 +17,7 @@ class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QMouseEvent;
+class QPainter;
 class QPaintEvent;
 class QResizeEvent;
 class QTimer;
@@ -27,6 +28,7 @@ namespace faifocode {
 
 class TerminalSession;
 struct ColorScheme;
+enum class TerminalCursorShape;
 
 class TerminalView final : public QAbstractScrollArea {
     Q_OBJECT
@@ -39,6 +41,8 @@ class TerminalView final : public QAbstractScrollArea {
     // An empty family, or one this system does not have, uses the platform's fixed-pitch font.
     // The grid and the PTY take the new cell size at once.
     void setTypography(int fontSizePixels, int lineHeightPixels, const QString& fontFamily = {});
+    // A blinking block until this is called.
+    void setCursorStyle(TerminalCursorShape shape, bool blink);
     void start(const QString& workingDirectory);
     bool restart();
     void pasteClipboard();
@@ -94,6 +98,9 @@ class TerminalView final : public QAbstractScrollArea {
     void requestRender();
     void updateGeometryFromViewport();
     void updateScrollBar(bool preserveBottom);
+    // Blinks only a cursor that can be seen, so an idle terminal without focus never repaints.
+    void updateCursorBlink();
+    void paintCursor(QPainter& painter, const QRect& cell) const;
     void updateSearchGeometry();
     void rebuildSearchMatches();
     void activateSearchMatch(int index);
@@ -105,6 +112,9 @@ class TerminalView final : public QAbstractScrollArea {
     [[nodiscard]] QColor colorFor(VTermColor color, bool foreground) const;
     [[nodiscard]] VTermScreenCell cellAtVisiblePosition(int displayRow, int column) const;
     [[nodiscard]] int historyOffset() const;
+    // The row of the viewport the shell's cursor is on, which scrolling back moves past the end.
+    [[nodiscard]] int cursorDisplayRow() const;
+    [[nodiscard]] bool cursorInView() const;
     [[nodiscard]] CellPosition positionForPoint(const QPoint& point) const;
     [[nodiscard]] CellPosition viewportPositionForPoint(const QPoint& point) const;
     [[nodiscard]] bool cellIsSelected(int absoluteRow, int column) const;
@@ -119,6 +129,8 @@ class TerminalView final : public QAbstractScrollArea {
     int lineHeightPixels_{20};
     int leftPadding_{10};
     int topPadding_{8};
+    TerminalCursorShape cursorShape_;
+    bool cursorBlink_{true};
     bool cursorBlinkOn_{true};
     QColor foreground_;
     QColor background_;
