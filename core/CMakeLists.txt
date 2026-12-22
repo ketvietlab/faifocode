@@ -544,6 +544,10 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     add_library(faifocode_terminal_app_ui STATIC
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/panes/TerminalPaneArea.cpp
+        src/terminal_app/panes/TerminalPaneArea.h
+        src/terminal_app/panes/TerminalPaneTree.cpp
+        src/terminal_app/panes/TerminalPaneTree.h
     )
     target_link_libraries(faifocode_terminal_app_ui
         PUBLIC
@@ -920,6 +924,25 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_enable_warnings(faifocode_terminal_app_tests)
         faifocode_cm_add_test(faifocode_terminal_app_tests faifocode_terminal_app_tests)
         set_tests_properties(faifocode_terminal_app_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_pane_tree_tests tests/TerminalPaneTreeTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_tree_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_tree_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_tree_tests
+            faifocode_terminal_pane_tree_tests)
+
+        add_executable(faifocode_terminal_pane_area_tests tests/TerminalPaneAreaTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_area_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_area_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_area_tests
+            faifocode_terminal_pane_area_tests)
+        set_tests_properties(faifocode_terminal_pane_area_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
     endif()
