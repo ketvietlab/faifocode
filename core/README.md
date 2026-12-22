@@ -59,12 +59,12 @@ Run the development build:
 
 ```sh
 open "build/lite-dev/core/FaifoText.app"   # macOS
-open "build/lite-dev/core/FaifoTerm.app" # standalone terminal on macOS
+open "build/lite-dev/core/FaifoTerm.app" # FaifoTerm on macOS
 ./build/lite-dev/core/faifocode             # Linux
 build\\lite-dev\\core\\FaifoText.exe        # Windows
 ```
 
-### Standalone terminal for macOS
+### FaifoTerm for macOS
 
 macOS builds `FaifoTerm.app` by default alongside the editor; Finder, the
 Dock and the menu bar show it as FaifoTerm (ADR 0029), while the file name,
@@ -77,10 +77,16 @@ search, clear/restart, zoom, full screen, and system/light/dark appearance.
 The window is drawn by the Két Qt kit (`faifo::Style`, FaifoCode profile): document
 tabs with New tab, Find, Clear scrollback and Restart beside them, Két toasts for
 status messages, and terminal colours from Két DS tokens. It keeps the
-`appearance/theme` preference, and `terminal/fontFamily` overrides the profile's
-monospace family (Porto Faifo Mono when installed, then the platform's).
+`appearance/theme` preference.
 
-- `Cmd+T` opens a tab; `Cmd+W` closes the active tab.
+Each tab has a profile: font, colors, cursor, scrollback, start command, folder,
+environment, and whether the tab closes when its shell exits. The built-in
+Standard profile follows the app's light or dark appearance.
+[Settings](docs/settings.md#faifoterm-profiles) lists every field.
+
+- `Cmd+T` opens a tab and `Cmd+N` a window with the default profile; **File > New
+  Tab** and **New Window** list the others. `Cmd+W` closes the active tab.
+- **Shell > Profile** changes the active tab's profile; `Cmd+,` manages profiles.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.

@@ -11,12 +11,12 @@ _faifocode_start() {
 }
 _faifocode_folder=${${(%):-%x}:A:h}
 
-if [[ -n ${FAIFOCODE_ZDOTDIR+set} ]]; then
+if [[ -n $FAIFOCODE_ZDOTDIR ]]; then
     builtin export ZDOTDIR=$FAIFOCODE_ZDOTDIR
-    builtin unset FAIFOCODE_ZDOTDIR
 else
     builtin unset ZDOTDIR
 fi
+builtin unset FAIFOCODE_ZDOTDIR
 
 {
     if [[ -r ${ZDOTDIR-$HOME}/.zshenv ]]; then

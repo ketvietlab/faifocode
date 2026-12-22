@@ -27,6 +27,12 @@ compared with the resource at each start.
 | bash | `--init-file`; our file reads `/etc/profile` and the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` | The same files in the same order. `shopt login_shell` is off; `logout` and `~/.bash_logout` still work |
 | fish | `-C "source …"`, which runs after `config.fish` | The same files, read by fish itself |
 
+A FaifoTerm profile can name a command, which the login shell runs. When that command is only zsh, bash
+or fish, by name or path and with no more than `-l` and `-i`, the script goes to that shell instead of
+the login shell, and a bash without `-l` reads `~/.bashrc` as usual. Any other command runs exactly as
+written, without a script. The profile's environment is set first; its `ZDOTDIR` is the one zsh gets
+back.
+
 Any other shell, Windows, and a start where the scripts cannot be written get the plain login shell.
 `terminal/shellIntegration` (on by default) turns the scripts off. The terminal reads marks
 either way, so a shell or a remote host that prints its own keeps working.

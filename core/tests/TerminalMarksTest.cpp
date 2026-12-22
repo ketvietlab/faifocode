@@ -50,6 +50,7 @@ class TerminalMarksTest final : public QObject {
     void countsRepeatedMarksOnce();
     void toleratesMissingMarks();
     void followsTrimmedScrollback();
+    void followsALowerScrollbackLimit();
     void followsClearedScrollback();
     void followsClearedScreen();
     void followsResize_data();
@@ -170,6 +171,38 @@ void TerminalMarksTest::followsTrimmedScrollback() {
     session.feedOutput(prompt() + lines(6000));
     QCOMPARE(session.commands().size(), 0);
     QVERIFY(!changed.isEmpty());
+}
+
+void TerminalMarksTest::followsALowerScrollbackLimit() {
+    TerminalSession session;
+    session.feedOutput(run("first", lines(100, "first")));
+    session.feedOutput(run("second", lines(100, "second")));
+    session.feedOutput(prompt());
+    const int row = session.commands().at(1).outputEndRow - 1;
+    const qint64 line = session.lineAt(row);
+    const qint64 oldest = session.lineAt(0);
+    QSignalSpy changed(&session, &TerminalSession::commandsChanged);
+    QSignalSpy moved(&session, &TerminalSession::linesMoved);
+
+    // A profile with less scrollback, applied while the terminal runs.
+    session.setScrollbackLimit(90);
+    QCOMPARE(session.historyLineCount(), 90);
+    QCOMPARE(session.rowOfLine(oldest), -1);
+    QCOMPARE(session.lineText(session.rowOfLine(line)), QStringLiteral("second 99"));
+    QCOMPARE(moved.size(), 0); // Ids stay, as when output trims.
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(session.commands().size(), 1);
+    const TerminalCommand second = session.commands().constFirst();
+    QCOMPARE(second.command, QStringLiteral("second"));
+    QCOMPARE(session.lineText(second.outputEndRow - 1), QStringLiteral("second 99"));
+
+    // No scrollback at all: only the screen is left, and new output keeps the count.
+    session.setScrollbackLimit(0);
+    session.feedOutput("\r\n" + run("third", lines(5, "third")));
+    QCOMPARE(session.historyLineCount(), 0);
+    QCOMPARE(session.lineText(session.rowOfLine(line)), QStringLiteral("second 99"));
+    verifyRows(session, session.commands().constLast(), QStringLiteral("third 0"),
+               QStringLiteral("third 4"));
 }
 
 void TerminalMarksTest::followsClearedScrollback() {

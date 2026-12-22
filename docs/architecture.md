@@ -153,7 +153,9 @@ Qt application shell
     another computer. The path is not checked.
   - `commands()`, `commandsChanged` and `commandFinished`: each command with its prompt row, output
     rows, text, exit code and times. Rows change with scrolling; `id` does not. Rows are -1 when they
-    are not kept and while the alternate screen shows.
+    are not kept and while the alternate screen shows. A command has its record, with its text, from
+    the moment it starts: `commandsChanged` tells so, and `isRunning()` holds until `commandFinished`,
+    which also comes when the next prompt or the end of the shell is all that says it ended.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 
@@ -588,7 +590,7 @@ The desktop composes the native credential form in Settings → Providers.
 
 Explorer and Source Control render Két row recipes through Qt item delegates, retaining lazy filesystem loading, stable selection and inline rename. Explorer creates entries through an inline Két field and only writes after confirmation. Git mutations live in `GitService`: paths use the same canonical-entry normalization as diff requests, use literal Git pathspecs, serialize operations and suppress stale completion notifications after a workspace switch. Commit acts on the existing index only; it never stages files implicitly.
 
-`terminal/TerminalTab` now owns the shared session/view lifecycle for the standalone Terminal window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
+`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
 
 ### Pro sidebar presentation
 

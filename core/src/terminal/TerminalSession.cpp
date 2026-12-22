@@ -7,11 +7,6 @@
 #include <cstring>
 
 namespace faifocode {
-namespace {
-
-constexpr int maximumScrollbackLines = 5000;
-
-} // namespace
 
 TerminalSession::TerminalSession(QObject* parent)
     : QObject(parent), process_(), terminal_(vterm_new(24, 80)),
@@ -94,6 +89,26 @@ bool TerminalSession::mouseTrackingEnabled() const noexcept {
 VTermPos TerminalSession::cursorPosition() const noexcept { return cursor_; }
 
 bool TerminalSession::cursorVisible() const noexcept { return cursorVisible_; }
+
+void TerminalSession::setLaunch(const TerminalLaunch& launch) { process_.setLaunch(launch); }
+
+void TerminalSession::setScrollbackLimit(const int lines) {
+    scrollbackLimit_ = std::max(0, lines);
+    if (history_.size() > scrollbackLimit_) {
+        trimHistory();
+        emitMarkChanges();
+        emit contentChanged();
+    }
+}
+
+void TerminalSession::trimHistory() {
+    const int removed = static_cast<int>(history_.size()) - scrollbackLimit_;
+    if (removed <= 0)
+        return;
+    history_.remove(0, removed);
+    firstLine_ += removed;
+    emit historyTrimmed(removed);
+}
 
 bool TerminalSession::start(const QString& workingDirectory) {
     workingDirectory_ =
@@ -340,12 +355,7 @@ int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreen
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
     ++session->pushedRows_;
-    if (session->history_.size() > maximumScrollbackLines) {
-        const int removed = session->history_.size() - maximumScrollbackLines;
-        session->history_.remove(0, removed);
-        session->firstLine_ += removed;
-        emit session->historyTrimmed(removed);
-    }
+    session->trimHistory();
     return 1;
 }
 
