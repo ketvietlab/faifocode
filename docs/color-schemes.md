@@ -484,7 +484,7 @@ a `function`, a member after `.` or `->` a `property`, an ALL_CAPS name a
 `constant`, and a PascalCase name or one after `class` / `new` / `extends` a
 `type`. These are lexical guesses; other identifiers stay `variable`. Other
 functions/constants remain deterministic lexical fallbacks, without semantic
-inference. Standalone Terminal preserves its historical page background only for
+inference. FaifoTerm preserves its historical page background only for
 reserved built-ins; custom schemes use their canonical terminal background.
 
 ## Managing schemes in Settings
@@ -560,7 +560,7 @@ sidebar/list/tab colors solely through this override table.
 Main-window editor, terminal and diff consumers use canonical snapshots in place.
 Terminal panels retain the snapshot for subsequently opened tabs. Diff background
 colors preserve imported alpha by compositing over the panel; unchanged built-ins
-keep the kit's original soft tints. Pro chat, Markdown/Mermaid and standalone Terminal consume live snapshots too.
+keep the kit's original soft tints. Pro chat, Markdown/Mermaid and FaifoTerm consume live snapshots too.
 The kit is pinned to PR #57's develop merge. Fenced-code formatting shares a
 canonical document highlighter; it compares cached styles on ordinary text
 updates and rehighlights only when the scheme changes. The Markdown preview and the
