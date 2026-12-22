@@ -802,7 +802,8 @@ paths are listed and writes are allowed.
   cannot write, the daemon copies it to the trash in the account's home and then
   removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
   and is refused when the item changes meanwhile or holds something that cannot
-  be copied.
+  be copied. Each entry is compared again right before it is removed. If one
+  changed, it and the rest stay in place, and the trash keeps the complete copy.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
 

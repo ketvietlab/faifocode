@@ -209,9 +209,9 @@ void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, co
     environment.insert(QStringLiteral("GIT_CONFIG_COUNT"), QString::number(count));
 }
 
-// Which state of a working tree entry the owner was shown: any write, replacement or removal
-// since gives another value. Empty for what Discard does not handle, such as a folder.
-QByteArray entryRevision(const QString& path) {
+// Which state of a file on disk the owner was shown: any write, replacement or removal since
+// gives another value. Empty for what Discard does not handle, such as a folder.
+QByteArray fileRevision(const QString& path) {
 #if defined(Q_OS_UNIX)
     struct stat status{};
     if (::lstat(QFile::encodeName(path).constData(), &status) != 0)
@@ -249,6 +249,8 @@ QByteArray entryRevision(const QString& path) {
 
 struct StatusEntry {
     QByteArray path;
+    // What Discard would do and bring back: the kind of change, and the staged mode and object.
+    QByteArray change;
     char worktree{'.'};
     bool untracked{false};
     bool unmerged{false};
@@ -260,7 +262,8 @@ QList<StatusEntry> statusEntries(const QByteArray& porcelain) {
     for (qsizetype index = 0; index < records.size(); ++index) {
         const auto& record = records.at(index);
         if (record.startsWith("? ")) {
-            entries.append({.path = record.mid(2), .worktree = '?', .untracked = true});
+            entries.append(
+                {.path = record.mid(2), .change = "?", .worktree = '?', .untracked = true});
             continue;
         }
         const int fields = record.startsWith("1 ")   ? 8
@@ -274,14 +277,30 @@ QList<StatusEntry> statusEntries(const QByteArray& porcelain) {
             position = record.indexOf(' ', position);
             position = position < 0 ? -1 : position + 1;
         }
-        if (position > 0)
-            entries.append(
-                {.path = record.mid(position), .worktree = record.at(3), .unmerged = fields == 10});
+        if (position > 0) {
+            // `1 XY <sub> <mH> <mI> <mW> <hH> <hI> <path>`; a renamed entry starts the same way.
+            const auto values = record.first(position).split(' ');
+            const QByteArray change =
+                fields == 10 ? QByteArray("u")
+                             : record.mid(3, 1) + '-' + values.value(4) + '-' + values.value(7);
+            entries.append({.path = record.mid(position),
+                            .change = change,
+                            .worktree = record.at(3),
+                            .unmerged = fields == 10});
+        }
         // The path a renamed entry had follows as a record of its own.
         if (fields == 9)
             ++index;
     }
     return entries;
+}
+
+// The revision of one entry: the change Git reports and the file on disk. The file alone is not
+// enough. Unstaging a deletion turns a new file, which goes to the Trash, into a tracked one,
+// which is overwritten, without touching the file.
+QByteArray entryRevision(const QString& root, const StatusEntry& entry) {
+    const auto file = fileRevision(QDir(root).filePath(QString::fromUtf8(entry.path)));
+    return file.isEmpty() ? QByteArray{} : entry.change + '-' + file;
 }
 
 // Adds one header record per discardable entry to a status reply. Porcelain v2 tells readers to
@@ -291,7 +310,7 @@ void appendRevisions(const QString& root, QByteArray& porcelain) {
     for (const auto& entry : statusEntries(porcelain)) {
         if (entry.worktree == '.')
             continue;
-        const auto revision = entryRevision(QDir(root).filePath(QString::fromUtf8(entry.path)));
+        const auto revision = entryRevision(root, entry);
         if (revision.isEmpty())
             continue;
         const QByteArray header = "# faifocode.revision " + revision + ' ' + entry.path + '\0';
@@ -471,6 +490,12 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
         return refused;
     disableFilters(checkout.environment, filters, false);
 
+    // Read before the status, so only the checks below stand between the status and the change.
+    const auto attribute = runIn(checkout, {"check-attr", "-z", "filter", "--", file});
+    if (!attribute.failure.isEmpty() || attribute.exitCode != 0)
+        return gitFailure(attribute, "Git could not read this file's attributes.");
+    const auto filter = attribute.output.split('\0').value(2);
+
     // Git says what the change is now; the window only names the file and what it was shown.
     const QString pathspec = ":(literal)" + file;
     const auto status = runIn(checkout, {"status", "--porcelain=v2", "-z", "--untracked-files=all",
@@ -478,21 +503,21 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
     if (!status.failure.isEmpty() || status.exitCode != 0)
         return gitFailure(status, "Git could not read this file's state.");
     const auto entries = statusEntries(status.output);
+    // A staged deletion and a new file of the same name are two entries. Discard is about the one
+    // in the working tree.
     const auto entry = std::find_if(entries.cbegin(), entries.cend(), [&](const auto& candidate) {
-        return candidate.path == file.toUtf8();
+        return candidate.path == file.toUtf8() && candidate.worktree != '.';
     });
     const auto conflict = [] {
         return failure("conflict", "The file changed on the machine after it was shown. Review it "
                                    "again before discarding.");
     };
-    if (entry == entries.cend() || entry->worktree == '.')
+    const auto unchanged = [&] { return entryRevision(checkout.root, *entry) == expected; };
+    if (entry == entries.cend() || !unchanged())
         return conflict();
-    const QString path = QDir(checkout.root).filePath(file);
     if (entry->untracked) {
-        if (entryRevision(path) != expected)
-            return conflict();
         // Git has no copy of a new file, so it goes to the account's Trash on this machine.
-        if (!moveFileToTrash(path, [&] { return entryRevision(path) == expected; }))
+        if (!moveFileToTrash(QDir(checkout.root).filePath(file), unchanged))
             return failure("trash_failed", "The file could not be moved to this machine's Trash.");
         return {{"ok", true}, {"changed", true}, {"trashed", true}};
     }
@@ -502,15 +527,9 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
                        "Use a terminal on this machine to discard this kind of change.");
     // Filters never run here, so a file that needs one would come back as its stored form, such as
     // a Git LFS pointer. The attribute decides: its driver may be set where this cannot see it.
-    const auto attribute = runIn(checkout, {"check-attr", "-z", "filter", "--", file});
-    if (!attribute.failure.isEmpty() || attribute.exitCode != 0)
-        return gitFailure(attribute, "Git could not read this file's attributes.");
-    const auto filter = attribute.output.split('\0').value(2);
     if (filter != "unspecified" && filter != "unset")
         return failure("filter_required", "This file uses a Git filter, such as Git LFS. Discard "
                                           "it from a terminal on this machine.");
-    if (entryRevision(path) != expected)
-        return conflict();
     const auto restored = runIn(checkout, {"restore", "--worktree", "--", pathspec});
     if (!restored.failure.isEmpty() || restored.exitCode != 0)
         return gitFailure(restored, "Git could not restore this file.");

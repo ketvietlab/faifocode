@@ -79,6 +79,7 @@ struct TreeEntry {
     std::filesystem::path path;
     mode_t mode{};
     ino_t inode{};
+    nlink_t links{};
     off_t size{};
     timespec modified{};
     timespec changed{};
@@ -90,6 +91,27 @@ struct TreeEntry {
                changed.tv_sec == other.changed.tv_sec && changed.tv_nsec == other.changed.tv_nsec;
     }
 };
+
+TreeEntry entryOf(const std::filesystem::path& path, const struct stat& state) {
+    return {path,          state.st_mode, state.st_ino, state.st_nlink,
+            state.st_size, state.st_mtim, state.st_ctim};
+}
+
+// Whether an entry is still what was copied, while the rest of its tree is being removed.
+bool stillCopied(const TreeEntry& copied) {
+    struct stat state{};
+    if (::lstat(copied.path.c_str(), &state) != 0)
+        return false;
+    auto now = entryOf(copied.path, state);
+    // Removing its children changed a folder. It is removed only when empty, so what matters is
+    // that it is the same folder.
+    if (S_ISDIR(copied.mode))
+        return now.mode == copied.mode && now.inode == copied.inode;
+    // Removing another name of the same file changes this time as well.
+    if (copied.links > 1)
+        now.changed = copied.changed;
+    return now == copied;
+}
 
 struct Tree {
     std::vector<TreeEntry> entries;
@@ -118,8 +140,7 @@ Tree readTree(const QString& root, const TrashLimits& limits) {
             (folder && ::access(path.c_str(), R_OK | W_OK | X_OK) != 0))
             return false;
         bytes += folder ? 0 : static_cast<qint64>(state.st_size);
-        tree.entries.push_back(
-            {path, state.st_mode, state.st_ino, state.st_size, state.st_mtim, state.st_ctim});
+        tree.entries.push_back(entryOf(path, state));
         return true;
     };
     const fs::path top(QFile::encodeName(root).toStdString());
@@ -167,7 +188,8 @@ bool copyFileToTrash(const QString& path, const QString& dataHome,
 }
 
 QString copyItemToTrash(const QString& path, const QString& dataHome, const TrashLimits& limits,
-                        const std::function<void()>& beforeRemoval) {
+                        const std::function<void()>& beforeRemoval,
+                        const std::function<void(const QString&)>& beforeEntry) {
     const Tree tree = readTree(path, limits);
     if (!tree.problem.isEmpty())
         return tree.problem;
@@ -190,7 +212,7 @@ QString copyItemToTrash(const QString& path, const QString& dataHome, const Tras
     }
     if (copied && beforeRemoval)
         beforeRemoval();
-    const bool same = copied && readTree(path, limits).entries == tree.entries;
+    bool same = copied && readTree(path, limits).entries == tree.entries;
     size_t removed = 0;
     if (same) {
         for (const auto& entry : tree.entries)
@@ -198,8 +220,12 @@ QString copyItemToTrash(const QString& path, const QString& dataHome, const Tras
                 ::chmod(QFile::encodeName(copyOf(entry)).constData(), entry.mode & 0777);
         // Children first, and only what was copied: a file added meanwhile keeps its folder.
         for (auto entry = tree.entries.rbegin(); entry != tree.entries.rend(); ++entry) {
+            if (beforeEntry)
+                beforeEntry(QFile::decodeName(entry->path.c_str()));
+            // Emptying a large folder takes a while, and a file can be written meanwhile.
+            same = stillCopied(*entry);
             std::error_code error;
-            if (!std::filesystem::remove(entry->path, error))
+            if (!same || !std::filesystem::remove(entry->path, error))
                 break;
             ++removed;
         }
@@ -207,6 +233,9 @@ QString copyItemToTrash(const QString& path, const QString& dataHome, const Tras
             return {};
     }
     // Once something is gone from the original, the complete copy is the only one left of it.
+    if (removed > 0 && !same)
+        return QStringLiteral("The folder changed while it was moved to the Trash, so the rest of "
+                              "it was kept. The Trash has a complete copy from before the change.");
     if (removed > 0)
         return QStringLiteral("Part of the folder could not be removed. The Trash has a complete "
                               "copy of it.");

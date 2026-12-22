@@ -123,9 +123,11 @@ to the Trash in the account's home and then removes the original.
 - **Revision.** A successful `git.run` status reply ends with one header record,
   `# faifocode.revision <revision> <path>`, for each entry Discard accepts.
   Porcelain v2 readers skip headers they do not know. The window sends back the
-  revision its menu was opened on. The daemon refuses with `conflict` when the
-  file was written, replaced, removed or restored since then. The check runs just
-  before the change; a write in that last moment is not detected.
+  revision its menu was opened on. It covers the file on disk, whether Git tracks
+  it, and the staged mode and object. The daemon refuses with `conflict` when the
+  file was written, replaced, removed or restored since then, or when staging or
+  unstaging changed what Discard would do. The check runs just before the change;
+  a write or a staging in that last moment is not detected.
 - **Scope.** `file` is one path relative to the registered checkout. Absolute
   paths, `..`, `.git` and folders reached through a link are refused, and the name
   always reaches Git as a literal pathspec after `--`.

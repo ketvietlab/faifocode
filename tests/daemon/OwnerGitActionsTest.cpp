@@ -160,6 +160,33 @@ class OwnerGitActionsTest final : public QObject {
         QCOMPARE(code(discard(root_, "tracked.txt", {})), QString("revision_required"));
     }
 
+    // The file is not touched, but Discard would now overwrite it instead of moving it to the
+    // Trash, or bring back another text than the one shown.
+    void discardRefusesAFileWhoseStagedStateChangedAfterItWasShown() {
+        QVERIFY(git(root_, {"rm", "-q", "--cached", "tracked.txt"}));
+        QVERIFY(writeFile(root_ + "/tracked.txt", "only copy\n"));
+        const auto untracked = shownRevisions(root_).value("tracked.txt");
+        QVERIFY(!untracked.isEmpty());
+        QVERIFY(git(root_, {"reset", "-q", "--", "tracked.txt"}));
+        QCOMPARE(code(discard(root_, "tracked.txt", untracked)), QString("conflict"));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("only copy\n"));
+
+        // Another text is staged while the file stays as it is.
+        const auto shown = shownRevisions(root_).value("tracked.txt");
+        QVERIFY(writeFile(base_ + "/other.txt", "other\n"));
+        const auto object = gitOutput(root_, {"hash-object", "-w", base_ + "/other.txt"});
+        QVERIFY(git(root_, {"update-index", "--cacheinfo",
+                            "100644," + QString::fromLatin1(object) + ",tracked.txt"}));
+        QCOMPARE(code(discard(root_, "tracked.txt", shown)), QString("conflict"));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("only copy\n"));
+
+        // Shown again, it is accepted.
+        const auto reply =
+            discard(root_, "tracked.txt", shownRevisions(root_).value("tracked.txt"));
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(reply.value("error_message").toString()));
+        QCOMPARE(contents(root_ + "/tracked.txt"), QByteArray("other\n"));
+    }
+
     void discardStaysInsideTheCheckout() {
         const auto outside = base_ + "/outside.txt";
         QVERIFY(writeFile(outside, "outside\n"));
@@ -271,6 +298,17 @@ class OwnerGitActionsTest final : public QObject {
         QVERIFY(reply.value("trashed").toBool());
         QVERIFY(!QFile::exists(root_ + "/notes/new.txt"));
         QCOMPARE(contents(base_ + "/data/Trash/files/new.txt"), QByteArray("keep me\n"));
+
+        // A new file with the name of a staged deletion: the file goes, the deletion stays staged.
+        QVERIFY(git(root_, {"rm", "-q", "tracked.txt"}));
+        QVERIFY(writeFile(root_ + "/tracked.txt", "new again\n"));
+        const auto both = discard(root_, "tracked.txt", shownRevisions(root_).value("tracked.txt"));
+        QVERIFY2(both.value("ok").toBool(), qPrintable(both.value("error_message").toString()));
+        QVERIFY(both.value("trashed").toBool());
+        QVERIFY(!QFile::exists(root_ + "/tracked.txt"));
+        QCOMPARE(contents(base_ + "/data/Trash/files/tracked.txt"), QByteArray("new again\n"));
+        QCOMPARE(gitOutput(root_, {"diff", "--cached", "--name-status"}),
+                 QByteArray("D\ttracked.txt"));
 #endif
     }
 
@@ -363,6 +401,47 @@ class OwnerGitActionsTest final : public QObject {
         QVERIFY(QFileInfo(copy + "/deep/empty").isDir());
         QCOMPARE(QFileInfo(copy + "/link").readSymLink(), QString("a.txt"));
         QVERIFY(QFile::exists(home + "/Trash/info/folder.trashinfo"));
+
+        // Written while the rest of the folder is being removed: the new text stays, and the Trash
+        // keeps the complete copy.
+        const auto busy = root_ + "/busy";
+        const QStringList names{"1.txt", "2.txt", "3.txt"};
+        QVERIFY(QDir().mkpath(busy));
+        for (const auto& name : names)
+            QVERIFY(writeFile(busy + '/' + name, "old\n"));
+        QString written;
+        int visited = 0;
+        const auto writeAt = [&](const int visit) {
+            visited = 0;
+            return [&, visit](const QString& entry) {
+                if (++visited != visit)
+                    return;
+                written = entry;
+                writeFile(entry, "written late\n");
+            };
+        };
+        QVERIFY(copyItemToTrash(busy, home, {}, {}, writeAt(1)).contains("changed"));
+        QCOMPARE(contents(written), QByteArray("written late\n"));
+        QCOMPARE(QDir(busy).entryList(QDir::Files), names);
+        QVERIFY(!QFileInfo::exists(home + "/Trash/files/busy"));
+        QVERIFY(writeFile(written, "old\n"));
+
+        QVERIFY(copyItemToTrash(busy, home, {}, {}, writeAt(2)).contains("changed"));
+        QCOMPARE(visited, 2);
+        QCOMPARE(contents(written), QByteArray("written late\n"));
+        QCOMPARE(QDir(busy).entryList(QDir::Files).size(), 2);
+        for (const auto& name : names)
+            QCOMPARE(contents(home + "/Trash/files/busy/" + name), QByteArray("old\n"));
+        QVERIFY(QFile::exists(home + "/Trash/info/busy.trashinfo"));
+
+        // Two names of one file: removing the first is not a change of the second.
+        QVERIFY(QDir().mkpath(root_ + "/names"));
+        QVERIFY(writeFile(root_ + "/names/one", "same\n"));
+        QCOMPARE(::link(QFile::encodeName(root_ + "/names/one").constData(),
+                        QFile::encodeName(root_ + "/names/two").constData()),
+                 0);
+        QCOMPARE(copyItemToTrash(root_ + "/names", home, {}), QString());
+        QVERIFY(!QFileInfo::exists(root_ + "/names"));
 
         // A link to a folder is moved as a link.
         QVERIFY(make());
