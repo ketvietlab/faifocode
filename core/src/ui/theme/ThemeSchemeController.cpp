@@ -8,16 +8,39 @@
 #include <QSignalBlocker>
 #include <QStyleHints>
 #include <QtConcurrentRun>
+#ifdef Q_OS_WIN
+#include <QTimer>
+#include <QWindow>
+#include <windows.h>
+#endif
 
 namespace faifocode {
 namespace {
 bool systemDark() { return qApp->styleHints()->colorScheme() == Qt::ColorScheme::Dark; }
+
+#ifdef Q_OS_WIN
+// Windows 10 and Server keep a title bar's old colour until the window's activation changes, so
+// replay that once Qt has set the new one.
+void repaintWindowFrames() {
+    if (QGuiApplication::platformName() != u"windows")
+        return;
+    for (auto* window : QGuiApplication::topLevelWindows()) {
+        if (window->handle() == nullptr || !window->isVisible())
+            continue;
+        const auto handle = reinterpret_cast<HWND>(window->winId());
+        const WPARAM active = GetActiveWindow() == handle;
+        SendMessageW(handle, WM_NCACTIVATE, !active, 0);
+        SendMessageW(handle, WM_NCACTIVATE, active, 0);
+    }
+}
+#endif
 
 // Windows paints the native title bar from Qt's color scheme, which otherwise tracks only the
 // system setting. Unknown drops the override, so systemDark() reads Windows again.
 void setWindowFrameScheme([[maybe_unused]] Qt::ColorScheme scheme) {
 #if defined(Q_OS_WIN)
     qApp->styleHints()->setColorScheme(scheme);
+    QTimer::singleShot(0, qApp, &repaintWindowFrames);
 #endif
 }
 } // namespace
