@@ -77,6 +77,14 @@ manages; it does not create.
    that is idle is resumed. An update that changes the rule
    replaces `next_run_at` with the new rule's next run.
 
+   A daemon that stays up through a sleep catches up when the machine wakes. It
+   listens for the system's resume notification (`schedule/WakeWatch`): IOKit on
+   macOS, and on Windows the callback form of
+   `PowerRegisterSuspendResumeNotification`, because the daemon has no window. The
+   notification only asks the runner to look again, so two of them for one resume
+   still run each missed schedule once. The one-minute clock check stays, and is
+   the only trigger on Linux or where the system sends nothing.
+
 6. **Requests and events.** Payloads are strict: an unknown field, a missing
    target, an empty prompt (except a team start) and an unknown enum value fail
    with a stable code.

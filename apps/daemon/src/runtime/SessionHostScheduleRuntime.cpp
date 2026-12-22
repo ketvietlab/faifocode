@@ -4,6 +4,7 @@
 #include "schedule/JournalScheduleStore.h"
 #include "schedule/ScheduleRunner.h"
 #include "schedule/TeamStartRuntime.h"
+#include "schedule/WakeWatch.h"
 #include "teams/Team.h"
 
 #include <QDateTime>
@@ -11,54 +12,9 @@
 #include <QHash>
 #include <QTimer>
 
-#include <cstdint>
-
-#ifdef Q_OS_MACOS
-#include <IOKit/IOMessage.h>
-#include <IOKit/pwr_mgt/IOPMLib.h>
-#endif
+#include <memory>
 
 namespace faifocode::daemon {
-namespace {
-
-#ifdef Q_OS_MACOS
-struct WakeWatch {
-    void close() {
-        host = nullptr;
-        if (notifier != 0) {
-            IODeregisterForSystemPower(&notifier);
-            notifier = 0;
-        }
-        if (port != nullptr) {
-            IONotificationPortDestroy(port);
-            port = nullptr;
-        }
-        connection = 0;
-    }
-
-    io_connect_t connection{0};
-    IONotificationPortRef port{nullptr};
-    io_object_t notifier{0};
-    SessionHost* host{nullptr};
-};
-
-void powerCallback(void* refcon, io_service_t, uint32_t messageType, void* argument) {
-    auto* watch = static_cast<WakeWatch*>(refcon);
-    if (watch == nullptr)
-        return;
-    if (messageType == kIOMessageSystemHasPoweredOn) {
-        if (watch->host != nullptr)
-            QMetaObject::invokeMethod(watch->host, "noteScheduleClockChanged",
-                                      Qt::QueuedConnection);
-        return;
-    }
-    if (messageType == kIOMessageCanSystemSleep || messageType == kIOMessageSystemWillSleep)
-        IOAllowPowerChange(watch->connection,
-                           static_cast<long>(reinterpret_cast<std::intptr_t>(argument)));
-}
-#endif
-
-} // namespace
 
 class HostScheduleRuntime final : public schedule::ScheduleRuntime {
   public:
@@ -239,18 +195,14 @@ struct SessionHost::ScheduleEngine {
     QTimer clockWatch;
     QDateTime clockSample;
     QHash<QString, QString> runningBySession;
-#ifdef Q_OS_MACOS
-    WakeWatch wake;
-#endif
+    std::unique_ptr<schedule::WakeWatch> wake;
 
     ScheduleEngine(SessionHost* host, LocalJournal* journal)
         : store(journal), runtime(host), runner(clock, alarm, store, runtime) {}
 
     ~ScheduleEngine() {
+        wake.reset();
         clockWatch.stop();
-#ifdef Q_OS_MACOS
-        wake.close();
-#endif
     }
 
     void watchClock(SessionHost* host) {
@@ -266,15 +218,8 @@ struct SessionHost::ScheduleEngine {
             clockSample = now;
         });
         clockWatch.start();
-#ifdef Q_OS_MACOS
-        wake.host = host;
-        wake.connection =
-            IORegisterForSystemPower(&wake, &wake.port, &powerCallback, &wake.notifier);
-        if (wake.connection != 0 && wake.port != nullptr) {
-            CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(wake.port),
-                               kCFRunLoopCommonModes);
-        }
-#endif
+        wake = std::make_unique<schedule::WakeWatch>(host,
+                                                     [host] { host->noteScheduleClockChanged(); });
     }
 };
 

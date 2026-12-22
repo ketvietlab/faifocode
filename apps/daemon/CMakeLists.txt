@@ -13,6 +13,9 @@ target_sources(faifocode_daemon_core PRIVATE
 if(APPLE)
     target_sources(faifocode_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
     target_link_libraries(faifocode_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
+elseif(WIN32)
+    # Suspend and resume notifications for scheduled runs.
+    target_link_libraries(faifocode_daemon_core PRIVATE powrprof)
 endif()
 target_link_libraries(faifocode_daemon_core PUBLIC
     Qt6::Concurrent
