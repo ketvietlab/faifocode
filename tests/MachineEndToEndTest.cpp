@@ -912,9 +912,23 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(refused(), patience);
         QCOMPARE(search->resultPaths(), QStringList{});
 
-        // Connections forgets the machine: its window closes before the backend goes away.
+        // Connections forgets the machine: its window closes before the backend goes away, and
+        // asks about the tabs left unsaved above.
+        int discarded = 0;
+        QTimer discards;
+        connect(&discards, &QTimer::timeout, this, [&discarded] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            auto* discard = box != nullptr ? box->button(QMessageBox::Discard) : nullptr;
+            if (discard == nullptr)
+                return;
+            ++discarded;
+            discard->click();
+        });
+        discards.start(50);
         model.requestRemove(machineId);
         QTRY_VERIFY_WITH_TIMEOUT(remote == nullptr, patience);
+        discards.stop();
+        QCOMPARE(discarded, 2);
         QVERIFY(mac != nullptr);
         delete mac.data();
     }
