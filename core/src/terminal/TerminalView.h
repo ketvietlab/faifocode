@@ -5,6 +5,7 @@
 #include <QAbstractScrollArea>
 #include <QColor>
 #include <QPoint>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 
@@ -41,6 +42,7 @@ class TerminalView final : public QAbstractScrollArea {
     void setTypography(int fontSizePixels, int lineHeightPixels, const QString& fontFamily = {});
     void start(const QString& workingDirectory);
     bool restart();
+    // Pastes the clipboard, after a question when the text is risky (PasteGuard).
     void pasteClipboard();
     void copySelection();
     void selectAll();
@@ -112,6 +114,8 @@ class TerminalView final : public QAbstractScrollArea {
     [[nodiscard]] static bool positionLess(CellPosition left, CellPosition right) noexcept;
     // A key, click or paste that may move the shell cursor ends the text an IME may rewrite.
     void forgetTypedText();
+    void paste(const QString& text);
+    void askThenPaste(const QString& text, bool runsLines, int lineLimit);
 
     TerminalSession& session_;
     int cellWidth_{8};
@@ -140,6 +144,7 @@ class TerminalView final : public QAbstractScrollArea {
     bool selectionActive_{false};
     CellPosition selectionAnchor_;
     CellPosition selectionHead_;
+    QPointer<QWidget> pasteQuestion_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

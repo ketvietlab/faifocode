@@ -1,5 +1,7 @@
 #include "terminal/TerminalView.h"
 
+#include "FaifoDialog.h"
+#include "terminal/PasteQuestion.h"
 #include "terminal/TerminalSession.h"
 
 #include <QApplication>
@@ -15,8 +17,46 @@
 namespace faifocode {
 
 void TerminalView::pasteClipboard() {
+    if (pasteQuestion_ != nullptr)
+        return;
+    const QString text = QApplication::clipboard()->text();
+    const PasteGuardSettings settings = PasteGuardSettings::load();
+    const PasteReview review =
+        paste_guard::review(text, session_.bracketedPasteEnabled(), settings.lineLimit);
+    if (settings.ask && review.risky())
+        askThenPaste(text, review.runsLines, settings.lineLimit);
+    else
+        paste(text);
+}
+
+void TerminalView::paste(const QString& text) {
     forgetTypedText();
-    session_.sendPaste(QApplication::clipboard()->text());
+    session_.sendPaste(text);
+}
+
+void TerminalView::askThenPaste(const QString& text, const bool runsLines, const int lineLimit) {
+    faifo::Dialog* question = askBeforePaste(
+        this, text, paste_guard::review(text, !runsLines, lineLimit),
+        [view = QPointer<TerminalView>(this), text, runsLines, lineLimit](PasteChoice choice) {
+            if (view == nullptr)
+                return;
+            view->pasteQuestion_.clear();
+            if (choice == PasteChoice::PasteAsOneLine) {
+                view->paste(paste_guard::asOneLine(text));
+            } else if (choice == PasteChoice::Paste) {
+                // The program may have ended while the question was open. If line breaks would
+                // run now and the question did not say so, ask again.
+                const bool runsNow =
+                    paste_guard::hasLineBreak(text) && !view->session_.bracketedPasteEnabled();
+                if (runsNow && !runsLines)
+                    view->askThenPaste(text, true, lineLimit);
+                else
+                    view->paste(text);
+            }
+        });
+    pasteQuestion_ = question;
+    // The question belongs to the window, so it would outlive a closed tab.
+    connect(this, &QObject::destroyed, question, &faifo::Dialog::reject);
 }
 
 void TerminalView::copySelection() {

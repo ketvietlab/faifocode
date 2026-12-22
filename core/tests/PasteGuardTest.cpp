@@ -2,11 +2,14 @@
 #include "terminal/PasteQuestion.h"
 #include "terminal/PasteSettingsForm.h"
 #include "terminal/TerminalSession.h"
+#include "terminal/TerminalView.h"
 
 #include "FaifoDialog.h"
 #include "FaifoTextArea.h"
 
 #include <QAbstractButton>
+#include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QLabel>
 #include <QSettings>
@@ -14,6 +17,7 @@
 #include <QtTest>
 
 #include <optional>
+#include <utility>
 
 namespace faifocode {
 
@@ -32,6 +36,11 @@ class PasteGuardTest final : public QObject {
     void settingsKeepBounds();
     void sessionFollowsBracketedPaste();
     void sessionNeverSendsAnEarlyPasteEnd();
+    void viewAsksBeforeRiskyPaste_data();
+    void viewAsksBeforeRiskyPaste();
+    void viewPastesTheChosenForm();
+    void viewAsksAgainWhenLinesWouldNowRun();
+    void questionClosesWithItsView();
     void questionOffersThreeChoices();
     void questionStartsOnCancel();
     void questionDisablesOneLineForOneLine();
@@ -143,6 +152,121 @@ void PasteGuardTest::sessionNeverSendsAnEarlyPasteEnd() {
     sent.clear();
     session.sendPaste(QStringLiteral("\x1b\x03"));
     QCOMPARE(sent, QByteArray());
+}
+
+namespace {
+
+// A terminal in a window, the clipboard, and what the program receives.
+struct PasteFixture final {
+    PasteFixture() {
+        QObject::connect(&session, &TerminalSession::inputGenerated, &window,
+                         [this](const QByteArray& bytes) { sent += bytes; });
+        view = new TerminalView(session, &window);
+        window.resize(800, 600);
+        view->resize(800, 600);
+        window.show();
+        PasteGuardSettings{}.save();
+    }
+
+    void paste(const QString& text) {
+        QApplication::clipboard()->setText(text);
+        sent.clear();
+        view->pasteClipboard();
+    }
+
+    // The open question; an answered one only waits for its deferred deletion.
+    [[nodiscard]] QWidget* question() const {
+        for (auto* dialog : window.findChildren<QWidget*>(QStringLiteral("pasteQuestion")))
+            if (dialog->isVisibleTo(&window))
+                return dialog;
+        return nullptr;
+    }
+
+    void answer(const char* button) const {
+        question()->findChild<QAbstractButton*>(QLatin1StringView(button))->click();
+    }
+
+    QByteArray sent;
+    TerminalSession session;
+    QWidget window;
+    TerminalView* view{nullptr};
+};
+
+} // namespace
+
+void PasteGuardTest::viewAsksBeforeRiskyPaste_data() {
+    QTest::addColumn<bool>("bracketed");
+    QTest::addColumn<bool>("ask");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<bool>("asks");
+    QTest::addColumn<QByteArray>("sent");
+    const QString lines = QStringLiteral("a\nb");
+    const QString escape = QStringLiteral("a\x1b[201~b");
+    QTest::newRow("one line") << false << true << QStringLiteral("a") << false << QByteArray("a");
+    QTest::newRow("lines, plain shell") << false << true << lines << true << QByteArray();
+    QTest::newRow("lines, bracketed")
+        << true << true << lines << false << QByteArray("\x1b[200~a\nb\x1b[201~");
+    QTest::newRow("escape, bracketed") << true << true << escape << true << QByteArray();
+    QTest::newRow("escape, question off")
+        << true << false << escape << false << QByteArray("\x1b[200~a[201~b\x1b[201~");
+    QTest::newRow("lines, question off") << false << false << lines << false << QByteArray("a\nb");
+    QTest::newRow("too long, bracketed")
+        << true << true << QStringLiteral("a\n").repeated(101) << true << QByteArray();
+}
+
+void PasteGuardTest::viewAsksBeforeRiskyPaste() {
+    QFETCH(bool, bracketed);
+    QFETCH(bool, ask);
+    QFETCH(QString, text);
+    PasteFixture terminal;
+    PasteGuardSettings{.ask = ask}.save();
+    if (bracketed)
+        terminal.session.feedOutput("\x1b[?2004h");
+    terminal.paste(text);
+    QTEST(terminal.question() != nullptr, "asks");
+    QTEST(terminal.sent, "sent");
+}
+
+void PasteGuardTest::viewPastesTheChosenForm() {
+    PasteFixture terminal;
+    const QString text = QStringLiteral("a\x1b\nb\n");
+    terminal.paste(text);
+    // Another paste while the question is open does not stack a second one.
+    terminal.view->pasteClipboard();
+    QCOMPARE(terminal.window.findChildren<QWidget*>(QStringLiteral("pasteQuestion")).size(), 1);
+    terminal.answer("pasteCancel");
+    QCOMPARE(terminal.sent, QByteArray());
+    terminal.paste(text);
+    terminal.answer("pasteAsOneLine");
+    QCOMPARE(terminal.sent, QByteArray("a b"));
+    terminal.paste(text);
+    terminal.answer("pasteAccept");
+    QCOMPARE(terminal.sent, QByteArray("a\nb\n"));
+    QVERIFY(terminal.question() == nullptr);
+}
+
+void PasteGuardTest::viewAsksAgainWhenLinesWouldNowRun() {
+    PasteFixture terminal;
+    terminal.session.feedOutput("\x1b[?2004h");
+    terminal.paste(QStringLiteral("a\x1b\nb"));
+    terminal.session.feedOutput("\x1b[?2004l");
+    terminal.answer("pasteAccept");
+    QCOMPARE(terminal.sent, QByteArray());
+    QVERIFY(terminal.question() != nullptr);
+    const auto* reasons = terminal.question()->findChild<QLabel*>(QStringLiteral("pasteReasons"));
+    QVERIFY(reasons->text().contains(QStringLiteral("line break")));
+    terminal.answer("pasteAccept");
+    QCOMPARE(terminal.sent, QByteArray("a\nb"));
+    QVERIFY(terminal.question() == nullptr);
+}
+
+void PasteGuardTest::questionClosesWithItsView() {
+    PasteFixture terminal;
+    terminal.paste(QStringLiteral("a\nb"));
+    QVERIFY(terminal.question() != nullptr);
+    delete std::exchange(terminal.view, nullptr);
+    QVERIFY(terminal.question() == nullptr);
+    QCOMPARE(terminal.sent, QByteArray());
 }
 
 void PasteGuardTest::questionOffersThreeChoices() {
