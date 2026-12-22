@@ -33,7 +33,10 @@ class WorktreeSetupScroll final : public QScrollArea {
         const int wide = qMax(width(), 320);
         return {wide, heightAt(wide)};
     }
-    [[nodiscard]] QSize minimumSizeHint() const override { return {280, 64}; }
+    // A short notice can be lower than the least height for scrolling.
+    [[nodiscard]] QSize minimumSizeHint() const override {
+        return {280, qMin(64, sizeHint().height())};
+    }
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
