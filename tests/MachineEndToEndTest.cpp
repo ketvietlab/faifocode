@@ -7,6 +7,7 @@
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/AgentWorktreeDialog.h"
 #include "app/MachineSearch.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
@@ -34,6 +35,7 @@
 #include "workspace/AtlasIndex.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
+#include "workspace/SidebarRepositoryList.h"
 #include <QScopeGuard>
 
 #include <QAbstractButton>
@@ -42,6 +44,8 @@
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -709,6 +713,41 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(editorFor("from-git.txt")->document().fileSystem(), machineFiles);
         QCOMPARE(editorFor("from-git.txt")->text(), QByteArray("opened from Git\n"));
 
+        // Discard Changes goes through the machine's daemon, for the version that was shown.
+        const auto shownRevision = [gitService](const QString& name) {
+            for (const auto& entry : gitService->snapshot().files)
+                if (entry.path == name && entry.hasUnstagedChange())
+                    return entry.revision;
+            return QString{};
+        };
+        const auto editNotes = [&notesPath](const QByteArray& text) {
+            QFile notes(notesPath);
+            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size();
+        };
+        const auto readNotes = [&notesPath] {
+            QFile notes(notesPath);
+            return notes.open(QIODevice::ReadOnly) ? notes.readAll() : QByteArray{};
+        };
+        QVERIFY(editNotes("discard me\n"));
+        gitService->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty(), patience);
+        const QString staleRevision = shownRevision("notes.md");
+        QTest::qWait(20);
+        QVERIFY(editNotes("newer edit\n"));
+        mutations.clear();
+        emit changes->discardRequested(notesPath, staleRevision);
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
+        QVERIFY(!mutations.first().at(1).toBool());
+        QCOMPARE(readNotes(), QByteArray("newer edit\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty() &&
+                                     shownRevision("notes.md") != staleRevision,
+                                 patience);
+        mutations.clear();
+        emit changes->discardRequested(notesPath, shownRevision("notes.md"));
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
+        QVERIFY2(mutations.first().at(1).toBool(), qPrintable(mutations.first().at(2).toString()));
+        QCOMPARE(readNotes(), QByteArray("two\n"));
+
         // Search runs on the machine: its ignore rules hold, and a tab's unsaved text counts
         // instead of the file.
         const auto writeHere = [&worktree](const QString& name, const QByteArray& bytes) {
@@ -875,8 +914,81 @@ class MachineEndToEndTest final : public QObject {
         if (quickOpen)
             quickOpen->close();
 
+        // A new conversation in a new worktree, cut from a branch the machine lists.
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QCOMPARE(repositoryGit({"branch", "machine-base"}), 0);
+        emit remoteBar->newConversationRequested(worktree);
+        QPointer<AgentWorktreeDialog> form;
+        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
+                                 patience);
+        form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
+        auto* bases = form->findChild<QComboBox*>("worktreeBaseBranch");
+        QVERIFY(bases != nullptr);
+        // The field opens once the machine has answered with its branches.
+        QTRY_VERIFY_WITH_TIMEOUT(bases->isEnabled(), patience);
+        QVERIFY(bases->findData("refs/heads/machine-base") >= 0);
+        bases->setCurrentIndex(bases->findData("refs/heads/machine-base"));
+        form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/ssh");
+        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        QVERIFY(start != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
+        start->click();
+        const QString topic = worktree + "-topic-ssh";
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), topic, patience);
+        QVERIFY(QFileInfo(topic + "/.git").isFile());
+        QCOMPARE(QProcess::execute("git", {"-C", topic, "show-ref", "--verify", "--quiet",
+                                           "refs/heads/topic/ssh"}),
+                 0);
+
+        // An existing conversation, named by its last prompt, moves to it from the picker.
+        row = nullptr;
+        const auto conversationRow = [&] {
+            for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
+                if (candidate->isVisibleTo(remote) &&
+                    candidate->text() == QStringLiteral("from the machine window"))
+                    row = candidate;
+            return row != nullptr;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(conversationRow(),
+                                  qPrintable("Sidebar: " + sidebarTitles(*remote).join(" | ") +
+                                             "\nStatus: " + messages.join(" | ")),
+                                  patience);
+        QTest::mouseClick(row, Qt::LeftButton);
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
+        QPointer<faifo::Dialog> picker;
+        QListWidget* choices = nullptr;
+        const auto choose = [&](const QString& path) {
+            for (int index = 0; choices != nullptr && index < choices->count(); ++index)
+                if (choices->item(index)->data(Qt::UserRole).toString() == path) {
+                    choices->setCurrentItem(choices->item(index));
+                    return true;
+                }
+            return false;
+        };
+        emit agent->executionWorktreeRequested();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (picker = remote->findChild<faifo::Dialog*>("executionWorktreeDialog")) != nullptr,
+            patience);
+        choices = picker->findChild<QListWidget*>("executionWorktreeList");
+        auto* repositories = picker->findChild<QListWidget*>("executionRepositoryList");
+        QVERIFY(choices != nullptr && repositories != nullptr);
+        // The machine's repositories only: the folder open on This Mac is not offered.
+        for (int index = 0; index < repositories->count(); ++index)
+            QVERIFY(repositories->item(index)->data(Qt::UserRole).toString() != workspace_.path());
+        QTRY_VERIFY_WITH_TIMEOUT(choose(topic), patience);
+        auto* use = picker->findChild<QAbstractButton*>("useRepositoryButton");
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), patience);
+        use->click();
+        QTRY_COMPARE_WITH_TIMEOUT(agent->executionPath(), topic, patience);
+        screenshot(remote, "ssh-machine-worktree");
+
+        // Search follows the conversation there: the other worktree's results are gone.
+        QCOMPARE(search->resultPaths(), QStringList{});
+        QVERIFY(writeHere("../" + QFileInfo(topic).fileName() + "/moved.txt", "needle\n"));
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(search->resultPaths(), QStringList{topic + "/moved.txt"});
+
         // Another folder drops the results and an answer still on its way.
-        search->setOptions({.query = "needle"});
         emit search->searchRequested();
         QVERIFY(search->isSearching());
 
@@ -909,6 +1021,95 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
         QVERIFY(!search->isSearching());
         QCOMPARE(search->resultPaths(), QStringList{});
+
+        // Removing it changes the machine's list only. This Mac keeps its own entries for the same
+        // path, and every file stays; adding it again restores it.
+        const QString secondRepository = QFileInfo(second).canonicalFilePath();
+        QSettings settings;
+        const auto savedKeys = settings.allKeys();
+        settings.setValue("sidebar/pinnedRepositories", QStringList{secondRepository});
+        QHash<QString, QVariant> saved;
+        for (const auto& key : settings.allKeys())
+            if (key.startsWith("sidebar/"))
+                saved.insert(key, settings.value(key));
+        const auto restorePins = qScopeGuard([&savedKeys] {
+            if (!savedKeys.contains("sidebar/pinnedRepositories"))
+                QSettings().remove("sidebar/pinnedRepositories");
+        });
+        auto* repositoryList = remote->findChild<SidebarRepositoryList*>();
+        QVERIFY(repositoryList != nullptr);
+        QPointer<QMenu> menu; // The window owns it and can close first.
+        QAction* removeAction = nullptr;
+        const auto removable = [&](const QString& repository) {
+            delete menu.data();
+            menu = repositoryList->createRepositoryMenu(repository, remote);
+            removeAction =
+                menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+            return removeAction != nullptr;
+        };
+        const auto offered = [&] { return removable(secondRepository); };
+        QTRY_VERIFY_WITH_TIMEOUT(offered(), patience);
+        QVERIFY(menu->findChild<QAction*>("productRepositoryPinAction") == nullptr);
+        removeAction->trigger();
+        QPointer<faifo::Dialog> removal;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog")) != nullptr &&
+                removal->isOpen(),
+            patience);
+        const auto details = removal->findChild<QLabel*>("repositoryRemovalDetails")->text();
+        QVERIFY2(details.contains("No file is deleted on"), qPrintable(details));
+        removal->findChild<QAbstractButton*>("repositoryRemovalConfirm")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!offered(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(agent->activePath() != secondRepository, patience);
+        QVERIFY(QFileInfo(second + "/.git").isDir());
+        QVERIFY(QFileInfo(second + "/sub").isDir());
+        QSettings after;
+        for (auto it = saved.cbegin(); it != saved.cend(); ++it)
+            QCOMPARE(after.value(it.key()), it.value());
+
+        const auto addSecond = [&] {
+            const auto closed = [&] {
+                return remote->findChild<faifo::Dialog*>("machineRepositoryDialog") == nullptr;
+            };
+            if (!QTest::qWaitFor(closed, patience))
+                return false;
+            add->click();
+            dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+            if (dialog == nullptr)
+                return false;
+            dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(second);
+            dialog->findChild<QAbstractButton*>("machineRepositoryAdd")->click();
+            return QTest::qWaitFor([&] { return dialog == nullptr && offered(); }, patience);
+        };
+        QVERIFY(addSecond());
+
+        // Removing the last repository leaves no folder open, so its results and its files in
+        // Quick Open go too.
+        const auto removeFromList = [&](const QString& repository) {
+            const auto asked = [&] {
+                removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                return removal != nullptr && removal->isOpen();
+            };
+            const auto gone = [&] {
+                return remote->findChild<faifo::Dialog*>("repositoryRemovalDialog") == nullptr;
+            };
+            if (!QTest::qWaitFor(gone, patience) || !removable(repository))
+                return false;
+            removeAction->trigger();
+            if (!QTest::qWaitFor(asked, patience))
+                return false;
+            removal->findChild<QAbstractButton*>("repositoryRemovalConfirm")->click();
+            return QTest::qWaitFor([&] { return !removable(repository); }, patience);
+        };
+        QVERIFY(writeHere("../second/listed.txt", "needle\n"));
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(search->resultPaths().size(), 1);
+        QVERIFY(removeFromList(worktree));
+        QCOMPARE(search->resultPaths().size(), 1);
+        QVERIFY(removeFromList(secondRepository));
+        QTRY_COMPARE_WITH_TIMEOUT(search->resultPaths(), QStringList{}, patience);
+        QVERIFY(QFile::remove(second + "/listed.txt"));
+        QVERIFY(addSecond());
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));

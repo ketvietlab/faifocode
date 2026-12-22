@@ -482,7 +482,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     // These requests can answer later, including a leader turn waiting for its checkout.
     if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
-        type == QStringLiteral("pull_requests.get") || type == QStringLiteral("git.run") ||
+        type == QStringLiteral("pull_requests.get") || type.startsWith(QStringLiteral("git.")) ||
         type.startsWith(QStringLiteral("search.")) ||
         type == QStringLiteral("workspace.repository.preview") ||
         type == QStringLiteral("workspace.repository.remove") ||

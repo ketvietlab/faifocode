@@ -13,6 +13,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
@@ -361,6 +362,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
+    src/workspace/OwnerTrash.cpp
+    src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
     src/workspace/OwnerWorkspaceSearch.cpp

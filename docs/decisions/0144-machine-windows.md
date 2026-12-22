@@ -181,9 +181,26 @@ used only where a window sets one, instead of wrapping the local path.
   after the window's own operations and on Refresh, and a file changed on the
   machine is noticed when the editor checks it on focus or save.
 
+**Phase 2, owner actions as implemented.** Three actions that worked only on This
+Mac use the machine's daemon:
+
+- **Discard Changes.** `git.discard` is an operation of its own instead of a wider
+  `git.run` allowlist. It takes one file and the revision the owner was shown, so
+  the daemon can refuse a file that changed since. `git.run` still refuses
+  `restore --worktree`. A new file goes to the machine's Trash.
+- **Worktrees.** `git.branches` and `git.worktree.add` feed the existing dialogs.
+  The paired-device commands for the same job are sealed for Control v2 and are
+  not reachable from the local socket. The Mac's record of worktrees owned by
+  conversations is keyed by path, so a machine window does not write to it.
+- **Removing a repository.** A machine window asks for `keep_worktrees`. On This
+  Mac, removal also deletes clean linked worktrees; on a machine it changes only
+  the list and FaifoCode's own conversations and teams. An older daemon ignores
+  the option, so the window refuses when a preview still lists worktrees to
+  delete. Pins stay a This Mac feature, because they are saved by path.
+
 ### The new operations are for the owner only
 
-`git.run`, `fs.*` and the watch events are accepted only on the daemon's local
+`git.*`, `fs.*` and the watch events are accepted only on the daemon's local
 socket. That includes the socket the user forwards over their own SSH access.
 Control v2 rejects them, and the hosted service's explicit list of remote
 operations does not change.

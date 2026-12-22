@@ -126,6 +126,7 @@ endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
 faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
