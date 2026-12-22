@@ -256,6 +256,8 @@ class AgentSessionManager final : public QObject {
                  const ImageSendPtr& staged);
     // AgentSessionImageSends.cpp.
     void beginImageSend(const SessionPtr& session, const ImageSendPtr& send);
+    // Ends the send when the machine said that its provider takes no images.
+    bool refuseImages(const SessionPtr& session, const ImageSendPtr& send);
     void stageImages(const SessionPtr& session, const ImageSendPtr& send);
     void continueImageSend(const SessionPtr& session, const ImageSendPtr& send);
     void acceptImageSend(const SessionPtr& session);

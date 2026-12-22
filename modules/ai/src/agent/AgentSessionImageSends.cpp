@@ -125,6 +125,15 @@ remote::DaemonMachineBackend* AgentSessionManager::machineBackend() {
     return machineBackend_;
 }
 
+bool AgentSessionManager::refuseImages(const SessionPtr& session, const ImageSendPtr& send) {
+    if (!providerStatus_->refuses(send->provider, QStringLiteral("images")))
+        return false;
+    failImageSend(session, draftKept(QStringLiteral("%1 on this machine does not take images. "
+                                                    "Remove them or choose another provider.")
+                                         .arg(provider_display::name(send->provider))));
+    return true;
+}
+
 void AgentSessionManager::beginImageSend(const SessionPtr& session, const ImageSendPtr& send) {
     session->imageSend = send;
     auto* backend = machineBackend();
@@ -133,13 +142,8 @@ void AgentSessionManager::beginImageSend(const SessionPtr& session, const ImageS
         failImageSend(session, draftKept(QStringLiteral("This machine is not connected.")));
         return;
     }
-    const QString provider = provider_display::name(send->provider);
-    if (providerStatus_->refuses(send->provider, QStringLiteral("images"))) {
-        failImageSend(session, draftKept(QStringLiteral("%1 on this machine does not take images. "
-                                                        "Remove them or choose another provider.")
-                                             .arg(provider)));
+    if (refuseImages(session, send))
         return;
-    }
     if (!backend->supports(MachineBackend::Feature::Attachments)) {
         failImageSend(session, draftKept(QStringLiteral(
                                    "Update FaifoEngine on this machine to send images.")));
@@ -263,10 +267,15 @@ void AgentSessionManager::continueImageSend(const SessionPtr& session, const Ima
         failImageSend(session, draftKept(QStringLiteral("This conversation is no longer open.")));
         return;
     }
-    // Opening the conversation again meanwhile reads its history; the message waits for that.
-    if (!send->steering &&
-        (session->attaching || (!session->historyLoaded && session->historyLoading &&
-                                !session->historyRefreshingLatest))) {
+    // The machine may have said only now what its provider takes.
+    if (refuseImages(session, send))
+        return;
+    // Opening the conversation again meanwhile reads its history; the message waits for that,
+    // and for the machine to say what its provider takes.
+    const bool readingHistory =
+        session->attaching ||
+        (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest);
+    if (providerStatus_->awaits(send->provider) || (!send->steering && readingHistory)) {
         QTimer::singleShot(100, this, [this, session, send] { continueImageSend(session, send); });
         return;
     }
@@ -408,12 +417,17 @@ void AgentSessionManager::publishImageSend(const SessionPtr& session) {
     if (percent == send->shownPercent)
         return;
     send->shownPercent = percent;
+    // Text files are read only when the message goes, so the composer has to know them too.
+    QStringList files;
+    for (const QVariant& attachment : std::as_const(send->attachments))
+        files.append(attachment.toMap().value(QStringLiteral("path")).toString());
     emit imageSendChanged(
         session->path, session->id,
         {{QStringLiteral("active"), true},
          {QStringLiteral("phase"),
           send->submitting ? QStringLiteral("submitting") : QStringLiteral("uploading")},
          {QStringLiteral("progress"), total > 0 ? double(sent) / total : 0.0},
+         {QStringLiteral("files"), files},
          {QStringLiteral("images"), images}});
 }
 

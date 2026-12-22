@@ -893,6 +893,10 @@ class AgentWorkspaceView final : public QWidget {
     // Removing an image that is being sent stops the message; removing one that failed clears
     // its error.
     void settleImageSendAfterRemoval(const QString& path);
+    // Whether the message being sent carries this attachment, and whether it can no longer be
+    // stopped.
+    [[nodiscard]] bool imageSendHolds(const QString& path) const;
+    [[nodiscard]] bool imageSendSubmitting(const QString& path) const;
     // Takes what a message carried out of that conversation's draft; anything added since stays.
     void dropSentAttachments(const QString& scope, const QVariantList& sent);
 

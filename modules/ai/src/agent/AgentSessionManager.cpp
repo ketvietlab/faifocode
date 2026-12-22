@@ -1055,6 +1055,13 @@ void AgentSessionManager::steerTo(const SessionPtr& session, const QString& work
                               "kept; send it again to start a new turn."));
         return;
     }
+    // Another device may have started the next turn meanwhile; this was not written for it.
+    if (staged && session->turnId != staged->turnId) {
+        reject(QStringLiteral("The turn ended before the images arrived and another one is "
+                              "running. Your draft has been kept; send it again to guide that "
+                              "turn."));
+        return;
+    }
     if (!session->running || session->threadId.isEmpty() || session->turnId.isEmpty() ||
         session->cancelRequested || session->steeringPending) {
         reject(QStringLiteral(
@@ -1081,6 +1088,7 @@ void AgentSessionManager::steerTo(const SessionPtr& session, const QString& work
     if (remoteHost_ && !staged && !imageSources.isEmpty()) {
         const auto send = std::make_shared<ImageSend>();
         send->steering = true;
+        send->turnId = session->turnId;
         send->prompt = prompt;
         send->displayText = displayText;
         send->attachments = attachments;

@@ -21,6 +21,8 @@ class ProviderRuntimeStatus final : public QObject {
     [[nodiscard]] bool supports(const QString& provider, const QString& capability) const;
     // The daemon listed the provider without the capability; false while it has not answered.
     [[nodiscard]] bool refuses(const QString& provider, const QString& capability) const;
+    // The daemon was asked, has not answered yet, and nothing is known about the provider.
+    [[nodiscard]] bool awaits(const QString& provider) const;
     [[nodiscard]] bool hasSetup(const QString& provider) const;
     // The guide for a turn the provider ended with a coded runtime.error, with the commands
     // the daemon last reported for the provider.
@@ -50,6 +52,7 @@ class ProviderRuntimeStatus final : public QObject {
     QVariantMap state_;
     QJsonArray providers_;
     quint64 generation_{0};
+    bool pending_{false};
     QString remoteHost_;
 };
 

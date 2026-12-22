@@ -21,6 +21,8 @@ struct AgentSessionManager::ImageSend final {
     QString displayText;
     QVariantMap options;
     QVariantList attachments;
+    // Steering only: the turn it was written for, which may end while the images are sent.
+    QString turnId;
     QString provider;
     QString model;
     QString effort;

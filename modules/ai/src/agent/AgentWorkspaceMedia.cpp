@@ -982,7 +982,11 @@ QSize AgentWorkspaceView::messageImageSize(const QUrl& source) const {
 void AgentWorkspaceView::removeAttachment(int index) {
     if (index >= 0 && index < attachments_.size()) {
         const QString path =
-            attachments_.takeAt(index).toMap().value(QStringLiteral("path")).toString();
+            attachments_.at(index).toMap().value(QStringLiteral("path")).toString();
+        // The message left with it; the chip goes or stays with the machine's answer.
+        if (imageSendSubmitting(path))
+            return;
+        attachments_.removeAt(index);
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);
         settleImageSendAfterRemoval(path);

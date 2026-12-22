@@ -1112,7 +1112,10 @@ models and modes depends on the installed daemon's Copilot adapter.
   at Send rather than when the image is attached, since only then are the conversation
   and its provider settled. PNG and JPEG go as they are and other formats as PNG; text
   files stay inline. Meanwhile the composer keeps the draft, shows progress on each
-  image, and offers Cancel; removing an image cancels too. The draft leaves the composer
+  image, and offers Cancel; removing any attachment of the message, text files included,
+  cancels too, until the message itself is on its way. Guidance goes only to the turn it
+  was written for. If the machine has not said yet what its providers take, the message
+  waits for that answer after the upload. The draft leaves the composer
   only when the daemon has accepted the turn or the guidance. A failed image, a lost
   connection, or a turn that ended before the images arrived sends nothing and says why
   under the images. A connection lost after the message left cannot be told apart from a

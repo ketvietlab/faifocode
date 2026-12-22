@@ -62,13 +62,26 @@ void AgentWorkspaceView::dropSentAttachments(const QString& scope, const QVarian
     saveAttachmentDraft(scope, remaining);
 }
 
+bool AgentWorkspaceView::imageSendHolds(const QString& path) const {
+    const QVariantMap state = imageSends_.value(composerScope_);
+    return state.value(QStringLiteral("active")).toBool() &&
+           (state.value(QStringLiteral("files")).toStringList().contains(path) ||
+            state.value(QStringLiteral("images")).toMap().contains(path));
+}
+
+bool AgentWorkspaceView::imageSendSubmitting(const QString& path) const {
+    return imageSendHolds(path) &&
+           imageSends_.value(composerScope_).value(QStringLiteral("phase")).toString() ==
+               QStringLiteral("submitting");
+}
+
 void AgentWorkspaceView::settleImageSendAfterRemoval(const QString& path) {
     const auto found = imageSends_.find(composerScope_);
     if (found == imageSends_.end())
         return;
     QVariantMap images = found->value(QStringLiteral("images")).toMap();
     if (found->value(QStringLiteral("active")).toBool()) {
-        if (images.contains(path))
+        if (imageSendHolds(path))
             emit imageSendCancelRequested();
         return;
     }

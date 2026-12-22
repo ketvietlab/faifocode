@@ -85,6 +85,7 @@ struct Machine {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data"));
         environment.insert("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        environment.insert("FAIFOCODE_FAKE_CODEX_UNIQUE_TURNS", "1");
         daemon.setProcessEnvironment(environment);
         daemon.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         daemon.start(FAIFOCODE_TEST_DAEMON,
@@ -391,7 +392,6 @@ class MachineImageSendTest final : public QObject {
         QVERIFY(!daemon.requests.contains("session.start_turn"));
     }
 
-    // The stage as a unit: one failure ends it once, and discard takes everything back.
     void aProviderThatTakesNoImagesSaysSo() {
         QTemporaryDir directory;
         const QString name =
@@ -426,6 +426,164 @@ class MachineImageSendTest final : public QObject {
         QVERIFY(!daemon.requests.contains("session.start_turn"));
     }
 
+    // The machine answers what its provider takes only after the images arrived there.
+    void aLateAnswerAboutTheProviderIsWaitedFor_data() {
+        QTest::addColumn<QJsonArray>("capabilities");
+        QTest::addColumn<bool>("sent");
+        QTest::newRow("refuses") << QJsonArray{} << false;
+        QTest::newRow("takes") << QJsonArray{"images"} << true;
+    }
+    void aLateAnswerAboutTheProviderIsWaitedFor() {
+        QFETCH(QJsonArray, capabilities);
+        QFETCH(bool, sent);
+        QTemporaryDir directory;
+        const QString name =
+            QStringLiteral("faifocode-image-late-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(name);
+        daemon.features.append("provider.runtime_status");
+        daemon.capabilities = {"attachment.stage.begin", "attachment.stage.chunk",
+                               "attachment.stage.commit", "attachment.stage.cancel",
+                               "session.prepare/1"};
+        daemon.heldOperation = "provider.runtime_status";
+        daemon.answers["provider.runtime_status"] = {
+            {"ok", true},
+            {"providers",
+             QJsonArray{QJsonObject{{"provider", "codex"}, {"capabilities", capabilities}}}}};
+        daemon.answers["session.prepare"] = {
+            {"ok", true}, {"session_id", "prepared-1"}, {"session_generation", 1}};
+        daemon.answers["attachment.stage.begin"] = {{"ok", true}, {"revision", 1}};
+        daemon.answers["attachment.stage.chunk"] = {{"ok", true}, {"accepted", true}};
+        daemon.answers["attachment.stage.commit"] = {{"ok", true}, {"status", "ready"}};
+        SshMachineStore store(directory.filePath("machines.json"));
+        const SshTarget target{"devbox", "dev", 2222};
+        QVERIFY(store.add(target));
+        SshMachineBackend backend(target, &store, std::make_unique<FakeLink>(name));
+        backend.connectToHost();
+        QTRY_COMPARE(backend.connectionState(), State::Connected);
+        auto* server = new CodexAppServer(backend.daemonClient());
+        AgentSessionManager manager(server);
+        server->setParent(&manager);
+        manager.setRemoteHost(true);
+        manager.activate("/home/dev/app");
+        QTRY_VERIFY(manager.isAvailable());
+        manager.providerStatus()->refresh();
+        QTRY_VERIFY(!daemon.held.isEmpty());
+        QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
+        manager.submitPrompt("/home/dev/app", "look", {},
+                             {imageAttachment(writeImage(files_.filePath("late.png"), 8))});
+        QTRY_VERIFY(daemon.requests.contains("attachment.stage.commit"));
+        QTest::qWait(300);
+        QVERIFY(changes.last().at(2).toMap().value("active").toBool());
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+
+        daemon.release();
+        if (sent) {
+            QTRY_VERIFY(daemon.requests.contains("session.start_turn"));
+            return;
+        }
+        QTRY_VERIFY(!changes.last().at(2).toMap().value("active").toBool());
+        const QString error = changes.last().at(2).toMap().value("error").toString();
+        QVERIFY2(error.contains("Codex on this machine does not take images"), qPrintable(error));
+        QVERIFY(error.contains("Your draft has been kept."));
+        QTRY_VERIFY(daemon.requests.contains("session.prepare.cancel"));
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+    }
+
+    // Guidance written for one turn never reaches the next, which another device started.
+    void guidanceStaysWithItsTurn() {
+        START(machine)
+        QVariantList images;
+        for (int index = 0; index < 3; ++index)
+            images.append(imageAttachment(
+                writeImage(files_.filePath(QStringLiteral("turn-%1.png").arg(index)), 2000)));
+        machine.send("hang-until-stopped", {});
+        QTRY_COMPARE_WITH_TIMEOUT(machine.turns(), 1, patience);
+        const QString session = [&machine] {
+            for (const QVariant& conversation : machine.manager->conversations(machine.worktree))
+                if (conversation.toMap().value("active").toBool())
+                    return conversation.toMap().value("sessionId").toString();
+            return QString{};
+        }();
+        QVERIFY(!session.isEmpty());
+        // Until the turn has its id guidance is refused.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                if (!machine.state().value("active").toBool())
+                    machine.manager->steerPrompt(machine.worktree, "for the first turn", images,
+                                                 {});
+                return machine.state().value("active").toBool();
+            }(),
+            patience);
+        machine.manager->cancel(machine.worktree);
+        QTRY_VERIFY_WITH_TIMEOUT(!machine.manager->isRunning(machine.worktree), patience);
+        QString refused;
+        machine.backend->daemonClient()->call(
+            "session.start_turn", {{"prompt", "hang"}, {"client_message_id", "other-device"}},
+            session,
+            machine.manager->findChild<CodexAppServer*>()->daemonSessionGeneration(session),
+            [&refused](const QJsonObject&, const QString& error) { refused = error; });
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.turns() == 2, qPrintable(refused), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(machine.manager->isRunning(machine.worktree), patience);
+        QVERIFY2(machine.state().value("active").toBool(), "the images arrived too early");
+
+        QTRY_VERIFY_WITH_TIMEOUT(!machine.state().value("active").toBool(), patience);
+        QVERIFY2(machine.error().contains("another one is running"), qPrintable(machine.error()));
+        QVERIFY(machine.error().contains("Your draft has been kept"));
+        QCOMPARE(machine.accepted->size(), 0);
+        QVERIFY(machine.steeredImages().isEmpty());
+        QVERIFY(machine.manager->isRunning(machine.worktree));
+    }
+
+    // The composer and the manager together: a text file taken out while the images are sent.
+    void aRemovedTextFileIsNotSent() {
+        START(machine)
+        const QString image = writeImage(files_.filePath("kept.png"), 1200);
+        const QString secret = files_.filePath("secret.txt");
+        const QString later = files_.filePath("later.txt");
+        QVERIFY(writeFile(secret, "withdrawn text\n"));
+        QVERIFY(writeFile(later, "added later\n"));
+        AgentWorkspaceView view;
+        view.setActivePath(machine.worktree);
+        AgentSessionManager* manager = machine.manager.get();
+        connect(
+            manager, &AgentSessionManager::conversationsChanged, &view,
+            [&view](const QString&, const QVariantList& items) { view.setConversations(items); });
+        view.setConversations(manager->conversations(machine.worktree));
+        view.setAgentAvailable(true);
+        connect(manager, &AgentSessionManager::imageSendChanged, &view,
+                &AgentWorkspaceView::setImageSendState);
+        connect(manager, &AgentSessionManager::imageSendAccepted, &view,
+                &AgentWorkspaceView::acceptImageSend);
+        connect(&view, &AgentWorkspaceView::configuredPromptSubmitted, manager,
+                [&](const QString& prompt, const QVariantMap& options,
+                    const QVariantList& attachments) {
+                    manager->submitPrompt(machine.worktree, prompt, options, attachments);
+                });
+        connect(&view, &AgentWorkspaceView::imageSendCancelRequested, manager,
+                [&] { manager->cancelImageSend(machine.worktree); });
+        view.addAttachments({image, secret});
+        QCOMPARE(view.attachments().size(), 2);
+        view.submitConfiguredPrompt("continue", {});
+        QVERIFY(machine.state().value("active").toBool());
+        // What was added after Send is not part of the message.
+        view.addAttachments({later});
+        view.removeAttachment(2);
+        QVERIFY(machine.state().value("active").toBool());
+        view.removeAttachment(1);
+        QVERIFY(machine.state().isEmpty());
+        QTest::qWait(500);
+        QCOMPARE(machine.turns(), 0);
+        QCOMPARE(view.attachments().size(), 1);
+
+        view.submitConfiguredPrompt("continue", {});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 1, qPrintable(machine.error()),
+                                  patience);
+        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages().size(), 1, patience);
+        QVERIFY(!readFile(machine.fixture.path("provider.log")).contains("withdrawn text"));
+        QTRY_VERIFY(view.attachments().isEmpty());
+    }
+
+    // The stage as a unit: one failure ends it once, and discard takes everything back.
     void aStageThatFailsTakesEverythingBack() {
         FakeMachineBackend backend("machine", remote::MachineBackend::Route::Ssh);
         backend.features = {remote::MachineBackend::Feature::Attachments,
@@ -505,6 +663,13 @@ class MachineImageSendTest final : public QObject {
         view.removeAttachment(0);
         QCOMPARE(cancelled.size(), 2);
         view.addAttachments({image});
+        // Once the message itself is on its way nothing can be taken out of it.
+        QVariantMap submitting = uploading;
+        submitting["phase"] = "submitting";
+        view.setImageSendState(path, "first", submitting);
+        view.removeAttachment(0);
+        QCOMPARE(view.attachments().size(), 1);
+        QCOMPARE(cancelled.size(), 2);
 
         view.setImageSendState(
             path, "first",

@@ -28,6 +28,7 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
     // A daemon restart may bring a different provider CLI.
     connect(server_, &CodexAppServer::serverStopped, this, [this] {
         ++generation_;
+        pending_ = false;
         providers_ = {};
         publish({{QStringLiteral("gated"), server_->usesDaemon()}});
     });
@@ -70,6 +71,10 @@ bool ProviderRuntimeStatus::refuses(const QString& provider, const QString& capa
            !providers.value(provider).toStringList().contains(capability);
 }
 
+bool ProviderRuntimeStatus::awaits(const QString& provider) const {
+    return pending_ && !state_.value(QStringLiteral("providers")).toMap().contains(provider);
+}
+
 QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QString& preferred) {
     const QString wanted = preferred.isEmpty() ? QStringLiteral("codex") : preferred;
     const QVariantMap providers = state.value(QStringLiteral("providers")).toMap();
@@ -104,10 +109,14 @@ void ProviderRuntimeStatus::refresh(const bool recheck) {
     if (!server_->usesDaemon() || !server_->isAvailable())
         return;
     const quint64 generation = ++generation_;
+    pending_ = true;
     server_->call(QStringLiteral("provider/runtimeStatus"), {{QStringLiteral("recheck"), recheck}},
                   [self = QPointer<ProviderRuntimeStatus>(this),
                    generation](const QJsonObject& result, const QString& error) {
-                      if (!self || generation != self->generation_ || !error.isEmpty())
+                      if (!self || generation != self->generation_)
+                          return;
+                      self->pending_ = false;
+                      if (!error.isEmpty())
                           return;
                       self->providers_ = result.value(QStringLiteral("providers")).toArray();
                       self->publish(stateFrom(self->providers_, self->remoteHost_));
