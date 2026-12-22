@@ -390,7 +390,7 @@ esac
         QTRY_VERIFY_WITH_TIMEOUT(
             pullRequestsNotice(remote).startsWith(QStringLiteral("%1 is not connected.").arg(name)),
             patience);
-        QVERIFY(words(pane).contains("octo/widgets #4"));
+        QTRY_VERIFY2(words(pane).contains("octo/widgets #4"), qPrintable(words(pane)));
         screenshot(&remote, "machine-pull-requests-disconnected");
     }
 

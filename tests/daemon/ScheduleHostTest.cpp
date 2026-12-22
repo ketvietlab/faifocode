@@ -182,6 +182,7 @@ class ScheduleHostTest final : public QObject {
             host, QStringLiteral("update-3"), QString::fromLatin1(protocol::scheduleUpdateType),
             {{QStringLiteral("id"), id},
              {QStringLiteral("enabled"), true},
+             {QStringLiteral("rule"), dailyRule},
              {QStringLiteral("target"), conversationTarget(QStringLiteral("session-b"))}});
         QVERIFY2(accepted(moved, QString::fromLatin1(protocol::scheduleUpdateType), &why),
                  qPrintable(why));
@@ -483,6 +484,12 @@ class ScheduleHostTest final : public QObject {
                                     .toString();
         const QString nextRunAt = journal.schedule(freshId)->nextRunAt;
         QVERIFY(!nextRunAt.isEmpty());
+        // The answer already has the next run: clients keep what it says.
+        QCOMPARE(created.value(QStringLiteral("schedule"))
+                     .toObject()
+                     .value(QStringLiteral("next_run_at"))
+                     .toString(),
+                 nextRunAt);
         const auto fired = command(host, QStringLiteral("new-now"),
                                    QString::fromLatin1(protocol::scheduleRunNowType),
                                    {{QStringLiteral("id"), freshId}});

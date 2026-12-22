@@ -82,6 +82,7 @@ class ScheduleClientTest final : public QObject {
     void readsTheOldZoneKeyAndWritesTheDaemons();
     void namesTheZoneOfAMachineInAnotherOne();
     void aLostMachineKeepsItsListReadOnly();
+    void anOlderAnswerKeepsWhatAnEventBrought();
     void eventsUpdateTheCacheWithoutAnotherList();
     void pagesRunsAndIgnoresADuplicateEvent();
     void notImplementedLeavesTheScheduleInPlace();
@@ -229,6 +230,35 @@ void ScheduleClientTest::aLostMachineKeepsItsListReadOnly() {
     QVERIFY(requests > before);
     client.setUnavailable(QStringLiteral("Update FaifoEngine on this machine."), false);
     QVERIFY(client.schedules().isEmpty());
+}
+
+void ScheduleClientTest::anOlderAnswerKeepsWhatAnEventBrought() {
+    // An older daemon sends the event with the next run, then answers without it.
+    QJsonObject answer = conversationSchedule();
+    answer.insert(QStringLiteral("next_run_at"), QString{});
+    QJsonObject event = conversationSchedule();
+    event.insert(QStringLiteral("updated_at"), QStringLiteral("2026-11-13T01:00:00.005Z"));
+    ScheduleClient client;
+    client.setTransport([&](const QString& type, const QJsonObject&, ScheduleClient::Reply reply) {
+        if (type == QLatin1String("schedule.create")) {
+            client.applyEvent(QStringLiteral("schedule.changed"),
+                              {{QStringLiteral("change"), QStringLiteral("updated")},
+                               {QStringLiteral("schedule"), event}});
+            reply({{QStringLiteral("ok"), true}, {QStringLiteral("schedule"), answer}}, {});
+            return;
+        }
+        reply({{QStringLiteral("ok"), true}, {QStringLiteral("schedules"), QJsonArray{}}}, {});
+    });
+    client.setAvailable(true);
+    client.request(QStringLiteral("schedule.create"), {});
+    QCOMPARE(client.schedule(QStringLiteral("morning"))->nextRunAt,
+             QStringLiteral("2026-11-14T01:00:00Z"));
+
+    // A later answer still counts.
+    answer.insert(QStringLiteral("updated_at"), QStringLiteral("2026-11-13T01:00:01.000Z"));
+    answer.insert(QStringLiteral("name"), QStringLiteral("Renamed"));
+    client.request(QStringLiteral("schedule.create"), {});
+    QCOMPARE(client.schedule(QStringLiteral("morning"))->name, QStringLiteral("Renamed"));
 }
 
 void ScheduleClientTest::eventsUpdateTheCacheWithoutAnotherList() {

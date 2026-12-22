@@ -157,6 +157,14 @@ QJsonObject SessionHost::scheduleCommand(const QString& type, const QJsonObject&
             failure = {QStringLiteral("journal_error"), journal_->errorString()};
         return record;
     };
+    // The runner sets the next run as soon as it hears of a change: answer with that.
+    const auto settled = [&](const schedule::Schedule& saved) {
+        noteSchedulesChanged();
+        const auto record = journal_->schedule(saved.id);
+        schedule::Failure unreadable;
+        const auto now = record ? scheduleFromRecord(*record, &unreadable) : std::nullopt;
+        return protocol::scheduleDocumentResult(now ? *now : saved);
+    };
 
     if (type == QLatin1String(protocol::scheduleListType)) {
         const auto query = protocol::parseScheduleList(payload, &failure);
@@ -220,8 +228,7 @@ QJsonObject SessionHost::scheduleCommand(const QString& type, const QJsonObject&
         if (!schedule)
             return failed(failure);
         changed(QString::fromLatin1(protocol::scheduleCreatedChange), *schedule);
-        noteSchedulesChanged();
-        return protocol::scheduleDocumentResult(*schedule);
+        return settled(*schedule);
     }
 
     if (type == QLatin1String(protocol::scheduleUpdateType)) {
@@ -277,8 +284,7 @@ QJsonObject SessionHost::scheduleCommand(const QString& type, const QJsonObject&
         if (!schedule)
             return failed(failure);
         changed(QString::fromLatin1(protocol::scheduleUpdatedChange), *schedule);
-        noteSchedulesChanged();
-        return protocol::scheduleDocumentResult(*schedule);
+        return settled(*schedule);
     }
 
     if (type == QLatin1String(protocol::scheduleDeleteType)) {
@@ -330,8 +336,7 @@ QJsonObject SessionHost::scheduleCommand(const QString& type, const QJsonObject&
         if (!schedule)
             return failed(failure);
         changed(QString::fromLatin1(protocol::scheduleUpdatedChange), *schedule);
-        noteSchedulesChanged();
-        return protocol::scheduleDocumentResult(*schedule);
+        return settled(*schedule);
     }
 
     if (type == QLatin1String(protocol::scheduleRunNowType)) {
