@@ -132,6 +132,7 @@ class MainWindowSettingsTest final : public QObject {
     void archivedPageStopsRunningTurnAndRestoresInPlace();
     void settingsUsesWorkspacePage();
     void themeSwitchRecoloursAnOpenDiff();
+    void themeChangeOnAnotherPageReachesTheEditor();
     void browserPageDefaultsOnAndPersistsChoices();
     void providersPageShowsRuntimeStatus();
     void providersPageGuidesAProviderThatCannotWork();
@@ -754,6 +755,45 @@ void MainWindowSettingsTest::themeSwitchRecoloursAnOpenDiff() {
     theme.setMode(faifocode::ThemeManager::Mode::Light);
     QTRY_COMPARE(contextBackground(),
                  QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
+}
+
+void MainWindowSettingsTest::themeChangeOnAnotherPageReachesTheEditor() {
+    QTemporaryDir settingsDirectory;
+    QTemporaryDir workspace;
+    QVERIFY(settingsDirectory.isValid() && workspace.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    QSettings().clear();
+    const QString path = workspace.filePath(QStringLiteral("example.cpp"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("int value = 1;\n");
+    file.close();
+
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::MainWindow window(theme);
+    window.show();
+    window.openFolder(workspace.path());
+    window.openFile(path);
+    faifocode::EditorWidget* editor = nullptr;
+    QTRY_VERIFY((editor = window.findChild<faifocode::EditorWidget*>()) != nullptr);
+
+    // The Agent Workspace and Atlas pages cover the editor; returning changes no tab.
+    for (const auto& page : {QStringLiteral("Agent Workspace"), QStringLiteral("New Atlas Tab")}) {
+        QAction* open = nullptr;
+        for (auto* action : window.findChildren<QAction*>())
+            if (action->text() == page)
+                open = action;
+        QVERIFY2(open != nullptr, qPrintable(page));
+        open->trigger();
+        QTRY_VERIFY(!editor->isVisible());
+        for (const auto mode :
+             {faifocode::ThemeManager::Mode::Dark, faifocode::ThemeManager::Mode::Light}) {
+            theme.setMode(mode);
+            QVERIFY2(!editor->hasPendingTheme(), qPrintable(page));
+        }
+    }
 }
 
 void MainWindowSettingsTest::settingsUsesWorkspacePage() {
