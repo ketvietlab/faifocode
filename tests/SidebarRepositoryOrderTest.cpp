@@ -136,6 +136,26 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(faifocode::path_links::removeRecursively(moved));
     }
 
+    void aPinSavedInAnotherCaseIsStillOnePin() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const QString parent = folder(QStringLiteral("parent"));
+        const QString real = folder(QStringLiteral("parent/real"));
+        const QString moved = QDir(folders_->path()).filePath(QStringLiteral("moved"));
+        QCOMPARE(faifocode::test::createFolderLink(parent, moved), QString{});
+        // Pinned under the old parent, in a case the folder no longer has.
+        QSettings().setValue(QStringLiteral("sidebar/pinnedRepositories"),
+                             QStringList({moved + QStringLiteral("/REAL"), real}));
+        faifocode::SidebarRepositoryPins pins;
+        pins.load();
+        const QString pinned = faifocode::followJunctions(real);
+        QCOMPARE(pins.order(pinned), 0);
+        QCOMPARE(QSettings().value(QStringLiteral("sidebar/pinnedRepositories")).toStringList(),
+                 QStringList({pinned}));
+        QVERIFY(faifocode::path_links::removeRecursively(moved));
+    }
+
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
         faifo::Style::install(*qApp);

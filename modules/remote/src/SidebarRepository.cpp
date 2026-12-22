@@ -38,6 +38,43 @@ DWORD entryAttributes(const QString& path) {
         native.prepend(QLatin1String("\\\\?\\"));
     return GetFileAttributesW(reinterpret_cast<const wchar_t*>(native.utf16()));
 }
+
+// The path Windows reports for an existing entry: no links, long names, the case on disk. Empty
+// if it cannot be opened.
+QString reportedPath(const QString& path) {
+    const QString native = QDir::toNativeSeparators(path);
+    const HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), 0,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return {};
+    std::wstring finalPath(32768, L'\0');
+    const DWORD length = GetFinalPathNameByHandleW(handle, finalPath.data(),
+                                                   DWORD(finalPath.size()), FILE_NAME_NORMALIZED);
+    CloseHandle(handle);
+    if (length == 0 || length >= finalPath.size())
+        return {};
+    QString actual = QString::fromWCharArray(finalPath.data(), qsizetype(length));
+    if (actual.startsWith(QLatin1String("\\\\?\\UNC\\")))
+        actual.replace(0, 8, QLatin1String("\\\\"));
+    else if (actual.startsWith(QLatin1String("\\\\?\\")))
+        actual.remove(0, 4);
+    return QDir::fromNativeSeparators(actual);
+}
+
+// Takes the letter case from disk, name by name. A name that differs in more than case, such as
+// a short 8.3 name, stays as written.
+QString withDiskCase(const QString& path) {
+    QStringList names = path.split(u'/');
+    const QStringList actual = reportedPath(path).split(u'/');
+    if (actual.size() != names.size())
+        return path;
+    for (qsizetype i = 0; i < names.size(); ++i) {
+        if (names[i].compare(actual[i], Qt::CaseInsensitive) == 0)
+            names[i] = actual[i];
+    }
+    return names.join(u'/');
+}
 #endif
 
 QString canonicalRepositoryDirectory(const QString& path) {
@@ -55,26 +92,9 @@ QString canonicalRepositoryDirectory(const QString& path) {
 #elif defined(Q_OS_WIN)
     // NTFS also answers to any letter case and canonicalFilePath keeps the caller's. Only the
     // case is taken from disk: a mapped drive or a short name stays as the caller wrote it.
-    const QString native = QDir::toNativeSeparators(path);
-    const HANDLE handle = CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), 0,
-                                      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    if (handle != INVALID_HANDLE_VALUE) {
-        std::wstring finalPath(32768, L'\0');
-        const DWORD length = GetFinalPathNameByHandleW(
-            handle, finalPath.data(), DWORD(finalPath.size()), FILE_NAME_NORMALIZED);
-        CloseHandle(handle);
-        if (length > 0 && length < finalPath.size()) {
-            QString actual = QString::fromWCharArray(finalPath.data(), qsizetype(length));
-            if (actual.startsWith(QLatin1String("\\\\?\\UNC\\")))
-                actual.replace(0, 8, QLatin1String("\\\\"));
-            else if (actual.startsWith(QLatin1String("\\\\?\\")))
-                actual.remove(0, 4);
-            actual = QDir::fromNativeSeparators(actual);
-            if (actual.compare(path, Qt::CaseInsensitive) == 0)
-                return actual;
-        }
-    }
+    const QString actual = reportedPath(path);
+    if (actual.compare(path, Qt::CaseInsensitive) == 0)
+        return actual;
 #endif
     return path;
 }
@@ -134,7 +154,9 @@ QString followJunctions(const QString& path) {
     if (written.isEmpty() ||
         written.compare(identity(current.left(current.size() - missing)), Qt::CaseInsensitive) != 0)
         return path;
-    return current;
+    // What exists takes the case on disk, so it matches a key read from there.
+    const qsizetype known = current.size() - (missing > 0 ? missing + 1 : 0);
+    return known > 3 ? withDiskCase(current.left(known)) + current.mid(known) : current;
 #else
     return path;
 #endif
@@ -147,6 +169,13 @@ QStringList followJunctions(const QStringList& paths) {
         result.append(followJunctions(path));
     result.removeDuplicates();
     return result;
+}
+
+QString followGitDirectory(const QString& path) {
+    const QFileInfo directory(path);
+    if (directory.fileName() == QLatin1String(".git"))
+        return QDir(followJunctions(directory.absolutePath())).filePath(QStringLiteral(".git"));
+    return followJunctions(path);
 }
 
 std::optional<QString> discoverSidebarRepository(const QString& path) {
@@ -184,7 +213,7 @@ std::optional<QString> discoverSidebarRepository(const QString& path) {
                 const QFileInfo root(gitDirectory.absoluteFilePath(commonPath));
                 if (!root.isDir())
                     return std::nullopt;
-                const auto canonical = followJunctions(root.canonicalFilePath());
+                const auto canonical = followGitDirectory(root.canonicalFilePath());
                 if (canonical.isEmpty())
                     return std::nullopt;
                 return canonicalRepositoryDirectory(QFileInfo(canonical).fileName() ==

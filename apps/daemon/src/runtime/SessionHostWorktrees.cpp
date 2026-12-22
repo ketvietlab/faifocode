@@ -118,7 +118,7 @@ QString commonDirectory(const QString& directory) {
         output.chop(1);
     return output.isEmpty()
                ? QString{}
-               : followJunctions(QFileInfo(QString::fromUtf8(output)).canonicalFilePath());
+               : followGitDirectory(QFileInfo(QString::fromUtf8(output)).canonicalFilePath());
 }
 
 QJsonArray worktrees(const QString& root) {

@@ -18,6 +18,10 @@
 #include <QTest>
 #include <QUuid>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 using faifocode::discoverSidebarRepository;
 using faifocode::followJunctions;
 using faifocode::sidebarRepositoryKey;
@@ -40,6 +44,14 @@ QJsonObject deferred(SessionHost& host, const QJsonObject& request) {
     if (result->isEmpty())
         QTest::qWaitFor([&] { return !result->isEmpty(); }, 30'000);
     return *result;
+}
+
+QJsonObject worktreeListing(SessionHost& host, const LocalJournal& journal) {
+    const auto session = journal.sessions().value(0);
+    auto request = command(QStringLiteral("session.worktrees"));
+    request.insert("session_id", session.id);
+    request.insert("session_generation", session.generation);
+    return deferred(host, request);
 }
 
 bool git(const QString& path, const QStringList& arguments) {
@@ -173,6 +185,119 @@ class SidebarRepositoryJunctionTest final : public QObject {
 #endif
     }
 
+    // Saved before a folder above the repository moved, in a case the disk no longer has.
+    void savedPathInAnotherCaseTakesTheCaseOnDisk() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        link(QStringLiteral("moved"), root_ + QStringLiteral("/real"));
+        const auto saved = root_ + QStringLiteral("/moved/REPO");
+        QCOMPARE(followJunctions(saved), repository_);
+        QCOMPARE(followJunctions(saved + QStringLiteral("/Missing/child")),
+                 repository_ + QStringLiteral("/Missing/child"));
+        QCOMPARE(followJunctions(QStringList{saved, repository_}), QStringList{repository_});
+        // A junction whose target was typed in another case.
+        const auto shouted = link(QStringLiteral("shouted"), root_ + QStringLiteral("/REAL/Repo"));
+        QCOMPARE(followJunctions(shouted), repository_);
+    }
+
+    void shortNamesStayAsWritten() {
+#ifndef Q_OS_WIN
+        QSKIP("Short 8.3 names are a Windows feature.");
+#else
+        const auto parent = root_ + QStringLiteral("/real/a long folder name");
+        QVERIFY(QDir().mkpath(parent + QStringLiteral("/Repo")));
+        wchar_t buffer[MAX_PATH] = {};
+        const auto native = QDir::toNativeSeparators(parent).toStdWString();
+        const DWORD length = GetShortPathNameW(native.c_str(), buffer, MAX_PATH);
+        QVERIFY(length > 0 && length < MAX_PATH);
+        const auto shortName =
+            QDir::fromNativeSeparators(QString::fromWCharArray(buffer, length)).section(u'/', -1);
+        if (shortName == QStringLiteral("a long folder name"))
+            QSKIP("This volume does not create short names.");
+        const auto written = root_ + QStringLiteral("/real/") + shortName;
+        const auto moved = link(QStringLiteral("short"), written);
+        QCOMPARE(followJunctions(moved + QStringLiteral("/REPO")),
+                 written + QStringLiteral("/Repo"));
+#endif
+    }
+
+    void removedRepositorySavedInAnotherCaseStaysRemovedUntilRestored() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        link(QStringLiteral("moved"), root_ + QStringLiteral("/real"));
+        LocalJournal journal(root_ + QStringLiteral("/journal.sqlite3"));
+        QVERIFY(journal.rememberWorktree(repository_));
+        QVERIFY(journal.forgetWorkspaceRepository(root_ + QStringLiteral("/moved/REPO"), {}));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
+        SessionHost host(&journal, &adapter);
+
+        const auto hidden = host.handleCommand(command("workspace.list"), "admin");
+        QCOMPARE(hidden.value("removed_repositories").toArray(), QJsonArray{repository_});
+        QVERIFY(hidden.value("workspaces").toArray().isEmpty());
+        QVERIFY(host.handleCommand(command("workspace.repository.restore", {{"path", repository_}}),
+                                   "admin")
+                    .value("ok")
+                    .toBool());
+        const auto shown = host.handleCommand(command("workspace.list"), "admin");
+        QVERIFY(shown.value("removed_repositories").toArray().isEmpty());
+        QCOMPARE(shown.value("workspaces").toArray().size(), 1);
+    }
+
+    // The junction is the Git directory itself: the repository stays the folder that holds it.
+    void linkedGitDirectoryKeepsOneRepository() {
+#ifndef Q_OS_WIN
+        QSKIP("canonicalFilePath() already resolves a symbolic link, and that is unchanged.");
+#endif
+        const auto repository = commitRepository(QStringLiteral("real/checkout"));
+        QVERIFY(!repository.isEmpty());
+        const auto linked = root_ + QStringLiteral("/real/linked");
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "side", linked}));
+        const auto metadata = root_ + QStringLiteral("/real/metadata");
+        QVERIFY(QDir().rename(repository + QStringLiteral("/.git"), metadata));
+        link(QStringLiteral("real/checkout/.git"), metadata);
+
+        QCOMPARE(sidebarRepositoryKey(repository), repository);
+        QCOMPARE(sidebarRepositoryKey(linked), repository);
+
+        LocalJournal journal(root_ + QStringLiteral("/journal.sqlite3"));
+        QVERIFY(journal.upsertSession(conversation(linked)));
+        QVERIFY(journal.rememberWorktree(linked));
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
+        SessionHost host(&journal, &adapter);
+        const auto page = worktreeListing(host, journal);
+        QVERIFY2(page.value("ok").toBool(), qPrintable(page.value("error_message").toString()));
+        QCOMPARE(page.value("repository_path").toString(), repository);
+        QCOMPARE(page.value("worktrees").toArray().size(), 2);
+    }
+
+    // Saved paths are followed when they are read; looking at the list must not rewrite them.
+    void listingWorktreesLeavesSavedRepositoryPaths() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const auto repository = commitRepository(QStringLiteral("real/checkout"));
+        QVERIFY(!repository.isEmpty());
+        const auto linked = root_ + QStringLiteral("/real/linked");
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "side", linked}));
+        const auto moved = link(QStringLiteral("moved"), repository);
+
+        LocalJournal journal(root_ + QStringLiteral("/journal.sqlite3"));
+        QVERIFY(journal.upsertSession(conversation(moved)));
+        for (const auto& path : {moved, linked}) {
+            QVERIFY(journal.rememberWorktree(path));
+            QVERIFY(journal.rememberWorktreeRepository(path, moved));
+        }
+        CodexAdapter adapter(QStringLiteral("/nonexistent/faifocode-test-codex"));
+        SessionHost host(&journal, &adapter);
+        const auto page = worktreeListing(host, journal);
+        QVERIFY2(page.value("ok").toBool(), qPrintable(page.value("error_message").toString()));
+        QCOMPARE(page.value("repository_path").toString(), repository);
+        QCOMPARE(journal.worktreeRepositories().value(moved), moved);
+        QCOMPARE(journal.worktreeRepositories().value(linked), moved);
+    }
+
     void removingThroughALinkKeepsTheFolder() {
 #ifndef Q_OS_WIN
         QSKIP("A symbolic link is already resolved by canonicalFilePath().");
@@ -242,6 +367,28 @@ class SidebarRepositoryJunctionTest final : public QObject {
     }
 
   private:
+    // A repository with one commit at root_/name; empty if Git failed.
+    QString commitRepository(const QString& name) {
+        const auto repository = root_ + u'/' + name;
+        QFile file(repository + QStringLiteral("/keep.txt"));
+        if (!QDir().mkpath(repository) || !git(repository, {"init", "-q", "-b", "main"}) ||
+            !file.open(QIODevice::WriteOnly) || file.write("keep") != 4)
+            return {};
+        file.close();
+        const bool committed =
+            git(repository, {"add", "keep.txt"}) && git(repository, {"commit", "-qm", "Initial"});
+        return committed ? repository : QString{};
+    }
+
+    static StoredSession conversation(const QString& checkout) {
+        StoredSession session;
+        session.id = QStringLiteral("old-conversation");
+        session.worktreePath = checkout;
+        session.adapter = QStringLiteral("codex");
+        session.state = QStringLiteral("ready");
+        return session;
+    }
+
     QString link(const QString& name, const QString& target) {
         const auto path = root_ + u'/' + name;
         const auto error = faifocode::test::createFolderLink(target, path);

@@ -12,6 +12,9 @@ namespace faifocode {
 // are followed; a path on a network or mapped drive, a link that leads nowhere and every path on
 // other systems come back unchanged.
 [[nodiscard]] QString followJunctions(const QString& path);
+// The same for a Git common directory. A `.git` that is itself a junction stays `.git` in the
+// folder that holds it, so only the junctions above it are followed.
+[[nodiscard]] QString followGitDirectory(const QString& path);
 // The same for stored paths, with the ones that name one folder merged in their first place.
 [[nodiscard]] QStringList followJunctions(const QStringList& paths);
 
