@@ -22,6 +22,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_leader_context_budget_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
+    faifocode_daemon_context_relay_tests
     faifocode_acp_worktree_switch_tests
     faifocode_daemon_worktree_activity_tests
     faifocode_daemon_claude_worktree_tests
@@ -194,6 +195,8 @@ faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTe
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
+target_include_directories(faifocode_daemon_worktree_context_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_acp_worktree_switch_tests AcpWorktreeSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_activity_tests DaemonWorktreeActivityTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_claude_worktree_tests ClaudeWorktreeTest.cpp)
@@ -452,6 +455,7 @@ faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
+target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.
 faifocode_add_daemon_test(faifocode_team_repository_tests TeamRepositoryTest.cpp)
 faifocode_add_daemon_test(faifocode_team_branch_name_tests TeamBranchNameTest.cpp)
