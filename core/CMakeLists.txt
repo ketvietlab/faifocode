@@ -904,13 +904,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
 
-    add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
-    target_link_libraries(faifocode_terminal_marks_tests
+    add_executable(faifocode_terminal_bookmarks_tests tests/TerminalBookmarksTest.cpp)
+    target_link_libraries(faifocode_terminal_bookmarks_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
     )
-    faifocode_enable_warnings(faifocode_terminal_marks_tests)
-    faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
-    set_tests_properties(faifocode_terminal_marks_tests PROPERTIES
+    faifocode_enable_warnings(faifocode_terminal_bookmarks_tests)
+    faifocode_cm_add_test(faifocode_terminal_bookmarks_tests faifocode_terminal_bookmarks_tests)
+    set_tests_properties(faifocode_terminal_bookmarks_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 

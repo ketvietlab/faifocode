@@ -51,7 +51,7 @@ QAction* actionNamed(const QMenu& menu, const QString& text) {
 
 } // namespace
 
-class TerminalMarksTest final : public QObject {
+class TerminalBookmarksTest final : public QObject {
     Q_OBJECT
 
   private slots:
@@ -75,14 +75,14 @@ class TerminalMarksTest final : public QObject {
     void returnMarksThePromptLine();
 };
 
-void TerminalMarksTest::initTestCase() {
+void TerminalBookmarksTest::initTestCase() {
     QCoreApplication::setOrganizationName(QStringLiteral("FaifoTermMarksTest"));
-    QCoreApplication::setApplicationName(QStringLiteral("TerminalMarksTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("TerminalBookmarksTest"));
 }
 
-void TerminalMarksTest::init() { QSettings().clear(); }
+void TerminalBookmarksTest::init() { QSettings().clear(); }
 
-void TerminalMarksTest::keepsOneMarkOfEachKindOnALine() {
+void TerminalBookmarksTest::keepsOneMarkOfEachKindOnALine() {
     TerminalMarks marks;
     QSignalSpy changed(&marks, &TerminalMarks::changed);
     marks.add({5, mark, TerminalMarkOrigin::Prompt, {}});
@@ -107,7 +107,7 @@ void TerminalMarksTest::keepsOneMarkOfEachKindOnALine() {
     QCOMPARE(marks.all().size(), 1);
 }
 
-void TerminalMarksTest::savesAndRestores() {
+void TerminalBookmarksTest::savesAndRestores() {
     TerminalMarks marks;
     marks.add({90, mark, {}, {}});
     marks.add({100, mark, TerminalMarkOrigin::Prompt, {}});
@@ -130,7 +130,7 @@ void TerminalMarksTest::savesAndRestores() {
     QCOMPARE(restored.all(), expected);
 }
 
-void TerminalMarksTest::followOutputIntoTheHistoryAndTrimming() {
+void TerminalBookmarksTest::followOutputIntoTheHistoryAndTrimming() {
     TerminalSession session;
     session.resizeTerminal(10, 40);
     printMarked(session, "first");
@@ -147,7 +147,7 @@ void TerminalMarksTest::followOutputIntoTheHistoryAndTrimming() {
     QVERIFY(session.marks().all().isEmpty());
 }
 
-void TerminalMarksTest::followMovedRows() {
+void TerminalBookmarksTest::followMovedRows() {
     TerminalSession session;
     session.resizeTerminal(10, 40);
     printMarked(session, "one");
@@ -167,7 +167,7 @@ void TerminalMarksTest::followMovedRows() {
     QCOMPARE(markedTexts(session), QStringList({"one", "three"}));
 }
 
-void TerminalMarksTest::followALongerLineAcrossAResize() {
+void TerminalBookmarksTest::followALongerLineAcrossAResize() {
     TerminalSession session;
     session.resizeTerminal(12, 40);
     printMarked(session, "above");
@@ -182,7 +182,7 @@ void TerminalMarksTest::followALongerLineAcrossAResize() {
     }
 }
 
-void TerminalMarksTest::followResizesBehindTheAlternateScreen() {
+void TerminalBookmarksTest::followResizesBehindTheAlternateScreen() {
     TerminalSession session;
     session.resizeTerminal(12, 40);
     session.feedOutput(QByteArray(100, 'x') + "\r\n");
@@ -195,7 +195,7 @@ void TerminalMarksTest::followResizesBehindTheAlternateScreen() {
     QCOMPARE(markedTexts(session), QStringList({"kept"}));
 }
 
-void TerminalMarksTest::followRandomOutputAndResizes() {
+void TerminalBookmarksTest::followRandomOutputAndResizes() {
     // Every line starts with a name that its bookmark carries, whatever happened in between.
     QRandomGenerator random(604);
     for (int round = 0; round < 40; ++round) {
@@ -223,7 +223,7 @@ void TerminalMarksTest::followRandomOutputAndResizes() {
     }
 }
 
-void TerminalMarksTest::clearingRemovesTheMarksOfTheLines() {
+void TerminalBookmarksTest::clearingRemovesTheMarksOfTheLines() {
     TerminalSession session;
     TerminalView view(session);
     session.resizeTerminal(10, 40);
@@ -248,7 +248,7 @@ void TerminalMarksTest::clearingRemovesTheMarksOfTheLines() {
     QVERIFY(session.marks().all().isEmpty());
 }
 
-void TerminalMarksTest::jumpsThroughTheWholeScrollback() {
+void TerminalBookmarksTest::jumpsThroughTheWholeScrollback() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(500, 260);
@@ -277,7 +277,7 @@ void TerminalMarksTest::jumpsThroughTheWholeScrollback() {
     QCOMPARE(view.verticalScrollBar()->value(), view.verticalScrollBar()->maximum());
 }
 
-void TerminalMarksTest::jumpsAfterAResize() {
+void TerminalBookmarksTest::jumpsAfterAResize() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(700, 300);
@@ -296,7 +296,7 @@ void TerminalMarksTest::jumpsAfterAResize() {
     }
 }
 
-void TerminalMarksTest::selectsBetweenMarks() {
+void TerminalBookmarksTest::selectsBetweenMarks() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(500, 260);
@@ -315,7 +315,7 @@ void TerminalMarksTest::selectsBetweenMarks() {
     QCOMPARE(view.selectedText().section(QLatin1Char('\n'), -1), QStringLiteral("first 29"));
 }
 
-void TerminalMarksTest::clearsToThePreviousMark() {
+void TerminalBookmarksTest::clearsToThePreviousMark() {
     TerminalSession session;
     TerminalView view(session);
     session.resizeTerminal(10, 40);
@@ -345,7 +345,7 @@ void TerminalMarksTest::clearsToThePreviousMark() {
     QCOMPARE(session.lineText(0), QStringLiteral("$ typed more"));
 }
 
-void TerminalMarksTest::actsOnTheSelectedOrJumpedLine() {
+void TerminalBookmarksTest::actsOnTheSelectedOrJumpedLine() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(500, 260);
@@ -369,7 +369,7 @@ void TerminalMarksTest::actsOnTheSelectedOrJumpedLine() {
     QCOMPARE(session.marks().all().size(), 1);
 }
 
-void TerminalMarksTest::listsBookmarksInTheMenu() {
+void TerminalBookmarksTest::listsBookmarksInTheMenu() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(500, 260);
@@ -403,7 +403,7 @@ void TerminalMarksTest::listsBookmarksInTheMenu() {
     QVERIFY(!TerminalView::automaticallyMarksPromptLines());
 }
 
-void TerminalMarksTest::drawsMarksInTheGutter() {
+void TerminalBookmarksTest::drawsMarksInTheGutter() {
     TerminalSession session;
     TerminalView view(session);
     view.resize(500, 260);
@@ -429,7 +429,7 @@ void TerminalMarksTest::drawsMarksInTheGutter() {
     QCOMPARE(view.viewport()->grab().toImage(), plain);
 }
 
-void TerminalMarksTest::returnMarksThePromptLine() {
+void TerminalBookmarksTest::returnMarksThePromptLine() {
 #if defined(Q_OS_WIN)
     QSKIP("The prompt of this test is a POSIX shell's.");
 #else
@@ -476,5 +476,5 @@ void TerminalMarksTest::returnMarksThePromptLine() {
 
 } // namespace faifocode
 
-QTEST_MAIN(faifocode::TerminalMarksTest)
-#include "TerminalMarksTest.moc"
+QTEST_MAIN(faifocode::TerminalBookmarksTest)
+#include "TerminalBookmarksTest.moc"
