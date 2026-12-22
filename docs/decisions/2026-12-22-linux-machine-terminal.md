@@ -1,6 +1,6 @@
 # A Linux machine's terminal runs in its daemon
 
-Status: proposed
+Status: accepted
 Date: 2026-12-22
 
 Settles "Terminal (later)" of [ADR 0144](0144-machine-windows.md) for the SSH route. It covers the
@@ -41,14 +41,15 @@ Terminals on This Mac do not change: the app owns them, with no daemon in betwee
 | | `terminal.watch/1` | `pty/1` |
 | --- | --- | --- |
 | Client | A paired phone | The owner's desktop, over SSH |
-| Terminal | A tab of the app on the Mac | A shell on the Linux host |
+| Terminal | A shared terminal tab of FaifoCode Pro on the Mac | A shell on the Linux host |
 | PTY owner | The app | The daemon |
 | Content | Parsed screen, one way; frames may be skipped | Bytes, both ways; every byte in order |
 | Input | None | Yes |
 | Daemon buffer | None | Bounded, in memory, for reconnecting |
 | Route | Peer connection, by grant | Local socket only |
 
-Neither one turns the other on. Showing a host's terminal on a phone would need its own decision.
+Neither one turns the other on. A tab of a Linux machine has no command to share it with a phone;
+showing a host's terminal there would need its own decision.
 
 ### 2. Only the owner's local socket
 
@@ -115,6 +116,13 @@ After a reconnect, `pty.attach` returns the expected offset. **The client drops 
 daemon did not take and never sends it again by itself**: an Enter must not run a command a minute
 later. The window takes no input while disconnected.
 
+**A paste can be cut short.** The app writes a bracketed paste as a start marker, the text and an
+end marker. If the connection is lost between them, the shell takes every later key as pasted text,
+and an app that restarted does not remember the paste. So the daemon follows the markers in the
+input it accepted, and `pty.attach` returns `paste_open`. The client then sends only the end
+marker, before any other input. It does not send the rest of the text. The part that arrived stays
+on the prompt, where the user can see it and nothing has run.
+
 ### 6. Reconnecting
 
 **The client still has its parser, and its offset is in the ring.** It gets the bytes it missed and
@@ -124,16 +132,19 @@ nothing else.
 `pty.output` event with `reset: true`, then the ring from its start. A byte stream cannot normally start in the middle, so:
 
 - The ring drops bytes only up to a boundary between characters and escape sequences.
-- A small state machine reads the dropped bytes and records the terminal modes in force: alternate
-  screen, cursor keys and visibility, mouse, focus and bracketed paste. The replay begins with a
-  short prologue that sets them.
+- A small state machine reads the dropped bytes and records what was in force: alternate screen,
+  cursor keys, keypad, autowrap, cursor visibility and style, mouse, focus, bracketed paste, the
+  title, and the last working directory (OSC 7). The replay begins with a short prologue that sets
+  them. A title or directory above 4 KiB is not kept.
 - The ring also records size changes, and output events carry the grid that their bytes were
   written for.
 - If bytes were dropped or the alternate screen is on, the daemon changes the PTY's height by one
   row and back, so that programs such as vim repaint.
 
-What can remain wrong is colour or text at the top of the oldest history. The repaint covers the
-current screen of a full-screen program that handles a resize.
+The prologue does not carry the colours and text style in force, the scroll region, insert and
+origin mode, tab stops, character sets, the saved cursor, an open hyperlink, a changed palette or
+the separate cursor blink mode. So colour or text can be wrong at the top of the oldest history.
+The repaint covers the current screen of a full-screen program that handles a resize.
 
 **Replies are muted for old output.** Output can contain queries, such as the cursor position, that
 a parser answers by typing into the shell. The attach reply gives `live_offset`, and the client
@@ -152,11 +163,21 @@ discards its parser's replies for bytes before it.
 - **sudo.** `faifoengine.service` allows it. The unit in the Pro package sets
   `NoNewPrivileges=true`, under which sudo cannot work. `pty.open` reports this as
   `no_new_privileges`, so the window can say why. This decision does not change that unit.
+- **Profiles ([#609](https://github.com/ketvietlab/faifocode/issues/609)).** Colours, cursor and
+  scrollback limit belong to the window and apply to a host's terminal too. A profile's command and
+  environment additions are not sent with `pty.open`: they were written for This Mac.
 - **Shell integration ([#602](https://github.com/ketvietlab/faifocode/issues/602)).** The app loads
-  its scripts from its own disk, which the host cannot read. The daemon will carry the same script
-  files, from one source in this repository, and load them on the host without editing the user's
-  files. `pty.open` takes `shell_integration` and replies with what was loaded. Until #602 lands,
-  that is always none. The marks are ordinary output, so the protocol does not change.
+  its scripts from its own disk, which the host cannot read. The daemon will carry the same files
+  and load them on the host without editing the user's files. `pty.open` replies with
+  `shell_integration`, what was loaded. The marks are ordinary output, so the protocol does not
+  change. This is built after #602 merges; until then the reply is always `none`. It needs from
+  #602:
+  - The scripts as separate files, `core/resources/shell-integration/{bash,fish,zsh}`.
+  - `shellStartFor()` and the scripts in a small target of their own, as `faifocode_product_data`
+    is, so that the daemon does not link the terminal.
+  - `ZDOTDIR` as an argument of that function. Read from the process environment, it would be the
+    daemon's and not the user's.
+  - A field in `ShellStart` that says whether scripts are loaded, for the reply.
 
 ### 8. Lifetime and limits
 
@@ -213,18 +234,28 @@ This is for the desktop change, agreed with the terminal's owners first. Nothing
 1. **Choosing the backend.** `PtyProcess` always calls `PtyBackend::create()`. A session needs to
    be given a backend, with today's as the default.
 2. **A start that finishes later.** `start()` returns success at once, and `PtyProcess` then emits
-   `started`. Over the network, `start()` can only mean "asked". The backend needs `started()` and
-   `failed(message)` signals; the local backends emit `started()` before `start()` returns, so
-   their behaviour stays the same.
+   `started`. Over the network, `start()` can only mean "asked", so there is a state for opening.
+   The backend gets `started()` and `failed(message)` signals, and `started()` comes once for each
+   start. The local backends emit it before `start()` returns, so their behaviour stays the same.
+   An `exited` that arrives late from the previous session does not count for the new one.
 3. **Connection state.** Running, reconnecting, or ended with a reason. The tab keeps its last
-   screen and takes no input while reconnecting.
-4. **Replay.** A way to reset the parser, set its grid and mute its replies up to `live_offset`.
-5. **Consumed output.** The remote backend acknowledges bytes after the parser took them.
-6. **Close or detach.** `stop()` is the only way out today. Closing a tab should close the session.
-   Closing the window or quitting should detach, and the next window should offer the sessions from
-   `pty.list`.
-7. **Host paths.** Paths and links printed by the shell belong to the host and must not open on
-   This Mac.
+   screen and takes no input while reconnecting. `write()` returns nothing, so the remote backend
+   keeps its own bounded queue of input that the daemon has not accepted, and drops it when the
+   connection is lost (section 5).
+4. **Replay.** For `reset: true`, a way to reset the parser and set its grid. Up to `live_offset`,
+   the parser's replies, the bell and `commandFinished` are muted. When only missed bytes arrive,
+   replies are muted, but `commandFinished` is still emitted: the command did finish while the
+   window was away. Setting the parser's grid for old output must not resize the PTY.
+5. **Consumed output.** No new interface. `outputReceived` is a direct connection on one thread, so
+   the parser has taken the bytes when `emit` returns, and the remote backend acknowledges them
+   then. This becomes a documented contract of `PtyBackend` with a test.
+6. **Close or detach.** `stop()` is the only way out today. `PtyBackend` gets `detach()`, which
+   calls `stop()` unless a backend overrides it. Closing a tab calls `stop()`. The destructor calls
+   `detach()`, so closing the window or quitting leaves the host's shells running, and the next
+   window offers the sessions from `pty.list`.
+7. **Host paths and links.** The session has a flag that says it runs on another machine. With it,
+   paths and `file://` links do not open on This Mac. An `http` or `https` link still opens when
+   the user clicks it, except to `localhost` or a loopback address, which would mean This Mac.
 
 `DaemonClient` allows 16 requests in flight. Terminal input must not wait behind slow Git requests,
 so `pty.*` needs to be outside that limit. A session is not tied to a connection, so the desktop
@@ -233,9 +264,10 @@ can also move terminals to a second forwarded connection later without a protoco
 ### 10. How it is checked
 
 - **Daemon tests.** Scope, refusal for Control v2 and agents, limits, flow control, stall, input
-  offsets, take-over, replay across a dropped escape sequence, clean-up of background processes,
-  and the update refusal. Also that the local token, provider keys and the daemon's own variables
-  are not in the shell's environment, and that input and output are not in the log or on disk.
+  offsets, a paste cut short, take-over, replay across a dropped escape sequence, clean-up of
+  background processes, and the update refusal. Also that the local token, provider keys and the
+  daemon's own variables are not in the shell's environment, and that input and output are not in
+  the log or on disk.
 - **On a real Linux host.** vim before and after a reconnect, a large output, a connection cut
   during output, and echo latency while another session prints continuously.
 

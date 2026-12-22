@@ -94,6 +94,7 @@ class TerminalSession final : public QObject {
     void readTerminal();
     void updateReading();
     [[nodiscard]] bool clientIsBehind() const;
+    void followPaste(const QByteArray& bytes);
     void writeTerminal();
     void sendOutput(qint64 allowed);
     void beginReplay();
@@ -139,6 +140,8 @@ class TerminalSession final : public QObject {
 
     QByteArray input_;
     qint64 inputOffset_{0};
+    QByteArray pasteTail_; // The end of the input, where a marker may have begun.
+    bool pasteOpen_{false};
 };
 
 } // namespace faifocode::daemon::terminal

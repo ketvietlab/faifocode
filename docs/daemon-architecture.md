@@ -815,7 +815,7 @@ on another system answers `unsupported`.
 | Request | Payload | Reply |
 | --- | --- | --- |
 | `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
-| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
+| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
 | `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
 | `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
 | `pty.resize` | `terminal_id`, `attachment_id`, `rows`, `columns` | |

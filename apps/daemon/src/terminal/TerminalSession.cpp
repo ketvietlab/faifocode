@@ -136,17 +136,12 @@ QJsonObject TerminalSession::attach(const quint64 connection, const std::optiona
         pump();
         updateReading();
     });
-    return {{"terminal_id", id_},
-            {"attachment_id", attachment_},
-            {"reset", replay_},
-            {"offset", sent_},
-            {"live_offset", liveOffset_},
-            {"input_offset", inputOffset_},
-            {"rows", grid_.rows},
-            {"columns", grid_.columns},
-            {"path", directory_},
-            {"shell", shellPath_},
-            {"no_new_privileges", HostShell::noNewPrivileges()}};
+    return {{"terminal_id", id_},         {"attachment_id", attachment_},
+            {"reset", replay_},           {"offset", sent_},
+            {"live_offset", liveOffset_}, {"input_offset", inputOffset_},
+            {"paste_open", pasteOpen_},   {"rows", grid_.rows},
+            {"columns", grid_.columns},   {"path", directory_},
+            {"shell", shellPath_},        {"no_new_privileges", HostShell::noNewPrivileges()}};
 }
 
 void TerminalSession::detach(const QString& reason) {
@@ -193,9 +188,21 @@ TerminalSession::Input TerminalSession::write(const qint64 offset, const QByteAr
     if (input_.size() + bytes.size() > limits_.pendingInputBytes)
         return Input::Full;
     inputOffset_ += bytes.size();
+    followPaste(bytes);
     input_ += bytes;
     writeTerminal();
     return Input::Accepted;
+}
+
+// A client can be lost between the start and the end of a bracketed paste. The next one is told, so
+// that it can end the paste: until then the shell takes every key as pasted text.
+void TerminalSession::followPaste(const QByteArray& bytes) {
+    const QByteArray seen = pasteTail_ + bytes;
+    const qsizetype opened = seen.lastIndexOf("\x1b[200~");
+    const qsizetype closed = seen.lastIndexOf("\x1b[201~");
+    if (opened >= 0 || closed >= 0)
+        pasteOpen_ = opened > closed;
+    pasteTail_ = seen.right(5); // One byte less than a marker.
 }
 
 void TerminalSession::writeTerminal() {

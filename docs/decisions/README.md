@@ -64,4 +64,4 @@ decision, retain the old record and link both documents.
 - [What the host adds to a leader's context](2026-12-21-leader-context-overhead.md)
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
 - [Attention: one list of what waits for the user](2026-12-22-desktop-attention.md)
-- [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md) (proposed)
+- [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)

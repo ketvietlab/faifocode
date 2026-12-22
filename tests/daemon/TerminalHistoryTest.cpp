@@ -105,10 +105,26 @@ class TerminalHistoryTest final : public QObject {
                                                   "c")
                                     << QByteArray();
         QTest::newRow("soft reset")
-            << QByteArray("\x1b[?1h\x1b[?2004h\x1b[!p") << QByteArray("\x1b[?2004h");
+            << QByteArray("\x1b[?1049h\x1b[?1h\x1b[?2004h\x1b[?1000h\x1b[5 q\x1b[!p")
+            << QByteArray("\x1b[?1049h");
         QTest::newRow("control inside") << QByteArray("\x1b[?20\r04h") << QByteArray("\x1b[?2004h");
         QTest::newRow("cancelled") << QByteArray("\x1b[?2004\x18h") << QByteArray();
-        QTest::newRow("text in a title") << QByteArray("\x1b]0;[?2004h\x07") << QByteArray();
+        QTest::newRow("text in a title")
+            << QByteArray("\x1b]0;[?2004h\x07") << QByteArray("\x1b]2;[?2004h\x1b\\");
+        QTest::newRow("last title and directory")
+            << QByteArray("\x1b]7;file://host/a\x07\x1b]0;one\x07\x1b]2;two; \xc3\xa9\x1b\\"
+                          "\x1b]7;file://host/b%20c\x1b\\\x1b]1;icon\x07\x1b"
+                          "c")
+            << QByteArray("\x1b]2;two; \xc3\xa9\x1b\\\x1b]7;file://host/b%20c\x1b\\");
+        QTest::newRow("title cleared") << QByteArray("\x1b]2;one\x07\x1b]2;\x07") << QByteArray();
+        QTest::newRow("title too long")
+            << QByteArray("\x1b]2;" + QByteArray(5'000, 'a') + "\x07") << QByteArray();
+        QTest::newRow("title cut short")
+            << QByteArray("\x1b]2;one\x07\x1b]2;two\x18\x1b]2;three\x1b[m")
+            << QByteArray("\x1b]2;one\x1b\\");
+        QTest::newRow("cursor style")
+            << QByteArray("\x1b[2 q\x1b[5 q\x1b[9 q") << QByteArray("\x1b[5 q");
+        QTest::newRow("the terminal's own cursor") << QByteArray("\x1b[5 q\x1b[ q") << QByteArray();
         QTest::newRow("not private") << QByteArray("\x1b[4h\x1b[>1h") << QByteArray();
     }
     void restoresTheModesInForce() {

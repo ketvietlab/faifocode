@@ -11,6 +11,8 @@ constexpr uchar substitute = 0x1a;
 constexpr uchar bell = 0x07;
 // Longer parameters belong to no mode this follows; the sequence is still read to its end.
 constexpr qsizetype maximumParameters = 128;
+// A longer title or directory is not kept.
+constexpr qsizetype maximumString = 4 * 1024;
 
 } // namespace
 
@@ -34,7 +36,7 @@ void StreamState::consume(const char character) {
     }
     if (state_ == State::StringEscape) {
         if (byte == '\\') {
-            state_ = State::Ground;
+            finishString();
             return;
         }
         state_ = State::Escape; // Anything else after ESC ends the string and starts anew.
@@ -56,7 +58,9 @@ void StreamState::consume(const char character) {
         break;
     case State::String:
         if (bellEnds_ && byte == bell)
-            state_ = State::Ground;
+            finishString();
+        else if (bellEnds_ && byte >= 0x20 && string_.size() <= maximumString)
+            string_.append(character);
         break;
     case State::Ground:
     case State::Utf8:
@@ -83,6 +87,7 @@ void StreamState::escape(const uchar byte) {
         return;
     case ']':
         bellEnds_ = true;
+        string_.clear();
         state_ = State::String;
         return;
     case 'P':
@@ -124,11 +129,19 @@ void StreamState::csi(const uchar byte) {
 }
 
 void StreamState::finishCsi(const uchar final) {
-    if (final == 'p' && parameters_ == "!") { // DECSTR, the soft reset.
-        for (Mode& mode : modes_)
-            if (mode.number == 1 || mode.number == 7 || mode.number == 25)
-                mode.set = mode.initial;
-        applicationKeypad_ = false;
+    if (final == 'p' && parameters_ == "!") {
+        // DECSTR, the soft reset. The desktop's parser clears all of these and keeps the screen.
+        const int alternateScreen = alternateScreen_;
+        reset();
+        alternateScreen_ = alternateScreen;
+        return;
+    }
+    if (final == 'q' && parameters_.endsWith(' ')) {
+        bool valid = false;
+        const QByteArray style = parameters_.chopped(1);
+        const int number = style.isEmpty() ? 0 : style.toInt(&valid);
+        if (style.isEmpty() || (valid && number >= 0 && number <= 6))
+            cursorStyle_ = number;
         return;
     }
     if ((final != 'h' && final != 'l') || !parameters_.startsWith('?') ||
@@ -159,11 +172,27 @@ void StreamState::setPrivateMode(const int number, const bool on) {
     }
 }
 
+void StreamState::finishString() {
+    state_ = State::Ground;
+    if (!bellEnds_)
+        return;
+    const qsizetype separator = string_.indexOf(';');
+    const QByteArray command = string_.first(qMax(separator, qsizetype(0)));
+    const QByteArray value =
+        string_.size() > maximumString ? QByteArray{} : string_.mid(separator + 1);
+    if (command == "0" || command == "2")
+        title_ = value;
+    else if (command == "7")
+        directory_ = value;
+}
+
+// The title and the directory outlive a reset.
 void StreamState::reset() {
     modes_ = initialModes;
     alternateScreen_ = 0;
     mouse_ = 0;
     applicationKeypad_ = false;
+    cursorStyle_ = 0;
 }
 
 QByteArray StreamState::prologue() const {
@@ -180,6 +209,12 @@ QByteArray StreamState::prologue() const {
         add(mouse_, true);
     if (applicationKeypad_)
         result += "\x1b=";
+    if (cursorStyle_ != 0)
+        result += "\x1b[" + QByteArray::number(cursorStyle_) + " q";
+    if (!title_.isEmpty())
+        result += "\x1b]2;" + title_ + "\x1b\\";
+    if (!directory_.isEmpty())
+        result += "\x1b]7;" + directory_ + "\x1b\\";
     return result;
 }
 

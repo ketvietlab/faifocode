@@ -452,6 +452,33 @@ class MachineTerminalTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(again.printed("after"), QByteArray("6"), wait);
     }
 
+    void aPasteCutShortCanBeEnded() {
+        Daemon daemon;
+        auto client = std::make_unique<Client>(daemon.endpoint());
+        QVERIFY(!client->open(daemon.root).value("paste_open").toBool(true));
+        client->type("exec bash --norc -i\n");
+        client->type("bind 'set enable-bracketed-paste on'; PS1='> '; printf 'on=%s;' $((1))\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client->printed("on"), QByteArray("1"), wait);
+        QTRY_VERIFY_WITH_TIMEOUT(client->output.endsWith("> "), wait);
+        // The start arrives in two pieces, and the connection is lost before the end.
+        client->type("\x1b[20");
+        client->type("0~printf 'pasted=%s;' $((4+4))\n");
+        const QJsonObject returning{{"terminal_id", client->terminal},
+                                    {"previous_attachment_id", client->attachment}};
+        client.reset();
+
+        Client again(daemon.endpoint());
+        QVERIFY(again.attach(returning).value("paste_open").toBool());
+        again.type("\n");
+        QTest::qWait(300);
+        QVERIFY(again.printed("pasted").isEmpty() || again.printed("pasted").startsWith("%s"));
+        again.type("\x1b[201~");
+        again.type("\n");
+        QTRY_COMPARE_WITH_TIMEOUT(again.printed("pasted"), QByteArray("8"), wait);
+        const auto closed = again.attach({{"previous_attachment_id", again.attachment}});
+        QVERIFY(!closed.value("paste_open").toBool(true));
+    }
+
     void oneClientAtATime() {
         Daemon daemon;
         Client first(daemon.endpoint());
