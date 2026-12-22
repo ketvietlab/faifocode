@@ -6,9 +6,12 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "agent/ProviderRuntimeStatus.h"
 #include "ssh/SshMachineBackend.h"
 #include "ssh/SshMachineStore.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -389,6 +392,38 @@ class MachineImageSendTest final : public QObject {
     }
 
     // The stage as a unit: one failure ends it once, and discard takes everything back.
+    void aProviderThatTakesNoImagesSaysSo() {
+        QTemporaryDir directory;
+        const QString name =
+            QStringLiteral("faifocode-image-refused-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(name);
+        daemon.features.append("provider.runtime_status");
+        daemon.providers = {QJsonObject{{"provider", "copilot"}, {"capabilities", QJsonArray{}}}};
+        SshMachineStore store(directory.filePath("machines.json"));
+        const SshTarget target{"devbox", "dev", 2222};
+        QVERIFY(store.add(target));
+        SshMachineBackend backend(target, &store, std::make_unique<FakeLink>(name));
+        backend.connectToHost();
+        QTRY_COMPARE(backend.connectionState(), State::Connected);
+        auto* server = new CodexAppServer(backend.daemonClient());
+        AgentSessionManager manager(server);
+        server->setParent(&manager);
+        manager.setRemoteHost(true);
+        manager.activate("/home/dev/app");
+        QTRY_VERIFY(manager.isAvailable());
+        manager.providerStatus()->refresh();
+        QTRY_VERIFY(manager.providerStatus()->refuses("copilot", "images"));
+        QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
+        manager.submitPrompt("/home/dev/app", "look", {{"provider", "copilot"}},
+                             {imageAttachment(writeImage(files_.filePath("refused.png"), 8))});
+        QCOMPARE(changes.size(), 1);
+        const QString error = changes.first().at(2).toMap().value("error").toString();
+        QVERIFY2(error.contains("GitHub Copilot on this machine does not take images"),
+                 qPrintable(error));
+        QVERIFY(error.contains("Your draft has been kept."));
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+    }
+
     void aStageThatFailsTakesEverythingBack() {
         FakeMachineBackend backend("machine", remote::MachineBackend::Route::Ssh);
         backend.features = {remote::MachineBackend::Feature::Attachments,
@@ -495,6 +530,18 @@ class MachineImageSendTest final : public QObject {
         view.setSessionState("first", "Ready", false);
         QCOMPARE(prompt->property("text").toString(), QString());
         QVERIFY(view.attachments().isEmpty());
+
+        // A dropped file arrives as a URL and a pasted image as pixels; both are sent like a
+        // chosen file.
+        view.addAttachments({QUrl::fromLocalFile(image).toString()});
+        QImage pixels(8, 8, QImage::Format_RGB32);
+        pixels.fill(Qt::blue);
+        QGuiApplication::clipboard()->setImage(pixels);
+        QVERIFY(view.pasteClipboardImage());
+        QCOMPARE(view.attachments().size(), 2);
+        QCOMPARE(view.attachments().first().toMap().value("path").toString(), image);
+        for (const QVariant& attachment : view.attachments())
+            QVERIFY(attachment.toMap().value("image").toBool());
     }
 };
 

@@ -70,6 +70,8 @@ class FakeDaemon final : public QObject {
                        {{"ok", true},
                         {"workspaces",
                          QJsonArray{QJsonObject{{"path", "/home/dev/app"}, {"available", true}}}}});
+            else if (type == "provider.runtime_status")
+                answer(socket, request, {{"ok", true}, {"providers", providers}});
             else
                 answer(socket, request, {{"ok", true}});
         }
@@ -96,6 +98,7 @@ class FakeDaemon final : public QObject {
     QString fingerprint{"daemon-key-A"};
     QStringList features{"daemon.host_identity/1"};
     QStringList capabilities;
+    QJsonArray providers;
     QStringList requests;
     QList<QJsonObject> payloads;
     int hellos{0};
