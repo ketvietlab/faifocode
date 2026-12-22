@@ -819,7 +819,10 @@ class MachineEndToEndTest final : public QObject {
                     row = candidate;
             return row != nullptr;
         };
-        QTRY_VERIFY_WITH_TIMEOUT(conversationRow(), patience);
+        QTRY_VERIFY2_WITH_TIMEOUT(conversationRow(),
+                                  qPrintable("Sidebar: " + sidebarTitles(*remote).join(" | ") +
+                                             "\nStatus: " + messages.join(" | ")),
+                                  patience);
         QTest::mouseClick(row, Qt::LeftButton);
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
         QPointer<faifo::Dialog> picker;
