@@ -394,6 +394,34 @@ esac
         screenshot(&remote, "machine-pull-requests-disconnected");
     }
 
+    // The machine's daemon has no gh: the window names that machine, never This Mac.
+    void aMachineWithoutGhSaysWhereToInstallIt() {
+        QTemporaryDir store;
+        const QString socket =
+            QStringLiteral("faifocode-machine-no-gh-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(socket);
+        daemon.answers.insert(
+            "pull_requests.get",
+            {{"ok", true}, {"freshness", "unavailable"}, {"reason", "gh_missing"}});
+        OpenedMachine opened(
+            store.filePath("machines.json"),
+            [socket](const SshTarget&) { return std::make_unique<FakeLink>(socket); },
+            workspace_.path());
+        opened.machines.model()->requestSshConnect("build-node-01");
+        QTRY_VERIFY(opened.open());
+        const auto machine = opened.remote->windowMachine();
+
+        WorkspacePullRequestFeed feed(machine.daemon, nullptr, machine.name);
+        feed.select("conversation", "s-1", "One", "/home/dev/app");
+        QTRY_COMPARE(
+            feed.snapshot().notice,
+            QStringLiteral("GitHub CLI (gh) is not installed on %1. Install it there, then run "
+                           "“gh auth login” in a terminal on %1.")
+                .arg(machine.name));
+        QCOMPARE(feed.snapshot().freshness, WorkspacePullRequests::Freshness::Unavailable);
+        QVERIFY(feed.snapshot().rows.isEmpty());
+    }
+
     // A daemon from before either feature, on a fake link.
     void anOldDaemonAsksForAnUpdate() {
         QTemporaryDir store;

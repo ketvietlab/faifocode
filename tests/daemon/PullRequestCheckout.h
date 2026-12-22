@@ -92,6 +92,9 @@ esac
         }
     }
 
+    // The machine no longer has gh.
+    void uninstall() { QFile::remove(directory_.filePath("gh")); }
+
     // What the batch says of #4 at a commit.
     void review(const QString& commit, const QString& mergeable,
                 const QString& decision = QStringLiteral("CHANGES_REQUESTED")) {

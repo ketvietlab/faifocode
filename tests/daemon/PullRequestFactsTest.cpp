@@ -278,6 +278,29 @@ class PullRequestFactsTest final : public QObject {
 #endif
     }
 
+    // A machine without gh says so, for a checkout and for a team, and keeps what it knew.
+    void aMissingGhIsNamed() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        using namespace workspace_pull_requests;
+        Checkout checkout;
+        checkout.list({4});
+        checkout.review(checkout.head, "MERGEABLE");
+        const auto known = settleRead({}, checkout.read());
+        QCOMPARE(numbersOf(known), QList<int>{4});
+
+        checkout.uninstall();
+        const auto missing = checkout.read();
+        QCOMPARE(missing.value("freshness").toString(), QStringLiteral("unavailable"));
+        QCOMPARE(missing.value("reason").toString(), QStringLiteral("gh_missing"));
+        QCOMPARE(checkout.readTeam({4}).value("reason").toString(), QStringLiteral("gh_missing"));
+        const auto kept = settleRead(known, missing);
+        QCOMPARE(numbersOf(kept), QList<int>{4});
+        QCOMPARE(kept.value("reason").toString(), QStringLiteral("gh_missing"));
+#endif
+    }
+
     // The branch has two pull requests and one could not be read: its verified row stays, as
     // stale, until GitHub says that the checkout no longer has it.
     void aCheckoutKeepsThePullRequestItCouldNotRead() {

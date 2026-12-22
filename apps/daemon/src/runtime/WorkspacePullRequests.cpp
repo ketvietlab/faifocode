@@ -7,6 +7,7 @@
 #include "runtime/TeamPullRequests.h"
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
@@ -148,6 +149,11 @@ bool saysSignedOut(const int exitCode, const QByteArray& errors) {
     return exitCode == 4 || errors.contains("HTTP 401") || errors.contains("gh auth login");
 }
 
+// This machine has no GitHub CLI at all: the one named, or any that can be found.
+bool lacksGh(const QString& program) {
+    return program.isEmpty() ? team_pull_requests::findGh().isEmpty() : !QFileInfo::exists(program);
+}
+
 std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_bool* cancelled,
                                     const QString& program, QString* reason) {
     const auto origin = team_pull_requests::pinnedRepository(checkout);
@@ -158,11 +164,13 @@ std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_b
     const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
     if (!branch || !head || !validHead(head->trimmed()))
         return std::nullopt;
-    const QString tool = program.isEmpty() ? team_pull_requests::findGh() : program;
-    if (tool.isEmpty())
+    if (lacksGh(program)) {
         *reason = ghMissing;
-    if (tool.isEmpty() || (cancelled && cancelled->load()))
         return std::nullopt;
+    }
+    if (cancelled && cancelled->load())
+        return std::nullopt;
+    const QString tool = program.isEmpty() ? team_pull_requests::findGh() : program;
     QProcess process;
     process.setWorkingDirectory(checkout);
     process.setProcessEnvironment(team_pull_requests::ghEnvironment());
@@ -337,7 +345,7 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
         snapshot.insert(checksVerified, true);
     if (!head.isEmpty())
         snapshot.insert(checkoutHead, head);
-    if (missing && program.isEmpty() && team_pull_requests::findGh().isEmpty())
+    if (missing && lacksGh(program))
         snapshot.insert(unavailableReason, ghMissing);
     // A checkout's link that was answered and has no row ended: it no longer matches. A team's
     // is recorded on a task and stays linked.

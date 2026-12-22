@@ -6,6 +6,7 @@
 #include "ssh/SshHostKeys.h"
 #include "ssh/SshMachineBackend.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
@@ -76,7 +77,7 @@ class FakeDaemon final : public QObject {
                         {"error_code", "unknown_operation"},
                         {"error_message", "Unknown operation."}});
             else
-                answer(socket, request, {{"ok", true}});
+                answer(socket, request, answers.value(type, {{"ok", true}}));
         }
     }
 
@@ -103,6 +104,8 @@ class FakeDaemon final : public QObject {
     QStringList capabilities;
     // What an older daemon does not know.
     QStringList unknownOperations;
+    // The answer to an operation; without one it is a bare success.
+    QHash<QString, QJsonObject> answers;
     QStringList requests;
     QList<QJsonObject> payloads;
     int hellos{0};
