@@ -79,7 +79,43 @@ QWidget* iconNote(const char* icon, const int size, const QString& value, QWidge
     return row;
 }
 
+QString capturePath(const QString& name, const bool dark) {
+    return QStringLiteral(":/connections/%1-%2.png")
+        .arg(name, dark ? QStringLiteral("dark") : QStringLiteral("light"));
+}
+
 } // namespace
+
+QImage RemoteConnectionsIntro::desktopCapture(const bool dark, const QFont& font) {
+    QImage image(capturePath(QStringLiteral("desktop-question"), dark));
+#if !defined(Q_OS_MACOS)
+    if (image.isNull())
+        return image;
+    const faifo::Theme theme = dark ? faifo::Theme::Dark : faifo::Theme::Light;
+    image.convertTo(QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&image);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    // Painted at the capture's own size, so the words scale down with the rest of it.
+    const auto relabel = [&](const QRect& area, const QString& value, const char16_t* token,
+                             const int size, const Qt::Alignment alignment) {
+        painter.fillRect(area, image.pixelColor(area.topLeft()));
+        QFont label = font;
+        label.setPixelSize(size);
+        label.setWeight(QFont::Medium);
+        painter.setFont(label);
+        painter.setPen(faifo::Tokens::color(token, theme));
+        painter.drawText(area.adjusted(2, 0, -2, 0), alignment | Qt::AlignVCenter, value);
+    };
+    relabel(captureMachineArea, faifocode::remote::thisMachineName(), u"text-secondary", 13,
+            Qt::AlignLeft);
+    // The quick search keys off macOS, as AgentProductNavigation.qml binds them.
+    relabel(captureShortcutArea, QStringLiteral("Ctrl Shift Space"), u"text-muted", 11,
+            Qt::AlignRight);
+#else
+    Q_UNUSED(font);
+#endif
+    return image;
+}
 
 // This Mac's Agent Workspace and a phone running FaifoCode App, both waiting on the same kind of
 // question: captures of the two mocks (mockups/qt/assets/connections), painted as in the mock.
@@ -234,9 +270,10 @@ class ConnectionsScene final : public QWidget {
         const QString key = name + QLatin1Char(colors_.dark ? 'd' : 'l');
         QPixmap& scaled = cache_[key];
         if (scaled.isNull() || scaled.size() != pixels) {
-            const QPixmap source(
-                QStringLiteral(":/connections/%1-%2.png")
-                    .arg(name, colors_.dark ? QStringLiteral("dark") : QStringLiteral("light")));
+            const QPixmap source = name == QStringLiteral("desktop-question")
+                                       ? QPixmap::fromImage(RemoteConnectionsIntro::desktopCapture(
+                                             colors_.dark, font()))
+                                       : QPixmap(capturePath(name, colors_.dark));
             if (source.isNull())
                 return;
             const double scale = qMax(double(pixels.width()) / source.width(),

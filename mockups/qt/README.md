@@ -536,6 +536,10 @@ when either screen changes:
 The desktop app's Connections page (`RemoteConnectionsIntro`) shows the same files as resources
 under `:/connections`, so a new capture updates both.
 
+The captures are taken on macOS. Off macOS the app repaints the desktop capture's machine name and
+quick search keys (`RemoteConnectionsIntro::desktopCapture`); if a new capture moves either label,
+update `captureMachineArea` or `captureShortcutArea` (`RemoteControlViewTest` fails until then).
+
 ## Mermaid and the image viewer
 
 A ```` ```mermaid ```` fence in an answer or a Markdown file (`parts/MarkdownView.qml`) shows its

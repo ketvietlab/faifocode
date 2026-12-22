@@ -32,6 +32,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPainter>
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -65,6 +66,7 @@ class RemoteControlViewTest final : public QObject {
   private slots:
     void initTestCase();
     void thisComputerIsNamedForItsSystem();
+    void theDesktopCaptureNamesThisComputer();
     void opensOnSignInPrompt();
     void sectionsFollowTheMock();
     void linuxPairingStaysReachableWithoutThePhoneRelay();
@@ -541,6 +543,52 @@ void RemoteControlViewTest::thisComputerIsNamedForItsSystem() {
         QVERIFY2(!shown.contains(mac), qPrintable(shown));
     }
 #endif
+}
+
+// The introduction's desktop capture was taken on macOS: elsewhere its machine name and quick
+// search keys are repainted, and nothing else changes.
+void RemoteControlViewTest::theDesktopCaptureNamesThisComputer() {
+    for (const bool dark : {false, true}) {
+        const QString path = QStringLiteral(":/connections/desktop-question-%1.png")
+                                 .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"));
+        const QImage taken = QImage(path).convertToFormat(QImage::Format_RGB32);
+        const QImage shown = RemoteConnectionsIntro::desktopCapture(dark, QApplication::font())
+                                 .convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!taken.isNull());
+        QCOMPARE(shown.size(), taken.size());
+        const QRect areas[] = {RemoteConnectionsIntro::captureMachineArea,
+                               RemoteConnectionsIntro::captureShortcutArea};
+        // Each area holds its whole label: its outline is plain background. A new capture that
+        // moves a label fails here.
+        for (const QRect& area : areas) {
+            const QRgb background = taken.pixel(area.topLeft());
+            for (int x = area.left(); x <= area.right(); ++x) {
+                QCOMPARE(taken.pixel(x, area.top()), background);
+                QCOMPARE(taken.pixel(x, area.bottom()), background);
+            }
+            for (int y = area.top(); y <= area.bottom(); ++y) {
+                QCOMPARE(taken.pixel(area.left(), y), background);
+                QCOMPARE(taken.pixel(area.right(), y), background);
+            }
+        }
+#if defined(Q_OS_MACOS)
+        QCOMPARE(shown, taken);
+#else
+        for (const QRect& area : areas)
+            QVERIFY(shown.copy(area) != taken.copy(area));
+        QImage elsewhere = shown;
+        QPainter painter(&elsewhere);
+        for (const QRect& area : areas)
+            painter.drawImage(area.topLeft(), taken.copy(area));
+        painter.end();
+        QCOMPARE(elsewhere, taken);
+#endif
+        if (const QString out = qEnvironmentVariable("FAIFOCODE_CONNECTIONS_CAPTURE");
+            !out.isEmpty())
+            QVERIFY(shown.save(QDir(out).filePath(
+                QStringLiteral("intro-desktop-capture-%1.png")
+                    .arg(dark ? QStringLiteral("dark") : QStringLiteral("light")))));
+    }
 }
 
 void RemoteControlViewTest::opensOnSignInPrompt() {
