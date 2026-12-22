@@ -316,9 +316,9 @@ not included, so check it separately when a change makes the shell do more. Wake
 interrupt wakeups on macOS and voluntary context switches elsewhere. M instr. is retired
 instructions (macOS only, 0 elsewhere). It moves much less than CPU time with clock speed
 and load: when CPU time rises and instructions do not, suspect the machine and run again.
-CPU spread is how much more CPU time the slowest run used than the fastest. Wall time of `find-full` includes the
-find bar's 80 ms typing delay. Idle shells start with an empty home directory, so personal
-start-up files do not count.
+CPU spread is how much more CPU time the slowest run used than the fastest. Wall time of
+`find-full` includes the find bar's 80 ms typing delay. Idle shells start with an empty home
+directory, so personal start-up files do not count.
 
 Compare on the machine, OS and Qt of the baseline, with nothing else running:
 
