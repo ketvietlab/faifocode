@@ -337,6 +337,9 @@ class CloudControlClient final : public QObject {
     QString accountUsername_;
     QString daemonToken_;
     QString lastError_;
+    // The stored enrollment could not be read (the credential store was busy or refused), so
+    // this Mac is not known to be signed out: the sync timer reads it again.
+    bool enrollmentUnread_{false};
     QPointer<BrowserSignIn> browserSignIn_;
     QString signInError_;
     // The relay a stored enrollment belongs to, when it is not this build's relay.

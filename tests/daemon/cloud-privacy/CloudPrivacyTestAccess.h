@@ -233,6 +233,10 @@ class CloudPrivacyTestAccess {
     }
     static DevicePins& pins(CloudControlClient& client) { return client.pins_; }
     static QString machineId(const CloudControlClient& client) { return client.machineId_; }
+    static void transport(CloudControlClient& client, QNetworkAccessManager& transport) {
+        client.transport_ = &transport;
+    }
+    static void sync(CloudControlClient& client) { client.sync(); }
     static void distributeKeys(CloudControlClient& client) { client.distributeKeys(); }
     static qsizetype deliveredSessionKeys(const CloudControlClient& client) {
         return client.deliveredSessionKeys_.size();

@@ -100,6 +100,8 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListFilter.cpp
     src/workspace/SidebarFilterText.h
     src/workspace/SidebarRepositoryList.cpp
+    src/workspace/SidebarRepositoryNames.cpp
+    src/workspace/SidebarRepositoryNames.h
     src/workspace/SidebarRepositoryList.h
     src/workspace/SidebarRepositoryListDetail.h
     src/workspace/SidebarRepositoryListLayout.cpp

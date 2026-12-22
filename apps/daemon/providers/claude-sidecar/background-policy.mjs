@@ -13,7 +13,7 @@ export function backgroundOptions(env = process.env, hooks = {}, settings = {}) 
   const disabled = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
     CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: "1" };
   return {
-    // SDK 0.3.322's CLI gates explicit/automatic Bash backgrounding and native
+    // SDK 0.3.354's CLI gates explicit/automatic Bash backgrounding and native
     // agent backgrounding with this flag, including control backgroundTasks().
     env: { ...env, ...disabled },
     // Project settings.env can overwrite process.env after CLI startup. The

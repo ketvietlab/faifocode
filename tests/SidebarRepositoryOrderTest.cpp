@@ -14,6 +14,7 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarRepositoryNames.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -769,6 +770,41 @@ class SidebarRepositoryOrderTest final : public QObject {
         auto* pane = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(pane);
         QVERIFY(!pane->isVisible());
+    }
+
+    void repositoriesOfOneNameSayWhereTheyAre() {
+        const auto names = [](const QStringList& paths) {
+            QVector<SidebarRepository> repositories;
+            for (const QString& path : paths)
+                repositories.append({.path = path, .name = QFileInfo(path).fileName()});
+            faifocode::distinguishSidebarRepositoryNames(repositories);
+            QStringList result;
+            for (const SidebarRepository& repository : std::as_const(repositories))
+                result.append(repository.name);
+            return result;
+        };
+        const QString dot = QString::fromUtf8(" \u00b7 ");
+        QCOMPARE(names({"/work/app", "/work/tools"}), QStringList({"app", "tools"}));
+        QCOMPARE(names({"/work/app", "/archive/App"}),
+                 QStringList({"app" + dot + "work", "App" + dot + "archive"}));
+        // The nearest folder is the same, so the next one tells them apart.
+        QCOMPARE(names({"/home/dev/app", "/disk/dev/app"}),
+                 QStringList({"app" + dot + "home", "app" + dot + "disk"}));
+        QCOMPARE(names({"/a/x/app", "/a/y/app", "/b/x/app"}),
+                 QStringList({"app" + dot + "/a/x", "app" + dot + "/a/y", "app" + dot + "/b/x"}));
+    }
+
+    void aRepositoryWithoutItsFolderIsMarked() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QVector<SidebarRepository> repositories{
+            {.path = directory.path(), .name = "here"},
+            {.path = directory.filePath("gone"), .name = "gone"},
+            {.path = {}, .name = "Other conversations"}};
+        faifocode::markMissingSidebarRepositories(repositories);
+        QCOMPARE(repositories.at(0).name, "here");
+        QCOMPARE(repositories.at(1).name, "gone (missing)");
+        QCOMPARE(repositories.at(2).name, "Other conversations");
     }
 };
 

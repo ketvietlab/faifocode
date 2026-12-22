@@ -178,6 +178,7 @@ void CloudControlClient::redeemSignIn(const quint64 signInEpoch, const QString& 
 void CloudControlClient::restoreEnrollment() {
     // Validate every read before migration writes or granting an in-memory identity. In
     // particular, an unavailable pin/relay record is not a missing legacy record.
+    enrollmentUnread_ = false;
     QHash<QString, QByteArray> values;
     QString error;
     for (const auto* field : {"machine-id", "workspace-id", "account-name", "account-username",
@@ -185,12 +186,14 @@ void CloudControlClient::restoreEnrollment() {
         values.insert(QLatin1String(field), credentials_.read(QLatin1String(field), &error));
         if (!error.isEmpty()) {
             lastError_ = error;
+            enrollmentUnread_ = true;
             return;
         }
     }
     const bool pinsInitialized = pins_.initialized(&error);
     if (!error.isEmpty()) {
         lastError_ = error;
+        enrollmentUnread_ = true;
         return;
     }
     const auto machine = QString::fromUtf8(values.value("machine-id"));
@@ -227,10 +230,12 @@ void CloudControlClient::restoreEnrollment() {
             },
             &error)) {
         lastError_ = error;
+        enrollmentUnread_ = true;
         return;
     }
     if (changedDuringRestore) {
         lastError_ = QStringLiteral("Credential storage changed during enrollment restore; retry.");
+        enrollmentUnread_ = true;
         return;
     }
     machineId_ = machine;
