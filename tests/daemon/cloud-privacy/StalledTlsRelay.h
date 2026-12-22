@@ -79,15 +79,11 @@ class ForwardingServer final : public QTcpServer {
 class StalledTlsRelay final : public QTcpServer {
   public:
     explicit StalledTlsRelay(Identity identity) : identity_(std::move(identity)) {
-        // "localhost" is ::1 as well as 127.0.0.1. Both listen on the one port: Windows takes
-        // two seconds to say a port is closed, longer than these tests' request deadline.
         ipv6_.accept = [this](qintptr descriptor) { incomingConnection(descriptor); };
         for (int attempt = 0; attempt < 8; ++attempt) {
             if (!listen(QHostAddress::LocalHost))
                 break;
-            // Without an IPv6 loopback "localhost" is 127.0.0.1 alone.
-            if (ipv6_.listen(QHostAddress::LocalHostIPv6, serverPort()) ||
-                ipv6_.serverError() != QAbstractSocket::AddressInUseError)
+            if (listenIpv6())
                 return;
             close();
         }
@@ -126,6 +122,20 @@ class StalledTlsRelay final : public QTcpServer {
     }
 
   private:
+    // False when the port is taken on ::1, so the caller picks another.
+    bool listenIpv6() {
+#ifdef Q_OS_WIN
+        // "localhost" is ::1 as well as 127.0.0.1, and Windows takes two seconds to say a port
+        // is closed, longer than these tests' request deadline. So ::1 answers on the one port.
+        // Without an IPv6 loopback "localhost" is 127.0.0.1 alone.
+        return ipv6_.listen(QHostAddress::LocalHostIPv6, serverPort()) ||
+               ipv6_.serverError() != QAbstractSocket::AddressInUseError;
+#else
+        // A closed ::1 is refused at once here, so the relay stays on 127.0.0.1.
+        return true;
+#endif
+    }
+
     Identity identity_;
     ForwardingServer ipv6_;
     QHash<QSslSocket*, QByteArray> buffer_;
