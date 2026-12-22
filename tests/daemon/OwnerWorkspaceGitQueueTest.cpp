@@ -6,7 +6,9 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QLocalSocket>
@@ -20,6 +22,7 @@
 #include <QUuid>
 #include <QtTest>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -46,12 +49,14 @@ class Rig final {
   public:
     std::unique_ptr<OwnerWorkspaceGitQueue> queue{std::make_unique<OwnerWorkspaceGitQueue>(
         [this] { return registered; },
-        [this](const QStringList& roots, const QJsonObject& request) {
+        [this](const QStringList& roots, const QJsonObject& request,
+               const QDeadlineTimer answerBy) {
             const QString name = request.value("name").toString();
             {
                 const QMutexLocker lock(&mutex_);
                 started_.append(name);
                 roots_ = roots;
+                timeLeft_.insert(name, answerBy.remainingTime());
             }
             gate(name)->acquire();
             return QJsonObject{{"ok", true}, {"changed", request.value("changes")}};
@@ -98,6 +103,12 @@ class Rig final {
         return roots_;
     }
 
+    // How long the command had for its answer when it started.
+    qint64 timeLeft(const QString& name) const {
+        const QMutexLocker lock(&mutex_);
+        return timeLeft_.value(name, -1);
+    }
+
   private:
     std::shared_ptr<QSemaphore> gate(const QString& name) {
         const QMutexLocker lock(&mutex_);
@@ -111,6 +122,7 @@ class Rig final {
     mutable QMutex mutex_;
     QStringList started_;
     QStringList roots_;
+    QHash<QString, qint64> timeLeft_;
     QHash<QString, std::shared_ptr<QSemaphore>> gates_;
 };
 
@@ -120,7 +132,8 @@ bool writeFile(const QString& path, const QByteArray& bytes) {
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
-// A repository behind a `git` whose reads wait until openGate().
+// A repository behind a `git` whose reads wait until openGate(), and whose other commands take as
+// long as delay() says.
 class SlowGit final {
   public:
     SlowGit() : path_(qgetenv("PATH")) {
@@ -131,20 +144,26 @@ class SlowGit final {
         };
         const QString bin = directory.filePath("bin");
         const QString script = bin + "/git";
-        ready = !real.isEmpty() && QDir().mkpath(root) && QDir().mkpath(bin) &&
-                git({"init", "-q"}) && git({"config", "user.name", "Test Author"}) &&
-                git({"config", "user.email", "test@example.invalid"}) &&
-                writeFile(root + "/notes.md", "one\n") && git({"add", "notes.md"}) &&
-                writeFile(script, QStringLiteral("#!/bin/sh\n"
-                                                 "case \" $* \" in *' status '*|*' list '*)\n"
-                                                 "  echo waiting >> '%1/reads'\n"
-                                                 "  while [ ! -e '%1/gate' ]; do sleep 0.02; done\n"
-                                                 "esac\n"
-                                                 "exec '%2' \"$@\"\n")
-                                      .arg(directory.path(), real)
-                                      .toUtf8()) &&
-                QFile::setPermissions(script, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                                  QFileDevice::ExeOwner);
+        ready =
+            !real.isEmpty() && QDir().mkpath(root) && QDir().mkpath(bin) && git({"init", "-q"}) &&
+            git({"config", "user.name", "Test Author"}) &&
+            git({"config", "user.email", "test@example.invalid"}) &&
+            writeFile(root + "/notes.md", "one\n") && git({"add", "notes.md"}) &&
+            writeFile(script, QStringLiteral("#!/bin/sh\n"
+                                             "case \" $* \" in *' status '*|*' list '*)\n"
+                                             "  echo waiting >> '%1/reads'\n"
+                                             "  while [ ! -e '%1/gate' ]; do sleep 0.02; done\n"
+                                             "esac\n"
+                                             "for delayed in '%1'/delay-*; do\n"
+                                             "  case \" $* \" in *\" ${delayed##*/delay-} \"*)\n"
+                                             "    sleep \"$(cat \"$delayed\")\"\n"
+                                             "  esac\n"
+                                             "done\n"
+                                             "exec '%2' \"$@\"\n")
+                                  .arg(directory.path(), real)
+                                  .toUtf8()) &&
+            QFile::setPermissions(script, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                              QFileDevice::ExeOwner);
         qputenv("PATH", bin.toUtf8() + ':' + path_);
     }
 
@@ -154,6 +173,10 @@ class SlowGit final {
     }
 
     void openGate() { writeFile(directory.filePath("gate"), "open"); }
+
+    bool delay(const QString& command, const int seconds) {
+        return writeFile(directory.filePath("delay-" + command), QByteArray::number(seconds));
+    }
 
     int waitingReads() const {
         QFile file(directory.filePath("reads"));
@@ -334,6 +357,47 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QCOMPARE(git.commits(), 1);
         QCOMPARE(git.lastMessage(), QByteArray("After the reconnect"));
     }
+
+    // The daemon looks up the checkout before it commits. When that is slow, the time the client
+    // still listens can run out before the commit starts, or while it runs.
+    void aSlowCommitNeverRunsAfterTheClientGaveUp_data() {
+        QTest::addColumn<QString>("slow");
+        QTest::addColumn<int>("seconds");
+        QTest::addColumn<int>("timeoutMs");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("up during the lookup") << "rev-parse" << 3 << 2'500 << "git_timeout";
+        QTest::newRow("too little left after the lookup")
+            << "rev-parse" << 3 << 8'500 << "git_expired";
+        QTest::newRow("up during the commit") << "commit" << 10 << 8'000 << "git_timeout";
+        QTest::newRow("enough left") << "rev-parse" << 1 << 30'000 << QString();
+    }
+
+    void aSlowCommitNeverRunsAfterTheClientGaveUp() {
+        QFETCH(QString, slow);
+        QFETCH(int, seconds);
+        QFETCH(int, timeoutMs);
+        QFETCH(QString, error);
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.delay(slow, seconds));
+        OwnerWorkspaceGitQueue queue([&git] { return QStringList{git.root}; });
+        auto commit = command(git.root, {"commit", "-m", "Save notes"});
+        commit.insert("timeout_ms", timeoutMs);
+        QJsonObject answer;
+        qint64 answeredAfter = -1;
+        QElapsedTimer sinceSent;
+        sinceSent.start();
+        queue.run(thisWindow, commit, [&](const QJsonObject& reply) {
+            answer = reply;
+            answeredAfter = sinceSent.elapsed();
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(!answer.isEmpty(), 20'000);
+        QCOMPARE(answer.value("error_code").toString(), error);
+        QVERIFY2(answeredAfter < timeoutMs, qPrintable(QString::number(answeredAfter)));
+        // Past the delay, when a commit that was still coming would have run.
+        QTest::qWait(int(std::max<qint64>(seconds * 1'000 + 500 - sinceSent.elapsed(), 0)));
+        QCOMPARE(git.commits(), error.isEmpty() ? 1 : 0);
+    }
 #endif
 
     void commandsOfACheckoutKeepTheirOrderAroundAChange() {
@@ -401,7 +465,7 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         Rig rig;
         rig.fillSlots();
         rig.send("late", "change", "/a", thisWindow, 16'200);
-        rig.send("no-time", "change", "/a", thisWindow, 1'000);
+        rig.send("no-time", "change", "/a", thisWindow, 10'000);
         QCOMPARE(rig.answers.value("no-time"), QString("git_busy"));
         QVERIFY(!rig.answers.contains("late"));
         QTRY_COMPARE(rig.answers.value("late"), QString("git_busy"));
@@ -410,8 +474,11 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
             rig.finish(QStringLiteral("slot%1").arg(slot));
         QTRY_COMPARE(rig.answers.size(), 6);
         // With a slot free, a request that has no time to wait still runs.
-        rig.send("now", "change", "/a", thisWindow, 1'000);
+        rig.send("now", "change", "/a", thisWindow, 10'000);
         QTRY_VERIFY(rig.started().contains("now"));
+        // It is told when the client stops listening, less the second for the answer.
+        QVERIFY(rig.timeLeft("now") > 0);
+        QVERIFY(rig.timeLeft("now") <= 9'000);
         QVERIFY(!rig.started().contains("late"));
         QVERIFY(!rig.started().contains("no-time"));
     }
@@ -421,7 +488,7 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTest::addColumn<int>("timeoutMs");
         QTest::newRow("none left") << 0;
         QTest::newRow("overdue") << -5;
-        QTest::newRow("too little for the answer") << 999;
+        QTest::newRow("only enough for the answer") << 1'000;
     }
 
     void aCommandThatArrivesTooLateNeverRuns() {

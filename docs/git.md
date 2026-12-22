@@ -104,7 +104,8 @@ hooks, signing, filter execution, external diff and text conversion disabled.
 Stage fails without changing the index if a selected file needs a required
 clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
-The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
+The daemon caps combined output at 512 KiB and uses a 15-second execution budget,
+or less when the client stops listening sooner (see Limits below).
 
 The daemon runs at most four of these commands at once, for all windows together.
 A refresh sends two (status and the linked worktree list), so two refreshes that
@@ -120,9 +121,13 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   connecting; 20 when absent, as older apps do). A command waits for at most 15
   seconds and never into the last 16 seconds of that time, which its own budget
   and the answer need. After that, or when the queue is full, the answer is
-  `git_busy`. A command that arrives with less than a second left is refused with
-  `git_expired`, even when a slot is free. The desktop does not send a command whose
-  time is already up.
+  `git_busy`. The desktop does not send a command whose time is already up.
+- **Time to run.** A running command is stopped a second before the client stops
+  listening, or after its own 15 seconds if that is sooner, and the answer is
+  `git_timeout`. The daemon looks up the checkout and its filters before each
+  command. Stage, unstage and commit start only if 5 seconds are left after that,
+  because stopping one halfway can leave Git's index lock behind. If less is left,
+  or if any command arrives with a second or less, the answer is `git_expired`.
 - **Never run later.** A command answered with `git_busy` or `git_expired` has not
   run and will not. When a connection closes, its waiting commands are dropped; those
   the same client sent on a newer connection are not. The desktop does not send

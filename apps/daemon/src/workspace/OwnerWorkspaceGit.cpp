@@ -3,13 +3,14 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
+
+#include <algorithm>
 
 namespace faifocode::daemon {
 namespace {
@@ -30,8 +31,8 @@ struct Result {
 };
 
 Result run(const QString& executable, const QStringList& arguments,
-           const QProcessEnvironment& environment, QElapsedTimer& deadline) {
-    if (deadline.elapsed() >= ownerWorkspaceGitTimeoutMs)
+           const QProcessEnvironment& environment, const QDeadlineTimer& deadline) {
+    if (deadline.hasExpired())
         return {.failure = failure("git_timeout", "Git timed out on this machine.")};
     QProcess process;
     process.setProgram(executable);
@@ -39,7 +40,7 @@ Result run(const QString& executable, const QStringList& arguments,
     process.setProcessEnvironment(environment);
     process.start(QIODevice::ReadOnly);
     Result result;
-    if (!process.waitForStarted(2'000)) {
+    if (!process.waitForStarted(int(std::min<qint64>(deadline.remainingTime(), 2'000)))) {
         result.failure = failure("git_unavailable", "Unable to start Git on this machine.");
         return result;
     }
@@ -57,7 +58,7 @@ Result run(const QString& executable, const QStringList& arguments,
                 result.failure = failure("git_failed", "Git stopped unexpectedly on this machine.");
             break;
         }
-        const auto remaining = ownerWorkspaceGitTimeoutMs - deadline.elapsed();
+        const qint64 remaining = deadline.remainingTime();
         if (remaining <= 0) {
             result.failure = failure("git_timeout", "Git timed out on this machine.");
             break;
@@ -211,7 +212,8 @@ bool changesOwnerWorkspace(const QJsonObject& request) {
     return changesRepository(request.value("arguments").toArray().at(pinnedArguments).toString());
 }
 
-QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request) {
+QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request,
+                                 const QDeadlineTimer answerBy) {
     const QString supplied = request.value("path").toString();
     if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
         return failure("invalid_worktree", "Choose an absolute checkout path on this machine.");
@@ -264,8 +266,7 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
     const QFileInfo metadata(QDir(root).filePath(".git"));
     if (metadata.isSymLink() || (!metadata.isFile() && !metadata.isDir()))
         return failure("invalid_worktree", "The registered checkout has no usable Git metadata.");
-    QElapsedTimer deadline;
-    deadline.start();
+    const QDeadlineTimer deadline = std::min(answerBy, QDeadlineTimer(ownerWorkspaceGitTimeoutMs));
     const auto discovered = run(executable, prefix + discoveryWithMetadata, environment, deadline);
     if (!discovered.failure.isEmpty() || discovered.exitCode != 0)
         return response(discovered);
@@ -308,6 +309,9 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         arguments.last().insert(1, QStringLiteral("0:"));
     if (command == "status")
         arguments.append(QStringLiteral("--ignore-submodules=dirty"));
+    if (changesRepository(command) && deadline.remainingTime() < ownerWorkspaceGitChangeMs)
+        return failure("git_expired", "Too little time was left for this Git command on this "
+                                      "machine, so it did not run. Try again.");
     const auto result = run(executable, prefix + pin + arguments, environment, deadline);
     auto reply = response(result);
     if (result.exitCode == 0 && changesRepository(command))

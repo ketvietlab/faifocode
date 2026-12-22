@@ -24,7 +24,9 @@ class OwnerWorkspaceGitQueue final : public QObject {
 
   public:
     using Registered = std::function<QStringList()>;
-    using Execute = std::function<QJsonObject(const QStringList&, const QJsonObject&)>;
+    // The last argument is when the answer has to be ready, for the client to still get it.
+    using Execute =
+        std::function<QJsonObject(const QStringList&, const QJsonObject&, QDeadlineTimer)>;
     using Reply = std::function<void(const QJsonObject&)>;
 
     static constexpr int maximumRunning = 4;
@@ -58,7 +60,8 @@ class OwnerWorkspaceGitQueue final : public QObject {
         bool change{false};
         QJsonObject request;
         Reply reply;
-        QDeadlineTimer deadline;
+        QDeadlineTimer startBy;
+        QDeadlineTimer answerBy;
     };
 
     // Starts what can start. `arriving` is a command that has not waited yet, if there is one.

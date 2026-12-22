@@ -51,7 +51,8 @@ int OwnerWorkspaceGitQueue::waitMilliseconds(const QJsonObject& request) {
 
 void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& request,
                                  Reply reply) {
-    if (clientTimeout(request) < answerMarginMs) {
+    const qint64 answerWithin = clientTimeout(request) - answerMarginMs;
+    if (answerWithin <= 0) {
         // Even with a slot free: the client reports a failure before an answer could reach it.
         reply(refusal("git_expired", "This Git command reached the machine too late, so it did "
                                      "not run. Try again."));
@@ -62,7 +63,7 @@ void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& re
     // One checkout can be written in more than one way, such as with a slash at the end.
     waiting_.append({id, connection, QDir::cleanPath(request.value("path").toString()),
                      changesOwnerWorkspace(request), request, std::move(reply),
-                     QDeadlineTimer(wait)});
+                     QDeadlineTimer(wait), QDeadlineTimer(answerWithin)});
     startWaiting(id);
     // Everything that can start has started, so a command still last in line has to wait.
     if (waiting_.isEmpty() || waiting_.constLast().id != id)
@@ -95,7 +96,7 @@ void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
     for (qsizetype index = 0; index < waiting_.size() && running_ < maximumRunning;) {
         const Command& next = waiting_.at(index);
         // An overdue command is left to its timer, which a busy event loop can delay.
-        const bool overdue = next.id != arriving && next.deadline.hasExpired();
+        const bool overdue = next.id != arriving && next.startBy.hasExpired();
         if (overdue || held.contains(next.path)) {
             ++index;
             continue;
@@ -111,7 +112,7 @@ void OwnerWorkspaceGitQueue::start(Command command) {
     if (command.change)
         changing_.insert(command.path);
     pool_.start([this, roots = registered_(), command = std::move(command)] {
-        const QJsonObject result = execute_(roots, command.request);
+        const QJsonObject result = execute_(roots, command.request, command.answerBy);
         // The destructor waits for this thread, and drops the event if it was not delivered.
         QMetaObject::invokeMethod(
             this, [this, command, result] { finish(command, result); }, Qt::QueuedConnection);
