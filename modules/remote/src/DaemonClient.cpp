@@ -506,6 +506,7 @@ void DaemonClient::authenticate() {
             for (const QJsonValue& value : result.value(QStringLiteral("features")).toArray())
                 features_.append(value.toString());
             hostKeyFingerprint_ = result.value(QStringLiteral("host_key_fingerprint")).toString();
+            hostTimeZone_ = result.value(QStringLiteral("time_zone")).toString();
             if (trustedHostKeyFingerprint_.isEmpty() && hostIdentityRequired_)
                 trustedHostKeyFingerprint_ = hostKeyFingerprint_;
             if ((hostIdentityRequired_ && hostKeyFingerprint_.isEmpty()) ||

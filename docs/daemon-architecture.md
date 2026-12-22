@@ -1453,7 +1453,9 @@ a fake future version or kills an existing daemon as an uninstall fallback.
 
 The daemon owns schedules that send a prompt at a time or on a recurrence, including
 while the desktop window is closed. `daemon.hello` minor 1 advertises `schedules/1`
-now that the handlers below are registered.
+now that the handlers below are registered. The same response carries `time_zone`, the
+daemon host's IANA zone id, for a client on another computer (ADR 0144); a rule always
+names its own zone in `time_zone` and never falls back to the host's.
 The shared documents are `faifocode::schedule::Schedule` and `Run` in
 `modules/remote/src/Schedule.h`, which the desktop includes through `faifocode_remote`.
 Wire names are snake_case. A schedule keeps its last 50 runs.

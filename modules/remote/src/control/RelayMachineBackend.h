@@ -69,6 +69,10 @@ class RelayMachineBackend final : public MachineBackend {
     // up to commandLifetimeMilliseconds; while Offline they fail at once with the reason.
     void connectToRelay();
     void disconnectFromRelay();
+    // The account has no Relay access any more: goes Offline with the upgrade hint and ends the
+    // commands still in the outbox, so none is sent again when access returns. connectToRelay()
+    // starts the link again. The backend does this by itself when the relay refuses a request.
+    void endRelayAccess();
 
     void listRepositories(Callback callback) override;
     void listWorktrees(const QString& sessionId, qint64 generation, const QJsonObject& request,
@@ -122,6 +126,17 @@ class RelayMachineBackend final : public MachineBackend {
     // Classifies a relay failure: a fatal one goes Offline, anything else reconnects.
     void failed(const QString& error);
     [[nodiscard]] bool fatal(const QString& error) const;
+    // Stops the link's timers and stream and fences its requests; returns their callbacks.
+    QHash<QString, Callback> stopLink();
+    // endRelayAccess(); `refused` is the command the relay refused the first time it was sent,
+    // which therefore never ran.
+    void endAccess(const QString& refused);
+    // Records commands that ended with the relay access, and those still in ended_, so that no
+    // backend sends them again.
+    void recordEnded(const QStringList& ids);
+    // Reads the ended commands an unwritable outbox left in the credential store; false while
+    // that store cannot be read.
+    bool loadEnded();
     // Ends every request of this link: callbacks of outbox commands that may still run report
     // {"status": "queued"} (their outcome arrives through commandCompleted), the rest fail.
     void fence(const QString& reason);
@@ -185,6 +200,10 @@ class RelayMachineBackend final : public MachineBackend {
     // Outbox commands added by this process and never handed to the relay: only these can be
     // withdrawn, because only these provably never reached it.
     QSet<QString> unsent_;
+    // Commands ended with the relay access whose record the outbox could not take yet: never
+    // sent again. Kept in the credential store meanwhile.
+    QSet<QString> ended_;
+    bool endedLoaded_{false};
     struct Waiter {
         quint64 id{0};
         Callback callback;

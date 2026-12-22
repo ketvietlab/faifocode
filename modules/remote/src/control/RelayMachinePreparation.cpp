@@ -1,4 +1,5 @@
 #include "control/ControlV2Client.h"
+#include "control/RelayAccess.h"
 #include "control/RelayMachineBackend.h"
 
 #include <QDateTime>
@@ -26,6 +27,10 @@ void RelayMachineBackend::discardRecoveredPreparation(const QString& id,
         intent, {}, guarded([this, id, epoch](const QJsonValue& value, const QString& error) {
             if (epoch != generation_)
                 return;
+            if (relayAccessRefused(error)) {
+                failed(error);
+                return;
+            }
             QString storage;
             if (error.isEmpty() &&
                 outbox_.replace(id, OutboxRoute::Session, value.toObject(), &storage)) {
@@ -95,7 +100,9 @@ void RelayMachineBackend::worktreeCommand(const QString& kind, const QJsonObject
                 return;
             }
             if (!error.isEmpty()) {
-                callback({}, error);
+                if (relayAccessRefused(error))
+                    failed(error);
+                callback({}, relayErrorText(error));
                 return;
             }
             persistAndDeliver(OutboxRoute::Worktree, value.toObject(), std::move(callback));
