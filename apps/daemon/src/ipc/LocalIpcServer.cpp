@@ -5,6 +5,7 @@
 #include "protocol/DaemonProtocol.h"
 #include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
+#include "terminal/TerminalHost.h"
 
 #include "FaifoCodeProductVersion.h"
 
@@ -45,6 +46,9 @@ QString lockPathFor(const QString& serverName) {
 // sent. The answer to one request is at most a frame, so it always fits under
 // maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
+// Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
+// sent in crumbs.
+constexpr qint64 terminalSpareBytes = 64 * 1024;
 
 } // namespace
 
@@ -152,7 +156,9 @@ void LocalIpcServer::acceptConnections() {
             });
             continue;
         }
-        connections_.insert(socket, {});
+        Connection connection;
+        connection.id = ++lastConnectionId_;
+        connections_.insert(socket, connection);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { readClient(socket); });
         // Queued so a flush() while answering does not read the next request inside that one.
         const QPointer<QLocalSocket> writing(socket);
@@ -163,11 +169,19 @@ void LocalIpcServer::acceptConnections() {
                     writing->bytesAvailable() > 0) {
                     readClient(writing);
                 }
+                if (terminals_ != nullptr && writing &&
+                    writing->bytesToWrite() <= readPauseBytes / 2) {
+                    const auto it = connections_.constFind(writing.data());
+                    if (it != connections_.cend())
+                        terminals_->connectionDrained(it->id);
+                }
             },
             Qt::QueuedConnection);
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
-            connections_.remove(socket);
+            const quint64 id = connections_.take(socket).id;
             socket->deleteLater();
+            if (terminals_ != nullptr)
+                terminals_->connectionClosed(id);
         });
         const QPointer<QLocalSocket> guarded(socket);
         QTimer::singleShot(helloTimeoutMs_, this, [this, guarded] {
@@ -300,11 +314,14 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         QString hostKeyFingerprint;
         if (minor >= 1 && hostKeyFingerprint_)
             hostKeyFingerprint = hostKeyFingerprint_();
+        QJsonArray features = protocol::features(minor);
+        if (minor >= 1 && terminals_ != nullptr)
+            features.append(QStringLiteral("pty/1"));
         QJsonObject hello{
             {QStringLiteral("ok"), true},
             {QStringLiteral("protocol_version"), protocol::currentVersion},
             {QStringLiteral("protocol_minor"), minor},
-            {QStringLiteral("features"), protocol::features(minor)},
+            {QStringLiteral("features"), features},
             {QStringLiteral("daemon_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
             {QStringLiteral("client_id"), it->clientId},
             {QStringLiteral("maximum_frame_bytes"),
@@ -389,10 +406,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                      QStringLiteral("The replacement must be newer than this FaifoEngine.")));
             return;
         }
-        if (host_->hasActiveSessions()) {
-            send(socket, protocol::failure(
-                             request, QStringLiteral("daemon_busy"),
-                             QStringLiteral("An active turn prevents FaifoEngine replacement.")));
+        if (const QJsonObject busy = busyReason(); !busy.isEmpty()) {
+            send(socket, protocol::response(request, busy));
             return;
         }
         shuttingDown_ = true;
@@ -478,6 +493,20 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                                          server->send(guardedSocket,
                                                       protocol::response(request, result));
                                      });
+        return;
+    }
+    if (terminals_ != nullptr && terminal::TerminalHost::handles(type)) {
+        const QPointer<QLocalSocket> guardedSocket(socket);
+        // Kept for the answer: which request it was, never the input it carried.
+        auto envelope = request;
+        envelope.remove(QStringLiteral("payload"));
+        terminals_->handle(
+            it->id, type, request.value(QStringLiteral("payload")).toObject(),
+            [server = QPointer<LocalIpcServer>(this), guardedSocket,
+             envelope](const QJsonObject& result) {
+                if (server && guardedSocket && server->connections_.contains(guardedSocket))
+                    server->send(guardedSocket, protocol::response(envelope, result));
+            });
         return;
     }
     if (cloud_ != nullptr && cloud_->handles(type)) {
@@ -607,6 +636,61 @@ void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& pay
         if (it != connections_.cend() && it->authenticated && it->agentToken.isEmpty())
             send(socket, envelope);
     }
+}
+
+void LocalIpcServer::setTerminals(terminal::TerminalHost* terminals) {
+    terminals_ = terminals;
+    connect(terminals_, &terminal::TerminalHost::outgoing, this,
+            &LocalIpcServer::sendTerminalEvent);
+    terminals_->setConnectionRoom([this](const quint64 connection) -> qint64 {
+        const QLocalSocket* socket = socketOf(connection);
+        if (socket == nullptr)
+            return 0;
+        // Output travels as base64: four bytes for three.
+        const qint64 room = (readPauseBytes - terminalSpareBytes - socket->bytesToWrite()) / 4 * 3;
+        return room >= terminalSpareBytes ? room : 0;
+    });
+}
+
+QLocalSocket* LocalIpcServer::socketOf(const quint64 connection) const {
+    for (auto it = connections_.cbegin(); it != connections_.cend(); ++it)
+        if (it->id == connection)
+            return it.key();
+    return nullptr;
+}
+
+// To the attached connection only, never broadcast.
+void LocalIpcServer::sendTerminalEvent(const quint64 connection, const QString& type,
+                                       const QJsonObject& payload) {
+    if (QLocalSocket* socket = socketOf(connection))
+        send(socket,
+             {{QStringLiteral("protocol_version"), protocol::currentVersion},
+              {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
+              {QStringLiteral("message_type"), type},
+              {QStringLiteral("sent_at"), protocol::timestamp()},
+              {QStringLiteral("payload"), payload}});
+}
+
+QJsonObject LocalIpcServer::busyReason() const {
+    const int terminals = terminals_ != nullptr ? terminals_->openCount() : 0;
+    const bool turns = host_->hasActiveSessions();
+    if (terminals == 0 && !turns)
+        return {};
+    QStringList reasons;
+    if (turns)
+        reasons.append(QStringLiteral("An active turn prevents FaifoEngine replacement."));
+    // The SSH installer reads the count from this sentence (ssh/install/transaction.py).
+    if (terminals == 1)
+        reasons.append(QStringLiteral("1 terminal is open on this machine. Close it before "
+                                      "FaifoEngine is updated or stopped."));
+    else if (terminals > 1)
+        reasons.append(QStringLiteral("%1 terminals are open on this machine. Close them before "
+                                      "FaifoEngine is updated or stopped.")
+                           .arg(terminals));
+    return {{QStringLiteral("ok"), false},
+            {QStringLiteral("error_code"), QStringLiteral("daemon_busy")},
+            {QStringLiteral("error_message"), reasons.join(u' ')},
+            {QStringLiteral("open_terminals"), terminals}};
 }
 
 bool LocalIpcServer::tokenMatches(const QByteArray& candidate) const {

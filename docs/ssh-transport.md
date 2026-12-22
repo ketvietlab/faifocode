@@ -400,6 +400,8 @@ Startup is an explicitly consented user process, with no sudo or automatic
 login service. Details → Manage daemon offers a signed newer upgrade, an
 explicit Start for a stopped managed daemon, and an idle-only Uninstall that
 retains user data. Custom/manual daemons or user services are not adopted.
+An upgrade or uninstall that finds open terminals changes nothing and says how
+many are open.
 The remote transaction commits only after the authenticated daemon connection;
 otherwise it rolls back. See ADR 0124 for the publisher and recovery contract,
 and `testing.md` for the isolated Linux proof.
