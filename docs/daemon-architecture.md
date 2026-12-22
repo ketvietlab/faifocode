@@ -663,6 +663,16 @@ root without following symlinks and require a regular file, so a component
 swapped for a link after validation cannot escape the worktree and FIFOs cannot
 block the daemon. `.git` is rejected case-insensitively.
 
+A file system can accept several spellings for one stored name: APFS does not tell names apart
+by case or Unicode normalisation. On macOS the secret, `.git` and ignore rules are therefore
+applied twice: to the requested path, and to the stored name the system reports for the handle
+that was opened (tree entries the same way). Git is asked about both the stored and the composed
+(NFC) form, and either being ignored withholds the file. A file the system cannot name is not
+read. The paths returned to the device are unchanged.
+A diff is made against a private copy of the bytes read from that checked handle, so Git does
+not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
+ignore rules before a file's matches count toward the limit.
+
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
 (`.env` and `.env.*` except `.example`/`.sample`/`.template`, `*.pem`, `*.key`,

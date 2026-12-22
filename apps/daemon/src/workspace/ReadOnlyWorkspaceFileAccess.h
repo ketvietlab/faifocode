@@ -11,6 +11,14 @@ namespace faifocode::daemon::workspace_file_access {
 enum class OpenResult { Opened, Missing, Symlink, NotRegular, Failed };
 
 bool isGitSegment(const QString& segment);
+// A request path reduced to its plain relative form; empty when it may not be used at all.
+QString relativeClean(const QString& value);
+#ifdef Q_OS_MACOS
+// The path the system has for an open file, or for an existing entry (a link itself, not its
+// target), with every name spelled as the file system stores it. Empty when it cannot say.
+QString openedPath(const QFile& file);
+QString storedPath(const QString& path);
+#endif
 OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
                        QByteArray* stamp = nullptr);
 #if defined(Q_OS_UNIX)
