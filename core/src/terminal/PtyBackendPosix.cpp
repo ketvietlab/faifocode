@@ -1,5 +1,7 @@
 #include "terminal/PtyBackend.h"
 
+#include "terminal/ShellIntegration.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -146,8 +148,11 @@ class PosixPtyBackend final : public PtyBackend {
         }
 
         const QByteArray shellBytes = QFile::encodeName(shellPath_);
-        const QByteArray shellName = QFileInfo(shellPath_).fileName().toLocal8Bit();
-        const QByteArray loginName = QByteArray("-") + shellName;
+        ShellStart shell = shellStartFor(shellPath_, shellIntegrationEnabled());
+        std::vector<char*> arguments;
+        for (QByteArray& argument : shell.arguments)
+            arguments.push_back(argument.data());
+        arguments.push_back(nullptr);
         const QByteArray directoryBytes = QFile::encodeName(cleanWorkingDirectory);
         QByteArray terminalProgram = QCoreApplication::applicationName().toUtf8();
         terminalProgram.replace(" ", "");
@@ -177,7 +182,9 @@ class PosixPtyBackend final : public PtyBackend {
             ::setenv("COLORTERM", "truecolor", 1);
             ::setenv("TERM_PROGRAM", terminalProgram.constData(), 1);
             ::setenv("TERM_PROGRAM_VERSION", terminalProgramVersion.constData(), 1);
-            ::execl(shellBytes.constData(), loginName.constData(), "-i", nullptr);
+            for (const auto& [name, value] : shell.environment)
+                ::setenv(name.constData(), value.constData(), 1);
+            ::execv(shellBytes.constData(), arguments.data());
             _exit(127);
         }
 

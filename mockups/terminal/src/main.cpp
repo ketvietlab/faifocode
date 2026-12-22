@@ -52,7 +52,7 @@ void markDemo(const faifocode::TerminalTab& tab) {
         return;
     for (int row = 0; row < session->contentLineCount(); ++row) {
         const QString text = session->lineText(row);
-        const qint64 line = session->firstLine() + row;
+        const qint64 line = session->lineAt(row);
         if (text.startsWith(QStringLiteral("$ git")))
             session->marks().add({.line = line});
         else if (text == QStringLiteral("$ ls"))

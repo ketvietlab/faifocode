@@ -123,6 +123,7 @@ class TerminalView final : public QAbstractScrollArea {
     void findNext(bool backwards);
     void closeSearch();
     void markPromptLine();
+    void addMark(const TerminalMark& mark);
     void paintMarks(QPainter& painter) const;
     void paintBookmark(QPainter& painter, const TerminalMark& bookmark, const QRectF& line) const;
     [[nodiscard]] qint64 topLine() const;

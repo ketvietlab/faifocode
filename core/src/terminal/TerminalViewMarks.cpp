@@ -30,32 +30,35 @@ void TerminalView::setAutomaticallyMarksPromptLines(const bool automatic) {
 }
 
 void TerminalView::markPromptLine() {
-    const std::optional<qint64> line = session_.cursorLine();
+    const std::optional<qint64> line = session_.currentLine();
     if (line && !session_.mouseTrackingEnabled() && automaticallyMarksPromptLines())
         session_.marks().add({*line, TerminalMarkKind::Mark, TerminalMarkOrigin::Prompt, {}});
 }
 
-qint64 TerminalView::topLine() const { return session_.firstLine() + historyOffset(); }
+qint64 TerminalView::topLine() const { return session_.lineAt(historyOffset()); }
 
 bool TerminalView::jumpedLineIsCurrent() const {
-    return jumpedLine_ && topLine() == jumpedTopLine_ && *jumpedLine_ >= session_.firstLine();
+    return jumpedLine_ && topLine() == jumpedTopLine_ && session_.rowOfLine(*jumpedLine_) >= 0;
 }
 
 std::pair<qint64, qint64> TerminalView::linesToMark() const {
     if (selectionActive_) {
         const auto [first, last] = std::minmax(selectionAnchor_.row, selectionHead_.row);
-        return {session_.firstLine() + first, session_.firstLine() + last};
+        return {session_.lineAt(first), session_.lineAt(last)};
     }
     const qint64 line = contextLine_            ? *contextLine_
                         : jumpedLineIsCurrent() ? *jumpedLine_
-                                                : session_.cursorLine().value_or(topLine());
+                                                : session_.currentLine().value_or(topLine());
     return {line, line};
 }
 
-void TerminalView::markLine() {
-    if (!session_.alternateScreen())
-        session_.marks().add({linesToMark().first, TerminalMarkKind::Mark, {}, {}});
+void TerminalView::addMark(const TerminalMark& mark) {
+    // The line may have gone while a menu or dialog was open, and the alternate screen has none.
+    if (session_.rowOfLine(mark.line) >= 0)
+        session_.marks().add(mark);
 }
+
+void TerminalView::markLine() { addMark({linesToMark().first, TerminalMarkKind::Mark, {}, {}}); }
 
 void TerminalView::unmarkLine() {
     if (session_.alternateScreen())
@@ -65,8 +68,7 @@ void TerminalView::unmarkLine() {
 }
 
 void TerminalView::insertBookmark(const QString& name) {
-    if (!session_.alternateScreen())
-        session_.marks().add({linesToMark().first, TerminalMarkKind::Bookmark, {}, name});
+    addMark({linesToMark().first, TerminalMarkKind::Bookmark, {}, name});
 }
 
 void TerminalView::insertNamedBookmark() {
@@ -78,8 +80,8 @@ void TerminalView::insertNamedBookmark() {
     const std::optional<QString> name =
         message_dialog::text(this, QStringLiteral("Insert Bookmark"), QStringLiteral("Name"), {},
                              TerminalMarks::maximumNameLength, QStringLiteral("Insert"));
-    if (self && name && line >= session_.firstLine())
-        session_.marks().add({line, TerminalMarkKind::Bookmark, {}, *name});
+    if (self && name)
+        addMark({line, TerminalMarkKind::Bookmark, {}, *name});
 }
 
 QList<TerminalMark> TerminalView::bookmarks() const {
@@ -93,18 +95,19 @@ QList<TerminalMark> TerminalView::bookmarks() const {
 QString TerminalView::bookmarkTitle(const TerminalMark& bookmark) const {
     if (!bookmark.name.isEmpty())
         return bookmark.name;
-    const qint64 row = bookmark.line - session_.firstLine();
-    const QString text = session_.alternateScreen()
-                             ? QString()
-                             : session_.lineText(static_cast<int>(row)).simplified();
+    const int row = session_.rowOfLine(bookmark.line);
+    if (row < 0) // Behind the alternate screen.
+        return QStringLiteral("Bookmark");
+    const QString text = session_.lineText(row).simplified();
     return text.isEmpty() ? QStringLiteral("Line %1").arg(row + 1) : text;
 }
 
 void TerminalView::jumpToLine(const qint64 line) {
-    if (session_.alternateScreen() || line < session_.firstLine())
+    const int row = session_.rowOfLine(line);
+    if (row < 0)
         return;
     QScrollBar* bar = verticalScrollBar();
-    bar->setValue(static_cast<int>(std::min<qint64>(line - session_.firstLine(), bar->maximum())));
+    bar->setValue(std::min(row, bar->maximum()));
     jumpedLine_ = line;
     jumpedTopLine_ = topLine();
     viewport()->update();
@@ -116,9 +119,10 @@ void TerminalView::jumpToMark(const TerminalMarkKind kind, const bool backwards)
     // From the mark last jumped to while the view is still there, else from the cursor at the
     // bottom or the first visible line above it.
     const QScrollBar* bar = verticalScrollBar();
-    const qint64 from = jumpedLineIsCurrent()            ? *jumpedLine_
-                        : bar->value() == bar->maximum() ? session_.cursorLine().value_or(topLine())
-                                                         : topLine();
+    const qint64 from = jumpedLineIsCurrent() ? *jumpedLine_
+                        : bar->value() == bar->maximum()
+                            ? session_.currentLine().value_or(topLine())
+                            : topLine();
     const std::optional<qint64> line =
         backwards ? session_.marks().previous(kind, from) : session_.marks().next(kind, from);
     if (line) {
@@ -131,7 +135,7 @@ void TerminalView::jumpToMark(const TerminalMarkKind kind, const bool backwards)
 }
 
 void TerminalView::selectBetweenMarks() {
-    const std::optional<qint64> cursor = session_.cursorLine();
+    const std::optional<qint64> cursor = session_.currentLine();
     if (!cursor)
         return;
     const QScrollBar* bar = verticalScrollBar();
@@ -143,7 +147,7 @@ void TerminalView::selectBetweenMarks() {
     // Without the marked lines themselves: with prompts marked, this is a command's output.
     const std::optional<qint64> start =
         session_.marks().previous(TerminalMarkKind::Mark, elsewhere ? from + 1 : from);
-    const qint64 first = start ? *start + 1 : session_.firstLine();
+    const qint64 first = start ? *start + 1 : session_.lineAt(0);
     const qint64 last =
         (elsewhere ? session_.marks().next(TerminalMarkKind::Mark, from) : std::nullopt)
             .value_or(*cursor) -
@@ -151,15 +155,14 @@ void TerminalView::selectBetweenMarks() {
     clearSelection();
     if (first > last)
         return;
-    selectionAnchor_ = CellPosition{static_cast<int>(first - session_.firstLine()), 0};
-    selectionHead_ =
-        CellPosition{static_cast<int>(last - session_.firstLine()), session_.columns() - 1};
+    selectionAnchor_ = CellPosition{session_.rowOfLine(first), 0};
+    selectionHead_ = CellPosition{session_.rowOfLine(last), session_.columns() - 1};
     selectionActive_ = true;
     viewport()->update();
 }
 
 void TerminalView::clearToPreviousMark() {
-    const std::optional<qint64> cursor = session_.cursorLine();
+    const std::optional<qint64> cursor = session_.currentLine();
     if (!cursor)
         return;
     const auto mark = session_.marks().previous(TerminalMarkKind::Mark, *cursor);
@@ -222,7 +225,7 @@ void TerminalView::paintBookmark(QPainter& painter, const TerminalMark& bookmark
         return;
 
     // The name goes in the space the line's text leaves at its end, never over the text.
-    const int row = static_cast<int>(bookmark.line - session_.firstLine());
+    const int row = session_.rowOfLine(bookmark.line);
     int columns = session_.columns();
     while (columns > 0 && session_.cellAt(row, columns - 1).chars[0] == 0U)
         --columns;

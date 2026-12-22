@@ -195,11 +195,29 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/ShellIntegration.cpp
+    src/terminal/ShellIntegration.h
+    src/terminal/TerminalCommandLog.cpp
+    src/terminal/TerminalCommandLog.h
+    src/terminal/TerminalLineMap.cpp
+    src/terminal/TerminalLineMap.h
     src/terminal/TerminalMarks.cpp
     src/terminal/TerminalMarks.h
+    src/terminal/TerminalOsc.cpp
+    src/terminal/TerminalOsc.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionLines.cpp
+    src/terminal/TerminalSessionMarks.cpp
+)
+qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
+    PREFIX "/shell-integration"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/shell-integration"
+    FILES
+        resources/shell-integration/bash/faifocode.bash
+        resources/shell-integration/fish/faifocode.fish
+        resources/shell-integration/zsh/.zshenv
+        resources/shell-integration/zsh/faifocode.zsh
 )
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
@@ -913,6 +931,25 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     set_tests_properties(faifocode_terminal_bookmarks_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+
+    add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
+    target_link_libraries(faifocode_terminal_marks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_marks_tests)
+    faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    if(NOT WIN32)
+        add_executable(faifocode_shell_integration_tests tests/ShellIntegrationTest.cpp)
+        target_link_libraries(faifocode_shell_integration_tests
+            PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+        )
+        target_compile_definitions(faifocode_shell_integration_tests PRIVATE
+            FAIFOCODE_SHELL_SESSIONS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/shell-sessions"
+        )
+        faifocode_enable_warnings(faifocode_shell_integration_tests)
+        faifocode_cm_add_test(faifocode_shell_integration_tests faifocode_shell_integration_tests)
+    endif()
 
     add_executable(faifocode_terminal_tests tests/PtyProcessTest.cpp)
     target_link_libraries(faifocode_terminal_tests

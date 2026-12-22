@@ -5,13 +5,11 @@
 #include <QObject>
 #include <QString>
 
-#include <functional>
 #include <optional>
 
 namespace faifocode {
 
-// Where a line went when the terminal moved or erased it: its new number, or -1 when it is gone.
-using TerminalLineMap = std::function<qint64(qint64)>;
+class TerminalLineMap;
 
 enum class TerminalMarkKind { Mark, Bookmark };
 
@@ -20,7 +18,7 @@ enum class TerminalMarkKind { Mark, Bookmark };
 enum class TerminalMarkOrigin { User, Prompt, Command };
 
 struct TerminalMark final {
-    // A line number of TerminalSession (firstLine), which stays the same while output scrolls.
+    // A line id of TerminalSession (lineAt), which stays the same while output scrolls.
     qint64 line{0};
     TerminalMarkKind kind{TerminalMarkKind::Mark};
     TerminalMarkOrigin origin{TerminalMarkOrigin::User};

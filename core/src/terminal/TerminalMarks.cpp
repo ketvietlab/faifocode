@@ -1,5 +1,7 @@
 #include "terminal/TerminalMarks.h"
 
+#include "terminal/TerminalLineMap.h"
+
 #include <QJsonObject>
 
 #include <algorithm>
@@ -90,7 +92,7 @@ void TerminalMarks::moveLines(const TerminalLineMap& map) {
         return;
     const QList<TerminalMark> old = std::exchange(marks_, {});
     for (TerminalMark mark : old) {
-        mark.line = map(mark.line);
+        mark.line = map.map(mark.line);
         if (mark.line >= 0)
             insert(std::move(mark));
     }

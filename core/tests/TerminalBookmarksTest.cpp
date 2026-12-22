@@ -1,5 +1,5 @@
-#include "terminal/TerminalMarks.h"
 #include "terminal/TerminalMarkMenus.h"
+#include "terminal/TerminalMarks.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -20,7 +20,7 @@ constexpr auto mark = TerminalMarkKind::Mark;
 constexpr auto bookmark = TerminalMarkKind::Bookmark;
 
 QString textOf(const TerminalSession& session, const qint64 line) {
-    return session.lineText(static_cast<int>(line - session.firstLine()));
+    return session.lineText(session.rowOfLine(line));
 }
 
 QStringList markedTexts(TerminalSession& session) {
@@ -33,7 +33,7 @@ QStringList markedTexts(TerminalSession& session) {
 // Prints `text` on a line of its own and marks that line.
 void printMarked(TerminalSession& session, const QByteArray& text) {
     session.feedOutput(text);
-    session.marks().add({session.cursorLine().value(), mark, {}, {}});
+    session.marks().add({session.currentLine().value(), mark, {}, {}});
     session.feedOutput("\r\n");
 }
 
@@ -63,6 +63,7 @@ class TerminalBookmarksTest final : public QObject {
     void followMovedRows();
     void followALongerLineAcrossAResize();
     void followResizesBehindTheAlternateScreen();
+    void stayWhileTheAlternateScreenShows();
     void followRandomOutputAndResizes();
     void clearingRemovesTheMarksOfTheLines();
     void jumpsThroughTheWholeScrollback();
@@ -73,6 +74,7 @@ class TerminalBookmarksTest final : public QObject {
     void listsBookmarksInTheMenu();
     void drawsMarksInTheGutter();
     void returnMarksThePromptLine();
+    void restartingStartsWithoutMarks();
 };
 
 void TerminalBookmarksTest::initTestCase() {
@@ -141,7 +143,7 @@ void TerminalBookmarksTest::followOutputIntoTheHistoryAndTrimming() {
 
     // The history holds 5,000 lines, so the first mark goes with its line.
     printLines(session, 4900);
-    QVERIFY(session.firstLine() > 0);
+    QVERIFY(session.lineAt(0) > 0);
     QCOMPARE(markedTexts(session), QStringList({"second"}));
     printLines(session, 200);
     QVERIFY(session.marks().all().isEmpty());
@@ -159,7 +161,7 @@ void TerminalBookmarksTest::followMovedRows() {
     QCOMPARE(markedTexts(session), QStringList({"one", "three"}));
     // A region over a status line scrolls: "one" goes to the history, "three" stays on screen.
     session.feedOutput("\x1b[10;1Hstatus");
-    session.marks().add({session.cursorLine().value(), mark, {}, {}});
+    session.marks().add({session.currentLine().value(), mark, {}, {}});
     session.feedOutput("\x1b[1;9r\x1b[9;1H\n\n\x1b[r");
     QCOMPARE(session.historyLineCount(), 2);
     QCOMPARE(markedTexts(session), QStringList({"one", "three", "status"}));
@@ -188,11 +190,44 @@ void TerminalBookmarksTest::followResizesBehindTheAlternateScreen() {
     session.feedOutput(QByteArray(100, 'x') + "\r\n");
     printMarked(session, "kept");
     session.feedOutput("\x1b[?1049h\x1b[2J\x1b[Hprogram");
-    QCOMPARE(session.cursorLine(), std::nullopt);
+    QCOMPARE(session.currentLine(), std::nullopt);
     session.resizeTerminal(12, 20);
     session.feedOutput("\x1b[2J");
     session.feedOutput("\x1b[?1049l");
     QCOMPARE(markedTexts(session), QStringList({"kept"}));
+}
+
+void TerminalBookmarksTest::stayWhileTheAlternateScreenShows() {
+    TerminalSession session;
+    TerminalView view(session);
+    view.resize(500, 260);
+    printMarked(session, "before");
+    printLines(session, 60);
+    session.feedOutput("$ editor");
+    view.insertBookmark(QStringLiteral("Green run"));
+    session.feedOutput("\r\n");
+    const QList<TerminalMark> marks = session.marks().all();
+    QCOMPARE(marks.size(), 2);
+
+    // As an editor does: its own screen, cleared, scrolled in a region and left again.
+    session.feedOutput("\x1b[?1049h\x1b[H\x1b[2J");
+    printLines(session, 80, "file");
+    session.feedOutput("\x1b[2;6r\x1b[6;1H\n\n\x1b[3;1H\x1b[2L\x1b[M\x1b[r");
+    QCOMPARE(session.rowOfLine(marks.constFirst().line), -1);
+    QCOMPARE(session.marks().all(), marks);
+    // The actions leave it alone.
+    view.markLine();
+    view.unmarkLine();
+    view.clearToPreviousMark();
+    view.selectBetweenMarks();
+    view.jumpToMark(mark, true);
+    QCOMPARE(session.marks().all(), marks);
+    QVERIFY(!view.hasSelection());
+    session.feedOutput("\x1b[?1049l");
+    QCOMPARE(session.marks().all(), marks);
+    QCOMPARE(markedTexts(session), QStringList({"before", "$ editor"}));
+    view.jumpToMark(mark, true);
+    QVERIFY(view.visibleText().startsWith(QStringLiteral("before")));
 }
 
 void TerminalBookmarksTest::followRandomOutputAndResizes() {
@@ -207,7 +242,7 @@ void TerminalBookmarksTest::followRandomOutputAndResizes() {
                 const QByteArray name = 'L' + QByteArray::number(1000 + number++);
                 session.feedOutput(name);
                 session.marks().add(
-                    {session.cursorLine().value(), bookmark, {}, QString::fromLatin1(name)});
+                    {session.currentLine().value(), bookmark, {}, QString::fromLatin1(name)});
                 session.feedOutput(QByteArray(random.bounded(90), '.') + "\r\n");
             }
             session.resizeTerminal(random.bounded(3, 20), random.bounded(8, 80));
@@ -471,6 +506,36 @@ void TerminalBookmarksTest::returnMarksThePromptLine() {
     QCOMPARE(screen(), before);
 #endif
     tab.stop();
+#endif
+}
+
+void TerminalBookmarksTest::restartingStartsWithoutMarks() {
+#if defined(Q_OS_WIN)
+    QSKIP("The prompt of this test is a POSIX shell's.");
+#else
+    const QByteArray oldShell = qgetenv("SHELL");
+    qputenv("SHELL", "/bin/sh");
+    TerminalSession session;
+    TerminalView view(session);
+    view.resize(500, 260);
+    QVERIFY(session.start(QDir::tempPath()));
+    printMarked(session, "old");
+    printLines(session, 40);
+    view.insertBookmark(QStringLiteral("Green run"));
+    view.jumpToMark(mark, true);
+    const qint64 oldLine = session.marks().all().constFirst().line;
+
+    QVERIFY(session.restart());
+    qputenv("SHELL", oldShell);
+    QVERIFY(session.marks().all().isEmpty());
+    QVERIFY(view.bookmarks().isEmpty());
+    QCOMPARE(session.rowOfLine(oldLine), -1);
+    // A new mark goes to the new session's line, not the one jumped to before.
+    QTRY_VERIFY_WITH_TIMEOUT(session.isRunning(), 5000);
+    session.feedOutput("\r\nnew");
+    view.markLine();
+    QCOMPARE(markedTexts(session), QStringList({"new"}));
+    session.stop();
 #endif
 }
 
