@@ -1,6 +1,7 @@
 #include "schedules/ComposerSchedule.h"
 
 #include "schedules/ScheduleClient.h"
+#include "schedules/ScheduleRules.h"
 
 #include <QDate>
 #include <QJsonArray>
@@ -32,6 +33,23 @@ QStringList zoneChoices(const QString& current) {
     if (!current.isEmpty() && !zones.contains(current))
         zones.prepend(current);
     return zones;
+}
+
+QString passedText(const ScheduleRule& rule) {
+    QString at = rule.at;
+    at.replace(QLatin1Char('T'), QLatin1Char(' '));
+    return QStringLiteral("%1 has already passed in %2. Choose a later time.")
+        .arg(at, rule.timezone);
+}
+
+// Why a one-time rule cannot run any more; empty while its moment is ahead.
+QString passedProblem(const QString& ruleText) {
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto rule = scheduleRuleFromText(ruleText);
+    if (!rule || rule->kind != QLatin1String("once"))
+        return {};
+    const QDateTime moment = scheduleRuleMoment(*rule, now);
+    return moment.isValid() && moment <= now ? passedText(*rule) : QString{};
 }
 
 bool recent(const QString& iso) {
@@ -181,7 +199,13 @@ void ComposerSchedule::setMissedIndex(const int index) {
     setMissedPolicy(index == 1 ? QStringLiteral("skip") : QStringLiteral("run_once"));
 }
 
-QStringList ComposerSchedule::zones() const { return zoneChoices(zone_); }
+QStringList ComposerSchedule::zones() const {
+    QStringList zones = zoneChoices(zone_);
+    const QString machine = client_ != nullptr ? client_->machineTimeZone() : QString{};
+    if (!machine.isEmpty() && !zones.contains(machine))
+        zones.append(machine);
+    return zones;
+}
 
 int ComposerSchedule::zoneIndex() const {
     const int index = static_cast<int>(zones().indexOf(zone_));
@@ -201,11 +225,29 @@ QString ComposerSchedule::localClock(const QString& iso) const {
         when = QDateTime::fromString(iso, Qt::ISODate);
     if (!when.isValid())
         return iso;
-    return when.toLocalTime().toString(QStringLiteral("dd/MM HH:mm"));
+    const QString text = when.toLocalTime().toString(QStringLiteral("dd/MM HH:mm"));
+    if (client_ == nullptr || !client_->namesTimeZones())
+        return text;
+    return QStringLiteral("%1 (%2)").arg(text, offsetLabel(QTimeZone::systemTimeZone(), when));
 }
 
-QString ComposerSchedule::offsetLabel(const QTimeZone& zone) const {
-    const int seconds = zone.offsetFromUtc(QDateTime::currentDateTimeUtc());
+QString ComposerSchedule::zoneSuffix() const {
+    if (client_ == nullptr || !client_->namesTimeZones())
+        return {};
+    const QTimeZone zone(zone_.toUtf8());
+    return zone.isValid() ? QStringLiteral(" (%1)").arg(offsetLabel(zone, ruleMoment()))
+                          : QString{};
+}
+
+QDateTime ComposerSchedule::ruleMoment() const {
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto rule = scheduleRuleFromText(ruleText());
+    const QDateTime moment = rule ? scheduleRuleMoment(*rule, now) : QDateTime{};
+    return moment.isValid() ? moment : now;
+}
+
+QString ComposerSchedule::offsetLabel(const QTimeZone& zone, const QDateTime& at) const {
+    const int seconds = zone.offsetFromUtc(at);
     const int hours = seconds / 3600;
     const int minutes = std::abs(seconds % 3600) / 60;
     if (hours == 0 && minutes == 0)
@@ -220,41 +262,18 @@ QString ComposerSchedule::offsetLabel(const QTimeZone& zone) const {
 }
 
 QString ComposerSchedule::nextLabel() const {
-    const QTime time = QTime::fromString(time_, QStringLiteral("HH:mm"));
-    if (!time.isValid())
+    if (!QTime::fromString(time_, QStringLiteral("HH:mm")).isValid())
         return QStringLiteral("choose a time");
-    QTimeZone zone(zone_.toUtf8());
-    if (!zone.isValid())
-        zone = QTimeZone::UTC;
-    const QDateTime now = QDateTime::currentDateTimeUtc().toTimeZone(zone);
-    if (mode_ == 2 && repeatKind_ == QLatin1String("interval")) {
-        const QDateTime at = now.addSecs(static_cast<qint64>(everyHours_) * 3600);
-        const int delta = now.date().daysTo(at.date());
-        const QString day = delta <= 0   ? QStringLiteral("today")
-                            : delta == 1 ? QStringLiteral("tomorrow")
-                                         : at.toString(QStringLiteral("dd/MM"));
-        return day + QLatin1Char(' ') + at.toString(QStringLiteral("HH:mm"));
-    }
-    static const QStringList keys{
-        QStringLiteral("mon"), QStringLiteral("tue"), QStringLiteral("wed"), QStringLiteral("thu"),
-        QStringLiteral("fri"), QStringLiteral("sat"), QStringLiteral("sun")};
-    for (int day = 0; day < 8; ++day) {
-        const QDateTime at(now.date().addDays(day), time, zone);
-        if (at <= now)
-            continue;
-        const int weekday = at.date().dayOfWeek();
-        if (mode_ == 2 && repeatKind_ == QLatin1String("weekdays") && weekday >= 6)
-            continue;
-        if (mode_ == 2 && repeatKind_ == QLatin1String("weekly") &&
-            !weekDays_.contains(keys.at(weekday - 1)))
-            continue;
-        const int delta = now.date().daysTo(at.date());
-        const QString label = delta == 0   ? QStringLiteral("today")
-                              : delta == 1 ? QStringLiteral("tomorrow")
-                                           : at.toString(QStringLiteral("dd/MM"));
-        return label + QLatin1Char(' ') + time_;
-    }
-    return QStringLiteral("choose a day");
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto rule = scheduleRuleFromText(ruleText());
+    const QDateTime at = rule ? scheduleRuleMoment(*rule, now) : QDateTime{};
+    if (!at.isValid() || at <= now)
+        return QStringLiteral("choose a day");
+    const qint64 days = now.toTimeZone(at.timeZone()).date().daysTo(at.date());
+    const QString day = days == 0   ? QStringLiteral("today")
+                        : days == 1 ? QStringLiteral("tomorrow")
+                                    : at.toString(QStringLiteral("dd/MM"));
+    return day + QLatin1Char(' ') + at.toString(QStringLiteral("HH:mm"));
 }
 
 QString ComposerSchedule::liveSummary() const {
@@ -273,10 +292,15 @@ QString ComposerSchedule::liveSummary() const {
     QTimeZone zone(zone_.toUtf8());
     if (!zone.isValid())
         zone = QTimeZone::UTC;
-    return QStringLiteral("%1 (%2) · next: %3").arg(label, offsetLabel(zone), nextLabel());
+    return QStringLiteral("%1 (%2) · next: %3")
+        .arg(label, offsetLabel(zone, ruleMoment()), nextLabel());
 }
 
 QString ComposerSchedule::atTimeHint() const {
+    const QString machine = client_ != nullptr ? client_->machineName() : QString{};
+    if (!machine.isEmpty())
+        return QStringLiteral("→ %1 will send the first message at %2").arg(machine, time_) +
+               zoneSuffix();
     return QStringLiteral("→ The first message will be sent at %1").arg(time_);
 }
 
@@ -404,7 +428,7 @@ QString ComposerSchedule::validate() const {
         repeatKind_ != QStringLiteral("weekdays") && repeatKind_ != QStringLiteral("weekly") &&
         repeatKind_ != QStringLiteral("interval"))
         return QStringLiteral("Choose how the schedule repeats.");
-    return {};
+    return passedProblem(ruleText());
 }
 
 bool ComposerSchedule::apply() {
@@ -435,6 +459,8 @@ bool ComposerSchedule::apply() {
         savedSummary_ = QStringLiteral("Every hour");
     else
         savedSummary_ = QStringLiteral("Every %1 hours").arg(everyHours_);
+    if (mode_ == 1 || repeatKind_ != QStringLiteral("interval"))
+        savedSummary_ += zoneSuffix();
     scheduleSet_ = true;
     publish();
     return true;
@@ -462,56 +488,71 @@ QJsonObject ComposerSchedule::createPayload() const {
             {QStringLiteral("missed_policy"), missedPolicy_}};
 }
 
+void ComposerSchedule::keepDraft(const QString& prompt, const QString& error) {
+    draftPrompt_ = prompt;
+    draftKept_ = true;
+    lastError_ = error;
+    publish();
+    emit sendFailed(error);
+}
+
 bool ComposerSchedule::send() {
     if (!newConversation_ || !scheduleSet_)
         return false;
     const QString prompt = draftPrompt_;
     if (prompt.trimmed().isEmpty()) {
-        lastError_ = QStringLiteral("Write the first message before setting a schedule.");
-        draftKept_ = true;
-        publish();
-        emit sendFailed(lastError_);
+        keepDraft(prompt, QStringLiteral("Write the first message before setting a schedule."));
         return true;
     }
     if (workspace_.trimmed().isEmpty()) {
-        lastError_ = QStringLiteral("Choose a workspace before scheduling.");
-        draftKept_ = true;
-        publish();
-        emit sendFailed(lastError_);
+        keepDraft(prompt, QStringLiteral("Choose a workspace before scheduling."));
         return true;
     }
     if (client_ == nullptr) {
-        lastError_ = QStringLiteral("Schedules need a FaifoEngine that supports them.");
-        draftKept_ = true;
-        publish();
-        emit sendFailed(lastError_);
+        keepDraft(prompt, QStringLiteral("Schedules need a FaifoEngine that supports them."));
+        return true;
+    }
+    // The time was ahead when it was chosen, but the message may have waited past it.
+    if (const QString passed = passedProblem(savedRule_); !passed.isEmpty()) {
+        keepDraft(prompt, passed);
         return true;
     }
     const QJsonObject payload = createPayload();
     const QPointer<ComposerSchedule> alive(this);
-    client_->request(QStringLiteral("schedule.create"), payload,
-                     [alive, prompt](const QJsonObject& result, const QString& error) {
-                         if (!alive)
-                             return;
-                         if (!error.isEmpty()) {
-                             alive->draftPrompt_ = prompt;
-                             alive->draftKept_ = true;
-                             alive->lastError_ = error;
-                             alive->publish();
-                             emit alive->sendFailed(error);
-                             return;
-                         }
-                         alive->draftKept_ = false;
-                         alive->scheduleSet_ = false;
-                         alive->mode_ = 0;
-                         alive->lastError_.clear();
-                         const QString id = result.value(QStringLiteral("schedule"))
-                                                .toObject()
-                                                .value(QStringLiteral("id"))
-                                                .toString();
-                         alive->publish();
-                         emit alive->created(id);
-                     });
+    client_->request(
+        QStringLiteral("schedule.create"), payload,
+        [alive, prompt](const QJsonObject& result, const QString& error) {
+            if (!alive)
+                return;
+            if (!error.isEmpty()) {
+                alive->keepDraft(prompt, error);
+                return;
+            }
+            const QString id = result.value(QStringLiteral("schedule"))
+                                   .toObject()
+                                   .value(QStringLiteral("id"))
+                                   .toString();
+            // The machine's clock decides: it turns a schedule off at once when
+            // its time has passed there. Nothing will be sent, so take it back.
+            const auto made =
+                alive->client_ != nullptr ? alive->client_->schedule(id) : std::nullopt;
+            if (made && !made->enabled && made->nextRunAt.isEmpty() && made->lastRunAt.isEmpty()) {
+                const auto rule = scheduleRuleFromText(made->rule);
+                alive->client_->request(QStringLiteral("schedule.delete"),
+                                        {{QStringLiteral("id"), id}});
+                if (alive)
+                    alive->keepDraft(prompt, rule ? passedText(*rule)
+                                                  : QStringLiteral("This schedule has no "
+                                                                   "time left to run."));
+                return;
+            }
+            alive->draftKept_ = false;
+            alive->scheduleSet_ = false;
+            alive->mode_ = 0;
+            alive->lastError_.clear();
+            alive->publish();
+            emit alive->created(id);
+        });
     return true;
 }
 
@@ -522,7 +563,11 @@ void ComposerSchedule::pause() {
     client_->request(
         QStringLiteral("schedule.setEnabled"),
         {{QStringLiteral("id"), schedule.value(QStringLiteral("id")).toString()},
-         {QStringLiteral("enabled"), !schedule.value(QStringLiteral("enabled")).toBool()}});
+         {QStringLiteral("enabled"), !schedule.value(QStringLiteral("enabled")).toBool()}},
+        [alive = QPointer(this)](const QJsonObject&, const QString& error) {
+            if (alive && !error.isEmpty())
+                emit alive->sendFailed(error);
+        });
 }
 
 void ComposerSchedule::edit() {

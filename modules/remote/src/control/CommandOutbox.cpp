@@ -107,14 +107,15 @@ bool CommandOutbox::replace(const QString& id, Route route, const QJsonObject& e
     return false;
 }
 
-bool CommandOutbox::complete(const QString& id, QString* error) {
+bool CommandOutbox::complete(const QStringList& ids, QString* error) {
     const auto before = pending_;
     const auto completedBefore = completed_;
     pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
-                                  [&id](const Entry& entry) { return entry.id() == id; }),
+                                  [&ids](const Entry& entry) { return ids.contains(entry.id()); }),
                    pending_.end());
-    if (!completed_.contains(id))
-        completed_.append(id);
+    for (const auto& id : ids)
+        if (!completed_.contains(id))
+            completed_.append(id);
     while (completed_.size() > maximumCompleted)
         completed_.removeFirst();
     if (save(error))

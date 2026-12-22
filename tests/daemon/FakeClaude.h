@@ -13,6 +13,7 @@ inline bool writeFakeClaude(const QString& path, const QString& logPath) {
     QString escapedLog = logPath;
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
+    // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
 import hashlib, json, os, sys, threading
 
@@ -148,7 +149,8 @@ for line in sys.stdin:
             models.append({'model': 'haiku', 'displayName': 'Claude Haiku',
                            'provider': 'claude', 'defaultReasoningEffort': 'low'})
         emit({'id': message_id, 'result': {'data': models}})
-    elif method == 'turn/start':
+)PY"
+                                             R"PY(    elif method == 'turn/start':
         if 'fail-start' in params.get('prompt', ''):
             # The SDK refuses the turn before it starts; nothing is logged for it.
             emit({'id': message_id, 'error': {'message': 'synthetic SDK unavailable'}})

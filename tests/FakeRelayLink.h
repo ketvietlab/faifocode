@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MachineBackend.h"
+#include "control/RelayAccess.h"
 #include "remote/LinuxRelayMachines.h"
 
 // A Relay link for Connections' tests: its backend follows connect and disconnect at once, as a
@@ -60,6 +61,11 @@ class FakeRelayLink final : public LinuxRelayLink {
         backend_->setState(ConnectionState::Offline,
                            QStringLiteral("Disconnected from the relay."));
     }
+    void endRelayAccess() override {
+        ++accessEnds;
+        pending = 0;
+        backend_->setState(ConnectionState::Offline, remote::relayAccessHint());
+    }
     int pendingCommands() const override { return pending; }
     void setPending(int count) {
         pending = count;
@@ -70,6 +76,7 @@ class FakeRelayLink final : public LinuxRelayLink {
     bool autoConnect{true};
     int connects{0};
     int disconnects{0};
+    int accessEnds{0};
     int pending{0};
 };
 

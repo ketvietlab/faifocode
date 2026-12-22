@@ -120,6 +120,22 @@ never hidden, and it never reads This Mac.
 4. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
    operations and decision. Until then the Terminal is disabled in a machine
    window.
+   Decided in [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md).
+
+5. **Schedules and Pull requests.**
+   - **Daemon client.** `MainWindow::windowDaemon()` is the one place that picks
+     the daemon: the machine's in a machine window, This Mac's elsewhere. It is
+     null when the machine's client is gone, never This Mac's instead.
+   - **Schedules.** The daemon runs a schedule in the zone its rule names, on the
+     machine. `daemon.hello` minor 1 carries the machine's `time_zone`, so the
+     window names the zone of each time when the two computers differ. Creating
+     a schedule still starts from This Mac's zone, and the machine's is offered.
+   - **Pull requests.** The daemon asks GitHub with its own `gh`. Its snapshot
+     says `reason` `gh_missing` or `gh_signed_out` when that is why nothing was
+     read; the window turns it into guidance for that machine. `gh`'s own
+     output never leaves the daemon.
+   - **Older daemons.** One without `schedules/1`, or that does not know
+     `pull_requests.get`, asks for an update.
 
 After phase 3, `MachineWorkspaceView` serves only the hosted-service route.
 
