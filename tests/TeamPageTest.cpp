@@ -1,6 +1,7 @@
 // #466: the team page against a fake daemon — each section from a fixture team, the empty and
 // paused states, answering, the task dialog, the handover request and a live update.
 // Run with QT_QPA_PLATFORM=offscreen.
+#include "daemon/TestSettings.h"
 #include "teams/TeamPage.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
@@ -196,6 +197,7 @@ class TeamPageTest final : public QObject {
 
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings("TeamPageTest");
         faifo::Style::install(*qApp);
     }
 

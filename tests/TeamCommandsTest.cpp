@@ -2,6 +2,7 @@
 // page's decision choices, its banner and menu, and its dialogs, against a daemon that holds
 // its answers until the test delivers them.
 
+#include "daemon/TestSettings.h"
 #include "teams/TeamCommands.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
@@ -132,6 +133,7 @@ class TeamCommandsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings("TeamCommandsTest");
         faifo::Style::install(*qApp);
     }
 
