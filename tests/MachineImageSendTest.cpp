@@ -1,0 +1,484 @@
+#include "FakeCodex.h"
+#include "FakeMachineBackend.h"
+#include "FakeSshLink.h"
+#include "MachineImageStage.h"
+#include "SshFixture.h"
+#include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
+#include "ssh/SshMachineBackend.h"
+#include "ssh/SshMachineStore.h"
+
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QRandomGenerator>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <memory>
+
+// Images from the composer to a Linux machine (ADR 0144, ADR 0007, ADR 0122): a real faifoengine
+// behind a loopback sshd takes them into its staging store and FakeCodex reads them there, so no
+// provider quota is used. The composer's side runs against the states the manager reports.
+using namespace faifocode;
+using namespace faifocode::remote::ssh;
+using namespace faifocode::remote::ssh::testing;
+using faifocode::test::FakeMachineBackend;
+using State = faifocode::remote::MachineBackend::ConnectionState;
+
+namespace {
+
+QByteArray readFile(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+// Noise, so a PNG stays about as large as its pixels.
+QString writeImage(const QString& path, const int side, const char* format = "PNG") {
+    QImage image(side, side, QImage::Format_RGB32);
+    for (int y = 0; y < side; ++y)
+        QRandomGenerator::global()->fillRange(reinterpret_cast<quint32*>(image.scanLine(y)), side);
+    image.convertTo(QImage::Format_RGB888);
+    return image.save(path, format) ? path : QString{};
+}
+
+QVariantMap imageAttachment(const QString& path) { return {{"path", path}, {"image", true}}; }
+
+// A machine window's conversations over SSH, as MainWindow composes them.
+struct Machine {
+    SshFixture fixture;
+    QProcess daemon;
+    std::unique_ptr<SshMachineStore> store;
+    std::unique_ptr<SshMachineBackend> backend;
+    std::unique_ptr<AgentSessionManager> manager;
+    std::unique_ptr<QSignalSpy> changes;
+    std::unique_ptr<QSignalSpy> accepted;
+    std::unique_ptr<QSignalSpy> errors;
+    QString worktree;
+
+    ~Machine() {
+        manager.reset();
+        backend.reset();
+        daemon.terminate();
+        if (!daemon.waitForFinished(5000))
+            daemon.kill();
+        daemon.waitForFinished(5000);
+    }
+    bool start() {
+        if (!fixture.start(true, false))
+            return false;
+        fixture.trust(fixture.hostKey);
+        fixture.skip.clear();
+        if (!QDir().mkpath(fixture.path("worktree")) ||
+            !writeFakeCodex(fixture.path("fake-codex"), fixture.path("provider.log")))
+            return false;
+        worktree = QFileInfo(fixture.path("worktree")).canonicalFilePath();
+        QFile::remove(fixture.path("local.token"));
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data"));
+        environment.insert("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        daemon.setProcessEnvironment(environment);
+        daemon.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        daemon.start(FAIFOCODE_TEST_DAEMON,
+                     {"--socket", fixture.path("daemon.sock"), "--state",
+                      fixture.path("data/daemon/journal.sqlite3"), "--token-file",
+                      fixture.path("local.token"), "--codex", fixture.path("fake-codex")});
+        if (!daemon.waitForStarted(5000) ||
+            !QTest::qWaitFor(
+                [this] {
+                    return QFile::exists(fixture.path("daemon.sock")) &&
+                           !readFile(fixture.path("local.token")).trimmed().isEmpty();
+                },
+                patience))
+            return false;
+        const SshTarget target{"fixture", {}, 0};
+        store = std::make_unique<SshMachineStore>(fixture.path("machines.json"));
+        if (!store->add(target))
+            return false;
+        backend = std::make_unique<SshMachineBackend>(
+            target, store.get(), std::make_unique<SshTunnelLink>(target, fixture.options()));
+        if (!connect())
+            return false;
+        auto* server = new CodexAppServer(backend->daemonClient());
+        manager = std::make_unique<AgentSessionManager>(server);
+        server->setParent(manager.get());
+        manager->setRemoteHost(true);
+        manager->activate(worktree);
+        changes =
+            std::make_unique<QSignalSpy>(manager.get(), &AgentSessionManager::imageSendChanged);
+        accepted =
+            std::make_unique<QSignalSpy>(manager.get(), &AgentSessionManager::imageSendAccepted);
+        errors = std::make_unique<QSignalSpy>(manager.get(), &AgentSessionManager::errorOccurred);
+        return QTest::qWaitFor([this] { return manager->isAvailable(); }, patience);
+    }
+    bool connect() {
+        backend->connectToHost();
+        return QTest::qWaitFor([this] { return backend->connectionState() == State::Connected; },
+                               patience);
+    }
+    [[nodiscard]] QVariantMap state() const {
+        return changes->isEmpty() ? QVariantMap{} : changes->last().at(2).toMap();
+    }
+    [[nodiscard]] QString error() const { return state().value("error").toString(); }
+    // Every image the provider was given, in order, as it read them on the machine.
+    [[nodiscard]] QStringList providerImages(const QByteArray& kind = "input:") const {
+        QStringList paths;
+        for (const QByteArray& line : readFile(fixture.path("provider.log")).split('\n')) {
+            if (!line.startsWith(kind))
+                continue;
+            for (const QJsonValue& block : QJsonDocument::fromJson(line.mid(kind.size())).array())
+                if (block.toObject().value("type") == "localImage")
+                    paths.append(block.toObject().value("path").toString());
+        }
+        return paths;
+    }
+    [[nodiscard]] int turns() const {
+        int count = 0;
+        for (const QByteArray& line : readFile(fixture.path("provider.log")).split('\n'))
+            count += line.startsWith("turn:") ? 1 : 0;
+        return count;
+    }
+    [[nodiscard]] int userRows() const {
+        int count = 0;
+        for (const QVariant& row : manager->messages(worktree))
+            count += row.toMap().value("kind") == "user" ? 1 : 0;
+        return count;
+    }
+    void send(const QString& prompt, const QVariantList& attachments,
+              const QVariantMap& options = {}) {
+        manager->submitPrompt(worktree, prompt, options, attachments);
+    }
+};
+
+#define START(machine)                                                                             \
+    Machine machine;                                                                               \
+    if (!machine.start()) {                                                                        \
+        if (!machine.fixture.skip.isEmpty())                                                       \
+            QSKIP(qPrintable(machine.fixture.skip));                                               \
+        QFAIL("the machine did not start");                                                        \
+    }
+
+} // namespace
+
+class MachineImageSendTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    QTemporaryDir files_;
+
+  private slots:
+    void initTestCase() {
+        QVERIFY(files_.isValid());
+        QStandardPaths::setTestModeEnabled(true);
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, files_.path());
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", files_.filePath("daemon").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", files_.filePath("no-daemon").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                files_.filePath("conversation-worktrees.sqlite").toUtf8());
+    }
+
+    void init() { QSettings().clear(); }
+
+    // The first message of a conversation, a later one, and guidance for a running turn.
+    void imagesReachTheProviderFromTheMachinesOwnStore() {
+        START(machine)
+        const QString photo = writeImage(files_.filePath("photo.png"), 200);
+        const QString bitmap = writeImage(files_.filePath("shot.bmp"), 40, "BMP");
+        const QString notes = files_.filePath("notes.txt");
+        QVERIFY(writeFile(notes, "inline text\n"));
+        machine.send("continue", {imageAttachment(photo), imageAttachment(bitmap),
+                                  QVariantMap{{"path", notes}, {"image", false}}});
+        QVERIFY(machine.state().value("active").toBool());
+        QCOMPARE(machine.userRows(), 0);
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 1, qPrintable(machine.error()),
+                                  patience);
+        QCOMPARE(machine.accepted->first().at(2).toList().size(), 3);
+        QVERIFY(machine.state().isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages().size(), 2, patience);
+        const QStringList first = machine.providerImages();
+        QVERIFY(first.at(0) != photo && !first.at(0).startsWith(files_.path()));
+        QCOMPARE(readFile(first.at(0)), readFile(photo));
+        QVERIFY(readFile(first.at(1)).startsWith("\x89PNG"));
+        QVERIFY(readFile(machine.fixture.path("provider.log")).contains("inline text"));
+        QCOMPARE(machine.userRows(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!machine.manager->isRunning(machine.worktree), patience);
+
+        machine.send("hang", {imageAttachment(photo)});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 2, qPrintable(machine.error()),
+                                  patience);
+        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages().size(), 3, patience);
+        QVERIFY(machine.manager->isRunning(machine.worktree));
+
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            [&] {
+                if (machine.accepted->size() == 3)
+                    return true;
+                if (!machine.state().value("active").toBool())
+                    machine.manager->steerPrompt(machine.worktree, "look at this",
+                                                 {imageAttachment(photo)}, {});
+                return false;
+            }(),
+            qPrintable(machine.error()), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages("steer-input:").size(), 1, patience);
+        QCOMPARE(readFile(machine.providerImages("steer-input:").first()), readFile(photo));
+        QCOMPARE(machine.turns(), 2);
+        QVERIFY(machine.errors->isEmpty());
+    }
+
+    void limitsAreCheckedBeforeAnythingIsSent() {
+        START(machine)
+        QVariantList six;
+        for (int index = 0; index < 6; ++index)
+            six.append(imageAttachment(
+                writeImage(files_.filePath(QStringLiteral("small-%1.png").arg(index)), 8)));
+        machine.send("continue", six);
+        QVERIFY2(machine.error().contains("up to 5 images"), qPrintable(machine.error()));
+        QVERIFY(machine.state().value("images").toMap().contains(
+            six.at(5).toMap().value("path").toString()));
+
+        // Each fits, together they do not.
+        QVariantList large;
+        for (int index = 0; index < 3; ++index) {
+            const QString path =
+                writeImage(files_.filePath(QStringLiteral("large-%1.png").arg(index)), 2300);
+            QVERIFY(QFileInfo(path).size() > 14 * 1024 * 1024);
+            QVERIFY(QFileInfo(path).size() < 20 * 1024 * 1024);
+            large.append(imageAttachment(path));
+        }
+        machine.send("continue", large);
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.error().contains("40 MB"), qPrintable(machine.error()),
+                                  patience);
+
+        const QString huge = files_.filePath("huge.png");
+        QVERIFY(writeFile(huge, readFile(large.first().toMap().value("path").toString()) +
+                                    QByteArray(8 * 1024 * 1024, 'x')));
+        machine.send("continue", {imageAttachment(huge)});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.error().contains("over 20 MB"),
+                                  qPrintable(machine.error()), patience);
+        QVERIFY(machine.state().value("images").toMap().contains(huge));
+
+        const QString gone = files_.filePath("gone.png");
+        machine.send("continue", {imageAttachment(gone)});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.error().contains("gone.png can no longer be read"),
+                                  qPrintable(machine.error()), patience);
+        QCOMPARE(machine.turns(), 0);
+        QCOMPARE(machine.userRows(), 0);
+        QCOMPARE(machine.accepted->size(), 0);
+        QVERIFY(!machine.manager->isRunning(machine.worktree));
+    }
+
+    void cancellingKeepsTheMessageBackAndTheNextOneGoes() {
+        START(machine)
+        const QString large = writeImage(files_.filePath("cancelled.png"), 1200);
+        machine.send("continue", {imageAttachment(large)});
+        QTRY_VERIFY_WITH_TIMEOUT(machine.state().value("progress").toDouble() > 0, patience);
+        machine.manager->cancelImageSend(machine.worktree);
+        QVERIFY(machine.state().isEmpty());
+        QTest::qWait(500);
+        QCOMPARE(machine.turns(), 0);
+        QCOMPARE(machine.accepted->size(), 0);
+        QCOMPARE(machine.userRows(), 0);
+        QVERIFY(!machine.manager->isRunning(machine.worktree));
+
+        machine.send("continue", {imageAttachment(large)});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 1, qPrintable(machine.error()),
+                                  patience);
+        QTRY_COMPARE_WITH_TIMEOUT(machine.providerImages().size(), 1, patience);
+        QCOMPARE(readFile(machine.providerImages().first()), readFile(large));
+    }
+
+    void aDroppedConnectionKeepsTheDraftAndSendsNothing() {
+        START(machine)
+        const QString large = writeImage(files_.filePath("dropped.png"), 1200);
+        machine.send("continue", {imageAttachment(large)});
+        QTRY_VERIFY_WITH_TIMEOUT(machine.state().value("progress").toDouble() > 0, patience);
+        machine.backend->disconnectFromHost();
+        QTRY_VERIFY2(machine.error().contains("connection to this machine was lost"),
+                     qPrintable(machine.error()));
+        QVERIFY(machine.error().contains("Your draft has been kept."));
+        QVERIFY(!machine.state().value("active").toBool());
+        machine.send("continue", {imageAttachment(large)});
+        QCOMPARE(machine.accepted->size(), 0);
+
+        QVERIFY(machine.connect());
+        QTRY_VERIFY_WITH_TIMEOUT(machine.manager->isAvailable(), patience);
+        QTest::qWait(500);
+        QCOMPARE(machine.turns(), 0);
+        machine.send("continue", {imageAttachment(large)});
+        QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 1, qPrintable(machine.error()),
+                                  patience);
+        QTRY_COMPARE_WITH_TIMEOUT(machine.turns(), 1, patience);
+        QCOMPARE(machine.providerImages().size(), 1);
+    }
+
+    // The message left and its answer never came: it is never sent twice, and never reported as
+    // sent without its images.
+    void aConnectionLostWhileSubmittingIsSettledAfterwards() {
+        START(machine)
+        const QString image = writeImage(files_.filePath("unanswered.png"), 60);
+        const auto once = connect(
+            machine.manager.get(), &AgentSessionManager::imageSendChanged, this,
+            [&](const QString&, const QString&, const QVariantMap& state) {
+                if (state.value("phase") == "submitting")
+                    QTimer::singleShot(0, this, [&] { machine.backend->disconnectFromHost(); });
+            });
+        machine.send("continue", {imageAttachment(image)});
+        QTRY_VERIFY_WITH_TIMEOUT(!machine.error().isEmpty() || !machine.accepted->isEmpty(),
+                                 patience);
+        disconnect(once);
+        QVERIFY(machine.connect());
+        QTest::qWait(1500);
+        QVERIFY(machine.turns() <= 1);
+        QCOMPARE(machine.providerImages().size(), machine.turns());
+        if (machine.turns() == 0) {
+            QCOMPARE(machine.accepted->size(), 0);
+            machine.send("continue", {imageAttachment(image)});
+            QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 1, qPrintable(machine.error()),
+                                      patience);
+        }
+    }
+
+    void anOlderDaemonSaysWhatIsMissing() {
+        QTemporaryDir directory;
+        const QString name =
+            QStringLiteral("faifocode-image-send-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(name);
+        SshMachineStore store(directory.filePath("machines.json"));
+        const SshTarget target{"devbox", "dev", 2222};
+        QVERIFY(store.add(target));
+        SshMachineBackend backend(target, &store, std::make_unique<FakeLink>(name));
+        backend.connectToHost();
+        QTRY_COMPARE(backend.connectionState(), State::Connected);
+        auto* server = new CodexAppServer(backend.daemonClient());
+        AgentSessionManager manager(server);
+        server->setParent(&manager);
+        manager.setRemoteHost(true);
+        manager.activate("/home/dev/app");
+        QTRY_VERIFY(manager.isAvailable());
+        QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
+        manager.submitPrompt("/home/dev/app", "look", {},
+                             {imageAttachment(writeImage(files_.filePath("old.png"), 8))});
+        QCOMPARE(changes.size(), 1);
+        const QString error = changes.first().at(2).toMap().value("error").toString();
+        QVERIFY2(error.contains("Update FaifoEngine on this machine"), qPrintable(error));
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+    }
+
+    // The stage as a unit: one failure ends it once, and discard takes everything back.
+    void aStageThatFailsTakesEverythingBack() {
+        FakeMachineBackend backend("machine", remote::MachineBackend::Route::Ssh);
+        backend.features = {remote::MachineBackend::Feature::Attachments,
+                            remote::MachineBackend::Feature::SessionPreparation};
+        backend.answer = [](const FakeMachineBackend::Call& call, QJsonObject* result,
+                            QString* error) {
+            if (call.operation == "prepareSession")
+                *result = {{"session_id", "prepared-1"}, {"session_generation", 1}};
+            else if (call.operation == "attachment.stage.begin") {
+                *result = {{"error_code", "attachment_draft_limit"}};
+                *error = "Too many attachments.";
+            }
+        };
+        auto* stage =
+            new remote::MachineImageStage(&backend, {{"/a.png", "a.png", "image/png", "bytes"},
+                                                     {"/b.png", "b.png", "image/png", "bytes"}});
+        stage->setNewConversation("/home/dev/app", {{"provider", "codex"}});
+        QSignalSpy failed(stage, &remote::MachineImageStage::failed);
+        QSignalSpy ready(stage, &remote::MachineImageStage::ready);
+        QSignalSpy discarded(stage, &remote::MachineImageStage::discarded);
+        stage->start({}, 1);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.first().at(0).toString(), QStringLiteral("/a.png"));
+        QCOMPARE(failed.first().at(2).toString(), QStringLiteral("attachment_draft_limit"));
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(stage->isPrepared());
+        // Not connected: it waits instead of leaving the preparation behind.
+        backend.setState(State::Offline);
+        stage->discard();
+        QCOMPARE(backend.calls("cancelPreparedSession").size(), 0);
+        backend.setState(State::Connected);
+        QTRY_COMPARE(discarded.size(), 1);
+        QVERIFY(discarded.first().first().toBool());
+        QCOMPARE(backend.calls("cancelPreparedSession").size(), 1);
+    }
+
+    void theComposerShowsProgressErrorsAndKeepsTheDraft() {
+        AgentWorkspaceView view;
+        view.setActivePath(files_.path());
+        const QString path = view.activePath();
+        view.setAgentAvailable(true);
+        view.setConversations({QVariantMap{{"id", "first"}, {"title", "first"}, {"active", true}}});
+        view.setSessionState("first", "Ready", false);
+        view.resize(1000, 700);
+        view.show();
+        QTest::qWait(100);
+        auto* root = view.quickView()->rootObject();
+        QVERIFY(root);
+        auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
+        auto* sendButton = root->findChild<QQuickItem*>("sendButton");
+        auto* status = root->findChild<QQuickItem*>("imageSendStatus");
+        auto* cancel = root->findChild<QQuickItem*>("imageSendCancel");
+        QVERIFY(prompt && sendButton && status && cancel);
+        QVERIFY(!status->isVisible());
+        const QString image = writeImage(files_.filePath("composer.png"), 8);
+        view.addAttachments({image});
+        prompt->setProperty("text", "Match this");
+        QSignalSpy submitted(&view, &AgentWorkspaceView::configuredPromptSubmitted);
+        QSignalSpy cancelled(&view, &AgentWorkspaceView::imageSendCancelRequested);
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QCOMPARE(submitted.size(), 1);
+        const QVariantMap uploading{
+            {"active", true},
+            {"phase", "uploading"},
+            {"progress", 0.4},
+            {"images", QVariantMap{{image, QVariantMap{{"progress", 0.4}}}}}};
+        view.setImageSendState(path, "first", uploading);
+        QTRY_VERIFY(status->isVisible());
+        QVERIFY(status->property("text").toString().contains("40%"));
+        QVERIFY(cancel->isVisible());
+        QVERIFY(!sendButton->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QCOMPARE(submitted.size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QCOMPARE(cancelled.size(), 1);
+        // Removing the image does the same.
+        view.removeAttachment(0);
+        QCOMPARE(cancelled.size(), 2);
+        view.addAttachments({image});
+
+        view.setImageSendState(
+            path, "first",
+            {{"active", false},
+             {"error", "It failed. Your draft has been kept."},
+             {"images", QVariantMap{{image, QVariantMap{{"error", "It failed."}}}}}});
+        QVERIFY(status->property("text").toString().startsWith("It failed."));
+        QVERIFY(!cancel->isVisible());
+        QVERIFY(sendButton->isEnabled());
+        QCOMPARE(prompt->property("text").toString(), QStringLiteral("Match this"));
+        QCOMPARE(view.attachments().size(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        view.setImageSendState(path, "first", uploading);
+        // Accepted while another conversation is shown: only the first one's draft goes.
+        view.setConversations(
+            {QVariantMap{{"id", "second"}, {"title", "second"}, {"active", true}}});
+        view.setSessionState("second", "Ready", false);
+        QVERIFY(!status->isVisible());
+        prompt->setProperty("text", "Another draft");
+        view.acceptImageSend(path, "first", {imageAttachment(image)});
+        view.setImageSendState(path, "first", {});
+        QCOMPARE(prompt->property("text").toString(), QStringLiteral("Another draft"));
+        view.setConversations({QVariantMap{{"id", "first"}, {"title", "first"}, {"active", true}}});
+        view.setSessionState("first", "Ready", false);
+        QCOMPARE(prompt->property("text").toString(), QString());
+        QVERIFY(view.attachments().isEmpty());
+    }
+};
+
+QTEST_MAIN(MachineImageSendTest)
+#include "MachineImageSendTest.moc"
