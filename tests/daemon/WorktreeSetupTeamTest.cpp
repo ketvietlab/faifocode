@@ -88,9 +88,9 @@ struct Rig {
                     const auto now = state(owner);
                     return now == "running" || now == "completed";
                 },
-                15000);
+                60000);
         open();
-        const bool done = QTest::qWaitFor([&] { return state(owner) == "completed"; }, 15000);
+        const bool done = QTest::qWaitFor([&] { return state(owner) == "completed"; }, 60000);
         return QFile::remove(gate()) && done;
     }
     // Creates the next task and gives it to `member`; the task as the reply has it.
@@ -115,7 +115,7 @@ struct Rig {
                 }
                 return !found.isEmpty();
             },
-            15000);
+            60000);
         return found;
     }
     QJsonObject job(const QString& session) {
@@ -146,14 +146,15 @@ struct Rig {
     // The setups of a worktree, once there are `count`: a machine that checks job containment
     // first admits a job a moment after the assignment is sent.
     bool queues(const QString& worktree, const int count = 1) {
-        return QTest::qWaitFor([&] { return jobs(worktree).size() >= count; }, 20000) &&
+        return QTest::qWaitFor([&] { return jobs(worktree).size() >= count; }, 60000) &&
                jobs(worktree).size() == count;
     }
     bool reaches(const QString& worktree, const QString& wanted) {
         const bool there =
-            QTest::qWaitFor([&] { return record(worktree).value("state") == wanted; }, 20000);
+            QTest::qWaitFor([&] { return record(worktree).value("state") == wanted; }, 60000);
         if (!there)
-            qWarning() << wanted << record(worktree);
+            qWarning() << wanted << record(worktree)
+                       << questions(record(worktree).value("owner_session_id").toString());
         return there;
     }
     // Turns that a finished job started for the member, with the text they were given.
@@ -344,7 +345,7 @@ class WorktreeSetupTeamTest final : public QObject {
             QVERIFY(git(tree, {"add", "-A"}) && git(tree, {"commit", "-qm", "work"}));
         r.open();
         if (!decision.isEmpty()) {
-            QVERIFY(QTest::qWaitFor([&] { return !r.questions(member).isEmpty(); }, 15000));
+            QVERIFY(QTest::qWaitFor([&] { return !r.questions(member).isEmpty(); }, 60000));
             const auto asked = agent_test::text(r.questions(member).first().toObject());
             QVERIFY2(asked.contains("sh scripts/prepare.sh") && asked.contains("changed"),
                      qPrintable(asked));
@@ -375,12 +376,12 @@ class WorktreeSetupTeamTest final : public QObject {
         const auto task = r.assign(member);
         const auto tree = task.value("worktree").toString();
         QVERIFY(r.reaches(tree, "failed"));
-        QTRY_COMPARE_WITH_TIMEOUT(r.wakes(member).size(), 1, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(r.wakes(member).size(), 1, 60000);
         // What the member's provider was given.
         const auto id = r.record(tree).value("task_id").toString();
         QCOMPARE(r.wakes(member).first().value("background_task_id").toString(), id);
         QTRY_VERIFY_WITH_TIMEOUT(agent_test::logText(r.daemon.codexLog).contains("no-such-package"),
-                                 15000);
+                                 60000);
         QVERIFY(agent_test::logText(r.daemon.codexLog).contains(".faifocode/worktree.yaml"));
         QTest::qWait(300);
         QCOMPARE(r.wakes(member).size(), 1);
@@ -395,7 +396,7 @@ class WorktreeSetupTeamTest final : public QObject {
         QVERIFY(r.reaches(tree, "running"));
         const auto id = r.record(tree).value("task_id");
         QTRY_VERIFY_WITH_TIMEOUT(
-            r.run("session.setup.stop", {{"task_id", id}}, member).value("ok").toBool(), 15000);
+            r.run("session.setup.stop", {{"task_id", id}}, member).value("ok").toBool(), 60000);
         QVERIFY(r.reaches(tree, "cancelled"));
         QTest::qWait(300);
         QVERIFY(r.wakes(member).isEmpty());
@@ -422,16 +423,19 @@ class WorktreeSetupTeamTest final : public QObject {
         } else if (at == "asking") {
             QVERIFY(write(tree + "/lock.txt", "two\n"));
             r.open();
-            QVERIFY(QTest::qWaitFor([&] { return !r.questions(member).isEmpty(); }, 15000));
+            QVERIFY(QTest::qWaitFor([&] { return !r.questions(member).isEmpty(); }, 60000));
             QVERIFY(git(tree, {"checkout", "-q", "--", "lock.txt"}));
         }
         QVERIFY(r.done(id));
         QJsonObject removed;
-        QTRY_VERIFY2_WITH_TIMEOUT(
-            (removed = r.run("team.worktree.remove", {{"team_id", r.teamId}, {"task_id", id}}))
-                .value("ok")
-                .toBool(),
-            qPrintable(agent_test::text(removed)), 20000);
+        // Not QTRY_VERIFY, which asks once more after it succeeded.
+        const bool gone = QTest::qWaitFor(
+            [&] {
+                removed = r.run("team.worktree.remove", {{"team_id", r.teamId}, {"task_id", id}});
+                return removed.value("ok").toBool();
+            },
+            60000);
+        QVERIFY2(gone, qPrintable(agent_test::text(removed)));
         QVERIFY(!QFileInfo::exists(tree));
         QCOMPARE(r.record(tree).value("state").toString(), QStringLiteral("cancelled"));
         QVERIFY(r.questions(member).isEmpty());
@@ -454,7 +458,7 @@ class WorktreeSetupTeamTest final : public QObject {
         QCOMPARE(r.record(tree).value("state").toString(), QStringLiteral("queued"));
         r.daemon.restart();
         QVERIFY(r.reaches(tree, "interrupted"));
-        QTRY_COMPARE_WITH_TIMEOUT(r.wakes(member).size(), 1, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(r.wakes(member).size(), 1, 60000);
         QCOMPARE(r.jobs(tree).size(), 1);
         QVERIFY(!QFile::exists(tree + "/runs.txt"));
         QCOMPARE(r.run("session.setup.preview", {}, member).value("approved"), QJsonValue(true));

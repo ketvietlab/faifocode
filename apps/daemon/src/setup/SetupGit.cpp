@@ -10,7 +10,9 @@
 
 namespace faifocode::daemon::setup {
 namespace {
-constexpr int gitTimeoutMs = 5000;
+// These calls never run on the event loop, so a large worktree or a busy disk may take its time.
+// A status that is cut short counts as a changed worktree, and the user is asked needlessly.
+constexpr int gitTimeoutMs = 20000;
 
 QString line(const std::optional<QByteArray>& output) {
     return output ? QString::fromUtf8(*output).trimmed() : QString();

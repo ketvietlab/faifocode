@@ -130,7 +130,7 @@ class WorktreeSetupHostTest final : public QObject {
         const auto started = l.approve({{"build", true}, {"client_request_id", "one"}});
         QVERIFY2(started.value("ok").toBool(),
                  qPrintable(started.value("error_message").toString()));
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
         QCOMPARE(l.f.runs(), (QStringList{"prepare", "install", "build"}));
         const auto job = l.job();
         QCOMPARE(progressOf(job, "outcome"), QStringLiteral("done"));
@@ -165,7 +165,7 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.preview().value("approved"), QJsonValue(false));
         QVERIFY(l.f.runs().isEmpty());
         QVERIFY(l.begin({{"digest", digest}, {"approve", true}}).value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
 
         // Another worktree with other files, and a build after the setup.
         const auto other = l.f.root + "/other";
@@ -178,7 +178,7 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(there.value("approved"), QJsonValue(true));
         QCOMPARE(there.value("digest").toString(), digest);
         QVERIFY(l.begin({{"digest", digest}, {"build", true}}, "other").value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("other"), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("other"), QStringLiteral("completed"), 60000);
         QCOMPARE(read(other + "/runs.txt"), QByteArray("mine\ninstall\nbuild\n"));
 
         // A Runner is another place, and another content is another approval.
@@ -272,8 +272,8 @@ class WorktreeSetupHostTest final : public QObject {
         for (const auto& path : {l.f.worktree, second, third, fourth})
             QVERIFY(QDir(path).mkdir("go"));
         for (const auto* session : {"owner", "second", "third"})
-            QTRY_COMPARE_WITH_TIMEOUT(l.state(session), QStringLiteral("completed"), 15000);
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("failed"), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(l.state(session), QStringLiteral("completed"), 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("failed"), 60000);
         QCOMPARE(l.job("fourth").value("reason").toString(), QStringLiteral("worktree_replaced"));
         QVERIFY(!QFile::exists(fourth + "/runs.txt"));
     }
@@ -293,8 +293,8 @@ class WorktreeSetupHostTest final : public QObject {
         // What runs goes on: the user can stop it.
         QCOMPARE(l.state(), QStringLiteral("running"));
         QVERIFY(QDir(l.f.worktree).mkdir("go"));
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
-        QTRY_COMPARE_WITH_TIMEOUT(l.state("second"), QStringLiteral("failed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("second"), QStringLiteral("failed"), 60000);
         QCOMPARE(l.job("second").value("reason").toString(), QStringLiteral("approval_withdrawn"));
         QVERIFY(!QFile::exists(second + "/runs.txt"));
     }
@@ -302,13 +302,13 @@ class WorktreeSetupHostTest final : public QObject {
     void aFailedSetupIsRetriedFromItsStep() {
         Local l(QByteArray(configuration).replace("mkdir -p made", "[ -e made/go ]"));
         QVERIFY(l.approve({{"build", true}}).value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 60000);
         QCOMPARE(progressOf(l.job(), "name"), QStringLiteral("Install"));
         QCOMPARE(l.f.runs(), (QStringList{"prepare", "install"}));
         QCOMPARE(l.preview().value("finished").toObject().value("completed").toInt(), 1);
         QVERIFY(write(l.f.worktree + "/made/go", ""));
         QVERIFY(l.approve({{"build", true}}).value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
         QCOMPARE(l.f.runs().mid(2), (QStringList{"install", "build"}));
     }
 
@@ -323,14 +323,14 @@ class WorktreeSetupHostTest final : public QObject {
         QVERIFY(l.run("session.setup.stop", {{"task_id", l.job().value("task_id")}})
                     .value("ok")
                     .toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("cancelled"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("cancelled"), 60000);
         QVERIFY(l.approve().value("ok").toBool()); // and can be started again
     }
 
     void aRemovedWorktreeLeavesNoSetupBehind() {
         Local l;
         QVERIFY(l.approve().value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
         QVERIFY(git(l.f.repository, {"worktree", "remove", "--force", l.f.worktree}));
         QCOMPARE(l.preview().value("error_code").toString(), QStringLiteral("invalid_worktree"));
         QVERIFY(git(l.f.repository, {"worktree", "add", "-q", l.f.worktree, "feature"}));
@@ -347,7 +347,7 @@ class WorktreeSetupHostTest final : public QObject {
         const auto other = l.f.root + "/other";
         QVERIFY(git(l.f.repository, {"worktree", "add", "-q", "-b", "other", other, "main"}));
         QVERIFY(l.approve().value("ok").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 60000);
         const auto id = l.job().value("task_id").toString();
         l.stop();
         l.seed("owner", other, "ask", 2); // the conversation moved
@@ -368,7 +368,7 @@ class WorktreeSetupHostTest final : public QObject {
         QVERIFY(l.approve(again).value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(
             l.run("session.setup.status", again).value("job").toObject().value("state").toString(),
-            QStringLiteral("completed"), 15000);
+            QStringLiteral("completed"), 60000);
         QCOMPARE(l.f.runs(), QStringList{"again"});
         QVERIFY(!QFile::exists(other + "/runs.txt"));
         QVERIFY(l.job().isEmpty());
