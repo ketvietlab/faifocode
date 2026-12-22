@@ -192,6 +192,10 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                          ? tr("FaifoCode runs Cursor through the Cursor CLI on %1 and couldn't "
                               "find it. The Cursor app alone is not enough.")
                                .arg(thisComputer(remoteHost))
+                     : id == QStringLiteral("antigravity")
+                         ? tr("FaifoCode runs Antigravity through the Antigravity CLI on %1 and "
+                              "couldn't find it.")
+                               .arg(thisComputer(remoteHost))
                          : tr("FaifoCode runs Codex through the Codex CLI on %1 and couldn't "
                               "find it.")
                                .arg(thisComputer(remoteHost)));
