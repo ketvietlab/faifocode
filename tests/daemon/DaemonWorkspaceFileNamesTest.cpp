@@ -9,6 +9,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -148,6 +150,12 @@ class DaemonWorkspaceFileNamesTest final : public QObject {
     void withheldFilesStayWithheldUnderOtherSpellings_data();
     void withheldFilesStayWithheldUnderOtherSpellings();
     void trackedNamesNeverShowAnotherStoredFile();
+    void rawListingStillFollowsIgnoreRules_data();
+    void rawListingStillFollowsIgnoreRules();
+    void withheldMatchesLeaveTheirPlacesToOthers_data();
+    void withheldMatchesLeaveTheirPlacesToOthers();
+    void diffReadsOnlyTheCheckedFile();
+    void diffRefusesAFileItCannotOpen();
     void ordinaryFilesKeepReading_data();
     void ordinaryFilesKeepReading();
     void recordedFilesFollowTheStoredName();
@@ -234,6 +242,136 @@ void DaemonWorkspaceFileNamesTest::trackedNamesNeverShowAnotherStoredFile() {
 
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
     QCOMPARE(readsThatShare(files, QStringLiteral("id_rsa"), tracked), QStringList{});
+}
+
+// With core.precomposeunicode off, Git lists a name exactly as the disk holds it.
+void DaemonWorkspaceFileNamesTest::rawListingStillFollowsIgnoreRules_data() {
+    QTest::addColumn<QString>("ignore");
+    QTest::addColumn<QString>("stored");
+    const QString word = composed(QString::fromUtf8("ri\xc3\xaang"));
+    QTest::newRow("file") << word + ".txt\n" << decomposed(word) + ".txt";
+    QTest::newRow("folder") << word + "/\n" << decomposed(word) + "/notes.txt";
+}
+
+void DaemonWorkspaceFileNamesTest::rawListingStillFollowsIgnoreRules() {
+#ifndef Q_OS_MACOS
+    QSKIP("The two forms name different files here.");
+#else
+    QFETCH(QString, ignore);
+    QFETCH(QString, stored);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    git(root.path(), {QStringLiteral("config"), QStringLiteral("core.precomposeunicode"),
+                      QStringLiteral("false")});
+    writeFile(root.path(), QStringLiteral(".gitignore"), ignore.toUtf8());
+    writeFile(root.path(), stored, "# " + marker + "\n");
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    QCOMPARE(readsThatShare(files, stored, stored), QStringList{});
+    QCOMPARE(readsThatShare(files, stored, composed(stored)), QStringList{});
+#endif
+}
+
+void DaemonWorkspaceFileNamesTest::withheldMatchesLeaveTheirPlacesToOthers_data() {
+    // Both rows list the ignored files: Git matches the pattern against another form than the
+    // stored one (first row), or lists the stored form and is not given the composed one.
+    QTest::addColumn<bool>("precompose");
+    QTest::addColumn<bool>("decomposedPattern");
+    QTest::newRow("composed-listing") << true << true;
+    QTest::newRow("raw-listing") << false << false;
+}
+
+void DaemonWorkspaceFileNamesTest::withheldMatchesLeaveTheirPlacesToOthers() {
+#ifndef Q_OS_MACOS
+    QSKIP("The two forms name different files here.");
+#else
+    QFETCH(bool, precompose);
+    QFETCH(bool, decomposedPattern);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    git(root.path(), {QStringLiteral("config"), QStringLiteral("core.precomposeunicode"),
+                      precompose ? QStringLiteral("true") : QStringLiteral("false")});
+    // Both sort ahead of the file a device may read.
+    const QString first = composed(QString::fromUtf8("a\xc3\xa1.txt"));
+    const QString second = composed(QString::fromUtf8("a\xc3\xa2.txt"));
+    const QString ignore = first + "\n" + second + "\n";
+    writeFile(root.path(), QStringLiteral(".gitignore"),
+              (decomposedPattern ? decomposed(ignore) : ignore).toUtf8());
+    writeFile(root.path(), decomposed(first), marker + "\n" + marker + "\n");
+    writeFile(root.path(), decomposed(second), marker + "\n");
+    writeFile(root.path(), QStringLiteral("z-public.txt"), marker + "\n" + marker + "\n");
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    QJsonObject search = request(files.revision());
+    search.insert(QStringLiteral("query"), QString::fromUtf8(marker));
+    for (const int limit : {1, 2, 50}) {
+        search.insert(QStringLiteral("limit"), limit);
+        const QJsonObject reply = files.search(search);
+        QCOMPARE(values(reply, QStringLiteral("matches"), QStringLiteral("path")),
+                 QStringList(std::min(limit, 2), QStringLiteral("z-public.txt")));
+        QCOMPARE(reply.value(QStringLiteral("truncated")).toBool(), limit <= 2);
+    }
+#endif
+}
+
+// Stands in for another process that replaces the file between the check and the diff: a `git`
+// wrapper that swaps it just before a patch is asked for.
+void DaemonWorkspaceFileNamesTest::diffReadsOnlyTheCheckedFile() {
+    const QString realGit = QStandardPaths::findExecutable(QStringLiteral("git"));
+    QVERIFY(!realGit.isEmpty());
+    QTemporaryDir root;
+    QTemporaryDir tools;
+    QVERIFY(root.isValid() && tools.isValid());
+    initRepository(root.path());
+    writeFile(root.path(), QStringLiteral("notes.txt"), "committed\n");
+    git(root.path(), {QStringLiteral("add"), QStringLiteral(".")});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("notes")});
+    writeFile(root.path(), QStringLiteral("notes.txt"), "edited\n");
+    writeFile(tools.path(), QStringLiteral("replacement"), marker + "\n");
+    const QString swapped = tools.filePath(QStringLiteral("swapped"));
+    const QString script = QStringLiteral("#!/bin/sh\n"
+                                          "for argument in \"$@\"; do\n"
+                                          "  if [ \"$argument\" = -p ]; then\n"
+                                          "    cp '%1' '%2' && : > '%3'\n"
+                                          "  fi\n"
+                                          "done\n"
+                                          "exec '%4' \"$@\"\n")
+                               .arg(tools.filePath(QStringLiteral("replacement")),
+                                    root.filePath(QStringLiteral("notes.txt")), swapped, realGit);
+    writeFile(tools.path(), QStringLiteral("git"), script.toUtf8());
+    QVERIFY(QFile::setPermissions(tools.filePath(QStringLiteral("git")),
+                                  QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const QByteArray path = qgetenv("PATH");
+    const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+    qputenv("PATH", QFile::encodeName(tools.path()) + ':' + path);
+    const QJsonObject reply = files.diff(request(QStringLiteral("published"), "notes.txt"));
+
+    QVERIFY2(QFile::exists(swapped), "The wrapper did not run.");
+    QVERIFY2(reply.value(QStringLiteral("ok")).toBool(), QJsonDocument(reply).toJson().constData());
+    QVERIFY(!carriesMarker(reply));
+    QVERIFY(reply.value(QStringLiteral("content")).toString().contains(QStringLiteral("+edited")));
+}
+
+void DaemonWorkspaceFileNamesTest::diffRefusesAFileItCannotOpen() {
+    if (::geteuid() == 0)
+        QSKIP("Permissions do not stop this user.");
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    const QString readme = root.filePath(QStringLiteral("README.md"));
+    writeFile(root.path(), QStringLiteral("README.md"), "Edited\n");
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    QVERIFY(QFile::setPermissions(readme, QFileDevice::Permissions{}));
+    const QJsonObject reply = files.diff(request(QStringLiteral("published"), "README.md"));
+    QVERIFY(QFile::setPermissions(readme, QFile::ReadOwner | QFile::WriteOwner));
+    QCOMPARE(reply.value(QStringLiteral("error_code")).toString(),
+             QStringLiteral("permission_denied"));
 }
 
 void DaemonWorkspaceFileNamesTest::ordinaryFilesKeepReading_data() {

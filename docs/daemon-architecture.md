@@ -669,6 +669,9 @@ applied twice: to the requested path, and to the stored name the system reports 
 that was opened (tree entries the same way). Git is asked about both the stored and the composed
 (NFC) form, and either being ignored withholds the file. A file the system cannot name is not
 read. The paths returned to the device are unchanged.
+A diff is made against a private copy of the bytes read from that checked handle, so Git does
+not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
+ignore rules before a file's matches count toward the limit.
 
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials

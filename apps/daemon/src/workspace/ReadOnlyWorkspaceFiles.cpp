@@ -186,6 +186,18 @@ using workspace_file_access::readTextFile;
 using workspace_file_access::relativeClean;
 using workspace_file_access::textContent;
 
+// Whether Git's listing may have missed an ignore rule for the file it listed as `listed`: it
+// matches the name it lists, which need not be the stored one, nor its composed form.
+bool needsIgnoreCheck(const QString& listed, const QString& stored) {
+#ifdef Q_OS_MACOS
+    return stored != listed || stored != stored.normalized(QString::NormalizationForm_C);
+#else
+    Q_UNUSED(listed);
+    Q_UNUSED(stored);
+    return false;
+#endif
+}
+
 bool validOpaqueId(const QJsonValue& value) {
     const QString id = value.toString();
     return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
@@ -679,14 +691,21 @@ QJsonObject ReadOnlyWorkspaceFiles::diff(const QJsonObject& request) const {
     // expansion (literal pathspec) and no directory, on disk, in the index, or only in HEAD.
     if (QFileInfo(absolute).isDir())
         return failure(QStringLiteral("invalid_path"));
-    // Git reads the worktree file itself, so ask about the file this name opens before it does.
-    {
-        QFile source;
-        qint64 size = 0;
-        if (openBeneath(canonicalRoot_, relative, &source, &size) == OpenResult::Opened) {
-            if (const QString denied = openedExposureError(source, relative); !denied.isEmpty())
-                return failure(denied);
-        }
+    // The patch is made from this handle. Only a file that is not there goes on without one.
+    QFile source;
+    qint64 size = 0;
+    switch (openBeneath(canonicalRoot_, relative, &source, &size)) {
+    case OpenResult::Opened:
+        if (const QString denied = openedExposureError(source, relative); !denied.isEmpty())
+            return failure(denied);
+        break;
+    case OpenResult::Missing:
+        break;
+    case OpenResult::Symlink:
+        return failure(QStringLiteral("symlink_unsupported"));
+    case OpenResult::NotRegular:
+    case OpenResult::Failed:
+        return failure(QStringLiteral("permission_denied"));
     }
     const QString pathspec = QStringLiteral(":(literal)") + relative;
     const QByteArray tracked =
@@ -702,12 +721,7 @@ QJsonObject ReadOnlyWorkspaceFiles::diff(const QJsonObject& request) const {
         if (!selected.isEmpty() && QString::fromUtf8(selected) != relative)
             return failure(QStringLiteral("invalid_path"));
     }
-    // diff-index, unlike porcelain `git diff`, never rewrites the index for stat-only changes.
-    QByteArray output =
-        git({QStringLiteral("diff-index"), QStringLiteral("-p"), QStringLiteral("--no-ext-diff"),
-             QStringLiteral("--no-textconv"), QStringLiteral("--unified=3"), QStringLiteral("HEAD"),
-             QStringLiteral("--"), pathspec},
-            maximumDiffBytes, &error);
+    QByteArray output = patchAgainstHead(relative, source.isOpen() ? &source : nullptr, &error);
     if (!error.isEmpty())
         return fencedError(error);
     // Git does not include untracked files in `git diff`. Represent them as a bounded synthetic
@@ -779,8 +793,41 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
         walk.emplace(canonicalRoot_, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
                      QDirIterator::Subdirectories);
     qsizetype nextCandidate = 0;
-    // Files with matches that the disk stores under another spelling than the listed one.
-    QHash<QString, QString> respelled;
+    // Matches wait here, in listing order, while the ignore rules still have to see a stored name.
+    struct FileMatches {
+        QString unchecked; // the stored name to ask about; empty when the listing settled it
+        QJsonArray matches;
+    };
+    QList<FileMatches> held;
+    qsizetype heldMatches = 0;
+    bool holdingUnchecked = false;
+    const auto release = [&] {
+        QStringList names;
+        for (const FileMatches& file : std::as_const(held)) {
+            if (!file.unchecked.isEmpty())
+                names.append(file.unchecked);
+        }
+        const std::optional<QStringList> ignored = ignoredPaths(names);
+        if (!ignored)
+            return false;
+        for (const FileMatches& file : std::as_const(held)) {
+            if (ignored->contains(file.unchecked))
+                continue;
+            for (const QJsonValue& match : file.matches) {
+                if (matches.size() >= limit || returnedBytes > maximumDiffBytes)
+                    break;
+                const QJsonObject object = match.toObject();
+                returnedBytes += object.value("preview").toString().toUtf8().size() +
+                                 object.value("path").toString().toUtf8().size();
+                if (returnedBytes <= maximumDiffBytes)
+                    matches.append(match);
+            }
+        }
+        held.clear();
+        heldMatches = 0;
+        holdingUnchecked = false;
+        return true;
+    };
     const auto hasNext = [&] { return walk ? walk->hasNext() : nextCandidate < candidates.size(); };
     while (hasNext() && matches.size() < limit && returnedBytes < maximumDiffBytes &&
            scannedFiles < 5'000 && deadline.elapsed() < 350) {
@@ -807,8 +854,9 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
         if (bytes.size() > maximumSearchFileBytes || !textContent(bytes))
             continue;
         const QString text = QString::fromUtf8(bytes);
+        FileMatches found;
         qsizetype index = 0;
-        while (matches.size() < limit &&
+        while (matches.size() + found.matches.size() < limit &&
                (index = text.indexOf(query, index, Qt::CaseInsensitive)) >= 0) {
             const int line = text.left(index).count(u'\n') + 1;
             const qsizetype start = std::max(qsizetype{0}, text.lastIndexOf(u'\n', index) + 1);
@@ -816,30 +864,27 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
             if (end < 0)
                 end = text.size();
             QString preview = text.mid(start, end - start).trimmed().left(240);
-            returnedBytes += preview.toUtf8().size() + relative.toUtf8().size();
-            if (returnedBytes > maximumDiffBytes)
-                break;
-            matches.append(QJsonObject{{QStringLiteral("path"), relative},
-                                       {QStringLiteral("line"), line},
-                                       {QStringLiteral("preview"), preview}});
+            found.matches.append(QJsonObject{{QStringLiteral("path"), relative},
+                                             {QStringLiteral("line"), line},
+                                             {QStringLiteral("preview"), preview}});
             index += query.size();
-            if (stored != relative)
-                respelled.insert(relative, stored);
         }
+        if (found.matches.isEmpty())
+            continue;
+        if (needsIgnoreCheck(relative, stored)) {
+            found.unchecked = stored;
+            holdingUnchecked = true;
+        }
+        heldMatches += found.matches.size();
+        held.append(found);
+        // One Git call settles a batch: ask once the held matches could fill the reply.
+        if ((!holdingUnchecked || matches.size() + heldMatches >= limit) && !release())
+            return failure(QStringLiteral("unavailable"));
     }
+    if (!release())
+        return failure(QStringLiteral("unavailable"));
     const bool truncated = matches.size() == limit || returnedBytes >= maximumDiffBytes ||
                            (hasNext() && (scannedFiles >= 5'000 || deadline.elapsed() >= 350));
-    // Git listed these under another spelling, so its ignore rules have not seen the stored one.
-    if (!respelled.isEmpty()) {
-        const std::optional<QStringList> ignored = ignoredPaths(respelled.values());
-        if (!ignored)
-            return failure(QStringLiteral("unavailable"));
-        for (qsizetype index = matches.size() - 1; index >= 0; --index) {
-            const QString path = matches.at(index).toObject().value("path").toString();
-            if (ignored->contains(respelled.value(path)))
-                matches.removeAt(index);
-        }
-    }
     QJsonObject result{{QStringLiteral("matches"), matches},
                        {QStringLiteral("truncated"), truncated}};
     (void)finishRevision(expected, &result);

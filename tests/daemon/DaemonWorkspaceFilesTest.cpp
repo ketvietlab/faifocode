@@ -68,6 +68,8 @@ class DaemonWorkspaceFilesTest final : public QObject {
     void ignoredAndSecretFilesAreNotShared();
     void filterNamesWithEqualsAreNeutralized();
     void diffDoesNotSelectOtherPaths();
+    void diffCoversDeletedExecutableAndLargeFiles_data();
+    void diffCoversDeletedExecutableAndLargeFiles();
     void trackedDiffStopsReadingAtTheOutputLimit();
     void unresolvedRenameConsumesItsSourceRecord();
     void failingIgnorePolicySharesNothing();
@@ -346,6 +348,62 @@ void DaemonWorkspaceFilesTest::diffDoesNotSelectOtherPaths() {
     const QJsonObject result = files.diff(request(removed, QStringLiteral("config")));
     QVERIFY(!result.value(QStringLiteral("ok")).toBool());
     QVERIFY(!QJsonDocument(result).toJson().contains("TOKEN"));
+}
+
+void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles_data() {
+    QTest::addColumn<QString>("folder");
+    QTest::newRow("top") << QString{};
+    QTest::newRow("below the top") << QStringLiteral("sub/");
+}
+
+void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles() {
+    QFETCH(QString, folder);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(QDir(root.path()).mkpath(folder + QStringLiteral("deep")));
+    const auto at = [&](const QString& name) { return root.filePath(folder + name); };
+    const QByteArray large = QByteArray(80, 'x').append('\n').repeated(20'000);
+    writeFile(at(QStringLiteral("deep/gone.txt")), "one\n");
+    writeFile(at(QStringLiteral("tool.sh")), "echo\n");
+    writeFile(at(QStringLiteral("large.txt")), large);
+    writeFile(at(QStringLiteral("huge.bin")), "seed\n");
+    git(root.path(), {QStringLiteral("add"), QStringLiteral(".")});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("files")});
+    QVERIFY(QDir(at(QStringLiteral("deep"))).removeRecursively());
+    writeFile(at(QStringLiteral("large.txt")), large + "tail\n");
+    QVERIFY(QFile(at(QStringLiteral("huge.bin")))
+                .resize(ReadOnlyWorkspaceFiles::maximumDiffSourceBytes + 1));
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.filePath(folder.isEmpty() ? "." : folder)),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const auto diff = [&](const QString& path) {
+        return files.diff(request(QStringLiteral("published-revision"), path));
+    };
+    const auto content = [&](const QString& path) {
+        return diff(path).value(QStringLiteral("content")).toString();
+    };
+    const QJsonObject unchanged = diff(QStringLiteral("tool.sh"));
+    QVERIFY(unchanged.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(unchanged.value(QStringLiteral("content")).toString(), QString{});
+    // Below the top, Git names a changed path from the top, which diff() already refuses.
+    if (!folder.isEmpty())
+        return;
+    const QString gone = content(QStringLiteral("deep/gone.txt"));
+    QVERIFY2(gone.startsWith("diff --git a/deep/gone.txt"), qPrintable(gone));
+    QVERIFY2(gone.contains(QStringLiteral("deleted file mode 100644")), qPrintable(gone));
+    QVERIFY2(gone.contains(QStringLiteral("-one")), qPrintable(gone));
+    // A small change in a file larger than the patch limit.
+    const QString tail = content(QStringLiteral("large.txt"));
+    QVERIFY2(tail.contains(QStringLiteral("+tail")), qPrintable(tail.left(400)));
+    QCOMPARE(diff(QStringLiteral("huge.bin")).value(QStringLiteral("error_code")).toString(),
+             QStringLiteral("oversized"));
+#if !defined(Q_OS_WIN)
+    QVERIFY(QFile::setPermissions(at(QStringLiteral("tool.sh")),
+                                  QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    const QString mode = content(QStringLiteral("tool.sh"));
+    QVERIFY2(mode.contains(QStringLiteral("new mode 100755")), qPrintable(mode));
+#endif
 }
 
 void DaemonWorkspaceFilesTest::trackedDiffStopsReadingAtTheOutputLimit() {
