@@ -195,6 +195,11 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/TerminalLaunch.h
+    src/terminal/TerminalProfile.cpp
+    src/terminal/TerminalProfile.h
+    src/terminal/TerminalProfileStore.cpp
+    src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
 )
@@ -885,6 +890,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     set_tests_properties(faifocode_run_command_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+
+    add_executable(faifocode_terminal_profile_tests tests/TerminalProfileTest.cpp)
+    target_link_libraries(faifocode_terminal_profile_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_profile_tests)
+    faifocode_cm_add_test(faifocode_terminal_profile_tests faifocode_terminal_profile_tests)
 
     add_executable(faifocode_pty_backend_tests tests/PtyBackendTest.cpp)
     target_link_libraries(faifocode_pty_backend_tests

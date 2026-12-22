@@ -27,6 +27,9 @@ class TerminalTab final : public QWidget {
     void start();
     void setDirectoryBeforeStart(const QString& path);
     [[nodiscard]] bool isRunning() const { return session_.isRunning(); }
+    // What the next start or restart runs; the running shell keeps going.
+    void setLaunch(const TerminalLaunch& launch);
+    void setScrollbackLimit(int lines);
     bool restart();
     void stop();
     // Types `text` at the prompt as a paste, without Return, so the user decides to run it. Text
@@ -40,6 +43,8 @@ class TerminalTab final : public QWidget {
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    // The shell ended by itself; the tab stays until its owner closes it.
+    void exited(int exitCode);
 
   private:
     void setTitle(const QString& title);

@@ -101,8 +101,10 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         if (!pendingTypedText_.isEmpty())
             session_.sendPaste(std::exchange(pendingTypedText_, {}));
     });
-    connect(&session_, &TerminalSession::exited, this,
-            [this](const int exitCode) { setTitle(QStringLiteral("Exited (%1)").arg(exitCode)); });
+    connect(&session_, &TerminalSession::exited, this, [this](const int exitCode) {
+        setTitle(QStringLiteral("Exited (%1)").arg(exitCode));
+        emit exited(exitCode);
+    });
 }
 
 TerminalTab::~TerminalTab() { stop(); }
@@ -137,6 +139,10 @@ void TerminalTab::start() {
     started_ = true;
     QTimer::singleShot(0, this, [this] { terminal_->start(workingDirectory_); });
 }
+
+void TerminalTab::setLaunch(const TerminalLaunch& launch) { session_.setLaunch(launch); }
+
+void TerminalTab::setScrollbackLimit(const int lines) { session_.setScrollbackLimit(lines); }
 
 bool TerminalTab::restart() {
     pendingCommandPath_.clear();

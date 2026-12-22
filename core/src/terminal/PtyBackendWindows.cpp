@@ -69,7 +69,7 @@ void closeHandle(HANDLE& handle) {
 }
 
 // Environment block (sorted, double-NUL terminated) for the child: ours plus terminal hints.
-std::vector<wchar_t> environmentBlock() {
+std::vector<wchar_t> environmentBlock(const QStringList& additions) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     QString program = QCoreApplication::applicationName();
     program.remove(QLatin1Char(' '));
@@ -86,6 +86,12 @@ std::vector<wchar_t> environmentBlock() {
         environment.insert(QStringLiteral("TERM"), QStringLiteral("xterm-256color"));
     }
     environment.insert(QStringLiteral("COLORTERM"), QStringLiteral("truecolor"));
+    for (const QString& entry : additions) {
+        const qsizetype separator = entry.indexOf(QLatin1Char('='));
+        if (separator > 0) {
+            environment.insert(entry.left(separator), entry.mid(separator + 1));
+        }
+    }
     QStringList entries;
     for (const QString& key : environment.keys()) {
         entries.append(key + QLatin1Char('=') + environment.value(key));
@@ -179,10 +185,25 @@ class WindowsPtyBackend final : public PtyBackend {
             const QString name = QFileInfo(shellPath_).completeBaseName().toLower();
             if (name == QLatin1String("pwsh") || name == QLatin1String("powershell")) {
                 commandLine += QStringLiteral(" -NoLogo");
+                if (!launch_.command.isEmpty()) {
+                    // Base64 of UTF-16LE, so no quoting rule changes the command.
+                    const QByteArray utf16(reinterpret_cast<const char*>(launch_.command.utf16()),
+                                           launch_.command.size() *
+                                               static_cast<qsizetype>(sizeof(char16_t)));
+                    commandLine +=
+                        QStringLiteral(" -EncodedCommand ") + QString::fromLatin1(utf16.toBase64());
+                }
+            } else if (!launch_.command.isEmpty()) {
+                commandLine +=
+                    name == QLatin1String("cmd")
+                        ? QStringLiteral(" /S /C \"%1\"").arg(launch_.command)
+                        : QStringLiteral(" -i -c \"%1\"")
+                              .arg(QString(launch_.command)
+                                       .replace(QLatin1Char('"'), QStringLiteral("\\\"")));
             }
             std::wstring mutableCommand = commandLine.toStdWString();
             mutableCommand.push_back(L'\0');
-            std::vector<wchar_t> environment = environmentBlock();
+            std::vector<wchar_t> environment = environmentBlock(launch_.environment);
             const std::wstring directoryWide = QDir::toNativeSeparators(directory).toStdWString();
             ok = ::CreateProcessW(
                 nullptr, mutableCommand.data(), nullptr, nullptr, FALSE,
