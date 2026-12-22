@@ -128,7 +128,8 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         const QString supplied = payload.value("path").toString();
         const QString canonical = QFileInfo(supplied).canonicalFilePath();
         // As git.run: only a registered checkout, by its own path.
-        if (roots.contains(canonical) && QDir::cleanPath(supplied) == canonical)
+        if (roots.contains(canonical) && QDir::cleanPath(supplied) == canonical &&
+            OwnerWorkspaceFiles::rootInPlace(canonical))
             root = canonical;
     }
     if (root != root_) {
@@ -307,7 +308,8 @@ void OwnerWorkspaceWatch::scan() {
 void OwnerWorkspaceWatch::scanned(const WorktreeDirectories& result) {
     scanning_ = false;
     // A later scan that fails, for example while Git rewrites the checkout, keeps what is known.
-    if (!result.ok && gitState_ == GitState::Watching && QFileInfo(root_).isDir())
+    // A link in the checkout's place is no checkout to keep.
+    if (!result.ok && gitState_ == GitState::Watching && OwnerWorkspaceFiles::rootInPlace(root_))
         return;
     gitDirectory_ = result.gitDirectory;
     const auto previous = std::exchange(worktree_, {});

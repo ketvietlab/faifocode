@@ -222,7 +222,7 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
                         emit changed(directory, {}, true, false);
                         return;
                     }
-                    remove(directory);
+                    removeTree(directory);
                     emit lost(directory);
                 });
         connect(&watcher_, &QFileSystemWatcher::fileChanged, this, [this](const QString& file) {
@@ -270,6 +270,14 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
     }
 
   private:
+    // What was below a folder that is gone or was replaced is not at those paths any more.
+    void removeTree(const QString& directory) {
+        const auto paths = directories_.values();
+        for (const auto& path : paths)
+            if (path == directory || path.startsWith(directory + '/'))
+                remove(path);
+    }
+
     // Qt says nothing about a folder replaced by a link to another one; its parent did change.
     void dropReplaced(const QString& parent) {
         const auto paths = directories_.values();
@@ -277,9 +285,7 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
             if (path.left(qMax(1, path.lastIndexOf('/'))) != parent ||
                 path_links::resolvedPath(path) == path)
                 continue;
-            for (const auto& below : paths)
-                if (below == path || below.startsWith(path + '/'))
-                    remove(below);
+            removeTree(path);
             emit lost(path);
         }
     }
