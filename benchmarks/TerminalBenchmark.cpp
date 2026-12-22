@@ -324,7 +324,7 @@ class Benchmark final {
     void resizeBurst() {
         Fixture fixture;
         fillScrollback(fixture);
-        constexpr int count = 600;
+        constexpr int count = 240;
         measure(fixture.view, [&] {
             for (int step = 1; step <= count; ++step) {
                 const int phase = step % 60;

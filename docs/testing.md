@@ -1091,6 +1091,23 @@ separate source receipts for new fork turns.
 - Performance-sensitive behavior: Release build and the matching script under
   `benchmarks/`; record hardware and raw results.
 
+### Terminal CPU gate (#599)
+
+A change to the terminal (`core/src/terminal`, `core/src/terminal_app`) made for epic #599 is
+compared with the committed baseline before it merges, on the baseline's machine with nothing
+else running:
+
+```sh
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+```
+
+It runs offscreen without a provider, takes about eight minutes and prints the change in CPU
+time, wall time and wakeups of each workload: throughput, full scrollback, resizing, Find, and
+one and ten idle shells. Post the table on the sub-issue. If any workload is marked (15% or
+more CPU time), or an idle terminal shows any sustained CPU above the baseline, stop and ask
+the owner; do not merge or start dependent work. Workloads, columns and options are in
+`benchmarks/README.md`.
+
 ### Native idle CPU (#126)
 
 Run this manual check for native UI acceptance and before release. The dedicated
