@@ -145,6 +145,8 @@ The prologue does not carry the colours and text style in force, the scroll regi
 origin mode, tab stops, character sets, the saved cursor, an open hyperlink, a changed palette or
 the separate cursor blink mode. So colour or text can be wrong at the top of the oldest history.
 The repaint covers the current screen of a full-screen program that handles a resize.
+A message that such a program shows once, such as vim's line after opening a file, is not drawn
+again.
 
 **Replies are muted for old output.** Output can contain queries, such as the cursor position, that
 a parser answers by typing into the shell. The attach reply gives `live_offset`, and the client
