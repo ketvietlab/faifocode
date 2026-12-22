@@ -1,6 +1,6 @@
 # Managed process jobs on Windows
 
-Status: proposed
+Status: accepted
 Date: 2026-12-22
 
 ## Context
@@ -31,6 +31,10 @@ supervisor's own job covers a supervisor death between creation and assignment. 
 supervisor holds the job handles; they are not inheritable. When the supervisor exits or is
 killed, Windows closes them and ends every member.
 
+The workload inherits its standard input, output and error handles and nothing else
+(`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), so no job, pipe, receipt or output handle reaches it. If
+the list cannot be set, the workload is not resumed.
+
 Stop and timeout call `TerminateJobObject` at once: Windows has no equivalent of `SIGTERM` for
 a tree. When the root command exits, remaining members are terminated and the root's exit code
 is kept, as on Linux, so that helpers such as compiler servers do not hold a finished build open.
@@ -44,15 +48,23 @@ reconnect never sends `start` again.
 
 ### Surviving an Engine restart
 
-The Engine's job adds `JOB_OBJECT_LIMIT_BREAKAWAY_OK`. The supervisor is created with
-`CREATE_BREAKAWAY_FROM_JOB` and no inherited handles. Provider processes stay in their private
-jobs, which do not permit breakaway, and
-[Windows does not let a process leave a job chain when its immediate job forbids it](https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs),
-so provider helpers cannot use this. Admission refuses with `containment_unavailable` when the
-Engine's immediate job forbids breakaway.
+The Engine's job permits no breakaway, except for the one `CreateProcess` call that starts a
+supervisor: under a lock, `JOB_OBJECT_LIMIT_BREAKAWAY_OK` is set, the supervisor is created with
+`CREATE_BREAKAWAY_FROM_JOB` and no inherited handles, and the flag is withdrawn on every path out.
+If the flag cannot be set, the launch fails. If it cannot be withdrawn, that is an error: the new
+supervisor is ended and later launches are refused until the job forbids breakaway again. An
+Engine that is not in a job of its own starts the supervisor without the flag.
 
-The lease is 15 seconds, as on macOS. A restarted Engine reconnects to the live supervisor;
-a supervisor whose lease lapses ends its job as `interrupted`.
+The flag cannot stay set. Not every direct child of the Engine has a private job (the Antigravity
+adapter, the model catalogs, the version probe, the provider updater, Git and the pull request
+streams run in the Engine's job), and a provider's private job is assigned only once the process
+has started. A private job forbids breakaway, and
+[Windows does not let a process leave a job chain when its immediate job forbids it](https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs).
+
+The lease is 15 seconds, as on macOS, measured with a clock that leaves out the time the machine
+slept (`QueryUnbiasedInterruptTime`), so that a supervisor does not end its job on waking before
+the Engine could renew the lease. A restarted Engine reconnects to the live supervisor; a
+supervisor whose lease lapses ends its job as `interrupted`.
 
 ### Identity
 
@@ -81,18 +93,24 @@ recorded identity are gone.
 
 ### Commands
 
-- `argv`: the program is resolved against the job's `cwd` and `PATH`, never the executor's own
-  directory. `.cmd`, `.bat` and `.ps1` targets use the existing script launch policy, which
-  rejects arguments that cannot be passed safely.
-- `explicit_shell_command`: `%SystemRoot%\System32\cmd.exe /d /s /c`, with the console set to
-  UTF-8.
+- `argv`: a program written as a path is resolved against the job's `cwd`; a bare name is
+  searched on the job's `PATH` only, never in the working directory or the executor's own.
+  `.cmd`, `.bat` and `.ps1` targets use the existing script launch policy, which rejects
+  arguments that cannot be passed safely.
+- `explicit_shell_command`: `%SystemRoot%\System32\cmd.exe /d /s /c`, in a UTF-8 console. The
+  executor starts itself as the root of the job, sets its console's code page and then starts
+  `cmd.exe` with the command verbatim: `cmd.exe` keeps the code page it started with for its own
+  output, so `chcp` on the same line comes too late. `cmd.exe` takes one line, so a command with a
+  line break is refused. The tool description agents read says so.
 
 ## Consequences
 
-Windows offers `process` jobs with kernel-enforced tree cleanup. The Engine's job now lets a
-direct child that asks to break away do so.
+Windows offers `process` jobs with kernel-enforced tree cleanup.
 
 Limits:
+
+- While a supervisor is being created, for the length of that one call, another process already in
+  the Engine's job and outside a private job could start a child that breaks away.
 
 - A process created on the job's behalf by another process is outside the job: services, WMI,
   Task Scheduler, out-of-process COM servers, or a deliberate reparent to another process of

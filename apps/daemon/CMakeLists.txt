@@ -148,7 +148,7 @@ target_include_directories(faifoengine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gene
 target_link_libraries(faifoengine PRIVATE faifocode_daemon_core FaifoCodeCM::core)
 faifocode_enable_warnings(faifoengine)
 
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(src/runtime/executor)
     add_dependencies(faifoengine faifocode_job_executor)
     if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)

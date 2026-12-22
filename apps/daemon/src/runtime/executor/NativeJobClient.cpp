@@ -1,8 +1,5 @@
-#include <QtGlobal>
-// POSIX-only; Windows builds NativeJobUnsupported.cpp instead.
-#if !defined(Q_OS_WIN)
-#include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobClient.h"
+#include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobControlAddress.h"
 #include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeProcessIdentity.h"
@@ -12,7 +9,15 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
+
+#if defined(Q_OS_WIN)
+#include "platform/ProcessTree.h"
+#include "runtime/executor/NativeJobWindows.h"
+
+#include <QDir>
+#else
 #include <unistd.h>
+#endif
 
 namespace faifocode::daemon::executor {
 NativeJobClient::NativeJobClient(QString executable, QString directory, QString taskId,
@@ -23,7 +28,18 @@ NativeJobClient::NativeJobClient(QString executable, QString directory, QString 
     connect(&socket_, &QLocalSocket::connected, this, [this] {
         input_.clear();
         authenticated_ = false;
-        connectedAt_ = clock_.elapsed();
+        connectedAt_ = silenceNow();
+#ifdef Q_OS_WIN
+        // Anyone may create a pipe name first: the lease goes only to the recorded supervisor.
+        const auto self = lastReceipt_.value("supervisor_identity").toObject();
+        const auto pid = self.value("pid").toInteger();
+        const auto server = inspect(pid);
+        if (!pipeServedBy(socket_.socketDescriptor(), pid) || !server ||
+            server->birth != self.value("birth").toString()) {
+            socket_.abort();
+            return;
+        }
+#endif
         send({{"op", "auth"}, {"lease_id", lease_}});
     });
     connect(&socket_, &QLocalSocket::readyRead, this, [this] { receive(); });
@@ -40,10 +56,16 @@ NativeJobClient::~NativeJobClient() {
 
 bool NativeJobClient::validateDirectory(QString* error) const {
     const QFileInfo directory(directory_);
-    if (taskId_.isEmpty() || lease_.isEmpty() || !directory.isDir() || directory.isSymLink() ||
-        directory.canonicalFilePath() != directory_ || directory.ownerId() != geteuid() ||
+#ifdef Q_OS_WIN
+    const bool exposed = directory.isJunction() || !privateToCurrentUser(directory_);
+#else
+    const bool exposed =
+        directory.ownerId() != geteuid() ||
         (directory.permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
-                                    QFile::ReadOther | QFile::WriteOther | QFile::ExeOther))) {
+                                    QFile::ReadOther | QFile::WriteOther | QFile::ExeOther));
+#endif
+    if (taskId_.isEmpty() || lease_.isEmpty() || !directory.isDir() || directory.isSymLink() ||
+        directory.canonicalFilePath() != directory_ || exposed) {
         if (error)
             *error = "The job directory must be canonical and accessible only to its owner.";
         return false;
@@ -74,13 +96,13 @@ bool NativeJobClient::start(const QJsonObject& execution, qint64 remainingTimeou
                             CommitHandshake commitHandshake, Event event, QString* error) {
     if (timer_.isActive() || remainingTimeoutMs <= 0 || !validateDirectory(error))
         return false;
-#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX)
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
     if (error)
-        *error = "Native best-effort execution is supported only on macOS.";
+        *error = "Native best-effort execution is not supported on this platform.";
     return false;
 #endif
     if (QFileInfo::exists(directory_ + "/executor.json") ||
-        QFileInfo::exists(controlAddress(directory_, lease_))) {
+        controlAddressExists(controlAddress(directory_, lease_))) {
         if (error)
             *error = "An existing executor must be reconciled, never launched again.";
         return false;
@@ -111,6 +133,32 @@ bool NativeJobClient::start(const QJsonObject& execution, qint64 remainingTimeou
         managerPending_ = false;
         tick();
     });
+#elif defined(Q_OS_WIN)
+    QProcess supervisor;
+    supervisor.setProgram(executable_);
+    supervisor.setArguments({directory_, taskId_, lease_});
+    // Not the daemon's working directory, which a long job would otherwise keep in use.
+    supervisor.setWorkingDirectory(QDir::rootPath());
+    QString launchError;
+    const bool launched = launchOutsideDaemonProcessTree(
+        [&supervisor](quint32 creationFlags) {
+            supervisor.setCreateProcessArgumentsModifier(
+                [creationFlags](QProcess::CreateProcessArguments* arguments) {
+                    // A console of its own, and nothing of the daemon's: no handle is inherited.
+                    arguments->flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP |
+                                       CREATE_UNICODE_ENVIRONMENT | creationFlags;
+                    arguments->inheritHandles = false;
+                    arguments->startupInfo->dwFlags &= ~STARTF_USESTDHANDLES;
+                });
+            qint64 pid = 0;
+            return supervisor.startDetached(&pid) ? pid : qint64(0);
+        },
+        &launchError);
+    if (!launched) {
+        if (error)
+            *error = launchError.isEmpty() ? supervisor.errorString() : launchError;
+        return false;
+    }
 #else
     QProcess supervisor;
     supervisor.setProgram(executable_);
@@ -125,10 +173,16 @@ bool NativeJobClient::start(const QJsonObject& execution, qint64 remainingTimeou
     }
 #endif
     launchedSupervisor_ = true;
-    clock_.start();
+    startClocks();
     timer_.start();
     tick();
     return true;
+}
+
+void NativeJobClient::startClocks() {
+    clock_.start();
+    if (!leaseClock_)
+        leaseClock_ = startNativeJobLeaseClock();
 }
 
 bool NativeJobClient::reconnect(Event event, QString* error) {
@@ -136,7 +190,7 @@ bool NativeJobClient::reconnect(Event event, QString* error) {
         return false;
     event_ = std::move(event);
     lastReceipt_ = receipt();
-    clock_.start();
+    startClocks();
     timer_.start();
     tick();
     return true;
@@ -200,7 +254,7 @@ bool NativeJobClient::supervisorGone(const QJsonObject& record) {
     if (alive)
         return false;
     // Skip the silence window: recovery may start now.
-    lastMessage_ = qMin(lastMessage_, clock_.elapsed() - NativeJobLeaseMs - 500);
+    lastMessage_ = qMin(lastMessage_, silenceNow() - NativeJobLeaseMs - 500);
     return true;
 }
 
@@ -225,7 +279,7 @@ void NativeJobClient::receive() {
 void NativeJobClient::message(const QJsonObject& value) {
     const auto type = value.value("event").toString();
     if (type == "pong") {
-        lastMessage_ = clock_.elapsed();
+        lastMessage_ = silenceNow();
         return;
     }
     if (type == "error" && authenticated_) {
@@ -254,7 +308,7 @@ void NativeJobClient::message(const QJsonObject& value) {
         return;
     }
 #endif
-    lastMessage_ = clock_.elapsed();
+    lastMessage_ = silenceNow();
     lastReceipt_ = value;
     if (type == "ready") {
         authenticated_ = true;
@@ -319,15 +373,14 @@ void NativeJobClient::tick() {
         send({{"op", "ping"}});
     // A new connection gets time to authenticate, without moving the recovery deadline.
     if (socket_.state() == QLocalSocket::ConnectedState &&
-        clock_.elapsed() - qMax(lastMessage_, connectedAt_) >= 1500)
+        silenceNow() - qMax(lastMessage_, connectedAt_) >= 1500)
         socket_.abort();
     // A live supervisor gets its full lease/grace window to finish cleanup and
     // write a result. Recovery never calls start() to reconstruct a missing result.
-    if (clock_.elapsed() - lastMessage_ >= NativeJobLeaseMs + 500 &&
+    if (silenceNow() - lastMessage_ >= NativeJobLeaseMs + 500 &&
         clock_.elapsed() - lastRecoveryAttempt_ >= 1000) {
         lastRecoveryAttempt_ = clock_.elapsed();
         recoverLostSupervisor();
     }
 }
 } // namespace faifocode::daemon::executor
-#endif // !Q_OS_WIN

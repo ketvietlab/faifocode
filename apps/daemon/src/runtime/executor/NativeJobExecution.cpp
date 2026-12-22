@@ -1,6 +1,9 @@
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeJobSupervisor.h"
+#ifdef Q_OS_WIN
+#include "runtime/executor/NativeJobCommandWindows.h"
+#endif
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -8,10 +11,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcessEnvironment>
-#include <cerrno>
 #include <csignal>
 #include <limits>
+
+#ifndef Q_OS_WIN
+#include <cerrno>
 #include <unistd.h>
+#endif
 
 namespace faifocode::daemon::executor {
 bool supervisorStopRequested();
@@ -30,6 +36,9 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
     const qint64 remaining = message.value("remaining_timeout_ms").toInteger();
     QString program;
     QStringList arguments;
+#ifdef Q_OS_WIN
+    // Resolved below, against the job's own environment.
+#else
     if (!argv.isEmpty() && shell.isEmpty()) {
         for (const auto& value : argv) {
             if (!value.isString() || value.toString().contains(QChar::Null)) {
@@ -43,9 +52,15 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
         program = "/bin/sh";
         arguments = {"-c", shell};
     }
+#endif
     const QFileInfo directory(cwd);
-    if (program.isEmpty() || !directory.isDir() || directory.canonicalFilePath() != cwd ||
-        remaining <= 0 || remaining > std::numeric_limits<qint64>::max() - clock_.elapsed()) {
+#ifdef Q_OS_WIN
+    const bool noProgram = argv.isEmpty() == shell.isEmpty();
+#else
+    const bool noProgram = program.isEmpty();
+#endif
+    if (noProgram || !directory.isDir() || directory.canonicalFilePath() != cwd || remaining <= 0 ||
+        remaining > std::numeric_limits<qint64>::max() - clock_.elapsed()) {
         send("error", {{"reason", "invalid_execution"}});
         return;
     }
@@ -63,6 +78,16 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
         else
             environment.insert(it.key(), it.value().toString());
     }
+#ifdef Q_OS_WIN
+    const auto command = windowsJobCommand(argv, shell, cwd, environment);
+    if (!command) {
+        send("error", {{"reason", "invalid_execution"}});
+        return;
+    }
+    program = command->program;
+    arguments = command->arguments;
+    process_.setNativeArguments(command->nativeArguments);
+#endif
     executionHash_ = hash;
     launchAttempted_ = true;
     deadline_ = clock_.elapsed() + remaining;
@@ -103,14 +128,18 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
     process_.write(QJsonDocument(privateExecution).toJson(QJsonDocument::Compact));
     process_.closeWriteChannel();
 #endif
+#ifndef Q_OS_WIN
     // Only the forked child keeps these ends. EOF on the gate means abort,
     // including an abrupt supervisor crash before committing root identity.
     close(launchIdentityPipe_[1]);
     launchIdentityPipe_[1] = -1;
     close(launchGate_[0]);
     launchGate_[0] = -1;
+#endif
 }
 
+// NativeJobSupervisionWindows.cpp has the Windows tracking, signalling and tick.
+#ifndef Q_OS_WIN
 void NativeJobSupervisor::refreshKnown() {
 #ifdef Q_OS_LINUX
     // Discovery is display evidence only. The cgroup, rather than a sampled
@@ -239,6 +268,8 @@ void NativeJobSupervisor::signalKnown(int signal) {
     }
 }
 
+#endif
+
 void NativeJobSupervisor::requestStop(const QString& reason) {
     if (stopping_ || finalized_)
         return;
@@ -255,6 +286,7 @@ void NativeJobSupervisor::requestStop(const QString& reason) {
     send("stopping", metadata_);
 }
 
+#ifndef Q_OS_WIN
 void NativeJobSupervisor::tick() {
 #ifdef Q_OS_LINUX
     linuxTick();
@@ -268,7 +300,7 @@ void NativeJobSupervisor::tick() {
             persist();
             send("update", metadata_);
         }
-        if (stopped && known_.isEmpty() && clock_.elapsed() - lastPulse_ >= NativeJobLeaseMs)
+        if (stopped && known_.isEmpty() && leaseNow() - lastPulse_ >= NativeJobLeaseMs)
             QCoreApplication::quit();
         return;
     }
@@ -297,6 +329,8 @@ void NativeJobSupervisor::tick() {
     }
 }
 
+#endif
+
 bool NativeJobSupervisor::leaseOrChannelExpired() {
     // A closed channel is noticed at once (channelLostAt_) but never stops the job: a
     // restarted daemon reconnects to the live executor (ADR 0127). Only the lease,
@@ -308,11 +342,13 @@ bool NativeJobSupervisor::leaseOrChannelExpired() {
     return true;
 }
 
+#ifndef Q_OS_WIN
 bool NativeJobSupervisor::verifyGroupEmpty() {
     if (!root_)
         return !launchAttempted_ || !metadata_.value("root_started").toBool();
     return inspectGroup(root_->group) == GroupState::Empty;
 }
+#endif
 
 void NativeJobSupervisor::finish() {
     if (finalized_)
@@ -333,13 +369,19 @@ void NativeJobSupervisor::finish() {
     cleanupError_ = false;
 #endif
 #ifndef Q_OS_LINUX
-    if (!stopCause_.isEmpty()) {
+    if (!stopCause_.isEmpty())
         metadata_.insert("stop_cause", stopCause_);
-        if (!cleanupError_ && !verifyGroupEmpty()) {
-            cleanupError_ = true;
-            metadata_.insert("cleanup_issue", "process_group_not_verified_empty");
-        }
+#ifdef Q_OS_WIN
+    if (!cleanupError_ && !verifyGroupEmpty()) {
+        cleanupError_ = true;
+        metadata_.insert("cleanup_issue", "job_not_verified_empty");
     }
+#else
+    if (!stopCause_.isEmpty() && !cleanupError_ && !verifyGroupEmpty()) {
+        cleanupError_ = true;
+        metadata_.insert("cleanup_issue", "process_group_not_verified_empty");
+    }
+#endif
 #endif
     finalized_ = true;
     const auto state = cleanupError_            ? "needs_attention"
@@ -361,6 +403,12 @@ void NativeJobSupervisor::finish() {
 #ifdef Q_OS_LINUX
     metadata_.insert("cleanup_status", "verified");
     metadata_.insert("cleanup_pending", false);
+#elif defined(Q_OS_WIN)
+    if (!cleanupError_ && metadata_.value("root_started").toBool()) {
+        // The kernel counts no member left in the workload's job.
+        metadata_.insert("cleanup_status", "verified");
+        metadata_.insert("cleanup_verification", "job_object_empty");
+    }
 #else
     if (!cleanupError_ && !stopCause_.isEmpty() && metadata_.value("root_started").toBool()) {
         // The daemon went away but the OS reports no live member in the job group.
