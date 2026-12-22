@@ -10,7 +10,9 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 namespace faifocode::daemon {
 
@@ -46,6 +48,9 @@ class OwnerWorkspaceWatch final : public QObject {
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload,
                                      const QStringList& roots);
     [[nodiscard]] int watchedDirectories() const;
+    // Whether the connection can take a change notice now. Until it can, changes are merged into
+    // the next one, so a client that stopped reading never has them pile up.
+    void setReady(std::function<bool()> ready) { ready_ = std::move(ready); }
 
   signals:
     void notice(const QString& type, const QJsonObject& payload);
@@ -70,6 +75,7 @@ class OwnerWorkspaceWatch final : public QObject {
     void schedule();
     void flush();
 
+    std::function<bool()> ready_;
     std::unique_ptr<DirectoryWatcher> watcher_;
     QString root_;
     // Watched path to the paths the window used for it, which may pass through a link.

@@ -310,6 +310,38 @@ class OwnerWorkspaceWatchTest final : public QObject {
     }
 
     // The window's own status and diff must not make it read again.
+    // Terminal output and answers share the connection's queue with these notices.
+    void aClientThatStoppedReadingGetsOneNotice() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        OwnerWorkspaceWatch watch;
+        bool ready = true;
+        watch.setReady([&ready] { return ready; });
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        ready = false;
+        for (int index = 0; index < 5; ++index) {
+            QVERIFY(writeFile(root + QStringLiteral("/new%1.txt").arg(index), "\n"));
+            QTest::qWait(OwnerWorkspaceWatch::quietMs * 2);
+        }
+        QVERIFY(writeFile(root + "/src/late.cpp", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 0);
+
+        ready = true;
+        QTRY_COMPARE_WITH_TIMEOUT(reports.count, 1, patience);
+        QCOMPARE(reports.directories, (QSet<QString>{root, root + "/src"}));
+        QVERIFY(reports.git);
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 1);
+    }
+
     void readingTheCheckoutReportsNothing() {
         Checkout checkout;
         QVERIFY(checkout.create());

@@ -611,6 +611,9 @@ void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& req
     if (watch == nullptr) {
         watch = new OwnerWorkspaceWatch(socket);
         connections_[socket].watch = watch;
+        // Terminal output shares this queue and stays below the same mark (terminalSpareBytes).
+        // A notice is at most a frame, so one sent below it never overruns the queue.
+        watch->setReady([socket] { return socket->bytesToWrite() <= readPauseBytes; });
         connect(watch, &OwnerWorkspaceWatch::notice, this,
                 [this, socket](const QString& type, const QJsonObject& payload) {
                     if (connections_.contains(socket))

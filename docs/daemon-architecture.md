@@ -811,7 +811,9 @@ to the connection that asked, under the hello feature `fs.watch/1`
   end of the connection clears it.
 - **`fs.changed`** `{path, directories, files, git}` names what to read again. It
   carries no content. Changes are gathered until they pause for 200 ms, for one
-  second at most.
+  second at most. They stay gathered while the connection has more queued than the mark
+  at which the daemon stops reading its requests, so a client that stopped reading gets
+  one notice later instead of a full queue.
 - **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
   status is covered: `watching`, `limited` or `unavailable`.
 - **Git.** The Git directory and every folder Git does not ignore are watched. The

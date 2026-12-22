@@ -355,6 +355,10 @@ void OwnerWorkspaceWatch::schedule() {
 
 void OwnerWorkspaceWatch::flush() {
     waiting_.invalidate();
+    if (ready_ && !ready_()) {
+        schedule();
+        return;
+    }
     // Folders that were removed and made again, as a branch switch does.
     if (watcher_ && !arm(Report::All)) {
         const QString root = root_;
