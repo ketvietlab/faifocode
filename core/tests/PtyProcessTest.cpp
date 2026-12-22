@@ -571,8 +571,9 @@ void PtyProcessTest::drawsTheCursorInItsShape() {
     };
 
     const QRect untouched = cursorPixels();
+    // One cell, at the cursor. Only QWidget declares the query public.
     const QRect cell =
-        terminal.inputMethodQuery(Qt::ImCursorRectangle).toRect(); // One cell, at the cursor.
+        static_cast<const QWidget&>(terminal).inputMethodQuery(Qt::ImCursorRectangle).toRect();
     QCOMPARE(untouched, cell);
     terminal.setCursorStyle(TerminalCursorShape::Bar, true);
     QCOMPARE(cursorPixels(), QRect(cell.topLeft(), QSize(2, cell.height())));
