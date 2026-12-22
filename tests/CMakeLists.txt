@@ -325,6 +325,9 @@ target_link_libraries(faifocode_workspace_tests PRIVATE
     FaifoCodeCM::workspace
 )
 
+faifocode_add_gui_test(faifocode_path_links_tests "${PROJECT_SOURCE_DIR}/core/tests/PathLinksTest.cpp")
+target_link_libraries(faifocode_path_links_tests PRIVATE Qt6::Test FaifoCodeCM::workspace)
+
 faifocode_add_gui_test(faifocode_conversation_attention_tests ConversationAttentionTest.cpp)
 target_link_libraries(faifocode_conversation_attention_tests PRIVATE
     Qt6::Test faifocode_ai faifocode_desktop_support
@@ -394,6 +397,12 @@ target_link_libraries(faifocode_machine_queued_actions_tests PRIVATE
 faifocode_add_gui_test(faifocode_machine_window_tests MachineWindowTest.cpp FakeMachineBackend.h)
 target_include_directories(faifocode_machine_window_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_machine_window_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
+faifocode_add_gui_test(faifocode_machine_search_matcher_tests MachineSearchMatcherTest.cpp)
+target_link_libraries(faifocode_machine_search_matcher_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
 )

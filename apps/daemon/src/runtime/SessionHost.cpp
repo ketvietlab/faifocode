@@ -1,5 +1,7 @@
 #include "runtime/SessionHost.h"
+#include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -569,6 +571,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    if (OwnerWorkspaceSearch::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Search requires deferred dispatch.")
+                   : error("forbidden", "Search requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -1943,8 +1949,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
-    QDir(handoffDirectory(sessionId)).removeRecursively();
-    QDir(reviewScratchDirectory(sessionId)).removeRecursively();
+    path_links::removeRecursively(handoffDirectory(sessionId));
+    path_links::removeRecursively(reviewScratchDirectory(sessionId));
     deferredJournalBytes_ -= session->deferredJournalBytes;
     deferredJournalCount_ -= session->deferredJournal.size();
     sessions_.remove(sessionId);
@@ -2166,6 +2172,18 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
         else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerWorkspaceSearch::handles(type)) {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Search requires the machine's local socket."));
+            return;
+        }
+        if (ownerWorkspaceSearch_ == nullptr)
+            ownerWorkspaceSearch_ = new OwnerWorkspaceSearch(this);
+        ownerWorkspaceSearch_->handle(
+            type, request.value("payload").toObject(),
+            type == "search.start" ? journal_->worktreePaths() : QStringList{}, std::move(done));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {

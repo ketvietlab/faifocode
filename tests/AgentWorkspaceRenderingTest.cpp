@@ -129,7 +129,7 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
     // T-12: a select box lists every provider, company first, from the one provider table.
     auto* providers = model_provider_select::row(popupContent);
     QVERIFY(providers);
-    QCOMPARE(providers->property("choices").toList().size(), 5);
+    QCOMPARE(providers->property("choices").toList().size(), 6);
     QCOMPARE(model_provider_select::choice(providers, "codex").value("label").toString(),
              QStringLiteral("OpenAI \u2013 Codex"));
     QCOMPARE(model_provider_select::choice(providers, "claude").value("label").toString(),
@@ -138,7 +138,9 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
              QStringLiteral("Anysphere \u2013 Cursor"));
     QCOMPARE(model_provider_select::choice(providers, "copilot").value("label").toString(),
              QStringLiteral("GitHub \u2013 Copilot"));
-    for (const auto& id : {"claude", "codex", "cursor", "copilot", "ketrouter"}) {
+    QCOMPARE(model_provider_select::choice(providers, "antigravity").value("label").toString(),
+             QStringLiteral("Google \u2013 Antigravity"));
+    for (const auto& id : {"claude", "codex", "cursor", "copilot", "antigravity", "ketrouter"}) {
         const bool expectedEnabled = QString::fromLatin1(id) == QStringLiteral("codex") ||
                                      QString::fromLatin1(id) == QStringLiteral("claude") ||
                                      QString::fromLatin1(id) == QStringLiteral("cursor");

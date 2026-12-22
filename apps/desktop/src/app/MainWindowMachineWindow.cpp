@@ -5,6 +5,8 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
+#include "app/MachineSearch.h"
+#include "app/MachineSearchMatcher.h"
 #include "git/GitService.h"
 #include "workspace/ActivityBar.h"
 
@@ -41,6 +43,18 @@ void MainWindow::setupMachineWindow() {
     // Nothing on the machine is opened from This Mac's file dialogs or recent folders. Files are
     // read and saved through the machine's daemon (phase 3).
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
+    machineTextSearch_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
+    machineMatcher_ = new MachineSearchMatcher(this);
+    // The machine may have sent its last page while a tab is still searched here.
+    connect(machine_.daemon.data(), &remote::DaemonClient::readyChanged, machineMatcher_,
+            [this](const bool ready) {
+                if (!ready)
+                    machineMatcher_->abort(tr("%1 is not connected.").arg(machine_.name));
+            });
+    machineFileList_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
+    // What the window itself creates, renames or removes shows the next time Quick Open opens.
+    connect(machineFiles_, &MachineFileSystem::directoryChanged, this,
+            [this] { workspaceFilesIndexedAt_ = 0; });
     git_->setRunner([this](const QStringList& args, const QString& root,
                            GitService::CommandCallback done) {
         const auto reason = machineGitUnavailableReason();
@@ -154,7 +168,8 @@ QString MainWindow::machineGitUnavailableReason() const {
 bool MainWindow::refuseOnMachine(const QString& surface, const QString& reason) {
     if (!machine_.isRemote())
         return false;
-    for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
+    for (QAction* action :
+         {explorerAction_, sourceControlAction_, searchPanelAction_, terminalAction_}) {
         if (action == nullptr || !action->isChecked())
             continue;
         const QSignalBlocker blocker(action);
@@ -202,12 +217,16 @@ void MainWindow::refreshMachineRepositories() {
             QSet<QString> removed;
             for (const auto& value : result.value(QStringLiteral("removed_repositories")).toArray())
                 removed.insert(QDir::cleanPath(value.toString()));
-            const bool openRemoved = !window->workspaceRoot_.isEmpty() &&
-                                     removed.contains(window->machineRepositoryByWorktree_.value(
-                                         window->workspaceRoot_, window->workspaceRoot_));
+            window->removedMachineWorktrees_.insert(window->machineRepositoryByWorktree_);
+            window->removedMachineWorktrees_.removeIf(
+                [&removed, &byWorktree](const QHash<QString, QString>::iterator& entry) {
+                    return !removed.contains(entry.value()) || byWorktree.contains(entry.key());
+                });
             window->removedSidebarRepositories_ = removed;
             window->machineRepositories_ = repositories;
             window->machineRepositoryByWorktree_ = byWorktree;
+            const bool openRemoved = window->machineFolderRemoved(window->workspaceRoot_);
+            const bool shownRemoved = window->machineFolderRemoved(window->fileContextRoot_);
             window->scheduleSidebarRefresh(true);
             // Opens the repository just added, or the first one, so a new window has a
             // conversation to show.
@@ -216,9 +235,19 @@ void MainWindow::refreshMachineRepositories() {
                 window->openWorkspaceFolder(added, true);
             else if ((window->workspaceRoot_.isEmpty() || openRemoved) && !repositories.isEmpty())
                 window->openWorkspaceFolder(repositories.constFirst(), false);
-            else if (openRemoved)
+            else if (openRemoved || (shownRemoved && window->workspaceRoot_.isEmpty()))
                 window->closeMachineRepository();
+            else if (shownRemoved)
+                window->setFileContextWorktree(window->workspaceRoot_);
         });
+}
+
+bool MainWindow::machineFolderRemoved(const QString& folder) const {
+    if (folder.isEmpty())
+        return false;
+    const QString repository =
+        machineRepositoryByWorktree_.value(folder, removedMachineWorktrees_.value(folder, folder));
+    return removedSidebarRepositories_.contains(repository);
 }
 
 // The last repository left the machine's list: the window has none open, as before the first.
@@ -226,6 +255,7 @@ void MainWindow::closeMachineRepository() {
     workspaceRoot_.clear();
     repositoryDisplayRoot_.clear();
     fileContextRoot_.clear();
+    resetMachineSearch();
     git_->setWorkspacePath({});
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();

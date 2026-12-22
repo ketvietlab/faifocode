@@ -34,7 +34,9 @@
 #include <QTest>
 #include <QTimeZone>
 
+#include <filesystem>
 #include <memory>
+#include <system_error>
 
 using faifocode::SidebarRepository;
 using faifocode::SidebarTeam;
@@ -702,8 +704,14 @@ class SidebarRepositoryOrderTest final : public QObject {
         git(moved, {"init", "-q", "-b", "main"});
         git(moved, {"commit", "-q", "--allow-empty", "-m", "start"});
         const QString link = QDir(folders_->path()).filePath("before-move");
-        QVERIFY(QFile::link(moved, link));
-        QVERIFY(QFileInfo(link).canonicalFilePath() == moved);
+        // QFile::link makes a .lnk shortcut on Windows, not a folder link. A folder symlink
+        // there needs Developer Mode or an elevated account.
+        std::error_code linkError;
+        std::filesystem::create_directory_symlink(QDir::toNativeSeparators(moved).toStdU16String(),
+                                                  QDir::toNativeSeparators(link).toStdU16String(),
+                                                  linkError);
+        QVERIFY2(!linkError, linkError.message().c_str());
+        QCOMPARE(QFileInfo(link).canonicalFilePath(), moved);
         QJsonObject team{
             {"id", "9"},
             {"revision", 1},
