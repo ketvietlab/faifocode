@@ -5,6 +5,7 @@
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
+#include "TestSymlink.h"
 #include "agents/AgentBroker.h"
 #include "agents/AgentMcpServer.h"
 #include "runtime/TeamWorktreeRemoval.h"
@@ -982,7 +983,8 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         const QString sharedPath = get(shared).worktree;
         // The open task works in Pay's folder, so that folder holds work not merged yet.
         QVERIFY(QDir(get(open).worktree).removeRecursively());
-        QVERIFY(QFile::link(sharedPath, get(open).worktree));
+        const auto linked = faifocode::test::createSymlink(sharedPath, get(open).worktree, true);
+        QVERIFY2(linked.isEmpty(), qPrintable(linked));
         host_.runningIn.insert(busyPath, QStringLiteral("“dev2” is running a turn"));
         host_.inFolder.insert(removablePath, {QStringLiteral("dev1")});
         host_.holdAnswers = true;

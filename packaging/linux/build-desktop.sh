@@ -12,6 +12,7 @@ fi
 export SOURCE_DATE_EPOCH
 SOURCE_DATE_EPOCH=$(git -C "$source_dir" show -s --format=%ct HEAD)
 export QT_QPA_PLATFORM=offscreen LANG=C.UTF-8
+python3 "$source_dir/tests/packaging/test_build_recipes.py"
 node --test "$source_dir/apps/browser/test/runtime-smoke.test.mjs"
 cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
@@ -21,8 +22,8 @@ cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DFAIFOCODE_LINUX_DESKTOP_PACKAGE=ON \
   -DFAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR="$output_dir"
 nice -n 10 cmake --build "$build_dir" --parallel 3 --target \
-  faifocode faifoengine faifoctl faifocode_bundled_browser_runtime_tests faifocode_daemon_claude_adapter_tests
-ctest --test-dir "$build_dir" --output-on-failure \
+  faifocode_pro faifoengine faifoctl faifocode_bundled_browser_runtime_tests faifocode_daemon_claude_adapter_tests
+ctest --test-dir "$build_dir" --output-on-failure --no-tests=error \
   -R '^faifocode_(bundled_browser_runtime|production_control|daemon_control_build_info|daemon_claude_adapter)_tests$'
 python3 "$source_dir/tests/packaging/test_linux_desktop_packages.py"
 nice -n 10 cmake --build "$build_dir" --parallel 3 --target faifocode_linux_packages

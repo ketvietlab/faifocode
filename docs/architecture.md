@@ -129,7 +129,8 @@ Qt application shell
   glob with a leading `!` leaves the files it matches out.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
   `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
-  terminal processes, or editor state. `AgentSessionManager` owns the transcript
+  terminal processes, or editor state. Its Quick views load through `loadQmlView`, never
+  a first `QQuickView::setSource`, which can deadlock with Qt's QML loader thread. `AgentSessionManager` owns the transcript
   and per-worktree lifecycle. Its `CodexAppServer` compatibility facade maps the
   existing UI lifecycle to the authenticated `DaemonClient`; only the daemon
   owns Codex JSONL transport and provider processes. Switching worktrees or

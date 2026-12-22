@@ -357,6 +357,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Transcript row window | `faifocode_transcript_window_model_tests` | delegate retention and reentrant range changes during history reset |
 | Provider limits | `faifocode_rate_limits_tests` | Codex rate-limit parsing and state |
 | Chat Markdown | `faifocode_chat_markdown_tests` | raw HTML escaping, bare HTTP(S) autolinks without changing code/existing links, whole answer visible, URL hover/open and source copy in light/dark transcript delegates |
+| Chat QML loading | `faifocode_qml_view_loader_tests` | `loadQmlView` loads 150 views while child processes end, which deadlocks `QQuickView::setSource` in Qt 6.12; other queued events wait until the view is ready; a missing file still reports its error |
 | Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
 | Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
 | Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
@@ -766,6 +767,12 @@ and `faifocode_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
+
+Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
+It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
+documented command names a target or test that no CMake file defines. The
+`public-tree-hygiene` workflow runs it on pull requests into `integration`, where the
+package recipes themselves do not run.
 
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
