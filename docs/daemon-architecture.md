@@ -831,7 +831,9 @@ paths are listed and writes are allowed.
 `fs.watch` `{path, directories, files, git, reread}` reports changes made on the machine
 to the connection that asked, under the hello feature `fs.watch/1`
 (`OwnerWorkspaceWatch`). It is accepted on the local socket only; Control v2 gets
-`forbidden`. Paths follow the scope rule above, and those outside it are left out.
+`forbidden`. Paths follow the scope rule above, and those outside it are left out. They
+are checked again each time a folder is about to be watched, since a folder may have been
+replaced by a link meanwhile: one that leads out of the checkouts is not followed.
 
 - **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
   end of the connection clears it.
@@ -853,7 +855,7 @@ to the connection that asked, under the hello feature `fs.watch/1`
 - **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
   status is covered: `watching`, `limited` or `unavailable`.
 - **Git.** The Git directory and every folder Git does not ignore are watched. The
-  folders are found off the main thread; nested repositories are left out.
+  folders are found off the main thread; links and nested repositories are left out.
 - **Limits.** 2,000 shown folders, 1,000 files and 8,192 folders per checkout, and
   16,384 watches for the daemon. When the shown items do not fit, or inotify
   refuses them, the request fails with `watch_limit` and nothing stays watched.

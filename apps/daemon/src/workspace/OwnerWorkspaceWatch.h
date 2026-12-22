@@ -1,5 +1,6 @@
 #pragma once
 
+#include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/WorktreeDirectories.h"
 
 #include <QElapsedTimer>
@@ -75,6 +76,9 @@ class OwnerWorkspaceWatch final : public QObject {
     // hold is reported as changed, except the `fresh` entries of a request. False when the limit
     // was reached for what the window shows.
     [[nodiscard]] bool arm(const QSet<QString>& fresh = {});
+    // Whether `directory`, resolved before, still leads there or at least into a checkout. A folder
+    // on the way may have been replaced by a link since, which a watch would follow.
+    [[nodiscard]] bool leadsInside(const QString& directory) const;
     // Reports the `fresh` entries that changed after they were read, or may have.
     void reportChangedSinceRead(const QSet<QString>& fresh);
     void setGitState(GitState state, const QString& message);
@@ -88,6 +92,8 @@ class OwnerWorkspaceWatch final : public QObject {
 
     std::function<bool()> ready_;
     std::unique_ptr<DirectoryWatcher> watcher_;
+    // The checkouts as the last request found them.
+    OwnerWorkspaceFiles access_{QStringList{}};
     QString root_;
     // Watched path to the paths the window used for it, which may pass through a link.
     QHash<QString, QSet<QString>> shown_;
