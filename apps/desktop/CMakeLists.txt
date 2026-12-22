@@ -385,7 +385,8 @@ if(APPLE)
     )
     list(APPEND faifocode_platform_sources "${faifocode_macos_icon}")
 elseif(WIN32)
-    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc")
+    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc"
+        "${PROJECT_SOURCE_DIR}/packaging/windows/FaifoCode.manifest")
 endif()
 
 qt_add_executable(faifocode_pro WIN32 MACOSX_BUNDLE

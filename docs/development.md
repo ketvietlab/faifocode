@@ -247,7 +247,8 @@ license texts, and every program started with only the Windows directories on `P
 `makepri` are found (Windows SDK; the Visual Studio developer environment puts them on `PATH`). The
 manifest carries the identity the Store assigned to the product (`FAIFOCODE_MSIX_*` cache
 variables in `packaging/windows/Msix.cmake`), the version as `<project version>.0`, and
-`faifoctl.exe` as an execution alias. File system and registry write virtualization are off
+`faifoctl.exe` as an execution alias of the package's one application (a second `Application`
+for it fails the certification kit's application count). File system and registry write virtualization are off
 (`unvirtualizedResources`), so agents and tools started by the app write to the user's real
 `AppData` (ADR [2026-12-08](decisions/2026-12-08-windows-store-msix.md)).
 
