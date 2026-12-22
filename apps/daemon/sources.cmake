@@ -319,6 +319,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostLeaderCheckout.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
+    src/runtime/WorktreeAddition.cpp
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h

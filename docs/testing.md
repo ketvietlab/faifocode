@@ -698,7 +698,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -1853,6 +1854,15 @@ and permission to create isolated user/mount/PID/cgroup namespaces. Missing
 capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
+
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe: a transient user service
+creates and kills a cgroup domain below its own, and a child enters the namespaces. It skips
+only on a machine that lacks a capability, names that capability in the skip, and still fails
+where the machine is capable and the daemon's probe is not. A check that itself breaks (no
+fork, a killed child, an unexpected error) fails the test, since it says nothing about the
+machine; `faifocode_local_job_support_tests` covers both. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1`
+on a machine that is set up for these jobs to turn such a skip into a failure.
 
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
