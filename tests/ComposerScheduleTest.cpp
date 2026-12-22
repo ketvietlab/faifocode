@@ -74,6 +74,10 @@ class ComposerScheduleTest final : public QObject {
   private slots:
     void sendNowIsTheDefaultAndDoesNotCreate();
     void sendCreatesTheScheduleAndKeepsTheDraftOnError();
+    void aPassedTimeIsRefusedAndKeepsTheDraft();
+    void aScheduleTheMachineTurnsOffKeepsTheDraft_data();
+    void aScheduleTheMachineTurnsOffKeepsTheDraft();
+    void aOneTimeSendNamesTheOffsetOfItsDate();
     void existingConversationShowsTheClockOnlyWithASchedule();
     void markerNamesTheScheduleAndToastReportsAFailure();
     void captureLightAndDark();
@@ -154,6 +158,134 @@ void ComposerScheduleTest::sendCreatesTheScheduleAndKeepsTheDraftOnError() {
     QVERIFY(!composer.draftKept());
     QVERIFY(!composer.scheduleSet());
     QCOMPARE(composer.mode(), 0);
+}
+
+void ComposerScheduleTest::aPassedTimeIsRefusedAndKeepsTheDraft() {
+    ScheduleClient client;
+    QStringList types;
+    client.setTransport([&](const QString& type, const QJsonObject&, ScheduleClient::Reply reply) {
+        types.append(type);
+        reply({}, {});
+    });
+    client.setAvailable(true);
+    types.clear();
+    ComposerSchedule composer;
+    composer.setClient(&client);
+    composer.setContext(true, {}, QStringLiteral("/work"), QStringLiteral("codex"),
+                        QStringLiteral("gpt"), QStringLiteral("medium"));
+    // An hour ago there, whatever the time is on this computer.
+    const QDateTime past =
+        QDateTime::currentDateTimeUtc().addSecs(-3600).toTimeZone(QTimeZone("Asia/Tokyo"));
+    composer.setMode(1);
+    composer.setZone(QStringLiteral("Asia/Tokyo"));
+    composer.setDate(past.toString(QStringLiteral("yyyy-MM-dd")));
+    composer.setTime(past.toString(QStringLiteral("HH:mm")));
+    composer.setDraftPrompt(QStringLiteral("Too late"));
+    QVERIFY(!composer.apply());
+    QVERIFY(!composer.scheduleSet());
+    QVERIFY2(composer.lastError().contains(QStringLiteral("has already passed in Asia/Tokyo")),
+             qPrintable(composer.lastError()));
+    QCOMPARE(composer.draftPrompt(), QStringLiteral("Too late"));
+    QVERIFY(types.isEmpty());
+}
+
+void ComposerScheduleTest::aScheduleTheMachineTurnsOffKeepsTheDraft_data() {
+    QTest::addColumn<bool>("olderDaemon");
+    QTest::newRow("the answer says so") << false;
+    // It sends the event first, then answers with the schedule as it was asked for.
+    QTest::newRow("only the event says so") << true;
+}
+
+void ComposerScheduleTest::aScheduleTheMachineTurnsOffKeepsTheDraft() {
+    QFETCH(bool, olderDaemon);
+    ScheduleClient client;
+    QStringList deleted;
+    bool runs = false;
+    client.setTransport([&](const QString& type, const QJsonObject& body,
+                            ScheduleClient::Reply reply) {
+        if (type == QLatin1String("schedule.delete")) {
+            deleted.append(body.value(QStringLiteral("id")).toString());
+            reply({{QStringLiteral("id"), body.value(QStringLiteral("id"))}}, {});
+            return;
+        }
+        if (type != QLatin1String("schedule.create")) {
+            reply({{QStringLiteral("schedules"), QJsonArray{}}}, {});
+            return;
+        }
+        QJsonObject asked = morning();
+        for (const QString& key : {QStringLiteral("prompt"), QStringLiteral("target"),
+                                   QStringLiteral("rule"), QStringLiteral("name")})
+            asked.insert(key, body.value(key));
+        asked.insert(QStringLiteral("next_run_at"), QString{});
+        QJsonObject settled = asked;
+        settled.insert(QStringLiteral("enabled"), runs);
+        if (runs)
+            settled.insert(QStringLiteral("next_run_at"), QStringLiteral("2027-07-14T06:00:00Z"));
+        client.applyEvent(QStringLiteral("schedule.changed"),
+                          {{QStringLiteral("change"), QStringLiteral("updated")},
+                           {QStringLiteral("schedule"), settled}});
+        reply({{QStringLiteral("schedule"), olderDaemon ? asked : settled}}, {});
+    });
+    client.setAvailable(true);
+    ComposerSchedule composer;
+    composer.setClient(&client);
+    composer.setContext(true, {}, QStringLiteral("/work"), QStringLiteral("codex"),
+                        QStringLiteral("gpt"), QStringLiteral("medium"));
+    // Ahead by this computer's clock, over by the machine's.
+    const QDateTime soon =
+        QDateTime::currentDateTimeUtc().addSecs(3600).toTimeZone(QTimeZone("Asia/Tokyo"));
+    composer.setMode(1);
+    composer.setZone(QStringLiteral("Asia/Tokyo"));
+    composer.setDate(soon.toString(QStringLiteral("yyyy-MM-dd")));
+    composer.setTime(soon.toString(QStringLiteral("HH:mm")));
+    QVERIFY2(composer.apply(), qPrintable(composer.lastError()));
+    const QString draft = QStringLiteral("Do not lose this");
+    composer.setDraftPrompt(draft);
+    QSignalSpy created(&composer, &ComposerSchedule::created);
+    QSignalSpy failed(&composer, &ComposerSchedule::sendFailed);
+    QVERIFY(composer.send());
+    QCOMPARE(created.count(), 0);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(composer.lastError().contains(QStringLiteral("has already passed in Asia/Tokyo")));
+    QVERIFY(composer.draftKept());
+    QVERIFY(composer.scheduleSet());
+    QCOMPARE(composer.draftPrompt(), draft);
+    // The dead schedule does not stay behind to pile up with each try.
+    QCOMPARE(deleted, QStringList{QStringLiteral("morning")});
+    QVERIFY(client.schedules().isEmpty());
+
+    runs = true;
+    QVERIFY(composer.send());
+    QCOMPARE(created.count(), 1);
+    QVERIFY(!composer.draftKept());
+    QCOMPARE(deleted.size(), 1);
+}
+
+void ComposerScheduleTest::aOneTimeSendNamesTheOffsetOfItsDate() {
+    ScheduleClient client;
+    client.setTransport([](const QString&, const QJsonObject&, ScheduleClient::Reply reply) {
+        reply({{QStringLiteral("schedules"), QJsonArray{}}}, {});
+    });
+    client.setMachine(QStringLiteral("build"), {});
+    client.setAvailable(true);
+    ComposerSchedule composer;
+    composer.setClient(&client);
+    composer.setContext(true, {}, QStringLiteral("/work"), QStringLiteral("codex"),
+                        QStringLiteral("gpt"), QStringLiteral("medium"));
+    composer.setMode(1);
+    composer.setZone(QStringLiteral("Europe/Paris"));
+    composer.setTime(QStringLiteral("08:00"));
+    // One of the two is on the other side of a summer time change from today.
+    const int year = QDate::currentDate().year() + 1;
+    const QString summer = QStringLiteral("%1-07-14").arg(year);
+    const QString winter = QStringLiteral("%1-01-14").arg(year);
+    composer.setDate(summer);
+    QVERIFY(composer.atTimeHint().endsWith(QStringLiteral("at 08:00 (GMT+2)")));
+    QVERIFY(composer.apply());
+    QCOMPARE(composer.summary(), QStringLiteral("Once · %1 08:00 (GMT+2)").arg(summer));
+    composer.setDate(winter);
+    QVERIFY(composer.apply());
+    QCOMPARE(composer.summary(), QStringLiteral("Once · %1 08:00 (GMT+1)").arg(winter));
 }
 
 void ComposerScheduleTest::existingConversationShowsTheClockOnlyWithASchedule() {

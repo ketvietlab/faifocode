@@ -53,7 +53,9 @@ Schedules and Pull requests in that window belong to the machine. The Schedules
 window and the composer's scheduled send use the machine's daemon, so This Mac's
 schedules never appear there. The Schedules window names the machine; when its time
 zone differs from This Mac's (or an older daemon does not say its own), it names both zones
-and every time carries its offset, such as `08:00 (GMT+9)`. Pull requests are read by
+and every time carries its offset on that date, such as `08:00 (GMT+9)`. A scheduled
+send whose time has already passed in the chosen zone, by either computer's clock, is
+refused and the draft stays in the composer. Pull requests are read by
 the machine's daemon with the machine's own GitHub CLI and sign-in, never This
 Mac's: when `gh` is missing or signed out there, the pane says so and names the
 machine. After a lost connection both keep the last state, read-only, with

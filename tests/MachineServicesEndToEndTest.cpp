@@ -293,6 +293,37 @@ class MachineServicesEndToEndTest final : public QObject {
         window->findChild<QAbstractButton*>("scheduleDelete")->click();
         window->findChild<QAbstractButton*>("scheduleDeleteConfirm")->click();
         QTRY_VERIFY_WITH_TIMEOUT(client->schedules().isEmpty(), patience);
+
+        // A time that has passed on the machine: it turns the schedule off as it answers, which is
+        // what the composer reads to keep the draft.
+        QJsonObject answer;
+        QString refused;
+        client->request(
+            "schedule.create",
+            {{"name", "Too late"},
+             {"enabled", true},
+             {"prompt", "Too late"},
+             {"target", QJsonObject{{"kind", "new"},
+                                    {"workspace", worktree},
+                                    {"provider", "codex"},
+                                    {"model", "fixture-model"},
+                                    {"effort", "medium"},
+                                    {"isolated_worktree", false},
+                                    {"title_template", QString{}}}},
+             {"rule", QStringLiteral(R"({"kind":"once","at":"2026-01-05T08:00","time_zone":"%1"})")
+                          .arg(zone)},
+             {"busy_policy", "queue"},
+             {"missed_policy", "run_once"}},
+            [&](const QJsonObject& result, const QString& error) {
+                answer = result.value("schedule").toObject();
+                refused = error;
+            });
+        QTRY_VERIFY_WITH_TIMEOUT(!answer.isEmpty() || !refused.isEmpty(), patience);
+        QVERIFY2(refused.isEmpty(), qPrintable(refused));
+        QCOMPARE(answer.value("enabled"), QJsonValue(false));
+        const auto late = client->schedule(answer.value("id").toString());
+        QVERIFY(late.has_value());
+        QVERIFY(!late->enabled && late->nextRunAt.isEmpty() && late->lastRunAt.isEmpty());
     }
 
     void pullRequestsUseTheMachinesGitHubSignIn() {

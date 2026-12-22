@@ -140,7 +140,33 @@ QString scheduleRuleText(const ScheduleRule& rule) {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
-QString scheduleRuleSummary(const QString& rule) {
+QDateTime scheduleRuleMoment(const ScheduleRule& rule, const QDateTime& now) {
+    const QTimeZone zone(rule.timezone.toUtf8());
+    if (!zone.isValid())
+        return {};
+    if (rule.kind == QLatin1String("once")) {
+        const QDateTime at = QDateTime::fromString(rule.at, QStringLiteral("yyyy-MM-ddTHH:mm"));
+        return at.isValid() ? QDateTime(at.date(), at.time(), zone) : QDateTime{};
+    }
+    const QDateTime local = now.toTimeZone(zone);
+    if (rule.kind == QLatin1String("interval"))
+        return local;
+    const QTime time = QTime::fromString(rule.time, QStringLiteral("HH:mm"));
+    if (!time.isValid())
+        return {};
+    const QStringList keys = scheduleDayKeys();
+    for (int day = 0; day <= keys.size(); ++day) {
+        const QDateTime at(local.date().addDays(day), time, zone);
+        const int weekday = at.date().dayOfWeek();
+        if (at <= now || (rule.kind == QLatin1String("weekdays") && weekday > 5) ||
+            (rule.kind == QLatin1String("weekly") && !rule.days.contains(keys.at(weekday - 1))))
+            continue;
+        return at;
+    }
+    return {};
+}
+
+QString scheduleRuleSummary(const QString& rule, const QDateTime& now) {
     const std::optional<ScheduleRule> parsed = scheduleRuleFromText(rule);
     if (!parsed)
         return QStringLiteral("Custom rule");
@@ -169,7 +195,9 @@ QString scheduleRuleSummary(const QString& rule) {
     }
     if (parsed->timezone.isEmpty())
         return body;
-    return QStringLiteral("%1 (%2)").arg(body, zoneOffset(parsed->timezone));
+    const QDateTime moment = scheduleRuleMoment(*parsed, now);
+    return QStringLiteral("%1 (%2)").arg(body, moment.isValid() ? offsetText(moment.offsetFromUtc())
+                                                                : zoneOffset(parsed->timezone));
 }
 
 QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy) {

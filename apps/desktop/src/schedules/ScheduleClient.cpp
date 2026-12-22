@@ -151,14 +151,15 @@ void ScheduleClient::applyEvent(const QString& type, const QJsonObject& payload)
 
 void ScheduleClient::absorb(const QString& type, const QJsonObject& payload,
                             const QJsonObject& result) {
-    // An event that overtook this answer is newer: an older daemon answers without the next run.
+    // An event that overtook this answer is newer, even within the same millisecond: an older
+    // daemon answers without the next run.
     const QJsonObject answer = result.value(QStringLiteral("schedule")).toObject();
     const auto updated = [](const QString& at) {
         return QDateTime::fromString(at, Qt::ISODateWithMs);
     };
     const auto known = schedules_.constFind(answer.value(QStringLiteral("id")).toString());
     if (!answer.isEmpty() && (known == schedules_.cend() ||
-                              updated(known->updatedAt) <=
+                              updated(known->updatedAt) <
                                   updated(answer.value(QStringLiteral("updated_at")).toString())))
         store(answer);
     if (type == QLatin1String("schedule.delete")) {

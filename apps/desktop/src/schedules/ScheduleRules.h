@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -49,7 +50,12 @@ struct EditIssue final {
 // Empty when `rule` is not the editor's shape (unknown kind or extra keys).
 [[nodiscard]] std::optional<ScheduleRule> scheduleRuleFromText(const QString& rule);
 [[nodiscard]] QString scheduleRuleText(const ScheduleRule& rule);
-[[nodiscard]] QString scheduleRuleSummary(const QString& rule);
+// When the rule applies next after `now`, in its own zone: a one-time rule's moment even when it
+// has passed, `now` for an interval. Its offset is the one to name beside the rule's time, which
+// may be on the other side of a summer time change. Invalid when the zone or the time is.
+[[nodiscard]] QDateTime scheduleRuleMoment(const ScheduleRule& rule, const QDateTime& now);
+[[nodiscard]] QString scheduleRuleSummary(const QString& rule,
+                                          const QDateTime& now = QDateTime::currentDateTimeUtc());
 
 // `createdBy` is "user" or a conversation id. A conversation target then reads
 // "#8116" or "#8116 · agent-created", matching the schedules mock.

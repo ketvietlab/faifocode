@@ -82,7 +82,9 @@ class ScheduleClientTest final : public QObject {
     void readsTheOldZoneKeyAndWritesTheDaemons();
     void namesTheZoneOfAMachineInAnotherOne();
     void aLostMachineKeepsItsListReadOnly();
+    void anOlderAnswerKeepsWhatAnEventBrought_data();
     void anOlderAnswerKeepsWhatAnEventBrought();
+    void aRuleNamesTheOffsetOfItsOwnDate();
     void eventsUpdateTheCacheWithoutAnotherList();
     void pagesRunsAndIgnoresADuplicateEvent();
     void notImplementedLeavesTheScheduleInPlace();
@@ -205,6 +207,33 @@ void ScheduleClientTest::namesTheZoneOfAMachineInAnotherOne() {
              QStringLiteral("14/07 08:00 (GMT+2)"));
 }
 
+void ScheduleClientTest::aRuleNamesTheOffsetOfItsOwnDate() {
+    const auto summary = [](const QString& rule, const QString& now) {
+        return scheduleRuleSummary(rule, QDateTime::fromString(now, Qt::ISODate));
+    };
+    const QString december = QStringLiteral("2026-12-22T08:00:00Z");
+    const QString july = QStringLiteral("2026-07-14T08:00:00Z");
+    // Paris is GMT+1 in winter and GMT+2 in summer, whatever today is.
+    const auto once =
+        QStringLiteral(R"({"kind":"once","at":"%1T08:00","time_zone":"Europe/Paris"})");
+    QCOMPARE(summary(once.arg(QStringLiteral("2027-07-14")), december),
+             QStringLiteral("Once · 2027-07-14 08:00 (GMT+2)"));
+    QCOMPARE(summary(once.arg(QStringLiteral("2026-12-24")), july),
+             QStringLiteral("Once · 2026-12-24 08:00 (GMT+1)"));
+    // Summer time starts on Sunday 28 March 2027: the next run is already in it.
+    const QString saturday = QStringLiteral("2027-03-27T12:00:00Z");
+    const auto daily =
+        QStringLiteral(R"({"kind":"daily","time":"08:00","time_zone":"Europe/Paris"})");
+    QCOMPARE(summary(daily, december), QStringLiteral("Daily 08:00 (GMT+1)"));
+    QCOMPARE(summary(daily, saturday), QStringLiteral("Daily 08:00 (GMT+2)"));
+    const auto weekly = QStringLiteral(
+        R"({"kind":"weekly","days":["sat"],"time":"%1","time_zone":"Europe/Paris"})");
+    QCOMPARE(summary(weekly.arg(QStringLiteral("14:00")), saturday),
+             QStringLiteral("Sat 14:00 (GMT+1)"));
+    QCOMPARE(summary(weekly.arg(QStringLiteral("08:00")), saturday),
+             QStringLiteral("Sat 08:00 (GMT+2)"));
+}
+
 void ScheduleClientTest::aLostMachineKeepsItsListReadOnly() {
     ScheduleClient client;
     int requests = 0;
@@ -232,12 +261,20 @@ void ScheduleClientTest::aLostMachineKeepsItsListReadOnly() {
     QVERIFY(client.schedules().isEmpty());
 }
 
+void ScheduleClientTest::anOlderAnswerKeepsWhatAnEventBrought_data() {
+    QTest::addColumn<QString>("eventAt");
+    QTest::newRow("later") << QStringLiteral("2026-11-13T01:00:00.005Z");
+    // Both writes can fall within one millisecond.
+    QTest::newRow("same time") << QStringLiteral("2026-11-13T01:00:00.000Z");
+}
+
 void ScheduleClientTest::anOlderAnswerKeepsWhatAnEventBrought() {
+    QFETCH(QString, eventAt);
     // An older daemon sends the event with the next run, then answers without it.
     QJsonObject answer = conversationSchedule();
     answer.insert(QStringLiteral("next_run_at"), QString{});
     QJsonObject event = conversationSchedule();
-    event.insert(QStringLiteral("updated_at"), QStringLiteral("2026-11-13T01:00:00.005Z"));
+    event.insert(QStringLiteral("updated_at"), eventAt);
     ScheduleClient client;
     client.setTransport([&](const QString& type, const QJsonObject&, ScheduleClient::Reply reply) {
         if (type == QLatin1String("schedule.create")) {
