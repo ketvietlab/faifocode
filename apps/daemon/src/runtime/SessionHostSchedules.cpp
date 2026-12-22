@@ -269,6 +269,9 @@ QJsonObject SessionHost::scheduleCommand(const QString& type, const QJsonObject&
                                       record->target.kind == QLatin1String("conversation") &&
                                       checked->target.sessionId == record->target.sessionId;
         next.status = sameConversation ? record->status : QString{};
+        // The stored run is the old rule's; the runner sets the new one.
+        if (checked->rule != record->ruleJson)
+            next.nextRunAt.clear();
         if (next.status == QLatin1String(protocol::scheduleTargetDeletedCode) && next.enabled)
             return failed(QString::fromLatin1(protocol::scheduleTargetDeletedCode),
                           QStringLiteral("This schedule's conversation was deleted."));
