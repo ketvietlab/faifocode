@@ -205,9 +205,11 @@ class OwnerWorkspaceSearchTest final : public QObject {
         QVERIFY(writeFile(root_ + "/repo/inside.txt", "needle\n"));
         QCOMPARE(QProcess::execute("git", {"-C", root_ + "/repo", "init", "-q"}), 0);
         const QString registered = root_ + "/repo";
-        const auto begin = [&registered](OwnerWorkspaceSearch& search, const QString& path) {
-            return code(
-                ask(search, "search.start", startPayload(path, path, "files"), {registered}));
+        // A path is no search id: a temporary folder's can be longer than an id may be.
+        int started = 0;
+        const auto begin = [&](OwnerWorkspaceSearch& search, const QString& path) {
+            const auto id = QStringLiteral("replaced-%1").arg(++started);
+            return code(ask(search, "search.start", startPayload(id, path, "files"), {registered}));
         };
         OwnerWorkspaceSearch search;
         QCOMPARE(run(search, registered, "text", {{"query", "needle"}}).paths(),
