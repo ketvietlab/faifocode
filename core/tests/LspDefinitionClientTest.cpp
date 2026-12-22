@@ -25,8 +25,9 @@
 
 namespace {
 
-// Each step of the slow server stays within the client's 8 second limit; both together do not.
-constexpr auto serverStepDelay = std::chrono::milliseconds(4500);
+// The start is slower than a lookup may be, and the lookup after it still has time of its own.
+constexpr auto serverStartDelay = std::chrono::milliseconds(9000);
+constexpr auto serverLookupDelay = std::chrono::milliseconds(4500);
 
 // This test binary, started under the name clangd, is the language server the client talks to.
 int serveSlowly() {
@@ -50,7 +51,9 @@ int serveSlowly() {
         const auto message = QJsonDocument::fromJson(body).object();
         const auto method = message.value(QStringLiteral("method")).toString();
         QJsonObject result;
+        auto delay = serverLookupDelay;
         if (method == QStringLiteral("initialize")) {
+            delay = serverStartDelay;
             result = {{QStringLiteral("capabilities"),
                        QJsonObject{{QStringLiteral("textDocumentSync"), 1},
                                    {QStringLiteral("definitionProvider"), true}}}};
@@ -65,7 +68,7 @@ int serveSlowly() {
         } else {
             continue;
         }
-        std::this_thread::sleep_for(serverStepDelay);
+        std::this_thread::sleep_for(delay);
         const auto reply =
             QJsonDocument(QJsonObject{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                                       {QStringLiteral("id"), message.value(QStringLiteral("id"))},
@@ -89,8 +92,8 @@ class LspDefinitionClientTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    // The first lookup of a session starts clangd. On Windows that start alone can take seconds,
-    // so it must not be taken out of the time the lookup itself is allowed.
+    // The first lookup of a session starts clangd. On Windows that start alone can take longer
+    // than a lookup, so it has a limit of its own.
     void aSlowStartLeavesTheLookupItsOwnTime() {
         QTemporaryDir bin;
         QTemporaryDir workspace;

@@ -21,6 +21,9 @@ namespace {
 
 constexpr qsizetype maximumFrameBytes = 8 * 1024 * 1024;
 constexpr qsizetype maximumHeaderBytes = 4096;
+// A first start of clangd on Windows has taken longer than a lookup is allowed. A server that
+// exits is noticed at once, so this limit only matters for one that hangs.
+constexpr int startupTimeoutMs = 30000;
 constexpr int requestTimeoutMs = 8000;
 
 bool containsFile(const QString& root, const QString& path) {
@@ -181,7 +184,7 @@ bool LspDefinitionClient::request(EditorWidget* source, const QPoint& position,
     }
     request.documents.insert(request.uri, sourceText);
     pending_ = std::move(request);
-    timeout_.start(requestTimeoutMs);
+    timeout_.start(server_ == nullptr || initializeId_ != 0 ? startupTimeoutMs : requestTimeoutMs);
     if (server_ == nullptr) {
         start(program, root, compilationDirectory);
     } else if (initializeId_ == 0) {
@@ -375,8 +378,7 @@ void LspDefinitionClient::sendDefinition() {
         {QStringLiteral("textDocument"), QJsonObject{{QStringLiteral("uri"), pending_->uri}}},
         {QStringLiteral("position"), lspPosition(pending_->position.y(), pending_->position.x())}};
     pending_->id = ++nextId_;
-    // Starting the server has a limit of its own. The lookup is timed from here, so a slow first
-    // start, seen on Windows, does not leave it with too little.
+    // Starting the server has a limit of its own. The lookup is timed from here.
     timeout_.start(requestTimeoutMs);
     write({{QStringLiteral("id"), pending_->id},
            {QStringLiteral("method"), QStringLiteral("textDocument/definition")},
