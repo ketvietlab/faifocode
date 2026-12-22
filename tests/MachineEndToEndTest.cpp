@@ -1008,6 +1008,48 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(editorFor("a.txt")->text(), QByteArray("one\nsome pin here\n"));
         QVERIFY(readHere("found/large.txt").startsWith("needle\n"));
         QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
+        // With notes.md in two tabs, Replace All changes the tab that was searched. The text of
+        // the other tab stays, whichever of them has unsaved text, and so does the file.
+        const QByteArray savedNotes = readNotes();
+        const auto replaceNotes = [&] {
+            if (!lookFor({.query = "needle", .includePatterns = "notes.md"}) ||
+                names() != QStringList{"notes.md"})
+                return false;
+            dialogs.clear();
+            answers.start(50);
+            emit search->replaceAllRequested();
+            answers.stop();
+            return dialogs.size() == 1 &&
+                   QTest::qWaitFor([search] { return !search->isSearching(); }, patience);
+        };
+        for (auto [unsaved, clean] :
+             {std::pair{notesEditor, otherNotes}, std::pair{otherNotes, notesEditor}}) {
+            QVERIFY(clean->reloadFromDisk().ok);
+            unsaved->replaceAllText("needle, unsaved\n");
+            QVERIFY(replaceNotes());
+            QCOMPARE(unsaved->text(), QByteArray("pin, unsaved\n"));
+            QCOMPARE(clean->text(), savedNotes);
+            QVERIFY(!clean->document().isModified());
+            QCOMPARE(readNotes(), savedNotes);
+        }
+        // Both tabs have unsaved text, and it differs: only one is changed, the one searched.
+        for (const bool swapped : {false, true}) {
+            auto* once = swapped ? otherNotes : notesEditor;
+            auto* twice = swapped ? notesEditor : otherNotes;
+            once->replaceAllText("needle once\n");
+            twice->replaceAllText("needle needle twice\n");
+            QVERIFY(replaceNotes());
+            const bool changedOnce = once->text() == "pin once\n";
+            QCOMPARE(once->text(), QByteArray(changedOnce ? "pin once\n" : "needle once\n"));
+            QCOMPARE(twice->text(),
+                     QByteArray(changedOnce ? "needle needle twice\n" : "pin pin twice\n"));
+            QVERIFY2(dialogs.first().contains(changedOnce ? "Replace 1 " : "Replace 2 "),
+                     qPrintable(dialogs.first()));
+            QVERIFY(once->document().isModified() && twice->document().isModified());
+            QCOMPARE(readNotes(), savedNotes);
+        }
+        QVERIFY(otherNotes->reloadFromDisk().ok);
+        notesEditor->replaceAllText("needle in a tab\n");
 
         // Quick Open lists the machine's files and opens one in a tab.
         auto* spotlight = remote->findChild<QAction*>(QStringLiteral("spotlightAction"));
