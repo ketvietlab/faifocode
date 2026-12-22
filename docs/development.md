@@ -246,7 +246,8 @@ license texts, and every program started with only the Windows directories on `P
 `build\release\FaifoCode-<version>-windows-x64.msix`. The target exists only when `makeappx` and
 `makepri` are found (Windows SDK; the Visual Studio developer environment puts them on `PATH`). The
 manifest carries the identity the Store assigned to the product (`FAIFOCODE_MSIX_*` cache
-variables in `packaging/windows/Msix.cmake`), the version as `<project version>.0`, and
+variables in `packaging/windows/Msix.cmake`), the version as `<major + 1>.<minor>.<patch>.0` of
+the project version (`MsixVersion.cmake`; packing fails on a version the Store refuses), and
 `faifoctl.exe` as an execution alias of the package's one application (a second `Application`
 for it fails the certification kit's application count). File system and registry write virtualization are off
 (`unvirtualizedResources`), so agents and tools started by the app write to the user's real

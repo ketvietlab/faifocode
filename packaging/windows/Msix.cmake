@@ -19,8 +19,10 @@ set(FAIFOCODE_MSIX_PUBLISHER "CN=096EBED5-6A7E-4315-872D-E60165A110A3" CACHE STR
 set(FAIFOCODE_MSIX_PUBLISHER_DISPLAY_NAME "KET VIET JSC" CACHE STRING
     "Package/Properties/PublisherDisplayName of the Store product")
 
-# The Store requires a four-part version whose last part is 0.
-set(FAIFOCODE_MSIX_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
+# The Store's version rules differ from the project's: see MsixVersion.cmake.
+include("${CMAKE_CURRENT_LIST_DIR}/MsixVersion.cmake")
+faifocode_msix_version("${PROJECT_VERSION_MAJOR}" "${PROJECT_VERSION_MINOR}"
+    "${PROJECT_VERSION_PATCH}" FAIFOCODE_MSIX_VERSION)
 string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" faifocode_msix_processor)
 if(faifocode_msix_processor MATCHES "^(AMD64|X86_64)$")
     set(FAIFOCODE_MSIX_ARCHITECTURE "x64")

@@ -190,7 +190,11 @@ Partner Center account; no script or CI job signs in there or publishes anything
 
 Before the upload:
 
-1. Raise the project version: the Store takes each version once, as `<version>.0`.
+1. Raise the project version: the Store takes each package version once. The package version is
+   `<major + 1>.<minor>.<patch>.0` (project 0.3.16 is package 1.3.16.0, project 1.0.0 is package
+   2.0.0.0), because the Store
+   [refuses a first part of 0](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements#package-version-numbering).
+   The app and the file name keep the project version.
 2. Build the package from the release commit with the `release` preset on Windows.
 3. Run the Windows App Certification Kit on it (it installs the package, so sign a copy with a
    throwaway test certificate on a disposable machine; upload the unsigned original).

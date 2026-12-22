@@ -862,6 +862,11 @@ architectures. Changes to the compiled update feed also run the standalone
 `faifocode_updater_feed_policy_tests` with the pinned Sparkle SDK as described in
 [Desktop update QA isolation](#desktop-update-qa-isolation).
 
+Microsoft Store package changes (`packaging/windows/Msix*.cmake`, the manifest) run
+`faifocode_msix_version_tests`, also as `cmake -P tests/packaging/MsixVersionTest.cmake` on any
+platform: the package version of each release and the manifest versions the Store refuses. The
+`msix` target itself needs Windows.
+
 Update publication and rollback changes run
 `python3 -I tests/packaging/test_update_r2_cli.py`. The fixture uses a local
 S3 CLI stub for conditional writes, archive collisions, scope and QA rejection,

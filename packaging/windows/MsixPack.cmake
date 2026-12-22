@@ -29,6 +29,8 @@ if(NOT verify_result EQUAL 0)
 endif()
 
 file(COPY_FILE "${MANIFEST}" "${STAGE}/AppxManifest.xml")
+include("${CMAKE_CURRENT_LIST_DIR}/MsixVersion.cmake")
+faifocode_check_msix_manifest_version("${STAGE}/AppxManifest.xml")
 file(COPY "${ASSETS}/" DESTINATION "${STAGE}/Assets" FILES_MATCHING PATTERN "*.png")
 
 # The manifest names each logo without qualifiers (Assets\Square44x44Logo.png); Windows finds the
