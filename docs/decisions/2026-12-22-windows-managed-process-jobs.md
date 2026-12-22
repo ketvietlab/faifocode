@@ -49,7 +49,9 @@ supervisor holds the workload's process handle while resuming and resumes only a
 open handle reports that process as its owner.
 
 A program that cannot be found, or a script whose arguments cannot be passed, is a failed spawn:
-the job ends as `failed` with `spawn_failed` and no workload (ADR 0127 §4).
+the job ends as `failed` with `spawn_failed` and no workload (ADR 0127 §4). macOS ends a missing
+executable the same way. Linux does not: its isolated helper execs inside the namespace, so the job
+ends as `failed` with exit code 127 and no `spawn_failed`. That mode is unchanged here.
 
 ### Surviving an Engine restart
 
