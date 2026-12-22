@@ -103,7 +103,9 @@ void TerminalAppTest::drawsTheTabStripActions() {
     QVERIFY(actions != nullptr);
     QStringList labels;
     for (const QAbstractButton* button : actions->findChildren<QAbstractButton*>()) {
-        labels.append(button->toolTip());
+        // Show All Panes appears only while a pane is zoomed.
+        if (!button->isHidden())
+            labels.append(button->toolTip());
     }
     QCOMPARE(labels, QStringList({QStringLiteral("New tab"), QStringLiteral("Find in terminal"),
                                   QStringLiteral("Clear terminal scrollback"),
