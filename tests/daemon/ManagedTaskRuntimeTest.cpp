@@ -29,6 +29,14 @@ struct ManagedTaskRuntimeTestAccess {
 } // namespace faifocode::daemon
 
 namespace {
+// What cleanup of a finished run ends in: an empty job object proves it on Windows, while a
+// process group elsewhere allows only a best effort.
+#if defined(Q_OS_WIN)
+constexpr auto finishedRunCleanup = "verified";
+#else
+constexpr auto finishedRunCleanup = "best_effort_complete";
+#endif
+
 class Fixture final {
   public:
     QTemporaryDir directory;
@@ -244,7 +252,7 @@ class ManagedTaskRuntimeTest final : public QObject {
                          .value("revision"),
                      stoppingRevision);
             QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "cancelled", 5000);
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
             QCOMPARE(fixture.get(id).value("output_size").toInteger(), 0);
             QCOMPARE(fixture.get(id).value("completion").toObject().value("status"), "suppressed");
             const auto terminalRevision = fixture.get(id).value("revision");
@@ -392,7 +400,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QFile marker(fixture.path() + "/once");
             QVERIFY(marker.open(QIODevice::ReadOnly));
             QCOMPARE(marker.readAll(), QByteArray("X"));
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
         }
         QSqlDatabase::removeDatabase(connection);
     }
@@ -421,7 +429,7 @@ class ManagedTaskRuntimeTest final : public QObject {
                                      10000);
             QVERIFY2(fixture.get(id).value("state") == "completed",
                      qPrintable(QString::fromUtf8(QJsonDocument(fixture.get(id)).toJson())));
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
             QCOMPARE(fixture.get(id).value("completion").toObject().value("status"), "pending");
             const auto output = fixture.runtime->output(id, request.owner);
             QVERIFY(output.value("ok").toBool());

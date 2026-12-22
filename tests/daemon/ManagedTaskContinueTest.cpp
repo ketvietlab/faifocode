@@ -88,7 +88,7 @@ QHash<QString, int> turnsByThread(const QString& path) {
     if (file.open(QIODevice::ReadOnly))
         for (const auto& line : file.readAll().split('\n'))
             if (line.startsWith("turn:"))
-                ++turns[QString::fromUtf8(line.mid(5))];
+                ++turns[QString::fromUtf8(line.mid(5).trimmed())];
     return turns;
 }
 QString childThread(const LocalJournal& journal, const QString& child) {
