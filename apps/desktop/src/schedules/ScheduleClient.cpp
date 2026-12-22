@@ -4,8 +4,10 @@
 
 #include "Schedule.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QPointer>
+#include <QTimeZone>
 
 #include <algorithm>
 
@@ -18,17 +20,48 @@ void ScheduleClient::setTransport(Transport transport) { transport_ = std::move(
 void ScheduleClient::setAvailable(const bool available) {
     if (available_ == available)
         return;
-    available_ = available;
+    if (!available) {
+        setUnavailable({}, false);
+        return;
+    }
+    available_ = true;
+    unavailableReason_.clear();
     listError_.clear();
-    if (!available_) {
+    // What ran while the connection was away is in none of the pages kept from before.
+    runs_.clear();
+    latestRun_.clear();
+    refresh();
+}
+
+void ScheduleClient::setUnavailable(const QString& reason, const bool keepList) {
+    available_ = false;
+    unavailableReason_ = reason;
+    listError_.clear();
+    ++listRequest_;
+    if (!keepList) {
         schedules_.clear();
         runs_.clear();
         latestRun_.clear();
-        ++listRequest_;
-        emit changed();
-        return;
     }
-    refresh();
+    emit changed();
+}
+
+QString ScheduleClient::unavailableReason() const {
+    return unavailableReason_.isEmpty()
+               ? QStringLiteral("Schedules need a FaifoEngine that supports them.")
+               : unavailableReason_;
+}
+
+void ScheduleClient::setMachine(const QString& name, const QString& timeZone) {
+    if (machineName_ == name && machineTimeZone_ == timeZone)
+        return;
+    machineName_ = name;
+    machineTimeZone_ = timeZone;
+    emit changed();
+}
+
+bool ScheduleClient::namesTimeZones() const {
+    return !machineName_.isEmpty() && machineTimeZone_.toUtf8() != QTimeZone::systemTimeZoneId();
 }
 
 void ScheduleClient::refresh() {
@@ -118,8 +151,17 @@ void ScheduleClient::applyEvent(const QString& type, const QJsonObject& payload)
 
 void ScheduleClient::absorb(const QString& type, const QJsonObject& payload,
                             const QJsonObject& result) {
-    if (result.contains(QStringLiteral("schedule")))
-        store(result.value(QStringLiteral("schedule")).toObject());
+    // An event that overtook this answer is newer, even within the same millisecond: an older
+    // daemon answers without the next run.
+    const QJsonObject answer = result.value(QStringLiteral("schedule")).toObject();
+    const auto updated = [](const QString& at) {
+        return QDateTime::fromString(at, Qt::ISODateWithMs);
+    };
+    const auto known = schedules_.constFind(answer.value(QStringLiteral("id")).toString());
+    if (!answer.isEmpty() && (known == schedules_.cend() ||
+                              updated(known->updatedAt) <
+                                  updated(answer.value(QStringLiteral("updated_at")).toString())))
+        store(answer);
     if (type == QLatin1String("schedule.delete")) {
         const QString id = result.value(QStringLiteral("id"))
                                .toString(payload.value(QStringLiteral("id")).toString());
@@ -157,7 +199,7 @@ void ScheduleClient::absorb(const QString& type, const QJsonObject& payload,
 void ScheduleClient::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, QStringLiteral("Schedules need a FaifoEngine that supports them."));
+            reply({}, unavailableReason());
         return;
     }
     const QPointer<ScheduleClient> alive(this);

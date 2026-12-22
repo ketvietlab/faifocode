@@ -398,7 +398,10 @@ class MachineImageSendTest final : public QObject {
             QStringLiteral("faifocode-image-refused-%1").arg(QCoreApplication::applicationPid());
         FakeDaemon daemon(name);
         daemon.features.append("provider.runtime_status");
-        daemon.providers = {QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{}}}};
+        daemon.answers["provider.runtime_status"] = {
+            {"ok", true},
+            {"providers",
+             QJsonArray{QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{}}}}}};
         SshMachineStore store(directory.filePath("machines.json"));
         const SshTarget target{"devbox", "dev", 2222};
         QVERIFY(store.add(target));

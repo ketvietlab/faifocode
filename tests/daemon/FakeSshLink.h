@@ -6,6 +6,7 @@
 #include "ssh/SshHostKeys.h"
 #include "ssh/SshMachineBackend.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
@@ -70,10 +71,13 @@ class FakeDaemon final : public QObject {
                        {{"ok", true},
                         {"workspaces",
                          QJsonArray{QJsonObject{{"path", "/home/dev/app"}, {"available", true}}}}});
-            else if (type == "provider.runtime_status")
-                answer(socket, request, {{"ok", true}, {"providers", providers}});
+            else if (unknownOperations.contains(type))
+                answer(socket, request,
+                       {{"ok", false},
+                        {"error_code", "unknown_operation"},
+                        {"error_message", "Unknown operation."}});
             else
-                answer(socket, request, {{"ok", true}});
+                answer(socket, request, answers.value(type, {{"ok", true}}));
         }
     }
 
@@ -98,7 +102,10 @@ class FakeDaemon final : public QObject {
     QString fingerprint{"daemon-key-A"};
     QStringList features{"daemon.host_identity/1"};
     QStringList capabilities;
-    QJsonArray providers;
+    // What an older daemon does not know.
+    QStringList unknownOperations;
+    // The answer to an operation; without one it is a bare success.
+    QHash<QString, QJsonObject> answers;
     QStringList requests;
     QList<QJsonObject> payloads;
     int hellos{0};

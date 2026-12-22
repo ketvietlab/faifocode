@@ -463,6 +463,8 @@ void MainWindow::ensureAgentWorkspace() {
             &MainWindow::syncPullRequestScope);
     connect(agentWorkspace_, &AgentWorkspaceView::conversationsChanged, this,
             &MainWindow::syncPullRequestScope);
+    connect(agentWorkspace_, &AgentWorkspaceView::executionBranchChanged, this,
+            &MainWindow::syncPullRequestScope);
     connect(agentManager_, &AgentSessionManager::messagesReset, this,
             &MainWindow::syncPullRequestScope);
     connect(agentWorkspace_, &AgentWorkspaceView::settingsRequested, this,

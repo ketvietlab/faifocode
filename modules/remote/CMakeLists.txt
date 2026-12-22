@@ -111,11 +111,14 @@ add_library(faifocode_remote_control STATIC
     src/control/ControlV2Client.h src/control/ControlV2Client.cpp
     src/control/ControlV2Authentication.cpp src/control/ControlV2Sessions.cpp
     src/control/ControlV2Content.h src/control/ControlV2Projection.cpp
+    src/control/ControlV2Entitlements.cpp
     src/control/ControlV2Restore.cpp
     src/control/ControlV2Restore.h
     src/control/ControlV2Transcript.cpp
     src/control/ControlV2Worktrees.cpp
     src/control/CommandOutbox.h src/control/CommandOutbox.cpp
+    src/control/RelayAccess.h
+    src/control/RelayMachineAccess.cpp
     src/control/RelayMachineBackend.h src/control/RelayMachineBackend.cpp
     src/control/RelayMachineCommands.cpp src/control/RelayMachinePreparation.cpp
     src/control/RelayMachineStream.cpp
