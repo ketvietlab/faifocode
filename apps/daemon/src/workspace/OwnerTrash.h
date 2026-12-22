@@ -28,9 +28,11 @@ struct TrashLimits {
     qint64 bytes{64LL * 1024 * 1024};
 };
 
-/// Copies a file or a whole folder, then removes only what was copied. Each entry is compared with
-/// what was copied right before it is removed; a changed one stays, and so does the rest. The hooks
-/// are for tests: `beforeRemoval` runs after the copy, `beforeEntry` before each entry is compared.
+/// Copies a file or a whole folder, renames the original aside in its own folder, then removes only
+/// what was copied. Each entry is compared with what was copied right before it is removed; a
+/// changed one stays, and so does the rest, back under its own name unless that is taken by then.
+/// The hooks are for tests: `beforeRemoval` runs after the copy, `beforeEntry` before each entry
+/// is compared, with its path at that time.
 QString copyItemToTrash(const QString& path, const QString& dataHome, const TrashLimits& limits,
                         const std::function<void()>& beforeRemoval = {},
                         const std::function<void(const QString&)>& beforeEntry = {});

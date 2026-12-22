@@ -416,7 +416,8 @@ class OwnerGitActionsTest final : public QObject {
             return [&, visit](const QString& entry) {
                 if (++visited != visit)
                     return;
-                written = entry;
+                // The folder is renamed aside by now, and has its name again afterwards.
+                written = busy + '/' + QFileInfo(entry).fileName();
                 writeFile(entry, "written late\n");
             };
         };
@@ -433,6 +434,35 @@ class OwnerGitActionsTest final : public QObject {
         for (const auto& name : names)
             QCOMPARE(contents(home + "/Trash/files/busy/" + name), QByteArray("old\n"));
         QVERIFY(QFile::exists(home + "/Trash/info/busy.trashinfo"));
+
+        // A program that writes to the old path during the removal starts a new item there. The
+        // new text stays, and the old one is in the Trash.
+        const auto saved = root_ + "/saved.txt";
+        QVERIFY(writeFile(saved, "old\n"));
+        QCOMPARE(copyItemToTrash(saved, home, {}, {},
+                                 [&](const QString&) { writeFile(saved, "saved again\n"); }),
+                 QString());
+        QCOMPARE(contents(saved), QByteArray("saved again\n"));
+        QCOMPARE(contents(home + "/Trash/files/saved.txt"), QByteArray("old\n"));
+
+        // When the rest cannot have its name back, it is kept under the one the message gives.
+        QVERIFY(QDir(busy).removeRecursively());
+        QVERIFY(QDir().mkpath(busy));
+        QVERIFY(writeFile(busy + "/1.txt", "old\n"));
+        QString asideFile;
+        const auto taken = copyItemToTrash(busy, home, {}, {}, [&](const QString& entry) {
+            asideFile = entry;
+            writeFile(entry, "written late\n");
+            QDir().mkpath(busy);
+        });
+        const auto asideFolder = QFileInfo(asideFile).path();
+        QVERIFY2(taken.contains(QFileInfo(asideFolder).fileName()), qPrintable(taken));
+        QCOMPARE(contents(asideFile), QByteArray("written late\n"));
+        QVERIFY(QDir(busy).isEmpty());
+        QVERIFY(QDir(asideFolder).removeRecursively());
+        const auto hidden = QDir(root_).entryList({".faifocode-trash-*"},
+                                                  QDir::AllEntries | QDir::Hidden | QDir::System);
+        QVERIFY2(hidden.isEmpty(), qPrintable(hidden.join(' ')));
 
         // Two names of one file: removing the first is not a change of the second.
         QVERIFY(QDir().mkpath(root_ + "/names"));
