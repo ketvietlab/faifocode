@@ -89,6 +89,7 @@ add_library(faifocode_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/state.c"
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/terminal/VTermRows.c"
 )
 target_include_directories(faifocode_vterm
     PUBLIC "${libvterm_SOURCE_DIR}/include"

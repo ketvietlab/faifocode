@@ -1,6 +1,7 @@
 #include "terminal_app/TerminalWindow.h"
 #include "ui/theme/ThemeSchemeController.h"
 
+#include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "ui/MessageDialog.h"
@@ -238,6 +239,14 @@ void TerminalWindow::createMenus() {
         onView(&TerminalView::selectAll));
     editMenu->addSeparator();
     add(editMenu, QStringLiteral("Find…"), QKeySequence::Find, onView(&TerminalView::openSearch));
+    editMenu->addSeparator();
+    addTerminalMarkMenus(
+        editMenu,
+        [this] {
+            const TerminalTab* tab = currentTab();
+            return tab == nullptr ? nullptr : tab->view();
+        },
+        true);
 
     QMenu* shellMenu = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shellMenu, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),

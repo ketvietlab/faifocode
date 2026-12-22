@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal/TerminalMarks.h"
 #include "ui/Theme.h"
 
 #include <QAbstractScrollArea>
@@ -10,6 +11,9 @@
 
 #include <vterm.h>
 
+#include <optional>
+#include <utility>
+
 class QContextMenuEvent;
 class QFocusEvent;
 class QInputMethodEvent;
@@ -18,6 +22,7 @@ class QLabel;
 class QLineEdit;
 class QMouseEvent;
 class QPaintEvent;
+class QPainter;
 class QResizeEvent;
 class QTimer;
 class QWheelEvent;
@@ -47,6 +52,24 @@ class TerminalView final : public QAbstractScrollArea {
     void clearSelection();
     void clearScrollback();
     void openSearch();
+
+    // Marks and bookmarks (TerminalViewMarks.cpp). They act on the selected lines, else on the
+    // line the context menu was opened on, the one last jumped to, or the cursor's. The
+    // alternate screen has none.
+    void markLine();
+    void unmarkLine();
+    void insertBookmark(const QString& name = {});
+    void insertNamedBookmark();
+    void jumpToMark(TerminalMarkKind kind, bool backwards);
+    void jumpToLine(qint64 line);
+    void selectBetweenMarks();
+    void clearToPreviousMark();
+    [[nodiscard]] QList<TerminalMark> bookmarks() const;
+    // The bookmark's name, else the text of its line.
+    [[nodiscard]] QString bookmarkTitle(const TerminalMark& bookmark) const;
+    // Whether Return marks the line it is pressed on: one saved setting for every terminal.
+    [[nodiscard]] static bool automaticallyMarksPromptLines();
+    static void setAutomaticallyMarksPromptLines(bool automatic);
 
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QString visibleText() const;
@@ -99,6 +122,12 @@ class TerminalView final : public QAbstractScrollArea {
     void activateSearchMatch(int index);
     void findNext(bool backwards);
     void closeSearch();
+    void markPromptLine();
+    void paintMarks(QPainter& painter) const;
+    void paintBookmark(QPainter& painter, const TerminalMark& bookmark, const QRectF& line) const;
+    [[nodiscard]] qint64 topLine() const;
+    [[nodiscard]] bool jumpedLineIsCurrent() const;
+    [[nodiscard]] std::pair<qint64, qint64> linesToMark() const;
     void adjustSelectionForTrimmedHistory(int lineCount);
     [[nodiscard]] VTermModifier modifiersFor(QKeyEvent* event) const;
     [[nodiscard]] VTermModifier modifiersFor(Qt::KeyboardModifiers modifiers) const;
@@ -140,6 +169,11 @@ class TerminalView final : public QAbstractScrollArea {
     bool selectionActive_{false};
     CellPosition selectionAnchor_;
     CellPosition selectionHead_;
+    // The line last jumped to, which stays the current one until the view scrolls or the user
+    // types, and the first line the view showed then.
+    std::optional<qint64> jumpedLine_;
+    qint64 jumpedTopLine_{0};
+    std::optional<qint64> contextLine_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

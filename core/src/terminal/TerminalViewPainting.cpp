@@ -63,6 +63,8 @@ void TerminalView::paintEvent(QPaintEvent* event) {
         }
     }
 
+    paintMarks(painter);
+
     const VTermPos cursor = session_.cursorPosition();
     const int cursorDisplayRow =
         (session_.alternateScreen() ? 0 : session_.historyLineCount()) + cursor.row - offset;

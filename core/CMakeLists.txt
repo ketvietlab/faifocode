@@ -195,8 +195,11 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/TerminalMarks.cpp
+    src/terminal/TerminalMarks.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionLines.cpp
 )
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
@@ -214,6 +217,8 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/TerminalMarkMenus.cpp
+    src/terminal/TerminalMarkMenus.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -222,6 +227,7 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalView.h
     src/terminal/TerminalViewContextMenu.cpp
     src/terminal/TerminalViewInput.cpp
+    src/terminal/TerminalViewMarks.cpp
     src/terminal/TerminalViewPainting.cpp
     src/terminal/TerminalViewSearch.cpp
     src/terminal/TerminalViewSelection.cpp
@@ -897,6 +903,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
+
+    add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
+    target_link_libraries(faifocode_terminal_marks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_marks_tests)
+    faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+    set_tests_properties(faifocode_terminal_marks_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_terminal_tests tests/PtyProcessTest.cpp)
     target_link_libraries(faifocode_terminal_tests

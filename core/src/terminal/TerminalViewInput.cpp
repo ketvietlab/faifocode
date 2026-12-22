@@ -13,6 +13,19 @@
 
 namespace faifocode {
 
+#if defined(Q_OS_MACOS)
+namespace {
+
+// Command+Up and Command+Down, which no menu of the host apps uses. The other mark shortcuts
+// belong to FaifoTerm's menu, since FaifoCode has its own actions on those keys.
+bool isMarkJump(const QKeyEvent& event) {
+    return (event.key() == Qt::Key_Up || event.key() == Qt::Key_Down) &&
+           (event.modifiers() & ~Qt::KeypadModifier) == Qt::ControlModifier;
+}
+
+} // namespace
+#endif
+
 bool TerminalView::event(QEvent* event) {
     if (event->type() == QEvent::ShortcutOverride) {
         const auto* keyEvent = static_cast<QKeyEvent*>(event);
@@ -22,7 +35,8 @@ bool TerminalView::event(QEvent* event) {
         }
 #if defined(Q_OS_MACOS)
         if (keyEvent->matches(QKeySequence::Copy) || keyEvent->matches(QKeySequence::Paste) ||
-            keyEvent->matches(QKeySequence::Find) || keyEvent->matches(QKeySequence::SelectAll)) {
+            keyEvent->matches(QKeySequence::Find) || keyEvent->matches(QKeySequence::SelectAll) ||
+            isMarkJump(*keyEvent)) {
             event->accept();
             return true;
         }
@@ -59,6 +73,11 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
     }
     if (event->matches(QKeySequence::SelectAll)) {
         selectAll();
+        event->accept();
+        return;
+    }
+    if (isMarkJump(*event)) {
+        jumpToMark(TerminalMarkKind::Mark, event->key() == Qt::Key_Up);
         event->accept();
         return;
     }
@@ -111,6 +130,7 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
 #endif
 
     clearSelection();
+    jumpedLine_.reset();
     VTermKey key = VTERM_KEY_NONE;
     switch (event->key()) {
     case Qt::Key_Return:
@@ -171,6 +191,9 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
             typedText_.chop(typedText_.back().isLowSurrogate() && typedText_.size() > 1 ? 2 : 1);
         } else {
             forgetTypedText();
+        }
+        if (key == VTERM_KEY_ENTER && modifiersFor(event) == VTERM_MOD_NONE) {
+            markPromptLine();
         }
         session_.sendKey(key, modifiersFor(event));
         event->accept();

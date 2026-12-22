@@ -78,6 +78,13 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     });
     connect(&session_, &TerminalSession::historyTrimmed, this,
             &TerminalView::adjustSelectionForTrimmedHistory);
+    connect(&session_.marks(), &TerminalMarks::changed, this, &TerminalView::requestRender);
+    connect(&session_, &TerminalSession::linesMoved, this, [this](const TerminalLineMap& map) {
+        if (jumpedLine_)
+            jumpedLine_ = map(*jumpedLine_);
+        if (contextLine_)
+            contextLine_ = map(*contextLine_);
+    });
     connect(&session_, &TerminalSession::alternateScreenChanged, this, [this] {
         clearSelection();
         updateScrollBar(true);

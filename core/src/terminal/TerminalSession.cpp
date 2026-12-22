@@ -18,7 +18,7 @@ TerminalSession::TerminalSession(QObject* parent)
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
-        nullptr,
+        &TerminalSession::moveRectCallback,
         &TerminalSession::cursorCallback,
         &TerminalSession::propertyCallback,
         &TerminalSession::bellCallback,
@@ -113,9 +113,7 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
     if (nextRows == rows_ && nextColumns == columns_) {
         return;
     }
-    rows_ = nextRows;
-    columns_ = nextColumns;
-    vterm_set_size(terminal_, rows_, columns_);
+    resizeScreen(nextRows, nextColumns);
     process_.resizeTerminal(rows_, columns_);
     emit contentChanged();
 }
@@ -125,7 +123,10 @@ void TerminalSession::reset() {
     synchronizedOutput_ = false;
     contentChangePending_ = false;
     synchronizedOutputScan_.clear();
+    // Every line so far is gone.
+    firstLine_ += history_.size() + rows_;
     history_.clear();
+    marks_.clear();
     pendingTitle_.clear();
     cursor_ = VTermPos{0, 0};
     cursorVisible_ = true;
@@ -139,7 +140,7 @@ void TerminalSession::clearScrollback() {
     if (history_.isEmpty()) {
         return;
     }
-    history_.clear();
+    dropHistory(history_.size());
     emit contentChanged();
 }
 
@@ -278,8 +279,6 @@ void TerminalSession::outputCallback(const char* bytes, const size_t length, voi
     session->process_.send(output);
 }
 
-int TerminalSession::damageCallback(VTermRect, void*) { return 1; }
-
 int TerminalSession::cursorCallback(const VTermPos position, VTermPos, const int visible,
                                     void* user) {
     auto* session = static_cast<TerminalSession*>(user);
@@ -324,12 +323,16 @@ int TerminalSession::resizeCallback(int, int, void*) { return 1; }
 int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
                                             void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (!session->keepScrolledRows_) {
+        return 1;
+    }
+    ++session->pushedRows_;
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
     if (session->history_.size() > maximumScrollbackLines) {
         const int removed = session->history_.size() - maximumScrollbackLines;
-        session->history_.remove(0, removed);
+        session->dropHistory(removed);
         emit session->historyTrimmed(removed);
     }
     return 1;
@@ -340,6 +343,7 @@ int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* c
     if (session->history_.isEmpty()) {
         return 0;
     }
+    ++session->poppedRows_;
     const QVector<VTermScreenCell> line = session->history_.takeLast();
     std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     std::memcpy(cells, line.constData(),
@@ -349,7 +353,8 @@ int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* c
 }
 
 int TerminalSession::scrollbackClearCallback(void* user) {
-    static_cast<TerminalSession*>(user)->history_.clear();
+    auto* session = static_cast<TerminalSession*>(user);
+    session->dropHistory(session->history_.size());
     return 1;
 }
 
