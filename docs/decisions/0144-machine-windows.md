@@ -175,10 +175,11 @@ hold a different file at the same path, so nothing resolves such a path here.
   instructions and references outside itself are removed; one that does not
   draw opens as text.
 - **Links.** A file link opens the machine's file at its line and a diff link
-  opens the machine's diff. The target is compared as text with the machine's
-  worktrees, and the daemon checks symlinks on its own disk. A link outside the
-  worktrees, to a network location, to a folder, or to a file that is neither
-  text nor an image is refused with the reason.
+  opens the machine's diff, or the file when it has no changes, as on This Mac.
+  The target is compared as text with the machine's worktrees, and the daemon
+  checks symlinks on its own disk. A link outside the worktrees, to a network
+  location, to a folder, or to a file that is neither text nor an image is
+  refused with the reason.
 - **Transcript images.** Rows carry a `faifocode-machine-image:` source instead
   of a file URL. `MachineImages` reads each through `session.media.read` into an
   owner-only temporary folder: four reads at a time, 300 kept, bytes checked by
