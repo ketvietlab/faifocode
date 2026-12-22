@@ -219,8 +219,9 @@ double-click does the System Settings title bar action, Zoom by default, which f
 without entering full screen. In full screen macOS hides the buttons until the pointer reaches
 the top edge, as in other apps. `FAIFOCODE_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
 and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
-Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
-window buttons, which the system draws. Older Qt and FaifoCode keep the system title bar.
+Connections, Files & Editor or Source Control entries. Offscreen captures (`--screenshot`) on
+macOS draw the window buttons and leave out the menus, which belong to the system's menu bar.
+Older Qt and FaifoCode keep the system title bar.
 
 The sidebar toggle sits after the window buttons (at the top left without them, and in full screen,
 where macOS hides them) and stays there when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
