@@ -82,6 +82,20 @@ if(libvterm_reflow_top_at EQUAL -1)
 endif()
 string(REPLACE "${libvterm_reflow_top_upstream}" "${libvterm_reflow_top_fixed}"
                libvterm_screen "${libvterm_screen}")
+# The same function shifts rows down within the new screen and leaves the flags of the rows it
+# shifted at the top. A row taken back from the scrollback then keeps a flag that says it continues
+# the row above, and the next resize joins two separate lines. Clear it.
+set(libvterm_reflow_pop_upstream
+    "VTermPos pos = { .row = new_row };")
+set(libvterm_reflow_pop_fixed
+    "VTermPos pos = { .row = new_row };
+      new_lineinfo[new_row] = (VTermLineInfo){ 0 }; /* FaifoCode: a line of its own (core/cmake/Dependencies.cmake) */")
+string(FIND "${libvterm_screen}" "${libvterm_reflow_pop_upstream}" libvterm_reflow_pop_at)
+if(libvterm_reflow_pop_at EQUAL -1)
+    message(FATAL_ERROR "libvterm's scrollback backfill changed; review the joined lines fix")
+endif()
+string(REPLACE "${libvterm_reflow_pop_upstream}" "${libvterm_reflow_pop_fixed}"
+               libvterm_screen "${libvterm_screen}")
 set(libvterm_screen_copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/screen.c")
 if(EXISTS "${libvterm_screen_copy}")
     file(READ "${libvterm_screen_copy}" libvterm_screen_written)

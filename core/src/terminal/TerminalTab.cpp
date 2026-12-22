@@ -105,7 +105,11 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             [this](const int exitCode) { setTitle(QStringLiteral("Exited (%1)").arg(exitCode)); });
 }
 
-TerminalTab::~TerminalTab() { stop(); }
+TerminalTab::~TerminalTab() {
+    stop();
+    // The view uses the session until it is gone: a focused one still reports losing the focus.
+    delete terminal_;
+}
 
 bool TerminalTab::powerShellPromptVisible() const {
     // The screen ends with a prompt such as `PS C:\Users\me>`. A long prompt wraps, so the

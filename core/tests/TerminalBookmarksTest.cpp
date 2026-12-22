@@ -418,9 +418,11 @@ void TerminalBookmarksTest::listsBookmarksInTheMenu() {
 
     session.feedOutput("make && make test");
     view.insertBookmark();
+    session.feedOutput("\r\n");
     printLines(session, 40);
     session.feedOutput("later");
     view.insertBookmark(QStringLiteral("Green run"));
+    session.feedOutput("\r\n");
     printLines(session, 40);
     emit list->aboutToShow();
     const QList<QAction*> actions = list->actions();
