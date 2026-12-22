@@ -222,6 +222,7 @@ class MachineImageSendTest final : public QObject {
         QVERIFY(readFile(machine.fixture.path("provider.log")).contains("inline text"));
         QCOMPARE(machine.userRows(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(!machine.manager->isRunning(machine.worktree), patience);
+        QVERIFY(machine.errors->isEmpty());
 
         machine.send("hang", {imageAttachment(photo)});
         QTRY_VERIFY2_WITH_TIMEOUT(machine.accepted->size() == 2, qPrintable(machine.error()),
@@ -242,7 +243,10 @@ class MachineImageSendTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(machine.steeredImages().size(), 1, patience);
         QCOMPARE(machine.steeredImages().first(), readFile(photo));
         QCOMPARE(machine.turns(), 2);
-        QVERIFY(machine.errors->isEmpty());
+        // Guidance sent before the turn has its id is refused, and the loop above tries again.
+        for (const QVariantList& error : *machine.errors)
+            QVERIFY2(error.first().toString().contains("not ready for steering"),
+                     qPrintable(error.first().toString()));
     }
 
     void limitsAreCheckedBeforeAnythingIsSent() {
