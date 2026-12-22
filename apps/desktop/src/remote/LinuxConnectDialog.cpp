@@ -10,6 +10,7 @@
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
 #include "control/ControlV2Client.h"
+#include "control/RelayAccess.h"
 #include "remote/LinuxMachineModel.h"
 
 #include <QCoreApplication>
@@ -223,12 +224,14 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         const bool entitled = signedIn && modelGuard && modelGuard->relayEntitled();
         relay.gate->setVisible(!entitled);
         relay.gate->setText(
-            signedIn ? tr("Pairing through the FaifoCode Relay requires Relay access. Use SSH, "
-                          "or upgrade your KetSuite account to pair through the Relay.")
+            signedIn ? remote::relayAccessHint()
                      : tr("Sign in with the KetSuite account FaifoEngine on Linux uses to pair "
                           "through the FaifoCode Relay."));
         relay.signIn->setVisible(!signedIn);
         relay.pairing->setVisible(entitled);
+        // Access is back: a refusal shown before it is no longer true.
+        if (entitled && relay.feedback->text() == remote::relayAccessHint())
+            showFeedback(relay.feedback, {});
     };
     const auto showMode = [=](const int index) {
         const bool isSsh = index == 0;
@@ -412,7 +415,8 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                                           return;
                                       *claiming = false;
                                       if (!error.isEmpty()) {
-                                          showFeedback(relay.feedback, error, true);
+                                          showFeedback(relay.feedback,
+                                                       remote::relayErrorText(error), true);
                                           return;
                                       }
                                       *ticketId = ticket;
@@ -438,6 +442,11 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                     if (!dialogGuard || !clientGuard)
                         return;
                     *claiming = false;
+                    if (remote::relayAccessRefused(error)) {
+                        approval->stop();
+                        showFeedback(relay.feedback, remote::relayAccessHint(), true);
+                        return;
+                    }
                     if (!error.isEmpty())
                         return; // the next tick asks again
                     const auto ticket = value.toObject();

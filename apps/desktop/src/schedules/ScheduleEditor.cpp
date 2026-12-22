@@ -26,7 +26,7 @@
 namespace faifocode {
 namespace {
 
-QStringList zoneChoices(const QString& current) {
+QStringList zoneChoices(const QString& current, const QString& machine) {
     QStringList zones{QStringLiteral("Asia/Ho_Chi_Minh"), QStringLiteral("UTC"),
                       QStringLiteral("Asia/Bangkok"),     QStringLiteral("Asia/Singapore"),
                       QStringLiteral("Asia/Tokyo"),       QStringLiteral("Europe/London"),
@@ -35,6 +35,8 @@ QStringList zoneChoices(const QString& current) {
     const QString system = QString::fromUtf8(QTimeZone::systemTimeZoneId());
     if (!system.isEmpty() && !zones.contains(system))
         zones.prepend(system);
+    if (!machine.isEmpty() && !zones.contains(machine))
+        zones.prepend(machine);
     if (!current.isEmpty() && !zones.contains(current))
         zones.prepend(current);
     return zones;
@@ -260,7 +262,7 @@ void ScheduleEditor::fill() {
     const ScheduleRule fields = rule.value_or(ScheduleRule{});
     const QString timezone = fields.timezone.isEmpty() ? QStringLiteral("UTC") : fields.timezone;
     timezone_->clear();
-    for (const QString& zone : zoneChoices(timezone))
+    for (const QString& zone : zoneChoices(timezone, client_->machineTimeZone()))
         timezone_->addItem(zone, zone);
     choose(timezone_, timezone);
     const QStringList kinds{QStringLiteral("once"), QStringLiteral("daily"),

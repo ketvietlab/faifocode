@@ -83,7 +83,8 @@ struct Fixture {
         QStringList found;
         if (!file.open(QIODevice::ReadOnly))
             return found;
-        for (const QByteArray& line : file.readAll().split('\n'))
+        // The fake writes text mode, so its lines end in CRLF on Windows.
+        for (const QByteArray& line : file.readAll().replace("\r\n", "\n").split('\n'))
             if (line.startsWith(prefix.toUtf8()))
                 found.append(QString::fromUtf8(line.mid(prefix.size())));
         return found;
