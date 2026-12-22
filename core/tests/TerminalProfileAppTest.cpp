@@ -177,6 +177,40 @@ class TerminalProfileAppTest final : public QObject {
         QCOMPARE(redTab->view()->font().pixelSize(), 14);
     }
 
+    void aRunningTabTakesItsProfilesCursor() {
+        const QColor magenta(0xff, 0x00, 0xff);
+        const QString id = addProfile(QStringLiteral("Bar"), [&magenta](auto& profile) {
+            profile.colors.insert(QStringLiteral("cursor"), magenta.name());
+            profile.cursorShape = TerminalCursorShape::Bar;
+            profile.cursorBlink = false;
+        });
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        TerminalTab* tab = window.currentTab();
+        QTRY_VERIFY(tab->isRunning() && tab->view()->hasFocus());
+        // A line is drawn in the cursor's own color; a block lets the text under it show.
+        const auto cursorLine = [tab, &magenta] {
+            const QImage image = tab->view()->viewport()->grab().toImage();
+            QRect line;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == magenta)
+                        line |= QRect(x, y, 1, 1);
+            return line.size();
+        };
+        QVERIFY(cursorLine().isEmpty());
+
+        window.setTabProfile(tab, id);
+        QTRY_COMPARE(cursorLine(), QSize(2, 22));
+        TerminalProfile edited = store().profile(id);
+        edited.cursorShape = TerminalCursorShape::Underline;
+        store().update(edited);
+        QTRY_COMPARE(cursorLine().height(), 2);
+        QVERIFY(cursorLine().width() > 2);
+    }
+
     void aRunningTabKeepsItsShellUntilItsNextStart() {
         const QString other = addProfile(QStringLiteral("Other"), [](auto& profile) {
             profile.colors.insert(QStringLiteral("bg"), QStringLiteral("#101040"));
