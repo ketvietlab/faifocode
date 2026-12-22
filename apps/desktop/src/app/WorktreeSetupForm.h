@@ -31,23 +31,39 @@ class WorktreeSetupScroll final : public QScrollArea {
     }
     [[nodiscard]] QSize sizeHint() const override {
         const int wide = qMax(width(), 320);
-        const QLayout* layout = widget()->layout();
-        const int tall = layout->hasHeightForWidth() ? layout->heightForWidth(wide)
-                                                     : layout->sizeHint().height();
-        return {wide, tall};
+        return {wide, heightAt(wide)};
     }
     [[nodiscard]] QSize minimumSizeHint() const override { return {280, 64}; }
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() == QEvent::LayoutRequest)
+        if (event->type() == QEvent::LayoutRequest) {
             updateGeometry();
+            fit();
+        }
         return QScrollArea::eventFilter(watched, event);
     }
     void resizeEvent(QResizeEvent* event) override {
         QScrollArea::resizeEvent(event);
         if (event->oldSize().width() != event->size().width())
             updateGeometry();
+        fit();
+    }
+
+  private:
+    [[nodiscard]] int heightAt(const int wide) const {
+        const QLayout* layout = widget()->layout();
+        return layout->hasHeightForWidth() ? layout->heightForWidth(wide)
+                                           : layout->sizeHint().height();
+    }
+    // A scroll bar narrows the form, which wraps its text into more lines and so keeps the bar
+    // although everything fits without it. Whether it is needed is asked for the full width.
+    void fit() {
+        const QSize room = maximumViewportSize();
+        const auto wanted = heightAt(room.width()) <= room.height() ? Qt::ScrollBarAlwaysOff
+                                                                    : Qt::ScrollBarAsNeeded;
+        if (verticalScrollBarPolicy() != wanted)
+            setVerticalScrollBarPolicy(wanted);
     }
 };
 } // namespace faifocode

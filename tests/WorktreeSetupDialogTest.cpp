@@ -3,6 +3,7 @@
 #include "FaifoBanner.h"
 #include "FaifoDialog.h"
 #include "FaifoTextArea.h"
+#include "app/WorktreeSetupForm.h"
 #include "ui/Theme.h"
 
 #include <QAbstractButton>
@@ -16,6 +17,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QVBoxLayout>
 #include <QtTest>
 
 namespace {
@@ -207,9 +209,11 @@ class WorktreeSetupDialogTest final : public QObject {
         button("worktreeSetupRead")->click();
         QVERIFY(start->isEnabled());
         look("2-approve-here");
-        // What the user must tick is in view without scrolling, in a window of this size.
+        // What the user must tick is in view without scrolling. The room above the usual window is
+        // for a font that wraps a line or two more.
+        window_->resize(900, 880);
         const auto* read = button("worktreeSetupRead");
-        QCOMPARE(read->visibleRegion().boundingRect(), read->rect());
+        QTRY_COMPARE(read->visibleRegion().boundingRect(), read->rect());
         // The approval is for the file: building as well needs no other.
         button("worktreeSetupBuild")->click();
         QVERIFY(button("worktreeSetupRead")->isChecked());
@@ -259,6 +263,29 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(shown("worktreeSetupRead") && !shown("worktreeSetupWithdraw"));
         QVERIFY(!button("worktreeSetupStart")->isEnabled());
         QVERIFY(daemon.starts.isEmpty());
+    }
+
+    // The scroll bar takes width, which wraps the text into more lines. It still goes away once
+    // everything fits without it.
+    void theScrollBarDoesNotKeepItselfNeeded() {
+        auto* form = new faifocode::WorktreeSetupForm;
+        auto* layout = new QVBoxLayout(form);
+        auto* label = new QLabel(QStringLiteral("some words to wrap ").repeated(20), form);
+        label->setWordWrap(true);
+        layout->addWidget(label);
+        faifocode::WorktreeSetupScroll scroll(form);
+        const int bar = scroll.verticalScrollBar()->sizeHint().width();
+        int wide = 300;
+        while (wide < 600 && layout->heightForWidth(wide) == layout->heightForWidth(wide - bar))
+            ++wide;
+        const int tall = layout->heightForWidth(wide);
+        QVERIFY(tall < layout->heightForWidth(wide - bar));
+        scroll.resize(wide, tall - 20);
+        scroll.show();
+        QTRY_VERIFY(scroll.verticalScrollBar()->isVisible());
+        scroll.resize(wide, tall);
+        QTRY_VERIFY(!scroll.verticalScrollBar()->isVisible());
+        QCOMPARE(form->size(), QSize(wide, tall));
     }
 
     // A larger interface in the same window scrolls: the buttons stay in the card and the
