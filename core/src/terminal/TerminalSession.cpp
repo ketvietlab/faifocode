@@ -356,10 +356,15 @@ int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* c
     }
     const QVector<VTermScreenCell> line = session->history_.takeLast();
     ++session->poppedRows_;
+    const int kept = std::min(columns, static_cast<int>(line.size()));
     std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    std::memcpy(cells, line.constData(),
-                static_cast<size_t>(std::min(columns, static_cast<int>(line.size()))) *
-                    sizeof(VTermScreenCell));
+    std::memcpy(cells, line.constData(), static_cast<size_t>(kept) * sizeof(VTermScreenCell));
+    // libvterm steps over the row by cell width; a width of 0 would never reach its end.
+    for (int column = kept; column < columns; ++column) {
+        cells[column].width = 1;
+        cells[column].fg.type = VTERM_COLOR_DEFAULT_FG;
+        cells[column].bg.type = VTERM_COLOR_DEFAULT_BG;
+    }
     return 1;
 }
 

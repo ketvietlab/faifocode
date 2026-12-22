@@ -147,6 +147,20 @@ Qt application shell
   process transport. `PtyProcess` keeps one public API and delegates to a
   `PtyBackend`: `PtyBackendPosix.cpp` (forkpty) or `PtyBackendWindows.cpp` (ConPTY, chosen by
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
+  `TerminalSession` also reports what the shell says about itself (OSC 133 and OSC 7;
+  [ADR](decisions/2026-12-22-terminal-shell-integration.md)):
+  - `currentDirectory()` and `currentDirectoryChanged`: the shell's directory, empty while it is on
+    another computer. The path is not checked.
+  - `commands()`, `commandsChanged` and `commandFinished`: each command with its prompt row, output
+    rows, text, exit code and times. Rows change with scrolling; `id` does not. Rows are -1 when they
+    are not kept and while the alternate screen shows.
+  - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
+    An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
+
+  These come from program output, so they are annotations: nothing may be run, opened or sent only
+  because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
+  records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
+  `core/resources/shell-integration`.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a

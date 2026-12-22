@@ -51,6 +51,9 @@ Qt application shell
   reaped by a shared reaper thread, and killed after 2 s if it ignores the
   hangup. At application exit the reaper is joined once its shells are gone, so
   quitting right after closing a terminal leaves no stray shell behind.
+  `ShellIntegration` starts zsh, bash and fish with a script that marks prompts, commands
+  and the directory; `TerminalSession` turns the marks into `commands()` and
+  `currentDirectory()` (see `docs/architecture.md`).
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, Finder open requests, and LaunchServices
   metadata, while reusing `terminal_core` and `terminal_ui` unchanged. The
