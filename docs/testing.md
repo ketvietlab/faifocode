@@ -1403,7 +1403,7 @@ capability opt-in still rejects start/stop until the exact epoch ACK, and that
 review revocation removes authority. An unverified adapter remains a negative
 control even after ACK; these tests never launch provider binaries.
 
-For an explicit, no-inference check against an already installed SDK 0.3.322,
+For an explicit, no-inference check against an already installed SDK 0.3.354,
 set `FAIFOCODE_CLAUDE_SDK_DIRECTORY` to that SDK package directory and run:
 
 ```sh
