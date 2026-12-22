@@ -107,14 +107,22 @@ inline QString TranscriptSanitizer::text(QString value) {
     // The scheme starts at the first letter of the scheme-character run before "://". Matching
     // starts only at such a run and never backtracks into it, so long output without "://"
     // stays linear when PCRE2 runs without JIT.
-    // A single quote may belong to the URL or close the quoting around it. Before an '@' of the
-    // authority it belongs unless punctuation that ends a quoted string follows it; after that,
-    // only when a letter, a digit or another character of a URL value follows it.
-    static const QRegularExpression embeddedUrl(
-        QStringLiteral(R"((?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://)"
-                       R"((?=[^\s"<>]))"
-                       R"((?:(?:[^\s"'<>/?#@]++|'(?![\s,;:)\]}]|$))*+@)*+)"
-                       R"((?:[^\s"'<>]++|'(?=[\p{L}\p{N}_~%-]))*+))"));
+    // A single quote may belong to the URL or close the quoting around it, and guessing wrong
+    // leaves the rest of a credential or of a sensitive value as written. So it belongs to the
+    // URL unless punctuation leads from it to the next URL of a list, or to the next quoted
+    // string when a quote also opened this URL (group 1), or, after the authority, only
+    // punctuation follows it up to the end of the word. A host has no quote, so one there ends
+    // the URL.
+    static const QRegularExpression embeddedUrl(QStringLiteral(
+        R"re((')?+(?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://(?=[^\s"<>]))re"
+        // user information
+        R"re((?:(?:[^\s"'<>/?#@]++|'(?![,;:|+(){}\[\]]++(?:(?(1)'|(?!))|)re"
+        R"re([A-Za-z][A-Za-z0-9+.-]*+://)))*+@)*+)re"
+        // host and port
+        R"re([^\s"'<>/?#]*+)re"
+        // path, query and fragment
+        R"re((?:[/?#](?:[^\s"'<>]++|'(?![,;:|+(){}\[\]]++(?:(?(1)'|(?!))|)re"
+        R"re([A-Za-z][A-Za-z0-9+.-]*+://))(?![,;:.!?|&(){}\[\]]*+(?:[\s"<>]|$)))*+)?+))re"));
     // Matches share the input QString. Mutating it per URL detaches/copies the entire
     // remaining text each time; build one output while traversing the immutable input.
     auto matches = embeddedUrl.globalMatch(value);
@@ -125,9 +133,9 @@ inline QString TranscriptSanitizer::text(QString value) {
     qsizetype offset = 0;
     while (matches.hasNext()) {
         const auto match = matches.next();
-        result.append(QStringView(value).mid(offset, match.capturedStart(1) - offset));
-        result.append(url(match.captured(1)));
-        offset = match.capturedEnd(1);
+        result.append(QStringView(value).mid(offset, match.capturedStart(2) - offset));
+        result.append(url(match.captured(2)));
+        offset = match.capturedEnd(2);
     }
     result.append(QStringView(value).mid(offset));
     return result;
