@@ -1131,6 +1131,19 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
         QCOMPARE(TranscriptSanitizer::text(file), file);
     QCOMPARE(TranscriptSanitizer::text(QStringLiteral("C:/work/token=leak")),
              QStringLiteral("C:/work/token=[redacted]"));
+    // One letter does not make a drive, and a drive path hides no secret: a query or a
+    // fragment of assignments is redacted either way.
+    for (const QString& link :
+         {QStringLiteral("x:login?access_token=sample"), QStringLiteral("x:login#code=sample"),
+          QStringLiteral("C:/work/a.md?access_token=sample"),
+          QStringLiteral("C:/work/a.md#code=sample"),
+          QStringLiteral("C:\\work\\a.md?access_token=sample"),
+          QStringLiteral("C:\\work\\a.md#code=sample"),
+          QStringLiteral("x://user:sample@host/login")}) {
+        const QString safe = TranscriptSanitizer::text(link);
+        QVERIFY2(!safe.contains(QStringLiteral("sample")), qPrintable(safe));
+        QVERIFY2(safe.contains(QStringLiteral("redacted")), qPrintable(safe));
+    }
 }
 
 void AgentWorkspaceViewTest::coversVersionedTranscriptCorpus() {

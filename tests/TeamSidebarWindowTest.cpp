@@ -607,16 +607,14 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
                 using faifocode::attention::Board;
                 const auto results = [] { return Board::instance().total().results; };
-                const auto openSolo = [&window] {
-                    bool found = false;
+                const auto soloRows = [&window] {
+                    QList<QAbstractButton*> rows;
                     for (auto* row : window.findChildren<QAbstractButton*>(
                              QStringLiteral("productConversationButton")))
                         if (row->property("conversationId").toString() ==
-                            window.property("soloId").toString()) {
-                            row->click();
-                            found = true;
-                        }
-                    return found;
+                            window.property("soloId").toString())
+                            rows.append(row);
+                    return rows;
                 };
                 faifocode::AgentSessionManager* manager = nullptr;
                 QTRY_VERIFY_WITH_TIMEOUT(
@@ -635,7 +633,8 @@ class TeamSidebarWindowTest final : public QObject {
                     return agent != nullptr && agent->isVisible();
                 };
                 // The manager knows the conversation before the sidebar has its row.
-                QTRY_VERIFY(openSolo());
+                QTRY_COMPARE(soloRows().size(), 1);
+                soloRows().constFirst()->click();
                 QTRY_VERIFY(shown());
                 QTest::qWait(300);
                 daemon.finishTurn("s-solo");
@@ -663,7 +662,8 @@ class TeamSidebarWindowTest final : public QObject {
                     QVERIFY(!solo().value("seen").toBool());
                     QVERIFY(!daemon.commands.contains("session.mark_seen"));
 
-                    QTRY_VERIFY(openSolo());
+                    QTRY_COMPARE(soloRows().size(), 1);
+                    soloRows().constFirst()->click();
                     QTRY_VERIFY(shown());
                     QTRY_COMPARE(results(), 0);
                     QTRY_VERIFY(daemon.commands.contains("session.mark_seen"));
