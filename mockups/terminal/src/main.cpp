@@ -4,13 +4,13 @@
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
-//   --marks                         draw marks and a named bookmark on the demo output
+//   --marks                         mark the demo's commands and bookmark two of them
 //   --menu=<object name>            open that menu, such as terminalBookmarksMenu
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
-#include "MarksOverlay.h"
 #include "TerminalMockWindow.h"
+#include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 
@@ -41,6 +41,27 @@ QString extractDemoScript() {
         return {};
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return path;
+}
+
+// The script prints its commands instead of taking them from Return, so they are marked here: a
+// mark, a bookmark without a name and one with a name.
+void markDemo(const faifocode::TerminalTab& tab) {
+    using faifocode::TerminalMarkKind;
+    auto* session = tab.findChild<faifocode::TerminalSession*>();
+    if (session == nullptr)
+        return;
+    for (int row = 0; row < session->contentLineCount(); ++row) {
+        const QString text = session->lineText(row);
+        const qint64 line = session->firstLine() + row;
+        if (text.startsWith(QStringLiteral("$ git")))
+            session->marks().add({.line = line});
+        else if (text == QStringLiteral("$ ls"))
+            session->marks().add({.line = line, .kind = TerminalMarkKind::Bookmark});
+        else if (text.startsWith(QStringLiteral("$ ctest")))
+            session->marks().add({.line = line,
+                                  .kind = TerminalMarkKind::Bookmark,
+                                  .name = QStringLiteral("Green run")});
+    }
 }
 
 // Opens the menu that holds `name` and then `name` itself, as the pointer would.
@@ -89,7 +110,7 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("Open Find in terminal with <text>."),
                                   QStringLiteral("text"));
     const QCommandLineOption marks(QStringLiteral("marks"),
-                                   QStringLiteral("Draw marks and a bookmark on the demo."));
+                                   QStringLiteral("Mark and bookmark the demo's commands."));
     const QCommandLineOption menu(QStringLiteral("menu"), QStringLiteral("Open a menu."),
                                   QStringLiteral("name"));
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
@@ -132,7 +153,7 @@ int main(int argc, char* argv[]) {
     window->show();
 
     if (parser.isSet(marks))
-        new MarksOverlay(window->currentTab()->view(), 22);
+        QTimer::singleShot(2500, window, [window] { markDemo(*window->currentTab()); });
     if (parser.isSet(menu)) {
         // The in-window menu bar, so a capture shows the menus where they open.
         window->menuBar()->setNativeMenuBar(false);

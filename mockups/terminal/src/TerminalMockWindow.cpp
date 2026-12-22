@@ -8,6 +8,7 @@
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
+#include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
@@ -176,7 +177,14 @@ void TerminalMockWindow::createMenus() {
     edit->addSeparator();
     add(edit, QStringLiteral("Find…"), QKeySequence::Find,
         onView(&faifocode::TerminalView::openSearch));
-    createMarkMenus(edit);
+    edit->addSeparator();
+    faifocode::addTerminalMarkMenus(
+        edit,
+        [this] {
+            faifocode::TerminalTab* tab = currentTab();
+            return tab == nullptr ? nullptr : tab->view();
+        },
+        true);
 
     QMenu* shell = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shell, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),
@@ -235,42 +243,6 @@ void TerminalMockWindow::createMenus() {
         box.setInformativeText(QStringLiteral("A lightweight native terminal for macOS."));
         box.exec();
     });
-}
-
-// Marks and Bookmarks as macOS Terminal has them (#604), with its shortcuts. Drawn only: core
-// brings the behaviour.
-void TerminalMockWindow::createMarkMenus(QMenu* edit) {
-    const auto add = [](QMenu* menu, const QString& text, const char* keys = "") {
-        QAction* action = menu->addAction(text);
-        action->setShortcut(QKeySequence(QString::fromLatin1(keys), QKeySequence::PortableText));
-        return action;
-    };
-    edit->addSeparator();
-    QMenu* marks = edit->addMenu(QStringLiteral("Marks"));
-    marks->setObjectName(QStringLiteral("terminalMarksMenu"));
-    add(marks, QStringLiteral("Mark"), "Ctrl+U");
-    add(marks, QStringLiteral("Unmark"), "Ctrl+Shift+U");
-    QAction* automatic = add(marks, QStringLiteral("Automatically Mark Prompt Lines"));
-    automatic->setCheckable(true);
-    automatic->setChecked(true);
-    marks->addSeparator();
-    add(marks, QStringLiteral("Jump to Previous Mark"), "Ctrl+Up");
-    add(marks, QStringLiteral("Jump to Next Mark"), "Ctrl+Down");
-    marks->addSeparator();
-    add(marks, QStringLiteral("Select Between Marks"), "Ctrl+Shift+A");
-    add(marks, QStringLiteral("Clear to Previous Mark"), "Ctrl+L");
-
-    QMenu* bookmarks = edit->addMenu(QStringLiteral("Bookmarks"));
-    bookmarks->setObjectName(QStringLiteral("terminalBookmarksMenu"));
-    add(bookmarks, QStringLiteral("Insert Bookmark"), "Ctrl+Shift+M");
-    add(bookmarks, QStringLiteral("Insert Bookmark with Name…"), "Ctrl+Alt+Shift+M");
-    bookmarks->addSeparator();
-    add(bookmarks, QStringLiteral("Jump to Previous Bookmark"), "Ctrl+Alt+Up");
-    add(bookmarks, QStringLiteral("Jump to Next Bookmark"), "Ctrl+Alt+Down");
-    bookmarks->addSeparator();
-    // A bookmark without a name lists the text of its line.
-    add(bookmarks, QStringLiteral("$ git status --short --branch"));
-    add(bookmarks, QStringLiteral("Green run"));
 }
 
 void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath) {

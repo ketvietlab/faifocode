@@ -49,11 +49,14 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --demo --light --marks --menu=terminalBookmarksMenu --screenshot=bookmarks.png
 FaifoTermMock --cwd=<folder> --zoom=1.25
 ```
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
-the first tab. The prompt and tab titles come from your own shell, so captures
+the first tab. `--marks` adds a mark and two bookmarks to its commands, and
+`--menu` opens a menu by its object name (`terminalMarksMenu`,
+`terminalBookmarksMenu`) above the window. The prompt and tab titles come from your own shell, so captures
 show your user and host name: do not commit them.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the

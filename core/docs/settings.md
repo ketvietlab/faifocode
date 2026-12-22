@@ -24,6 +24,11 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+`terminal/automaticallyMarkPromptLines` (default on) is not part of
+`AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
+in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
+so a change applies to every open terminal at once.
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the

@@ -43,9 +43,15 @@ Qt application shell
   `TerminalView` and `TerminalPanel` own painting, selection, clipboard, search,
   and panel actions. `TerminalView` keeps each behaviour in its own file:
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
-  `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`
-  and `TerminalViewContextMenu`; `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
-  the complete UI. `PtyProcess` isolates platform process creation so a ConPTY
+  `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
+  `TerminalViewMarks` and `TerminalViewContextMenu`; `TerminalView.cpp` has setup,
+  theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
+  the complete UI. `TerminalSession` numbers lines from the start of the session:
+  `firstLine()` rises as old lines are trimmed or cleared, and `linesMoved` reports
+  every other change (reflow after a resize, inserted, deleted or erased lines), so a
+  line number keeps naming the same text. `TerminalMarks` holds the marks and
+  bookmarks on those numbers; `toJson` and `restore` save them with a tab's text, and
+  each mark records whether the user, a Return at a prompt or a command placed it. `PtyProcess` isolates platform process creation so a ConPTY
   backend can be added without changing the session or UI contracts. Its PTY
   master is marked close-on-exec right after `forkpty`, so shells and child
   processes started later do not inherit another terminal's master. A process

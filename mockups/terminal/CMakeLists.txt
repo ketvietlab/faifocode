@@ -28,8 +28,8 @@ set(FAIFOCODE_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(FAIFOCODE_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${faifocode_root}/core" core EXCLUDE_FROM_ALL)
 
-qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE src/main.cpp src/MarksOverlay.cpp
-                  src/MarksOverlay.h src/TerminalMockWindow.cpp src/TerminalMockWindow.h)
+qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE src/main.cpp
+                  src/TerminalMockWindow.cpp src/TerminalMockWindow.h)
 set_target_properties(faifocode_terminal_mock PROPERTIES OUTPUT_NAME "FaifoTermMock")
 
 # Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
