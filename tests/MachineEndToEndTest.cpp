@@ -620,6 +620,19 @@ class MachineEndToEndTest final : public QObject {
             return count;
         };
         QTRY_COMPARE_WITH_TIMEOUT(turns(), 1, patience);
+        // The daemon refuses a second turn while this one runs, so the window sends only once the
+        // machine reports it over.
+        const auto seededState = [&] {
+            const auto answer = ask(backend->daemonClient(), QStringLiteral("session.list"));
+            return answer.value_or(QJsonObject{})
+                .value("sessions")
+                .toArray()
+                .first()
+                .toObject()
+                .value("state")
+                .toString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(seededState(), QStringLiteral("ready"), patience);
 
         // The This Mac window's picker opens the machine's window and stays on This Mac.
         QTRY_VERIFY(pick(macBar, machineId));
