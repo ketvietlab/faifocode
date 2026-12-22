@@ -838,8 +838,9 @@ on another system answers `unsupported`.
   attachment id. It gets the missing bytes, or a full replay when they are no
   longer kept.
 - **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
-  stops at 256 KiB for a session and 512 KiB for a connection; room that comes
-  free goes first to the session with the least on its way.
+  stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
+  connection send in turn, one event of at most 48 KiB at a time, and the one
+  that sent longest ago goes first.
 - **Ending.** Closing sends SIGHUP to the terminal's processes and SIGKILL two
   seconds later, except to those that ignore SIGHUP (`nohup`) or left the
   session (`setsid`, tmux). A detached terminal with no program running closes
