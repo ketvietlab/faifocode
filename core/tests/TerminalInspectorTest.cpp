@@ -300,6 +300,32 @@ class TerminalInspectorTest final : public QObject {
             QVERIFY(!timer->isActive());
     }
 
+    void saysWhenThereIsNoProcessList() {
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        FakeSystem system;
+        TerminalInspector inspector(&window, system);
+        inspector.show();
+        auto* list = named<ProcessListView>(inspector, "inspectorProcesses");
+        const auto* none = named<QLabel>(inspector, "inspectorNoProcesses");
+        QTRY_COMPARE(list->count(), 2);
+        QVERIFY(none->isHidden());
+        list->setCurrentRow(1);
+
+        window.currentTab()->stop();
+        QTRY_VERIFY_WITH_TIMEOUT(!none->isHidden() && list->count() == 0, 3000);
+        QVERIFY(list->isHidden());
+        QVERIFY(!named<faifo::Button>(inspector, "inspectorKill")->isEnabled());
+        QCOMPARE(value(inspector, QStringLiteral("TTY"))->text(),
+                 QStringLiteral("None, the shell has ended"));
+        const qsizetype reads = system.reads.size();
+        QTest::qWait(1200);
+        QCOMPARE(system.reads.size(), reads);
+
+        QVERIFY(window.currentTab()->restart());
+        QTRY_VERIFY_WITH_TIMEOUT(none->isHidden() && list->count() == 2, 5000);
+    }
+
     void signalsOnlyAfterConfirmation_data() {
         QTest::addColumn<QByteArray>("button");
         QTest::addColumn<int>("signal");

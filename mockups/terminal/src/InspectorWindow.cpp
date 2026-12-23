@@ -123,6 +123,10 @@ void InspectorWindow::build() {
     processes_ = new InspectorProcessList;
     processes_->setFixedHeight(scaled(152));
     rows_->addWidget(processes_);
+    noProcesses_ = new QLabel(QStringLiteral("There is no process list for this session."));
+    noProcesses_->setWordWrap(true);
+    noProcesses_->hide();
+    rows_->addWidget(noProcesses_);
     auto* actions = new QHBoxLayout;
     actions->setSpacing(scaled(8));
     for (const QString& action :
@@ -185,7 +189,10 @@ void InspectorWindow::showTab() {
                               {41388, QStringLiteral("npm"), true},
                               {41402, QStringLiteral("node"), true},
                               {41415, QStringLiteral("esbuild"), true}});
-    device_->setText(QStringLiteral("/dev/ttys012"));
+    processes_->setVisible(hasTerminal_);
+    noProcesses_->setVisible(!hasTerminal_);
+    device_->setText(hasTerminal_ ? QStringLiteral("/dev/ttys012")
+                                  : QStringLiteral("None on this computer"));
     shell_->setText(QStringLiteral("/bin/zsh"));
     size_->setText(tab.dimensions);
     scrollback_->setText(QStringLiteral("1,284 of 5,000 lines"));
@@ -199,6 +206,13 @@ void InspectorWindow::showTab() {
 void InspectorWindow::updateSignals() {
     for (auto* button : signals_)
         button->setEnabled(processes_->selected().pid > 0);
+}
+
+void InspectorWindow::showWithoutTerminal() {
+    hasTerminal_ = false;
+    showTab();
+    processes_->clearSelection();
+    processes_->setCurrentRow(-1);
 }
 
 void InspectorWindow::selectForeground() { processes_->setCurrentRow(2); }

@@ -115,7 +115,8 @@ length is limited, leading `NAME=value` assignments are left out, and it is neve
 settings or logs. An argument can still hold a secret, so both are off by default.
 
 The process list reads the system only while the Inspector is on screen, and at most once a second
-for a pane. Hiding or closing the Inspector stops it. **Interrupt**, **Terminate** and **Kill** send
+for a pane. Hiding or closing the Inspector stops it. A session without a terminal on this computer,
+such as one whose shell has ended, has no process list and the Inspector says so. **Interrupt**, **Terminate** and **Kill** send
 SIGINT, SIGTERM and SIGKILL to the selected process alone after a confirmation. The pane's terminal
 is read again just before sending, and nothing is sent unless the same process (pid, start time and
 name) is still on it.

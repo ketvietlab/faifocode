@@ -72,6 +72,7 @@ class TerminalInspector final : public QWidget {
     faifo::TextField* windowTitle_{nullptr};
     QList<faifo::Checkbox*> parts_;
     ProcessListView* processes_{nullptr};
+    QLabel* noProcesses_{nullptr}; // In place of the list without a terminal here.
     QList<faifo::Button*> actions_;
     QLabel* device_{nullptr};
     QLabel* shell_{nullptr};

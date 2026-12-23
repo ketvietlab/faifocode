@@ -141,6 +141,11 @@ void TerminalInspector::build() {
     processes_ = new ProcessListView;
     processes_->setFixedHeight(scaled(152));
     rows_->addWidget(processes_);
+    noProcesses_ = new QLabel(QStringLiteral("There is no process list for this session."));
+    noProcesses_->setObjectName(QStringLiteral("inspectorNoProcesses"));
+    noProcesses_->setWordWrap(true);
+    noProcesses_->hide();
+    rows_->addWidget(noProcesses_);
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(scaled(8));
     actions_.clear();
@@ -284,7 +289,12 @@ void TerminalInspector::showInformation() {
     const TerminalProfileStore& store = TerminalProfileStore::shared();
     const TerminalProfile& profile = store.profile(tab_->profileId());
     const QString device = session.terminalDevice();
-    device_->setText(device.isEmpty() ? QStringLiteral("None, the shell has ended") : device);
+    // Also a running session may have no terminal on this computer.
+    processes_->setVisible(!device.isEmpty());
+    noProcesses_->setVisible(device.isEmpty());
+    device_->setText(!device.isEmpty()     ? device
+                     : session.isRunning() ? QStringLiteral("None on this computer")
+                                           : QStringLiteral("None, the shell has ended"));
     shell_->setText(session.shellPath());
     size_->setText(
         QStringLiteral("%1 columns × %2 rows").arg(session.columns()).arg(session.rows()));

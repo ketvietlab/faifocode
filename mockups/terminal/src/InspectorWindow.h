@@ -30,6 +30,8 @@ class InspectorWindow final : public QWidget {
     // For captures: selects the foreground process and asks before a signal.
     void selectForeground();
     void confirmSignal(const QString& action);
+    // For captures: a session without a terminal on this computer.
+    void showWithoutTerminal();
 
   protected:
     void paintEvent(QPaintEvent* event) override;
@@ -48,6 +50,8 @@ class InspectorWindow final : public QWidget {
     faifo::TextField* windowTitle_{nullptr};
     QList<faifo::Checkbox*> parts_;
     InspectorProcessList* processes_{nullptr};
+    QLabel* noProcesses_{nullptr};
+    bool hasTerminal_{true};
     QList<faifo::Button*> signals_;
     QLabel* device_{nullptr};
     QLabel* shell_{nullptr};

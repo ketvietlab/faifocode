@@ -13,6 +13,7 @@
 //   --inspector                     open the Inspector and capture it beside the window
 //   --signal=<name>                 ask before Interrupt, Terminate or Kill in the Inspector
 //   --tab-title=<text>              name the tab in the Inspector
+//   --no-terminal                   the Inspector of a session without a terminal here
 //   --paste-question=<case>         ask before a paste: lines, control or long
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
@@ -166,8 +167,12 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
+    const QCommandLineOption noTerminal(
+        QStringLiteral("no-terminal"),
+        QStringLiteral("Show the Inspector of a session without a terminal here."));
     parser.addOptions({dark, light, zoom, cwd, demo, find, panes, zoomed, profile, menu, settings,
-                       scroll, inspector, signalName, tabTitle, pasteQuestion, screenshot});
+                       scroll, inspector, signalName, tabTitle, noTerminal, pasteQuestion,
+                       screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -221,15 +226,17 @@ int main(int argc, char* argv[]) {
     }
 
     if (parser.isSet(inspector) || parser.isSet(signalName)) {
-        QTimer::singleShot(
-            2000, window,
-            [window, action = parser.value(signalName), title = parser.value(tabTitle)] {
-                if (!title.isEmpty())
-                    window->setTabTitle(title);
-                auto* panel = window->showInspector();
-                panel->selectForeground();
-                panel->confirmSignal(action);
-            });
+        QTimer::singleShot(2000, window,
+                           [window, action = parser.value(signalName),
+                            title = parser.value(tabTitle), none = parser.isSet(noTerminal)] {
+                               if (!title.isEmpty())
+                                   window->setTabTitle(title);
+                               auto* panel = window->showInspector();
+                               panel->selectForeground();
+                               panel->confirmSignal(action);
+                               if (none)
+                                   panel->showWithoutTerminal();
+                           });
     }
     if (const QString text = parser.value(find); !text.isEmpty()) {
         QTimer::singleShot(3000, window, [window, text] {
