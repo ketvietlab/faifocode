@@ -840,7 +840,7 @@ Basic.ApplicationWindow {
         x: 20
         y: Math.round((Mock.titleBand - height) / 2)
         spacing: 8
-        visible: Mock.drawsMacWindow
+        visible: Mock.drawsMacWindow && !Mock.productShot
         Repeater {
             model: ["#ff5f57", "#febc2e", "#28c840"]
             Rectangle {

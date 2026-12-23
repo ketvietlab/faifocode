@@ -410,6 +410,13 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endforeach()
     endif()
 endif()
+if(WIN32)
+    # The MCP server against a pipe that reports its reply before the request's write.
+    faifocode_add_daemon_test(faifocode_agent_mcp_pipe_tests AgentMcpPipeTest.cpp)
+    add_dependencies(faifocode_agent_mcp_pipe_tests faifoengine)
+    target_compile_definitions(faifocode_agent_mcp_pipe_tests PRIVATE
+        FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
+endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
     faifocode_add_daemon_test(faifocode_linux_probe_wait_tests LinuxProbeWaitTest.cpp)
