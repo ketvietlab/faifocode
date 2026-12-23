@@ -170,6 +170,14 @@ std::optional<TeamError> validReviewPlace(const QJsonValue& value, QString* plac
     return std::nullopt;
 }
 
+std::optional<TeamError> validDeveloperFixesMinor(const QJsonValue& value, bool* allowed) {
+    if (!value.isBool())
+        return refusal(QStringLiteral("invalid_payload"),
+                       QStringLiteral("developer_fixes_minor is true or false."));
+    *allowed = value.toBool();
+    return std::nullopt;
+}
+
 std::optional<TeamError> validBranch(const QString& branch) {
     if (branch.isEmpty())
         return std::nullopt;

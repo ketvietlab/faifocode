@@ -502,7 +502,8 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         if (const auto invalid = teams::rules::validTurnBudget(
                 payload.value(QStringLiteral("turn_budget")), &draft.turnBudget))
             return failure(invalid->code, invalid->message);
-    // T-40: a client that sends neither (an older phone) gets two rounds on the board.
+    // T-40: a client that sends none of these (an older phone) gets two rounds on the board,
+    // with developers closing minor findings themselves.
     if (payload.contains(QStringLiteral("max_rounds")))
         if (const auto invalid = teams::rules::validReviewRounds(
                 payload.value(QStringLiteral("max_rounds")), &draft.maxRounds))
@@ -514,6 +515,10 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     // A client that sends none of these (an older app, a phone) gets a new team's defaults.
     if (const auto invalid = teams::rules::readContextLimits(payload, draft))
         return failure(invalid->code, invalid->message);
+    if (payload.contains(QStringLiteral("developer_fixes_minor")))
+        if (const auto invalid = teams::rules::validDeveloperFixesMinor(
+                payload.value(QStringLiteral("developer_fixes_minor")), &draft.developerFixesMinor))
+            return failure(invalid->code, invalid->message);
     // T-2: a team whose members all run on one provider has that provider as its own.
     draft.provider = members.first().provider;
     for (const MemberPlan& member : std::as_const(members))
