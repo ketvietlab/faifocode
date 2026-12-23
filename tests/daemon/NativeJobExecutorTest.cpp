@@ -527,6 +527,16 @@ class NativeJobExecutorTest final : public QObject {
         QVERIFY(executor.helper.waitForFinished(2000));
     }
 
+    void missingExecutableIsAFailedSpawn() {
+        Executor executor;
+        QVERIFY(executor.start());
+        executor.execute({executor.path() + "/no-such-program"});
+        const auto done = executor.receive("done");
+        QCOMPARE(done.value("state"), "failed");
+        QCOMPARE(done.value("error"), "spawn_failed");
+        QVERIFY(!done.value("root_started").toBool());
+    }
+
     void reconnectAndRepeatedStartDoNotLaunchAgain() {
         Executor executor;
         QVERIFY(executor.start());

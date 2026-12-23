@@ -18,14 +18,26 @@ bool fixture(const QString& path) {
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.write(R"PY(#!/usr/bin/env python3
-import json,os,signal,sys,uuid
+import json,os,signal,sys,time,uuid
 if '--version' in sys.argv:
     print('codex-cli 0.154.0');sys.exit(0)
 root=os.path.dirname(os.path.realpath(__file__))
 thread='';epoch='';history=[];turn='';resume_attempt=0
-def note(event,**fields):
+def append(line):
     with open(root+'/events.jsonl','a') as log:
-        log.write(json.dumps(dict(event=event,pid=os.getpid(),thread=thread,epoch=epoch,**fields))+'\n')
+        log.write(line)
+def note(event,**fields):
+    line=json.dumps(dict(event=event,pid=os.getpid(),thread=thread,epoch=epoch,**fields))+'\n'
+    if os.name!='nt':return append(line)
+    # Windows does not append atomically across processes: two writers can lose a line.
+    import msvcrt
+    with open(root+'/events.lock','a') as lock:
+        while True:
+            lock.seek(0)
+            try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1);break
+            except OSError:time.sleep(0.005)
+        try:append(line)
+        finally:lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
 def emit(value):print(json.dumps(value),flush=True)
 def reply(id,result):emit(dict(id=id,result=result))
 def state():return root+'/'+thread+'.json'
@@ -89,6 +101,11 @@ QList<QJsonObject> events(const QString& folder) {
     while (!file.atEnd())
         result.append(QJsonDocument::fromJson(file.readLine()).object());
     return result;
+}
+// The raw log, for the message of a failed check.
+QByteArray eventLog(const QString& folder) {
+    QFile file(folder + "/events.jsonl");
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 QJsonObject setup(const QString& folder, const QString& session, const QString& epoch,
                   const QString& thread = {}) {
@@ -369,20 +386,22 @@ class CodexSessionIsolationTest final : public QObject {
         adapter.respond(oldId, {{"decision", "stale"}});
         adapter.respond(aId, {{"decision", "A"}});
         adapter.respond(bId, {{"decision", "B"}});
-        QTRY_VERIFY([&] {
-            int approvals = 0;
-            for (const auto& event : events(folder.path())) {
-                if (event.value("event") != "approval")
-                    continue;
-                ++approvals;
-                const auto decision = event.value("decision").toObject().value("decision");
-                if (!(event.value("epoch") == "a2"
-                          ? decision == "A"
-                          : event.value("epoch") == "b1" && decision == "B"))
-                    return false;
-            }
-            return approvals == 2;
-        }());
+        QTRY_VERIFY2(
+            [&] {
+                int approvals = 0;
+                for (const auto& event : events(folder.path())) {
+                    if (event.value("event") != "approval")
+                        continue;
+                    ++approvals;
+                    const auto decision = event.value("decision").toObject().value("decision");
+                    if (!(event.value("epoch") == "a2"
+                              ? decision == "A"
+                              : event.value("epoch") == "b1" && decision == "B"))
+                        return false;
+                }
+                return approvals == 2;
+            }(),
+            eventLog(folder.path()).constData());
         adapter.stop();
     }
 

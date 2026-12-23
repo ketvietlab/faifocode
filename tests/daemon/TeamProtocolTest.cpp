@@ -30,7 +30,8 @@ QJsonObject plan(const QString& reviewerProvider = QStringLiteral("claude"), int
             {"reviewer", QJsonObject{{"provider", reviewerProvider}, {"model", "sonnet"}}}};
 }
 
-// Puts a `git` that fails first on PATH while it lives; with a log, each call adds a line.
+// Puts a `git` that fails first on PATH while it lives; with a log, each call adds a line
+// with its arguments.
 struct FailingGit final {
     QByteArray path = qgetenv("PATH");
     bool installed = false;
@@ -41,7 +42,7 @@ struct FailingGit final {
             return;
         script.write("#!/bin/sh\n");
         if (!log.isEmpty())
-            script.write("printf 'call\\n' >> '" + log.toUtf8() + "'\n");
+            script.write("printf '%s\\n' \"$*\" >> '" + log.toUtf8() + "'\n");
         script.write("exit 1\n");
         script.close();
         installed = script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
@@ -169,6 +170,43 @@ class TeamProtocolTest final : public QObject {
                  QStringLiteral("en"));
     }
 
+    // Whether developers close minor findings themselves comes with team.create, checked as
+    // team.update checks it: true or false, on when absent, and nothing else starts a member.
+    void developersFixMinorFindingsAsTheTeamWasCreated() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto createWith = [&](const QJsonValue& value) {
+            QJsonObject payload{{"repository", fixture.directory.path()},
+                                {"name", "Checkout " + QString::number(sessions(fixture))},
+                                {"merge_policy", "leader"},
+                                {"plan", plan()}};
+            if (!value.isUndefined())
+                payload.insert("developer_fixes_minor", value);
+            return command(fixture, "team.create", payload);
+        };
+        for (const QJsonValue& bad :
+             {QJsonValue("false"), QJsonValue(0), QJsonValue(1), QJsonValue(QJsonValue::Null),
+              QJsonValue(QJsonObject{}), QJsonValue(QJsonArray{})}) {
+            const QJsonObject refused = createWith(bad);
+            QVERIFY(!refused.value("ok").toBool());
+            QCOMPARE(refused.value("error_code").toString(), QStringLiteral("invalid_payload"));
+            QCOMPARE(refused.value("error_message").toString(),
+                     QStringLiteral("developer_fixes_minor is true or false."));
+        }
+        QCOMPARE(sessions(fixture), 0);
+        const QList<QPair<QJsonValue, bool>> cases{
+            {QJsonValue(QJsonValue::Undefined), true}, {true, true}, {false, false}};
+        for (const auto& [value, expected] : cases) {
+            const QJsonObject made = createWith(value);
+            QVERIFY2(made.value("ok").toBool(), qPrintable(made.value("error_message").toString()));
+            const QJsonObject created = made.value("team").toObject();
+            QCOMPARE(created.value("developer_fixes_minor"), QJsonValue(expected));
+            const QJsonObject read = command(fixture, "team.get", {{"team_id", created["id"]}});
+            QCOMPARE(read.value("team").toObject().value("developer_fixes_minor"),
+                     QJsonValue(expected));
+        }
+    }
+
     void everyPageOfUpdatesSaysWhetherAnOlderOneFollows() {
         Fixture fixture;
         QVERIFY(fixture.open());
@@ -223,6 +261,8 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!protocol::features(0).contains("teams.planning/1"));
         QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_pr/1"));
+        QVERIFY(protocol::features(1).contains("teams.context_limits/1"));
+        QVERIFY(!protocol::features(0).contains("teams.context_limits/1"));
     }
 
     // Planning is the leader's pull request (ADR 2026-12-14): the Markdown plan is read-only,
@@ -338,6 +378,9 @@ class TeamProtocolTest final : public QObject {
         const QString log = fixture.directory.filePath(QStringLiteral("git-calls"));
         const FailingGit git(fixture.directory.filePath(QStringLiteral("bin")), log);
         QVERIFY(git.installed);
+        // The team's own lookups. A new conversation's repository is also recorded for the
+        // workspace list, by another git on another thread, which can end at any moment here.
+        const auto lookups = [&log] { return logText(log).count("--no-optional-locks rev-parse"); };
         const QString inside = fixture.directory.filePath(QStringLiteral("apps"));
         QVERIFY(QDir().mkpath(inside));
         const auto list = [&] {
@@ -345,22 +388,22 @@ class TeamProtocolTest final : public QObject {
         };
         QVERIFY(list());
         QVERIFY(list());
-        QCOMPARE(logText(log).count('\n'), 1);
+        QCOMPARE(lookups(), 1);
         QCoreApplication::processEvents();
         QVERIFY(list());
-        QCOMPARE(logText(log).count('\n'), 2);
+        QCOMPARE(lookups(), 2);
 
         const QJsonObject made = create(fixture);
         QVERIFY2(made.value("ok").toBool(), qPrintable(text(made)));
         QCoreApplication::processEvents();
-        const qsizetype before = logText(log).count('\n');
+        const qsizetype before = lookups();
         QVERIFY(
             command(fixture, "team.get", {{"team_id", made.value("team").toObject().value("id")}})
                 .value("ok")
                 .toBool());
         // Reading a team reads its members, and their repositories are not asked for: only a
         // conversation that is to join a team has its repository looked up.
-        QCOMPARE(logText(log).count('\n'), before);
+        QCOMPARE(lookups(), before);
     }
 
     // A team created while git did not answer is filed under the path it was given. It stays

@@ -227,8 +227,4 @@ void TerminalView::updateScrollBar(const bool preserveBottom) {
     updateCursorBlink();
 }
 
-int TerminalView::historyOffset() const {
-    return session_.alternateScreen() ? 0 : verticalScrollBar()->value();
-}
-
 } // namespace faifocode

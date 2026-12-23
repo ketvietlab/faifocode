@@ -399,20 +399,21 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     chrome_geometry::spacing(identityRow, 8);
     identityRow->addLayout(identityLines, 1);
     identityRow->addWidget(identityChevron);
-    // The name never widens the button; it is elided whenever its label resizes.
-    identityName_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    identityName_->installEventFilter(this);
+    // Neither line widens the button; each is elided whenever its label resizes.
+    for (auto* line : {identityName_, identitySubtitle_}) {
+        line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        line->installEventFilter(this);
+    }
     refreshIdentityText();
     // Settings and account entry points live in the user menu instead of the sidebar footer.
     userMenu_ = new QMenu(this);
     userMenu_->setObjectName(QStringLiteral("productUserMenu"));
-    auto* settingsAction = userMenu_->addAction(
-        tr("Settings") + QLatin1Char('\t') +
-        QKeySequence(QKeySequence::Preferences).toString(QKeySequence::NativeText));
+    auto* settingsAction = userMenu_->addAction(tr("Settings"));
     settingsAction->setObjectName(QStringLiteral("productSettingsAction"));
     settingsAction->setProperty("symbolName", QByteArray(symbols::settings));
     connect(settingsAction, &QAction::triggered, this, &ActivityBar::settingsRequested);
-    auto* accountAction = userMenu_->addAction(tr("Account & devices"));
+    // Doubled so the menu shows the ampersand instead of taking it as a mnemonic.
+    auto* accountAction = userMenu_->addAction(tr("Account && devices"));
     accountAction->setObjectName(QStringLiteral("productAccountAction"));
     accountAction->setProperty("symbolName", QByteArray(symbols::unplug));
     connect(accountAction, &QAction::triggered, this, &ActivityBar::identityRequested);
@@ -437,6 +438,15 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     refreshWidth();
     shownWidth_ = width();
     setMode(Mode::Explorer);
+}
+
+void ActivityBar::setSettingsShortcut(const QKeySequence& keys) {
+    auto* action = userMenu_->findChild<QAction*>(QStringLiteral("productSettingsAction"));
+    if (action == nullptr)
+        return;
+    action->setText(keys.isEmpty() ? tr("Settings")
+                                   : tr("Settings") + QLatin1Char('\t') +
+                                         keys.toString(QKeySequence::NativeText));
 }
 
 void ActivityBar::setStorageStatus(const QVariantMap& result) {
@@ -490,15 +500,19 @@ void ActivityBar::setAccount(const QString& name) {
 }
 
 void ActivityBar::refreshIdentityText() {
-    // A long name ends in "…" before the chevron; the tooltip keeps all of it.
-    const QString full = accountName_.isEmpty() ? tr("FaifoCode") : accountName_;
-    QString name = full;
-    // Before it is laid out the label has no width yet; the button's resize elides again.
-    if (identityButton_->isVisible() && identityName_->width() > 0)
-        name =
-            identityName_->fontMetrics().elidedText(full, Qt::ElideRight, identityName_->width());
-    identityName_->setText(name);
-    identityButton_->setAccessibleName(full + QLatin1Char(' ') + identitySubtitle_->text());
+    // A line too long for the button ends in "…" before the chevron; the tooltip keeps all of
+    // the name, and the accessible name keeps both lines.
+    const auto show = [this](QLabel* line, const QString& full) {
+        // Before it is laid out the label has no width yet; the button's resize elides again.
+        line->setText(identityButton_->isVisible() && line->width() > 0
+                          ? line->fontMetrics().elidedText(full, Qt::ElideRight, line->width())
+                          : full);
+    };
+    const QString name = accountName_.isEmpty() ? tr("FaifoCode") : accountName_;
+    const QString workspace = tr("Personal workspace");
+    show(identityName_, name);
+    show(identitySubtitle_, workspace);
+    identityButton_->setAccessibleName(name + QLatin1Char(' ') + workspace);
 }
 
 bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
@@ -512,7 +526,7 @@ bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
     if (watched == machineSelect_ &&
         (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
         refreshWidth();
-    if ((watched == identityButton_ || watched == identityName_) &&
+    if ((watched == identityButton_ || watched == identityName_ || watched == identitySubtitle_) &&
         (event->type() == QEvent::Resize || event->type() == QEvent::FontChange ||
          event->type() == QEvent::StyleChange))
         refreshIdentityText();

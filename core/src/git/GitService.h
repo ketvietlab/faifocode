@@ -29,6 +29,11 @@ class GitService final : public QObject {
     // A foreign runner owns filesystem resolution and never falls back to local Git.
     using Runner = std::function<void(const QStringList&, const QString&, CommandCallback)>;
     void setRunner(Runner runner);
+    // Discards on the runner's machine: the root, the file relative to it, the revision the user
+    // was shown, and a callback that takes the error or nothing.
+    using Discarder = std::function<void(const QString&, const QString&, const QString&,
+                                         std::function<void(const QString&)>)>;
+    void setDiscarder(Discarder discarder);
 
     void setWorkspacePath(const QString& path);
     void refresh();
@@ -37,7 +42,8 @@ class GitService final : public QObject {
     void unstageFile(const QString& filePath);
     // Drops the working tree changes of a file: a tracked one is restored from the index, a new
     // one moves to the Trash. Finishes with mutationFinished("discard", ...).
-    void discardFile(const QString& filePath);
+    // On a machine `revision` says which state of the file the user chose to drop.
+    void discardFile(const QString& filePath, const QString& revision = {});
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
@@ -67,9 +73,11 @@ class GitService final : public QObject {
     void watchGitState();
     void mutateFile(const QString& filePath, bool stage);
     void runMutation(const QString& operation, const QStringList& arguments);
+    void discardOnMachine(const QString& relativePath, const QString& revision);
     bool mutationRunning_{false};
 
     Runner runner_;
+    Discarder discarder_;
     QString gitExecutable_;
     QString workspacePath_;
     bool discoveringRepository_{false};
@@ -78,6 +86,11 @@ class GitService final : public QObject {
     QVector<GitWorktree> worktrees_;
     quint64 workspaceGeneration_{0};
     quint64 refreshGeneration_{0};
+    // On a machine, commands of the running refresh not answered yet, and whether to refresh
+    // again after them. A steady stream of changes would otherwise drop every slow answer.
+    int refreshCommands_{0};
+    bool refreshAgain_{false};
+    void refreshCommandFinished();
     // Only the newest diff request is answered; an older reply would replace it.
     quint64 diffGeneration_{0};
     // Git commands run outside FaifoCode (terminal, agents) change the index, HEAD and reflog

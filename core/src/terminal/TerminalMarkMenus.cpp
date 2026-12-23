@@ -17,7 +17,7 @@ void addTerminalMarkMenus(QMenu* menu, const std::function<TerminalView*()>& vie
     const auto add = [&view, shortcuts](QMenu* target, const QString& text, const char* keys,
                                         auto action) {
         QAction* item = target->addAction(text);
-        if (shortcuts)
+        if (shortcuts && keys != nullptr)
             item->setShortcut(QKeySequence(QString::fromLatin1(keys), QKeySequence::PortableText));
         QObject::connect(item, &QAction::triggered, target, [view, action] {
             if (TerminalView* current = view())
@@ -28,7 +28,8 @@ void addTerminalMarkMenus(QMenu* menu, const std::function<TerminalView*()>& vie
         return [kind, backwards](TerminalView& current) { current.jumpToMark(kind, backwards); };
     };
 
-    // The keys of macOS Terminal.
+    // The keys of macOS Terminal. Its keys for jumping between bookmarks select the pane above or
+    // below in FaifoTerm, so those two have none.
     QMenu* marks = menu->addMenu(QStringLiteral("Marks"));
     marks->setObjectName(QStringLiteral("terminalMarksMenu"));
     add(marks, QStringLiteral("Mark"), "Ctrl+U", [](TerminalView& v) { v.markLine(); });
@@ -60,9 +61,9 @@ void addTerminalMarkMenus(QMenu* menu, const std::function<TerminalView*()>& vie
     add(bookmarks, QStringLiteral("Insert Bookmark with Name…"), "Ctrl+Alt+Shift+M",
         [](TerminalView& v) { v.insertNamedBookmark(); });
     bookmarks->addSeparator();
-    add(bookmarks, QStringLiteral("Jump to Previous Bookmark"), "Ctrl+Alt+Up",
+    add(bookmarks, QStringLiteral("Jump to Previous Bookmark"), nullptr,
         jump(TerminalMarkKind::Bookmark, true));
-    add(bookmarks, QStringLiteral("Jump to Next Bookmark"), "Ctrl+Alt+Down",
+    add(bookmarks, QStringLiteral("Jump to Next Bookmark"), nullptr,
         jump(TerminalMarkKind::Bookmark, false));
     bookmarks->addSeparator();
     QObject::connect(bookmarks, &QMenu::aboutToShow, bookmarks, [bookmarks, view] {

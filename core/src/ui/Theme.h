@@ -110,6 +110,9 @@ class ThemeManager final : public QObject {
     void themeChanged();
     void schemeFailed(const QString& message);
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private:
     void apply(bool notify = true);
     void loadInterfaceFont();

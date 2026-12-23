@@ -16,7 +16,7 @@ void CodexAppServer::readDaemonActivityGroup(const QString& sessionId, const QJs
     }
     const auto generation = found->generation;
     const auto epoch = found->windowEpoch;
-    daemon_->call("session.activity_group_page", params, sessionId, generation,
+    requestDaemon("session.activity_group_page", params, sessionId, generation,
                   [this, sessionId, generation, epoch, callback = std::move(callback)](
                       const QJsonObject& page, const QString& error) mutable {
                       const auto current = daemonSessions_.constFind(sessionId);

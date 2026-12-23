@@ -22,9 +22,11 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QProcess>
 #include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickView>
@@ -42,6 +44,17 @@
 
 #include <algorithm>
 #include <memory>
+
+namespace {
+// The daemon writes its token before it opens the journal and listens, which takes seconds
+// on a busy machine, so the token file does not say the endpoint is up. A client made before
+// then only retries, each time after a longer delay.
+bool daemonListens(const QString& socket) {
+    QLocalSocket probe;
+    probe.connectToServer(socket);
+    return probe.waitForConnected(100);
+}
+} // namespace
 
 class TranscriptFileOpeningTest final : public QObject {
     Q_OBJECT
@@ -332,6 +345,40 @@ class TranscriptFileOpeningTest final : public QObject {
         QCOMPARE(opened_.size(), beforeLinked + 2);
     }
 
+    // "Open resource" takes files and web pages, not other schemes. A Windows drive letter is
+    // not a scheme.
+    void activityResourceTellsAPathFromAScheme_data() {
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<bool>("opens");
+        QTest::newRow("windows-slashes") << "C:/work/100 .md" << true;
+        QTest::newRow("windows-backslashes") << R"(c:\work\notes.md)" << true;
+        QTest::newRow("posix") << "/work/notes.md" << true;
+        QTest::newRow("relative") << "docs/notes.md" << true;
+        QTest::newRow("file-url") << "file:///work/notes.md" << true;
+        QTest::newRow("web") << "https://example.com/notes" << true;
+        QTest::newRow("mail") << "mailto:someone@example.com" << false;
+        QTest::newRow("data") << "data:text/plain,hi" << false;
+        QTest::newRow("one-letter-url") << "x://host/notes" << false;
+    }
+    void activityResourceTellsAPathFromAScheme() {
+        QFETCH(QString, target);
+        QFETCH(bool, opens);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(import QtQml
+import "qrc:/agent/TranscriptRenderers.js" as Renderers
+QtObject {
+    property string target
+    readonly property string resource:
+        Renderers.resource({target: target, subtype: "fileRead", payload: ({})})
+})",
+                          QUrl());
+        const std::unique_ptr<QObject> object(
+            component.createWithInitialProperties({{"target", target}}));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QCOMPARE(object->property("resource").toString(), opens ? target : QString());
+    }
+
     void outsideLinksOpenWithoutEvidence() {
 #if defined(Q_OS_WIN) && !defined(FAIFOCODE_SCRIPT_LAUNCHER)
         QSKIP("The fake provider requires the Python script launcher.");
@@ -424,7 +471,8 @@ class TranscriptFileOpeningTest final : public QObject {
                 daemon.waitForFinished(2000);
             }
         });
-        QTRY_VERIFY2(QFile::exists(token), daemon.readAllStandardError().constData());
+        QTRY_VERIFY2_WITH_TIMEOUT(daemonListens(socket), daemon.readAllStandardError().constData(),
+                                  30000);
         qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
         qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON));
@@ -703,6 +751,9 @@ class TranscriptFileOpeningTest final : public QObject {
                                     &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
                 QSignalSpy rawRequests(workspace,
                                        &faifocode::AgentWorkspaceView::fileOpenRequested);
+                // Every message, not the one still showing: a window that resyncs after the
+                // daemon restarts moves to the conversation's checkout and says so over it.
+                QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
                 const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
                 QVERIFY(tabs);
                 const auto currentEditor = [&] {
@@ -726,7 +777,13 @@ class TranscriptFileOpeningTest final : public QObject {
                     continue;
                 }
                 if (outcome == ReadOutcome::Missing) {
-                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("File not found"));
+                    const auto reportedMissing = [&messages] {
+                        return std::any_of(
+                            messages.cbegin(), messages.cend(), [](const auto& message) {
+                                return message.at(0).toString().startsWith("File not found:");
+                            });
+                    };
+                    QTRY_VERIFY(reportedMissing());
                     QCOMPARE(tabs->currentWidget(), previousTab);
                     QCOMPARE(tabs->count(), tabCount);
                     QCOMPARE(opened_.size(), urlCount);
@@ -925,10 +982,16 @@ class TranscriptFileOpeningTest final : public QObject {
             }
         }
 
+#if defined(Q_OS_WIN)
+        daemon.kill(); // terminate() posts WM_CLOSE, which a console process never reads.
+#else
         daemon.terminate();
+#endif
         QVERIFY(daemon.waitForFinished(5000));
         startDaemon();
         QVERIFY(daemon.waitForStarted());
+        QTRY_VERIFY2_WITH_TIMEOUT(daemonListens(socket), daemon.readAllStandardError().constData(),
+                                  30000);
         faifocode::remote::DaemonClient restartedClient;
         QTRY_VERIFY(restartedClient.isReady());
         QJsonArray restartedReadEvents;
@@ -945,9 +1008,15 @@ class TranscriptFileOpeningTest final : public QObject {
             return;
 
         // A replacement checkout at the recorded path opens its own files.
+#if defined(Q_OS_WIN)
+        // The open windows watch the repository, and Windows does not rename a watched
+        // directory, so another history takes over the checkout in place.
+        QVERIFY(git(worktree, {"checkout", "--orphan", "replacement"}));
+#else
         QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
         QVERIFY(QDir().mkpath(worktree));
         QVERIFY(git(worktree, {"init", "-b", "replacement"}));
+#endif
         for (const auto& name : resourceNames) {
             QFile file(QDir(worktree).filePath(name));
             QVERIFY(file.open(QIODevice::WriteOnly));

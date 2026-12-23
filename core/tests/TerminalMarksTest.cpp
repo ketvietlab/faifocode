@@ -123,6 +123,12 @@ void TerminalMarksTest::readsTheCommandFromTheScreen() {
     QCOMPARE(session.commands().at(0).command, QStringLiteral("echo a long command that wraps"));
     QVERIFY(!session.commands().at(0).commandIsExact);
     QCOMPARE(session.commands().at(1).command, QStringLiteral("echo 'one\ntwo'"));
+
+    // A double-width character takes two cells and is read once; nothing typed stays empty.
+    session.feedOutput(prompt() + "echo \xe6\xbc\xa2\xe5\xad\x97 ok\r\n" + osc("133;C") +
+                       osc("133;D;0") + prompt() + "\r\n" + osc("133;C") + osc("133;D;0"));
+    QCOMPARE(session.commands().at(2).command, QStringLiteral("echo \u6f22\u5b57 ok"));
+    QCOMPARE(session.commands().at(3).command, QString());
 }
 
 void TerminalMarksTest::countsRepeatedMarksOnce() {

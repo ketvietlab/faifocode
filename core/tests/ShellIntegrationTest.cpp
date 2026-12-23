@@ -78,6 +78,8 @@ class ShellIntegrationTest final : public QObject {
     void marksRealShells();
     void keepsTheUsersStartup_data();
     void keepsTheUsersStartup();
+    void marksAShellThatRejectsUnsetVariables_data();
+    void marksAShellThatRejectsUnsetVariables();
     void marksTheShellOfAProfile_data();
     void marksTheShellOfAProfile();
     void leavesOtherCommandsAlone_data();
@@ -88,6 +90,7 @@ class ShellIntegrationTest final : public QObject {
 
   private:
     static QStringList shells();
+    static QStringList missingShells();
     void addShells();
     // Starts the shell in home_ and waits for its first prompt.
     void startShell(TerminalSession& session, const QString& shell);
@@ -174,9 +177,17 @@ QStringList ShellIntegrationTest::shells() {
     return shells;
 }
 
+QStringList ShellIntegrationTest::missingShells() {
+    QStringList missing = {QStringLiteral("zsh"), QStringLiteral("bash"), QStringLiteral("fish")};
+    for (const QString& shell : shells())
+        missing.removeAll(QFileInfo(shell).fileName());
+    return missing;
+}
+
+// A shell that is not installed has a row of its own, so that the log names it.
 void ShellIntegrationTest::addShells() {
     QTest::addColumn<QString>("shell");
-    for (const QString& shell : shells())
+    for (const QString& shell : shells() + missingShells())
         QTest::newRow(qPrintable(shell)) << shell;
 }
 
@@ -193,6 +204,8 @@ void ShellIntegrationTest::marksRealShells_data() { addShells(); }
 
 void ShellIntegrationTest::marksRealShells() {
     QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
     TerminalSession session;
     QByteArray recorded;
     connect(&session, &TerminalSession::outputReceived, &session,
@@ -227,6 +240,8 @@ void ShellIntegrationTest::keepsTheUsersStartup_data() { addShells(); }
 
 void ShellIntegrationTest::keepsTheUsersStartup() {
     QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
     const QString name = QFileInfo(shell).fileName();
     const auto snapshot = [this] {
         QStringList files;
@@ -287,6 +302,45 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     QCOMPARE(snapshot(), before);
 }
 
+void ShellIntegrationTest::marksAShellThatRejectsUnsetVariables_data() { addShells(); }
+
+// set -u in a startup file: bash before 4.4 takes the DEBUG trap, later ones PS0.
+void ShellIntegrationTest::marksAShellThatRejectsUnsetVariables() {
+    QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
+    if (QFileInfo(shell).fileName() == QLatin1String("fish"))
+        QSKIP("fish has no such option");
+    writeFile(home_->path() + QStringLiteral("/.zshrc"), "setopt no_unset\nPS1='test> '\n");
+    writeFile(home_->path() + QStringLiteral("/.bash_profile"), "set -u\nPS1='test> '\n");
+    TerminalSession session;
+    QByteArray recorded;
+    connect(&session, &TerminalSession::outputReceived, &session,
+            [&recorded](const QByteArray& bytes) { recorded += bytes; });
+    startShell(session, shell);
+    const QStringList typed = {QStringLiteral("echo \"options:$-\""), QStringLiteral("echo two")};
+    for (qsizetype index = 0; index < typed.size(); ++index) {
+        QTest::qWait(300);
+        session.sendBytes(typed.at(index).toUtf8() + '\r');
+        QTRY_VERIFY2_WITH_TIMEOUT(session.commands().size() == index + 1 &&
+                                      !session.commands().constLast().isRunning(),
+                                  recorded.toPercentEncoding(" ;'\r\n").constData(), 10000);
+        const TerminalCommand command = session.commands().constLast();
+        QCOMPARE(command.command, typed.at(index));
+        QVERIFY(command.commandIsExact);
+        QCOMPARE(command.exitCode, std::optional(0));
+    }
+    const QString options = session.lineText(session.commands().constFirst().outputRow);
+    QVERIFY2(options.startsWith(QStringLiteral("options:")) &&
+                 options.sliced(8).contains(QLatin1Char('u')),
+             qPrintable(options));
+    QCOMPARE(session.lineText(session.commands().constLast().outputRow), QStringLiteral("two"));
+    // What bash and zsh say about an unset variable.
+    QVERIFY2(!recorded.contains("unbound variable") && !recorded.contains("parameter not set"),
+             recorded.toPercentEncoding(" ;'\r\n").constData());
+    session.stop();
+}
+
 void ShellIntegrationTest::marksTheShellOfAProfile_data() {
     QTest::addColumn<QString>("loginShell");
     QTest::addColumn<QString>("command");
@@ -299,11 +353,15 @@ void ShellIntegrationTest::marksTheShellOfAProfile_data() {
                               qPrintable(options))
                     << loginShell << shell + options;
     }
+    for (const QString& shell : missingShells())
+        QTest::newRow(qPrintable(shell)) << shell << QString();
 }
 
 void ShellIntegrationTest::marksTheShellOfAProfile() {
     QFETCH(QString, loginShell);
     QFETCH(QString, command);
+    if (missingShells().contains(loginShell))
+        QSKIP(qPrintable(loginShell + QStringLiteral(" is not installed")));
     const bool login = command.isEmpty() || command.endsWith(QLatin1String(" -l"));
     const QString name =
         QFileInfo(command.isEmpty() ? loginShell : command.section(QLatin1Char(' '), 0, 0))

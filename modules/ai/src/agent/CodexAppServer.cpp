@@ -163,7 +163,7 @@ void CodexAppServer::respondToUserInput(const QJsonValue& requestId, const QJson
                                   ? QStringLiteral("accept")
                                   : QStringLiteral("decline"));
         }
-        daemon_->call(approval.kind == QStringLiteral("input") ? QStringLiteral("question.answer")
+        requestDaemon(approval.kind == QStringLiteral("input") ? QStringLiteral("question.answer")
                                                                : QStringLiteral("approval.resolve"),
                       {{QStringLiteral("approval_id"), approvalId},
                        {QStringLiteral("resolution"), resolution}},
@@ -320,6 +320,24 @@ QJsonObject CodexAppServer::permissionParams(const QString& profile, bool turn) 
     } else
         result.insert("sandbox", mode);
     return result;
+}
+
+remote::DaemonClient* CodexAppServer::daemonClient() const noexcept { return daemon_; }
+
+QJsonObject CodexAppServer::daemonTurnOptions(const QString& model, const QString& effort,
+                                              const QString& sandboxType, const QString& provider) {
+    QJsonObject options{{QStringLiteral("permission"),
+                         sandboxType == QStringLiteral("readOnly") ? QStringLiteral("read-only")
+                         : sandboxType == QStringLiteral("dangerFullAccess")
+                             ? QStringLiteral("danger-full-access")
+                             : QStringLiteral("workspace-write")}};
+    if (!model.isEmpty())
+        options.insert(QStringLiteral("model"), model);
+    if (!effort.isEmpty())
+        options.insert(QStringLiteral("effort"), effort);
+    if (!provider.isEmpty())
+        options.insert(QStringLiteral("provider"), provider);
+    return options;
 }
 
 } // namespace faifocode

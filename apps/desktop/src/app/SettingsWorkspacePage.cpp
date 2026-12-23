@@ -18,6 +18,12 @@
 namespace faifocode {
 namespace {
 
+#if defined(Q_OS_MACOS)
+constexpr char kSettingsShortcut[] = "⌘ ,";
+#else
+constexpr char kSettingsShortcut[] = "Ctrl ,";
+#endif
+
 // Holds the chosen conversation width until Save, so the public dialog's Save
 // and Reset cover it like every other field. It is registered with the dialog but
 // never shown there: the segmented buttons on the Typography page edit it.
@@ -55,7 +61,8 @@ SettingsWorkspacePage::SettingsWorkspacePage(SettingsDialog* dialog,
                                              SettingsClaudeCredentials::Requester credentials,
                                              SettingsStoragePage::Requester storageRequester,
                                              SettingsTeamsPage::Requester teamsRequester)
-    : SettingsWorkspace(dialog, QStringLiteral("⌘ ,"), InterfaceUiFont::settingsLabel(), parent) {
+    : SettingsWorkspace(dialog, QString::fromUtf8(kSettingsShortcut),
+                        InterfaceUiFont::settingsLabel(), parent) {
     addConversationWidth();
     account_ = new SettingsAccountPage({}, this);
     connect(account_, &SettingsAccountPage::manageRequested, this,

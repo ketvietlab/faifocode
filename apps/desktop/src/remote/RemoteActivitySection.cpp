@@ -4,6 +4,7 @@
 #include "FaifoIcons.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 
 #include "DaemonClient.h"
 #include "ui/ChromeGeometry.h"
@@ -373,8 +374,9 @@ RemoteActivitySection::RemoteActivitySection(remote::DaemonClient* daemon, QWidg
     shield->setProperty("remoteRole", QStringLiteral("activityIcon"));
     chrome_geometry::fixedSize(shield, 13, 13);
     footer->addWidget(shield);
-    auto* note = label(QStringLiteral("Recorded on this Mac as each request finishes. Reading "
-                                      "files and transcripts is not listed."),
+    auto* note = label(QStringLiteral("Recorded on this %1 as each request finishes. Reading "
+                                      "files and transcripts is not listed.")
+                           .arg(faifocode::remote::machineNoun()),
                        "trustNote");
     note->setWordWrap(true);
     footer->addWidget(note, 1);
@@ -447,8 +449,9 @@ void RemoteActivitySection::render(const QJsonArray& entries) {
     showAll_->setVisible(entries.size() > shownRows);
     if (entries.isEmpty()) {
         empty_ = emptyLabel(QStringLiteral("No activity yet. Messages, new conversations and "
-                                           "other changes a paired device makes on this Mac "
-                                           "appear here."));
+                                           "other changes a paired device makes on this %1 "
+                                           "appear here.")
+                                .arg(faifocode::remote::machineNoun()));
         empty_->setObjectName(QStringLiteral("remoteActivityEmpty"));
         rows_->addWidget(empty_);
         return;
@@ -488,8 +491,10 @@ void RemoteActivitySection::showAll() {
 
 void RemoteActivitySection::showDevice(const QString& deviceId, const QString& name,
                                        std::function<void()> revoke) {
-    runDialog(name, deviceId, QStringLiteral("FaifoCode App · Paired with this Mac"),
-              std::move(revoke));
+    runDialog(
+        name, deviceId,
+        QStringLiteral("FaifoCode App · Paired with this %1").arg(faifocode::remote::machineNoun()),
+        std::move(revoke));
 }
 
 void RemoteActivitySection::runDialog(const QString& title, const QString& deviceId,
@@ -595,7 +600,8 @@ void RemoteActivitySection::runDialog(const QString& title, const QString& devic
                         deviceId.isEmpty()
                             ? QStringLiteral("No activity yet.")
                             : QStringLiteral("Nothing this device asked for has changed this "
-                                             "Mac in the last 90 days.")));
+                                             "%1 in the last 90 days.")
+                                  .arg(faifocode::remote::machineNoun())));
                 else
                     fillRows(rows, entries, deviceId.isEmpty());
                 rows->addStretch();
