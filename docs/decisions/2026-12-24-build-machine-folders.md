@@ -18,7 +18,7 @@ A read-only survey on 2026-12-24 found:
 | Linux build machine 1 | 227 GiB | 128 GiB | 89 GiB |
 | Linux build machine 2 | 428 GiB | 463 GiB | 191 GiB |
 | Windows build machine | not measured: it did not answer | | |
-| Computer running FaifoCode | 15 GiB on the system disk | On that disk: 33 GiB temporary, 5 GiB staged bundles. On another disk: 42 GiB staged bundles | not attributable |
+| Computer running FaifoCode | 15 GiB on the system disk | On that disk: 58 GiB iOS simulators, 33 GiB temporary, 11 GiB old FaifoCode bundles. On another disk: 42 GiB staged bundles | not attributable |
 
 The Mac was measured after the product owner approved removing the build trees of 12 merged checkouts.
 Before that it had 95 GiB free, 217 GiB of work folders and 104 GiB in merged ones. That one cleanup
@@ -29,7 +29,12 @@ commit is in `integration`; on Linux, when its pull request is merged. Neither s
 still uses the folder, and some hold uncommitted changes, among them two Linux folders of 44 and
 45 GiB.
 
-Seven findings shape the design:
+Sizes are what `du` reports, which can be far more than a removal frees. On the computer running FaifoCode
+it counted 132 GiB in one system folder, of which 123 GiB was 56 copy-on-write clones of an installed
+browser that take almost no space of their own. For build trees the two agree: with the cleanup above the
+work folders shrank by 78 GiB in `du`, and free space grew by 77.
+
+Eight findings shape the design:
 
 - **Build trees are the problem.** They were at least 179 of the 217 GiB on the Mac. A full tree is 15 to
   23 GiB there and mostly 40 to 45 GiB on Linux.
@@ -47,6 +52,9 @@ Seven findings shape the design:
   project, 6 GiB is Xcode output, 5 GiB review checkouts and 4 GiB a provider's own scratch space. The
   largest are mobile and web work, and FaifoCode's own tests left almost nothing there. macOS clears old
   entries once a day; everything found was from the last three days, so this space refills.
+- **iOS simulators are the largest group found on that computer's system disk.** There are 39. Of these,
+  22 are named after a task number and hold 36 GiB, and some were last started more than a month ago.
+  FaifoCode does not know of them. The Mac build machine has no simulator tools.
 - **Tests leave folders on the build machines.** Linux machine 2 had 1,870, of which 1,675 were empty. Most
   of the 14 GiB is journals of about 1 GiB each from the storage and retention tests. The Mac had over
   2,600 from the two runner snapshot tests. The runner receiver test left folders in multiples of 31 on
@@ -68,7 +76,7 @@ What exists today:
 
 ## Decision
 
-### 1. Four kinds of folder
+### 1. Four kinds of folder, and simulators
 
 | Kind | What it is | Kept until | Removed by |
 | --- | --- | --- | --- |
@@ -76,6 +84,7 @@ What exists today:
 | `build` | A build tree or staged bundle on its own | The task is merged, or its owner is done with it | Leader; it can be built again |
 | `cache` | Compiler cache, fetched dependencies | A task's own: until merged. Shared: always | A task's own: leader. Shared: only the cache tool's size limit trims it |
 | `log` | Logs, screenshots, measurements | 14 days after the merge | Leader, at the first cleanup after that; evidence a pull request needs is attached to it first |
+| `simulator` | An iOS simulator a task created. It is a device with a UDID, not a folder | The task is merged | Leader, by UDID (section 3) |
 
 ### 2. Members report where they worked
 
@@ -85,8 +94,8 @@ The format is shared with T-19, which stores it in the team's data. A task has `
 | --- | --- |
 | `id` | `W-1`, `W-2`, given by the daemon, unique within the task |
 | `machine` | `local`, or the name of a build machine |
-| `path` | Absolute path on that machine, in its own syntax. No `~`, `..`, wildcard, line break or disk root |
-| `kind` | `checkout`, `build`, `cache` or `log` |
+| `path` | Absolute path on that machine, in its own syntax. No `~`, `..`, wildcard, line break or disk root. For a `simulator`, its UDID and nothing else |
+| `kind` | `checkout`, `build`, `cache`, `log` or `simulator` |
 | `shared` | It existed before the task, or others use it. Cleanup never removes it |
 | `reported_by`, `reported_at` | Filled in by the daemon |
 | `cleanup` | `state` (`removed`, `kept` or `unreachable`), `reason`, `at` and `by`; absent until tried |
@@ -108,7 +117,7 @@ The format is shared with T-19, which stores it in the team's data. A task has `
 **The folder name proves the owner.** A member names its folder `team<team id>-t<task number>-<slug>`,
 directly under the machine's work folder. Cleanup removes a folder only when its name matches the
 task. A mistyped path can therefore reach only that task's own folders, and the owner can be read
-from the disk alone.
+from the disk alone. A simulator gets the same name when the member creates it.
 
 ### 3. The leader orders, a small script checks and removes
 
@@ -148,17 +157,33 @@ that still have the same start time and still belong to the folder. Members keep
 in its folder (`TMPDIR`), so that test servers can be matched this way. A process that belongs to no known
 folder is only listed, and needs the user's approval like an unclaimed folder.
 
+**Simulators.** They are removed with `simctl delete <UDID>`, one UDID per call, and never by deleting their
+files. The daemon first looks the UDID up in `simctl list` and refuses when:
+
+- it is not there, or its name does not match the task;
+- it is marked `shared`, or another task that is not done reports it;
+- it is not shut down. The daemon does not shut it down; the leader asks the member to.
+
+It never uses `delete all`, `delete unavailable` or `erase`, and never removes a simulator runtime. The
+simulators Xcode creates, and any the user made, do not carry a task's name, so they are never matched.
+Screenshots and logs inside a simulator go with it, so the member copies them out before handover. This
+runs only on the computer running FaifoCode: no listed build machine has simulators today.
+
+**Space freed.** Each cleanup reads the disk's free space before and after, and reports the difference as
+the space freed. Other work writes to the disk meanwhile, so this is approximate. A size from `du` is
+shown only as "up to".
+
 ### 4. Folders nobody claims
 
 A folder that no task reports and whose name matches no known task is **unclaimed**. All folders from
-before this decision are. The leader may list them with size, age and Git state, and may ask the
-teams. Only the user can have one removed, by choosing it in the app; the same checks then run, and
-the app shows what would be lost.
+before this decision are, and so is a simulator no task reports. The leader may list them with size,
+age and Git state, and may ask the teams. Only the user can have one removed, by choosing it in the
+app; the same checks then run, and the app shows what would be lost.
 
 ### 5. Limits
 
 Three levels per machine, checked when a member is about to make a folder and when the leader cleans
-up. There is no timer.
+up. There is no timer. Simulators count towards the limit of the computer running FaifoCode.
 
 | Machine | Limit for work folders | Warn below | Stop below |
 | --- | --- | --- | --- |
@@ -180,7 +205,7 @@ computer running FaifoCode are over their limit today, and the Mac is close to i
 The leader frees space in this order, and stops when the machine is back above warn:
 
 1. `.trash-` folders left by an interrupted removal.
-2. Build trees of merged tasks, then the rest of their checkouts and their own caches.
+2. Build trees of merged tasks, then the rest of their checkouts, their simulators and their own caches.
 3. Logs past 14 days.
 4. Build trees of open tasks, only after the task's owner agrees.
 5. Unclaimed folders, only after the user agrees.
@@ -223,7 +248,7 @@ its last answer.
 
 These always need the user's approval, for the exact folders shown:
 
-- an unclaimed folder, or one whose name does not match its task;
+- an unclaimed folder or simulator, or one whose name does not match its task;
 - anything with uncommitted changes, or commits on no remote branch;
 - a task closed without a merge;
 - a shared cache or a slot;
@@ -240,6 +265,9 @@ These always need the user's approval, for the exact folders shown:
 | Test server left by a killed test | Listed with its age and missing parent; matched to the task when its files are in the task's folder |
 | PID reused between listing and stopping | The start time differs, so nothing is stopped |
 | Build in a container the account cannot inspect | The build-log check still sees it. If neither check can answer, the folder is kept |
+| Simulator still running | `kept`; the leader asks the member to shut it down |
+| Simulator already deleted, or wrong UDID | `kept` with "not found", and the leader asks the member |
+| Much less space freed than `du` showed | The result gives the measured difference, so the leader does not count on space that was shared |
 | Two teams use one folder | Refused while the other task is open. A team on another computer is unknown to this daemon; the folder name protects it |
 | Two tasks report one path, neither says `shared` | Same check, so the flag is not trusted alone |
 | Uncommitted changes or unpushed commits | `kept`. The leader asks the member to push, or the user decides |
@@ -267,11 +295,12 @@ no code, but needs the user's approval because they are unclaimed.
 | 8 | Windows version of the script | 4, and the machine measured | The same tests pass on Windows; an open file causes a refusal, not a partial removal |
 | 9 | A temporary folder for each task, on the disk of its worktree, reported as a place. Members' `TMPDIR` points to it and their instructions name it | T-19 | A member's temporary files land there on macOS and Linux; the leader's cleanup removes it with the worktree; local socket paths stay within the system's limit |
 | 10 | Tests clean up after themselves: the SSH server of `tests/daemon/SshFixture.h`, the folders of the runner snapshot tests, the journals of the storage and retention tests | – | A full run leaves no new folder and no process on macOS or Linux; killing the SSH test leaves no server |
+| 11 | Report and remove iOS simulators on the computer running FaifoCode. Needs no SSH; adds `workplace_ids` for local places if step 4 has not | T-19 | Tests use a fake `simctl`: exactly one UDID is passed, never `all` or `unavailable`; every refusal in section 3 is covered; the freed space is reported |
 
-Steps 1, 2, 3 and 10 can start now. For the system disk of the computer running FaifoCode, step 9 is the
-one that matters: it moves scratch files to the larger disk and gives them an owner. Files a tool writes
-to the system's temporary folder by a fixed path are not moved. The staged bundles there are few and need
-only the user's approval.
+Steps 1, 2, 3 and 10 can start now. For the system disk of the computer running FaifoCode, steps 9
+and 11 are the ones that matter. Step 11 covers the largest group. Step 9 moves scratch files to the
+larger disk and gives them an owner. Files a tool writes to the system's temporary folder by a fixed path
+are not moved. The old bundles there need only the user's approval.
 
 ## Consequences
 
