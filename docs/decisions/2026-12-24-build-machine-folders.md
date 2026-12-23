@@ -39,7 +39,6 @@ Five findings shape the design:
   different tasks were "T-9"), and one commit belongs to many pull requests once it is merged.
 - **Checkouts are often nested or have no Git data.** Several sit one level down, beside scripts and
   logs, so a check of the top folder alone would miss their changes.
-
 - **Processes are left behind too.** The Mac had 13 SSH servers without a parent, most of them about a
   day old. Tests start them (`tests/daemon/SshFixture.h`) and nothing stops them when the test itself
   is killed. Their working directory is `/`, so no folder check finds them.
