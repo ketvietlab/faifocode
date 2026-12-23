@@ -572,8 +572,13 @@ faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
-faifocode_add_daemon_test(faifocode_worktree_removal_host_tests WorktreeRemovalHostTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+# ADR 0140: the removal of a worktree against live provider processes and jobs.
+faifocode_add_daemon_test(faifocode_worktree_removal_host_tests WorktreeRemovalHostTest.cpp)
+add_dependencies(faifocode_worktree_removal_host_tests faifocode_job_executor)
+if(TARGET faifocode_task_command_fixture)
+    add_dependencies(faifocode_worktree_removal_host_tests faifocode_task_command_fixture)
+endif()
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.
 faifocode_add_daemon_test(faifocode_team_repository_tests TeamRepositoryTest.cpp)
 faifocode_add_daemon_test(faifocode_team_branch_name_tests TeamBranchNameTest.cpp)

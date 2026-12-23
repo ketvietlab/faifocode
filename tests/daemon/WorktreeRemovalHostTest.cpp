@@ -1,6 +1,8 @@
 // ADR 0140: what the daemon does with the processes and conversations in a team worktree when it
 // removes the worktree. Real Git checkouts and scripted providers; no provider is ever called.
 #include "AgentTestFixture.h"
+#include "LocalJobSupport.h"
+#include "TaskCommands.h"
 #include "TestPaths.h"
 #include "storage/BackgroundTaskLedger.h"
 
@@ -236,6 +238,46 @@ class WorktreeRemovalHostTest final : public QObject {
         fixture.host->workspaceWorktreesBeingRemoved_.clear();
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 2, 10000);
         QCOMPARE(fixture.journal->agentMessage(message)->state, "delivered");
+    }
+
+    // So does the turn that brings a finished job's result.
+    void aJobResultDuringTheRemovalIsDeliveredAfterIt() {
+        REQUIRE_LOCAL_JOBS();
+        Checkouts checkouts;
+        QVERIFY(checkouts.create());
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString owner =
+            fixture.start("claude", "owner", {}, checkouts.worktree, "danger-full-access");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(owner, "turn.completed"), 1, 5000);
+        QJsonObject started;
+        fixture.host->handleCommandDeferred(
+            agent_test::request(
+                "session.task.start",
+                {{"client_request_id", "job"},
+                 {"kind", "process"},
+                 {"title", "Fixture job"},
+                 {"timeout_ms", 20000},
+                 {"execution_spec", QJsonObject{{"argv", task_commands::sleepFor(2)},
+                                                {"cwd", checkouts.worktree},
+                                                {"env_delta", QJsonObject{}}}}},
+                owner, 1),
+            "desktop-test", [&started](const QJsonObject& reply) { started = reply; });
+        QTRY_VERIFY_WITH_TIMEOUT(!started.isEmpty(), 10000);
+        QVERIFY2(started.value("ok").toBool(), qPrintable(agent_test::text(started)));
+        const QString job = started.value("task").toObject().value("task_id").toString();
+
+        fixture.host->workspaceWorktreesBeingRemoved_.insert(checkouts.worktree);
+        const auto stored = [&] { return fixture.journal->backgroundTasks().runtimeTask(job); };
+        QTRY_COMPARE_WITH_TIMEOUT(stored().value("state").toString(), "completed", 15000);
+        QTest::qWait(1500);
+        QCOMPARE(fixture.count(owner, "turn.completed"), 1);
+        for (const auto& event : fixture.events(owner))
+            QVERIFY(event.toObject().value("payload").toObject().value("kind") !=
+                    "background_wake_failed");
+
+        fixture.host->workspaceWorktreesBeingRemoved_.clear();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(owner, "turn.completed"), 2, 20000);
     }
 };
 } // namespace faifocode::daemon
