@@ -158,6 +158,21 @@ ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
     return {};
 }
 
+QString ManagedTaskBridge::jobRunningIn(const std::function<bool(const QString&)>& within) const {
+    const auto page = ledger_.nonterminal(/*includeRemoteExecutions=*/true);
+    if (!page.value("ok").toBool())
+        return QStringLiteral("Managed jobs could not be checked. Try again.");
+    for (const auto value : page.value("tasks").toArray()) {
+        const auto task = value.toObject();
+        const auto execution = task.value("execution").toObject();
+        if (!execution.contains("worktree_setup") && within(execution.value("cwd").toString()))
+            return QStringLiteral("The managed job “%1” (%2) runs in the worktree. Remove it once "
+                                  "the job has ended.")
+                .arg(task.value("title").toString(), task.value("task_id").toString());
+    }
+    return {};
+}
+
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
     auto page = ledger_.list(owner, {}, 16);
     if (!page.value("ok").toBool())

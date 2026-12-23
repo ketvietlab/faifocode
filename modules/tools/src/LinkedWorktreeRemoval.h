@@ -27,6 +27,11 @@ struct VerifiedMergedHead final {
 // refusal in words, or empty. Run off the UI or daemon event loop.
 [[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored);
 
+// The processes whose working directory is in the checkout, as "name (PID n)", up to three and how
+// many more; never their arguments. Empty when there are none, when they could not be read, and
+// always on Windows. Run off the UI or daemon event loop.
+[[nodiscard]] QString linkedWorktreeProcesses(const QString& worktree);
+
 // Whether a removal may discard what linkedWorktreeRefusal would keep: uncommitted, untracked
 // and ignored files and unpushed commits. Only the user's explicit choice discards them.
 enum class LocalChanges { Keep, Discard };

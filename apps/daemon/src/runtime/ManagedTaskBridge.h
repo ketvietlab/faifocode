@@ -54,6 +54,9 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] QString
     removalBlocker(const QSet<QString>& sessions,
                    const std::function<bool(const QString&)>& inRepository) const;
+    // The job that runs in a folder `within` accepts, in words, whoever owns it; empty when none
+    // does. A worktree's setup is not one: it ends with the worktree (endSetup).
+    [[nodiscard]] QString jobRunningIn(const std::function<bool(const QString&)>& within) const;
     // Whether `owner` has a job that is not ended and will wake it. A worktree setup wakes
     // nobody when it succeeds, so nobody waits for one.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {

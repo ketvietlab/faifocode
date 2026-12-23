@@ -1,3 +1,4 @@
+#include "platform/ProcessTree.h"
 #include "providers/acp/AcpAdapter.h"
 
 #include <QProcess>
@@ -42,6 +43,7 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
     worker->isolatedWorker_ = true;
     worker->guidanceOwner_ = this;
     worker->workerEpoch_ = epoch;
+    worker->workerFolder_ = params.value("cwd").toString();
     worker->requireSessionLoad_ = !params.value("resume").toString().isEmpty();
     sessionWorkers_.insert(session, worker);
     worker->compactCommandWaitMs_ = compactCommandWaitMs_;
@@ -116,6 +118,45 @@ bool AcpAdapter::releaseSessionTransport(const QString& session) {
     // The disconnected worker could not say that its commands went with it.
     emit compactSupportChanged(session);
     return true;
+}
+
+QStringList
+AcpAdapter::sessionsStandingIn(const std::function<bool(const QString&)>& within) const {
+    QStringList found;
+    for (auto it = sessionWorkers_.cbegin(); it != sessionWorkers_.cend(); ++it)
+        if (it.value() && !it.value()->workerFolder_.isEmpty() && within(it.value()->workerFolder_))
+            found.append(it.key());
+    return found;
+}
+
+void AcpAdapter::closeIdleTransport(const QString& session,
+                                    std::function<void(const QString&)> done) {
+    const auto worker = sessionWorkers_.value(session);
+    if (worker && (!worker->turns_.isEmpty() || !worker->startingSessions_.isEmpty() ||
+                   !worker->queued_.isEmpty())) {
+        done(QStringLiteral("is running or preparing a turn"));
+        return;
+    }
+    if (!worker || worker->process_->state() == QProcess::NotRunning) {
+        (void)releaseSessionTransport(session);
+        done({});
+        return;
+    }
+    worker->stopping_ = true;
+    worker->restartTimer_->stop();
+    endProcessInBackground(worker->process_, this, [this, session, worker, done = std::move(done)] {
+        // A turn that started meanwhile already released this process.
+        if (worker && sessionWorkers_.value(session) == worker) {
+            if (worker->process_->state() != QProcess::NotRunning) {
+                done(QStringLiteral("has a %1 process that did not end (PID %2)")
+                         .arg(worker->label_)
+                         .arg(worker->process_->processId()));
+                return;
+            }
+            (void)releaseSessionTransport(session);
+        }
+        done({});
+    });
 }
 
 bool AcpAdapter::respondIsolated(const QJsonValue& id, const QJsonObject& result,

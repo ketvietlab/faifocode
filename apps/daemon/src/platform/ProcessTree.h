@@ -19,6 +19,12 @@ void attachProcessTree(QProcess* process);
 // Ends `process` and, on Windows, everything started inside its job.
 void killProcessTree(QProcess* process);
 
+// Ends `process` as a blocking stop would, without holding the event loop: asks it to end, kills
+// it when it has not after 500 ms, and gives that another 500 ms. `ended` runs once from
+// `context`'s event loop, also when the process was destroyed meanwhile; the caller reads whether
+// the process still runs. Nothing runs once `context` is gone.
+void endProcessInBackground(QProcess* process, QObject* context, std::function<void()> ended);
+
 // Makes the daemon itself a member of a kill-on-close job, so every child it ever started is
 // ended when the daemon dies, including when it is killed. No-op off Windows.
 bool confineDaemonProcessTree(QString* error = nullptr);

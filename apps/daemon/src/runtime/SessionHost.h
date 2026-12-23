@@ -609,6 +609,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString conversationRunningIn(const QString& path) const override;
     [[nodiscard]] QList<teams::FolderConversation>
     conversationsIn(const QString& path) const override;
+    [[nodiscard]] QString busyWith(const Session& session) const;
+    // Ends the idle Codex and ACP processes FaifoCode started for `folder`, also those of
+    // conversations that work elsewhere now. `done` gets why one stays, or an empty text.
+    void closeIdleTransportsIn(const QString& folder, std::function<void(const QString&)> done);
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
