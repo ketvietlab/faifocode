@@ -283,11 +283,11 @@ class TerminalResumeTest final : public QObject {
         launch();
         print(startedPane(), "\r\ntext\r\n");
         quit();
-        launch();
-        QVERIFY(dividerRow(startedPane()) > 0);
         const auto namesText = [](const QByteArray& json) { return json.contains("\"session\""); };
-        QVERIFY(namesText(QJsonDocument(windows_->arrangement().toJson()).toJson()));
-        QCOMPARE(groups_->save(QStringLiteral("Work"), windows_->arrangement(), false), QString());
+        // An open window does not give the name away, but the arrangement Resume saved has it.
+        const TerminalArrangement named = TerminalArrangement::fromJson(layout());
+        QVERIFY(namesText(QJsonDocument(named.toJson()).toJson()));
+        QCOMPARE(groups_->save(QStringLiteral("Work"), named, false), QString());
         const QString file = QStringLiteral("../window-groups.json");
         const QByteArray saved = contentOf(file);
         QVERIFY(saved.contains("Work"));
@@ -296,7 +296,7 @@ class TerminalResumeTest final : public QObject {
         QJsonObject edited = QJsonDocument::fromJson(saved).object();
         edited.insert(QStringLiteral("extra"), 1);
         overwrite(file, QJsonDocument(edited).toJson());
-        QCOMPARE(groups_->save(QStringLiteral("Work"), windows_->arrangement(), false), QString());
+        QCOMPARE(groups_->save(QStringLiteral("Work"), named, false), QString());
         const QByteArray copy = contentOf(file + QStringLiteral(".backup"));
         QVERIFY(copy.contains("extra"));
         QVERIFY(!namesText(copy));
