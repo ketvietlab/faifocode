@@ -6,6 +6,7 @@
 #include "ScriptFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
+#include "WorktreeSetupFixture.h"
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TeamGit.h"
@@ -618,6 +619,71 @@ class TeamTaskGitProtocolTest final : public QObject {
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("authentication_failed"));
         // Git is left to finish what the review asked before the runtime goes.
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.host->teamChecksPending(), 30000);
+    }
+
+    // A team works on a branch that is not the repository's default, and the two disagree about
+    // the setup: the worktree of a task starts from the team's branch, so that one counts.
+    void aTeamTaskIsSetUpFromTheTeamsIntegrationBranch() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        using worktree_setup_test::git;
+        const auto configured = [](const QByteArray& branch) {
+            return "version: 1\nsetup:\n  steps:\n    - run: echo " + branch + " >> runs.txt\n";
+        };
+        const worktree_setup_test::Fixture f(configured("main"));
+        const QString origin = f.root + "/origin.git";
+        QVERIFY(git(f.repository, {"init", "-q", "--bare", origin}));
+        QVERIFY(git(f.repository, {"remote", "add", "origin", origin}));
+        QVERIFY(git(f.repository, {"switch", "-q", "-c", "release/team"}));
+        QVERIFY(f.configure(configured("team")));
+        QVERIFY(git(f.repository, {"push", "-q", "origin", "main", "release/team"}));
+        QVERIFY(git(f.repository, {"switch", "-q", "main"}));
+        QVERIFY(git(f.repository, {"branch", "-q", "-D", "release/team"}));
+        QVERIFY(git(f.repository, {"remote", "set-head", "origin", "main"}));
+
+        agent_test::Fixture daemon;
+        QVERIFY(daemon.open());
+        const auto run = [&](const QString& type, const QJsonObject& payload,
+                             const QString& session = {}) {
+            const auto result = std::make_shared<QJsonObject>();
+            daemon.host->handleCommandDeferred(
+                agent_test::request(type, payload, session, session.isEmpty() ? -1 : 1),
+                "desktop-test", [result](const QJsonObject& reply) { *result = reply; });
+            (void)QTest::qWaitFor([result] { return !result->isEmpty(); }, 15000);
+            return *result;
+        };
+        const QJsonObject codex{{"provider", "codex"}};
+        const auto created =
+            run("team.create",
+                {{"repository", f.repository},
+                 {"name", "Shop"},
+                 {"integration_branch", "release/team"},
+                 {"plan", QJsonObject{{"leader", codex},
+                                      {"developers", codex},
+                                      {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const auto team = created.value("team").toObject();
+        const auto teamId = team.value("id").toString();
+        const auto developer =
+            team.value("members").toArray().at(1).toObject().value("session_id").toString();
+        QVERIFY(
+            run("team.task.create", {{"team_id", teamId}, {"title", "Cart"}}).value("ok").toBool());
+        const auto assigned = run("team.task.assign",
+                                  {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        const auto task = assigned.value("task").toObject();
+
+        QJsonObject preview;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (preview = run("session.setup.preview", {}, developer)).value("worktree_path") ==
+                task.value("worktree"),
+            15000);
+        const auto base = preview.value("config").toObject().value("base").toObject();
+        QCOMPARE(base.value("ref").toString(), QStringLiteral("refs/remotes/origin/release/team"));
+        QCOMPARE(base.value("reason").toString(), QStringLiteral("recorded"));
+        QCOMPARE(base.value("commit"), task.value("base_commit"));
+        QCOMPARE(preview.value("steps").toArray().first().toObject().value("command").toString(),
+                 QStringLiteral("echo team >> runs.txt"));
+        QTRY_VERIFY_WITH_TIMEOUT(!daemon.host->teamChecksPending(), 30000);
     }
 
     // A repository the daemon has not seen is asked about off the event loop before the

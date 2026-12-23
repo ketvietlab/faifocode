@@ -70,6 +70,22 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
+    src/runtime/ManagedTaskSetup.cpp
+    src/runtime/ManagedTaskSetupJobs.cpp
+    src/setup/SetupApprovals.cpp
+    src/setup/SetupApprovals.h
+    src/setup/SetupConfig.cpp
+    src/setup/SetupConfig.h
+    src/setup/SetupDriver.cpp
+    src/setup/SetupDriver.h
+    src/setup/SetupGit.cpp
+    src/setup/SetupGit.h
+    src/setup/SetupPlan.cpp
+    src/setup/SetupPlan.h
+    src/setup/SetupPlanJson.cpp
+    src/setup/SetupState.cpp
+    src/setup/SetupYaml.cpp
+    src/setup/SetupYaml.h
     src/runtime/SessionHostManagedTasks.cpp
     src/storage/LocalJournalArchive.cpp
     src/storage/LocalJournalTags.cpp

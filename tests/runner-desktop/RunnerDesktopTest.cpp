@@ -1,8 +1,5 @@
 #include "RunnerDesktopRig.h"
 
-#include "exec/LinuxPolicy.h"
-#include "exec/LinuxSystemHost.h"
-
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -27,11 +24,8 @@ class RunnerDesktopTest final : public QObject {
     // The end of every scenario: nothing of the job is left on this machine.
     static void verifyClean(Rig& rig, const QList<QByteArray>& markers, const QStringList& units,
                             const QStringList& jobData) {
-        const QString problem = rig.problems(jobData);
+        const QString problem = rig.leftovers(markers, units, jobData);
         QVERIFY2(problem.isEmpty(), qPrintable(problem));
-        for (const QByteArray& marker : markers)
-            QVERIFY(QTest::qWaitFor([&] { return processesWith(marker) == 0; }, 10'000));
-        QVERIFY(QTest::qWaitFor([&] { return jobUnits() == units; }, 10'000));
     }
 
     static QByteArray readTrace(const Rig& rig, const QString& name) {
@@ -43,28 +37,11 @@ class RunnerDesktopTest final : public QObject {
     void initTestCase() {
         // The desktop says its version in `welcome`, as the daemon's main sets it.
         QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
-#if !defined(Q_OS_LINUX)
-        QSKIP("the runner contains jobs on Linux only");
-#elif !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
-        QSKIP("the runner and desktop read FAIFOCODE_CONTROL_URL only in a remote demo build");
-#else
-        if (qEnvironmentVariable("FAIFOCODE_RUN_RUNNER_DESKTOP_E2E") != QStringLiteral("1"))
-            QSKIP("set FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1 in a prepared Linux user session");
+        if (const QString reason = skipReason(); !reason.isEmpty())
+            QSKIP(qPrintable(reason));
         QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_RUNNER_PATH)).isExecutable());
         QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
-        // The runner's own containment checks, as `run` makes them before taking a job.
-        const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
-        faifocode::runner::exec::LinuxSystemHost host(runtime);
-        faifocode::runner::exec::LinuxPolicy policy(host,
-                                                    QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH));
-        std::optional<std::pair<bool, QString>> probed;
-        policy.probe([&](const bool ok, const QString& code) { probed = {ok, code}; });
-        QVERIFY(QTest::qWaitFor([&] { return probed.has_value(); }, 60'000));
-        if (!probed->first)
-            QSKIP(qPrintable(QStringLiteral("job containment is not available here: ") +
-                             probed->second));
         m_unitsBefore = jobUnits();
-#endif
     }
 
     // Scenario 1, 120 s: committed, modified and untracked files reach the job; its standard
