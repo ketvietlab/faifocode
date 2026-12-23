@@ -824,9 +824,11 @@ conversation never reaches that point.
   minutes) to 48.2% (over an hour). The reasons are tried in the order `task_changed`,
   `threshold`, `context_size`, `cache_cold`, and the first that holds is journaled.
   The size reason uses the last reported request's context size. Set
-  `context_reset_tokens` to a whole number from 0 to 10,000,000 through `team.update`.
-  The default is 150,000, which gives room before the observed 250,000-token tail,
-  and 0 disables the size reason. Both threshold modes support it.
+  `context_reset_tokens` to 0 or a whole number from 100,000 to 1,000,000 through
+  `team.create` or `team.update`. 0 is Native: it disables the size reason, here and for a
+  parked context (ADR 0142), and leaves the turns, the rest and the change of task. Both
+  threshold modes support it. Until 2026-12-23 every team had 150,000, which gives room
+  before the observed 250,000-token tail; see the limits by role below.
   The rule runs at team-initiated turn boundaries, so a single long turn can
   exceed the threshold. Ordinary conversations keep their native threads because
   this reset depends on team policy and a team briefing to restore working context.
@@ -860,6 +862,23 @@ conversation never reaches that point.
   backlog is summarised as "N older updates on tasks …, read them with `team_tasks`". Settings
   and wire (`context_reset*`) are unchanged and still govern the other roles. See
   [the batched delivery decision](2026-11-25-team-batched-delivery-and-leader-interrupt.md).
+- **Amended 2026-12-23 (T-14): each role has its own context limit.** Three team settings, all
+  in tokens and all 0 (Native, no team limit) or a whole number from 100,000 to 1,000,000:
+
+  | Setting | Role | At the limit | New team |
+  | --- | --- | --- | --- |
+  | `leader_compact_tokens` | leader | compacts after a turn that ends above it (ADR 0139) | 150,000 |
+  | `context_reset_tokens` | developers | starts fresh on a later wake (`context_size`) | 0 |
+  | `reviewer_compact_tokens` | reviewers | compacts after a turn that ends above it, while the task it reviews is unfinished | 0 |
+
+  A new team gets these defaults also from a client that sends none of them. A team saved
+  without a field reads it as 150,000, the limit every role had, never as Native.
+  `context_reset_tokens` once took any number up to 10,000,000: a saved value outside today's
+  range still counts and may be sent back unchanged. A change applies from the next check (the
+  end of a turn, or the next wake), never stops a running turn, and is one Update of kind
+  `context_reset` whose text and `data` give the old and the new values (`leader_tokens_*`,
+  `tokens_*` for the developers, `reviewer_tokens_*`, `turns_*`, `idle_minutes_*`, each `from`
+  and `to`).
 - The leader interrupts a member with `team_member_interrupt {member, text, reason}` (T-11,
   decision 3 of that document). The daemon refuses every other role, the leader itself, a
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
@@ -1165,11 +1184,15 @@ with; `team.create` sets it when every member runs on one provider. Updates
 `provider_set` and `provider_switched` record the change and each member's move.
 The phone sends the same request (ADR 0116 §4) and reads the results.
 
-`team.update` takes `context_reset` (`task_and_threshold`, `threshold` or `never`),
-`context_reset_turns` (0 or 4 to 100), `context_reset_idle_minutes` (0 or 5 to 1440),
-and `context_reset_tokens` (0 to 10,000,000). The team's document returns all four (§11).
-These settings can be changed through the local command. The phone's `team.update`
-is unchanged.
+`team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
+`context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,
+`context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);
+`team.update` also takes `context_reset` (`task_and_threshold`, `threshold` or `never`).
+Anything else is refused with `invalid_payload` and changes nothing. The team's document
+returns all six (§11). A daemon that takes the limits by role advertises
+`teams.context_limits/1`, so a client knows before it creates the first team. These are local
+commands. The phone's `team.create` and `team.update` are
+unchanged, so a phone creates a team with the defaults.
 
 `team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent),
 `review_place` (`board` or `pull_request`; `board` when absent) and `developer_fixes_minor`

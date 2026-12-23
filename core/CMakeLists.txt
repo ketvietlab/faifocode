@@ -983,6 +983,25 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
     endif()
 
+    add_executable(faifocode_terminal_wide_character_tests tests/TerminalWideCharacterTest.cpp)
+    target_link_libraries(faifocode_terminal_wide_character_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_wide_character_tests)
+    faifocode_cm_add_test(faifocode_terminal_wide_character_tests
+        faifocode_terminal_wide_character_tests)
+    set_tests_properties(faifocode_terminal_wide_character_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    if(WIN32)
+        # The offscreen platform does not look for the fonts Windows has. Without any font Qt draws
+        # every character as a box, blanks too, and this test compares drawn cells.
+        file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" windows_fonts)
+        set_property(TEST faifocode_terminal_wide_character_tests APPEND PROPERTY
+            ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
+        )
+    endif()
+
     if(APPLE AND TARGET faifocode_terminal_app_ui)
         add_executable(faifocode_terminal_app_tests tests/TerminalAppTest.cpp)
         faifocode_cm_add_bundled_fonts(faifocode_terminal_app_tests faifocode_bundled_fonts)
