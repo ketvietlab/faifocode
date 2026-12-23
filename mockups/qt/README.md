@@ -457,8 +457,8 @@ A concept, not built in the app: several conversations that share one goal. Agen
   chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
 - **Context limits** (a proposal: the app has no control for them yet). A role's limit is 150,000
   tokens unless changed, and Off is a choice. The words keep two things apart: the leader and the
-  reviewers *compact* after a turn that ends above it, and a developer *starts a new context* the
-  next time the team wakes it. New team has each role's limit in its Members row, right of the
+  reviewers *compact* after a turn that ends above it, and a developer at or above it *starts a new
+  context* the next time the team wakes it. New team has each role's limit in its Members row, right of the
   model and effort (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled
   and says the leader reviews. Team actions ›
   Context… changes them later and adds the developers' turns (12) and rest (60 minutes). See
@@ -494,7 +494,8 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
 `qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
 limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
 A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
-tokens, 4 to 100 turns, 5 to 1,440 minutes. Save is on only for a valid change.
+tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Off is its own choice. Save is on
+only for a valid change.
 
 | `--screen=teams --open=` | Shows |
 |---|---|

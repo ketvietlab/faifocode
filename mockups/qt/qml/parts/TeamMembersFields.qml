@@ -169,7 +169,7 @@ Column {
     }
     Caption {
         width: parent.width
-        text: fields.copy("The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer above it starts a new context from a summary of its task the next time the team wakes it.")
+        text: fields.copy("The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.")
     }
     Caption {
         visible: text !== ""

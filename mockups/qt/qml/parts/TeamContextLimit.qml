@@ -17,7 +17,7 @@ Item {
     property int saved: rules.standard
     readonly property var rules: Context.kinds[kind]
     readonly property bool custom: choice.currentIndex === rules.choices.length + 1
-    // The draft: 0 is off, -1 is not a number.
+    // The draft: 0 is the Off choice, -1 is not a usable number.
     readonly property int value: custom ? Context.parse(field.text)
         : choice.currentIndex === rules.choices.length ? 0 : rules.choices[Math.max(0, choice.currentIndex)]
     readonly property bool valid: Context.valid(kind, value, saved)

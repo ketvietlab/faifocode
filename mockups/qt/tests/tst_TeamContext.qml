@@ -10,7 +10,7 @@ TestCase {
     function test_numbers_plain_or_grouped() {
         for (const text of ["175000", "175,000", "175.000", "175 000", " 175000 "])
             compare(Context.parse(text), 175000)
-        for (const text of ["", "abc", "150k", "1.5", "-5", "1,50,000", "175,00"])
+        for (const text of ["", "abc", "150k", "1.5", "-5", "1,50,000", "175,00", "0", "000", "0,000"])
             compare(Context.parse(text), -1)
         compare(Context.grouped(1000000), "1,000,000")
         compare(Context.grouped(60), "60")

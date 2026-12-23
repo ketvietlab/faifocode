@@ -1167,8 +1167,8 @@
             <translation>Số lượt đã chạy trong cùng context.</translation>
         </message>
         <message>
-            <source>The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer above it starts a new context from a summary of its task the next time the team wakes it.</source>
-            <translation>Leader và reviewer compact sau lượt kết thúc trên giới hạn context: hội thoại chạy tiếp từ một bản tóm tắt. Developer vượt giới hạn sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
+            <source>The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.</source>
+            <translation>Leader và reviewer compact sau lượt kết thúc trên giới hạn context: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt giới hạn sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
         </message>
         <message>
             <source>When it applies</source>

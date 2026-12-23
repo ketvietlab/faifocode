@@ -852,6 +852,32 @@ void checkTeamContext(Driver& d) {
     d.key(Qt::Key_Space);
     d.require(!d.enabled("teamContextSave"), "Restore defaults takes the choice back");
 
+    // A typed 0 is out of range in every field; only the Off choice above Custom… is off.
+    for (const char* name : {"teamContext-leader", "teamContext-reviewer", "teamContext-developer",
+                             "teamContext-turns", "teamContext-idle"}) {
+        const QByteArray choice = QByteArray(name) + "Choice";
+        const QByteArray field = QByteArray(name) + "Field";
+        d.focus(choice.constData());
+        d.key(Qt::Key_End);
+        d.focus(field.constData());
+        d.key(Qt::Key_A, Qt::ControlModifier);
+        d.type("0");
+        d.require(!d.enabled("teamContextSave"), "a typed 0 cannot be saved");
+        d.waitUntil(
+            [&d, &field] {
+                const auto* item = d.find(field.constData());
+                return item && item->property("invalid").toBool();
+            },
+            "a typed 0 says why");
+        d.focus(choice.constData());
+        d.key(Qt::Key_Up);
+        d.require(d.enabled("teamContextSave"), "Off can be saved");
+        d.focus("teamContextDefaults");
+        d.key(Qt::Key_Space);
+        if (!d.passed())
+            return;
+    }
+
     // Custom… is the last choice; opened as a list, it goes on to the number.
     d.focus("teamContext-leaderChoice");
     d.key(Qt::Key_Space);
@@ -959,6 +985,13 @@ void checkNewTeamContext(Driver& d) {
                   d.find("newTeamContext-leaderField")->property("invalid").toBool(),
               "Create stops at a wrong limit");
     fits("a wrong number fits");
+    d.focus("newTeamContext-leaderField");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("0");
+    d.click("newTeamCreate");
+    d.require(d.find("newTeamContext-leaderField") &&
+                  d.find("newTeamContext-leaderField")->property("invalid").toBool(),
+              "Create stops at a typed 0");
     d.focus("newTeamContext-leaderField");
     d.key(Qt::Key_A, Qt::ControlModifier);
     d.type("300000");

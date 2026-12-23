@@ -20,11 +20,12 @@ function defaults() {
 }
 function grouped(value) { return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",") }
 // A whole number, plain or grouped by thousands ("175000", "175,000", "175.000"); else -1.
+// A typed 0 is also -1: only the Off choice turns a limit off.
 function parse(text) {
     var trimmed = String(text).trim()
     if (!/^(\d{1,9}|\d{1,3}([,. ]\d{3}){1,2})$/.test(trimmed))
         return -1
-    return Number(trimmed.replace(/[,. ]/g, ""))
+    return Number(trimmed.replace(/[,. ]/g, "")) || -1
 }
 // `saved` is what the team has now. The daemon takes a wider range than this form offers, so a
 // value set elsewhere stays valid until it is changed here.
