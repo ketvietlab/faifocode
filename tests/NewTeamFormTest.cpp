@@ -2,6 +2,7 @@
 // keyboard follows, and the context limits it sends. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/NewTeamForm.h"
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
@@ -300,6 +301,34 @@ class NewTeamFormTest final : public QObject {
             }
         }
         dialog->reject();
+    }
+
+    // With the app's stylesheet too, which goes over a form's text again when it gets its dialog.
+    void theNoticeKeepsItsTextStyle() {
+        ThemeManager theme(*qApp);
+        QWidget window;
+        window.resize(1024, 900);
+        window.show();
+        for (const qreal zoom : {1.0, 1.5}) {
+            auto& appearance = faifo::Appearance::instance();
+            appearance.setZoom(zoom);
+            auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", models);
+            const auto* notice = dialog->findChild<faifo::Banner*>("teamEnterpriseNotice");
+            const faifo::BannerRecipe recipe = notice->recipe();
+            int seen = 0;
+            for (const QLabel* label : notice->findChildren<QLabel*>()) {
+                if (label->text() != notice->title() && label->text() != notice->message())
+                    continue;
+                ++seen;
+                const qreal pixels =
+                    label->text() == notice->title() ? recipe.titlePixels : recipe.messagePixels;
+                QCOMPARE(label->font().pixelSize(), qRound(appearance.scaled(pixels)));
+                QCOMPARE(label->palette().color(QPalette::WindowText), recipe.text);
+            }
+            QCOMPARE(seen, 2);
+            dialog->reject();
+            delete dialog;
+        }
     }
 
     // A row that says more right after opening, or later, is given the room for it: nothing

@@ -14,6 +14,7 @@
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamSettingsMenu.h"
+#include "ui/Theme.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -597,6 +598,8 @@ class TeamContextSettingsTest final : public QObject {
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_CONTEXT_CAPTURE is not set.");
         auto& appearance = faifo::Appearance::instance();
+        // The app's own theme, which also draws the scroll bar.
+        ThemeManager theme(*qApp);
         const auto shoot = [&](const QString& name) {
             QTest::qWait(200);
             const auto* open = window_->findChild<faifo::Dialog*>();
@@ -610,6 +613,8 @@ class TeamContextSettingsTest final : public QObject {
         for (const auto& [mode, suffix] :
              {std::pair(faifo::Appearance::Mode::Light, QStringLiteral("light")),
               std::pair(faifo::Appearance::Mode::Dark, QStringLiteral("dark"))}) {
+            theme.setMode(suffix == QStringLiteral("dark") ? ThemeManager::Mode::Dark
+                                                           : ThemeManager::Mode::Light);
             appearance.setMode(mode);
             window_->resize(1440, 900);
             start(fresh);

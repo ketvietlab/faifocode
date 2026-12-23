@@ -49,6 +49,13 @@ end, and `new-team-small-zoom150` is New team as it opens at 1024 × 640 and zoo
 these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow`, `settings-vi` and `review-vi` add
 `--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form before these columns.
 
+## Where the app differs
+
+- No Start or Repeat: the app's New team has no schedule, so its two planning choices share a row.
+- Integration branch is typed, not chosen from a list, and its field fills its column.
+- The model button centres its text: `faifo::Button` has no other alignment.
+- An engine without the limits shows Not available in their place and says so under the table.
+
 ## What the kit lacks
 
 The mock draws these itself, in `qml/parts`; the app needs them from faifo-qt:

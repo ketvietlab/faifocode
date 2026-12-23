@@ -60,21 +60,19 @@ QString withRange(const TeamContextLimitField* limit, const QString& help) {
 TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
     : QWidget(parent), saved_(team_context::of(team)),
       reviewed_(TeamDirectory::count(team, QStringLiteral("reviewer")) > 0),
-      failure_(new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, this)) {
+      failure_(team_dialogs::banner(faifo::BannerTone::Danger, tr("Not saved"), {}, this)) {
     setObjectName(QStringLiteral("teamContextForm"));
-    team_dialogs::showWhole(failure_);
     auto* rows = new QVBoxLayout(this);
     rows->setContentsMargins(0, 0, 0, 0);
     const bool all =
         std::all_of(team_context::order.begin(), team_context::order.end(),
                     [&team](const Kind kind) { return team_context::supported(team, kind); });
     if (!all) {
-        auto* old = new faifo::Banner(
+        auto* old = team_dialogs::banner(
             faifo::BannerTone::Info, tr("Update FaifoEngine to set every limit"),
             tr("This FaifoEngine does not keep the limits marked Not available. The team works "
                "with the engine's own limits there."),
             this);
-        team_dialogs::showWhole(old);
         old->setObjectName(QStringLiteral("teamContextUnsupported"));
         rows->addWidget(old);
     }

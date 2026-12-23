@@ -10,6 +10,7 @@ namespace faifocode {
 
 // Shows an agent's label as wide as the button allows; the whole label stays in the tooltip. A
 // faifo::Button is as wide as its text, so a long model name would push a form past its card.
-void setTeamAgentLabel(faifo::Button* button, const QString& text);
+// `mark` follows the label and is never cut.
+void setTeamAgentLabel(faifo::Button* button, const QString& text, const QString& mark = {});
 
 } // namespace faifocode

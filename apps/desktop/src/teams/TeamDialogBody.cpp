@@ -137,10 +137,16 @@ void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* 
     QMetaObject::invokeMethod(scroll, fit, Qt::QueuedConnection);
 }
 
-void team_dialogs::showWhole(faifo::Banner* banner) {
+faifo::Banner* team_dialogs::banner(const faifo::BannerTone tone, const QString& title,
+                                    const QString& message, QWidget* parent) {
+    auto* banner = new faifo::Banner(tone, title, {}, parent);
+    // Given now, not above: the constructor shows a message before it sets its font, and the
+    // app's stylesheet then goes back to the font from before when the form gets its dialog.
+    banner->setMessage(message);
     QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Minimum);
     policy.setHeightForWidth(true);
     banner->setSizePolicy(policy);
+    return banner;
 }
 
 void team_dialogs::keepFitted(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form) {

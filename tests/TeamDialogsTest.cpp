@@ -121,7 +121,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(form.agent("developer").provider, QStringLiteral("codex"));
         QCOMPARE(form.agent("reviewer").provider, QStringLiteral("claude"));
         QCOMPARE(form.memberCount(), 4);
-        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium"));
+        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium  ▾"));
         QVERIFY(form.hint().isEmpty());
         QCOMPARE(form.findChild<faifo::SegmentedControl*>("teamMerges")->currentIndex(), 0);
         QVERIFY(form.findChild<faifo::Checkbox*>("teamLeaderWritesRequirements")->isChecked());

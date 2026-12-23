@@ -149,8 +149,7 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                                            "already had more passes goes to the leader."),
                                         body);
     layout->addWidget(fields);
-    auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
-    team_dialogs::showWhole(refusal);
+    auto* refusal = team_dialogs::banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
     refusal->hide();
     layout->addWidget(refusal);

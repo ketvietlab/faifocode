@@ -140,7 +140,7 @@ int TeamMembersFields::developers() const { return developers_->currentData().to
 int TeamMembersFields::reviewers() const { return reviewers_->currentData().toInt(); }
 
 void TeamMembersFields::setAgentText(const QString& role, const QString& text) {
-    setTeamAgentLabel(agentButton(role), text);
+    setTeamAgentLabel(agentButton(role), text, QStringLiteral("  ▾"));
 }
 
 faifo::Button* TeamMembersFields::agentButton(const QString& role) const {

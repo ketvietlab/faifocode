@@ -13,12 +13,11 @@ QString tr(const char* text) { return QCoreApplication::translate("TeamEnterpris
 } // namespace
 
 QWidget* teamEnterpriseNotice(QWidget* parent) {
-    auto* notice = new faifo::Banner(
+    auto* notice = team_dialogs::banner(
         faifo::BannerTone::Warning, tr("Teams are for enterprise-scale work"),
         tr("Planning, several agents and reviews can use a lot of your time and tokens. For a "
            "small or quick task, use one conversation instead."),
         parent);
-    team_dialogs::showWhole(notice);
     notice->setObjectName(QStringLiteral("teamEnterpriseNotice"));
     // The kit's banner has no name of its own: a screen reader would announce an empty group.
     notice->setAccessibleName(notice->title());

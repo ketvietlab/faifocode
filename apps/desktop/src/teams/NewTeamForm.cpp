@@ -520,7 +520,7 @@ faifo::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams,
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
     dialog->setCardWidth(kCardWidth);
-    auto* cancel = dialog->addButton(tr("Cancel"));
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     auto* create = dialog->addButton({}, faifo::ButtonVariant::Primary);
     create->setObjectName(QStringLiteral("teamCreateButton"));
