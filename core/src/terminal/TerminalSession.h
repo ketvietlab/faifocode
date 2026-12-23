@@ -48,7 +48,11 @@ class TerminalSession final : public QObject {
     void sendKey(VTermKey key, VTermModifier modifiers);
     void sendCodepoint(uint character, VTermModifier modifiers);
     void sendBytes(const QByteArray& bytes);
+    // Sends the text as a paste, always without its control characters (PasteGuard). It does not
+    // ask; TerminalView does that for text the user pastes.
     void sendPaste(const QString& text);
+    // Whether the program has enabled bracketed paste (DECSET 2004).
+    [[nodiscard]] bool bracketedPasteEnabled();
     void sendMouseMove(int row, int column, VTermModifier modifiers);
     void sendMouseButton(int button, bool pressed, VTermModifier modifiers);
     void setFocused(bool focused);
@@ -58,7 +62,15 @@ class TerminalSession final : public QObject {
     void feedOutput(const QByteArray& bytes);
 
     [[nodiscard]] VTermScreenCell cellAt(int absoluteRow, int column) const;
+    // Empty for a blank cell and for the right half of a double-width character.
     [[nodiscard]] QString textForCell(const VTermScreenCell& cell) const;
+    // Whether the character in cell also takes the next cell.
+    [[nodiscard]] static bool isWide(const VTermScreenCell& cell) noexcept;
+    // The text of a range of cells, both ends included, with a space for each blank one. A range
+    // that starts on the right half of a double-width character includes that character. columns,
+    // when given, receives the column each UTF-16 unit of the text came from.
+    [[nodiscard]] QString textInColumns(int absoluteRow, int firstColumn, int lastColumn,
+                                        QVector<int>* columns = nullptr) const;
     [[nodiscard]] QString lineText(int absoluteRow, bool trimTrailing = true) const;
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);
@@ -111,6 +123,8 @@ class TerminalSession final : public QObject {
     bool synchronizedOutput_{false};
     bool contentChangePending_{false};
     QByteArray synchronizedOutputScan_;
+    // While set, what libvterm would send is stored here instead.
+    QByteArray* capturedOutput_{nullptr};
 };
 
 } // namespace faifocode

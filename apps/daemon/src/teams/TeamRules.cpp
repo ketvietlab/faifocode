@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace faifocode::daemon::teams::rules {
 namespace {
@@ -108,6 +109,38 @@ std::optional<TeamError> validContextResetIdleMinutes(const QJsonValue& value, i
     return std::nullopt;
 }
 
+std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& team) {
+    const QJsonValue turns = payload.value(QStringLiteral("context_reset_turns"));
+    if (!turns.isUndefined())
+        if (auto invalid = validContextResetTurns(turns, &team.contextResetTurns))
+            return invalid;
+    const QJsonValue minutes = payload.value(QStringLiteral("context_reset_idle_minutes"));
+    if (!minutes.isUndefined())
+        if (auto invalid = validContextResetIdleMinutes(minutes, &team.contextResetIdleMinutes))
+            return invalid;
+    for (const auto& [key, tokens] :
+         {std::pair{QStringLiteral("leader_compact_tokens"), &team.leaderCompactTokens},
+          std::pair{QStringLiteral("context_reset_tokens"), &team.contextResetTokens},
+          std::pair{QStringLiteral("reviewer_compact_tokens"), &team.reviewerCompactTokens}}) {
+        const QJsonValue value = payload.value(key);
+        if (value.isUndefined())
+            continue;
+        const double number = value.toDouble(-1);
+        // The wider range context_reset_tokens once took: a client may send such a value back.
+        const bool unchanged = value.isDouble() && number == *tokens;
+        if (!unchanged && (!value.isDouble() || number != std::floor(number) ||
+                           (number != 0 && (number < context_reset::minimumContextTokens ||
+                                            number > context_reset::maximumContextTokens))))
+            return refusal(QStringLiteral("invalid_payload"),
+                           QStringLiteral("%1 is 0 (Native) or a whole number from %2 to %3.")
+                               .arg(key)
+                               .arg(context_reset::minimumContextTokens)
+                               .arg(context_reset::maximumContextTokens));
+        *tokens = static_cast<int>(number);
+    }
+    return std::nullopt;
+}
+
 std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds) {
     const double number = value.toDouble(-1);
     if (!value.isDouble() || number != std::floor(number) || number < 1 ||
@@ -134,6 +167,14 @@ std::optional<TeamError> validReviewPlace(const QJsonValue& value, QString* plac
                        QStringLiteral("A team reviews on the board (\"board\") or on the pull "
                                       "request (\"pull_request\")."));
     *place = text;
+    return std::nullopt;
+}
+
+std::optional<TeamError> validDeveloperFixesMinor(const QJsonValue& value, bool* allowed) {
+    if (!value.isBool())
+        return refusal(QStringLiteral("invalid_payload"),
+                       QStringLiteral("developer_fixes_minor is true or false."));
+    *allowed = value.toBool();
     return std::nullopt;
 }
 

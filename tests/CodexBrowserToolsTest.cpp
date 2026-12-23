@@ -8,9 +8,19 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#if defined(Q_OS_WIN)
+#include <QScopeGuard>
+#include <QThread>
+
+#include <memory>
+
+#include <qt_windows.h>
+#endif
 
 using namespace faifocode::browser_tools;
 
@@ -74,6 +84,9 @@ class CodexBrowserToolsTest final : public QObject {
     void normalizesOrigins();
     void tomlStringEscaping();
     void settingsRoundTripWithOwnerOnlyFile();
+    void savesSettingsWhileTheFileIsOpenElsewhere();
+    void retriesOnlyARefusedReplacement();
+    void keepsWhatWasSavedBetweenAttempts();
     void detectsPrerequisitesInOrder();
     void prerequisiteCacheKeyTracksInputsAndSurvivesSettingsSaves();
     void probesAtMostSixNodeCandidates();
@@ -242,6 +255,122 @@ void CodexBrowserToolsTest::settingsRoundTripWithOwnerOnlyFile() {
     qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", path.toUtf8());
     QCOMPARE(settingsFilePath(), path);
     qunsetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG");
+}
+
+void CodexBrowserToolsTest::savesSettingsWhileTheFileIsOpenElsewhere() {
+#if !defined(Q_OS_WIN)
+    QSKIP("Only Windows refuses to replace a file that is open.");
+#else
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("browser-tools.json"));
+    Settings settings;
+    QVERIFY(saveSettings(settings, path));
+    // The handle a stat holds: attributes only, sharing everything.
+    const QString native = QDir::toNativeSeparators(path);
+    const auto openElsewhere = [&native] {
+        return CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    };
+
+    const HANDLE brief = openElsewhere();
+    QVERIFY(brief != INVALID_HANDLE_VALUE);
+    const std::unique_ptr<QThread> closer(QThread::create([brief] {
+        QThread::msleep(50);
+        CloseHandle(brief);
+    }));
+    closer->start();
+    settings.enabled = false;
+    const bool saved = saveSettings(settings, path);
+    QVERIFY(closer->wait());
+    QVERIFY(saved);
+    QVERIFY(!loadSettings(path).enabled);
+
+    // Still open after the last attempt: the save says so and leaves the old file alone.
+    const HANDLE held = openElsewhere();
+    QVERIFY(held != INVALID_HANDLE_VALUE);
+    const auto close = qScopeGuard([held] { CloseHandle(held); });
+    settings.enabled = true;
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Browser tool settings were not saved")));
+    QVERIFY(!saveSettings(settings, path));
+    QVERIFY(!loadSettings(path).enabled);
+#endif
+}
+
+void CodexBrowserToolsTest::retriesOnlyARefusedReplacement() {
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("browser-tools.json"));
+    int attempts = 0;
+    const auto failWith = [&attempts](const QFileDevice::FileError error) -> SettingsCommit {
+        return [&attempts, error](QSaveFile&) {
+            ++attempts;
+            return error;
+        };
+    };
+    const QRegularExpression notSaved(QStringLiteral("Browser tool settings were not saved"));
+
+    // Waiting cures nothing else, and Settings saves on the interface thread.
+    QTest::ignoreMessage(QtWarningMsg, notSaved);
+    QVERIFY(!saveSettings(Settings{}, path, failWith(QFileDevice::WriteError)));
+    QCOMPARE(attempts, 1);
+
+    attempts = 0;
+    QTest::ignoreMessage(QtWarningMsg, notSaved);
+    QVERIFY(!saveSettings(Settings{}, path, failWith(QFileDevice::RenameError)));
+#if defined(Q_OS_WIN)
+    QCOMPARE(attempts, 8);
+#else
+    QCOMPARE(attempts, 1);
+#endif
+    QVERIFY(!QFileInfo::exists(path));
+}
+
+void CodexBrowserToolsTest::keepsWhatWasSavedBetweenAttempts() {
+#if !defined(Q_OS_WIN)
+    QSKIP("Only a replacement refused by Windows is tried again.");
+#else
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("browser-tools.json"));
+    Settings enabled;
+    QVERIFY(saveSettings(enabled, path));
+    Settings disabled;
+    disabled.enabled = false;
+
+    // Refuses the first replacement, after somebody else has saved.
+    int attempts = 0;
+    bool savedElsewhere = false;
+    const auto after = [&](const std::function<bool()>& elsewhere) -> SettingsCommit {
+        return [&, elsewhere](QSaveFile& file) {
+            if (++attempts == 1) {
+                savedElsewhere = elsewhere();
+                return QFileDevice::RenameError;
+            }
+            return file.commit() ? QFileDevice::NoError : file.error();
+        };
+    };
+
+    // The tools are turned off while a detection result waits to be written.
+    QVERIFY(savePrerequisiteCache(QStringLiteral("older"), Prerequisites{}, path,
+                                  after([&] { return saveSettings(disabled, path); })));
+    QCOMPARE(attempts, 2);
+    QVERIFY(savedElsewhere);
+    QVERIFY(!loadSettings(path).enabled);
+    QVERIFY(loadPrerequisiteCache(path));
+
+    // And a detection result written while the settings wait stays beside them.
+    attempts = 0;
+    QVERIFY(saveSettings(enabled, path, after([&] {
+                             return savePrerequisiteCache(QStringLiteral("newer"), Prerequisites{},
+                                                          path);
+                         })));
+    QCOMPARE(attempts, 2);
+    QVERIFY(savedElsewhere);
+    QVERIFY(loadSettings(path).enabled);
+    const auto cache = loadPrerequisiteCache(path);
+    QVERIFY(cache);
+    QCOMPARE(cache->key, QStringLiteral("newer"));
+#endif
 }
 
 void CodexBrowserToolsTest::detectsPrerequisitesInOrder() {

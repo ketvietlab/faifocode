@@ -159,14 +159,15 @@ class PosixPtyBackend final : public PtyBackend {
         if (terminalProgramVersion.isEmpty()) {
             terminalProgramVersion = QByteArrayLiteral("0.1.0");
         }
-        // Encoded before the fork, so the child does no work in Qt.
-        const QByteArray commandBytes = QFile::encodeName(launch_.command);
+        // Encoded before the fork, so the child does no work in Qt. This is text and not file
+        // names, whose encoding on macOS would take accented letters apart.
+        const QByteArray commandBytes = launch_.command.toUtf8();
         std::vector<std::pair<QByteArray, QByteArray>> environment;
         for (const QString& entry : std::as_const(launch_.environment)) {
             const qsizetype separator = entry.indexOf(QLatin1Char('='));
             if (separator > 0)
-                environment.emplace_back(QFile::encodeName(entry.left(separator)),
-                                         QFile::encodeName(entry.mid(separator + 1)));
+                environment.emplace_back(entry.left(separator).toUtf8(),
+                                         entry.mid(separator + 1).toUtf8());
         }
         struct winsize size{};
         size.ws_row = static_cast<unsigned short>(std::clamp(rows, 1, 65535));

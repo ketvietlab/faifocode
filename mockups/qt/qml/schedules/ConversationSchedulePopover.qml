@@ -74,7 +74,7 @@ FaifoPopover {
             Column {
                 id: repeatSection
                 width: parent.width; visible: popup.mode === 2; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
-                ScheduleRepeatFields { id: repeatFields; width: parent.width; allowOff: false; selection: 1 }
+                ScheduleRepeatFields { id: repeatFields; width: parent.width; allowOff: false; selection: 1; tried: popup.tried }
                 FaifoCheckbox { id: newEachRun; text: "New conversation each run" }
             }
             FaifoButton { visible: popup.mode > 0; text: popup.more ? "Less" : "More"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: popup.more = !popup.more }
@@ -83,7 +83,6 @@ FaifoPopover {
                 FaifoFieldRow { width: parent.width; label: "When busy"; FaifoSelect { id: busyPicker; width: parent.width; model: ["Queue until finished", "Skip this run"] } }
                 FaifoFieldRow { width: parent.width; label: "When missed"; FaifoSelect { id: missedPicker; width: parent.width; model: ["Catch up once when the computer wakes", "Skip"] } }
             }
-            ScheduleText { width: parent.width; visible: popup.tried && text !== ""; text: popup.problem; color: FaifoTheme.t.danger; Accessible.role: Accessible.AlertMessage }
         }
     }
     footer: [

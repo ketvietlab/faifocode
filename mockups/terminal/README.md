@@ -57,6 +57,7 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
@@ -65,6 +66,9 @@ FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=men
 
 `--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the
 capture shows where the menus open.
+
+`--paste-question` opens the shipped question before a risky paste
+(`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. The prompt and tab titles come from your own shell, so captures

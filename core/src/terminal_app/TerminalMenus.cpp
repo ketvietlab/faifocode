@@ -1,5 +1,6 @@
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/PasteSettingsForm.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -121,6 +122,7 @@ void TerminalWindow::createMenus() {
     add(editMenu, QStringLiteral("Copy"), QKeySequence::Copy, onView(&TerminalView::copySelection));
     add(editMenu, QStringLiteral("Paste"), QKeySequence::Paste,
         onView(&TerminalView::pasteClipboard));
+    add(editMenu, QStringLiteral("Paste Settings…"), {}, [this] { showPasteSettings(this); });
     add(editMenu, QStringLiteral("Select All"), QKeySequence::SelectAll,
         onView(&TerminalView::selectAll));
     editMenu->addSeparator();
