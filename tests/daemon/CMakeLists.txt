@@ -427,6 +427,13 @@ add_dependencies(faifocode_worktree_setup_host_tests faifocode_job_executor)
 faifocode_add_daemon_test(faifocode_worktree_setup_team_tests WorktreeSetupTeamTest.cpp)
 target_sources(faifocode_worktree_setup_team_tests PRIVATE WorktreeSetupFixture.h)
 add_dependencies(faifocode_worktree_setup_team_tests faifocode_job_executor)
+if(WIN32)
+    # The MCP server against a pipe that reports its reply before the request's write.
+    faifocode_add_daemon_test(faifocode_agent_mcp_pipe_tests AgentMcpPipeTest.cpp)
+    add_dependencies(faifocode_agent_mcp_pipe_tests faifoengine)
+    target_compile_definitions(faifocode_agent_mcp_pipe_tests PRIVATE
+        FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
+endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
     faifocode_add_daemon_test(faifocode_linux_probe_wait_tests LinuxProbeWaitTest.cpp)

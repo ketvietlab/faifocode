@@ -37,8 +37,10 @@ struct Thread final {
 [[nodiscard]] bool eligibleRole(const QString& role, bool unfinishedReviewTask);
 
 // Uses occupancy of the successful turn itself. Idle cache settings do not enter this rule.
+// `limit` is the team's for the role (Team::compactTokens); 0 is Native, which never compacts.
 [[nodiscard]] bool shouldCompactAfterTurn(const QString& provider, const QString& role,
-                                          bool unfinishedReviewTask, qint64 turnContextTokens);
+                                          bool unfinishedReviewTask, qint64 turnContextTokens,
+                                          qint64 limit);
 
 // When the thread compacts, or nullopt when it never does while it rests.
 [[nodiscard]] std::optional<QDateTime> dueAt(const Thread& thread);

@@ -6,6 +6,7 @@
 //   --scroll=0.5                        scroll the transcript, the Connections intro or a team
 //   (0 top, 1 end)
 //   --screenshot=<file>                                         save the window and exit
+//   --product-shot  without the Brand destination and the drawn window buttons
 //   --size=1024x640                                             the window's size
 //   --smoke         open every screen and run the teams checks; exit non-zero on QML warnings
 //   --edition=lite --chrome=windows|linux       FaifoCode instead of Pro, with that platform's
@@ -275,11 +276,14 @@ int main(int argc, char* argv[]) {
         QStringLiteral("With --smoke: choose a menu item by keyboard. It activates the window."));
     const QCommandLineOption size(
         QStringLiteral("size"), QStringLiteral("Window size, as 1024x640."), QStringLiteral("WxH"));
+    const QCommandLineOption productShot(
+        QStringLiteral("product-shot"),
+        QStringLiteral("Leave out the Brand destination and the drawn window buttons."));
     const QCommandLineOption checkState(
         QStringLiteral("check-state"),
         QStringLiteral("Verify the requested startup state and exit."));
     parser.addOptions({checkState, screen, state, open, dark, light, zoom, scroll, screenshot,
-                       smoke, edition, chrome, display, keys, size});
+                       smoke, edition, chrome, display, keys, size, productShot});
     parser.process(application);
 
     previousHandler = qInstallMessageHandler(countQmlProblems);
@@ -330,6 +334,7 @@ int main(int argc, char* argv[]) {
     if (const QString platform = parser.value(chrome);
         platform == QLatin1String("windows") || platform == QLatin1String("linux"))
         controller.chrome = platform;
+    controller.productShot = parser.isSet(productShot);
     if (controller.edition == QLatin1String("lite"))
         controller.initialScreen = QStringLiteral("editor");
     if (parser.isSet(screen))

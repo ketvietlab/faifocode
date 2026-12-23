@@ -18,6 +18,11 @@ What the mock owns:
   on `page-bg`, `accent` cursor, `accent-muted` selection, `warning` matches);
 - type: Porto Faifo Mono at 14 px on a 22 px line (the app's actual size),
   Porto Faifo Sans for the chrome; status messages are Két toasts.
+- profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
+  selected profile's form and its preview; File > New Window and New Tab list the profiles and
+  Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
+  the profile's id, so renaming or reordering keeps it. The shipped view draws a blinking block
+  cursor only, so another cursor shape shows in the preview but not in the mock's tabs;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -49,12 +54,22 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
+FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
+FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
 ```
+
+`--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the
+capture shows where the menus open.
+
+`--paste-question` opens the shipped question before a risky paste
+(`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. The prompt and tab titles come from your own shell, so captures
-show your user and host name: do not commit them.
+show your user and host name: do not commit them. For a capture that can be shared, run with
+`SHELL=/bin/sh` and a `HOME` whose `.profile` sets `PS1='$ '`.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the
 Faifo Qt kit (`terminal-ansi-0` … `terminal-ansi-15`), so the mock no longer works

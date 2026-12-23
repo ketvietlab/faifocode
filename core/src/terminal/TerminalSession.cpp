@@ -1,5 +1,7 @@
 #include "terminal/TerminalSession.h"
 
+#include "terminal/PasteGuard.h"
+
 #include <QDir>
 #include <QTimer>
 
@@ -9,7 +11,11 @@
 namespace faifocode {
 namespace {
 
-constexpr int maximumScrollbackLines = 5000;
+// libvterm's chars[0] for the right half of a double-width character. It is no codepoint: read
+// as one it becomes U+FFFD.
+constexpr uint32_t rightHalfMark = static_cast<uint32_t>(-1);
+// The lowest codepoint libvterm gives two columns.
+constexpr uint32_t firstWideCodepoint = 0x1100;
 
 } // namespace
 
@@ -90,6 +96,24 @@ VTermPos TerminalSession::cursorPosition() const noexcept { return cursor_; }
 
 bool TerminalSession::cursorVisible() const noexcept { return cursorVisible_; }
 
+void TerminalSession::setLaunch(const TerminalLaunch& launch) { process_.setLaunch(launch); }
+
+void TerminalSession::setScrollbackLimit(const int lines) {
+    scrollbackLimit_ = std::max(0, lines);
+    if (history_.size() > scrollbackLimit_) {
+        trimHistory();
+        emit contentChanged();
+    }
+}
+
+void TerminalSession::trimHistory() {
+    const int removed = static_cast<int>(history_.size()) - scrollbackLimit_;
+    if (removed <= 0)
+        return;
+    history_.remove(0, removed);
+    emit historyTrimmed(removed);
+}
+
 bool TerminalSession::start(const QString& workingDirectory) {
     workingDirectory_ =
         QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory);
@@ -160,12 +184,22 @@ void TerminalSession::sendBytes(const QByteArray& bytes) {
 }
 
 void TerminalSession::sendPaste(const QString& text) {
-    if (text.isEmpty()) {
+    const QString safe = paste_guard::withoutControlCharacters(text);
+    if (safe.isEmpty()) {
         return;
     }
     vterm_keyboard_start_paste(terminal_);
-    sendBytes(text.toUtf8());
+    sendBytes(safe.toUtf8());
     vterm_keyboard_end_paste(terminal_);
+}
+
+bool TerminalSession::bracketedPasteEnabled() {
+    // libvterm keeps the mode to itself, but opens a paste with a marker only when it is on.
+    QByteArray marker;
+    capturedOutput_ = &marker;
+    vterm_keyboard_start_paste(terminal_);
+    capturedOutput_ = nullptr;
+    return !marker.isEmpty();
 }
 
 void TerminalSession::sendMouseMove(const int row, const int column,
@@ -221,6 +255,9 @@ VTermScreenCell TerminalSession::cellAt(const int absoluteRow, const int column)
 }
 
 QString TerminalSession::textForCell(const VTermScreenCell& cell) const {
+    if (cell.chars[0] == rightHalfMark) {
+        return {};
+    }
     int length = 0;
     while (length < VTERM_MAX_CHARS_PER_CELL && cell.chars[length] != 0U) {
         ++length;
@@ -229,12 +266,37 @@ QString TerminalSession::textForCell(const VTermScreenCell& cell) const {
                        : QString::fromUcs4(reinterpret_cast<const char32_t*>(cell.chars), length);
 }
 
-QString TerminalSession::lineText(const int absoluteRow, const bool trimTrailing) const {
-    QString line;
-    for (int column = 0; column < columns_; ++column) {
-        const QString cellText = textForCell(cellAt(absoluteRow, column));
-        line.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
+bool TerminalSession::isWide(const VTermScreenCell& cell) noexcept {
+    // libvterm reports the width from the mark in the next cell, and leaves that mark behind when
+    // only the left half is overwritten or erased; the right cell is then a blank.
+    return cell.width == 2 && cell.chars[0] >= firstWideCodepoint && cell.chars[0] != rightHalfMark;
+}
+
+QString TerminalSession::textInColumns(const int absoluteRow, const int firstColumn,
+                                       const int lastColumn, QVector<int>* columns) const {
+    if (columns != nullptr) {
+        columns->clear();
     }
+    int column = std::max(0, firstColumn);
+    if (column > 0 && isWide(cellAt(absoluteRow, column - 1))) {
+        --column;
+    }
+    QString text;
+    const int end = std::min(lastColumn, columns_ - 1);
+    while (column <= end) {
+        const VTermScreenCell cell = cellAt(absoluteRow, column);
+        const QString cellText = textForCell(cell);
+        text.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
+        if (columns != nullptr) {
+            columns->resize(text.size(), column);
+        }
+        column += isWide(cell) ? 2 : 1;
+    }
+    return text;
+}
+
+QString TerminalSession::lineText(const int absoluteRow, const bool trimTrailing) const {
+    QString line = textInColumns(absoluteRow, 0, columns_ - 1);
     if (trimTrailing) {
         while (line.endsWith(QLatin1Char(' '))) {
             line.chop(1);
@@ -273,6 +335,10 @@ void TerminalSession::convertColorToRgb(VTermColor& color) const {
 
 void TerminalSession::outputCallback(const char* bytes, const size_t length, void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (session->capturedOutput_ != nullptr) {
+        session->capturedOutput_->append(bytes, static_cast<qsizetype>(length));
+        return;
+    }
     const QByteArray output(bytes, static_cast<qsizetype>(length));
     emit session->inputGenerated(output);
     session->process_.send(output);
@@ -327,11 +393,7 @@ int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreen
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
-    if (session->history_.size() > maximumScrollbackLines) {
-        const int removed = session->history_.size() - maximumScrollbackLines;
-        session->history_.remove(0, removed);
-        emit session->historyTrimmed(removed);
-    }
+    session->trimHistory();
     return 1;
 }
 
