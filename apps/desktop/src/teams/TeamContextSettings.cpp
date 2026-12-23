@@ -31,6 +31,7 @@ namespace faifocode {
 namespace {
 
 using team_context::Kind;
+using team_context::Reset;
 
 QString tr(const char* text) { return TeamContextForm::tr(text); }
 
@@ -50,6 +51,23 @@ QString native() {
     return tr("Native: no team limit. Each conversation's own Auto-compact applies.");
 }
 
+// When a developer starts a new context, by the team's own rule for it.
+QString developersCaption(const Reset reset) {
+    if (reset == Reset::Never)
+        return tr("This team's context reset rule is \"never\": none of these takes effect, and "
+                  "work on another task goes on in the same context. Only each conversation's own "
+                  "Auto-compact limits its size. What you set here is kept for when that rule "
+                  "changes.");
+    const QString limits =
+        tr("The next time the team wakes a developer, it starts a new context from a summary of "
+           "its task if any of these is reached.");
+    return limits + QLatin1Char(' ') +
+           (reset == Reset::Limits
+                ? tr("Work on another task goes on in the same context: this team's "
+                     "context reset rule is \"threshold\".")
+                : tr("Work on another task always has its own context."));
+}
+
 // The range of a typed number before what the row says anyway.
 QString withRange(const TeamContextLimitField* limit, const QString& help) {
     return limit->isCustom() ? limit->range() + QLatin1Char(' ') + help : help;
@@ -58,7 +76,7 @@ QString withRange(const TeamContextLimitField* limit, const QString& help) {
 } // namespace
 
 TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
-    : QWidget(parent), saved_(team_context::of(team)),
+    : QWidget(parent), saved_(team_context::of(team)), reset_(team_context::reset(team)),
       reviewed_(TeamDirectory::count(team, QStringLiteral("reviewer")) > 0),
       failure_(team_dialogs::banner(faifo::BannerTone::Danger, tr("Not saved"), {}, this)) {
     setObjectName(QStringLiteral("teamContextForm"));
@@ -83,19 +101,18 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
     add(Kind::Leader, tr("Leader"), tr("Context limit: %1").arg(tr("Leader")));
     add(Kind::Reviewer, tr("Reviewers"), tr("Context limit: %1").arg(tr("Reviewers")));
     rows->addWidget(new Rule(this));
-    rows->addWidget(
-        section(tr("Developers"),
-                tr("The next time the team wakes a developer, it starts a new context from a "
-                   "summary of its task if any of these is reached. Work on another task always "
-                   "has its own context.")));
+    rows->addWidget(section(tr("Developers"), developersCaption(reset_)));
     add(Kind::Developer, tr("Context size"), tr("Context limit: %1").arg(tr("Developers")));
     add(Kind::Turns, tr("Turns"), tr("Developer turns"));
     add(Kind::Idle, tr("Rest"), tr("Developer rest"));
     rows->addWidget(new Rule(this));
     rows->addWidget(section(
         tr("When it applies"),
-        tr("Leader and reviewers: from the next turn that ends. Developers: from the next time "
-           "the team wakes them. A running turn is not interrupted.") +
+        (reset_ == Reset::Never
+             ? tr("Leader and reviewers: from the next turn that ends. Developers: not while the "
+                  "team's context reset rule is \"never\". A running turn is not interrupted.")
+             : tr("Leader and reviewers: from the next turn that ends. Developers: from the next "
+                  "time the team wakes them. A running turn is not interrupted.")) +
             QLatin1Char('\n') +
             tr("Auto-compact is set for each conversation in Model & context and run by its "
                "provider, also during a turn. With Native it is the only limit on context "
@@ -163,12 +180,16 @@ void TeamContextForm::describe(const Kind kind) {
         help = !reviewed_ ? tr("This team has no reviewer, so its leader reviews under the "
                                "leader's limit. Add a reviewer to change this one.")
                : none     ? native()
-                          : withRange(field, tr("Only while the task it reviews is unfinished. "
-                                                "Each task keeps its own context."));
+               : reset_ == Reset::Never
+                   ? withRange(field, tr("Only while the task it reviews is unfinished."))
+                   : withRange(field, tr("Only while the task it reviews is unfinished. "
+                                         "Each task keeps its own context."));
     } else if (kind == Kind::Developer) {
-        help = none ? tr("Native: no team limit. Each conversation's own Auto-compact applies, "
-                         "and a limit on Turns or Rest below still counts.")
-                    : field->range();
+        help = !none                    ? field->range()
+               : reset_ == Reset::Never ? native()
+                                        : tr("Native: no team limit. Each conversation's own "
+                                             "Auto-compact applies, and a limit on Turns or Rest "
+                                             "below still counts.");
     } else if (kind == Kind::Turns) {
         help = withRange(field, tr("Turns taken in the same context."));
     } else {

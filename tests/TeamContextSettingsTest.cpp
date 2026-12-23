@@ -13,6 +13,7 @@
 #include "FaifoToast.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamPageParts.h"
 #include "teams/TeamSettingsMenu.h"
 #include "ui/Theme.h"
 
@@ -483,6 +484,48 @@ class TeamContextSettingsTest final : public QObject {
         QVERIFY(note(dialog, Kind::Reviewer).startsWith("This team has no reviewer"));
     }
 
+    // What a developer's limits do is the team's context_reset, which the engine applies: never
+    // ignores them all, threshold leaves out only the change of task.
+    void saysWhatTheTeamsResetRuleMakesOfTheLimits_data() {
+        QTest::addColumn<QJsonObject>("rule");
+        QTest::addColumn<bool>("counts");
+        QTest::addColumn<bool>("perTask");
+        QTest::newRow("default") << QJsonObject{{"context_reset", "task_and_threshold"}} << true
+                                 << true;
+        QTest::newRow("not sent") << QJsonObject{} << true << true;
+        QTest::newRow("threshold") << QJsonObject{{"context_reset", "threshold"}} << true << false;
+        QTest::newRow("never") << QJsonObject{{"context_reset", "never"}} << false << false;
+    }
+    void saysWhatTheTeamsResetRuleMakesOfTheLimits() {
+        QFETCH(QJsonObject, rule);
+        QFETCH(bool, counts);
+        QFETCH(bool, perTask);
+        rule.insert("context_reset_tokens", 0);
+        start(team(rule));
+        QPointer<faifo::Dialog> dialog = open();
+        QStringList captions;
+        for (const auto* text : dialog->findChildren<team_page::Text*>("teamContextCaption"))
+            captions.append(text->text());
+        QCOMPARE(captions.size(), 3);
+        const QString& developers = captions.at(1);
+        QCOMPARE(developers.contains("it starts a new context"), counts);
+        QCOMPARE(developers.contains("none of these takes effect"), !counts);
+        QCOMPARE(developers.contains("Work on another task always has its own context"), perTask);
+        QCOMPARE(developers.contains("ork on another task goes on in the same context"), !perTask);
+        QCOMPARE(captions.at(2).contains("from the next time the team wakes them"), counts);
+        QCOMPARE(note(dialog, Kind::Developer).contains("Turns or Rest below still counts"),
+                 counts);
+        // The engine gives a reviewer a context for each task under every rule but never.
+        QCOMPARE(note(dialog, Kind::Reviewer).contains("Each task keeps its own context"), counts);
+
+        // The limits stay settings of the team, and a save leaves its rule alone.
+        limit(dialog, Kind::Turns)->choice()->setCurrentIndex(0);
+        QVERIFY(limit(dialog, Kind::Turns)->value() != 12);
+        button(dialog, "teamContextSave")->click();
+        QTRY_COMPARE(updates().size(), 1);
+        QVERIFY(!updates().first().contains("context_reset"));
+    }
+
     void customFromTheListGoesOnToTheNumber() {
         QPointer<faifo::Dialog> dialog = open();
         window_->activateWindow();
@@ -559,15 +602,20 @@ class TeamContextSettingsTest final : public QObject {
     void fitsItsWindow_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<qreal>("zoom");
-        QTest::newRow("usual") << QSize(1280, 900) << 1.0;
-        QTest::newRow("narrow, large") << QSize(1024, 640) << 1.5;
-        QTest::newRow("narrowest") << QSize(640, 640) << 1.25;
+        QTest::addColumn<QString>("rule");
+        QTest::newRow("usual") << QSize(1280, 900) << 1.0 << "task_and_threshold";
+        QTest::newRow("narrow, large") << QSize(1024, 640) << 1.5 << "task_and_threshold";
+        QTest::newRow("narrowest") << QSize(640, 640) << 1.25 << "task_and_threshold";
+        QTest::newRow("never resets") << QSize(640, 640) << 1.25 << "never";
+        QTest::newRow("threshold only") << QSize(640, 640) << 1.25 << "threshold";
     }
     void fitsItsWindow() {
         QFETCH(QSize, size);
         QFETCH(qreal, zoom);
+        QFETCH(QString, rule);
         faifo::Appearance::instance().setZoom(zoom);
         window_->resize(size);
+        start(team({{"context_reset", rule}}));
         QPointer<faifo::Dialog> dialog = open();
         for (const Kind kind : team_context::order)
             type(limit(dialog, kind), "1");
@@ -642,6 +690,14 @@ class TeamContextSettingsTest final : public QObject {
             dialog = open();
             shoot(QStringLiteral("older-engine-") + suffix);
             delete dialog.data();
+            for (const QString& rule : {QStringLiteral("never"), QStringLiteral("threshold")}) {
+                QJsonObject ruled = fresh;
+                ruled.insert("context_reset", rule);
+                start(ruled);
+                dialog = open();
+                shoot(QStringLiteral("reset-%1-%2").arg(rule, suffix));
+                delete dialog.data();
+            }
             start(fresh);
             window_->resize(1024, 640);
             appearance.setZoom(1.25);

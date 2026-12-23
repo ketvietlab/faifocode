@@ -465,6 +465,47 @@ class NewTeamFormTest final : public QObject {
         dialog->reject();
     }
 
+    // A model name too long for its button is read whole by keyboard, both ways; one that fits
+    // has nothing more to say.
+    void aCutModelNameIsReadByKeyboard() {
+        const QString whole = "GPT-6.1-Super-Long-Context for repository work (recommended)";
+        const QVariantList longNames{models.first(), QVariantMap{{"provider", "codex"},
+                                                                 {"model", "gpt-6.1-super"},
+                                                                 {"displayName", whole},
+                                                                 {"isDefault", true}}};
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", longNames);
+        auto* form = dialog->findChild<NewTeamForm*>();
+        QTRY_COMPARE(misfit(dialog), QString{});
+        auto* cut = form->agentButton("developer");
+        QTRY_VERIFY(!cut->text().contains(whole));
+        QVERIFY(cut->toolTip().contains(whole));
+        auto* fits = form->agentButton("reviewer");
+        QVERIFY(fits->text().contains(fits->toolTip()));
+
+        const auto reach = [](QWidget* target, const Qt::Key key) {
+            for (int stop = 0; stop < 10 && !target->hasFocus(); ++stop)
+                QTest::keyClick(QApplication::focusWidget(), key);
+            return target->hasFocus();
+        };
+        dialog->findChild<faifo::Select*>("teamDeveloperCount")->setFocus();
+        QVERIFY(reach(cut, Qt::Key_Tab));
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), cut->toolTip());
+        QVERIFY(reach(fits, Qt::Key_Tab));
+        QTest::qWait(50);
+        QVERIFY(QToolTip::text() != cut->toolTip());
+        QVERIFY(QToolTip::text() != fits->toolTip());
+        QVERIFY(reach(cut, Qt::Key_Backtab));
+        QTRY_VERIFY(QToolTip::isVisible());
+        QTRY_COMPARE(QToolTip::text(), cut->toolTip());
+        dialog->reject();
+    }
+
     // Create with something wrong brings the first problem into view, with its words.
     void aRefusedSubmitShowsTheFirstProblem() {
         QWidget window;

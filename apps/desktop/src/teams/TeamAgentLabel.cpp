@@ -1,6 +1,7 @@
 #include "teams/TeamAgentLabel.h"
 
 #include "FaifoButton.h"
+#include "teams/TeamKeyboardToolTip.h"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -17,6 +18,8 @@ class FittedLabel final : public QObject {
         button->setMinimumWidth(80);
         button->setSizePolicy(QSizePolicy::Ignored, button->sizePolicy().verticalPolicy());
         button->installEventFilter(this);
+        // Whole, the label has nothing to add; cut, the keyboard needs a way to the rest.
+        openToolTipForKeyboard(button, [this] { return cut_; });
         setText(std::move(text));
     }
 
@@ -40,6 +43,7 @@ class FittedLabel final : public QObject {
         const int chrome = button_->sizeHint().width() - metrics.horizontalAdvance(button_->text());
         const int room = button_->width() - chrome - metrics.horizontalAdvance(mark_);
         const bool whole = !button_->isVisible() || metrics.horizontalAdvance(text_) <= room;
+        cut_ = !whole;
         const QString shown =
             (whole ? text_ : metrics.elidedText(text_, Qt::ElideRight, qMax(0, room))) + mark_;
         if (shown != button_->text())
@@ -49,6 +53,7 @@ class FittedLabel final : public QObject {
     faifo::Button* button_;
     QString mark_;
     QString text_;
+    bool cut_{false};
 };
 
 } // namespace

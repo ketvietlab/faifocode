@@ -42,6 +42,10 @@ struct Limits {
 };
 // A new team's limits.
 [[nodiscard]] Limits defaults();
+// What starts a developer's new context when the team wakes them: the team's `context_reset`, which
+// no setting of the app changes. A reviewer keeps a context for each task under all but Never.
+enum class Reset { TaskAndLimits, Limits, Never };
+[[nodiscard]] Reset reset(const QJsonObject& team);
 // The limits of a team's read model. An engine older than a field does not send it, and would
 // ignore it in team.update: such a field is not supported and reads as its default.
 [[nodiscard]] bool supported(const QJsonObject& team, Kind kind);

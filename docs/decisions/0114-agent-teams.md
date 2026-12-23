@@ -797,8 +797,10 @@ conversation never reaches that point.
   (below): 60 by default, 5 to 1440, or 0 for none. All three are in the team's document
   (and so in `team_get`), change through `team.update`, are validated there
   (`invalid_payload`) and read as the defaults from a document that holds anything else
-  or lacks them. The desktop has no control for `context_reset_turns`, so none was added
-  for the idle either.
+  or lacks them. The desktop sets the turns and the rest in Team actions › Context…, with the
+  context limits (amended 2026-12-23; until then it had a control for neither). It has none for
+  `context_reset` itself: that dialog says what the team's rule makes of the developers' limits,
+  which `never` leaves without effect.
 - A developer or reviewer starts fresh when the turn is about another task than its
   context's (`task_changed`): the task the team's message named, else the developer's task
   in progress or the task the reviewer reviews now. Amended by [ADR 0142](0142-team-member-resumes-task-context.md):

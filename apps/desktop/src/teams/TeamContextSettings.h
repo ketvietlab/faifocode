@@ -53,6 +53,7 @@ class TeamContextForm final : public QWidget {
     void applyType();
 
     team_context::Limits saved_;
+    team_context::Reset reset_;
     bool reviewed_;
     QHash<team_context::Kind, TeamContextLimitField*> limits_;
     QHash<team_context::Kind, faifo::FieldRow*> rows_;

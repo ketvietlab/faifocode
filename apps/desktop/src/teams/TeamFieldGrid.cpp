@@ -8,14 +8,12 @@
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
 #include "FaifoTokens.h"
+#include "teams/TeamKeyboardToolTip.h"
 #include "teams/TeamPageParts.h"
 
 #include <QEvent>
-#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QTimer>
-#include <QToolTip>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -63,33 +61,6 @@ void applyFormText(QLabel* label, const TeamFormText kind) {
 }
 
 constexpr char kTextKind[] = "teamFormText";
-
-// Opens the tooltip for the keyboard: Qt opens it for the pointer only.
-class InfoFocus final : public QObject {
-  public:
-    using QObject::QObject;
-
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        auto* button = static_cast<QWidget*>(watched);
-        if (event->type() == QEvent::FocusIn) {
-            const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
-            // Qt closes a tooltip on any focus event, so it opens once this one is over.
-            if (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason)
-                QTimer::singleShot(0, button, [button] {
-                    if (button->hasFocus())
-                        show(button);
-                });
-        } else if (event->type() == QEvent::FocusOut || event->type() == QEvent::Hide) {
-            QToolTip::hideText();
-        }
-        return false;
-    }
-
-    static void show(QWidget* button) {
-        QToolTip::showText(button->mapToGlobal(QPoint(0, button->height())), button->toolTip(),
-                           button);
-    }
-};
 
 } // namespace
 
@@ -204,9 +175,8 @@ QWidget* teamInfoButton(const QString& name, const QString& info, QWidget* paren
     button->setControlSize(faifo::ControlSize::Small);
     button->setGlyphSize(14);
     button->setFocusPolicy(Qt::StrongFocus);
-    button->installEventFilter(new InfoFocus(button));
-    QObject::connect(button, &QAbstractButton::clicked, button,
-                     [button] { InfoFocus::show(button); });
+    openToolTipForKeyboard(button);
+    QObject::connect(button, &QAbstractButton::clicked, button, [button] { openToolTip(button); });
     const auto fit = [button] { button->setFixedSize(px(20), px(20)); };
     fit();
     QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, button, fit);

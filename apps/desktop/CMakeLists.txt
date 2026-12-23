@@ -194,6 +194,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamDialogBody.h
     src/teams/TeamFieldGrid.cpp
     src/teams/TeamFieldGrid.h
+    src/teams/TeamKeyboardToolTip.cpp
+    src/teams/TeamKeyboardToolTip.h
     src/teams/TeamMembersFields.cpp
     src/teams/TeamMembersFields.h
     src/teams/TeamTurnBudget.cpp

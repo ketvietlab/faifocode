@@ -658,9 +658,11 @@ Vietnamese; every control inside the form and every line of text shown while an 
 resized and zoomed through 100%, 125% and 150%; Tab in reading order; and the context limits sent
 with the defaults, with chosen values, refused in place, and left out for an engine without
 `teams.context_limits/1`. `faifocode_team_form_fields_tests` covers the grid, the fields with their
-info buttons (tooltip by keyboard) and the Members table; `faifocode_team_context_settings_tests`
+info buttons (tooltip by keyboard) and the Members table; `faifocode_new_team_form_tests` also reads
+a cut model name by Tab and Shift+Tab. `faifocode_team_context_settings_tests`
 covers Team actions › Context…: what `team.update` sends, Restore defaults, a refused number, a
-failed save that keeps the draft, and an older engine. `faifocode_team_context_engine_tests` joins
+failed save that keeps the draft, an older engine, and what it says of the developers' limits under
+each `context_reset` rule. `faifocode_team_context_engine_tests` joins
 both dialogs to a real `faifoengine` process through the app's own client, with its data in a
 temporary folder and scripted fake providers: what New team, Context… and Restore defaults send is
 read back from the engine, also after it restarts. Set `FAIFOCODE_TEAM_CONTEXT_ENGINE` to an older

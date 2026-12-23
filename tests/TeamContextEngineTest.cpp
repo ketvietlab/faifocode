@@ -283,6 +283,37 @@ class TeamContextEngineTest final : public QObject {
             QCOMPARE(standard.value("reviewer_compact_tokens"), QJsonValue(0));
         }
     }
+
+    // The reset rule is set elsewhere, so the dialog reads it from the engine and a save keeps it.
+    void theResetRuleIsReadFromTheEngine() {
+        QPointer<faifo::Dialog> dialog = newTeam();
+        send(dialog, "teamCreateButton");
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(team_context::reset(kept()), team_context::Reset::TaskAndLimits);
+        for (const auto& [rule, read] : {std::pair("threshold", team_context::Reset::Limits),
+                                         std::pair("never", team_context::Reset::Never)}) {
+            bool answered = false;
+            QString failure;
+            client_->call(QStringLiteral("team.update"),
+                          {{"team_id", kept().value("id")}, {"context_reset", rule}}, {}, -1,
+                          [&](const QJsonObject&, const QString& error) {
+                              failure = error;
+                              answered = true;
+                          });
+            QTRY_VERIFY_WITH_TIMEOUT(answered, 10'000);
+            QCOMPARE(failure, QString{});
+            const QJsonObject team = kept();
+            QCOMPARE(team_context::reset(team), read);
+            dialog = teamContextSettings(window_.get(), teams_.get(), team);
+            type(dialog->findChild<TeamContextForm*>()->limit(Kind::Turns),
+                 read == team_context::Reset::Never ? "40" : "30");
+            send(dialog, "teamContextSave");
+            if (QTest::currentTestFailed())
+                return;
+            QCOMPARE(team_context::reset(kept()), read);
+        }
+    }
 };
 
 QTEST_MAIN(TeamContextEngineTest)

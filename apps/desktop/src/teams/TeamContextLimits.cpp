@@ -60,6 +60,14 @@ bool supported(const QJsonObject& team, const Kind kind) {
     return team.value(rules(kind).key).isDouble();
 }
 
+// As the engine reads it: anything else is the default.
+Reset reset(const QJsonObject& team) {
+    const QString rule = team.value(QStringLiteral("context_reset")).toString();
+    return rule == QStringLiteral("never")       ? Reset::Never
+           : rule == QStringLiteral("threshold") ? Reset::Limits
+                                                 : Reset::TaskAndLimits;
+}
+
 Limits of(const QJsonObject& team) {
     Limits limits;
     for (const Kind kind : order)
