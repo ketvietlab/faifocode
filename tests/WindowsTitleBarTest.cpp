@@ -363,6 +363,70 @@ class WindowsTitleBarTest final : public QObject {
         QVERIFY(!consumed(WM_NCLBUTTONDOWN, HTCAPTION));
 #endif
     }
+
+    // The top edge resizes where nothing is to be clicked, and full screen has no border.
+    // Needs the Windows plugin.
+    void frameGivesWayToControlsAndFullScreen() {
+#ifndef Q_OS_WIN
+        QSKIP("Windows window messages");
+#else
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            QSKIP("Needs the Windows platform plugin");
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto hwnd = reinterpret_cast<HWND>(window.winId());
+        auto* buttons = captions(window);
+        auto* band = window.findChild<ActivityBar*>()->titleBand();
+        QVERIFY(buttons);
+        QTRY_VERIFY(band->menuButton()->isVisible());
+        QTRY_VERIFY(buttons->isVisible());
+
+        // What a point of the window's top row (logical x) answers to the hit test.
+        const auto hitAt = [hwnd, &window](const int x) {
+            POINT point{qRound(x * window.devicePixelRatioF()), 0};
+            ClientToScreen(hwnd, &point);
+            return SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y + 1));
+        };
+        for (const QWidget* control :
+             std::initializer_list<const QWidget*>{band->menuButton(), band->sidebarToggle()}) {
+            const int x = control->mapTo(&window, control->rect().center()).x();
+            QCOMPARE(hitAt(x), LRESULT(HTCLIENT));
+        }
+        const int third = buttons->width() / 3;
+        QCOMPARE(hitAt(buttons->x() + third / 2), LRESULT(HTCLIENT));
+        QCOMPARE(hitAt(buttons->x() + third + third / 2), LRESULT(HTMAXBUTTON));
+        QCOMPARE(hitAt(window.width() - 2), LRESULT(HTCLIENT));
+        // Empty band still resizes, and so do the corners beside the client area.
+        QCOMPARE(hitAt(buttons->x() - 20), LRESULT(HTTOP));
+        QCOMPARE(hitAt(-2), LRESULT(HTTOPLEFT));
+        QCOMPARE(hitAt(window.width() + 2), LRESULT(HTTOPRIGHT));
+
+        const auto clientFor = [hwnd](const RECT& proposed) {
+            NCCALCSIZE_PARAMS params{};
+            params.rgrc[0] = proposed;
+            WINDOWPOS position{};
+            params.lppos = &position;
+            SendMessageW(hwnd, WM_NCCALCSIZE, TRUE, reinterpret_cast<LPARAM>(&params));
+            const RECT& client = params.rgrc[0];
+            return QRect(QPoint(client.left, client.top),
+                         QPoint(client.right - 1, client.bottom - 1));
+        };
+        const QRect whole(0, 0, 800, 600);
+        QVERIFY(clientFor({0, 0, 800, 600}).width() < whole.width());
+        window.showFullScreen();
+        QTRY_VERIFY(window.isFullScreen());
+        QCOMPARE(clientFor({0, 0, 800, 600}), whole);
+        // And the real one: the content reaches all four edges of the screen.
+        RECT outer{}, client{};
+        QTRY_VERIFY(GetWindowRect(hwnd, &outer) && GetClientRect(hwnd, &client) &&
+                    client.right == outer.right - outer.left &&
+                    client.bottom == outer.bottom - outer.top);
+#endif
+    }
 };
 
 QTEST_MAIN(WindowsTitleBarTest)

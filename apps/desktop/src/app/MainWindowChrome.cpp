@@ -68,6 +68,7 @@ void MainWindow::updateTopBand() {
     const bool atlas = atlasTabs_ != nullptr && atlasTabs_->isVisibleTo(this);
     productBand_->setVisible(!conversation && !(atlas && shown));
     productBand_->setLeadingControls(!shown);
+    productBand_->setToggleShown(!compactConversationWindow_ && !distractionFree_);
 
     // In the Chat view the content pane, when open, is the column at the right.
     const bool content = conversation && conversationViewShown_ == conversation_view::View::Chat &&

@@ -320,6 +320,19 @@ class OneBandHeaderTest final : public QObject {
         doubleClick();
         QTRY_VERIFY(!window.isMaximized());
 
+        // The sidebar's band lies on a drag surface: one double-click still counts once.
+        TitleBand* sidebarBand = window.findChild<ActivityBar*>()->titleBand();
+        const auto doubleClickSidebar = [sidebarBand] {
+            const QPoint empty(sidebarBand->sidebarToggle()->geometry().right() + 4,
+                               sidebarBand->height() / 2);
+            QVERIFY(sidebarBand->childAt(empty) == nullptr);
+            QTest::mouseDClick(sidebarBand, Qt::LeftButton, {}, empty);
+        };
+        doubleClickSidebar();
+        QTRY_VERIFY(window.isMaximized());
+        doubleClickSidebar();
+        QTRY_VERIFY(!window.isMaximized());
+
         QVERIFY(openScreen(window, QStringLiteral("atlas")));
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
         QVERIFY(tabs);
@@ -522,6 +535,32 @@ class OneBandHeaderTest final : public QObject {
             QApplication::sendEvent(button, &in);
             QVERIFY(button->hasFocus());
         }
+    }
+
+    void noSidebarToggleWithoutASidebarToShow_data() {
+        QTest::addColumn<QString>("screen");
+        for (const char* screen : {"explorer", "atlas", "connections", "attention"})
+            QTest::newRow(screen) << QString::fromLatin1(screen);
+    }
+
+    void noSidebarToggleWithoutASidebarToShow() {
+        QFETCH(QString, screen);
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(openScreen(window, screen));
+        TitleBand* band = productBand(window);
+        action(window, "distractionFreeAction")->trigger();
+        QTRY_VERIFY(band->isVisible());
+        QTRY_VERIFY(band->menuButton()->isVisible());
+        QVERIFY(!band->sidebarToggle()->isVisible());
+        // Back with the sidebar hidden, the band has its toggle again.
+        action(window, "distractionFreeAction")->trigger();
+        action(window, "toggleSidebarAction")->trigger();
+        if (band->isVisible())
+            QTRY_VERIFY(band->sidebarToggle()->isVisible());
     }
 
     void fullScreenGivesTheRoomBack() {

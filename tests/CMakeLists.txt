@@ -96,10 +96,10 @@ faifocode_add_gui_test(faifocode_one_band_header_tests OneBandHeaderTest.cpp)
 target_link_libraries(faifocode_one_band_header_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 if(WIN32)
     # Window messages need the Windows platform plugin; -platform outranks the offscreen
-    # override. The case never shows its window.
+    # override.
     add_test(NAME faifocode_windows_title_bar_native_tests
         COMMAND faifocode_windows_title_bar_tests -platform windows
-            queuedFrameMessagesAreHandledWithoutAResult)
+            queuedFrameMessagesAreHandledWithoutAResult frameGivesWayToControlsAndFullScreen)
     get_test_property(faifocode_windows_title_bar_tests ENVIRONMENT native_environment)
     set_tests_properties(faifocode_windows_title_bar_native_tests
         PROPERTIES ENVIRONMENT "${native_environment}")

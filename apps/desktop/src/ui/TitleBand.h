@@ -49,6 +49,8 @@ class TitleBand final : public QWidget {
     // False for a band that does not start at the window's left edge: it holds no menu button
     // or toggle, only the room to drag the window by.
     void setLeadingControls(bool shown);
+    // False where there is no sidebar to show or hide; the menu button stays.
+    void setToggleShown(bool shown);
     // Places the controls again after the room for the window buttons changed.
     void refresh();
     // Names the toggle for what a click does.
@@ -86,6 +88,7 @@ class TitleBand final : public QWidget {
     Surface surface_;
     faifo::IconButton* menu_{nullptr};
     bool leadingControls_{true};
+    bool toggleShown_{true};
     faifo::IconButton* toggle_{nullptr};
     QWidget* trailing_{nullptr};
     int trailingMargin_{0};

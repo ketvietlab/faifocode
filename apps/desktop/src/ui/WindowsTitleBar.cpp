@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QWindow>
+#include <QtMath>
 
 #include <algorithm>
 
@@ -29,7 +30,7 @@ bool WindowsTitleBar::available() {
 }
 
 WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
-    : QObject(window), window_(window), buttons_(new CaptionButtons(window)) {
+    : QObject(window), window_(window), header_(header), buttons_(new CaptionButtons(window)) {
     header->setButtonsWidget(buttons_);
     window_->setWindowFlags(window_->windowFlags() | Qt::ExpandedClientAreaHint |
                             Qt::NoTitleBarBackgroundHint);
@@ -151,24 +152,35 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
         const POINT point{GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
         RECT rect{};
         GetWindowRect(top, &rect);
-        const bool onTopEdge =
+        // The top edge gives way to what is clicked: a control, a window button among them,
+        // keeps all of itself. The side borders, outside the client area, keep the corners.
+        bool onTopEdge =
             resizable && point.y >= rect.top && point.y < rect.top + borderThickness(top);
+        if (onTopEdge && header_ != nullptr) {
+            POINT inside = point;
+            ScreenToClient(top, &inside);
+            RECT client{};
+            GetClientRect(top, &client);
+            const qreal scale = window_->devicePixelRatioF();
+            onTopEdge = inside.x < 0 || inside.x >= client.right ||
+                        header_->isDragArea({qFloor(inside.x / scale), qFloor(inside.y / scale)});
+        }
         if (!isTop) {
             // A native child covering the edge or the maximize button lets the window answer.
             if (!onTopEdge && !overMaximize(buttons, point))
                 return false;
             return answer(HTTRANSPARENT);
         }
-        // The left, right and bottom borders are still outside the client area.
-        const LRESULT frame = DefWindowProcW(top, WM_NCHITTEST, msg->wParam, msg->lParam);
-        if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE)
-            return answer(frame);
         if (onTopEdge) {
             const int corner = 2 * borderThickness(top);
             return answer(point.x < rect.left + corner     ? HTTOPLEFT
                           : point.x >= rect.right - corner ? HTTOPRIGHT
                                                            : HTTOP);
         }
+        // The left, right and bottom borders are still outside the client area.
+        const LRESULT frame = DefWindowProcW(top, WM_NCHITTEST, msg->wParam, msg->lParam);
+        if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE)
+            return answer(frame);
         return answer(overMaximize(buttons, point) ? HTMAXBUTTON : HTCLIENT);
     }
     if (!isTop)
@@ -178,11 +190,14 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
     case WM_NCCALCSIZE: {
         if (!msg->wParam)
             return false;
+        // Full screen has no border to keep clear: the content takes the whole screen.
+        if (window_->isFullScreen())
+            return answer(0);
         // As Qt does for an expanded client area, but with the border at this window's scale:
         // Qt's is the 96 dpi one, which cuts the content of a maximized window above 100%.
         RECT& client = reinterpret_cast<NCCALCSIZE_PARAMS*>(msg->lParam)->rgrc[0];
         const int border = borderThickness(top);
-        if (IsZoomed(top) && !window_->isFullScreen())
+        if (IsZoomed(top))
             client.top += border;
         client.left += border;
         client.right -= border;

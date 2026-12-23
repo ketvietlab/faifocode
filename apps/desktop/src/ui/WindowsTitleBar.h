@@ -2,6 +2,7 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QObject>
+#include <QPointer>
 
 class QMainWindow;
 class QWidget;
@@ -37,6 +38,8 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     void dimUnderDialogs();
 
     QMainWindow* window_;
+    // Says which points of the band are empty; deleted before this.
+    QPointer<OneBandHeader> header_;
     CaptionButtons* buttons_;
 };
 

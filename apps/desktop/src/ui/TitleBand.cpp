@@ -65,6 +65,13 @@ void TitleBand::setLeadingControls(const bool shown) {
     relayout();
 }
 
+void TitleBand::setToggleShown(const bool shown) {
+    if (shown == toggleShown_)
+        return;
+    toggleShown_ = shown;
+    relayout();
+}
+
 void TitleBand::setTrailing(QWidget* widget, const int margin) {
     trailing_ = widget;
     trailingMargin_ = margin;
@@ -110,7 +117,7 @@ void TitleBand::relayout() {
     // The toggle keeps its place in the window, wherever the band starts.
     const int origin = window() == this ? 0 : mapTo(window(), QPoint()).x();
     toggle_->move(qRound(toggleX()) - origin, (height() - toggle_->height()) / 2);
-    toggle_->setVisible(leadingControls_);
+    toggle_->setVisible(leadingControls_ && toggleShown_);
     menu_->resize(menu_->sizeHint());
     menu_->move(qRound(toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0)) - origin,
                 (height() - menu_->height()) / 2);
@@ -136,7 +143,10 @@ void TitleBand::paintEvent(QPaintEvent*) {
 void TitleBand::mousePressEvent(QMouseEvent* event) {
     pressing_ = event->button() == Qt::LeftButton && movable();
     pressed_ = event->position().toPoint();
-    QWidget::mousePressEvent(event);
+    // A gesture the band answers stops here: passed on, a drag surface under the band (the
+    // sidebar) would answer it too.
+    if (!pressing_)
+        QWidget::mousePressEvent(event);
 }
 
 void TitleBand::mouseMoveEvent(QMouseEvent* event) {
@@ -156,11 +166,15 @@ void TitleBand::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void TitleBand::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && menuLayout)
+    if (event->button() != Qt::LeftButton || !movable()) {
+        QWidget::mouseDoubleClickEvent(event);
+        return;
+    }
+    // Not passed on, as a press is not: the window would be maximized and restored at once.
+    if (menuLayout)
         OneBandHeader::toggleMaximized(window()->windowHandle());
-    else if (event->button() == Qt::LeftButton && buttonsRight > 0)
+    else
         mac_title_bar::doubleClicked(window()->windowHandle());
-    QWidget::mouseDoubleClickEvent(event);
 }
 
 void TitleBand::resizeEvent(QResizeEvent* event) {

@@ -664,13 +664,16 @@ split in two:
   when Tab or a shortcut takes it there.
 - `WindowsTitleBar` is the Windows frame: Qt's window flags keep the borders and shadow, and it
   draws Minimize, Maximize and Close at the top right and answers the native hit tests, for the
-  top resize edge and for Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The buttons are
+  top resize edge and for Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The top edge
+  resizes over empty band and at the corners; a control, a window button among them, takes its
+  whole area. In full screen no resize border is kept off the content. The buttons are
   the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's overlay buttons
   sit under native child views, act on press and do not repaint with the app theme. They take
   the surface of the row they end, which is a tab row's or the page's, and go under its
   backdrop while a kit dialog is open inside the window.
 
-Full screen hides the window buttons and takes their room back. Linux, the Lite app, terminal
+Full screen hides the window buttons and takes their room back. The compact window and
+distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app, terminal
 windows and dialogs keep their own title bars.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
