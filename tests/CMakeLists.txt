@@ -211,6 +211,10 @@ target_link_libraries(faifocode_agent_viewport_tests PRIVATE Qt6::Test faifocode
 faifocode_add_gui_test(faifocode_claude_credentials_settings_tests ClaudeCredentialsSettingsTest.cpp)
 target_link_libraries(faifocode_claude_credentials_settings_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
+# Attached text files, from the Agent Workspace to a fake provider.
+faifocode_add_gui_test(faifocode_attachment_send_tests AttachmentSendTest.cpp)
+target_link_libraries(faifocode_attachment_send_tests PRIVATE Qt6::Test faifocode_ai)
+
 faifocode_add_gui_test(faifocode_working_line_tests WorkingLineTest.cpp)
 target_link_libraries(faifocode_working_line_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
@@ -552,7 +556,8 @@ if(TARGET faifocode_script_launcher)
             faifocode_managed_background_e2e_tests
             faifocode_rate_limits_tests
             faifocode_transcript_file_opening_tests
-            faifocode_working_line_tests)
+            faifocode_working_line_tests
+            faifocode_attachment_send_tests)
         if(TARGET ${target})
             add_dependencies(${target} faifocode_script_launcher)
         endif()
