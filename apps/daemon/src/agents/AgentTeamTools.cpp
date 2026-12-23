@@ -27,6 +27,11 @@ QJsonObject choice(const QStringList& values, const QString& description) {
             {QStringLiteral("description"), description}};
 }
 
+QJsonObject flag(const QString& description) {
+    return {{QStringLiteral("type"), QStringLiteral("boolean")},
+            {QStringLiteral("description"), description}};
+}
+
 QJsonObject records(const QJsonObject& properties, const QStringList& required,
                     const QString& description) {
     return {{QStringLiteral("type"), QStringLiteral("array")},
@@ -68,11 +73,6 @@ QJsonObject stepProperties() {
                                  "otherwise."))},
             {QStringLiteral("criteria"),
              list(QStringLiteral("The step's acceptance criteria, in order; at least one."))}};
-}
-
-QJsonObject flag(const QString& description) {
-    return {{QStringLiteral("type"), QStringLiteral("boolean")},
-            {QStringLiteral("description"), description}};
 }
 
 QJsonObject number(const QString& description, const int minimum, const int maximum = 0) {

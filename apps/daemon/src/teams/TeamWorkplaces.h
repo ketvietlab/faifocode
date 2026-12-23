@@ -1,6 +1,7 @@
 #pragma once
 
 #include "teams/Team.h"
+#include "teams/TeamRules.h"
 
 #include <QJsonObject>
 #include <QString>
