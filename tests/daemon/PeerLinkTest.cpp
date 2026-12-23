@@ -212,11 +212,15 @@ class PeerLinkTest final : public QObject {
                  pair.offerer.localFingerprint());
         QVERIFY(pair.offerer.localFingerprint() != pair.answerer.localFingerprint());
 
+        // SCTP keeps order within a channel, not between channels, so each message arrives before
+        // the next one is sent.
         for (const auto channel : {Channel::Control, Channel::Events, Channel::Bulk}) {
             const auto down = QJsonObject{{"type", "down"}, {"channel", int(channel)}};
             const auto up = QJsonObject{{"type", "up"}, {"channel", int(channel)}};
             QVERIFY(pair.offerer.send(FrameCodec::encode(down, channel, 1).first()));
             QVERIFY(pair.answerer.send(FrameCodec::encode(up, channel, 1).first()));
+            QTRY_COMPARE_WITH_TIMEOUT(pair.answererInbox.packets.size(), int(channel) + 1, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(pair.offererInbox.packets.size(), int(channel) + 1, 5000);
         }
         QTRY_COMPARE_WITH_TIMEOUT(pair.answererInbox.packets.size(), 3, 5000);
         QTRY_COMPARE_WITH_TIMEOUT(pair.offererInbox.packets.size(), 3, 5000);
@@ -681,15 +685,22 @@ class PeerLinkTest final : public QObject {
         });
         gate.caller = std::this_thread::get_id();
         Pair pair;
-        pair.rewriteAnswer = [](QString sdp) {
-            sctpStartGate->armed = true;
-            return sdp;
-        };
+        // The answer is applied by hand, once the answerer holds a candidate: the gate stops the
+        // thread that would deliver one, and ICE cannot connect without it.
+        QObject::disconnect(&pair.answerer, &WebRtcPeerLink::localDescription, &pair.offerer,
+                            nullptr);
+        QSignalSpy answers(&pair.answerer, &WebRtcPeerLink::localDescription);
+        // Connected after the pair's own relay, so a counted candidate has reached the answerer.
+        QSignalSpy offered(&pair.offerer, &WebRtcPeerLink::localCandidate);
         QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
         QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
         QSignalSpy offererClosed(&pair.offerer, &PeerLink::closed);
         QSignalSpy answererClosed(&pair.answerer, &PeerLink::closed);
         QVERIFY(pair.offerer.offer({}));
+        QTRY_VERIFY_WITH_TIMEOUT(!answers.isEmpty() && !offered.isEmpty(), 10'000);
+        gate.armed = true;
+        QVERIFY(pair.offerer.acceptAnswer(answers.first().first().toString(),
+                                          pair.answerer.localFingerprint()));
         const auto closed = [&] { return offererClosed.count() + answererClosed.count(); };
         QTRY_VERIFY_WITH_TIMEOUT(
             closed() > 0 || (offererOpened.count() == 1 && answererOpened.count() == 1), 10'000);
