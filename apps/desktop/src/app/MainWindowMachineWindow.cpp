@@ -168,15 +168,14 @@ void MainWindow::askExecutionCheckout(const QString& path, const quint64 read,
          unanswered](const QJsonObject& reply, const QString& error) {
             if (error.isEmpty() || !window)
                 return;
+            unanswered();
             // Git was too slow or busy there. Nothing reports when that is over, so ask again
-            // until the wait for an answer ends.
+            // while an answer is still waited for; the reason stays shown until one comes.
             const bool passing = reply.value(QStringLiteral("error_code")).toString() ==
                                  QStringLiteral("worktree_unavailable");
             if (!passing || !window->machine_.isRemote() ||
-                deadline.remainingTime() <= checkoutRetryMilliseconds) {
-                unanswered();
+                deadline.remainingTime() <= checkoutRetryMilliseconds)
                 return;
-            }
             QTimer::singleShot(
                 checkoutRetryMilliseconds, window, [window, path, read, deadline, unanswered] {
                     if (window && window->executionCheckoutRead_ == read &&

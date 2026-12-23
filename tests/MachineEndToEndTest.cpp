@@ -1649,8 +1649,9 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
         QTRY_VERIFY_WITH_TIMEOUT(shows("in the first"), patience);
         QVERIFY(!shows("in the second"));
-        QTest::qWait(1000);
-        QVERIFY(transcriptImage("shot.png").value("source").toUrl().isEmpty());
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
         QVERIFY(QDir(worktree).rename(".git-away", ".git"));
 
         // The agent moved and the machine cannot say where to: a path of the old worktree would now
