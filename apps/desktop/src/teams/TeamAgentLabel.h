@@ -1,0 +1,15 @@
+#pragma once
+
+#include <QString>
+
+namespace faifo {
+class Button;
+} // namespace faifo
+
+namespace faifocode {
+
+// Shows an agent's label as wide as the button allows; the whole label stays in the tooltip. A
+// faifo::Button is as wide as its text, so a long model name would push a form past its card.
+void setTeamAgentLabel(faifo::Button* button, const QString& text);
+
+} // namespace faifocode

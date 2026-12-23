@@ -36,8 +36,8 @@ class TeamContextLimitField final : public QWidget {
     // What is wrong with the number once it was checked, and the range a typed one may have.
     [[nodiscard]] QString error() const;
     [[nodiscard]] QString range() const;
-    // The engine does not keep this limit: the control says so and cannot be used.
-    void setUnavailable();
+    // Whether the engine keeps this limit; without it the control says so and cannot be used.
+    void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const { return available_; }
 
     [[nodiscard]] faifo::Select* choice() const { return choice_; }

@@ -127,15 +127,21 @@ QString TeamContextLimitField::range() const {
     return isCustom() ? team_context::range(kind_) : QString{};
 }
 
-void TeamContextLimitField::setUnavailable() {
-    available_ = false;
+void TeamContextLimitField::setAvailable(const bool available) {
+    if (available_ == available)
+        return;
+    available_ = available;
     {
         const QSignalBlocker blocked(choice_);
         choice_->clear();
-        choice_->addItem(tr("Not available"));
+        choice_->addItems(available ? team_context::labels(kind_)
+                                    : QStringList{tr("Not available")});
     }
-    setEnabled(false);
-    refresh();
+    setEnabled(available);
+    if (available)
+        load(saved_);
+    else
+        refresh();
 }
 
 QSize TeamContextLimitField::sizeHint() const {

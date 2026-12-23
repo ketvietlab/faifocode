@@ -105,7 +105,7 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
         if (team_context::supported(team, kind))
             field->setSaved(saved_[kind]);
         else
-            field->setUnavailable();
+            field->setAvailable(false);
         if (kind == Kind::Reviewer && !reviewed_)
             field->setEnabled(false);
         describe(kind);

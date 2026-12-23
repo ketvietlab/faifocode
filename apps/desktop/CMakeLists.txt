@@ -178,6 +178,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp
     src/teams/TeamReviewSettings.h
+    src/teams/TeamAgentLabel.cpp
+    src/teams/TeamAgentLabel.h
     src/teams/TeamContextLimits.cpp
     src/teams/TeamContextLimits.h
     src/teams/TeamContextLimitField.cpp
@@ -186,6 +188,10 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamContextSettings.h
     src/teams/TeamDialogBody.cpp
     src/teams/TeamDialogBody.h
+    src/teams/TeamFieldGrid.cpp
+    src/teams/TeamFieldGrid.h
+    src/teams/TeamMembersFields.cpp
+    src/teams/TeamMembersFields.h
     src/teams/TeamTurnBudget.cpp
     src/teams/TeamTurnBudget.h
 )
