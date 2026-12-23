@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <optional>
 #include <rtc/rtc.hpp>
@@ -32,9 +33,12 @@ struct WebRtcPeerLink::Impl {
     struct Delivery {
         std::mutex mutex;
         WebRtcPeerLink* owner{nullptr};
-        std::atomic<int> pending{0};
+        std::condition_variable room;
+        int pending{0};        // received messages the Qt thread has not taken yet
+        bool closing{false};   // no thread may wait for room any more
+        bool attaching{false}; // a message callback is being set: nothing may wait meanwhile
         std::atomic<int> channels{0};
-        std::atomic<bool> overflow{false};
+        std::atomic<bool> oversized{false};
     };
     std::shared_ptr<Delivery> delivery = std::make_shared<Delivery>();
     std::shared_ptr<rtc::PeerConnection> peer;
@@ -154,8 +158,8 @@ struct WebRtcPeerLink::Impl {
                                              reopened, QDateTime::currentDateTimeUtc(), changed);
     }
 
-    // Taking the mutex only protects the short enqueue operation against destruction;
-    // no native callback waits for the Qt event loop. Queued callbacks are cancelled by Qt.
+    // Taking the mutex only protects the short enqueue operation against destruction. Queued
+    // callbacks are cancelled by Qt.
     static void post(const std::shared_ptr<Delivery>& state,
                      std::function<void(WebRtcPeerLink*)> fn) {
         std::lock_guard lock(state->mutex);
@@ -169,6 +173,37 @@ struct WebRtcPeerLink::Impl {
                     fn(owner);
             },
             Qt::QueuedConnection);
+    }
+    // Bounds what is queued for the Qt thread. A peer that sends faster than that thread takes
+    // the messages waits in SCTP: holding the library's thread here closes the receive window.
+    // False once the link is closing.
+    static bool reserve(Delivery& state) {
+        std::unique_lock lock(state.mutex);
+        state.room.wait(
+            lock, [&state] { return state.closing || state.attaching || state.pending < 64; });
+        if (state.closing)
+            return false;
+        ++state.pending;
+        return true;
+    }
+    static void release(Delivery& state) {
+        {
+            std::lock_guard lock(state.mutex);
+            --state.pending;
+        }
+        state.room.notify_one();
+    }
+    void setAttaching(bool value) {
+        std::lock_guard lock(delivery->mutex);
+        delivery->attaching = value;
+    }
+    // Before any call into the library that may wait for a thread held in reserve().
+    void stopWaiting() {
+        {
+            std::lock_guard lock(delivery->mutex);
+            delivery->closing = true;
+        }
+        delivery->room.notify_all();
     }
     void attach(WebRtcPeerLink* owner, const std::shared_ptr<rtc::DataChannel>& channel) {
         const auto label = channel->label();
@@ -200,21 +235,21 @@ struct WebRtcPeerLink::Impl {
         channel->setBufferedAmountLowThreshold(64 * 1024);
         channel->onBufferedAmountLow(
             [state] { post(state, [](auto* target) { emit target->writable(); }); });
+        // Setting the callback delivers, on this thread, what the channel had already received,
+        // and the library holds the callback's lock meanwhile. Waiting for this thread then,
+        // here or in a library thread that holds that lock, would never end.
+        setAttaching(true);
         channel->onMessage([state, index](rtc::message_variant message) {
             const bool binary = std::holds_alternative<rtc::binary>(message);
             const auto size = std::visit([](const auto& bytes) { return bytes.size(); }, message);
             if (size > size_t(FrameCodec::messageLimit)) {
-                if (!state->overflow.exchange(true))
+                // Only one close notification for this can be pending at a time.
+                if (!state->oversized.exchange(true))
                     post(state, [](auto* target) { target->close(); });
                 return;
             }
-            if (state->pending.fetch_add(1) >= 64) {
-                state->pending.fetch_sub(1);
-                // Only one overflow close notification can be pending at a time.
-                if (!state->overflow.exchange(true))
-                    post(state, [](auto* target) { target->close(); });
+            if (!reserve(*state))
                 return;
-            }
             const auto bytes = std::visit(
                 [](const auto& data) {
                     return QByteArray(reinterpret_cast<const char*>(data.data()),
@@ -222,12 +257,13 @@ struct WebRtcPeerLink::Impl {
                 },
                 message);
             post(state, [state, index, bytes, binary](auto* target) {
-                state->pending.fetch_sub(1);
+                release(*state);
                 if (!target->impl_->trusted(target))
                     return;
                 emit target->received(static_cast<Channel>(index), bytes, binary);
             });
         });
+        setAttaching(false);
         ready();
     }
 };
@@ -397,6 +433,7 @@ quint64 WebRtcPeerLink::buffered(Channel channel) const {
 void WebRtcPeerLink::close() {
     if (std::exchange(impl_->stopped, true))
         return;
+    impl_->stopWaiting();
     if (impl_->peer)
         impl_->peer->close();
     emit closed();

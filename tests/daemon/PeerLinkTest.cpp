@@ -359,6 +359,113 @@ class PeerLinkTest final : public QObject {
         }
     }
 
+    void aBusyReceiverSlowsTheSenderInsteadOfClosingTheLink() {
+        auto pair = std::make_unique<Pair>();
+        QSignalSpy offererOpened(&pair->offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair->answerer, &PeerLink::opened);
+        QSignalSpy offererClosed(&pair->offerer, &PeerLink::closed);
+        QSignalSpy answererClosed(&pair->answerer, &PeerLink::closed);
+        QVERIFY(pair->offerer.offer({}));
+        QTRY_VERIFY_WITH_TIMEOUT(offererOpened.count() == 1 && answererOpened.count() == 1, 10'000);
+        QList<QByteArray> received;
+        connect(&pair->answerer, &PeerLink::received, this,
+                [&](Channel, const QByteArray& bytes, bool) { received.append(bytes); });
+        constexpr int count = 256; // four times what a link holds for its thread
+        constexpr qsizetype size = 32 * 1024;
+        // Sends and then keeps this thread busy, so that nothing is taken while it arrives.
+        const auto flood = [&] {
+            bool sent = true;
+            for (int i = 0; i < count; ++i)
+                sent = pair->offerer.send({Channel::Bulk, QByteArray(size, char(i)), true}) && sent;
+            QThread::msleep(1000);
+            return sent;
+        };
+        QVERIFY(flood());
+        QVERIFY(pair->offerer.buffered(Channel::Bulk) > 0); // the sender had to wait
+        QTRY_COMPARE_WITH_TIMEOUT(received.size(), count, 10'000);
+        for (int i = 0; i < count; ++i)
+            QCOMPARE(received.at(i), QByteArray(size, char(i)));
+        QCOMPARE(offererClosed.count() + answererClosed.count(), 0);
+        // Closing while the library waits for this thread must not wait for it in turn.
+        QVERIFY(flood());
+        pair->answerer.close();
+        QCOMPARE(answererClosed.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(offererClosed.count(), 1, 10'000);
+        pair.reset();
+    }
+
+    void aBusyLinkCanBeDestroyed() {
+        auto pair = std::make_unique<Pair>();
+        QSignalSpy offererOpened(&pair->offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair->answerer, &PeerLink::opened);
+        QVERIFY(pair->offerer.offer({}));
+        QTRY_VERIFY_WITH_TIMEOUT(offererOpened.count() == 1 && answererOpened.count() == 1, 10'000);
+        for (int i = 0; i < 256; ++i)
+            QVERIFY(pair->offerer.send({Channel::Bulk, QByteArray(32 * 1024, 'x'), true}));
+        QThread::msleep(1000);
+        pair.reset(); // a library thread is waiting for this one
+        QTest::qWait(300);
+    }
+
+    // An answering link sets the callback of a channel on the Qt thread, after the channel
+    // opened: what arrived meanwhile is delivered there, while more arrives.
+    void messagesThatArrivedBeforeTheCallbackWasSetAreDelivered() {
+        constexpr int count = 1000;
+        WebRtcPeerLink answerer;
+        QObject relay; // takes the calls of the library's threads to this one
+        // Holds back the link's own thread until a message arrived, so the channels wait for it.
+        struct SlowThread final : QObject {
+            bool slow = true;
+            bool eventFilter(QObject*, QEvent* event) override {
+                if (slow && event->type() == QEvent::MetaCall)
+                    QThread::msleep(200);
+                return false;
+            }
+        } filter;
+        answerer.installEventFilter(&filter);
+        QSignalSpy closed(&answerer, &PeerLink::closed);
+        int received = 0;
+        connect(&answerer, &PeerLink::received, &relay, [&] {
+            filter.slow = false;
+            ++received;
+        });
+        rtc::Configuration config;
+        config.disableAutoNegotiation = true;
+        rtc::PeerConnection sender(config); // a peer that does not wait for the link
+        connect(&answerer, &WebRtcPeerLink::localDescription, &relay, [&](const QString& sdp) {
+            sender.setRemoteDescription(rtc::Description(sdp.toStdString(), "answer"));
+        });
+        connect(&answerer, &WebRtcPeerLink::localCandidate, &relay,
+                [&](const QString& candidate, const QString& mid) {
+                    if (!candidate.isEmpty())
+                        sender.addRemoteCandidate(
+                            rtc::Candidate(candidate.toStdString(), mid.toStdString()));
+                });
+        sender.onLocalDescription([&](rtc::Description description) {
+            const auto sdp = QString::fromStdString(std::string(description));
+            QMetaObject::invokeMethod(
+                &relay, [&, sdp] { answerer.answer(sdp, {}); }, Qt::QueuedConnection);
+        });
+        sender.onLocalCandidate([&](rtc::Candidate candidate) {
+            const auto text = QString::fromStdString(std::string(candidate));
+            const auto mid = QString::fromStdString(candidate.mid());
+            QMetaObject::invokeMethod(
+                &relay, [&, text, mid] { answerer.candidate(text, mid); }, Qt::QueuedConnection);
+        });
+        const auto control = sender.createDataChannel("control");
+        const auto events = sender.createDataChannel("events");
+        const auto bulk = sender.createDataChannel("bulk");
+        control->onOpen([channel = control.get()] {
+            for (int i = 0; i < count; ++i)
+                channel->send(rtc::binary(32 * 1024));
+        });
+        sender.setLocalDescription(rtc::Description::Type::Offer);
+        QTRY_COMPARE_WITH_TIMEOUT(received, count, 20'000);
+        QCOMPARE(closed.count(), 0);
+        sender.resetCallbacks();
+        control->resetCallbacks();
+    }
+
     void closingDuringATransferIsSafe() {
         auto pair = std::make_unique<Pair>();
         QSignalSpy offererOpened(&pair->offerer, &PeerLink::opened);
