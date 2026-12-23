@@ -72,7 +72,7 @@ Changing a running tab's profile, or editing the profile it uses, applies colors
 and scrollback at once; the command and environment apply from the next start or restart.
 **Bigger Text** and **Smaller Text** are kept per window, on top of each profile's size, and are
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
-command.
+command; **Restart Session** on that tab then starts the profile's command.
 
 ## Terminal paste
 
