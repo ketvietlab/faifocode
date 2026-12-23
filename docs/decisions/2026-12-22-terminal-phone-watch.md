@@ -16,9 +16,11 @@ What the code does today:
 
 - **The app owns the shell.** `TerminalTab` owns a `TerminalSession`
   (`core/src/terminal/TerminalTab.h`), which owns the `PtyProcess` and the libvterm parser
-  (`core/src/terminal/TerminalSession.h`). The daemon has no terminal operations.
-  Before this decision, `docs/daemon-architecture.md` listed PTYs under what the *target* daemon
-  owns, while terminal ownership remained in the app.
+  (`core/src/terminal/TerminalSession.h`). The daemon has no operations for these
+  terminals; its `pty.*` operations run shells on a Linux host only
+  ([decision](2026-12-22-linux-machine-terminal.md)). Before the decision below,
+  `docs/daemon-architecture.md` listed PTYs under what the *target* daemon owns, while terminal
+  ownership remained in the app.
 - **Parsing is separate from drawing.** `TerminalSession::feedOutput` takes bytes from any source,
   and `contentChanged` tells the view that the parsed screen changed. A program's synchronized
   update raises it once, at its end.
@@ -52,9 +54,10 @@ remote client a way to a shell.
 or crashes, its shells end too, as today, and the phone shows that the session ended. Watching does
 not keep the Mac awake. Encoding runs on the app's UI thread while a phone watches.
 
-The choice can be revisited. A terminal in a machine window needs a PTY on the host, which
-[ADR 0144](0144-machine-windows.md) leaves to its own decision. What the phone receives does not
-say who owns the PTY, so a daemon-owned session could later send the same frames.
+The choice can be revisited. The terminal of a Linux machine has its PTY in the host's daemon, by
+[its own decision](2026-12-22-linux-machine-terminal.md), and is not shared with a phone. What the
+phone receives does not say who owns the PTY, so a daemon-owned session could later send the same
+frames.
 
 ### 2. The phone receives screen content, not terminal bytes
 
@@ -240,7 +243,7 @@ how large they are.
   daemon link in an app that has none by design.
 - Fast output is sampled: the phone may skip lines and has to ask for them.
 - `docs/daemon-architecture.md` no longer lists PTYs under what the target daemon owns: desktop
-  terminals stay with the app, and a PTY on a host remains with ADR 0144's later decision.
+  terminals stay with the app, and only a Linux machine's terminals run in its daemon.
   `docs/remote-clients.md` gains the protocol when it is built.
 - Code starts only after the baseline of #600 is recorded.
 

@@ -27,8 +27,8 @@ The target daemon owns:
 
 Desktop terminals and their PTYs stay with the app. A paired phone will watch one through frames
 that the app encodes and the daemon only forwards
-([decision](decisions/2026-12-22-terminal-phone-watch.md); not implemented). A PTY on a remote host
-is left to a later decision ([ADR 0144](decisions/0144-machine-windows.md)).
+([decision](decisions/2026-12-22-terminal-phone-watch.md); not implemented). The terminals of a
+Linux machine run in its daemon instead ("Terminals of a Linux machine" below).
 
 It does not own editor UI, AI presentation, organization membership, billing,
 model routing, or cloud authorization policy. KétRouter remains a cloud service;
@@ -1135,7 +1135,7 @@ sessions according to explicit policy, and persist only resumable metadata.
 
 ## Migration from the desktop
 
-Codex ownership migration is complete and terminals stay in the app; cloud work remains incremental:
+Codex ownership migration is complete and desktop terminals stay in the app; cloud work remains incremental:
 
 1. Define versioned private protocol types and local IPC tests. (complete)
 2. Move Codex session/process ownership without changing UI. (complete)
