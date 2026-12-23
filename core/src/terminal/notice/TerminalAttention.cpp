@@ -90,6 +90,8 @@ void TerminalAttention::bellRang(TerminalTab* pane) {
 }
 
 void TerminalAttention::refresh() {
+    if (!tabs_)
+        return;
     QWidget* page = tabs_->currentWidget();
     if (page != nullptr && isLookedAt(page)) {
         for (TerminalTab* pane : hooks_.panes(page)) {
@@ -109,7 +111,7 @@ void TerminalAttention::refresh() {
 
 Attention TerminalAttention::behindZoomedPane() const {
     Attention greatest = Attention::None;
-    if (QWidget* page = tabs_->currentWidget())
+    if (QWidget* page = tabs_ ? tabs_->currentWidget() : nullptr)
         for (const TerminalTab* pane : hooks_.panes(page))
             if (pane->isHidden())
                 greatest = std::max(greatest, watched_.value(pane).attention);
@@ -150,6 +152,8 @@ void TerminalAttention::withdraw(Watched& watched) {
 }
 
 void TerminalAttention::reveal(const QString& noticeId) {
+    if (!tabs_)
+        return;
     for (int index = 0; index < tabs_->count(); ++index) {
         for (TerminalTab* pane : hooks_.panes(tabs_->widget(index))) {
             if (watched_.value(pane).noticeId != noticeId)
@@ -234,6 +238,8 @@ void TerminalAttention::showOnPane(TerminalTab* pane, Watched& watched, const bo
 }
 
 QWidget* TerminalAttention::pageOf(const TerminalTab* pane) const {
+    if (!tabs_)
+        return nullptr;
     for (int index = 0; index < tabs_->count(); ++index)
         if (hooks_.panes(tabs_->widget(index)).contains(pane))
             return tabs_->widget(index);

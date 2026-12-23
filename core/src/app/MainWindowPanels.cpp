@@ -12,6 +12,7 @@
 #include "git/GitService.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "terminal/TerminalPanel.h"
+#include "terminal/notice/DesktopNotifier.h"
 #include "ui/FindReplaceBar.h"
 #include "ui/Theme.h"
 #include "workspace/ExplorerPanel.h"
@@ -94,6 +95,15 @@ TerminalPanel* MainWindow::ensureTerminal() {
     connect(terminal_, &TerminalPanel::closeRequested, this, [this] { setTerminalVisible(false); });
     connect(terminal_, &TerminalPanel::statusMessageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 5000); });
+    if (DesktopNotifier::shared() != nullptr) {
+        terminal_->enableCommandNotices();
+        connect(terminal_, &TerminalPanel::showRequested, this, [this] {
+            setWindowState(windowState() & ~Qt::WindowMinimized);
+            raise();
+            activateWindow();
+            setTerminalVisible(true);
+        });
+    }
     return terminal_;
 }
 

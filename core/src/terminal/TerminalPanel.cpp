@@ -3,6 +3,7 @@
 #include "FaifoIcons.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/TerminalAttention.h"
 #include "ui/theme/ColorScheme.h"
 #include <QDir>
 #include <QHBoxLayout>
@@ -92,6 +93,8 @@ void TerminalPanel::addTab(bool startSession) {
         if (index >= 0)
             tabs_->setTabText(index, title);
     });
+    if (attention_)
+        attention_->watch(tab);
     if (startSession)
         tab->start();
 }
@@ -118,6 +121,22 @@ void TerminalPanel::setSingleSession(const bool single) {
     singleSession_ = single;
     tabs_->tabBar()->setVisible(!single);
     actions_->setVisible(!single);
+}
+
+void TerminalPanel::enableCommandNotices() {
+    if (attention_)
+        return;
+    const auto tabOf = [](QWidget* page) { return qobject_cast<TerminalTab*>(page); };
+    attention_ = new TerminalAttention(
+        tabs_,
+        {[tabOf](QWidget* page) { return QList<TerminalTab*>{tabOf(page)}; }, tabOf,
+         [this](TerminalTab* tab) {
+             tabs_->setCurrentWidget(tab);
+             emit showRequested();
+         }},
+        this);
+    for (int i = 0; i < tabs_->count(); ++i)
+        attention_->watch(tabOf(tabs_->widget(i)));
 }
 
 void TerminalPanel::focusTerminal() {

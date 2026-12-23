@@ -505,6 +505,20 @@ if(FAIFOCODE_CM_BUILD_APP)
         ${faifocode_platform_sources}
     )
     target_link_libraries(faifocode_cm PRIVATE ${faifocode_lite_window_libraries} faifocode_core)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Notifications through the desktop's service. Only this application posts any.
+        find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+        add_library(faifocode_freedesktop_notifier STATIC
+            src/app/FreedesktopNotifier.cpp
+            src/app/FreedesktopNotifier.h
+        )
+        target_link_libraries(faifocode_freedesktop_notifier
+            PUBLIC FaifoCodeCM::terminal_core
+            PRIVATE Qt6::DBus Qt6::Gui
+        )
+        faifocode_enable_warnings(faifocode_freedesktop_notifier)
+        target_link_libraries(faifocode_cm PRIVATE faifocode_freedesktop_notifier)
+    endif()
     target_compile_definitions(faifocode_cm PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"
     )
@@ -1234,5 +1248,18 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         set_tests_properties(faifocode_lite_window_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         )
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_executable(faifocode_freedesktop_notifier_tests
+                tests/FreedesktopNotifierTest.cpp)
+            target_link_libraries(faifocode_freedesktop_notifier_tests
+                PRIVATE Qt6::Test Qt6::DBus Qt6::Gui faifocode_freedesktop_notifier
+            )
+            faifocode_enable_warnings(faifocode_freedesktop_notifier_tests)
+            faifocode_cm_add_test(faifocode_freedesktop_notifier_tests
+                faifocode_freedesktop_notifier_tests)
+            set_tests_properties(faifocode_freedesktop_notifier_tests PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            )
+        endif()
     endif()
 endif()
