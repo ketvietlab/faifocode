@@ -140,9 +140,13 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
             QStringLiteral("%1 is not done; only a done task's worktree is removed.").arg(taskId));
     const QString path = task->worktree;
     const QJsonObject verified = task->mergedWorktreeCleanup;
+    if (byLeader && verified.isEmpty())
+        return TeamError{QStringLiteral("role_forbidden"),
+                         QStringLiteral("%1 was not closed by a merge FaifoCode verified; only the "
+                                        "user removes its worktree, from the team page.")
+                             .arg(taskId)};
     if (byLeader &&
-        (verified.isEmpty() || verified.value("path") != path ||
-         verified.value("accepted_head") != task->headCommit ||
+        (verified.value("path") != path || verified.value("accepted_head") != task->headCommit ||
          verified.value("accepted_branch") != task->branch ||
          verified.value("pull_request") != task->pullRequest ||
          verified.value("repository") != taskScope(*team, *task).repository ||

@@ -16,6 +16,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -1507,7 +1508,8 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         if (afterGit)
             QVERIFY(reasonFor(*answer, "pending", id).contains("folder is gone"));
         else
-            QVERIFY(reasonFor(*answer, "kept", id).contains("could not be recorded"));
+            QVERIFY2(reasonFor(*answer, "kept", id).contains("could not be recorded"),
+                     QJsonDocument(*answer).toJson().constData());
         QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
         QVERIFY(injection.exec("DROP TRIGGER reject_cleanup_write"));
 
@@ -1623,13 +1625,13 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QTest::qWait(30);
         QVERIFY(host_.of("digest").isEmpty()); // A worktree left alone wakes nobody.
         for (int digest = 0; digest < 5; ++digest) {
-            QVERIFY(teams_->moveTask(team_, open, state::inProgress, "dev1").ok());
             QVERIFY(teams_
                         ->moveTask(team_, open, state::blocked, "dev1",
                                    QStringLiteral("Question %1?").arg(digest))
                         .ok());
             teams_->memberTurnEnded("lead");
             QTRY_COMPARE(host_.of("digest").size(), digest + 1);
+            QVERIFY(teams_->moveTask(team_, open, state::inProgress, "dev1").ok());
         }
         const auto digests = host_.of("digest");
         QCOMPARE(std::ranges::count_if(digests,

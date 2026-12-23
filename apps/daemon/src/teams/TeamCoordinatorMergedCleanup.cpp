@@ -420,11 +420,16 @@ void TeamCoordinator::settleMovesOut(const qint64 teamId, const QString& path, P
                                   moves->errors.append(error);
                               if (--moves->waiting > 0 || !guard)
                                   return;
-                              done(sessionsIn().isEmpty()
-                                       ? QString{}
-                                       : QStringLiteral("A conversation could not be moved out of "
-                                                        "%1: %2")
-                                             .arg(path, moves->errors.join(QLatin1Char(' '))));
+                              if (sessionsIn().isEmpty())
+                                  done({});
+                              else if (moves->errors.isEmpty())
+                                  done(QStringLiteral("The move of a conversation out of %1 could "
+                                                      "not be recorded.")
+                                           .arg(path));
+                              else
+                                  done(QStringLiteral("A conversation could not be moved out of "
+                                                      "%1: %2")
+                                           .arg(path, moves->errors.join(QLatin1Char(' '))));
                           });
 }
 
