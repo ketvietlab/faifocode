@@ -450,6 +450,7 @@ add_library(faifocode_settings_ui STATIC
     src/app/SettingsDialog.h
     src/app/SettingsWorkspace.cpp
     src/app/SettingsWorkspace.h
+    src/app/SettingsWorkspaceTerminal.cpp
     src/app/SettingsFontNames.h
 )
 target_link_libraries(faifocode_settings_ui PUBLIC Qt6::Widgets faifocode_editor faifocode_ui
