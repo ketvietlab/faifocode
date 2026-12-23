@@ -175,6 +175,8 @@ faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFi
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
 target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_owner_atlas_bundles_tests OwnerAtlasBundlesTest.cpp)
+target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)

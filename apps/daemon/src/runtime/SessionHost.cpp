@@ -2,6 +2,7 @@
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
@@ -334,6 +335,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
     workspaceRepositoryGit_.setMaxThreadCount(1);
     ownerWorkspaceGit_.setMaxThreadCount(4);
+    ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
     workspacePullRequestPool_.setMaxThreadCount(2);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
@@ -578,6 +580,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Search requires deferred dispatch.")
                    : error("forbidden", "Search requires the machine's local socket.");
+    if (OwnerAtlasBundles::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Atlas requires deferred dispatch.")
+                   : error("forbidden", "Atlas requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -2187,6 +2193,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
         else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerAtlasBundles::handles(type)) {
+        if (localClient(clientId))
+            ownerAtlasCommand(type, request.value("payload").toObject(), std::move(done));
+        else
+            done(error("forbidden", "Atlas requires the machine's local socket."));
         return;
     }
     if (OwnerWorkspaceSearch::handles(type)) {

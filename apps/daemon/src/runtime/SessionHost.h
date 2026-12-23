@@ -339,6 +339,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
+    void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
     void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
                               CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
@@ -1102,6 +1104,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
     QThreadPool ownerWorkspaceGit_;
+    QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
