@@ -381,6 +381,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
   private slots:
     void cleanup() {
         DirectoryWatcher::setBudgetForTest(0);
+        DirectoryWatcher::setRenewHooksForTest({});
         QCOMPARE(DirectoryWatcher::total(), 0);
     }
 
@@ -807,6 +808,80 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QCOMPARE(reports.files, QSet<QString>{changed});
             QVERIFY(reports.directories.isEmpty());
         }
+    }
+
+    // The dropped events include a folder that was replaced, so nothing watches the new one. While
+    // the folders are watched again, one inside it is replaced too: those below that one must not
+    // stay tied to what moved away.
+    void aFolderReplacedWhileWatchesAreRenewedIsFollowed_data() {
+        QTest::addColumn<int>("renewed");
+        for (int renewed = 1; renewed <= 5; ++renewed)
+            QTest::addRow("after %d of 6 folders", renewed) << renewed;
+    }
+    void aFolderReplacedWhileWatchesAreRenewedIsFollowed() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only inotify has an event queue that overflows");
+#else
+        QFETCH(int, renewed);
+        const int queued = inotifyQueueLength();
+        QVERIFY(queued > 0);
+        if (queued > longestQueue)
+            QSKIP("This machine's inotify queue is too long to fill");
+        QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        const QString way = root + "/a/b/c/d/e";
+        const QString file = way + "/main.cpp";
+        const QStringList levels{root + "/a", root + "/a/b", root + "/a/b/c", root + "/a/b/c/d",
+                                 way};
+        const QSet<QString> all(levels.cbegin(), levels.cend());
+        QVERIFY(QDir().mkpath(way) && writeFile(file, "1\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, levels, {file}, false), {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+        QCOMPARE(before, 6);
+
+        int added = 0;
+        bool replaced = false;
+        DirectoryWatcher::setRenewHooksForTest(
+            {// The worst order, so the result does not depend on how a hash happens to list them.
+             [](QStringList& paths) {
+                 paths.sort();
+                 std::reverse(paths.begin(), paths.end());
+             },
+             [&] {
+                 if (added++ == renewed)
+                     replaced = QDir().rename(root + "/a/b", root + "/moved") &&
+                                QDir().mkpath(way) && writeFile(file, "2\n");
+             }});
+        QVERIFY(overflowQueue(way, queued));
+        QVERIFY(QDir().rename(root + "/a", root + "/dropped") && QDir().mkpath(way) &&
+                writeFile(file, "1\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(replaced, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before);
+
+        QVERIFY(writeFile(file, "a longer line\n"));
+        for (const auto& level : levels)
+            QVERIFY(writeFile(level + "/new.txt", "\n"));
+        (void)QTest::qWaitFor(
+            [&] { return reports.files.contains(file) && reports.directories == all; },
+            patience / 4);
+        QCOMPARE(reports.directories, all);
+        QCOMPARE(reports.files, QSet<QString>{file});
+        settle(reports);
+
+        for (const auto* const old :
+             {"/dropped", "/dropped/b", "/dropped/b/c", "/dropped/b/c/d", "/dropped/b/c/d/e",
+              "/moved", "/moved/c", "/moved/c/d", "/moved/c/d/e"})
+            QVERIFY(writeFile(root + old + "/old.txt", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 0);
+#endif
     }
 
     // The queue overflows, and what it drops includes a folder replaced by another one.

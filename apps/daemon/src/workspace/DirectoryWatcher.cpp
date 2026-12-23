@@ -135,14 +135,22 @@ class InotifyWatcher final : public DirectoryWatcher {
     void renewWatches() {
         const auto previous = std::exchange(byWatch_, {});
         returnBudget(static_cast<int>(byPath_.size()));
-        const auto paths = std::exchange(byPath_, {}).keys();
+        auto paths = std::exchange(byPath_, {}).keys();
         linked_.clear();
+        if (renewHooks_.order)
+            renewHooks_.order(paths);
+        // A folder before those below it. The dropped events may have put a new folder at a path,
+        // and nothing reports what is replaced in that one until it is watched.
+        paths.sort();
         // A path left out here is no longer contained, so the owner adds it again or learns why
         // it cannot.
         // That goes for a path that leads through a link now: following it is not decided here.
-        for (const auto& path : paths)
+        for (const auto& path : std::as_const(paths)) {
+            if (renewHooks_.beforeAdd)
+                renewHooks_.beforeAdd();
             if (path_links::resolvedPath(path) == path)
                 (void)add(path);
+        }
         for (auto it = previous.cbegin(); it != previous.cend(); ++it)
             if (!byWatch_.contains(it.key()))
                 inotify_rm_watch(descriptor_, it.key());
