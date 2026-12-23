@@ -80,12 +80,16 @@ foreach(theme light dark)
     set_source_files_properties(../../core/assets/brand/faifocode-logo-${theme}.svg PROPERTIES
                                 QT_RESOURCE_ALIAS assets/faifocode-logo-${theme}.svg)
 endforeach()
+foreach(icon faifocode-app-icon.png faifocode-icon.svg faifocode-icon-dark.svg)
+    set_source_files_properties(../../assets/brand/${icon} PROPERTIES QT_RESOURCE_ALIAS assets/${icon})
+endforeach()
 qt_add_qml_module(faifocode_qt_mock
     URI FaifoCodeMock
     VERSION 1.0
     QML_FILES ${mock_qml}
     RESOURCES ../../core/assets/brand/faifocode-logo-light.svg ../../core/assets/brand/faifocode-logo-dark.svg
-              assets/faifocode-mark-v2.png assets/faifocode-mark-v2-64.png assets/faifocode-mark-v2-128.png
+              ../../assets/brand/faifocode-app-icon.png ../../assets/brand/faifocode-icon.svg
+              ../../assets/brand/faifocode-icon-dark.svg
               assets/screenshot-sidebar.png assets/screenshot-editor.png
               assets/screenshot-settings.png
               assets/mermaid/shared-clock-light@2x.png assets/mermaid/shared-clock-dark@2x.png
