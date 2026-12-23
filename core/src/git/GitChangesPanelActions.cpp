@@ -3,6 +3,7 @@
 #include "FaifoTextField.h"
 #include "FaifoToast.h"
 #include "git/GitChangesPanel.h"
+#include <QLabel>
 #include <QVBoxLayout>
 namespace faifocode {
 void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
@@ -28,6 +29,12 @@ void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
     // The kit fixes a banner at the height its text needs at the preferred width, which cuts the
     // text off in a narrower panel.
     outdatedNotice_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    // A layout asks for a text's height at no less than its minimum width. A wide font takes that
+    // past the narrowest panel, so the text would get the height of fewer lines than it has.
+    controls->setMinimumWidth(1);
+    outdatedNotice_->setMinimumWidth(1);
+    for (auto* text : outdatedNotice_->findChildren<QLabel*>())
+        text->setMinimumWidth(1);
     outdatedNotice_->hide();
     column->addWidget(outdatedNotice_);
     layout->addWidget(controls);
