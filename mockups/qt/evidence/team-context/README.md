@@ -49,7 +49,14 @@ end, and `new-team-small-zoom150` is New team as it opens at 1024 × 640 and zoo
 these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow`, `settings-vi` and `review-vi` add
 `--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form before these columns.
 
-## Where the app differs
+## The app
+
+Files starting with `app-` are the app's own dialogs, from `captureForReview` in
+`faifocode_new_team_form_tests` and `faifocode_team_context_settings_tests`, offscreen and with a
+fake engine. The rest of the name is the mock capture it goes with; `older-engine` has none, as the
+mock always has an engine that keeps the limits.
+
+The app differs from the mock in these:
 
 - No Start or Repeat: the app's New team has no schedule, so its two planning choices share a row.
 - Integration branch is typed, not chosen from a list, and its field fills its column.
