@@ -9,7 +9,8 @@ import FaifoCodeMock.Native
 // a pull request gets before the leader decides on findings left (one to five, two by default:
 // the count is per PR and counts every reviewer's pass), and where the review is written: on
 // the board, or as a review comment on the task's pull request with the board keeping the
-// verdict and the comment's link. Two cells of the form's grid.
+// verdict and the comment's link. Two cells of the form's grid, and under them whether the
+// developer's fixes of minor findings need another pass, in the words of the app's Review dialog.
 TeamFieldGrid {
     id: fields
     property string language: "en"
@@ -19,6 +20,8 @@ TeamFieldGrid {
     property int rounds: 2
     // "board" or "pull_request".
     property string place: "board"
+    // Whether p2 and nit findings are fixed without another pass. The owner sets it on opening.
+    property alias developerFixesMinor: minor.checked
     // Shown under both in the team's settings: when a change applies.
     property string note: ""
 
@@ -67,5 +70,31 @@ TeamFieldGrid {
         color: FaifoTheme.t.textSecondary
         font.family: FaifoTheme.fontFamily
         font.pixelSize: fields.px(12)
+    }
+    Column {
+        objectName: "teamReviewMinorRow"
+        Layout.columnSpan: fields.cells(2)
+        Layout.preferredWidth: fields.span(2)
+        Layout.alignment: Qt.AlignTop
+        spacing: minor.recipe.helpGap
+        // New team's other checkboxes have no label, so only the settings show it.
+        Text {
+            objectName: "teamFieldLabel"
+            visible: fields.note !== ""
+            width: parent.width
+            text: fields.copy("Minor findings")
+            wrapMode: Text.WordWrap
+            color: minor.recipe.label
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: minor.recipe.labelPixels
+        }
+        TeamCheck {
+            id: minor
+            boxName: "teamReviewDeveloperFixesMinor"
+            width: parent.width
+            checked: true
+            text: fields.copy("Developers fix p2 findings without another pass")
+            description: fields.copy("When a review finds only p2 or nit findings, the developer fixes them, checks the work again and the task is ready to merge. Any p0 or p1 finding still goes back to the reviewer.")
+        }
     }
 }

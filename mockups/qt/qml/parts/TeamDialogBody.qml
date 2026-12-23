@@ -26,11 +26,11 @@ Flickable {
     property bool followEnd: false
     function positionAtEnd() { if (followEnd) contentY = Math.max(0, contentHeight - height) }
     function scrollToEnd() { followEnd = true; positionAtEnd() }
-    // The field row around an item, with its label and its help or error; the item itself when it
-    // has no row, or a row too tall to show whole.
+    // The field row around an item, with its label and its help or error, or a TeamCheck with its
+    // description; the item itself when it has no row, or a row too tall to show whole.
     function rowOf(item) {
         for (let row = item.parent; row && row !== bodyFields; row = row.parent)
-            if (row.label !== undefined && row.error !== undefined)
+            if ((row.label !== undefined && row.error !== undefined) || row.boxName !== undefined)
                 return row.height <= height ? row : item
         return item
     }

@@ -517,9 +517,14 @@ only for a valid change.
 | `new-team-context` | New team at its defaults; scrolled to the members in a low window |
 | `new-team-context-custom`, `-invalid`, `-native`, `-no-reviewer` | The same states in New team; `-invalid` is also without a name and with too few automatic turns |
 
-`--open=team-context --check-state` and `--open=new-team-context --check-state` play both forms by
-keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
-and zoom 1.25, New team also at zoom 1.5, and both with a Vietnamese team. Captures: [evidence/team-context](evidence/team-context/README.md).
+New team opens with a notice, before the name, that teams are for enterprise-scale work and that a
+small or quick task needs one conversation. New team and Team actions › Review… (`--open=team-review`)
+have the app's choice about minor findings, on by default: the developer fixes p2 and nit findings
+and checks the work again without another pass; a p0 or p1 finding goes back to the reviewer.
+
+`--open=team-context --check-state`, `--open=new-team-context --check-state` and
+`--open=team-review --check-state` play the forms by keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
+and zoom 1.25, New team and Review… also at zoom 1.5, and all with a Vietnamese team. Captures: [evidence/team-context](evidence/team-context/README.md).
 
 ## Provider setup
 

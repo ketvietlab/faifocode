@@ -281,18 +281,31 @@ Item {
     // blocked for the leader then, not at once.
     readonly property int reviewRounds: team && team.reviewRounds ? team.reviewRounds : 2
     readonly property string reviewPlace: team && team.reviewPlace ? team.reviewPlace : "board"
+    // Fixes of p2 and nit findings skip another pass; on unless the team turned it off.
+    readonly property bool developerFixesMinor: !team || team.developerFixesMinor !== false
     function reviewText(rounds, place) {
         return (rounds === 1 ? copy("1 review pass") : copy("%1 review passes").arg(rounds))
             + (place === "pull_request" ? copy(" on the pull request") : copy(" on the board"))
     }
-    function changeReview(rounds, place) {
-        if (rounds === reviewRounds && place === reviewPlace)
+    function changeReview(rounds, place, fixesMinor) {
+        const minorChanged = fixesMinor !== undefined && fixesMinor !== developerFixesMinor
+        const reviewChanged = rounds !== reviewRounds || place !== reviewPlace
+        if (!reviewChanged && !minorChanged)
             return
-        change({ reviewRounds: rounds, reviewPlace: place,
-            updates: [{ icon: "eye", text: copy("Max review passes: ") + rounds
+        const updates = []
+        if (reviewChanged)
+            updates.push({ icon: "eye", text: copy("Max review passes: ") + rounds
                             + (place === "pull_request" ? copy(", on the pull request") : copy(", on the board"))
                             + copy(", from the next review request"),
-                        detail: copy("You · the team"), when: "Just now" }].concat(team.updates) })
+                        detail: copy("You · the team"), when: "Just now" })
+        if (minorChanged)
+            updates.push({ icon: "eye", text: fixesMinor
+                            ? copy("A developer fixes p2 findings and verifies them without another review pass.")
+                            : copy("Every fix of review findings goes through another review pass."),
+                        detail: copy("You · the team"), when: "Just now" })
+        change({ reviewRounds: rounds, reviewPlace: place,
+            developerFixesMinor: minorChanged ? fixesMinor : developerFixesMinor,
+            updates: updates.concat(team.updates) })
         window.notify(team.name + ": " + reviewText(rounds, place).toLowerCase())
     }
     // When members compact or start a new context (parts/TeamContext.js). A save takes a moment and
@@ -795,7 +808,8 @@ Item {
     }
     // `plan` is { leader, developer, reviewer }, each { count, provider, model, effort }.
     // `budget` is the team's own automatic turns; without one it takes Settings → Teams.
-    // `review` is { rounds, place }; without one, two passes on the board.
+    // `review` is { rounds, place, fixesMinor }; without one, two passes on the board, and minor
+    // fixes without another pass.
     // `context` is a TeamContext.js record; without one, every limit starts from its default.
     function createTeam(repository, name, goal, branch, leaderWrites, plan, merges, permission, budget, review, planning, context) {
         const developers = Math.max(1, Math.min(Fixtures.mostDevelopers, plan.developer.count))
@@ -816,6 +830,7 @@ Item {
             turnBudget: budget || Fixtures.turnBudget, automaticTurns: 0,
             reviewRounds: review && review.rounds >= 1 && review.rounds <= 5 ? review.rounds : 2,
             reviewPlace: review && review.place === "pull_request" ? "pull_request" : "board",
+            developerFixesMinor: !review || review.fixesMinor !== false,
             contextLimits: Object.assign(Context.defaults(), context || {}),
             leaderWrites: leaderWrites, members: members,
             planningDemo: !!planning, planning: planning ? Planning.round(id, 1, ++nextPlanningPullRequest) : null,
@@ -958,10 +973,15 @@ Item {
         const own = createTeam(repository, "Check E", "", "develop", true, plan, "leader", "", 12)
         check(turnBudget === 12, "a team created with its own budget keeps it")
         check(reviewRounds === 2 && reviewPlace === "board", "a new team reviews in two passes on the board")
+        check(developerFixesMinor, "a new team's minor fixes need no other pass")
+        changeReview(2, "board", false)
+        check(!developerFixesMinor && team.updates.length === 1
+              && team.updates[0].text.indexOf("Every fix") === 0, "the team can send every fix to review")
         changeReview(1, "pull_request")
         check(reviewRounds === 1 && reviewPlace === "pull_request"
               && team.updates[0].text.indexOf("Max review passes: 1") === 0, "the team's review is a setting it changes")
         changeReview(5, "board")
+        check(!developerFixesMinor, "changing the passes keeps the minor fixes' setting")
         check(reviewRounds === 5 && team.updates[0].text.indexOf("Max review passes: 5") === 0,
               "a team allows up to five review passes per PR")
         Fixtures.turnBudget = 70
@@ -978,8 +998,9 @@ Item {
         check(!team.paused && !decisions.some(d => d.kind === "budget") && automaticTurns === 12
               && turnBudget === 20, "a budget that leaves turns resumes the team and keeps the turns used")
         const reviewed = createTeam(repository, "Check G", "", "develop", true, plan, "leader", "", 0,
-                                    { rounds: 4, place: "pull_request" })
-        check(reviewRounds === 4 && reviewPlace === "pull_request", "New team chooses the passes and the place")
+                                    { rounds: 4, place: "pull_request", fixesMinor: false })
+        check(reviewRounds === 4 && reviewPlace === "pull_request" && !developerFixesMinor,
+              "New team chooses the passes, the place and the minor fixes")
         // A team without a reviewer (its leader reviews), and context limits chosen at creation.
         const alone = createTeam(repository, "Check H", "", "develop", true,
                                  Object.assign({}, plan, { reviewer: Object.assign({}, plan.reviewer, { count: 0 }) }),
@@ -2694,11 +2715,19 @@ Item {
         // Wider than the kit's dialog: four short fields share a row, and so do a member's count,
         // model and context limit.
         width: parent ? Math.min(screen.px(900), parent.width - 2 * recipe.margin) : screen.px(900)
-        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; newTeamMembers.reset() }
+        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; teamReview.developerFixesMinor = true; newTeamMembers.reset() }
         DialogBody {
             id: newTeamBody
             objectName: "newTeamBody"
             spacing: screen.px(12)
+            // Before anything is filled in: what a team costs, and what to use instead.
+            FaifoBanner {
+                objectName: "newTeamScale"
+                width: parent.width
+                tone: FaifoTheme.BannerTone.Warning
+                title: screen.copy("Teams are for enterprise-scale work")
+                message: screen.copy("Planning, several agents and reviews can use a lot of your time and tokens. For a small or quick task, use one conversation instead.")
+            }
             FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Name")
@@ -2890,7 +2919,7 @@ Item {
                     newTeamDialog.accept()
                     const created = screen.createTeam(newTeamDialog.repository, name, teamGoal.text.trim(), teamBranch.currentText,
                                       leaderWrites.checked, newTeamDialog.plan, newTeamDialog.merges, teamPermission.currentText,
-                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked, newTeamMembers.limits)
+                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place, fixesMinor: teamReview.developerFixesMinor }, planFirst.checked, newTeamMembers.limits)
                     if (!planFirst.checked && teamStart.scheduled) screen.window.scheduleStore.save({
                         name: screen.copy("Start team ") + name, prompt: teamGoal.text.trim(), kind: "team-start", target: 2,
                         teamId: created, teamName: name, conversation: screen.team.members[0].number, rule: 0,
@@ -2907,8 +2936,9 @@ Item {
     FaifoDialog {
         id: reviewDialog
         title: screen.copy("Review for ") + (screen.team ? screen.team.name : "")
-        onOpened: { reviewFields.rounds = screen.reviewRounds; reviewFields.place = screen.reviewPlace }
+        onOpened: { reviewFields.rounds = screen.reviewRounds; reviewFields.place = screen.reviewPlace; reviewFields.developerFixesMinor = screen.developerFixesMinor }
         DialogBody {
+            objectName: "teamReviewBody"
             TeamReviewFields {
                 language: screen.teamLanguage
                 id: reviewFields
@@ -2924,7 +2954,7 @@ Item {
                 variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     reviewDialog.accept()
-                    screen.changeReview(reviewFields.rounds, reviewFields.place)
+                    screen.changeReview(reviewFields.rounds, reviewFields.place, reviewFields.developerFixesMinor)
                 }
             }
         ]

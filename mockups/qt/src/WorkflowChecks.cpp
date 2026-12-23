@@ -1006,9 +1006,32 @@ QPointF settledPlace(Driver& d, const QQuickItem* body, const char* name) {
     return last;
 }
 
-// New team's short fields share rows: labels on one line, controls as wide as their content, the
-// whole form in view in a full-size window, Tab in reading order, and an error under its own field
-// that moves nothing beside it.
+// What a team costs is said first, in at most two lines in a full-size window, and stops nothing.
+void checkTeamScale(Driver& d, const QQuickItem* body) {
+    const auto* scale = d.find("newTeamScale");
+    const auto* name = d.find("newTeamName");
+    d.require(scale && name && textFits(scale, scale), "what a team costs is said");
+    if (!d.passed())
+        return;
+    const auto top = [body](const QQuickItem* item) {
+        return item->mapToItem(body, QPointF(0, 0)).y() + body->property("contentY").toReal();
+    };
+    d.require(top(scale) < 1 && top(scale) + scale->height() < top(name), "it is above the name");
+    if (d.window()->width() < 1440 || body->property("zoom").toReal() > 1)
+        return;
+    // The title and two lines under it.
+    d.require(scale->height() <= 90, "the notice is short");
+    // The form scrolls for its members; what is decided before them shows as it opens.
+    if (d.window()->height() >= 900)
+        for (const char* shown :
+             {"teamReviewDeveloperFixesMinor", "newTeamMerges", "newTeamStart"}) {
+            const auto* item = d.find(shown);
+            d.require(item && top(item) + item->height() <= body->height(), shown);
+        }
+}
+
+// New team's short fields share rows: labels on one line, controls as wide as their content, Tab in
+// reading order, and an error under its own field that moves nothing beside it.
 void checkNewTeamForm(Driver& d) {
     const auto* body = d.find("newTeamBody");
     d.require(body && textFits(body, body) && labelsOnOneLine(body),
@@ -1016,8 +1039,7 @@ void checkNewTeamForm(Driver& d) {
     if (!d.passed())
         return;
     const qreal zoom = body->property("zoom").toReal();
-    if (d.window()->width() >= 1440 && d.window()->height() >= 900 && zoom <= 1)
-        d.require(!body->property("scrolls").toBool(), "the defaults need no scrolling");
+    checkTeamScale(d, body);
     for (const char* name :
          {"newTeamBranch", "newTeamLanguage", "newTeamPermission", "teamReviewRounds",
           "teamReviewPlace", "newTeamMerges", "newTeamBudget", "newTeamStart", "newTeamRepeat"}) {
@@ -1030,9 +1052,9 @@ void checkNewTeamForm(Driver& d) {
     d.focus("newTeamBranch");
     for (const char* next :
          {"newTeamLanguage", "newTeamPermissionsInfo", "newTeamPermission", "teamReviewPassesInfo",
-          "teamReviewRounds", "teamReviewPlace", "newTeamMerges", "newTeamTurnsInfo",
-          "newTeamBudget", "newTeamPlanFirst", "newTeamRequirements", "newTeamStart",
-          "newTeamRepeat", "newTeamMembersInfo"}) {
+          "teamReviewRounds", "teamReviewPlace", "teamReviewDeveloperFixesMinor", "newTeamMerges",
+          "newTeamTurnsInfo", "newTeamBudget", "newTeamPlanFirst", "newTeamRequirements",
+          "newTeamStart", "newTeamRepeat", "newTeamMembersInfo"}) {
         d.key(Qt::Key_Tab);
         QTest::qWait(20);
         const auto* item = d.find(next);
@@ -1136,12 +1158,17 @@ void checkNewTeamContext(Driver& d) {
     d.focus("newTeamContext-developerChoice");
     for (int i = 0; i < 3; ++i)
         d.key(Qt::Key_Down);
+    d.require(d.find("teamReviewDeveloperFixesMinor")->property("checked").toBool(),
+              "minor fixes need no other pass by default");
+    d.focus("teamReviewDeveloperFixesMinor");
+    d.key(Qt::Key_Space);
     d.focus("newTeamReviewers");
     d.key(Qt::Key_Up);
     d.require(!d.enabled("newTeamContext-reviewerChoice"), "no reviewer, no reviewer limit");
     fits("no reviewer fits");
     d.click("newTeamCreate");
     d.waitFor("newTeamCreate", false);
+    d.require(!page->property("developerFixesMinor").toBool(), "the minor fixes' choice is kept");
     const QVariantMap limits = page->property("contextLimits").toMap();
     d.require(limits.value(QStringLiteral("leader")).toInt() == 300000,
               "the leader's limit is kept");
@@ -1223,9 +1250,40 @@ void checkNewTeamSchedule(Driver& d) {
     d.waitFor("newTeamCreate", false);
 }
 
-// A Vietnamese team's New team or Context… (`--state=vi --open=…`): longer words, same columns.
+// The team's Review… dialog: it has New team's choice about minor findings, on by default, and
+// keeps what is saved.
+void checkTeamReview(Driver& d) {
+    const auto* page = d.window()->findChild<QQuickItem*>(QStringLiteral("teamsScreen"));
+    d.require(page, "the team page");
+    d.waitFor("teamReviewSave");
+    if (!d.passed())
+        return;
+    const auto* body = d.find("teamReviewBody");
+    d.require(body && textFits(body, body) && labelsOnOneLine(body), "the dialog's text fits");
+    const char* minor = "teamReviewDeveloperFixesMinor";
+    d.require(d.find(minor) && d.find(minor)->property("checked").toBool(),
+              "minor fixes need no other pass by default");
+    d.focus("teamReviewPlace");
+    d.key(Qt::Key_Tab);
+    QTest::qWait(40);
+    d.require(d.find(minor)->hasActiveFocus(), "Tab reaches the choice");
+    d.waitUntil(
+        [&] {
+            const auto* row = d.find("teamReviewMinorRow");
+            return row && row->mapToItem(body, QPointF(0, row->height())).y() <= body->height() + 1;
+        },
+        "Tab scrolls to what it does");
+    d.key(Qt::Key_Space);
+    d.click("teamReviewSave");
+    d.waitFor("teamReviewSave", false);
+    d.require(!page->property("developerFixesMinor").toBool(), "the choice is saved");
+    d.require(page->property("reviewRounds").toInt() == 2, "the passes are kept");
+}
+
+// A Vietnamese team's New team, Context… or Review… (`--state=vi --open=…`): longer words, same
+// columns.
 void checkVietnameseForms(Driver& d) {
-    for (const char* name : {"newTeamBody", "teamContextBody"})
+    for (const char* name : {"newTeamBody", "teamContextBody", "teamReviewBody"})
         if (const auto* body = d.find(name))
             d.require(textFits(body, body) && labelsOnOneLine(body), name);
 }
@@ -1246,6 +1304,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/rewind"), checkRewind},
         {QStringLiteral("teams/team-context"), checkTeamContext},
         {QStringLiteral("teams/new-team-context"), checkNewTeamContext},
+        {QStringLiteral("teams/team-review"), checkTeamReview},
         {QStringLiteral("teams/new-team-repeat"), checkNewTeamSchedule},
         {QStringLiteral("teams/vi"), checkVietnameseForms},
     };

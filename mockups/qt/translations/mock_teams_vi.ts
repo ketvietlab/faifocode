@@ -1294,5 +1294,33 @@
             <source>Review passes per PR</source>
             <translation>Số vòng review mỗi PR</translation>
         </message>
+        <message>
+            <source>Teams are for enterprise-scale work</source>
+            <translation>Team dành cho công việc quy mô enterprise</translation>
+        </message>
+        <message>
+            <source>Planning, several agents and reviews can use a lot of your time and tokens. For a small or quick task, use one conversation instead.</source>
+            <translation>Lập kế hoạch, chạy nhiều agent và review có thể tốn nhiều thời gian và token. Việc nhỏ, nhanh thì dùng một hội thoại thường.</translation>
+        </message>
+        <message>
+            <source>Minor findings</source>
+            <translation>Góp ý nhỏ</translation>
+        </message>
+        <message>
+            <source>Developers fix p2 findings without another pass</source>
+            <translation>Developer sửa góp ý p2, không cần review thêm lượt</translation>
+        </message>
+        <message>
+            <source>When a review finds only p2 or nit findings, the developer fixes them, checks the work again and the task is ready to merge. Any p0 or p1 finding still goes back to the reviewer.</source>
+            <translation>Khi review chỉ có góp ý p2 hoặc nit, developer sửa, tự kiểm tra lại rồi task sẵn sàng merge. Có góp ý p0 hoặc p1 thì vẫn quay lại reviewer.</translation>
+        </message>
+        <message>
+            <source>A developer fixes p2 findings and verifies them without another review pass.</source>
+            <translation>Developer sửa góp ý p2 và tự kiểm tra, không cần thêm lượt review.</translation>
+        </message>
+        <message>
+            <source>Every fix of review findings goes through another review pass.</source>
+            <translation>Mọi bản sửa góp ý đều qua thêm một lượt review.</translation>
+        </message>
     </context>
 </TS>
