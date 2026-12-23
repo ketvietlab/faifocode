@@ -220,6 +220,11 @@ Apple system frameworks (AppKit, ApplicationServices, Carbon, CoreGraphics, Cryp
 ImageIO, ScreenCaptureKit, UniformTypeIdentifiers) and has no Swift Package
 dependencies, so it adds no third-party notices.
 
+### FaifoTerm
+
+FaifoTerm's AppleScript support uses Cocoa Scripting from AppKit and Foundation, which are Apple
+system frameworks that Qt already links. It adds no third-party notices and no Swift runtime.
+
 ### Default agent skills
 
 `assets/agent-skills` is copied to `FaifoCode.app/Contents/Resources/agent-skills`

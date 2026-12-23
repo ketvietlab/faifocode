@@ -1,48 +1,25 @@
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
-#include "terminal_app/TerminalWindow.h"
+#include "terminal_app/groups/TerminalWindows.h"
+#include "terminal_app/groups/WindowGroupStore.h"
+#include "terminal_app/scripting/ScriptingBridge.h"
+#include "terminal_app/scripting/TerminalScripting.h"
 #include "ui/BundledFonts.h"
 
 #include "FaifoProfile.h"
 #include "FaifoStyle.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QIcon>
-#include <QPointer>
-#include <QVector>
 
-#include <algorithm>
-#include <functional>
 #include <memory>
 
 #ifndef FAIFOCODE_CM_VERSION
 #define FAIFOCODE_CM_VERSION "0.3.5"
 #endif
-
-namespace {
-
-struct LaunchTarget final {
-    QString workingDirectory;
-    QString commandPath;
-    QString profileId;
-};
-
-LaunchTarget targetForPath(const QString& path) {
-    const QFileInfo info(path);
-    if (info.isDir()) {
-        return {info.absoluteFilePath(), {}, {}};
-    }
-    if (info.isFile()) {
-        return {info.absolutePath(), info.absoluteFilePath(), {}};
-    }
-    return {QDir::homePath(), {}, {}};
-}
-
-} // namespace
 
 int main(int argc, char* argv[]) {
     faifocode::TerminalApplication app(argc, argv);
@@ -67,41 +44,23 @@ int main(int argc, char* argv[]) {
         faifocode::followTerminalWindows(*secureEntry);
     }
 
-    QVector<QPointer<faifocode::TerminalWindow>> windows;
-    bool openedWindow = false;
-    std::function<void(const LaunchTarget&)> openWindow;
-    openWindow = [&app, &windows, &openedWindow, &openWindow,
-                  &secureEntry](const LaunchTarget& target) {
-        auto* window = new faifocode::TerminalWindow(target.workingDirectory, target.commandPath,
-                                                     target.profileId, secureEntry.get());
-        openedWindow = true;
-        windows.append(window);
-        QObject::connect(window, &QObject::destroyed, &app, [&windows] {
-            windows.erase(std::remove_if(windows.begin(), windows.end(),
-                                         [](const auto& item) { return item.isNull(); }),
-                          windows.end());
-        });
-        QObject::connect(window, &faifocode::TerminalWindow::newWindowRequested, &app,
-                         [&openWindow](const QString& workingDirectory, const QString& profileId) {
-                             openWindow({workingDirectory, {}, profileId});
-                         });
-        window->show();
-        window->raise();
-        window->activateWindow();
-    };
+    faifocode::WindowGroupStore groups;
+    faifocode::TerminalWindows windows(groups, secureEntry.get());
+    app.setOpenPathHandler([&windows](const QString& path) { windows.openPath(path); });
+    app.setLaunchedHandler([&windows] { windows.openAtLaunch(); });
 
-    app.setOpenPathHandler([&openWindow](const QString& path) { openWindow(targetForPath(path)); });
+    faifocode::TerminalScripting scripting(windows, groups, [&app] { app.finishLaunch(); });
+    faifocode::setScriptingTarget(&scripting);
 
     const QStringList arguments = QCoreApplication::arguments();
     for (qsizetype index = 1; index < arguments.size(); ++index) {
         const QFileInfo info(arguments.at(index));
         if (info.exists()) {
-            openWindow(targetForPath(info.absoluteFilePath()));
+            windows.openPath(info.absoluteFilePath());
         }
     }
-    if (!openedWindow) {
-        openWindow({}); // The default profile, in the folder it names.
-    }
 
-    return QApplication::exec();
+    const int result = QApplication::exec();
+    faifocode::setScriptingTarget(nullptr);
+    return result;
 }

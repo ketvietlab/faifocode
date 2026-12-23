@@ -89,6 +89,7 @@ class TerminalSession final : public QObject {
     [[nodiscard]] QString currentDirectory() const;
     // The commands still in the scrollback, oldest first. Empty when the shell prints no marks.
     [[nodiscard]] QVector<TerminalCommand> commands() const;
+    [[nodiscard]] bool commandIsRunning() const noexcept { return commands_.isRunning(); }
 
     // A line keeps its id while output scrolls it, until linesMoved says otherwise. Remember ids
     // instead of rows, and apply the map of every linesMoved to them. Both return -1 for a line
