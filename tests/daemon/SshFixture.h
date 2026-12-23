@@ -57,16 +57,15 @@ inline void capture(QtMsgType, const QMessageLogContext&, const QString& message
     logged().append(message);
 }
 
-// Runs beside a fixture and reads a pipe only the test process writes to. A line on it means the
-// fixture ended by itself. End of file means the test died: then stop every process that names the
-// fixture's own directory (sshd, a daemon, ssh clients) and all their descendants, because sshd
-// gives each connection its own session, and remove the directory. Left running, they would hold
-// the test's stderr and ctest would wait for them until its timeout. The directory comes in the
-// environment, so this script never finds itself, and anything but a fixture's directory is
-// refused.
+// Runs beside a fixture and reads a pipe only the test process holds. The pipe closes when the
+// fixture ends or the test dies. Then stop every process that names the fixture's own directory
+// (sshd, a daemon, ssh clients) and all their descendants, because sshd gives each connection its
+// own session, and remove the directory. Left running after a crash, they would hold the test's
+// stderr and ctest would wait for them until its timeout. The directory comes in the environment,
+// so this script never finds itself, and anything but a fixture's directory is refused.
 inline constexpr auto fixtureWatcher = R"sh(
 trap '' HUP INT TERM
-if read -r line; then exit 0; fi
+cat > /dev/null
 case "$FAIFOCODE_FIXTURE_DIRECTORY" in
     /*/kp-ssh-??????) ;;
     *) exit 1 ;;
@@ -203,12 +202,11 @@ struct SshFixture {
         return false;
     }
     ~SshFixture() {
+        // Before sshd stops: afterwards nothing links its connections to this fixture.
+        watcher.closeWriteChannel();
+        watcher.waitForFinished(10000);
         sshd.kill();
         sshd.waitForFinished(5000);
-        if (watcher.state() != QProcess::NotRunning) {
-            watcher.write("ended\n");
-            watcher.waitForFinished(5000);
-        }
     }
     void trust(const HostKey& key, const QString& marker = {}) const {
         writeFile(path("user_known_hosts"), QStringLiteral("%1%2 %3 %4\n")

@@ -34,6 +34,10 @@ bool runs(const QByteArray& process) {
     return identity(process.left(process.indexOf(' ')).toLongLong()) == process;
 }
 
+QByteArray commandOf(const QByteArray& process) {
+    return runTool("ps", {"-o", "command=", "-p", process.left(process.indexOf(' '))});
+}
+
 QList<qint64> withDescendants(qint64 root) {
     QList<qint64> found{root};
     const auto lines = runTool("ps", {"-ax", "-o", "pid=", "-o", "ppid="}).split('\n');
@@ -155,7 +159,7 @@ class SshFixtureTest : public QObject {
         QVERIFY2(output.contains("Accepted publickey"), output.constData());
         QVERIFY2(output.contains("faifoengine "), output.constData());
         for (const QByteArray& process : processes)
-            QTRY_VERIFY2_WITH_TIMEOUT(!runs(process), process.constData(), 5000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!runs(process), commandOf(process).constData(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(fixtureDirectory), 5000);
 
         QCOMPARE(other.sshd.state(), QProcess::Running);
