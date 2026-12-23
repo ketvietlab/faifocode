@@ -599,6 +599,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TerminalAppearance.cpp
         src/terminal_app/TerminalAppearance.h
+        src/terminal_app/TerminalApplication.cpp
+        src/terminal_app/TerminalApplication.h
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
@@ -645,8 +647,6 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     faifocode_enable_warnings(faifocode_terminal_app_ui)
 
     qt_add_executable(faifocode_terminal_app MACOSX_BUNDLE
-        src/terminal_app/TerminalApplication.cpp
-        src/terminal_app/TerminalApplication.h
         src/terminal_app/main.cpp
         "${faifocode_terminal_app_icon}"
     )

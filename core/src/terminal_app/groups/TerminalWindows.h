@@ -25,10 +25,13 @@ class TerminalWindows final : public QObject {
 
     TerminalWindow* open(const QString& workingDirectory = {}, const QString& commandPath = {},
                          const QString& profileId = {});
+    // Opens a window in the folder, or one that runs the file in the file's folder.
+    void openPath(const QString& path);
     // Opens the group's windows beside those that are open. False when there is no such group.
     bool openGroup(const QString& id);
-    // The group chosen to open when the app starts, if there is one.
-    bool openStartupGroup();
+    // The app has started: opens the group chosen for that, or else a new window. Started to open
+    // a file or folder, the app already has a window and shows only that.
+    void openAtLaunch();
 
     // Those that are open, in the order they were opened.
     [[nodiscard]] QList<TerminalWindow*> windows() const;

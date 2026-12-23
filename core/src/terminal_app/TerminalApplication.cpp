@@ -6,9 +6,49 @@
 
 #include <utility>
 
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 namespace faifocode {
 
-TerminalApplication::TerminalApplication(int& argc, char** argv) : QApplication(argc, argv) {}
+TerminalApplication::TerminalApplication(int& argc, char** argv) : QApplication(argc, argv) {
+#ifdef Q_OS_MACOS
+    // Finder's files arrive after the event loop's first turns, so a zero timer is too early to
+    // know about them. AppKit always delivers them before it says that the launch is finished.
+    if (platformName() == QLatin1StringView("cocoa")) {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetLocalCenter(), this,
+            [](CFNotificationCenterRef, void* observer, CFStringRef, const void*, CFDictionaryRef) {
+                static_cast<TerminalApplication*>(observer)->launched();
+            },
+            CFSTR("NSApplicationDidFinishLaunchingNotification"), nullptr,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+        return;
+    }
+#endif
+    launched();
+}
+
+TerminalApplication::~TerminalApplication() {
+#ifdef Q_OS_MACOS
+    CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetLocalCenter(), this);
+#endif
+}
+
+void TerminalApplication::setLaunchedHandler(std::function<void()> handler) {
+    launchedHandler_ = std::move(handler);
+}
+
+void TerminalApplication::launched() {
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+            if (const auto handler = std::exchange(launchedHandler_, {}))
+                handler();
+        },
+        Qt::QueuedConnection);
+}
 
 void TerminalApplication::setOpenPathHandler(OpenPathHandler handler) {
     openPathHandler_ = std::move(handler);

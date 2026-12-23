@@ -219,7 +219,7 @@ QJsonObject WindowGroupStore::toJson() const {
 }
 
 QString WindowGroupStore::write() {
-    const auto failed = [this](const QString& reason) {
+    const auto failed = [this](const QString reason) { // A copy: load() sets notice_.
         load(); // What is saved, not the change that was refused.
         return reason;
     };

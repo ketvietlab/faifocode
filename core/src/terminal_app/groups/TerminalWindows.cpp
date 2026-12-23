@@ -6,6 +6,8 @@
 #include "terminal_app/groups/WindowGroupsWindow.h"
 
 #include <QAction>
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMenu>
 #include <QMenuBar>
@@ -76,7 +78,20 @@ bool TerminalWindows::openGroup(const QString& id) {
     return front != nullptr;
 }
 
-bool TerminalWindows::openStartupGroup() { return openGroup(groups_.startupId()); }
+void TerminalWindows::openPath(const QString& path) {
+    const QFileInfo info(path);
+    if (info.isDir())
+        open(info.absoluteFilePath());
+    else if (info.isFile())
+        open(info.absolutePath(), info.absoluteFilePath());
+    else
+        open(QDir::homePath());
+}
+
+void TerminalWindows::openAtLaunch() {
+    if (windows().isEmpty() && !openGroup(groups_.startupId()))
+        open(); // The default profile, in the folder it names.
+}
 
 QList<TerminalWindow*> TerminalWindows::windows() const {
     QList<TerminalWindow*> open;

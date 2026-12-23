@@ -9,7 +9,6 @@
 #include "FaifoStyle.h"
 
 #include <QCoreApplication>
-#include <QDir>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QIcon>
@@ -19,26 +18,6 @@
 #ifndef FAIFOCODE_CM_VERSION
 #define FAIFOCODE_CM_VERSION "0.3.5"
 #endif
-
-namespace {
-
-struct LaunchTarget final {
-    QString workingDirectory;
-    QString commandPath;
-};
-
-LaunchTarget targetForPath(const QString& path) {
-    const QFileInfo info(path);
-    if (info.isDir()) {
-        return {info.absoluteFilePath(), {}};
-    }
-    if (info.isFile()) {
-        return {info.absolutePath(), info.absoluteFilePath()};
-    }
-    return {QDir::homePath(), {}};
-}
-
-} // namespace
 
 int main(int argc, char* argv[]) {
     faifocode::TerminalApplication app(argc, argv);
@@ -65,22 +44,15 @@ int main(int argc, char* argv[]) {
 
     faifocode::WindowGroupStore groups;
     faifocode::TerminalWindows windows(groups, secureEntry.get());
-    const auto openPath = [&windows](const QString& path) {
-        const LaunchTarget target = targetForPath(path);
-        windows.open(target.workingDirectory, target.commandPath);
-    };
-    app.setOpenPathHandler(openPath);
+    app.setOpenPathHandler([&windows](const QString& path) { windows.openPath(path); });
+    app.setLaunchedHandler([&windows] { windows.openAtLaunch(); });
 
     const QStringList arguments = QCoreApplication::arguments();
     for (qsizetype index = 1; index < arguments.size(); ++index) {
         const QFileInfo info(arguments.at(index));
         if (info.exists()) {
-            openPath(info.absoluteFilePath());
+            windows.openPath(info.absoluteFilePath());
         }
-    }
-    // Opened with a file or folder, the app shows only that.
-    if (windows.windows().isEmpty() && !windows.openStartupGroup()) {
-        windows.open(); // The default profile, in the folder it names.
     }
 
     return QApplication::exec();

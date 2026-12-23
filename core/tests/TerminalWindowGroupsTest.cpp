@@ -4,6 +4,7 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "terminal_app/SecureKeyboardEntry.h"
+#include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
@@ -19,6 +20,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QFileOpenEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
@@ -32,6 +34,8 @@
 
 namespace faifocode {
 namespace {
+
+int launches = 0; // How often the app said that it had started.
 
 QAction* entry(const QWidget* window, const QString& menu, const QString& text) {
     const auto* found = window->findChild<QMenu*>(menu);
@@ -195,15 +199,35 @@ class TerminalWindowGroupsTest final : public QObject {
             window->frameGeometry()));
     }
 
+    void saysOnceThatItHasStarted() {
+        QTRY_COMPARE(launches, 1);
+        QTest::qWait(20);
+        QCOMPARE(launches, 1);
+    }
+
     void opensTheStartupGroup() {
-        QVERIFY(!windows_->openStartupGroup());
-        windows_->open(folder_->path());
-        QCOMPARE(store_->save(QStringLiteral("Work"), windows_->arrangement(), true), QString());
+        saveStartupGroupOfTwo();
+        windows_->openAtLaunch();
+        QCOMPARE(windows_->windows().size(), 2);
         closeAll();
-        QVERIFY(windows_->openStartupGroup());
-        QCOMPARE(windows_->windows().size(), 1);
+
         QCOMPARE(store_->remove(store_->startupId()), QString());
-        QVERIFY(!windows_->openStartupGroup());
+        windows_->openAtLaunch();
+        QCOMPARE(windows_->windows().size(), 1);
+    }
+
+    // Finder's file or folder comes as an event, before the launch is finished.
+    void opensOnlyTheFolderItWasStartedWith() {
+        saveStartupGroupOfTwo();
+        const QString api = makeFolder(QStringLiteral("api"));
+        auto* app = static_cast<TerminalApplication*>(qApp);
+        app->setOpenPathHandler([this](const QString& path) { windows_->openPath(path); });
+        QFileOpenEvent event(api);
+        QCoreApplication::sendEvent(app, &event);
+        app->setOpenPathHandler({});
+        windows_->openAtLaunch();
+        QCOMPARE(windows_->windows().size(), 1);
+        QCOMPARE(windows_->windows().constFirst()->currentTab()->workingDirectory(), api);
     }
 
     void givesEveryWindowSecureKeyboardEntry() {
@@ -322,6 +346,13 @@ class TerminalWindowGroupsTest final : public QObject {
         return folder_->filePath(name);
     }
 
+    void saveStartupGroupOfTwo() {
+        windows_->open(folder_->path());
+        windows_->open(folder_->path());
+        QCOMPARE(store_->save(QStringLiteral("Work"), windows_->arrangement(), true), QString());
+        closeAll();
+    }
+
     void closeAll() const {
         for (QWidget* window : QApplication::topLevelWidgets())
             if (qobject_cast<TerminalWindow*>(window) != nullptr)
@@ -336,5 +367,11 @@ class TerminalWindowGroupsTest final : public QObject {
 
 } // namespace faifocode
 
-QTEST_MAIN(faifocode::TerminalWindowGroupsTest)
+int main(int argc, char* argv[]) {
+    faifocode::TerminalApplication app(argc, argv);
+    app.setLaunchedHandler([] { ++faifocode::launches; });
+    faifocode::TerminalWindowGroupsTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "TerminalWindowGroupsTest.moc"
