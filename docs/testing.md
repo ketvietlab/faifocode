@@ -1248,8 +1248,10 @@ one and ten idle shells. On a machine that other work shares, use
 `benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
 ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
 marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
-stop and ask the owner; do not merge or start dependent work. Workloads, columns and options
-are in `benchmarks/README.md`.
+stop and ask the owner; do not merge or start dependent work. Only when the runs of an idle
+workload differ by more than 7% CPU, judge it by instructions and wakeups instead: neither may
+exceed the variation of the baseline's runs (owner's decision, 2026-12-23). Workloads, columns
+and options are in `benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 

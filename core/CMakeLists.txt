@@ -70,7 +70,7 @@ add_library(faifocode_ui STATIC
     src/ui/AboutDialog.cpp
     src/ui/AboutDialog.h
 )
-target_link_libraries(faifocode_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
+target_link_libraries(faifocode_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Svg PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
 set(faifocode_about_identity "${CMAKE_CURRENT_BINARY_DIR}/generated/AboutSourceIdentity.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_target(faifocode_about_source_identity
@@ -819,7 +819,8 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
         FILES
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-logo-dark.svg"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-logo-light.svg"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifotext-mark-256.png"
     )
     faifocode_enable_warnings(faifocode_brand_lockup_tests)

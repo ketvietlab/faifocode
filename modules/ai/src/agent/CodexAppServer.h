@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/CallbackGuard.h"
+
 #include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
@@ -169,6 +171,10 @@ class CodexAppServer final : public QObject {
     void setupProcessTransport();
     void setupDaemonTransport(remote::DaemonClient* machineDaemon = nullptr);
     void daemonCall(const QString& method, const QJsonObject& params, ResponseCallback callback);
+    // DaemonClient::call for this server. The client outlives it in a machine window and still
+    // answers or fails what is open, so every call to the daemon goes through here.
+    void requestDaemon(const QString& type, const QJsonObject& payload, const QString& sessionId,
+                       qint64 generation, ResponseCallback callback, const QString& messageId = {});
     void refreshDaemonSessions();
     void readDaemonSessionCatalogPage(quint64 epoch, ResponseCallback callback);
     void applyDaemonTombstones(const QJsonArray& tombstones);
@@ -221,6 +227,7 @@ class CodexAppServer final : public QObject {
     bool daemonHasLargeEvents_{false};
     // Owned (This Mac) or shared (a machine window); cleared if a shared client goes away.
     QPointer<remote::DaemonClient> daemon_;
+    CallbackGuard daemonCalls_;
     // Set for good by setupDaemonTransport(): a shared client that went away leaves the server
     // in daemon mode with no daemon, so its calls fail instead of starting a provider process.
     bool daemonMode_{false};
