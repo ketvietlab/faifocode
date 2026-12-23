@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG c7a54d6118d1913a8a0d6246fd457fe884fb4d7b # FaifoQt: step spinners at 60 Hz, one frame per clock step (PR #79)
+    GIT_TAG a8c0eac0a6d9a9e709c310907311026e269b413d # FaifoQt: no black corners around popups on Windows (PR #80)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

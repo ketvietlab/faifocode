@@ -37,6 +37,14 @@ add_library(faifocode_desktop_support STATIC
     src/ui/MacTitleBar.h
     src/ui/TitleBand.cpp
     src/ui/TitleBand.h
+    src/ui/AppMenu.cpp
+    src/ui/AppMenu.h
+    src/ui/CaptionButtons.cpp
+    src/ui/CaptionButtons.h
+    src/ui/OneBandHeader.cpp
+    src/ui/OneBandHeader.h
+    src/ui/WindowsTitleBar.cpp
+    src/ui/WindowsTitleBar.h
     src/remote/RemoteControlView.cpp
     src/remote/RemoteControlView.h
     src/remote/AccountEntitlements.h

@@ -1207,10 +1207,19 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
   Workspace turn with a provider.
-  Known display faults left open: menu and tooltip popups have black corners (the kit's rounded
-  popups are not layered windows on Windows), and the signed-out Connections illustration still
-  shows the former product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  Known display fault left open: the signed-out Connections illustration still shows the former
+  product name. An opened Atlas keeps KetAtlas's own theme on every platform.
   Off macOS the app repaints its machine name and quick search keys.
+  Since that check the Pro main window draws one 44-point band in place of the native title bar
+  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
+  Hide Sidebar is Ctrl+Alt+B on Windows and Linux (⌃⌘S stays on macOS). The
+  frame checks above were made on the native title bar. The band was checked on the same
+  Windows 10 machine over Remote Desktop: moving, double-click maximise and restore, resizing
+  from the four edges, snapping by dragging and with the Windows key and arrows, the minimise
+  and close buttons, opening menus with Alt and F10, interface zoom 90%, 100% and 125%, full
+  screen, distraction-free and the compact window, and switching the app to dark while Windows
+  stayed light. The menu and header tooltip no longer have black corners.
+  Not checked: the Snap Layouts flyout and the Windows 11 frame.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
