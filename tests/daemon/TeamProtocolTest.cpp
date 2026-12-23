@@ -224,6 +224,8 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!protocol::features(0).contains("teams.planning/1"));
         QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_pr/1"));
+        QVERIFY(protocol::features(1).contains("teams.context_limits/1"));
+        QVERIFY(!protocol::features(0).contains("teams.context_limits/1"));
     }
 
     // Planning is the leader's pull request (ADR 2026-12-14): the Markdown plan is read-only,

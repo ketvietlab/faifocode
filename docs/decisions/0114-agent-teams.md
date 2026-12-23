@@ -1187,8 +1187,9 @@ The phone sends the same request (ADR 0116 §4) and reads the results.
 `context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);
 `team.update` also takes `context_reset` (`task_and_threshold`, `threshold` or `never`).
 Anything else is refused with `invalid_payload` and changes nothing. The team's document
-returns all six (§11); a daemon whose team has no `leader_compact_tokens` does not support the
-limits by role. These are local commands. The phone's `team.create` and `team.update` are
+returns all six (§11). A daemon that takes the limits by role advertises
+`teams.context_limits/1`, so a client knows before it creates the first team. These are local
+commands. The phone's `team.create` and `team.update` are
 unchanged, so a phone creates a team with the defaults.
 
 `team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent) and
