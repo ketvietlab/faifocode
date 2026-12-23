@@ -56,7 +56,13 @@ Qt application shell
   quitting right after closing a terminal leaves no stray shell behind.
   `ShellIntegration` starts zsh, bash and fish with a script that marks prompts, commands
   and the directory; `TerminalSession` turns the marks into `commands()` and
-  `currentDirectory()` (see `docs/architecture.md`).
+  `currentDirectory()` (see `docs/architecture.md`). `src/terminal/notice` marks tabs and panes
+  whose command ended or whose bell rang out of sight: `TerminalAttention` follows the panes of one
+  tab strip through hooks, so a window with split panes and the embedded panel share it, and
+  `CommandNotice` makes the bounded text. `DesktopNotifier` is the interface to the system's
+  notifications; the application installs `MacDesktopNotifier` (FaifoTerm) or `FreedesktopNotifier`
+  (`src/app`, FaifoText on Linux), and no library links a notification framework
+  ([decision](../../docs/decisions/2026-12-23-terminal-command-notices.md)).
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, the profile Settings window, Finder open
   requests, and LaunchServices metadata, while reusing `terminal_core` and

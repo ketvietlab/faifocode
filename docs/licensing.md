@@ -108,6 +108,9 @@ Core5Compat, Svg, SvgWidgets,
 Quick, Qml, QuickControls2, WebView
 ```
 
+FaifoText links `DBus` itself on Linux only, for desktop notifications. The module is part
+of `qtbase`, so it adds no package and no notice.
+
 `Qt6::Test` is used only by test executables and is not intended to ship in the
 application bundle.
 
@@ -208,6 +211,12 @@ license and notice files into `faifocode-browser/licenses/` and generates
 drop a notice. The `playwright` package (test runner and CLI) and the MCP client
 SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
+
+### FaifoTerm
+
+FaifoTerm links the Apple system frameworks Foundation and UserNotifications for the notification
+about a finished command (`MacDesktopNotifier.mm`). System frameworks are not distributed with the
+app and add no third-party notices.
 
 ### FaifoComputer
 

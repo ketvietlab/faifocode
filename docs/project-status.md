@@ -1331,6 +1331,11 @@ FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
 
+FaifoTerm and, on Linux, FaifoText's terminal panel tell when a command of at least 10 s ends out of
+sight (#605): a badge on the tab, a mark on an unfocused pane and a system notification that leads
+back to it. The bell makes a badge. A setting chooses badge only or nothing, and the time. The CPU
+comparison with the #600 baseline is still to be done.
+
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace

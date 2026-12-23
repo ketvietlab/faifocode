@@ -273,10 +273,16 @@ exceed their wait windows when it competes with the rest of the suite.
 macOS also runs `faifocode_terminal_app_tests`,
 `faifocode_terminal_profile_app_tests`, the split pane tests
 (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
-`faifocode_terminal_pane_window_tests`) and
+`faifocode_terminal_pane_window_tests`),
+`faifocode_terminal_attention_tests` and
 `faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms.
-The last one counts fake secure input calls and never turns the real one on. Run
+The last one counts fake secure input calls and never turns the real one on, and the
+attention tests use a fake notifier, so no notification reaches the desktop. Run
 the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+
+Linux also runs `faifocode_freedesktop_notifier_tests`, which starts its own
+`dbus-daemon` with a stand-in for the notification service. It never uses the session bus of
+the user and is skipped when `dbus-daemon` is not installed.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and

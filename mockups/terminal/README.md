@@ -24,6 +24,9 @@ What the mock owns:
 - Secure Keyboard Entry: the item in the application menu, the labelled lock in
   the tab strip while it is on, after **Show all panes**, and the help it opens. The mock
   only shows the look and never turns on the system's secure input;
+- command notices (#605): the badge on a tab, the mark on an unfocused pane, the icon on **Show all
+  panes** and Shell > Command Notifications… are the app's (`core/src/terminal/notice`). The mock
+  installs no notifier, so it never sends a system notification;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
   selected profile's form and its preview; File > New Window and New Tab list the profiles and
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
@@ -64,6 +67,8 @@ FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
 FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
+FaifoTermMock --demo --panes=3 --attention --screenshot=badges.png # failed, successful, bell
+FaifoTermMock --demo --command-notifications --screenshot=notices.png
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
 ```

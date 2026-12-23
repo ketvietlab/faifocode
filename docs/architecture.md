@@ -170,7 +170,10 @@ Qt application shell
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
   records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
-  `core/resources/shell-integration`.
+  `core/resources/shell-integration`. `core/src/terminal/notice` turns finished commands and bells
+  into badges and notifications for FaifoTerm and for FaifoText on Linux
+  ([ADR](decisions/2026-12-23-terminal-command-notices.md)). A `TerminalPanel` has them only after
+  `enableCommandNotices()`, which Pro does not call.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a
