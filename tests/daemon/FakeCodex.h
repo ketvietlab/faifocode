@@ -15,7 +15,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     escapedLog.replace('\'', "\\'");
     // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import json, os, shlex, sys, threading, time
+import json, os, shlex, subprocess, sys, threading, time
 
 # ADR 0015 version probe: answer before logging so launch counts stay unchanged.
 if sys.argv[1:] == ['--version']:
@@ -28,6 +28,9 @@ threads = 0
 turns = 0
 failed_compactions = {}
 held_compactions = {}
+# Processes a turn left in its folder. They end with this process, which holds their stdin.
+helpers = []
+background = []
 approvals = {}
 names = {}
 previews = {}
@@ -152,6 +155,12 @@ for line in sys.stdin:
         log('setup:' + json.dumps(safe_setup(message['params'])))
         thread_id = message['params']['threadId']
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
+    elif method == 'thread/backgroundTerminals/list':
+        running = [str(item.pid) for item in background if item.poll() is None]
+        log('background-list:' + str(len(running)))
+        emit({'id': message_id, 'result': {'nextCursor': None, 'data': [
+            {'itemId': pid, 'processId': pid, 'command': 'fixture', 'cwd': '/', 'osPid': None}
+            for pid in running]}})
     elif method == 'mcpServerStatus/list':
         emit({'id':message_id,'result':{'data':[{'name':'faifocode_agents','tools':{
             name:{'name':name} for name in ('agents_whoami','background_task_list','background_task_get','background_task_output','background_task_start','background_task_stop')}}], 'nextCursor':None}})
@@ -241,6 +250,9 @@ for line in sys.stdin:
         emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
+        if text in ('leave-helper', 'leave-background-command'):
+            (helpers if text == 'leave-helper' else background).append(subprocess.Popen(
+                ['cat'], cwd=message['params']['cwd'], stdin=subprocess.PIPE))
         if text == 'hang':
             continue
         if text == 'hang-until-stopped':
