@@ -145,8 +145,8 @@ class RunnerSetupTest final : public QObject {
 
         // The record it keeps loses its end, as with a full disk: nothing counts as done.
         QStringList records;
-        QDirIterator kept(rig.runner->stateDirectory(), {".setup-state"},
-                          QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        QDirIterator kept(rig.runner->workDirectory(), {".setup-state"}, QDir::Files | QDir::Hidden,
+                          QDirIterator::Subdirectories);
         while (kept.hasNext())
             records.append(kept.next());
         QCOMPARE(records.size(), 1);

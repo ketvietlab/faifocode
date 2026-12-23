@@ -82,7 +82,8 @@ replaced it before it was merged, for two reasons:
    small file in the worktree's Git directory, or in the workspace a Runner keeps. It is written
    to a new file and moved into place, so a link is never written through. It names every output,
    also one that is not there yet, and ends with a digest of its own lines: a record that is cut
-   short, changed or of another version counts for nothing. Build and test always run. **Run every setup step again** is for what this does not see.
+   short, changed or of another version counts for nothing. Build and test always run. **Run every
+   setup step again** is for what this does not see.
 
 9. **Paths of the configuration stay in the worktree.** `directory`, `files` and `outputs` are
    relative and cannot name `..` or `.git`. The machine that runs a step resolves its directory
@@ -137,7 +138,7 @@ The dialog's states, from the offline test with invented data, in both themes:
 [another branch to choose](../evidence/worktree-setup/9-another-branch-light.png),
 [only a build](../evidence/worktree-setup/10-only-a-build-light.png),
 [already approved](../evidence/worktree-setup/11-approved-light.png) and
-[an approval to withdraw without a configuration](../evidence/worktree-setup/12-earlier-approval-light.png).
+[an approval to withdraw without a configuration](../evidence/worktree-setup/12-earlier-approval-config-missing-light.png).
 
 ## Alternatives
 
