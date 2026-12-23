@@ -336,7 +336,7 @@ Cancel preserves it. More contains busy/missed policies. Applying a schedule act
 the clock. Send keeps its normal appearance and label, and saves the schedule when pressed. Existing conversations show
 this clock only when they have a schedule, with Edit, Pause/Resume and Open in Schedules.
 
-New team's Schedule section combines Start (Now or Scheduled, 1 minute–30 days) and
+New team's Schedule section combines Start (Right now or Scheduled, 1 minute–30 days) and
 Repeat (Off, daily, weekdays, weekly or every N hours). The recurring work order follows
 the goal until edited. Existing locked roles, per-role model/effort and permissions remain.
 Team pages expose manage-only Schedules; a waiting team uses a separate, inactive fixture.
@@ -346,8 +346,9 @@ Team pages expose manage-only Schedules; a waiting team uses a separate, inactiv
 Workspace states: `schedule-new` (default Send now), `schedule-repeat` (explicit Repeat example), `schedule-at`, `schedule-more`, `schedule-weekly`,
 `schedule-ready`, `schedule-existing`, `scheduled` and `schedule-failure`. Team states:
 `scheduled` (waiting) and `recurring` (active history). New team dialogs use
-`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members` or
-`new-team-start-invalid`.
+`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members`,
+`new-team-start-invalid` or `new-team-repeat-invalid`. A wrong start or repeat says so under its own
+field, and no start or next run is shown for it.
 
 All scheduling UI and synthetic samples are English. The fixture clock is **13 November
 2026, 15:00 Asia/Ho_Chi_Minh**. Three fixed-offset zones make previews reproducible.
@@ -454,7 +455,23 @@ A concept, not built in the app: several conversations that share one goal. Agen
   and never merge. One keeps up with two or three developers. At four the page says reviews will
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
-  chooses one or two; Add a member adds the second (`--open=add-reviewer`).
+  chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
+- **Context limits** (a proposal: the app has no control for them yet, and gives all three roles
+  150,000 tokens). The leader's limit is 150,000 tokens unless changed. Developers and reviewers
+  start on *Native*: the team sets no limit, and each conversation's own Auto-compact, as its
+  provider runs it, is the only one. Any role can take Native, a usual value or a typed one. The
+  words keep two things apart: with a limit the leader and the reviewers *compact* after a turn that
+  ends above it, and a developer at or above it *starts a new context* the next time the team wakes
+  it. The developers' turns (12) and rest (60 minutes, when the context holds at least 50,000
+  tokens) do that too, with Native as with a limit, and the forms say so. New team has each role's limit in its Members row, right of the model and effort
+  (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled and says the
+  leader reviews. Team actions › Context… changes them later and adds the turns and rest, whose 0 is
+  *Off*. See "Context limits" below for its states.
+- **New team's form** puts its short fields in a grid of four columns, two or one, as many as fit
+  (`TeamFieldGrid.qml`, `TeamField.qml`). Labels sit above the controls, a control is as wide as
+  its content, and one line of help, or the error in its place, is under it. Merging and permissions
+  stay in view; the rest is behind an info button that also opens on keyboard focus. Name and Goal
+  keep the whole width.
 - **Task**: one owner, who also holds its worktree; To do, In progress, In review, Blocked or Done;
   its branch, worktree, pull request and what it depends on. Only the leader changes the
   acceptance criteria, and a change is recorded in the task's history. Hand over changes the owner,
@@ -480,6 +497,34 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
   wide and scrolls; its description is Markdown, cut at about seven lines with Show all. An
   update shows three lines and Show more. Below 860 the role moves beside the member's name and
   the status column goes; lanes, paths and titles elide.
+
+### Context limits
+
+`qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
+limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
+A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
+tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Native (a context size) and Off (turns and rest) are choices of their own. Save is on
+only for a valid change.
+
+| `--screen=teams --open=` | Shows |
+|---|---|
+| `team-actions` | The team's menu with Context… and its summary |
+| `team-context` | The settings at their defaults, ready to click through |
+| `team-context-preset`, `-custom`, `-invalid`, `-native` | A usual value, a typed one, two refused numbers, every role on Native with turns and rest off |
+| `team-context-refused` | A change ready to save. The first Save fails, the second works |
+| `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
+| `team-context-no-reviewer` | A team whose leader reviews |
+| `new-team-context` | New team at its defaults; scrolled to the members in a low window |
+| `new-team-context-custom`, `-invalid`, `-native`, `-no-reviewer` | The same states in New team; `-invalid` is also without a name and with too few automatic turns |
+
+New team opens with a notice, before the name, that teams are for enterprise-scale work and that a
+small or quick task needs one conversation. New team and Team actions › Review… (`--open=team-review`)
+have the app's choice about minor findings, on by default: the developer fixes p2 and nit findings
+and checks the work again without another pass; a p0 or p1 finding goes back to the reviewer.
+
+`--open=team-context --check-state`, `--open=new-team-context --check-state` and
+`--open=team-review --check-state` play the forms by keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
+and zoom 1.25, New team and Review… also at zoom 1.5, and all with a Vietnamese team. Captures: [evidence/team-context](evidence/team-context/README.md).
 
 ## Provider setup
 

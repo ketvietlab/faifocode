@@ -102,7 +102,7 @@ void integrateCommand(ShellStart& start, const QString& loginShell, const QStrin
     const auto quoted = posix ? quotedForPosix : quotedForFish;
     const QString shell = match.captured(2);
     const QByteArray scripts = QFile::encodeName(folder + QLatin1Char('/') + shell);
-    const QByteArray program = QFile::encodeName(match.captured(1));
+    const QByteArray program = match.captured(1).toUtf8();
     const QByteArray options = match.captured(3).toLatin1();
     QByteArray& line = start.arguments.last();
     if (shell == QLatin1String("zsh")) {
@@ -152,14 +152,16 @@ ShellStart shellStartFor(const QString& shellPath, const TerminalLaunch& launch,
                          const bool integrated) {
     const QString shell = QFileInfo(shellPath).fileName();
     ShellStart start{{'-' + QFile::encodeName(shell), "-i"}, {}};
+    // The profile's text is not a file name, whose encoding on macOS would take accented letters
+    // apart.
     for (const QString& entry : launch.environment) {
         const qsizetype separator = entry.indexOf(QLatin1Char('='));
         if (separator > 0)
-            start.environment.emplace_back(QFile::encodeName(entry.left(separator)),
-                                           QFile::encodeName(entry.mid(separator + 1)));
+            start.environment.emplace_back(entry.left(separator).toUtf8(),
+                                           entry.mid(separator + 1).toUtf8());
     }
     if (!launch.command.isEmpty()) {
-        start.arguments += {"-c", QFile::encodeName(launch.command)};
+        start.arguments += {"-c", launch.command.toUtf8()};
         if (integrated)
             integrateCommand(start, shell, launch.command);
     } else if (integrated && hasScript(shell)) {

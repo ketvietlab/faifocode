@@ -441,7 +441,8 @@ int main(int argc, char* argv[]) {
             1200, window,
             [window, evidenceValid, checkLanguage, checkDecision, checkRequests,
              checkNarrowRequestRows, flowScreen = controller.initialScreen,
-             flowState = controller.initialState] {
+             flowState = controller.initialState.isEmpty() ? controller.initialPanel
+                                                           : controller.initialState] {
                 const bool languageValid = !checkLanguage || checkTeamLanguages(window);
                 const bool decisionValid = !checkDecision || checkDecisionKeys(window);
                 const bool requestsValid =

@@ -86,14 +86,7 @@ QString TerminalSession::typedCommand(const TerminalCommandLog::Position end) co
     for (qint64 line = start->line; line <= end.line; ++line) {
         const int row = static_cast<int>(line - firstLine_);
         const int last = line == end.line ? std::min(end.column, columns_) : columns_;
-        QString rowText;
-        for (int column = line == start->line ? start->column : 0; column < last; ++column) {
-            const VTermScreenCell cell = cellAt(row, column);
-            if (cell.chars[0] == static_cast<uint32_t>(-1))
-                continue; // Second half of a wide character
-            const QString cellText = textForCell(cell);
-            rowText.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
-        }
+        QString rowText = textInColumns(row, line == start->line ? start->column : 0, last - 1);
         // A row that is written to its end continues on the next one.
         const bool wraps = cellAt(row, columns_ - 1).chars[0] != 0U;
         while (!wraps && rowText.endsWith(QLatin1Char(' ')))

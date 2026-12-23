@@ -30,6 +30,8 @@
 #include <QTimer>
 #include <QtTest>
 
+#include <algorithm>
+
 namespace faifocode {
 
 class TerminalAppTest final : public QObject {
@@ -40,6 +42,7 @@ class TerminalAppTest final : public QObject {
     void cleanup();
     void createsAndClosesTabs();
     void newTabsInheritAnUnsavedSchemePreview();
+    void editMenuOpensThePasteSettings();
     void drawsTheTabStripActions();
     void followsTheKitAppearance();
     void savesAndRestoresTheAppearance();
@@ -95,6 +98,23 @@ void TerminalAppTest::createsAndClosesTabs() {
     closeTabAction->trigger();
     QCOMPARE(tabs->count(), 1);
     QCOMPARE(tabs->currentIndex(), 0);
+}
+
+void TerminalAppTest::editMenuOpensThePasteSettings() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    const auto actions = window.findChildren<QAction*>();
+    const auto found = std::find_if(actions.begin(), actions.end(), [](const QAction* action) {
+        return action->text() == QStringLiteral("Paste Settings…");
+    });
+    QVERIFY(found != actions.end());
+
+    (*found)->trigger();
+    auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("pasteSettings"));
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("askBeforeRiskyPaste")) != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("pasteLineLimit")) != nullptr);
+    dialog->accept();
 }
 
 void TerminalAppTest::drawsTheTabStripActions() {

@@ -41,7 +41,7 @@ deletes and reorders profiles; every change applies and is saved as it is made. 
 terminal of the editor and of FaifoCode Pro has no profiles and keeps using
 `AppearanceSettings`.
 
-One key, `terminal/profiles`, holds everything as a JSON string, so a change is written whole:
+One key, `terminal/profiles`, holds every profile as a JSON string, so a change is written whole:
 
 ```json
 {"version": 1, "default": "standard", "profiles": [{"id": "standard", "name": "Standard"}]}
@@ -81,7 +81,22 @@ Changing a running tab's profile, or editing the profile it uses, applies colors
 and scrollback at once; the command and environment apply from the next start or restart.
 **Bigger Text** and **Smaller Text** are kept per window, on top of each profile's size, and are
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
-command.
+command; **Restart Session** on that tab then starts the profile's command.
+
+## Terminal paste
+
+The terminal asks before a risky paste: text with a line break while the program has not enabled
+bracketed paste, text with control characters, or text longer than a set number of lines. The
+**Terminal** page of Settings, and **Edit > Paste Settings…** in FaifoTerm, change two keys. Each
+application keeps its own values, and a change applies to the next paste.
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `terminal/askBeforeRiskyPaste` | Whether to ask; when `false`, text is pasted at once | `true` |
+| `terminal/pasteLineLimit` | Lines, 1 to 10,000; a longer paste asks | `100` |
+
+Control characters other than tab and line breaks are removed from every paste, whatever these keys
+say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` holds the rules.
 
 ## Extending the dialog
 
