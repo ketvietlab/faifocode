@@ -33,7 +33,7 @@ placing proprietary implementation in CM files.
 | Lexilla | `3e6f317eed854bc312b4c4453206189d381c7ae7` (`rel-5-5-2`) | Compiled statically | Scintilla permissive license |
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` (`v0.3.3`) | Compiled statically | MIT |
 | miniz | `77d0dce8627735138c51770d1799a1ef48f2117d` (3.1.2) | Compiled statically into theme input; upstream sources unmodified | MIT; ship `third_party/licenses/miniz-MIT.txt` |
-| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five Sans and two Mono faces embedded in Qt resources | SIL OFL 1.1 |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.2 official ZIPs pinned by SHA-256 | Five Sans and two Mono faces embedded in Qt resources | SIL OFL 1.1 |
 | FaifoQt | `06db6bc424d147c1efc41a450004cc6e454737d2` | Compiled statically (ADR 0035) | MPL 2.0 |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
