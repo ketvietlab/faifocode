@@ -798,14 +798,17 @@ fixture uses local Git repositories and fake providers. It checks the leader's
 own `team/<id>/leader` branch and worktree, that a dirty or busy user checkout of the
 integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
-while other commands get replies, checkout refusal privacy, preservation of
+while other commands get replies, a ready leader's turn answered while a fake `git`
+holds the fetch, or while another team's Git runs in the same or another repository,
+a running turn whose checkout stays put until a later one, a failed fetch that leaves the
+checkout and is told to the turn, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
 Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
-to where the daemon runs `git worktree add`.
+to where the daemon runs `git worktree add` or which Git commands take the repository lock.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
