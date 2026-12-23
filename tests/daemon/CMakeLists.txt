@@ -766,8 +766,18 @@ qt_add_executable(faifocode_peer_link_tests PeerLinkTest.cpp)
 faifocode_enable_warnings(faifocode_peer_link_tests)
 target_link_libraries(faifocode_peer_link_tests
     PRIVATE Qt6::Test faifocode_peer_link OpenSSL::Crypto)
+# libdatachannel's logger, to hold its threads where a test needs them.
+target_include_directories(faifocode_peer_link_tests SYSTEM
+    PRIVATE $<TARGET_PROPERTY:plog,INTERFACE_INCLUDE_DIRECTORIES>)
 add_test(NAME faifocode_peer_link_tests COMMAND faifocode_peer_link_tests)
 set_tests_properties(faifocode_peer_link_tests PROPERTIES TIMEOUT 90)
+# usrsctp, which carries those data channels, alone: its timers are fired by hand, so it gets a
+# process where nothing else has started it.
+qt_add_executable(faifocode_sctp_retransmission_tests SctpRetransmissionTest.cpp)
+faifocode_enable_warnings(faifocode_sctp_retransmission_tests)
+target_link_libraries(faifocode_sctp_retransmission_tests PRIVATE Qt6::Test usrsctp)
+add_test(NAME faifocode_sctp_retransmission_tests COMMAND faifocode_sctp_retransmission_tests)
+set_tests_properties(faifocode_sctp_retransmission_tests PROPERTIES TIMEOUT 90)
 # The desktop's runner peer links: fakes for every port, then the runner's connector against
 # them over real links on this machine.
 # The runner's connector lives in apps/runner, which Windows does not build, so these run on

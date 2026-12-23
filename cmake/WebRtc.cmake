@@ -16,10 +16,17 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # with 400 Bad Request; libwebrtc sends exactly that from its TURN-over-TCP ports, so an iOS
 # client relayed over TCP never connects. libjuice cb52376 is 1.7.4 plus only that fix (#356).
 # Drop the checkout once a libdatachannel release pins libjuice 1.7.5 or later.
-# The patch fixes two DTLS races that 0.24.6 (and 0.25.0) have; PeerLinkTest checks both.
-# It sets the MTU before the transport starts to receive, or a server that reads the ClientHello
-# first fails the handshake and the link never opens. It empties OpenSSL's per-thread error queue
-# before SSL_read and SSL_write, or an error left by closing one link closes another one.
+# Two patches fix races that these pinned versions have; the daemon tests check each one.
+# libdatachannel (PeerLinkTest):
+# - the MTU is set before the DTLS transport starts to receive, or a server that reads the
+#   ClientHello first fails the handshake and the link never opens (also in 0.25.0);
+# - OpenSSL's per-thread error queue is emptied before SSL_read and SSL_write, or an error
+#   left by closing one link closes another one (also in 0.25.0);
+# - SctpTransport creation is serialised, or applying the answer while DTLS connects creates
+#   two and the link closes (upstream a915a0616c).
+# usrsctp (SctpRetransmissionTest): a send timer restarted while its handler waits for the
+# association lock is counted once, or later data can be left without a retransmission
+# timer and the link stalls for good.
 # Drop each part once a release has it.
 # core.autocrlf keeps the checkout in LF, which the patch needs on Windows.
 find_package(Git REQUIRED)
@@ -30,8 +37,13 @@ FetchContent_Declare(faifocode_libdatachannel
     GIT_SUBMODULES_RECURSE OFF
     GIT_CONFIG core.autocrlf=false
     PATCH_COMMAND "${GIT_EXECUTABLE}" checkout --quiet -- src/impl/dtlstransport.cpp
+                  src/impl/peerconnection.cpp src/impl/peerconnection.hpp
         COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change
-                "${CMAKE_CURRENT_LIST_DIR}/patches/libdatachannel-dtls-transport.patch"
+                "${CMAKE_CURRENT_LIST_DIR}/patches/libdatachannel-transports.patch"
+        COMMAND "${GIT_EXECUTABLE}" -C deps/usrsctp checkout --quiet --
+                  usrsctplib/netinet/sctputil.c
+        COMMAND "${GIT_EXECUTABLE}" -C deps/usrsctp apply --ignore-space-change
+                "${CMAKE_CURRENT_LIST_DIR}/patches/usrsctp-send-timer-count.patch"
         COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice fetch --quiet origin
                   cb523763255f241442da1fbdd72c498f33a54b35
         COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice checkout --quiet

@@ -50,3 +50,39 @@ index 9bfa1bf1..51227e32 100644
  					ret = SSL_read(mSsl, buffer, bufferSize);
  					err = SSL_get_error(mSsl, ret);
  				}
+diff --git a/src/impl/peerconnection.cpp b/src/impl/peerconnection.cpp
+index d920e913..1073b243 100644
+--- a/src/impl/peerconnection.cpp
++++ b/src/impl/peerconnection.cpp
+@@ -304,6 +304,10 @@ shared_ptr<DtlsTransport> PeerConnection::initDtlsTransport() {
+ 
+ shared_ptr<SctpTransport> PeerConnection::initSctpTransport() {
+ 	try {
++		// The DTLS transport's Connected callback and processRemoteDescription() may both start
++		// the SCTP transport: the second must find the first's rather than replace it, which
++		// would destroy the first and stop the DTLS transport under it.
++		std::lock_guard lock(mSctpTransportInitMutex);
+ 		if (auto transport = std::atomic_load(&mSctpTransport))
+ 			return transport;
+ 
+@@ -1163,6 +1167,8 @@ void PeerConnection::processRemoteDescription(Description description) {
+ 		mRemoteDescription->addCandidates(std::move(existingCandidates));
+ 	}
+ 
++	PLOG_VERBOSE << "Remote description set"; // PeerLinkTest holds the caller here
++
+ 	auto dtlsTransport = std::atomic_load(&mDtlsTransport);
+ 	if (!dtlsTransport) {
+ 		// ICE might have connected before the remote fingerprint was committed.
+diff --git a/src/impl/peerconnection.hpp b/src/impl/peerconnection.hpp
+index 79f191a1..7b54cf85 100644
+--- a/src/impl/peerconnection.hpp
++++ b/src/impl/peerconnection.hpp
+@@ -154,6 +154,7 @@ private:
+ 	shared_ptr<IceTransport> mIceTransport;
+ 	shared_ptr<DtlsTransport> mDtlsTransport;
+ 	std::mutex mDtlsTransportInitMutex;
++	std::mutex mSctpTransportInitMutex;
+ 	shared_ptr<SctpTransport> mSctpTransport;
+ 
+ 	std::unordered_map<uint16_t, weak_ptr<DataChannel>> mDataChannels; // by stream ID

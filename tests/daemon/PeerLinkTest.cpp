@@ -12,11 +12,17 @@
 #include <QtEndian>
 #include <QtTest>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <openssl/err.h>
 #include <openssl/sslerr.h>
+#include <plog/Appenders/IAppender.h>
+#include <plog/Converters/UTF8Converter.h>
+#include <plog/Formatters/FuncMessageFormatter.h>
+#include <plog/Logger.h>
 #include <rtc/rtc.hpp>
 #include <set>
 #include <thread>
@@ -94,6 +100,55 @@ void pump(WebRtcPeerLink& link, SendQueue& queue) {
     QObject::connect(&link, &PeerLink::writable, &link, [&] { queue.flush(link); });
     queue.flush(link);
 }
+
+// Holds libdatachannel threads at chosen log lines. The callback given to rtc::InitLogger runs
+// under one lock, so a thread held there stops every other thread at its next line; an appender
+// added to the library's logger itself does not.
+struct SctpStartGate final : plog::IAppender {
+    std::atomic<bool> armed{false};
+    std::thread::id caller; // the thread applying the answer
+    std::mutex mutex;
+    std::condition_variable changed;
+    int starts = 0;     // SCTP transports being created, on every thread
+    int poolStarts = 0; // those of them on the library's own threads
+    bool callerArrived = false;
+    bool callerStarted = false;
+    bool held = false; // the caller waited until both links' threads were creating theirs
+
+    void write(const plog::Record& record) override {
+        if (!armed.load())
+            return;
+        const std::string message =
+            plog::UTF8Converter::convert(plog::FuncMessageFormatter::format(record));
+        const auto has = [&](const char* part) { return message.find(part) != std::string::npos; };
+        const bool onCaller = std::this_thread::get_id() == caller;
+        std::unique_lock lock(mutex);
+        if (!onCaller && has("Changed ICE state to connected")) {
+            // ICE connecting before the answer is recorded would leave DTLS for the caller to
+            // start, after this gate.
+            changed.wait_for(lock, std::chrono::seconds(2), [this] { return callerArrived; });
+        } else if (has("Starting SCTP transport")) {
+            ++starts;
+            if (onCaller) {
+                callerStarted = true;
+                changed.notify_all();
+            } else {
+                ++poolStarts;
+                changed.notify_all();
+                // The caller cannot follow while it waits for this thread's transport.
+                changed.wait_for(lock, std::chrono::milliseconds(500),
+                                 [this] { return callerStarted; });
+            }
+        } else if (onCaller && has("Remote description set")) {
+            callerArrived = true;
+            changed.notify_all();
+            held =
+                changed.wait_for(lock, std::chrono::seconds(5), [this] { return poolStarts >= 2; });
+        }
+    }
+};
+// Never destroyed: library threads may still log while the process exits.
+SctpStartGate* const sctpStartGate = new SctpStartGate;
 } // namespace
 
 class PeerLinkTest final : public QObject {
@@ -108,6 +163,12 @@ class PeerLinkTest final : public QObject {
                     return;
                 previousHandler(type, context, message);
             });
+        // The logger's appenders cannot change while threads are logging, so the library's one
+        // and the gate are both added before any link exists. The level stays as it was.
+        const auto level = plog::get() ? static_cast<rtc::LogLevel>(plog::get()->getMaxSeverity())
+                                       : rtc::LogLevel::None;
+        rtc::InitLogger(level, [](rtc::LogLevel, const std::string&) {});
+        plog::get()->addAppender(sctpStartGate);
     }
 
     void fingerprintsAreNormalizedAndWeakDigestsRefused() {
@@ -462,6 +523,38 @@ class PeerLinkTest final : public QObject {
         std::lock_guard lock(mutex);
         QCOMPARE(listenedFirst, 0);
         QCOMPARE(mtuFirst, 2); // both transports were seen
+    }
+
+    // The offerer's SCTP transport may be started by the DTLS transport's Connected callback and
+    // by the thread applying the answer, when DTLS connects while that thread is still there
+    // (cmake/patches). Two starts make two transports, and destroying one stops the DTLS
+    // transport under the other. Here the applying thread is held until the callback is inside.
+    void anAnswerAppliedAsDtlsConnectsStartsOneSctpTransport() {
+        rtc::InitLogger(rtc::LogLevel::Verbose, [](rtc::LogLevel, const std::string&) {});
+        SctpStartGate& gate = *sctpStartGate;
+        const auto silence = qScopeGuard([] {
+            sctpStartGate->armed = false;
+            rtc::InitLogger(rtc::LogLevel::None, [](rtc::LogLevel, const std::string&) {});
+        });
+        gate.caller = std::this_thread::get_id();
+        Pair pair;
+        pair.rewriteAnswer = [](QString sdp) {
+            sctpStartGate->armed = true;
+            return sdp;
+        };
+        QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
+        QSignalSpy offererClosed(&pair.offerer, &PeerLink::closed);
+        QSignalSpy answererClosed(&pair.answerer, &PeerLink::closed);
+        QVERIFY(pair.offerer.offer({}));
+        const auto closed = [&] { return offererClosed.count() + answererClosed.count(); };
+        QTRY_VERIFY_WITH_TIMEOUT(
+            closed() > 0 || (offererOpened.count() == 1 && answererOpened.count() == 1), 10'000);
+        gate.armed = false;
+        const std::lock_guard lock(gate.mutex);
+        QVERIFY(gate.held);       // the callback was creating it while the answer was being applied
+        QCOMPARE(gate.starts, 2); // one for each link
+        QCOMPARE(closed(), 0);
     }
 
     // Pool threads serve every connection, so an error one leaves in OpenSSL's per-thread queue
