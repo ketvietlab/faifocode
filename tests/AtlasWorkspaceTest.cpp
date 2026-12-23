@@ -638,8 +638,14 @@ class AtlasWorkspaceTest final : public QObject {
                                    {"title", bold + " title"},
                                    {"screens", QJsonArray{}},
                                    {"flows", QJsonArray{flow}}};
-        QVERIFY(QDir(workspace.path()).mkpath(bold + ".ketatlas"));
-        QFile file(workspace.filePath(bold + ".ketatlas/atlas.json"));
+        // Windows refuses < and > in a file's name; there only the manifest's names hold them.
+#if defined(Q_OS_WIN)
+        const QString bundle = QStringLiteral("bold.ketatlas");
+#else
+        const QString bundle = bold + ".ketatlas";
+#endif
+        QVERIFY(QDir(workspace.path()).mkpath(bundle));
+        QFile file(workspace.filePath(bundle + "/atlas.json"));
         QVERIFY(file.open(QIODevice::WriteOnly));
         QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
         file.close();

@@ -16,6 +16,8 @@
 
 namespace faifocode {
 
+class LargeFile;
+
 // One Atlas bundle of a Linux machine, copied to this computer and kept current (`fs.bundles/1`,
 // docs/decisions/2026-12-22-linux-machine-atlas.md). Viewers read the copy only; the machine is
 // read only, and nothing is started there.
@@ -49,6 +51,7 @@ class MachineAtlasCopy final : public QObject {
                      QObject* parent = nullptr);
     MachineAtlasCopy(const AtlasDescriptor& atlas, Call call, QObject* parent = nullptr)
         : MachineAtlasCopy(atlas, std::move(call), Timing{}, parent) {}
+    ~MachineAtlasCopy() override;
 
     // The Atlas on its machine.
     [[nodiscard]] const AtlasDescriptor& atlas() const { return atlas_; }
@@ -103,7 +106,7 @@ class MachineAtlasCopy final : public QObject {
     void request();
     void readBatch(const QList<Wanted>& batch);
     void readLarge(const Wanted& wanted);
-    void readPart(const Wanted& wanted, const std::shared_ptr<class LargeFile>& file);
+    void readPart(const Wanted& wanted, const std::shared_ptr<LargeFile>& file);
     void refused(const QJsonObject& result, const QString& error);
     void arrived(const Wanted& wanted);
     void install();
@@ -111,6 +114,9 @@ class MachineAtlasCopy final : public QObject {
     void tryAgain(bool missing);
     void finish(Status status, const QString& message = {});
     void stop();
+    // Ends what the last listing asked for and removes what came of it.
+    void dropArrived();
+    void closeLarge();
     void set(Status status, const QString& message = {});
     [[nodiscard]] Reply guarded(std::function<void(const QJsonObject&, const QString&)> reply);
 
@@ -123,6 +129,9 @@ class MachineAtlasCopy final : public QObject {
     QStringList emptyFolders_;
     QList<Wanted> waiting_;
     QHash<QString, QString> arrived_;
+    // The files being read in parts. A request without an answer keeps its file alive, so they
+    // are closed here: Windows does not remove an open file.
+    QList<std::shared_ptr<LargeFile>> large_;
     QTimer next_;
     QDateTime copiedAt_;
     Status status_{Status::Copying};

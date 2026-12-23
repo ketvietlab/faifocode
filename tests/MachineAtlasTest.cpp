@@ -101,6 +101,9 @@ class FakeMachine final : public QObject {
     // Replaces the bytes that a read returns.
     std::function<QByteArray(const QString& name, const QByteArray& bytes)> altered;
     std::function<QJsonObject(const QString& type)> refusal;
+    // The requests this names get no answer but the one the test gives through `late`.
+    std::function<bool(const QString& type, const QJsonObject& payload)> held;
+    QList<MachineAtlasCopy::Reply> late;
 
     MachineAtlasCopy::Call call() {
         return [this](const QString& type, const QJsonObject& payload,
@@ -108,6 +111,10 @@ class FakeMachine final : public QObject {
             requests.append(type);
             if (silent)
                 return;
+            if (held && held(type, payload)) {
+                late.append(reply);
+                return;
+            }
             mostWaiting = std::max(mostWaiting, ++waiting);
             QTimer::singleShot(0, this, [this, type, payload, reply] {
                 --waiting;
@@ -418,6 +425,80 @@ class MachineAtlasTest final : public QObject {
         machine.altered = {};
         copy.refresh();
         QTRY_COMPARE(copy.status(), Status::Current);
+    }
+
+    // Windows removes no open file, so an update that ends has to close the ones it was reading.
+    void anUpdateThatEndsInALargeFileLeavesNothing_data() {
+        QTest::addColumn<QString>("end");
+        QTest::newRow("connection lost") << "lost";
+        QTest::newRow("machine refuses") << "refused";
+        QTest::newRow("tab closed") << "closed";
+    }
+    void anUpdateThatEndsInALargeFileLeavesNothing() {
+        QFETCH(QString, end);
+        FakeMachine machine;
+        const QByteArray large = QByteArray(600'000, 'p') + QByteArray(600'000, 'q');
+        machine.files = {{"atlas.json", manifest("App")}, {"big.png", large}};
+        const auto secondPart = [](const QString& type, const QJsonObject& payload) {
+            return type == "fs.read_part" && payload.value("offset").toInteger() == 512 * 1024;
+        };
+        // big.png waits for its second part, and other.png for its first.
+        const bool refused = end == "refused";
+        if (refused)
+            machine.files["other.png"] = QByteArray(600'000, 'o');
+        machine.held = [&](const QString& type, const QJsonObject& payload) {
+            return secondPart(type, payload) ||
+                   payload.value("path").toString().endsWith("/other.png");
+        };
+        auto copy = std::make_unique<MachineAtlasCopy>(atlasOn("m"), machine.call(), quick);
+        QTRY_COMPARE(machine.late.size(), refused ? 2 : 1);
+        const QString folder = QDir::cleanPath(copy->folder() + "/..");
+        const auto arriving = [&folder] {
+            return QDir(folder + "/arriving").entryList(QDir::Files).size();
+        };
+        QVERIFY(arriving() > 0);
+        const auto lateAnswer = [&machine] {
+            machine.late.last()(
+                {{"ok", true},
+                 {"size", 1'200'000},
+                 {"revision", "r1"},
+                 {"content_base64", QString::fromLatin1(QByteArray(512 * 1024, 'x').toBase64())}},
+                {});
+        };
+
+        if (end == "closed") {
+            copy.reset();
+            QVERIFY(!QFileInfo::exists(folder));
+            lateAnswer();
+            QVERIFY(!QFileInfo::exists(folder));
+            return;
+        }
+        if (refused) {
+            machine.late.first()({{"ok", false}, {"error_code", "permission_denied"}}, "Refused.");
+            QCOMPARE(copy->status(), Status::Failed);
+        } else {
+            copy->setConnected(false);
+            QCOMPARE(copy->status(), Status::Offline);
+        }
+        QCOMPARE(arriving(), 0);
+
+        // The late answer comes while the next update has the same file open again.
+        bool given = false;
+        machine.held = [&](const QString& type, const QJsonObject& payload) {
+            if (!given && secondPart(type, payload)) {
+                given = true;
+                lateAnswer();
+            }
+            return false;
+        };
+        if (refused)
+            copy->refresh();
+        else
+            copy->setConnected(true);
+        QTRY_COMPARE(copy->status(), Status::Current);
+        QVERIFY(given);
+        QCOMPARE(contents(copy->folder() + "/big.png"), large);
+        QCOMPARE(arriving(), 0);
     }
 
     void aBundleThatIsGoneIsLeftAsItWas() {

@@ -32,6 +32,19 @@ QByteArray decoded(const QJsonValue& value) {
     return QByteArray::fromBase64(value.toString().toLatin1());
 }
 
+QString notSaved(const QString& name, const QString& reason) {
+    return MachineAtlasCopy::tr("%1 could not be saved on this computer: %2").arg(name, reason);
+}
+
+// The file is closed again on return, so that a failed update can remove it.
+bool save(const QByteArray& bytes, const QString& path, QString* error) {
+    QFile file(path);
+    const bool saved =
+        file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+    *error = file.errorString();
+    return saved;
+}
+
 } // namespace
 
 // A file read in parts: written as they come, and compared with the listing once it is whole.
@@ -56,6 +69,8 @@ MachineAtlasCopy::MachineAtlasCopy(const AtlasDescriptor& atlas, Call call, cons
     });
     next_.start(0);
 }
+
+MachineAtlasCopy::~MachineAtlasCopy() { closeLarge(); }
 
 QStringList MachineAtlasCopy::files() const { return wanted_.keys(); }
 
@@ -145,9 +160,7 @@ void MachineAtlasCopy::list() {
     ++update_;
     again_ = false; // What was reported until now is in this listing.
     inFlight_ = 0;
-    waiting_.clear();
-    arrived_.clear();
-    folder_->discardArriving();
+    dropArrived();
     copied_ = 0;
     total_ = 0;
     call_(QStringLiteral("fs.list_bundle"), {{"path", atlas_.directory}},
@@ -263,14 +276,11 @@ void MachineAtlasCopy::readBatch(const QList<Wanted>& batch) {
                       tryAgain(false);
                       return;
                   }
-                  QFile file(folder_->arriving(wanted.number));
-                  if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() ||
-                      !file.flush()) {
-                      finish(Status::Failed, tr("%1 could not be saved on this computer: %2")
-                                                 .arg(wanted.name, file.errorString()));
+                  QString reason;
+                  if (!save(bytes, folder_->arriving(wanted.number), &reason)) {
+                      finish(Status::Failed, notSaved(wanted.name, reason));
                       return;
                   }
-                  file.close();
                   arrived(wanted);
               }
               --inFlight_;
@@ -282,10 +292,10 @@ void MachineAtlasCopy::readBatch(const QList<Wanted>& batch) {
 void MachineAtlasCopy::readLarge(const Wanted& wanted) {
     auto file = std::make_shared<LargeFile>(folder_->arriving(wanted.number));
     if (!file->file.open(QIODevice::WriteOnly)) {
-        finish(Status::Failed, tr("%1 could not be saved on this computer: %2")
-                                   .arg(wanted.name, file->file.errorString()));
+        finish(Status::Failed, notSaved(wanted.name, file->file.errorString()));
         return;
     }
+    large_.append(file);
     readPart(wanted, file);
 }
 
@@ -310,8 +320,7 @@ void MachineAtlasCopy::readPart(const Wanted& wanted, const std::shared_ptr<Larg
               }
               file->digest.addData(bytes);
               if (file->file.write(bytes) != bytes.size() || !file->file.flush()) {
-                  finish(Status::Failed, tr("%1 could not be saved on this computer: %2")
-                                             .arg(wanted.name, file->file.errorString()));
+                  finish(Status::Failed, notSaved(wanted.name, file->file.errorString()));
                   return;
               }
               if (after < wanted.file.size) {
@@ -324,6 +333,7 @@ void MachineAtlasCopy::readPart(const Wanted& wanted, const std::shared_ptr<Larg
                   return;
               }
               file->file.close();
+              large_.removeOne(file);
               arrived(wanted);
               --inFlight_;
               emit changed();
@@ -394,10 +404,21 @@ void MachineAtlasCopy::stop() {
     running_ = false;
     again_ = false;
     next_.stop();
+    dropArrived();
+}
+
+void MachineAtlasCopy::dropArrived() {
     waiting_.clear();
     arrived_.clear();
+    closeLarge();
     if (folder_->isValid())
         folder_->discardArriving();
+}
+
+void MachineAtlasCopy::closeLarge() {
+    for (const auto& large : std::as_const(large_))
+        large->file.close();
+    large_.clear();
 }
 
 void MachineAtlasCopy::set(const Status status, const QString& message) {

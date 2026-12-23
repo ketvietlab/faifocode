@@ -69,7 +69,9 @@ QString MachineAtlasFolder::arriving(const int number) const {
 void MachineAtlasFolder::discardArriving() {
     QDir arriving(QDir(folder_->path()).filePath(QStringLiteral("arriving")));
     for (const auto& name : arriving.entryList(QDir::Files))
-        arriving.remove(name);
+        if (!arriving.remove(name))
+            qWarning("A file of an Atlas update could not be removed: %s",
+                     qPrintable(arriving.filePath(name)));
 }
 
 bool MachineAtlasFolder::install(const MachineAtlasFiles& wanted,
