@@ -41,6 +41,13 @@ Item {
         if (newConversation) { firstSchedule.prepare(scheduleDraft); firstSchedule.openAbove(scheduleButton) }
         else if (existingSchedule) existingMenu.popup(scheduleButton, scheduleButton.width - existingMenu.width, -existingMenu.height - px(6))
     }
+    // Terminal text attached per conversation (Send to Agent…); the typed text is not touched.
+    property var terminalAttachments: ({})
+    readonly property var attached: terminalAttachments[conversationNumber] || []
+    function setAttached(number, items) { terminalAttachments = Object.assign({}, terminalAttachments, { [number]: items }) }
+    function attachTerminalText(number, item) { setAttached(number, (terminalAttachments[number] || []).concat([item])) }
+    function setDraft(text) { composer.text = text }
+    function previewAttachment(index) { attachmentPreview.show(attached[index]) }
     property bool busy: false
     signal stopRequested()
     signal messageSubmitted(string text)
@@ -109,10 +116,31 @@ Item {
         permissionMenu.close()
     }
 
-    implicitHeight: composer.implicitHeight + footer.anchors.topMargin + footer.height
+    implicitHeight: composer.y + composer.implicitHeight + footer.anchors.topMargin + footer.height
+
+    // The app draws these inside the card; the kit's composer has no slot for a card there.
+    Flow {
+        id: attachmentRow
+        width: parent.width
+        height: visible ? childrenRect.height : 0
+        visible: bar.attached.length > 0
+        spacing: bar.px(8)
+        Repeater {
+            model: bar.attached
+            TerminalAttachmentCard {
+                required property var modelData
+                required property int index
+                attachment: modelData
+                onPreviewRequested: bar.previewAttachment(index)
+                onRemoveRequested: bar.setAttached(bar.conversationNumber, bar.attached.filter((_, i) => i !== index))
+            }
+        }
+    }
+    TerminalAttachmentPreview { id: attachmentPreview }
 
     FaifoComposer {
         id: composer
+        y: attachmentRow.visible ? attachmentRow.height + bar.px(8) : 0
         width: parent.width
         busy: bar.busy
         placeholderText: bar.placeholder
@@ -127,6 +155,7 @@ Item {
             }
             bar.messageSubmitted(text)
             bar.window.notify("Sent to " + bar.providerLabel)
+            bar.setAttached(bar.conversationNumber, [])
             composer.text = ""
         }
         onStopRequested: { bar.stopRequested(); bar.window.notify("Stopped the turn") }

@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
 import FaifoCodeMock.Native
+import "parts/TerminalSamples.js" as TerminalSamples
 import "schedules/ScheduleRules.js" as ScheduleRules
 import "schedules/ScheduleSamples.js" as ScheduleSamples
 
@@ -27,6 +28,7 @@ Basic.ApplicationWindow {
         "workspace/decision-error", "workspace/decision-answered", "workspace/decision-declined",
         "workspace/decision-custom", "workspace/decision-expired",
         "workspace/codex", "workspace/cursor", "workspace/turn-report", "editor", "editor/terminal",
+        "editor/send-menu", "editor/send-picker", "editor/send-empty", "workspace/terminal-attachment", "workspace/terminal-attachment-preview",
         "editor/markdown", "editor/markdown-source", "editor/samples",
         "changes", "brand", "teams", "teams/board", "teams/task", "teams/large", "teams/two-reviewers", "teams/empty", "teams/ready", "teams/paused",
         // What the team sends into its members' conversations (#468, TranscriptFixtures.team*).
@@ -530,6 +532,17 @@ Basic.ApplicationWindow {
             workspace.openContentDemo(state.slice(8))
             return
         }
+        if (name === "workspace" && state.startsWith("terminal-attachment")) {
+            setCompact(false)
+            workspace.detailsOpen = false
+            const found = findConversation("2035")
+            openConversation(found.repository, found.conversation)
+            workspace.composer.setDraft("The filter broke the build. Can you fix it?")
+            attachTerminalText(found.repository, found.conversation)
+            if (state.endsWith("-preview"))
+                Qt.callLater(() => workspace.composer.previewAttachment(0))
+            return
+        }
         if (name === "workspace" && state.startsWith("plan-")) {
             setCompact(false)
             const repo = Fixtures.repositories[0]
@@ -602,7 +615,13 @@ Basic.ApplicationWindow {
         if (name === "atlas")
             atlas.selectFlow(state === "sync" ? 1 : 0)
         if (name === "editor") {
-            editorTerminal = state === "terminal"
+            const sending = state.startsWith("send-")
+            editorTerminal = state === "terminal" || sending
+            editor.terminal.sample = sending ? TerminalSamples.failedBuild : null
+            if (state === "send-menu")
+                Qt.callLater(() => editor.terminal.openCommandMenu(editor.terminal.px(330), editor.terminal.px(-150)))
+            else if (sending)
+                Qt.callLater(() => openSendToAgent(state === "send-empty"))
             editorFile = state.startsWith("markdown") ? "release-checklist.md"
                        : state === "samples" ? "design-system.md" : ""
             editorSource = state === "markdown-source"
@@ -614,6 +633,16 @@ Basic.ApplicationWindow {
         const found = findConversation(number)
         return found ? found.repository : ""
     }
+    // Terminal text goes beside what the conversation's composer holds; the user presses Send.
+    function openSendToAgent(noConversations) {
+        sendToAgent.noConversations = noConversations === true
+        sendToAgent.open()
+    }
+    function attachTerminalText(repositoryName, item) {
+        openConversation(repositoryName, item)
+        workspace.composer.attachTerminalText(item.number, TerminalSamples.card)
+    }
+
     function openConversation(repositoryName, item) {
         repository = repositoryName
         conversation = item
@@ -924,6 +953,7 @@ Basic.ApplicationWindow {
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
     // worktree, a repository's menu or the New conversation card.
+    SendToAgentPalette { id: sendToAgent; window: app }
     WorkflowDialogs { id: workflowDialogs; window: app; anchors.fill: parent }
 
     FaifoDialog {
