@@ -114,23 +114,40 @@ QJsonObject readObject(const QString& path) {
     return readSettingsObject(path).value_or(QJsonObject{});
 }
 
-bool writeObject(const QJsonObject& object, const QString& path) {
+QFileDevice::FileError commitFile(QSaveFile& file) {
+    if (file.commit())
+        return QFileDevice::NoError;
+    return file.error() == QFileDevice::NoError ? QFileDevice::UnspecifiedError : file.error();
+}
+
+// Replaces the file with what `next` makes of it; nullopt from `next` leaves it alone.
+bool writeObject(const QString& path, const std::function<std::optional<QJsonObject>()>& next,
+                 const SettingsCommit& commit) {
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
         return false;
-    const QByteArray data = QJsonDocument(object).toJson(QJsonDocument::Indented);
     // Windows refuses to replace a file that anything has open, even only to read its
     // attributes: the settings watcher woken by the temporary file, another process reading
-    // the settings, a virus scanner. Such handles close within milliseconds, so a failed
-    // replacement is tried again a few times.
+    // the settings, a virus scanner. Such handles close within milliseconds, so a refused
+    // replacement is tried again, each time from the file as it is by then so that what another
+    // process saved meanwhile stays. Any other failure would only repeat.
     for (int delay = 5;; delay *= 2) {
+        const std::optional<QJsonObject> object = next();
+        if (!object)
+            return false;
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return false;
         file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        file.write(data);
-        if (file.commit())
+        file.write(QJsonDocument(*object).toJson(QJsonDocument::Indented));
+        const QFileDevice::FileError error = commit ? commit(file) : commitFile(file);
+        if (error == QFileDevice::NoError)
             return true;
-        if (delay > 320) {
+#if defined(Q_OS_WIN)
+        const bool refused = error == QFileDevice::RenameError;
+#else
+        const bool refused = false;
+#endif
+        if (!refused || delay > 320) {
             qWarning("Browser tool settings were not saved: %s", qPrintable(file.errorString()));
             return false;
         }
@@ -140,15 +157,18 @@ bool writeObject(const QJsonObject& object, const QString& path) {
 
 } // namespace
 
-bool saveSettings(const Settings& settings, const QString& path) {
-    // Merge so the prerequisite cache written next to the settings survives.
-    QJsonObject object = readObject(path);
-    object.insert(QStringLiteral("schemaVersion"), settingsSchemaVersion);
-    object.insert(QStringLiteral("enabled"), settings.enabled);
-    object.insert(QStringLiteral("allowedOrigins"), settings.allowedOrigins);
-    object.insert(QStringLiteral("browserAppPath"), settings.browserAppPath);
-    object.insert(QStringLiteral("nodePath"), settings.nodePath);
-    return writeObject(object, path);
+bool saveSettings(const Settings& settings, const QString& path, const SettingsCommit& commit) {
+    const auto merged = [&]() -> std::optional<QJsonObject> {
+        // Merge so the prerequisite cache written next to the settings survives.
+        QJsonObject object = readObject(path);
+        object.insert(QStringLiteral("schemaVersion"), settingsSchemaVersion);
+        object.insert(QStringLiteral("enabled"), settings.enabled);
+        object.insert(QStringLiteral("allowedOrigins"), settings.allowedOrigins);
+        object.insert(QStringLiteral("browserAppPath"), settings.browserAppPath);
+        object.insert(QStringLiteral("nodePath"), settings.nodePath);
+        return object;
+    };
+    return writeObject(path, merged, commit);
 }
 
 QString prerequisiteCacheKey(const Settings& settings, const QString& searchStart) {
@@ -212,27 +232,30 @@ std::optional<PrerequisiteCache> loadPrerequisiteCache(const QString& path) {
     return out;
 }
 
-bool savePrerequisiteCache(const QString& key, const Prerequisites& result, const QString& path) {
-    // Writing only the cache into a damaged file would drop schemaVersion and re-enable the
-    // tools as a legacy file; leave it for an explicit save from Settings.
-    const std::optional<QJsonObject> existing = readSettingsObject(path);
-    if (!existing)
-        return false;
-    QJsonObject object = *existing;
-    object.insert(
-        QStringLiteral("prereqCache"),
-        QJsonObject{{QStringLiteral("key"), key},
-                    {QStringLiteral("checkedAt"),
-                     QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                    {QStringLiteral("result"),
-                     QJsonObject{{QStringLiteral("browserAppPath"), result.browserAppPath},
-                                 {QStringLiteral("nodePath"), result.nodePath},
-                                 {QStringLiteral("nodeVersion"), result.nodeVersion},
-                                 {QStringLiteral("nodeOk"), result.nodeOk},
-                                 {QStringLiteral("modulesOk"), result.modulesOk},
-                                 {QStringLiteral("chromiumOk"), result.chromiumOk},
-                                 {QStringLiteral("reason"), result.reason}}}});
-    return writeObject(object, path);
+bool savePrerequisiteCache(const QString& key, const Prerequisites& result, const QString& path,
+                           const SettingsCommit& commit) {
+    const auto merged = [&]() -> std::optional<QJsonObject> {
+        // Writing only the cache into a damaged file would drop schemaVersion and re-enable the
+        // tools as a legacy file; leave it for an explicit save from Settings.
+        std::optional<QJsonObject> object = readSettingsObject(path);
+        if (!object)
+            return std::nullopt;
+        object->insert(
+            QStringLiteral("prereqCache"),
+            QJsonObject{{QStringLiteral("key"), key},
+                        {QStringLiteral("checkedAt"),
+                         QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                        {QStringLiteral("result"),
+                         QJsonObject{{QStringLiteral("browserAppPath"), result.browserAppPath},
+                                     {QStringLiteral("nodePath"), result.nodePath},
+                                     {QStringLiteral("nodeVersion"), result.nodeVersion},
+                                     {QStringLiteral("nodeOk"), result.nodeOk},
+                                     {QStringLiteral("modulesOk"), result.modulesOk},
+                                     {QStringLiteral("chromiumOk"), result.chromiumOk},
+                                     {QStringLiteral("reason"), result.reason}}}});
+        return object;
+    };
+    return writeObject(path, merged, commit);
 }
 
 QString normalizeAllowedOrigins(const QString& value, QString* error) {
