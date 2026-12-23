@@ -1364,7 +1364,11 @@ row; the tooltip adds the exit code. The context menu, and Edit > Command in Fai
 command, copy or select its exact output, or place the command at the prompt again without running
 it. Each command is also a mark for the jumps above, whatever the setting for Return says. Without
 shell integration nothing is drawn. Text that Resume brings back is only text: its commands keep
-their marks but are no longer blocks. Items from a host, such as asking an agent, are #606.
+their marks but are no longer blocks. A host can add
+items for a command and for the selection. FaifoCode Pro adds **Send to Agent…** and **Send Selection
+to Agent…** to its embedded terminals (#606): the user picks a conversation, the text waits in its
+composer as an attachment, and nothing is sent until the user presses Send. Lite and FaifoTerm have
+neither.
 
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
