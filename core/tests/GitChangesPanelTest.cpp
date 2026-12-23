@@ -78,6 +78,11 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QCOMPARE(staged->child(0)->text(0), QStringLiteral("apps / desktop / src / ui"));
     auto* changedFile = changedFolder->child(0);
     QCOMPARE(changedFile->text(0), QStringLiteral("NavigationRail.qml"));
+    QCOMPARE(changedFolder->toolTip(0),
+             QDir::toNativeSeparators(snapshot.repositoryRoot + "/modules/ai/src/agent/qml"));
+    QCOMPARE(changedFile->toolTip(0),
+             QDir::toNativeSeparators(snapshot.repositoryRoot +
+                                      "/modules/ai/src/agent/qml/NavigationRail.qml"));
     QCOMPARE(changedFile->data(0, Qt::UserRole + 2).toString(),
              QStringLiteral("modules/ai/src/agent/qml"));
     QCOMPARE(changedFile->text(1), QStringLiteral("M"));
