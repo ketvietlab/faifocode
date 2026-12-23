@@ -599,6 +599,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    // ADR 0140 (SessionHostTaskPlaces.cpp): the folders of a team task and their removal.
+    teams::places::Made makeTaskPlaces(const QString& repository, const QString& name,
+                                       const QString& marker) override;
+    [[nodiscard]] teams::places::Identity placeIdentity(const QString& path) const override;
+    void askRemovePlaces(const teams::places::Request& request,
+                         teams::places::Removed done) override;
+    void askFreeSpace(const QStringList& paths, bool simulators,
+                      teams::places::FreeSpace done) override;
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
@@ -1079,6 +1087,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
     // large deletion does not block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
+    [[nodiscard]] QStringList turnPlaces(const Session& session, const QJsonObject& options) const;
+    struct PlacesRemoval;
+    void clearNextPlace(const std::shared_ptr<PlacesRemoval>& removal);
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
     QThreadPool teamBranchNames_;

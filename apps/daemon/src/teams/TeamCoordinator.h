@@ -6,6 +6,7 @@
 #include "teams/TeamRules.h"
 #include "teams/TeamSteps.h"
 #include "teams/TeamStorage.h"
+#include "teams/TeamTaskPlaces.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -165,9 +166,8 @@ using PointDone = std::function<void(const QString&)>;
 
 class TeamCoordinator;
 
-class TeamHostPort {
+class TeamHostPort : public places::Host {
   public:
-    virtual ~TeamHostPort() = default;
     // A persisted merge state does not imply the current host has a live worker.
     [[nodiscard]] virtual bool canResumePlanningMerge(qint64) const { return false; }
     // ADR 0129: trusted, immutable receipts; command payloads cannot supply these facts.
@@ -850,8 +850,10 @@ class TeamCoordinator : public QObject {
     void cleanupWorktrees(qint64 teamId, const QStringList& taskIds, const QString& actor,
                           CleanupAnswer done);
     // ADR 0140 (TeamCoordinatorMergedCleanup.cpp): the leader removes the worktrees of merged
-    // tasks, those named or every one left. Answers {removed, kept: [{task_id, reason, next}],
-    // refused, pending} once each has its outcome or the wait is over; what is pending goes on.
+    // tasks, those named or every one left, and then the places reported on this computer
+    // (TeamCoordinatorPlaces.cpp). Answers {removed, kept: [{task_id, reason, next, places}],
+    // refused, pending, space} once each has its outcome or the wait is over; what is pending
+    // goes on.
     void cleanupMerged(qint64 teamId, const QStringList& taskIds, bool allMerged,
                        const QString& actor, CleanupAnswer done);
     // Under the 30 seconds an agent's tool call may take.
@@ -861,6 +863,10 @@ class TeamCoordinator : public QObject {
     // `changes` has places, withdraw, confirm and the leader's cleaned; all of it or nothing.
     TeamResult reportPlaces(qint64 teamId, const QString& taskId, const QJsonObject& changes,
                             const QString& actor);
+    // The folders a turn of this conversation in `directory` may write to besides it: those of
+    // the open task it works on or reviews there, and no other task's.
+    [[nodiscard]] QStringList writablePlaces(const QString& session,
+                                             const QString& directory) const;
     // The done tasks whose merged work still has its worktree.
     [[nodiscard]] static QStringList mergedWorktreesLeft(const Team& team);
     // {run, active: [{task_id, state: queued|removing}], last: {run, removed, kept, notes,
@@ -1244,6 +1250,25 @@ class TeamCoordinator : public QObject {
     void mergedRemovalEnded(qint64 teamId, const QString& taskId, const QString& actor,
                             const TeamResult& result, const QString& note);
     void settleMovesOut(qint64 teamId, const QString& path, PointDone done);
+    void startMergedCleanup(qint64 teamId, const QStringList& ids, const QString& actor,
+                            const std::shared_ptr<MergedCleanupCall>& call);
+    [[nodiscard]] static qint64 mergedAtMs(const Task& task);
+    // The task's own folders, and the cleanup of its places, one task after another. `outcome`
+    // is the worktree's; its places are added to it.
+    struct PlaceCleanup final {
+        qint64 teamId{0};
+        QString taskId;
+        QString actor;
+        QJsonObject outcome;
+    };
+    QList<PlaceCleanup> placeCleanups_;
+    void ensurePlaces(const Team& team, Task& task);
+    [[nodiscard]] static QStringList placeLines(const Task& task);
+    [[nodiscard]] static bool placesLeft(const Task& task);
+    [[nodiscard]] bool cleansPlaces(qint64 teamId, const QString& taskId) const;
+    void cleanPlaces(const PlaceCleanup& cleanup);
+    void pumpPlaces();
+    void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
     void addWorktreeReminder(TeamMessage& digest);
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);

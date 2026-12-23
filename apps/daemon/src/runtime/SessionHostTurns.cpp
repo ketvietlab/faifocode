@@ -65,6 +65,14 @@ QString sandboxType(const QJsonObject& options) {
 
 } // namespace
 
+// ADR 0140: the folders of the team task a turn works on, when it may write to its worktree and
+// to nothing else. A read-only turn gets none, and one with full access needs none.
+QStringList SessionHost::turnPlaces(const Session& session, const QJsonObject& options) const {
+    if (!teams_ || sandboxType(options) != QStringLiteral("workspaceWrite"))
+        return {};
+    return teams_->writablePlaces(session.stored.id, session.submittedExecutionDirectory);
+}
+
 // Every text item of the turn, in order; attachments arrive as further items.
 QString SessionHost::promptText(const QJsonArray& input) {
     QStringList parts;
@@ -290,9 +298,15 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     if (options.contains(QStringLiteral("compaction")))
         params.insert(QStringLiteral("compact"), true);
     // The handoff transcript lives outside the worktree; Claude may read it without asking.
-    const QString handoff = handoffDirectory(sessionId);
-    if (QFileInfo(handoff).isDir())
-        params.insert(QStringLiteral("readableDirectories"), QJsonArray{handoff});
+    QStringList directories;
+    if (const QString handoff = handoffDirectory(sessionId); QFileInfo(handoff).isDir())
+        directories.append(handoff);
+    // Where it may edit the worktree without asking, it may edit the task's own folders too.
+    if (!params.contains(QStringLiteral("reviewGuard")))
+        directories += turnPlaces(*it, options);
+    if (!directories.isEmpty())
+        params.insert(QStringLiteral("readableDirectories"),
+                      QJsonArray::fromStringList(directories));
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
         if (!value.isEmpty())
@@ -471,11 +485,13 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             turnDispatchGuard(*it, it->submittedExecutionDirectory, retry));
         return;
     }
+    QJsonObject sandbox{{QStringLiteral("type"), sandboxType(options)}};
+    if (const QStringList places = turnPlaces(*it, options); !places.isEmpty())
+        sandbox.insert(QStringLiteral("writableRoots"), QJsonArray::fromStringList(places));
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
                        {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
-                       {QStringLiteral("sandboxPolicy"),
-                        QJsonObject{{QStringLiteral("type"), sandboxType(options)}}},
+                       {QStringLiteral("sandboxPolicy"), sandbox},
                        {QStringLiteral("input"), input}};
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();

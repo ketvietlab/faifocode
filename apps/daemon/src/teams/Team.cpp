@@ -108,6 +108,7 @@ Task taskFromJson(const QJsonObject& json) {
     task.workplaces = json.value(QStringLiteral("workplaces")).toArray();
     task.workplacesConfirmed = json.value(QStringLiteral("workplaces_confirmed")).toObject();
     task.workplacesNumbered = json.value(QStringLiteral("workplaces_numbered")).toInt();
+    task.workplaceRecords = json.value(QStringLiteral("workplace_records")).toObject();
     if (task.routingDecision && (task.routingDecision->taskId != task.id ||
                                  task.routingDecision->route == risk::Route::LeaderDirect))
         task.routingDecision.reset();
@@ -485,6 +486,8 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("workplaces"), task.workplaces);
         json.insert(QStringLiteral("workplaces_confirmed"), task.workplacesConfirmed);
         json.insert(QStringLiteral("workplaces_numbered"), task.workplacesNumbered);
+        if (withHistory) // For this daemon alone; no view of a task needs it.
+            json.insert(QStringLiteral("workplace_records"), task.workplaceRecords);
     }
     if (task.arbitratedRound > 0) {
         json.insert(QStringLiteral("arbitrated_round"), task.arbitratedRound);

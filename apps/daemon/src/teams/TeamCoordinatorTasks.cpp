@@ -465,6 +465,9 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
         task.mergedWorktreeCleanup = {};
     if (to == state::inProgress)
         task.beganWork = true;
+    // A task from before tasks had folders of their own, or one that goes on after its cleanup.
+    if (to == state::inProgress || to == state::inReview)
+        ensurePlaces(team, task);
     if (to != state::blocked) {
         // A review pass the user was asked for belongs to the block it was asked at: once the
         // task leaves it, an answer must not grant a pass for whatever is blocked later.
@@ -733,6 +736,7 @@ QString TeamCoordinator::assignmentText(const Team& team, const Task& task, cons
         QStringLiteral("Branch: %1").arg(task.branch),
         QStringLiteral("Worktree: %1 (your conversation now works there)").arg(task.worktree),
         QStringLiteral("Lane: %1").arg(task.lane.isEmpty() ? QStringLiteral("(none)") : task.lane)};
+    lines << placeLines(task);
     if (!task.description.isEmpty())
         lines << QString{} << task.description;
     if (!task.criteria.isEmpty()) {

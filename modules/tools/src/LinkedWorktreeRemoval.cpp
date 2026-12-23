@@ -1,5 +1,8 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include "FolderProcesses.h"
+#include "GitCommand.h"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
@@ -7,144 +10,20 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QProcess>
-#include <QProcessEnvironment>
 #include <QThread>
 
 #include <algorithm>
 #include <optional>
 
-#ifdef Q_OS_UNIX
-#include <unistd.h>
-#endif
-
 namespace faifocode::git {
 namespace {
 
-struct GitAnswer {
-    QByteArray output;
-    QString error;
-    QByteArray stderrOutput{};
-    int exitCode = -1;
-};
-
-GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
-                 bool cLocale = false) {
-    QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
-    for (const auto& key : environment.keys())
-        if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
-            environment.remove(key);
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    if (cLocale)
-        environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
-    process.setProcessEnvironment(environment);
-    process.setWorkingDirectory(directory);
-    process.start(QStringLiteral("git"),
-                  QStringList{QStringLiteral("--no-optional-locks"), QStringLiteral("-c"),
-                              QStringLiteral("core.fsmonitor=false")} +
-                      arguments);
-    if (!process.waitForFinished(timeoutMs)) {
-        process.kill();
-        process.waitForFinished(1000);
-        return {{}, QStringLiteral("Git could not start or did not answer in time.")};
-    }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const auto stderrOutput = process.readAllStandardError();
-        const auto error = QString::fromUtf8(stderrOutput).trimmed();
-        return {{},
-                error.isEmpty() ? QStringLiteral("Git failed.") : error,
-                stderrOutput,
-                process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1};
-    }
-    return {process.readAllStandardOutput(), {}};
-}
-
-#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
-bool inWorktree(const QString& folder, const QString& worktree) {
-    const QString canonical = QFileInfo(folder).canonicalFilePath();
-    return canonical == worktree || canonical.startsWith(worktree + QLatin1Char('/'));
-}
-#endif
-
-struct WorktreeProcesses {
-    QStringList named; // "name (PID n)", never a command line
-    bool checked = true;
-};
-
-void addProcess(WorktreeProcesses& found, const QString& name, const QByteArray& pid) {
-    QString shown;
-    for (const QChar character : name.left(64))
-        shown += character.isPrint() ? character : QLatin1Char('?');
-    found.named.append(
-        QStringLiteral("%1 (PID %2)")
-            .arg(shown.isEmpty() ? QStringLiteral("unknown") : shown, QString::fromLatin1(pid)));
-}
-
-// The processes whose working directory is in `path`, by name and PID. Always none on Windows,
-// which prevents removing a directory that a process holds as its working directory.
-WorktreeProcesses processesIn(const QString& path) {
-    WorktreeProcesses found;
-#if defined(Q_OS_LINUX)
-    const QDir proc(QStringLiteral("/proc"));
-    if (!QFileInfo::exists(proc.filePath(QStringLiteral("self/cwd"))))
-        return {.named = {}, .checked = false};
-    const auto processes = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const auto& process : processes) {
-        if (!process.front().isDigit())
-            continue;
-        const auto cwd = QFileInfo(proc.filePath(process + QStringLiteral("/cwd"))).symLinkTarget();
-        if (cwd.isEmpty() || !inWorktree(cwd, path))
-            continue;
-        QFile name(proc.filePath(process + QStringLiteral("/comm")));
-        addProcess(found,
-                   name.open(QIODevice::ReadOnly) ? QString::fromUtf8(name.readAll()).trimmed()
-                                                  : QString{},
-                   process.toLatin1());
-    }
-#elif defined(Q_OS_MACOS)
-    QProcess process;
-    process.start(QStringLiteral("/usr/sbin/lsof"),
-                  {QStringLiteral("-nP"), QStringLiteral("+c"), QStringLiteral("0"),
-                   QStringLiteral("-a"), QStringLiteral("-u"), QString::number(::geteuid()),
-                   QStringLiteral("-d"), QStringLiteral("cwd"), QStringLiteral("-F0pcn")});
-    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit ||
-        process.exitCode() != 0)
-        return {.named = {}, .checked = false};
-    QByteArray pid;
-    QByteArray name;
-    for (QByteArray field : process.readAllStandardOutput().split('\0')) {
-        if (field.startsWith('\n')) // Ends the set of fields before it.
-            field.remove(0, 1);
-        if (field.startsWith('p')) {
-            pid = field.mid(1);
-            name.clear();
-        } else if (field.startsWith('c')) {
-            name = field.mid(1);
-        } else if (field.startsWith('n') && inWorktree(QFile::decodeName(field.mid(1)), path)) {
-            addProcess(found, QString::fromUtf8(name), pid);
-        }
-    }
-#else
-    Q_UNUSED(path);
-#endif
-    return found;
-}
-
-QString named(const QStringList& processes) {
-    constexpr qsizetype shown = 3;
-    QString text = processes.first(std::min(shown, processes.size())).join(QStringLiteral(", "));
-    if (processes.size() > shown)
-        text += QStringLiteral(" and %1 more").arg(processes.size() - shown);
-    return text;
-}
-
 QString processBlocker(const QString& path) {
-    auto found = processesIn(path);
+    auto found = processesUsing(path, FolderUse::WorkingDirectory);
     if (!found.named.isEmpty()) {
         // The helpers of a process that has just ended follow it within milliseconds.
         QThread::msleep(300);
-        found = processesIn(path);
+        found = processesUsing(path, FolderUse::WorkingDirectory);
     }
     if (!found.checked)
         return QStringLiteral("The processes using this worktree could not be checked.");
@@ -154,7 +33,7 @@ QString processBlocker(const QString& path) {
                 ? QStringLiteral("A process is using this worktree as its working directory: %1.")
                 : QStringLiteral("Processes are using this worktree as their working directory: "
                                  "%1."))
-        .arg(named(found.named));
+        .arg(namedProcesses(found));
 }
 
 QString markerLine(const QString& path) {
@@ -439,8 +318,9 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
 }
 
 QString linkedWorktreeProcesses(const QString& worktree) {
-    const auto found = processesIn(QFileInfo(worktree).canonicalFilePath());
-    return found.named.isEmpty() ? QString{} : named(found.named);
+    const auto found =
+        processesUsing(QFileInfo(worktree).canonicalFilePath(), FolderUse::WorkingDirectory);
+    return found.named.isEmpty() ? QString{} : namedProcesses(found);
 }
 
 QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {

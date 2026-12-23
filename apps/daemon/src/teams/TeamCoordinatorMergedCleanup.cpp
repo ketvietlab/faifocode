@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QMap>
 #include <QPointer>
 #include <QTimer>
 
@@ -107,6 +108,10 @@ QJsonObject removedOutcome(const QString& note = {}) {
 
 struct TeamCoordinator::MergedCleanupCall final {
     qint64 teamId{0};
+    // What the free space is read for, before and after.
+    QStringList paths;
+    bool simulators{false};
+    QMap<QString, qint64> space;
     QStringList waiting;
     QJsonArray removed;
     QJsonArray kept;
@@ -129,6 +134,13 @@ struct TeamCoordinator::MergedCleanupCall final {
 bool TeamCoordinator::isLeader(const Team& team, const QString& actor) {
     const Member* leader = team.memberWithRole(role::leader);
     return leader && leader->sessionId == actor;
+}
+
+qint64 TeamCoordinator::mergedAtMs(const Task& task) {
+    const HistoryEntry* merge = mergeOf(task);
+    const auto at =
+        merge ? QDateTime::fromString(merge->at, Qt::ISODateWithMs) : QDateTime::currentDateTime();
+    return at.isValid() ? at.toMSecsSinceEpoch() : QDateTime::currentMSecsSinceEpoch();
 }
 
 QStringList TeamCoordinator::mergedWorktreesLeft(const Team& team) {
@@ -242,19 +254,60 @@ void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& task
             {});
         return;
     }
-    const auto inRun = [this, teamId](const QString& id) {
-        const auto run = cleanups_.constFind(teamId);
-        return run != cleanups_.cend() && (run->removing == id || run->waiting.contains(id));
-    };
     if (allMerged) {
         const QStringList left = mergedWorktreesLeft(*board);
         for (const Task& task : board->tasks)
-            if (left.contains(task.id) || unreadCleanups_.contains(keyOf(teamId, task.id)))
+            if (left.contains(task.id) || unreadCleanups_.contains(keyOf(teamId, task.id)) ||
+                (task.state == state::done && !task.mergedWorktreeCleanup.isEmpty() &&
+                 placesLeft(task)))
                 ids.append(task.id);
     }
     auto call = std::make_shared<MergedCleanupCall>();
     call->teamId = teamId;
+    call->done = std::move(done);
+    for (const Task& task : board->tasks) {
+        if (!ids.contains(task.id))
+            continue;
+        call->paths.append(QFileInfo(taskScope(*board, task).repository).path());
+        for (const QJsonValue& value : task.workplaces) {
+            const QJsonObject place = value.toObject();
+            if (!workplaces::isLeft(place))
+                continue;
+            if (place.value("kind") == QStringLiteral("simulator"))
+                call->simulators = true;
+            else
+                call->paths.append(place.value("path").toString());
+        }
+    }
+    call->paths.removeDuplicates();
+    host_->askFreeSpace(call->paths, call->simulators,
+                        [guard = QPointer<TeamCoordinator>(this), teamId, ids, actor,
+                         call](const QMap<QString, qint64>& space) {
+                            if (!guard)
+                                return;
+                            call->space = space;
+                            guard->startMergedCleanup(teamId, ids, actor, call);
+                        });
+}
+
+void TeamCoordinator::startMergedCleanup(const qint64 teamId, const QStringList& ids,
+                                         const QString& actor,
+                                         const std::shared_ptr<MergedCleanupCall>& call) {
+    const Team* board = team(teamId);
+    if (!board || !isLeader(*board, actor)) {
+        std::exchange(call->done, nullptr)(
+            TeamError{QStringLiteral("role_forbidden"),
+                      QStringLiteral("Only the team's leader cleans up after a merge.")},
+            {});
+        return;
+    }
+    const auto inRun = [this, teamId](const QString& id) {
+        const auto run = cleanups_.constFind(teamId);
+        return cleansPlaces(teamId, id) ||
+               (run != cleanups_.cend() && (run->removing == id || run->waiting.contains(id)));
+    };
     QStringList start;
+    QStringList placesOnly;
     for (const QString& id : std::as_const(ids)) {
         // What an earlier call did not wait for is said once before the task is tried again.
         if (const QJsonObject unread = unreadCleanups_.take(keyOf(teamId, id)); !unread.isEmpty()) {
@@ -275,7 +328,12 @@ void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& task
             continue;
         }
         if (task->mergedWorktreeCleanup.value("state") == QStringLiteral("removed")) {
-            call->add(id, removedOutcome());
+            if (placesLeft(*task)) {
+                call->waiting.append(id);
+                placesOnly.append(id);
+            } else {
+                call->add(id, removedOutcome());
+            }
             continue;
         }
         if (task->mergedWorktreeCleanup.isEmpty()) {
@@ -297,8 +355,12 @@ void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& task
         start.append(id);
     }
     mergedCleanupCalls_.append(call);
+    // Held back until all of them are started, so that the first outcomes do not answer alone.
+    CleanupAnswer done = std::exchange(call->done, nullptr);
     if (!start.isEmpty())
         queueCleanup(teamId, start, actor);
+    for (const QString& id : std::as_const(placesOnly))
+        cleanPlaces({.teamId = teamId, .taskId = id, .actor = actor, .outcome = removedOutcome()});
     call->done = std::move(done);
     if (call->waiting.isEmpty()) {
         answerMergedCleanup(call);
@@ -341,9 +403,27 @@ void TeamCoordinator::answerMergedCleanup(const std::shared_ptr<MergedCleanupCal
         answer.insert(QStringLiteral("not_reported"), notReported);
     if (!call->pending.isEmpty())
         answer.insert(QStringLiteral("note"),
-                      QStringLiteral("Pending worktrees are still being removed. Call "
+                      QStringLiteral("Pending tasks are still being cleaned up. Call "
                                      "team_task_cleanup with them again for the outcome."));
-    std::exchange(call->done, nullptr)(std::nullopt, answer);
+    host_->askFreeSpace(
+        call->paths, call->simulators,
+        [done = std::exchange(call->done, nullptr), answer,
+         before = call->space](const QMap<QString, qint64>& after) mutable {
+            QJsonArray space;
+            for (auto it = after.cbegin(); it != after.cend(); ++it)
+                if (before.contains(it.key()))
+                    space.append(
+                        QJsonObject{{QStringLiteral("volume"), it.key()},
+                                    {QStringLiteral("free_bytes_before"), before.value(it.key())},
+                                    {QStringLiteral("free_bytes_after"), it.value()}});
+            if (!space.isEmpty()) {
+                answer.insert(QStringLiteral("space"), space);
+                answer.insert(QStringLiteral("space_note"),
+                              QStringLiteral("Approximate: other work uses these disks too, and "
+                                             "some give space back later."));
+            }
+            done(std::nullopt, answer);
+        });
 }
 
 // A worktree of the cleanup run has its outcome: every call that waits for it learns it. One
@@ -369,25 +449,30 @@ void TeamCoordinator::mergedRemovalEnded(const qint64 teamId, const QString& tas
                                          const QString& actor, const TeamResult& result,
                                          const QString& note) {
     const bool byLeader = actor != QStringLiteral("user");
+    // The leader's cleanup goes on with the task's other places, whatever came of the worktree.
+    const auto ended = [&](const QJsonObject& outcome) {
+        if (byLeader)
+            cleanPlaces({.teamId = teamId, .taskId = taskId, .actor = actor, .outcome = outcome});
+        else
+            noteCleanupOutcome(teamId, taskId, byLeader, outcome);
+    };
     if (result.ok()) {
-        noteCleanupOutcome(teamId, taskId, byLeader, removedOutcome(note));
+        ended(removedOutcome(note));
         return;
     }
     const QString reason = result.error->message;
     const Team* team = this->team(teamId);
     const Task* task = team ? team->task(taskId) : nullptr;
     if (byLeader && task && isGone(task->worktree)) {
-        noteCleanupOutcome(
-            teamId, taskId, byLeader,
-            {{QStringLiteral("state"), QStringLiteral("unfinished")},
-             {QStringLiteral("reason"),
-              QStringLiteral("The folder is gone, but the removal is not recorded yet: %1")
-                  .arg(reason)}});
+        ended({{QStringLiteral("state"), QStringLiteral("unfinished")},
+               {QStringLiteral("reason"),
+                QStringLiteral("The folder is gone, but the removal is not recorded yet: %1")
+                    .arg(reason)}});
         return;
     }
     if (byLeader)
         keepMergedWorktree(teamId, taskId, actor, reason);
-    noteCleanupOutcome(teamId, taskId, byLeader, keptOutcome(reason));
+    ended(keptOutcome(reason));
 }
 
 // Tries once more the moves of conversations out of `path`, then says why one still stands

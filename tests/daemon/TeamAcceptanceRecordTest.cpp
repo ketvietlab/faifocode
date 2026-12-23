@@ -77,6 +77,7 @@ const QHash<QString, Bound>& taskKeys() {
         {"workplaces", Dropped},
         {"workplaces_confirmed", Dropped},
         {"workplaces_numbered", Dropped},
+        {"workplace_records", Dropped},
         {"branch_type", Dropped},
         {"branch_slug", Dropped},
         {"history", Dropped},

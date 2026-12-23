@@ -52,6 +52,12 @@ void append(Task& task, const QString& machine, const QString& path, const QStri
                                        {QStringLiteral("reported_at"), nowIso()}});
 }
 
+// The daemon makes no other checkout for a task.
+bool isWorktree(const QJsonObject& place) {
+    return text(place, "reported_by") == daemonReporter &&
+           text(place, "kind") == QStringLiteral("checkout");
+}
+
 TeamError unknownPlace(const Task& task, const QString& id) {
     return {QStringLiteral("place_not_found"),
             QStringLiteral("%1 has no place %2.").arg(task.id, id.left(40))};
@@ -225,31 +231,56 @@ std::optional<TeamError> mark(Task& task, const QJsonObject& mark, const Reporte
     return std::nullopt;
 }
 
-void worktreeMade(Task& task, const QString& path) {
-    if (path.isEmpty())
-        return;
+QString daemonPlace(Task& task, const QString& path, const QString& kind) {
     const qsizetype known = indexOf(task, local, path);
     if (known >= 0) {
-        const QJsonObject stored = task.workplaces.at(known).toObject();
-        if (text(stored, "reported_by") == daemonReporter &&
-            !stored.contains(QStringLiteral("cleanup")))
-            return;
+        QJsonObject stored = task.workplaces.at(known).toObject();
+        const QString outcome =
+            stored.value(QStringLiteral("cleanup"))[QStringLiteral("state")].toString();
+        if (text(stored, "reported_by") == daemonReporter && outcome != QStringLiteral("removed")) {
+            // One that a cleanup kept is in use again.
+            stored.remove(QStringLiteral("cleanup"));
+            task.workplaces.replace(known, stored);
+            return text(stored, "id");
+        }
         // Made again at the same path after a removal, or named by a member before.
         task.workplaces.removeAt(known);
     }
-    append(task, local, path, QStringLiteral("checkout"), false, daemonReporter);
+    append(task, local, path, kind, false, daemonReporter);
+    return text(task.workplaces.last().toObject(), "id");
+}
+
+void cleaned(Task& task, const QString& id, const bool removed, const QString& reason,
+             const QString& actor) {
+    const qsizetype known = indexOf(task, id);
+    if (known < 0)
+        return;
+    QJsonObject stored = task.workplaces.at(known).toObject();
+    QJsonObject cleanup{
+        {QStringLiteral("state"), removed ? QStringLiteral("removed") : QStringLiteral("kept")},
+        {QStringLiteral("at"), nowIso()},
+        {QStringLiteral("by"), actor}};
+    if (!removed)
+        cleanup.insert(QStringLiteral("reason"), reason.left(maximumReason));
+    stored.insert(QStringLiteral("cleanup"), cleanup);
+    task.workplaces.replace(known, stored);
+}
+
+bool isLeft(const QJsonObject& place) {
+    return text(place, "machine") == local && !isWorktree(place) &&
+           place.value(QStringLiteral("cleanup"))[QStringLiteral("state")].toString() !=
+               QStringLiteral("removed");
+}
+
+void worktreeMade(Task& task, const QString& path) {
+    if (!path.isEmpty())
+        (void)daemonPlace(task, path, QStringLiteral("checkout"));
 }
 
 void worktreeRemoved(Task& task, const QString& path, const QString& actor) {
-    const qsizetype known = indexOf(task, local, path);
-    if (known < 0)
-        return; // A task from before places were recorded.
-    QJsonObject stored = task.workplaces.at(known).toObject();
-    stored.insert(QStringLiteral("cleanup"),
-                  QJsonObject{{QStringLiteral("state"), QStringLiteral("removed")},
-                              {QStringLiteral("at"), nowIso()},
-                              {QStringLiteral("by"), actor}});
-    task.workplaces.replace(known, stored);
+    // A task from before places were recorded has none.
+    if (const qsizetype known = indexOf(task, local, path); known >= 0)
+        cleaned(task, text(task.workplaces.at(known).toObject(), "id"), true, {}, actor);
 }
 
 QStringList unconfirmed(const Task& task) {
@@ -308,6 +339,18 @@ TeamResult TeamCoordinator::reportPlaces(const qint64 teamId, const QString& tas
     for (const QJsonValue& cleaned : marks)
         if (!refused)
             refused = workplaces::mark(*task, cleaned.toObject(), by);
+    // Later, a folder that is gone and a disk that is not mounted look the same.
+    for (const QJsonValue& value : std::as_const(task->workplaces)) {
+        const QJsonObject place = value.toObject();
+        const QString id = place.value(QStringLiteral("id")).toString();
+        if (refused || !workplaces::isLeft(place) || task->workplaceRecords.contains(id) ||
+            place.value(QStringLiteral("kind")).toString() == QStringLiteral("simulator"))
+            continue;
+        const QString volume =
+            host_->placeIdentity(place.value(QStringLiteral("path")).toString()).volume;
+        if (!volume.isEmpty())
+            task->workplaceRecords.insert(id, QJsonObject{{QStringLiteral("volume"), volume}});
+    }
     if (changes.value(QStringLiteral("confirm")).toBool())
         task->workplacesConfirmed.insert(actor, nowIso());
     // All of it or nothing: a list half written would look complete.

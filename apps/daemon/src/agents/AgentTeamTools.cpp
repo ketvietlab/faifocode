@@ -419,18 +419,22 @@ QJsonArray teamTools() {
              {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("note")}),
         tool(QStringLiteral("team_task_cleanup"),
              QStringLiteral(
-                 "Leader: remove the worktrees of tasks whose pull request is merged. Give "
-                 "task_ids, or all_merged true for every merged task of the team that still has "
-                 "one. Every check runs on every call: a worktree with uncommitted or unpushed "
-                 "work, a running turn or job, or a process standing in it is kept, with the "
-                 "reason and what to do next. Call again as often as you need; there is no force. "
+                 "Leader: clean up after tasks whose pull request is merged: the worktree, and "
+                 "the workplaces on this computer that are provably the task's own (its temporary "
+                 "folder, and folders and shut down simulators named after it). Give task_ids, or "
+                 "all_merged true for every merged task of the team with something left. Every "
+                 "check runs on every call: uncommitted or unpushed work, a running turn or job, "
+                 "a process using it, a shared place or an unclear owner keeps it, with the "
+                 "reason and what to do next. Logs stay 14 days. Workplaces on other machines are "
+                 "always kept. The answer gives the free disk space before and after, which other "
+                 "work changes too. Call again as often as you need; there is no force. "
                  "Answers within about 20 seconds; what is still pending goes on, and calling "
                  "again with it gives its outcome."),
              {{QStringLiteral("task_ids"),
                list(QStringLiteral("Merged tasks, such as T-3, up to 200. Not with all_merged."))},
               {QStringLiteral("all_merged"),
-               flag(QStringLiteral("Every merged task whose worktree is still on disk. Not with "
-                                   "task_ids."))}}),
+               flag(QStringLiteral("Every merged task whose worktree or local workplaces are "
+                                   "still there. Not with task_ids."))}}),
         tool(QStringLiteral("team_task_places"),
              QStringLiteral(
                  "Report where you worked on a task, for the leader to clean up after its merge: "

@@ -579,6 +579,9 @@ class LocalJournal final {
     // were saved. `read` is false when the journal could not be read.
     [[nodiscard]] QJsonObject teamSettings(bool* read = nullptr) const;
     bool saveTeamSettings(const QJsonObject& settings, QString* error = nullptr);
+    // ADR 0140: six characters, made once, that tell what this daemon's tasks make on a computer
+    // from what another daemon's do. Empty when the journal could not keep it.
+    [[nodiscard]] QString daemonLabel();
     [[nodiscard]] std::optional<qint64> teamOfSession(const QString& sessionId) const;
     [[nodiscard]] std::optional<qint64> appendTeamUpdate(const TeamUpdateRecord& update,
                                                          QString* error = nullptr);

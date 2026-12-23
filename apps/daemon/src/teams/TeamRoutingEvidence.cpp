@@ -342,7 +342,8 @@ RoutingEvidence::Result RoutingEvidence::produce(const Team& team, const Task& t
 // What is written about cleaning up after a task says nothing about its work.
 static QStringList cleaningKeys() {
     return {QStringLiteral("merged_worktree_cleanup"), QStringLiteral("workplaces"),
-            QStringLiteral("workplaces_confirmed"), QStringLiteral("workplaces_numbered")};
+            QStringLiteral("workplaces_confirmed"), QStringLiteral("workplaces_numbered"),
+            QStringLiteral("workplace_records")};
 }
 
 RoutingEvidence::RoutingEvidence(Clock clock) : clock_(std::move(clock)) {

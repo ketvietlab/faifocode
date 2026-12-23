@@ -1766,6 +1766,14 @@ Lane nào cũng được: %2</translation>
             <translation>Leader đã xoá worktree %1: phần việc của task đã được merge.</translation>
         </message>
         <message>
+            <source>The leader cleaned up what the task made on this computer: %1.</source>
+            <translation>Leader đã dọn những gì task tạo trên máy này: %1.</translation>
+        </message>
+        <message>
+            <source>The task has no temporary folder of its own: %1</source>
+            <translation>Task không có thư mục tạm riêng: %1</translation>
+        </message>
+        <message>
             <source>First remove the worktrees of the merged work with team_task_cleanup: %1.</source>
             <translation>Trước đó hãy xoá worktree của phần việc đã merge bằng team_task_cleanup: %1.</translation>
         </message>

@@ -42,6 +42,14 @@ struct Reporter final {
 [[nodiscard]] std::optional<TeamError> mark(Task& task, const QJsonObject& mark,
                                             const Reporter& by);
 
+// A folder FaifoCode made for the task, or made again: its id.
+QString daemonPlace(Task& task, const QString& path, const QString& kind);
+// What a cleanup came to: removed, or kept with the reason.
+void cleaned(Task& task, const QString& id, bool removed, const QString& reason,
+             const QString& actor);
+// A place on this computer that is not removed yet, other than the task's worktree.
+[[nodiscard]] bool isLeft(const QJsonObject& place);
+
 // The worktree FaifoCode made for the task, and its removal.
 void worktreeMade(Task& task, const QString& path);
 void worktreeRemoved(Task& task, const QString& path, const QString& actor);
