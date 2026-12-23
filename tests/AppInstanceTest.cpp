@@ -75,7 +75,10 @@ class AppInstanceTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(requests.size(), 1, 10'000);
         QCOMPARE(line(*second), QByteArray("forwarded"));
         QVERIFY(ended(*second));
-        QCOMPARE(requests.constFirst().paths, QStringList{folder});
+        // macOS spells the accent as a character of its own.
+        QCOMPARE(requests.constFirst().paths.size(), 1);
+        QCOMPARE(requests.constFirst().paths.constFirst().normalized(QString::NormalizationForm_C),
+                 folder);
         QCOMPARE(requests.constFirst().activationToken, QStringLiteral("token-1"));
 
         // Without a path it still reaches the app, which then raises its window.
