@@ -328,6 +328,7 @@ faifo::Dialog* teamContextSettings(QWidget* anchor, TeamDirectory* teams,
     });
     dialog->open();
     refresh();
+    team_dialogs::keepFitted(dialog, scroll, form);
     form->limit(team_context::Kind::Leader)->choice()->setFocus();
     return dialog;
 }

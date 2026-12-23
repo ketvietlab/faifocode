@@ -14,14 +14,14 @@
 namespace faifo {
 class Checkbox;
 class Dialog;
-class FieldRow;
-class Radio;
+class SegmentedControl;
 class Select;
 } // namespace faifo
 
 namespace faifocode {
 
 class TeamDirectory;
+class TeamField;
 
 namespace team_review {
 
@@ -40,8 +40,9 @@ inline const QString pullRequest = QStringLiteral("pull_request");
 
 } // namespace team_review
 
-// The three rows, the same in New team and in the team's settings. There `note` follows the
-// place's help: when a change applies.
+// The passes and the place side by side, as two cells of the form's grid, and under them the
+// choice about minor findings; the same in New team and in the team's settings. Only there is
+// `note`, when a change applies, and the choice's own label: New team's checkboxes have none.
 class TeamReviewFields final : public QWidget {
     Q_OBJECT
 
@@ -57,13 +58,11 @@ class TeamReviewFields final : public QWidget {
   private:
     void updateHelp();
 
-    QString note_;
     faifo::Select* rounds_;
-    faifo::Radio* board_;
-    faifo::Radio* pullRequest_;
+    faifo::SegmentedControl* place_;
     faifo::Checkbox* minor_;
-    faifo::FieldRow* roundsRow_;
-    faifo::FieldRow* placeRow_;
+    TeamField* roundsRow_;
+    TeamField* placeRow_;
 };
 
 // The team's Review settings: sends team.update with the three values, and shows the daemon's

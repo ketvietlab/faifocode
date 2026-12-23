@@ -5,7 +5,9 @@
 #include "FaifoDialog.h"
 #include "teams/TeamPageParts.h"
 
+#include <QEvent>
 #include <QLayout>
+#include <QPointer>
 #include <QScrollArea>
 
 namespace faifocode {
@@ -20,6 +22,40 @@ void settle(QWidget* root) {
     if (root->layout())
         root->layout()->activate();
 }
+
+class BodyFit final : public QObject {
+  public:
+    BodyFit(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form)
+        : QObject(form), dialog_(dialog), scroll_(scroll), form_(form) {
+        form->installEventFilter(this);
+        scroll->viewport()->installEventFilter(this);
+        dialog->parentWidget()->installEventFilter(this);
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+                &BodyFit::fit, Qt::QueuedConnection);
+        fit();
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == (watched == form_ ? QEvent::LayoutRequest : QEvent::Resize))
+            fit();
+        return false;
+    }
+
+  private:
+    void fit() {
+        if (fitting_ || !dialog_ || !scroll_)
+            return;
+        fitting_ = true;
+        team_dialogs::fitBody(dialog_, scroll_, form_);
+        // What fitting itself lays out is not a reason to fit again.
+        QMetaObject::invokeMethod(this, [this] { fitting_ = false; }, Qt::QueuedConnection);
+    }
+
+    QPointer<faifo::Dialog> dialog_;
+    QPointer<QScrollArea> scroll_;
+    QWidget* form_;
+    bool fitting_{false};
+};
 
 } // namespace
 
@@ -75,6 +111,10 @@ void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* 
     if (dialog->isVisible() && scroll->minimumHeight() != scroll->maximumHeight())
         fit();
     QMetaObject::invokeMethod(scroll, fit, Qt::QueuedConnection);
+}
+
+void team_dialogs::keepFitted(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form) {
+    new BodyFit(dialog, scroll, form);
 }
 
 } // namespace faifocode

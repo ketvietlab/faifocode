@@ -108,7 +108,22 @@ void TeamFieldGrid::add(QWidget* widget, const int span) {
 }
 
 int TeamFieldGrid::columns(const int width) const {
-    return qMin(most_, width >= px(760) ? 4 : width >= px(360) ? 2 : 1);
+    int across = qMin(most_, width >= px(760) ? 4 : width >= px(360) ? 2 : 1);
+    // A control that does not shrink, such as segments, needs its cell to be as wide.
+    const auto fits = [this, width](const int columns) {
+        const int gap = px(kColumnGap);
+        const qreal column = (width - (columns - 1) * gap) / qreal(columns);
+        for (const Cell& cell : items_) {
+            const int span = qMin(cell.span, columns);
+            if (!cell.item->isEmpty() &&
+                cell.item->minimumSize().width() > qFloor(span * column + (span - 1) * gap))
+                return false;
+        }
+        return true;
+    };
+    while (across > 1 && !fits(across))
+        across /= 2;
+    return across;
 }
 
 void TeamFieldGrid::addItem(QLayoutItem* item) { items_.append({item, 1}); }

@@ -14,4 +14,7 @@ namespace faifocode::team_dialogs {
 // and whenever the content changes height.
 void fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form);
 
+// Fits the body now and again whenever the form, the window or the zoom changes its size.
+void keepFitted(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form);
+
 } // namespace faifocode::team_dialogs
