@@ -259,6 +259,11 @@ for line in sys.stdin:
             finish(session_id, turn_id, thread_id,
                    'The PR is ready.\n\n| Task | Status |\n|---|---|\n| Tests | done |\n\n'
                    'Should I push and open the PR?')
+        elif 'Do not review again' in params.get('prompt', ''):
+            finish(session_id, turn_id, thread_id,
+                   '```faifocode-findings-v1\n' + json.dumps({'version': 1, 'findings': [
+                       {'id': 'f1', 'severity': 'p2', 'impact': 'behavior', 'scope': 'task',
+                        'close_when': 'regression_passes', 'mandatory_rule': False}]}) + '\n```')
         elif 'no-findings' in params.get('prompt', ''):
             finish(session_id, turn_id, thread_id, 'Looks fine.\nVerdict: no findings')
         elif 'with-findings' in params.get('prompt', ''):
