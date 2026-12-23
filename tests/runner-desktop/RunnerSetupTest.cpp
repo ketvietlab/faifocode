@@ -155,9 +155,18 @@ class RunnerSetupTest final : public QObject {
         QVERIFY(limit.within());
     }
 
-    // 120 s: the record the runner keeps loses its end, as with a full disk. Nothing counts as
-    // done. Its own scenario: the Relay lets a runner connect only so often in a minute.
-    void aRecordCutShortIsNotReused() {
+    // 120 s each: the record the runner keeps loses its end, as with a full disk, or gets zeros,
+    // as after a crash. Nothing counts as done. Its own scenario: the Relay lets a runner connect
+    // only so often in a minute.
+    void aDamagedRecordIsNotReused_data() {
+        QTest::addColumn<int>("cut");
+        QTest::addColumn<int>("zeros");
+        QTest::newRow("cut short") << 1 << 0;
+        QTest::newRow("zeros after it") << 0 << 32;
+    }
+    void aDamagedRecordIsNotReused() {
+        QFETCH(int, cut);
+        QFETCH(int, zeros);
         const Limit limit(120'000);
         Rig rig(QStringLiteral("repo-1"));
         QVERIFY(rig.ready());
@@ -176,7 +185,10 @@ class RunnerSetupTest final : public QObject {
         while (kept.hasNext())
             records.append(kept.next());
         QCOMPARE(records.size(), 1);
-        QVERIFY(QFile::resize(records.first(), QFileInfo(records.first()).size() - 1));
+        // A file made longer is filled with zeros.
+        const qint64 size = QFileInfo(records.first()).size();
+        QVERIFY(QFile::resize(records.first(), size - cut + zeros));
+        QCOMPARE(QFileInfo(records.first()).size(), size - cut + zeros);
 
         const QString second = begin(rig);
         QVERIFY(!second.isEmpty());

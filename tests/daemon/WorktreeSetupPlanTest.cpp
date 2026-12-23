@@ -6,6 +6,7 @@
 #include "setup/SetupPlan.h"
 #include "setup/SetupYaml.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QScopeGuard>
@@ -528,7 +529,11 @@ class WorktreeSetupPlanTest final : public QObject {
             {"more without a line end", whole + "x"},
             {"other line ends", QByteArray(whole).replace("\n", "\r\n")},
             {"garbage", QByteArray(400, '\xff')},
-            {"zeros", QByteArray(whole.size(), '\0')}};
+            {"zeros", QByteArray(whole.size(), '\0')},
+            // A shell reads these as if the zeros were not there.
+            {"a zero before it", '\0' + whole},
+            {"a zero after it", whole + '\0'},
+            {"zeros after it", whole + QByteArray(32, '\0')}};
         // Cut inside, at and after every line.
         for (qsizetype end = whole.indexOf('\n'); end >= 0; end = whole.indexOf('\n', end + 1))
             for (const auto size : {end - 1, end, end + 1})
@@ -543,6 +548,12 @@ class WorktreeSetupPlanTest final : public QObject {
             changed.insert(i, lines.at(i));
             changed.insert(i, lines.at(i));
             broken.insert(QStringLiteral("line %1 twice").arg(i), changed.join('\n') + '\n');
+            for (const qsizetype at : {qsizetype{1}, lines.at(i).size() / 2, lines.at(i).size()}) {
+                changed = lines;
+                changed[i].insert(at, '\0');
+                broken.insert(QStringLiteral("a zero in line %1 at %2").arg(i).arg(at),
+                              changed.join('\n') + '\n');
+            }
             changed = lines;
             changed[i] += 'x';
             broken.insert(QStringLiteral("line %1 changed").arg(i), changed.join('\n') + '\n');
@@ -556,11 +567,29 @@ class WorktreeSetupPlanTest final : public QObject {
         auto counts = lines;
         counts[3] = middle ? "2" : "1";
         broken.insert("another count", counts.join('\n') + '\n');
+        // Closed with the right digest, but not as the driver writes it: both readers refuse it.
+        const auto closed = [](const QByteArray& body) -> QByteArray {
+            return body + "end " +
+                   QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex() + '\n';
+        };
+        const QByteArray body = lines.first(lines.size() - 1).join('\n') + '\n';
+        QCOMPARE(closed(body), whole);
+        broken.insert("closed, an empty line more", closed(body + '\n'));
+        broken.insert("closed, an empty line first", closed('\n' + body));
+        broken.insert("closed, a zero more", closed(body + '\0'));
+        for (const auto* const count : {"", "+1", " 1", "1 ", "-1", "0", "99999999999999999999"}) {
+            counts = lines.first(lines.size() - 1);
+            counts[3] = count;
+            broken.insert(QStringLiteral("closed, count '%1'").arg(QLatin1String(count)),
+                          closed(counts.join('\n') + '\n'));
+        }
         for (auto it = broken.cbegin(); it != broken.cend(); ++it)
             QVERIFY2(counted(it.value()) == 0, qPrintable(it.key()));
-        // Every other place to cut it, for the reader that starts no process.
+        // Every other place to cut it or to put a zero, for the reader that starts no process.
         for (qsizetype size = 0; size < whole.size() && !runner; ++size) {
             QVERIFY(write(path, whole.first(size)));
+            QVERIFY2(localState(plan).completed == 0, qPrintable(QString::number(size)));
+            QVERIFY(write(path, QByteArray(whole).insert(size, '\0')));
             QVERIFY2(localState(plan).completed == 0, qPrintable(QString::number(size)));
         }
         QCOMPARE(counted(whole), steps);

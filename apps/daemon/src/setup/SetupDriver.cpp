@@ -106,8 +106,9 @@ finished() {
 "
     done
     [ -n "$closed" ] && [ "$line" = "end $(printf '%s' "$body" | sha)" ] || return 0
-    if IFS= read -r line || [ -n "$line" ]; then return 0; fi
   } <"$state"
+  # The shell drops NUL bytes as it reads, so what it read must also be all the file has.
+  [ "$(printf '%s%s\n' "$body" "$line" | sha)" = "$(sha <"$state")" ] || return 0
   [ "$named." = "$(outputs; printf .)" ] || return 0
   case "$count" in ''|*[!0-9]*) return 0 ;; esac
   [ "$count" -le "$setups" ] || return 0

@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <algorithm>
+
 #ifndef Q_OS_WIN
 #include <sys/utsname.h>
 #endif
@@ -46,7 +48,8 @@ QStringList recordLines(const QByteArray& record) {
     if (record.sliced(last) !=
         "end " + QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex() + '\n')
         return {};
-    return QString::fromUtf8(body).split(u'\n', Qt::SkipEmptyParts);
+    // An empty line counts as one: the driver refuses it too.
+    return QString::fromUtf8(body.chopped(body.isEmpty() ? 0 : 1)).split(u'\n');
 }
 } // namespace
 
@@ -70,8 +73,11 @@ SetupState localState(const SetupPlan& plan) {
         lines.at(1) != plan.setupKey() || lines.at(2) != hostName() ||
         lines.at(4) != inputsDigest(plan))
         return state;
-    bool number = false;
-    const int completed = lines.at(3).toInt(&number);
+    // Digits only, as for the driver: toInt() alone also takes a sign and spaces.
+    const QString& count = lines.at(3);
+    bool number = std::all_of(count.cbegin(), count.cend(),
+                              [](const QChar c) { return c >= u'0' && c <= u'9'; });
+    const int completed = number ? count.toInt(&number) : 0;
     if (!number || completed <= 0 || completed > state.total)
         return state;
     const QDir root(plan.worktree.root);
