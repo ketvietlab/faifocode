@@ -216,6 +216,7 @@ void OwnerWorkspaceWatch::resolveShown() {
     ways_.clear();
     steps_.clear();
     stepDirectories_.clear();
+    touchedSteps_.clear();
     resolveAgain_ = false;
     // Entries share most of their folders.
     QHash<QString, bool> insideCheckout;
@@ -248,9 +249,23 @@ void OwnerWorkspaceWatch::resolveShown() {
         }
 }
 
+bool OwnerWorkspaceWatch::moved(const QString& entry) const {
+    const auto way = ways_.value(entry);
+    return access_.resolvedInside(entry) != way.target || pathSteps(entry) != way.steps;
+}
+
 bool OwnerWorkspaceWatch::pathsMoved() const {
+    return std::any_of(ways_.keyBegin(), ways_.keyEnd(),
+                       [this](const auto& entry) { return moved(entry); });
+}
+
+bool OwnerWorkspaceWatch::pathsMoved(const QSet<QString>& steps) const {
+    if (steps.isEmpty())
+        return false;
     for (auto it = ways_.cbegin(); it != ways_.cend(); ++it)
-        if (access_.resolvedInside(it.key()) != it->target || pathSteps(it.key()) != it->steps)
+        if (std::any_of(it->steps.cbegin(), it->steps.cend(),
+                        [&steps](const auto& step) { return steps.contains(step); }) &&
+            moved(it.key()))
             return true;
     return false;
 }
@@ -465,9 +480,14 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
                                   const bool isDirectory) {
     const QString path = directory + '/' + name;
     bool relevant = false;
-    if (listing &&
-        (name.isEmpty() ? stepDirectories_.contains(directory) : steps_.contains(path))) {
-        resolveAgain_ = true;
+    if (listing && !name.isEmpty() && steps_.contains(path)) {
+        touchedSteps_.insert(path);
+        relevant = true;
+    }
+    if (listing && name.isEmpty() && stepDirectories_.contains(directory)) {
+        for (const auto& step : std::as_const(steps_))
+            if (parentOf(step) == directory)
+                touchedSteps_.insert(step);
         relevant = true;
     }
     if (listing) {
@@ -510,9 +530,9 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
 }
 
 void OwnerWorkspaceWatch::lost(const QString& directory) {
-    resolveAgain_ =
-        resolveAgain_ || std::any_of(steps_.cbegin(), steps_.cend(),
-                                     [&](const auto& path) { return inside(path, directory); });
+    for (const auto& step : std::as_const(steps_))
+        if (inside(step, directory))
+            touchedSteps_.insert(step);
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         if (inside(it.key(), directory))
             changedDirectories_.unite(it.value());
@@ -551,8 +571,9 @@ void OwnerWorkspaceWatch::flush() {
         schedule();
         return;
     }
-    if (resolveAgain_)
+    if (resolveAgain_ || pathsMoved(touchedSteps_))
         followPaths();
+    touchedSteps_.clear();
     // Folders that were removed and made again, as a branch switch does.
     if (watcher_ && !arm()) {
         const QString root = root_;

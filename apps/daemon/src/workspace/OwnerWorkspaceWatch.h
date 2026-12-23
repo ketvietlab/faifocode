@@ -80,6 +80,9 @@ class OwnerWorkspaceWatch final : public QObject {
     void resolveShown();
     // Whether an entry leads elsewhere than resolveShown() found, or gets there another way.
     [[nodiscard]] bool pathsMoved() const;
+    // The same for the entries that pass through one of `steps`.
+    [[nodiscard]] bool pathsMoved(const QSet<QString>& steps) const;
+    [[nodiscard]] bool moved(const QString& entry) const;
     // Resolves the entries again and reports those that lead elsewhere since.
     void followPaths();
     // Watches the wanted directories that are not watched yet and drops the others. What they
@@ -125,6 +128,10 @@ class OwnerWorkspaceWatch final : public QObject {
     QHash<QString, Way> ways_;
     QSet<QString> steps_;
     QSet<QString> stepDirectories_;
+    // The steps something happened to since. Most are files saved by a rename, which lead where
+    // they did: only the entries that pass through them are looked at, not everything that is
+    // shown.
+    QSet<QString> touchedSteps_;
     bool resolveAgain_{false};
     // State of the entries read and not watched yet, by the path the window used.
     QHash<QString, QByteArray> readStates_;
