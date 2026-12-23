@@ -59,6 +59,8 @@ class DaemonClient final : public QObject {
     void setActivityGroupsEnabled(bool enabled) { activityGroupsEnabled_ = enabled; }
     void call(const QString& type, const QJsonObject& payload, const QString& sessionId,
               qint64 generation, ResponseCallback callback, const QString& messageId = {});
+    // Whether a call with `payload` fits one frame. A larger one ends the connection.
+    [[nodiscard]] static bool fitsFrame(const QJsonObject& payload);
     // Remote clients only: speak the protocol over `socket`, which stays owned by the route. A
     // new socket replaces the previous one; null ends the current connection.
     void adoptConnection(QLocalSocket* socket);

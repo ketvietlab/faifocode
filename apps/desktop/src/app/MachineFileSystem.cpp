@@ -57,6 +57,7 @@ WorkspaceFileSystem::ReadResult MachineFileSystem::read(const QString& path) {
     const auto reply = request(QStringLiteral("fs.read"), {{"path", path}}, &error);
     if (!error.isEmpty())
         return {false, error, {}, {}};
+    emit fileUsed();
     return {true,
             {},
             QByteArray::fromBase64(reply.value("content_base64").toString().toLatin1()),
@@ -94,6 +95,10 @@ WorkspaceFileSystem::Result MachineFileSystem::makeDirectory(const QString& path
     return changed(QStringLiteral("fs.mkdir"), {{"path", path}}, path);
 }
 
+void MachineFileSystem::showDirectories(const QStringList& directories) {
+    emit directoriesShown(directories);
+}
+
 WorkspaceFileSystem::Result
 MachineFileSystem::changed(const QString& type, const QJsonObject& payload, const QString& path) {
     QString error;
@@ -101,6 +106,8 @@ MachineFileSystem::changed(const QString& type, const QJsonObject& payload, cons
     if (!error.isEmpty())
         return {false, error, {}};
     emit directoryChanged(QFileInfo(path).path());
+    emit entryChanged();
+    emit fileUsed();
     return {true, {}, reply.value("sha256").toString().toLatin1()};
 }
 

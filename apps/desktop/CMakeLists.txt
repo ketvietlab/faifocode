@@ -145,6 +145,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamGoal.h
     src/teams/TeamGoal.cpp
     src/teams/TeamDialogs.h
+    src/teams/TeamEnterpriseNotice.cpp
+    src/teams/TeamEnterpriseNotice.h
     src/teams/TeamPage.cpp
     src/teams/TeamPagePlanning.cpp
     src/teams/TeamPagePlanDocument.cpp
@@ -297,6 +299,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineWatch.cpp
     src/app/MachineSearch.cpp
     src/app/MachineSearchMatcher.cpp
     src/app/MainWindowMachineSearch.cpp
@@ -304,6 +307,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineWatch.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
     src/app/MainWindowRepositoryRemoval.cpp

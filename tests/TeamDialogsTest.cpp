@@ -3,6 +3,7 @@
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamDialogs.h"
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
 #include "FaifoDialog.h"
@@ -23,6 +24,7 @@
 #include "teams/TeamTurnBudget.h"
 #include "ui/Theme.h"
 
+#include <QAccessible>
 #include <QApplication>
 #include <QDir>
 #include <QJsonArray>
@@ -272,7 +274,10 @@ class TeamDialogsTest final : public QObject {
         faifo::Dialog* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
         auto* form = dialog->findChild<NewTeamForm*>();
         QTRY_VERIFY(form->budgetField()->isVisible());
-        QVERIFY(dialog->card()->geometry().contains(
+        // Below the review settings the form scrolls to it.
+        dialog->findChild<QScrollArea*>("teamDialogScroll")
+            ->ensureWidgetVisible(form->budgetField());
+        QTRY_VERIFY(dialog->card()->geometry().contains(
             QRect(form->budgetField()->mapTo(dialog->card(), QPoint()), form->budgetField()->size())
                 .translated(dialog->card()->pos())));
         const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_BUDGET_CAPTURE");
@@ -513,6 +518,19 @@ class TeamDialogsTest final : public QObject {
                     .arg(when)
                     .arg(requirements->height())
                     .arg(requirements->heightForWidth(requirements->width()));
+            const auto* minor = form->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+            if (minor->height() < minor->heightForWidth(minor->width()))
+                return QStringLiteral("%1: the minor findings label is cut off (%2 < %3)")
+                    .arg(when)
+                    .arg(minor->height())
+                    .arg(minor->heightForWidth(minor->width()));
+            const auto* notice = form->findChild<faifo::Banner*>("teamEnterpriseNotice");
+            for (const QLabel* label : notice->findChildren<QLabel*>())
+                if (label->wordWrap() && label->height() < label->heightForWidth(label->width()))
+                    return QStringLiteral("%1: the notice is cut off (%2 < %3)")
+                        .arg(when)
+                        .arg(label->height())
+                        .arg(label->heightForWidth(label->width()));
             const QRect card = dialog->card()->geometry();
             if (card.left() < 0 || card.right() >= dialog->parentWidget()->width())
                 return QStringLiteral("%1: the card leaves the window").arg(when);
@@ -565,6 +583,44 @@ class TeamDialogsTest final : public QObject {
         dialog->reject();
         problems.removeAll(QString{});
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+    }
+
+    // What a team costs stands above every field, for a screen reader too, and stops nothing:
+    // Create sends the team without anything to acknowledge.
+    void theNoticeSaysWhatATeamIsForAndStopsNothing() {
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
+        auto* form = dialog->findChild<NewTeamForm*>();
+        const auto notices = form->findChildren<faifo::Banner*>("teamEnterpriseNotice");
+        QCOMPARE(notices.size(), 1);
+        faifo::Banner* notice = notices.first();
+        QCOMPARE(notice->tone(), faifo::BannerTone::Warning);
+        QVERIFY(notice->title().contains("enterprise-scale"));
+        for (const char* said : {"time and tokens", "small or quick task", "one conversation"})
+            QVERIFY2(notice->message().contains(QLatin1String(said)), said);
+        QTRY_VERIFY(notice->isVisible());
+        QTRY_VERIFY(notice->geometry().bottom() <
+                    form->findChild<QWidget*>("teamContextColumn")->y());
+        // Seen on opening, before any scrolling, and there is nothing to close it with.
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
+        QTRY_VERIFY(scroll->viewport()->rect().contains(
+            QRect(notice->mapTo(scroll->viewport(), QPoint{}), notice->size())));
+        QVERIFY(!notice->action());
+        QAccessibleInterface* spoken = QAccessible::queryAccessibleInterface(notice);
+        QVERIFY(spoken);
+        QCOMPARE(spoken->text(QAccessible::Name), notice->title());
+        QCOMPARE(spoken->text(QAccessible::Description), notice->message());
+        QVERIFY(!spoken->state().invisible);
+
+        form->nameField()->setText("Checkout");
+        auto* create = dialog->findChild<faifo::Button*>("teamCreateButton");
+        QVERIFY(create->isEnabled());
+        create->click();
+        QCOMPARE(daemon_.sent.size(), 1);
+        QCOMPARE(daemon_.sent.first().first, QStringLiteral("team.create"));
     }
 
     void columnsReflowAndKeepTheFooterReachable_data() {

@@ -379,12 +379,20 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostQuestions.cpp
     src/runtime/SessionHostTurns.cpp
     src/runtime/SessionHostTranscriptWindow.cpp
+    src/workspace/DirectoryWatcher.cpp
+    src/workspace/DirectoryWatcher.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
     src/workspace/OwnerTrash.cpp
     src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceWatch.cpp
+    src/workspace/OwnerWorkspaceWatch.h
+    src/workspace/PathSteps.cpp
+    src/workspace/PathSteps.h
+    src/workspace/WorktreeDirectories.cpp
+    src/workspace/WorktreeDirectories.h
     src/workspace/OwnerWorkspaceSearch.cpp
     src/workspace/OwnerWorkspaceSearch.h
     src/workspace/PinnedWorktree.cpp
