@@ -236,6 +236,15 @@ Qt application shell
   The registry tracks running viewers
   across worktrees, and stops them on a browser close or FaifoCode Stop command.
   Edit opens the existing in-app Atlas Builder in the current worktree.
+- In a Linux machine's window the Atlases are the machine's
+  ([decision](decisions/2026-12-22-linux-machine-atlas.md)). `AtlasIndex` asks the
+  machine's daemon instead of reading this disk, and `MachineAtlasCopies`
+  (`modules/atlas/src/machine`) keeps one private copy of each open bundle in the app's
+  cache folder. The tab, the Builder's preview and the browser viewer serve that copy with
+  the local KetAtlas and `--read-only`; a renderer the bundle names never runs. An Atlas is
+  identified by its machine and its path there (`AtlasDescriptor::atlasId`), and the served
+  folder is a separate value. `MainWindowMachineAtlas.cpp` connects the copies to the
+  window's `DaemonClient` and adds the open bundles to its one `fs.watch` set.
 - Completed assistant messages can show compact Atlas result cards from explicit
   local Markdown links to `*.ketatlas/atlas.json`. The original message remains
   the receipt source for live and replay; code blocks, raw HTML, remote URLs and

@@ -4,13 +4,13 @@ Status: accepted
 Date: 2026-12-22
 
 Settles how Atlas works in a machine window ([ADR 0144](0144-machine-windows.md)) for the SSH route.
-Nothing here is built yet. It depends on two changes that are not merged when this is written:
-`fs.watch/1` (watching a machine's files) and `fs.parts/1` (files up to 16 MiB). The limits are
-design choices, not measurements, unless the text says measured.
+It builds on `fs.watch/1` (watching a machine's files) and `fs.parts/1` (files up to 16 MiB). The
+limits are design choices, not measurements, unless the text says measured.
 
 ## Context
 
-A machine window refuses Atlas, because every part of it reads this computer's disk:
+Before this decision a machine window refused Atlas, because every part of it reads this computer's
+disk:
 
 - **Finding.** `AtlasIndex` runs `git ls-files` and reads each `*.ketatlas/atlas.json`.
 - **Viewing.** `AtlasProcess` runs `ketatlas serve` on a free loopback port for the in-app WebView.
@@ -72,9 +72,9 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
 
 | Request | Reply |
 | --- | --- |
-| `fs.find_bundles` `{path}` | The checkout's bundles: relative path, title, description, flows, screens, size and revision |
-| `fs.list_bundle` `{path}` | Every file of one bundle: relative name, size and SHA-256 |
-| `fs.read_bundle` `{path, files}` | The content of up to 64 small files, at most 512 KiB together |
+| `fs.find_bundles` `{path, manifest?}` | The checkout's bundles: relative path, title, description, flows, number of screens, and the manifest's size and time. With `manifest`, only that one, for a result card |
+| `fs.list_bundle` `{path}` | Every file of one bundle: relative name, size and SHA-256; and how many entries were left out |
+| `fs.read_bundle` `{path, files}` | The content of up to 64 small files, at most 512 KiB together. Each is named with its size and SHA-256 from the listing |
 
 - `fs.find_bundles` runs `AtlasIndex::scan`, which the daemon already links. Its Git ignore rules,
   excluded folders and the 4 MiB manifest limit are those of a local window.
@@ -86,7 +86,9 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
 - `fs.list_bundle` applies the limits of section 4 itself. It first walks the folder and adds up the
   sizes, and stops with `too_large` at the first entry that passes a limit. Hashing starts only for
   a bundle within the limits, and stops the same way if the files grow meanwhile. The walk also
-  stops after 20,000 entries, counting those it leaves out.
+  stops after 20,000 entries, counting those it leaves out, and below 32 folders.
+- Replies stay within the connection's 1 MiB frame: the names of a listing may take 448 KiB, and the
+  found bundles 768 KiB, after which the reply says that it is `truncated`.
 - Scanning and hashing run off the daemon's main thread.
 
 On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on this machine."
@@ -101,7 +103,7 @@ On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on t
 - The path must resolve inside a registered worktree and name a `*.ketatlas` folder.
 - Only regular files are listed. Symlinks, devices, pipes, dotfiles and names that are not valid
   UTF-8 are left out and counted, so the window can say so. A symlink is left out even if it stays
-  inside the bundle.
+  inside the bundle. A bundle whose own folder is a symlink fails with `linked`.
 - Listing, hashing and `fs.read_bundle` open files with the daemon's existing `openBeneath`. It goes
   down from the worktree's resolved root one descriptor at a time and follows no symlink in any part
   of the path. It opens without blocking, so a pipe cannot hang the daemon, and checks the file type
@@ -113,12 +115,15 @@ On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on t
 
 **On this computer**
 
-- The copy lives in a new folder with owner-only access, below the app's temporary folder. The app
-  chooses that folder's name; no machine path is used for it.
+- The copy lives in a new folder with owner-only access, below the app's cache folder. The app
+  chooses that folder's name; no machine path is used for it. The system's temporary folder does not
+  work: macOS removes files there that were not used for some days, also of a running app.
 - Names are checked again before writing: relative, no `..`, no empty part, no leading dot.
 - Names that this computer's disk could take for one file do not open, and the message names both.
   That covers names that differ only in case (`Home.html`, `home.html`) or only in Unicode form (`é`
-  as one character, NFC, or as `e` and an accent, NFD), and a file named like a folder in this way.
+  as one character, NFC, or as `e` and an accent, NFD), a file named like a folder in this way, and
+  one folder spelled in two ways (`Screens/a.html`, `screens/b.html`). On Windows, names that Win32
+  reads as something else do not open either.
   Names are compared after normalization and case folding, on every platform, without asking the disk.
 - KetAtlas gets the copy as its only root, with `--read-only`.
 - **A renderer never runs.** `atlas.renderer.json` names a command from the machine, and
@@ -160,8 +165,8 @@ the viewer's loopback port, as today.
    worktree and bundle, as in a local window.
 6. **Bundle or worktree gone.** The tab says so and keeps the last copy until it is closed.
 7. **Close.** Closing the tab stops the viewer and deletes the copy. An external browser view holds
-   the copy until its viewer ends. Copies left by a crash are deleted at the next start, only inside
-   the app's own folder and only when no running app holds them.
+   the copy until its viewer ends. Copies left by a crash are deleted when the app next shows a
+   machine's window, only inside the app's own folder and only when no running app holds them.
 
 Several tabs and the browser view of one bundle share one copy.
 
@@ -171,7 +176,8 @@ Several tabs and the browser view of one bundle share one copy.
 | Size of a bundle | 64 MiB |
 | Size of a file | 16 MiB, from `fs.parts/1` |
 | Entries visited in a bundle's folder | 20,000, including those left out |
-| Bundle requests in flight | 4 of the 16 that `DaemonClient` allows |
+| Bundle requests in flight | 4 for each copy, of the 16 that `DaemonClient` allows |
+| Watched for open bundles | 500 folders and 400 files, of the 2,000 and 1,000 of a connection |
 | New listings after a `conflict` | 3 for each update |
 
 Above a limit the bundle does not open, and the message names the limit. It is never shown with
@@ -180,22 +186,25 @@ files missing without saying so.
 ### 5. What is reused
 
 - **`fs.watch/1`.** A connection has one watch set, and each request replaces all of it. The window's
-  existing owner of that set therefore adds the folders of open bundles to those of the Explorer and
-  the editor. Atlas does not send `fs.watch` itself. The set's `git` notices cover the list of
-  bundles. When the state is `limited`, or the daemon has no watch, a Refresh button does the same.
+  existing owner of that set therefore adds the open bundles to those of the Explorer and the editor.
+  Atlas does not send `fs.watch` itself. A watched folder reports what is added, renamed or removed,
+  but not a file written in place, so the set names the files of a bundle as well as its folders. A
+  bundle that does not fit what the table above allows is followed by the checkout's `git` notices
+  when it lies in the window's checkout. Those notices also cover the list of bundles. When neither
+  works (another checkout, a `limited` watch, or a daemon without one), the tab says that changes do
+  not show by themselves and has a Refresh button. The Atlas list of a machine always has one.
 - **`fs.parts/1`.** Files above 512 KiB, with its revision check, then the SHA-256 of the whole file.
 - **Machine images.** The same approach to private temporary files. The code is shared only if a
   common part becomes clear.
 - **`AtlasProcess`, `AtlasTab` and the Builder's preview.** They work on the copy. The Builder's own
   folder watch sees the copy change, so it needs no second mechanism.
 
-### 6. What has to change in the desktop
+### 6. What changes in the desktop
 
 - `AtlasIndex` gets a source: the local scan as today, or the machine's requests.
-- `AtlasDescriptor` separates identity from the served folder. Code that compares `atlas.path`
-  compares the machine too. `MainWindow::openAtlas` looks for an open tab in every window by path
-  alone, so today a local window could be raised for a machine's bundle at the same path.
-  `ManagedAtlasViewers` keys its running viewers by path in the same way.
+- `AtlasDescriptor` separates identity from the served folder. Code that compared `atlas.path` alone
+  compares `atlasId()`, which has the machine too: `MainWindow::openAtlas`, which looks for an open
+  tab in every window, and `ManagedAtlasViewers`, which keys its running viewers.
 - Paths given to an agent, shown to the user or opened in the editor are the machine's. Only the
   viewer sees the folder of the copy.
 - Wherever the app opens a file of a bundle, it opens the file on the machine. Links from a screen to

@@ -454,7 +454,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   changes made on the machine without Refresh (`fs.watch/1`). Discard Changes
   (`git.discard/1`), choosing and creating worktrees (`git.worktrees/1`) and
   removing a repository from the machine's list work there too. Search, Replace
-  All and Quick Open run on the machine through its daemon (`search/1`). A Linux
+  All and Quick Open run on the machine through its daemon (`search/1`). Atlas lists
+  the machine's bundles and shows an open one from a private copy that follows it
+  (`fs.bundles/1`); nothing is installed on the machine, and renderers do not run. A Linux
   daemon can run terminals (`pty/1`), but the window does not show them yet. The
   window's terminal is a later phase.
 
