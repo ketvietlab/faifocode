@@ -662,8 +662,12 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                           QT_TRANSLATE_NOOP("Team", "reviewed, nonblocking preferences only")),
                 updates);
             told(!noFindings, false);
-            completion::seal(*team, *task, byLeader ? "leader_review" : "independent_review",
-                             reviewerSession, host_->completionRepository(*team, *task));
+            // Without a record the task does not stay Ready: commit() blocks it.
+            if (!completion::seal(*team, *task, byLeader ? "leader_review" : "independent_review",
+                                  reviewerSession,
+                                  host_->completionRepository(*team, *task).value_or(QString{})))
+                qWarning("Team %lld: %s was not accepted: the verdict is not from its reviewer.",
+                         static_cast<long long>(team->id), qUtf8Printable(task->id));
             offerMerges(*team, updates);
         } else {
             addHistory(

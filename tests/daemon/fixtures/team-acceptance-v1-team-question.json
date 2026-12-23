@@ -1,0 +1,875 @@
+{
+    "automatic_turns": 10,
+    "changed_at": "2026-12-23T15:23:44.077Z",
+    "context_reset": "task_and_threshold",
+    "context_reset_idle_minutes": 60,
+    "context_reset_tokens": 0,
+    "context_reset_turns": 12,
+    "contexts": {
+    },
+    "created_at": "2026-12-23T15:23:43.807Z",
+    "decisions": [
+        {
+            "answer": "",
+            "answered_at": "",
+            "changed_revision": 3,
+            "choices": [
+                "This one",
+                "The next"
+            ],
+            "context": "Made for a test.",
+            "id": "D-1",
+            "kind": "question",
+            "question": "Which release takes the cart?",
+            "raised_at": "2026-12-23T15:23:43.809Z",
+            "raised_by": "lead",
+            "reason": "",
+            "recommended": "This one",
+            "state": "open",
+            "task_id": ""
+        }
+    ],
+    "developer_fixes_minor": true,
+    "execution_policy": "ask",
+    "goal": "",
+    "held": [
+    ],
+    "id": "1",
+    "integration_branch": "integration",
+    "language": "auto",
+    "last_routing_decision": {
+    },
+    "leader_compact_tokens": 150000,
+    "leader_started": false,
+    "leader_writes_requirements": true,
+    "max_rounds": 2,
+    "members": [
+        {
+            "joined_at": "2026-12-23T15:23:43.807Z",
+            "name": "Lead",
+            "role": "leader",
+            "session_id": "lead"
+        },
+        {
+            "joined_at": "2026-12-23T15:23:43.807Z",
+            "lane": "Web",
+            "name": "Dev 1",
+            "role": "developer",
+            "session_id": "dev1"
+        },
+        {
+            "joined_at": "2026-12-23T15:23:43.807Z",
+            "lane": "Api",
+            "name": "Dev 2",
+            "role": "developer",
+            "session_id": "dev2"
+        },
+        {
+            "joined_at": "2026-12-23T15:23:43.807Z",
+            "name": "Reviewer",
+            "role": "reviewer",
+            "session_id": "rev"
+        }
+    ],
+    "members_revision": 1,
+    "merge_policy": "leader",
+    "name": "Checkout",
+    "next_decision": 2,
+    "next_task": 5,
+    "open_decisions": 1,
+    "outbox": [
+    ],
+    "paused": false,
+    "paused_reason": "",
+    "plan_approved": true,
+    "planning": false,
+    "planning_document_mode": false,
+    "provider": "",
+    "quiesced": false,
+    "quiesced_reason": "",
+    "relocations": [
+    ],
+    "repository": "/repo",
+    "review_place": "board",
+    "review_queue": [
+    ],
+    "review_waiting": [
+    ],
+    "reviewer_compact_tokens": 0,
+    "reviewing": "",
+    "reviewing_message": "",
+    "reviews": [
+        {
+            "queue": [
+            ],
+            "reviewer": "rev",
+            "reviewing": "",
+            "reviewing_message": ""
+        }
+    ],
+    "revision": 56,
+    "settings_revision": 1,
+    "sidebar_repository": "/repo",
+    "tasks": [
+        {
+            "assignment_held": false,
+            "base_commit": "base",
+            "began_work": true,
+            "branch": "team/1/T-1",
+            "branch_slug": "cart-model",
+            "branch_type": "feat",
+            "changed_revision": 15,
+            "completion_acceptance": {
+                "actor": "rev",
+                "at": "2026-12-23T15:23:43.872Z",
+                "context": "3446cdf8f76caaa442bdf0b75be3780b3e1d8ac96879b0bb0cc12637a8cde8f0",
+                "head": "9ab17b6ffe6fed2e5fc03d32e33d041588c63ccb",
+                "repository_id": "816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd",
+                "source": "independent_review",
+                "version": 1
+            },
+            "criteria": [
+                {
+                    "met": true,
+                    "text": "The total adds up"
+                },
+                {
+                    "met": true,
+                    "text": "The page shows it"
+                }
+            ],
+            "criteria_met": 2,
+            "depends_on": [
+            ],
+            "description": "Made for a test.",
+            "head_commit": "9ab17b6ffe6fed2e5fc03d32e33d041588c63ccb",
+            "history": [
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.814Z",
+                    "kind": "created",
+                    "text": "Created by Lead, branch feat/cart-model-t1."
+                },
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.819Z",
+                    "data": {
+                        "from": "",
+                        "to": "dev1"
+                    },
+                    "kind": "owner",
+                    "text": "Assigned to Dev 1 by Lead."
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.838Z",
+                    "data": {
+                        "from": "todo",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "todo → in_progress"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.844Z",
+                    "data": {
+                        "index": 0,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 1: The total adds up"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.844Z",
+                    "data": {
+                        "index": 1,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 2: The page shows it"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.857Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "in_review"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → in_review"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.862Z",
+                    "data": {
+                        "place": "board",
+                        "reviewer": "Reviewer",
+                        "round": 1
+                    },
+                    "kind": "review",
+                    "text": "Review round 1 of 2 sent to Reviewer."
+                },
+                {
+                    "actor": "rev",
+                    "at": "2026-12-23T15:23:43.872Z",
+                    "data": {
+                        "effective_outcome": "no_findings",
+                        "place": "board",
+                        "round": 1,
+                        "text": "Verdict: no findings",
+                        "verdict": "no_findings"
+                    },
+                    "kind": "verdict",
+                    "text": "Round 1: no findings."
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.872Z",
+                    "data": {
+                        "from": "in_review",
+                        "to": "ready"
+                    },
+                    "kind": "state",
+                    "text": "in_review → ready: reviewed, no findings"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.872Z",
+                    "kind": "merge",
+                    "text": "Ready for the leader to merge into integration."
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.875Z",
+                    "data": {
+                        "from": "ready",
+                        "to": "done"
+                    },
+                    "kind": "state",
+                    "text": "ready → done: integration contains it"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.875Z",
+                    "data": {
+                        "branch": "team/1/T-1",
+                        "commit": "9ab17b6ffe6fed2e5fc03d32e33d041588c63ccb",
+                        "integration_branch": "integration"
+                    },
+                    "kind": "merged",
+                    "text": "integration contains it"
+                }
+            ],
+            "id": "T-1",
+            "lane": "Web",
+            "leader_may_merge": false,
+            "merge_offered": true,
+            "missing_verdicts": 0,
+            "owner": "dev1",
+            "pass_limit": 2,
+            "pull_request": "",
+            "question": "",
+            "resume_state": "",
+            "review_block": "",
+            "review_comment": "",
+            "review_place": "board",
+            "reviewer": "rev",
+            "round": 1,
+            "round_limit": 2,
+            "state": "done",
+            "title": "Cart model",
+            "worktree": "/wt/T-1"
+        },
+        {
+            "assignment_held": false,
+            "base_commit": "base",
+            "began_work": true,
+            "branch": "team/1/T-2",
+            "branch_slug": "cart-page",
+            "branch_type": "feat",
+            "changed_revision": 27,
+            "completion_acceptance": {
+                "actor": "rev",
+                "at": "2026-12-23T15:23:43.964Z",
+                "context": "f15e33727470f7eee0f8c7fac032a72358234c5b948b5215d3158766676e0e76",
+                "head": "c0ac44dde122bccc2f946491f9208357f651f959",
+                "repository_id": "816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd",
+                "source": "independent_review",
+                "version": 1
+            },
+            "criteria": [
+                {
+                    "met": true,
+                    "text": "The total adds up"
+                },
+                {
+                    "met": true,
+                    "text": "The page shows it"
+                }
+            ],
+            "criteria_met": 2,
+            "depends_on": [
+                "T-1"
+            ],
+            "description": "Made for a test.",
+            "head_commit": "c0ac44dde122bccc2f946491f9208357f651f959",
+            "history": [
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.885Z",
+                    "kind": "created",
+                    "text": "Created by Lead, branch feat/cart-page-t2."
+                },
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.898Z",
+                    "data": {
+                        "from": "",
+                        "to": "dev1"
+                    },
+                    "kind": "owner",
+                    "text": "Assigned to Dev 1 by Lead."
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.920Z",
+                    "data": {
+                        "from": "todo",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "todo → in_progress"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.925Z",
+                    "data": {
+                        "index": 0,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 1: The total adds up"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.925Z",
+                    "data": {
+                        "index": 1,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 2: The page shows it"
+                },
+                {
+                    "actor": "dev1",
+                    "at": "2026-12-23T15:23:43.937Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "in_review"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → in_review"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.944Z",
+                    "data": {
+                        "place": "board",
+                        "reviewer": "Reviewer",
+                        "round": 1
+                    },
+                    "kind": "review",
+                    "text": "Review round 1 of 2 sent to Reviewer."
+                },
+                {
+                    "actor": "rev",
+                    "at": "2026-12-23T15:23:43.963Z",
+                    "data": {
+                        "effective_outcome": "no_findings",
+                        "place": "board",
+                        "round": 1,
+                        "text": "Verdict: no findings",
+                        "verdict": "no_findings"
+                    },
+                    "kind": "verdict",
+                    "text": "Round 1: no findings."
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.963Z",
+                    "data": {
+                        "from": "in_review",
+                        "to": "ready"
+                    },
+                    "kind": "state",
+                    "text": "in_review → ready: reviewed, no findings"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.964Z",
+                    "kind": "merge",
+                    "text": "Ready for the leader to merge into integration."
+                }
+            ],
+            "id": "T-2",
+            "lane": "Web",
+            "leader_may_merge": false,
+            "merge_offered": true,
+            "missing_verdicts": 0,
+            "owner": "dev1",
+            "pass_limit": 2,
+            "pull_request": "",
+            "question": "",
+            "resume_state": "",
+            "review_block": "",
+            "review_comment": "",
+            "review_place": "board",
+            "reviewer": "rev",
+            "round": 1,
+            "round_limit": 2,
+            "state": "ready",
+            "title": "Cart page",
+            "worktree": "/wt/T-2"
+        },
+        {
+            "assignment_held": false,
+            "base_commit": "base",
+            "began_work": true,
+            "branch": "team/1/T-3",
+            "branch_slug": "cart-label",
+            "branch_type": "feat",
+            "changed_revision": 42,
+            "completion_acceptance": {
+                "actor": "dev2",
+                "at": "2026-12-23T15:23:44.018Z",
+                "context": "d1f71009efaa26d2890f805db1b33c987212561e91ecc8c17acbbfcefdbda7a4",
+                "head": "cccccccccccccccccccccccccccccccccccccccc",
+                "repository_id": "816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd",
+                "source": "developer_verified_fix",
+                "version": 1
+            },
+            "criteria": [
+                {
+                    "met": true,
+                    "text": "The total adds up"
+                },
+                {
+                    "met": true,
+                    "text": "The page shows it"
+                }
+            ],
+            "criteria_met": 2,
+            "depends_on": [
+            ],
+            "description": "Made for a test.",
+            "head_commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "history": [
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.971Z",
+                    "kind": "created",
+                    "text": "Created by Lead, branch feat/cart-label-t3."
+                },
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:43.976Z",
+                    "data": {
+                        "from": "",
+                        "to": "dev2"
+                    },
+                    "kind": "owner",
+                    "text": "Assigned to Dev 2 by Lead."
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:43.988Z",
+                    "data": {
+                        "from": "todo",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "todo → in_progress"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:43.992Z",
+                    "data": {
+                        "index": 0,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 1: The total adds up"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:43.992Z",
+                    "data": {
+                        "index": 1,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 2: The page shows it"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:43.997Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "in_review"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → in_review"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:43.999Z",
+                    "data": {
+                        "place": "board",
+                        "reviewer": "Reviewer",
+                        "round": 1
+                    },
+                    "kind": "review",
+                    "text": "Review round 1 of 2 sent to Reviewer."
+                },
+                {
+                    "actor": "rev",
+                    "at": "2026-12-23T15:23:44.010Z",
+                    "data": {
+                        "effective_outcome": "findings",
+                        "place": "board",
+                        "round": 1,
+                        "text": "```faifocode-findings-v1\n{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p2\",\"impact\":\"behavior\",\"scope\":\"task\",\"close_when\":\"regression_passes\",\"mandatory_rule\":false}]}\n```\nVerdict: findings",
+                        "verdict": "findings"
+                    },
+                    "kind": "verdict",
+                    "text": "Round 1: findings."
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:44.010Z",
+                    "data": {
+                        "from": "in_review",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "in_review → in_progress: review round 1 found issues"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.015Z",
+                    "kind": "note",
+                    "text": "Cart tests on ccccccccc: 12 passed."
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.017Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "in_review"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → in_review"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.017Z",
+                    "data": {
+                        "at": "2026-12-23T15:23:44.017Z",
+                        "resolutions": [
+                            {
+                                "actor": "dev2",
+                                "at": "2026-12-23T15:23:44.017Z",
+                                "close_when": "regression_passes",
+                                "evidence": "d2e80be772b66a0322bfff3903a7bf975b9626c995920c043bc48ccaa4b9d425",
+                                "id": "f1",
+                                "impact": "behavior",
+                                "mandatory_rule": false,
+                                "owner": "",
+                                "reason": "",
+                                "receipt": "",
+                                "resolved_revision": "cccccccccccccccccccccccccccccccccccccccc",
+                                "scope": "task",
+                                "severity": "p2",
+                                "status": "fixed_by_developer"
+                            }
+                        ],
+                        "reviewed_revision": "c06e25d419b5faad518932731f0d8f2983d6485a",
+                        "revision": "cccccccccccccccccccccccccccccccccccccccc",
+                        "route": "developer_verified_fix"
+                    },
+                    "kind": "findings_resolved",
+                    "text": "P2 findings fixed by the developer and checked again; no further review pass."
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.017Z",
+                    "data": {
+                        "from": "in_review",
+                        "to": "ready"
+                    },
+                    "kind": "state",
+                    "text": "in_review → ready: p2 findings fixed by the developer"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:44.018Z",
+                    "kind": "merge",
+                    "text": "Ready for the leader to merge into integration."
+                }
+            ],
+            "id": "T-3",
+            "lane": "Web",
+            "leader_may_merge": false,
+            "merge_offered": true,
+            "missing_verdicts": 0,
+            "owner": "dev2",
+            "pass_limit": 2,
+            "pull_request": "",
+            "question": "",
+            "resume_state": "",
+            "review_block": "",
+            "review_comment": "",
+            "review_findings": {
+                "findings": [
+                    {
+                        "actor": "dev2",
+                        "at": "2026-12-23T15:23:44.017Z",
+                        "close_when": "regression_passes",
+                        "evidence": "d2e80be772b66a0322bfff3903a7bf975b9626c995920c043bc48ccaa4b9d425",
+                        "id": "f1",
+                        "impact": "behavior",
+                        "mandatory_rule": false,
+                        "owner": "",
+                        "reason": "",
+                        "receipt": "",
+                        "resolved_revision": "cccccccccccccccccccccccccccccccccccccccc",
+                        "scope": "task",
+                        "severity": "p2",
+                        "status": "fixed_by_developer"
+                    }
+                ],
+                "legacy": false,
+                "reviewer": "rev",
+                "revision": "c06e25d419b5faad518932731f0d8f2983d6485a",
+                "round": 1,
+                "version": 1
+            },
+            "review_place": "board",
+            "reviewer": "rev",
+            "round": 1,
+            "round_limit": 2,
+            "state": "ready",
+            "title": "Cart label",
+            "worktree": "/wt/T-3"
+        },
+        {
+            "assignment_held": false,
+            "base_commit": "base",
+            "began_work": true,
+            "branch": "team/1/T-4",
+            "branch_slug": "cart-icon",
+            "branch_type": "feat",
+            "changed_revision": 56,
+            "completion_acceptance": {
+                "actor": "user",
+                "at": "2026-12-23T15:23:44.077Z",
+                "context": "620d5a79518540530049c6877630536fb16e3bccd50feb098aaac61a0daada57",
+                "head": "65e363b2dfc8d7b6ab30833df75a403965e103b8",
+                "repository_id": "816fc349d3faebf805d1bed70fce7e14754cad5251c77dda31c414ee961a0bdd",
+                "source": "owner_acceptance",
+                "version": 1
+            },
+            "criteria": [
+                {
+                    "met": true,
+                    "text": "The total adds up"
+                },
+                {
+                    "met": true,
+                    "text": "The page shows it"
+                }
+            ],
+            "criteria_met": 2,
+            "depends_on": [
+            ],
+            "description": "Made for a test.",
+            "head_commit": "65e363b2dfc8d7b6ab30833df75a403965e103b8",
+            "history": [
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:44.020Z",
+                    "kind": "created",
+                    "text": "Created by Lead, branch feat/cart-icon-t4."
+                },
+                {
+                    "actor": "lead",
+                    "at": "2026-12-23T15:23:44.022Z",
+                    "data": {
+                        "from": "",
+                        "to": "dev2"
+                    },
+                    "kind": "owner",
+                    "text": "Assigned to Dev 2 by Lead."
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.031Z",
+                    "data": {
+                        "from": "todo",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "todo → in_progress"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.039Z",
+                    "data": {
+                        "index": 0,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 1: The total adds up"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.039Z",
+                    "data": {
+                        "index": 1,
+                        "met": true
+                    },
+                    "kind": "met",
+                    "text": "Met criterion 2: The page shows it"
+                },
+                {
+                    "actor": "dev2",
+                    "at": "2026-12-23T15:23:44.050Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "in_review"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → in_review"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:44.054Z",
+                    "data": {
+                        "place": "board",
+                        "reviewer": "Reviewer",
+                        "round": 1
+                    },
+                    "kind": "review",
+                    "text": "Review round 1 of 2 sent to Reviewer."
+                },
+                {
+                    "actor": "rev",
+                    "at": "2026-12-23T15:23:44.066Z",
+                    "data": {
+                        "effective_outcome": "findings",
+                        "place": "board",
+                        "round": 1,
+                        "text": "```faifocode-findings-v1\n{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p1\",\"impact\":\"behavior\",\"scope\":\"task\",\"close_when\":\"regression_passes\",\"mandatory_rule\":false}]}\n```\nVerdict: findings",
+                        "verdict": "findings"
+                    },
+                    "kind": "verdict",
+                    "text": "Round 1: findings."
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:44.066Z",
+                    "data": {
+                        "from": "in_review",
+                        "to": "in_progress"
+                    },
+                    "kind": "state",
+                    "text": "in_review → in_progress: review round 1 found issues"
+                },
+                {
+                    "actor": "user",
+                    "at": "2026-12-23T15:23:44.077Z",
+                    "data": {
+                        "actor": "user",
+                        "at": "2026-12-23T15:23:44.077Z",
+                        "findings": [
+                            {
+                                "id": "f1",
+                                "status": "accepted",
+                                "task": ""
+                            }
+                        ],
+                        "reason": "The finding is a false alarm.",
+                        "revision": "65e363b2dfc8d7b6ab30833df75a403965e103b8",
+                        "route": "owner_acceptance"
+                    },
+                    "kind": "findings_accepted",
+                    "text": "the user closed the open findings (The finding is a false alarm.); the reviewer's verdict is unchanged."
+                },
+                {
+                    "actor": "user",
+                    "at": "2026-12-23T15:23:44.077Z",
+                    "data": {
+                        "from": "in_progress",
+                        "to": "ready"
+                    },
+                    "kind": "state",
+                    "text": "in_progress → ready: findings closed by the user"
+                },
+                {
+                    "actor": "daemon",
+                    "at": "2026-12-23T15:23:44.077Z",
+                    "kind": "merge",
+                    "text": "Ready for the leader to merge into integration."
+                }
+            ],
+            "id": "T-4",
+            "lane": "Web",
+            "leader_may_merge": false,
+            "merge_offered": true,
+            "missing_verdicts": 0,
+            "owner": "dev2",
+            "pass_limit": 2,
+            "pull_request": "",
+            "question": "",
+            "resume_state": "",
+            "review_block": "",
+            "review_comment": "",
+            "review_findings": {
+                "findings": [
+                    {
+                        "actor": "user",
+                        "at": "2026-12-23T15:23:44.077Z",
+                        "close_when": "regression_passes",
+                        "evidence": "cce7ae56b4c74a1e75a1a6039dec17a2499ed7cf1f1debc206dd4488621214f2",
+                        "id": "f1",
+                        "impact": "behavior",
+                        "mandatory_rule": false,
+                        "owner": "",
+                        "reason": "owner_closed",
+                        "receipt": "",
+                        "resolved_revision": "65e363b2dfc8d7b6ab30833df75a403965e103b8",
+                        "scope": "task",
+                        "severity": "p1",
+                        "status": "accepted"
+                    }
+                ],
+                "legacy": false,
+                "reviewer": "rev",
+                "revision": "65e363b2dfc8d7b6ab30833df75a403965e103b8",
+                "round": 1,
+                "version": 1
+            },
+            "review_place": "board",
+            "reviewer": "rev",
+            "round": 1,
+            "round_limit": 2,
+            "state": "ready",
+            "title": "Cart icon",
+            "worktree": "/wt/T-4"
+        }
+    ],
+    "tasks_done": 1,
+    "turn_budget": 40
+}
