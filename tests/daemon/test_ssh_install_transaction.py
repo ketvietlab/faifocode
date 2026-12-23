@@ -143,6 +143,25 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertEqual((self.root / 'ssh-install.json').read_bytes(), before)
         self.assertTrue((self.home / 'daemon.sock').exists())
 
+    def test_daemon_reaped_while_its_state_is_read_counts_as_stopped(self):
+        daemon = subprocess.Popen(['sleep', '60'])
+        reads = []
+
+        def reaped_after_open(path):
+            with path.open() as state:
+                daemon.kill()
+                daemon.wait()
+                reads.append(path)
+                return state.read()  # Linux answers ESRCH here, not ENOENT.
+
+        with patch.dict(os.environ, self.env):
+            stopping = transaction.Transaction({'action': 'uninstall',
+                                                'socket': self.env['FAIFOCODE_DAEMON_SOCKET']})
+        stopping.old_pid = daemon.pid
+        with patch.object(Path, 'read_text', reaped_after_open):
+            stopping.stop_old()
+        self.assertEqual(reads, [Path('/proc') / str(daemon.pid) / 'stat'])
+
     def test_open_terminals_are_named_as_the_reason(self):
         self.installed()
         before = (self.root / 'ssh-install.json').read_bytes()

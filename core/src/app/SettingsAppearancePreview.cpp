@@ -25,7 +25,6 @@ QColor color(QStringView name) { return faifo::Tokens::color(name, theme()); }
 qreal px(qreal logical) { return faifo::Appearance::instance().scaled(logical); }
 int messageHeight() { return qRound(px(44)); }
 int messageInset() { return qRound(px(16)); }
-int markSize() { return qRound(px(18)); }
 qreal frameRadius() { return px(7); }
 
 faifo::TabBarRecipe tabBar() {
@@ -203,20 +202,12 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
 
     // A finished agent message under the code, with the badge placed by layoutBadge().
     const int top = height() - messageHeight();
-    // The approved FaifoCode mark, which each application embeds (as the mock's preview row).
-    const QPixmap mark(QStringLiteral(":/brand/faifocode-mark-256.png"));
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    if (!mark.isNull())
-        painter.drawPixmap(
-            QRect(messageInset(), top + (messageHeight() - markSize()) / 2, markSize(), markSize()),
-            mark);
     QFont message = font();
     message.setPixelSize(qRound(px(13)));
     painter.setFont(message);
     painter.setPen(color(u"text-main"));
-    painter.drawText(
-        QRect(messageInset() + markSize() + qRound(px(8)), top, width(), messageHeight()),
-        Qt::AlignLeft | Qt::AlignVCenter, tr("Ready for your next idea."));
+    painter.drawText(QRect(messageInset(), top, width(), messageHeight()),
+                     Qt::AlignLeft | Qt::AlignVCenter, tr("Ready for your next idea."));
     painter.restore();
 
     painter.setPen(color(u"panel-border"));

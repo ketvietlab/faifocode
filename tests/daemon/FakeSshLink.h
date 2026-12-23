@@ -6,6 +6,7 @@
 #include "ssh/SshHostKeys.h"
 #include "ssh/SshMachineBackend.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
@@ -70,9 +71,24 @@ class FakeDaemon final : public QObject {
                        {{"ok", true},
                         {"workspaces",
                          QJsonArray{QJsonObject{{"path", "/home/dev/app"}, {"available", true}}}}});
+            else if (unknownOperations.contains(type))
+                answer(socket, request,
+                       {{"ok", false},
+                        {"error_code", "unknown_operation"},
+                        {"error_message", "Unknown operation."}});
+            else if (type == heldOperation)
+                held.append({socket, request});
             else
-                answer(socket, request, {{"ok", true}});
+                answer(socket, request, answers.value(type, {{"ok", true}}));
         }
+    }
+
+    // Answers what waited as `heldOperation`, which is no longer held.
+    void release() {
+        const QString type = std::exchange(heldOperation, {});
+        for (const auto& [socket, request] : std::exchange(held, {}))
+            if (socket)
+                answer(socket, request, answers.value(type, {{"ok", true}}));
     }
 
     static void answer(QLocalSocket* socket, const QJsonObject& request,
@@ -96,6 +112,13 @@ class FakeDaemon final : public QObject {
     QString fingerprint{"daemon-key-A"};
     QStringList features{"daemon.host_identity/1"};
     QStringList capabilities;
+    // What an older daemon does not know.
+    QStringList unknownOperations;
+    // The answer to an operation; without one it is a bare success.
+    QHash<QString, QJsonObject> answers;
+    // An operation that is recorded and answered only by release().
+    QString heldOperation;
+    QList<std::pair<QPointer<QLocalSocket>, QJsonObject>> held;
     QStringList requests;
     QList<QJsonObject> payloads;
     int hellos{0};

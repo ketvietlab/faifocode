@@ -3,17 +3,25 @@
 // a temporary Git repository, a git that is slow on purpose and the scripted fake providers.
 // No real provider is started.
 #include "AgentTestFixture.h"
+#include "ScriptFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
+#include "cloud/WorktreeBranches.h"
+#include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TeamGit.h"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+
+#include <thread>
+#include <vector>
 
 using namespace faifocode::daemon;
 using namespace team_test;
@@ -69,6 +77,53 @@ struct SlowGit final {
     }
     SlowGit(const SlowGit&) = delete;
     SlowGit& operator=(const SlowGit&) = delete;
+};
+
+// Puts a `git` first on PATH whose `worktree add` waits up to a second for another one to run
+// beside it, and writes down whether it met any. A script fixture, so Windows runs it too.
+struct MeetingGit final {
+    QByteArray path = qgetenv("PATH");
+    QString notes;
+    bool installed = false;
+
+    MeetingGit(const QString& directory, const QString& running) : notes(directory) {
+        const QString real = QStandardPaths::findExecutable(QStringLiteral("git"));
+        QFile script(directory + u'/' + fixtureName(QStringLiteral("git")));
+        if (real.isEmpty() || !QDir().mkpath(directory) || !script.open(QIODevice::WriteOnly))
+            return;
+        script.write("#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running=");
+        script.write(QJsonDocument(QJsonArray{real, directory, running}).toJson());
+        script.write(R"PY(
+def git():
+    return subprocess.call([real] + sys.argv[1:])
+def note(name, line):
+    with open(os.path.join(notes, name), 'a') as log:
+        log.write(line + '\n')
+if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]):
+    sys.exit(git())
+note('added', 'add')
+mine = os.path.join(running, str(os.getpid()))
+open(mine, 'w').close()
+for turn in range(50):
+    if len(os.listdir(running)) > 1:
+        note('met', 'met')
+        break
+    time.sleep(0.02)
+status = git()
+os.remove(mine)
+sys.exit(status)
+)PY");
+        installed = finalizeScriptFixture(script);
+        qputenv("PATH", QDir::toNativeSeparators(directory).toLocal8Bit() +
+                            QDir::listSeparator().toLatin1() + path);
+    }
+    qsizetype lines(const QString& name) const {
+        QFile file(notes + u'/' + name);
+        return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+    }
+    ~MeetingGit() { qputenv("PATH", path); }
+    MeetingGit(const MeetingGit&) = delete;
+    MeetingGit& operator=(const MeetingGit&) = delete;
 };
 
 } // namespace
@@ -142,6 +197,50 @@ class TeamTaskGitTest final : public QObject {
 #endif
         team.repository = "relative";
         QVERIFY(!team_git::createWorktree(team, task).worktree.has_value());
+    }
+
+    // Git reads every registered worktree while it adds one, and fails on an entry another add
+    // has half written. Tasks, the leader's checkout, agent jobs and a phone's request add on
+    // different threads.
+    void oneWorktreeIsAddedToARepositoryAtATime() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString repository = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-b", "main"});
+        git(repository, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"});
+        Team team = standardTeam();
+        team.repository = repository;
+        team.integrationBranch = "main";
+        Task task;
+        task.id = "T-7";
+        task.branchType = "fix";
+        task.branchSlug = "checkout";
+
+        const QString running = directory.filePath("running");
+        QVERIFY(QDir().mkpath(running));
+        const MeetingGit meeting(directory.filePath("bin"), running);
+        QVERIFY(meeting.installed);
+        teams::WorktreeAnswer forTask;
+        team_git::LeaderCheckout forLeader;
+        agent_worktree::Created forJob;
+        AddedWorktree forPhone;
+        std::vector<std::thread> threads;
+        threads.emplace_back([&] { forTask = team_git::createWorktree(team, task); });
+        threads.emplace_back([&] { forLeader = team_git::prepareLeaderCheckout(team, {}); });
+        threads.emplace_back(
+            [&] { forJob = agent_worktree::create(repository, "Build", "0123456789"); });
+        threads.emplace_back([&] { forPhone = addWorktree(repository, "feat/phone", "main"); });
+        for (auto& thread : threads)
+            thread.join();
+
+        QVERIFY2(forTask.worktree.has_value(), qPrintable(forTask.error));
+        QVERIFY2(forLeader.error.isEmpty(), qPrintable(forLeader.error));
+        QVERIFY2(forJob.error.isEmpty(), qPrintable(forJob.error));
+        QVERIFY2(forPhone.errorCode.isEmpty(), qPrintable(forPhone.message));
+        QCOMPARE(meeting.lines("added"), 4);
+        QCOMPARE(meeting.lines("met"), 0);
     }
 
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }

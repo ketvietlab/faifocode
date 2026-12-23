@@ -1,5 +1,7 @@
 #include "workspace/SidebarRepositoryPins.h"
 
+#include "SidebarRepository.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -13,7 +15,7 @@ const auto kPinnedSetting = QStringLiteral("sidebar/pinnedRepositories");
 
 QString SidebarRepositoryPins::key(const QString& path) {
     const QString canonical = QFileInfo(path).canonicalFilePath();
-    return canonical.isEmpty() ? QDir::cleanPath(path) : canonical;
+    return followJunctions(canonical.isEmpty() ? QDir::cleanPath(path) : canonical);
 }
 
 void SidebarRepositoryPins::load() {

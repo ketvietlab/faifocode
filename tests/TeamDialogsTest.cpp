@@ -74,10 +74,15 @@ QJsonObject team(int developers, int reviewers = 1) {
     for (int index = 0; index < developers; ++index)
         members.append(
             QJsonObject{{"session_id", QStringLiteral("dev%1").arg(index)}, {"role", "developer"}});
-    for (int index = 1; index <= reviewers; ++index)
-        members.append(QJsonObject{
-            {"session_id", index == 1 ? QStringLiteral("rev") : QStringLiteral("rev%1").arg(index)},
-            {"role", "reviewer"}});
+    // The name is built before the JSON on purpose. With a "%1" literal in one branch of a
+    // conditional inside the initializer list, AppleClang 16 and 17 at -O3 destroy that literal
+    // without the null check a static QString needs, and this function crashes.
+    for (int index = 1; index <= reviewers; ++index) {
+        QString id = QStringLiteral("rev");
+        if (index > 1)
+            id += QString::number(index);
+        members.append(QJsonObject{{"session_id", id}, {"role", "reviewer"}});
+    }
     return {{"id", "7"}, {"name", "Shop"}, {"repository", "/repo"}, {"members", members}};
 }
 

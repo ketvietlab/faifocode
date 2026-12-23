@@ -146,7 +146,7 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
         found->deferredBytes = 0;
         found->deferredCursor = found->cursor;
     }
-    daemon_->call(
+    requestDaemon(
         "session.transcript_window", params, sessionId, generation,
         [this, sessionId, generation, epoch, initial, afterCursor,
          callback = std::move(callback)](const QJsonObject& result, const QString& error) mutable {
@@ -239,7 +239,7 @@ void CodexAppServer::resolveDaemonLargeEvents(const QString& sessionId, const qi
                 const auto nextFragment = weakFetch.lock();
                 if (!nextFragment || state->finished)
                     return;
-                daemon_->call(
+                requestDaemon(
                     "session.transcript_large_event",
                     {{"transfer_id", assembler->transferId()},
                      {"offset", assembler->nextOffset()},
@@ -351,7 +351,7 @@ void CodexAppServer::finishDaemonTranscriptWindow(const QString& sessionId, cons
             const auto continuation = weak.lock();
             if (!continuation)
                 return;
-            daemon_->call("session.pending_approvals", {{"after_id", after}}, sessionId, generation,
+            requestDaemon("session.pending_approvals", {{"after_id", after}}, sessionId, generation,
                           [this, sessionId, epoch, after, continuation](const QJsonObject& page,
                                                                         const QString& pageError) {
                               auto found = daemonSessions_.find(sessionId);

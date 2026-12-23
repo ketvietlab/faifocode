@@ -241,6 +241,19 @@ while True:
         QCOMPARE(idOf(fixture.start(request, execution)), id);
         QCOMPARE(fixture.ledger.deliveryPage(false).value("events").toArray().size(), 1);
     }
+    void missingExecutableEndsFailedWithTheHelpersExitCode() {
+        QTemporaryDir directory;
+        Fixture fixture(directory.path());
+        QString error;
+        QVERIFY(fixture.initialize(&error));
+        const auto id = idOf(fixture.start(
+            fixture.intent(), fixture.execution({directory.filePath("no-such-program")})));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.task(id).value("state"), "failed", 10000);
+        // The isolated helper execs inside the namespace, so this is not reported as the
+        // spawn_failed of ADR 0127 4 but as the helper's own "not found" exit code.
+        QCOMPARE(fixture.task(id).value("exit_code").toInt(), 127);
+        QVERIFY(gone(fixture.task(id)));
+    }
     void detachedDescendantsAndMigrationAttemptsStayInsideBoundary() {
         QTemporaryDir directory;
         Fixture fixture(directory.path());

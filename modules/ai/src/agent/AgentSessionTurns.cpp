@@ -15,6 +15,7 @@
 #include <QUrl>
 #include <QUuid>
 
+#include "agent/AgentImageSend.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionState.h"
 
@@ -23,6 +24,8 @@ using namespace agent_message;
 
 void AgentSessionManager::ensureThread(const SessionPtr& session) {
     if (session->cancelRequested) {
+        if (stopImageSend(session, QStringLiteral("The message was stopped.")))
+            return;
         updateState(session, QStringLiteral("Canceled"), false);
         return;
     }
@@ -46,6 +49,13 @@ void AgentSessionManager::ensureThread(const SessionPtr& session) {
             params.insert(QStringLiteral("model"), session->model);
         } else {
             applyModelOverride(params, false);
+        }
+        if (session->imageSend && session->imageSend->stage &&
+            session->imageSend->stage->isPrepared()) {
+            params.insert(QStringLiteral("preparedSessionId"),
+                          session->imageSend->stage->sessionId());
+            params.insert(QStringLiteral("background"),
+                          !isActiveSession(session) || activePath_ != session->path);
         }
         const QPointer<AgentSessionManager> guard(this);
         serverCall(QStringLiteral("thread/start"), params,
@@ -97,6 +107,9 @@ void AgentSessionManager::ensureThread(const SessionPtr& session) {
                            failSession(session, error);
                            return;
                        }
+                       // Its images were staged for this conversation, not for a new one.
+                       if (stopImageSend(session, error))
+                           return;
                        sessionsByThread_.remove(session->threadId);
                        session->threadId.clear();
                        session->readyInProcess = false;
@@ -120,6 +133,8 @@ void AgentSessionManager::ensureThread(const SessionPtr& session) {
 void AgentSessionManager::startTurn(const SessionPtr& session) {
     if (session->cancelRequested) {
         session->pendingPrompt.clear();
+        if (stopImageSend(session, QStringLiteral("The message was stopped.")))
+            return;
         updateState(session, QStringLiteral("Canceled"), false);
         return;
     }
@@ -177,6 +192,10 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
         if (!value.isEmpty())
             params.insert(key, value);
     }
+    if (const ImageSendPtr& send = session->imageSend; send && !send->steering && send->stage) {
+        params.insert(QStringLiteral("attachmentIds"), send->attachmentIds());
+        params.insert(QStringLiteral("preparedSession"), send->stage->isPrepared());
+    }
     dispatchTurn(session, params);
 }
 
@@ -217,48 +236,67 @@ void AgentSessionManager::dispatchTurn(const SessionPtr& session, const QJsonObj
     session->explicitFinalInTurn = false;
     updateState(session, QStringLiteral("Thinking…"), true);
     const QPointer<AgentSessionManager> guard(this);
-    serverCall(QStringLiteral("turn/start"), params,
-               [guard, this, session, params](const QJsonObject& result, const QString& error) {
-                   if (!guard || session->threadId != params.value("threadId").toString())
-                       return;
-                   const bool retrying = std::exchange(session->unsentTurnInFlight, false);
-                   if (!error.isEmpty()) {
-                       // A journal echo can settle this retry before the IPC reply arrives.
-                       if (retrying && session->unsentTurn.isEmpty())
-                           return;
-                       // Nothing was journaled: the prompt's local row goes, whether it
-                       // waits under Unsent message or the turn failed.
-                       removeLocalUserMessage(session, params.value("clientMessageId").toString());
-                       const auto retry = result.value("retryStart").toObject();
-                       if (!retry.isEmpty() || retrying) {
-                           session->unsentTurn = params;
-                           if (!retry.isEmpty())
-                               session->unsentTurn.insert("retryStart", retry);
-                           session->unsentTurnError = error;
-                           session->cancelRequested = false;
-                           updateState(session, QStringLiteral("Message not sent"), false);
-                           return;
-                       }
-                       failSession(session, error);
-                       return;
-                   }
-                   if (retrying) {
-                       session->unsentTurn = {};
-                       session->unsentTurnError.clear();
-                       if (isActiveSession(session))
-                           emit sessionStateChanged(session->path, session->title, session->status,
-                                                    session->running);
-                   }
-                   session->turnId = result.value(QStringLiteral("turn"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-                   if (session->customTitle)
-                       syncConversationTitle(session);
-                   if (session->cancelRequested) {
-                       cancelSession(session);
-                   }
-               });
+    const ImageSendPtr staged =
+        params.contains(QStringLiteral("attachmentIds")) ? session->imageSend : ImageSendPtr{};
+    if (staged)
+        staged->unconfirmed = true;
+    serverCall(
+        QStringLiteral("turn/start"), params,
+        [guard, this, session, params, staged](const QJsonObject& result, const QString& error) {
+            if (!guard || session->threadId != params.value("threadId").toString())
+                return;
+            const bool retrying = std::exchange(session->unsentTurnInFlight, false);
+            if (!error.isEmpty()) {
+                // A journal echo can settle this retry before the IPC reply arrives.
+                if (retrying && session->unsentTurn.isEmpty())
+                    return;
+                // Nothing was journaled: the prompt's local row goes, whether it
+                // waits under Unsent message or the turn failed.
+                const QString code = result.value("error_code").toString();
+                if (staged) {
+                    // Its journal echo came before the connection dropped.
+                    if (session->imageSend != staged)
+                        return;
+                    staged->unconfirmed = code.isEmpty();
+                    stopImageSend(session, error);
+                    return;
+                }
+                removeLocalUserMessage(session, params.value("clientMessageId").toString());
+                // Left behind by an app that quit before its first turn was answered.
+                if (code.startsWith(QStringLiteral("preparation_")))
+                    forgetThread(session);
+                const auto retry = result.value("retryStart").toObject();
+                if (!retry.isEmpty() || retrying) {
+                    session->unsentTurn = params;
+                    if (!retry.isEmpty())
+                        session->unsentTurn.insert("retryStart", retry);
+                    session->unsentTurnError = error;
+                    session->cancelRequested = false;
+                    updateState(session, QStringLiteral("Message not sent"), false);
+                    return;
+                }
+                failSession(session, error);
+                return;
+            }
+            if (staged && session->imageSend == staged)
+                acceptImageSend(session);
+            if (retrying) {
+                session->unsentTurn = {};
+                session->unsentTurnError.clear();
+                if (isActiveSession(session))
+                    emit sessionStateChanged(session->path, session->title, session->status,
+                                             session->running);
+            }
+            session->turnId = result.value(QStringLiteral("turn"))
+                                  .toObject()
+                                  .value(QStringLiteral("id"))
+                                  .toString();
+            if (session->customTitle)
+                syncConversationTitle(session);
+            if (session->cancelRequested) {
+                cancelSession(session);
+            }
+        });
 }
 
 } // namespace faifocode

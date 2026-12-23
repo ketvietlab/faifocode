@@ -285,18 +285,20 @@ class RelayEventStreamTest final : public QObject {
         socket->forward("machine", simple("gap", "a", 0, 5));
         QCOMPARE(socket->frames("machine").size(), 2);
         QCOMPARE(afterOf(socket->frames("machine").last()), 2);
-        // A drop waits, then subscribes again; the next one waits longer.
+        // A drop waits, then subscribes again; repeated ones wait longer. Each wait is held to
+        // the least it may take (Qt's timers may fire 5% early), not to how long the other one
+        // took: a busy machine can deliver the short one later than the long one.
         QElapsedTimer waited;
         waited.start();
         socket->drop("machine", "queue_full");
         QCOMPARE(socket->frames("machine").size(), 2);
         QTRY_COMPARE_WITH_TIMEOUT(socket->frames("machine").size(), 3, 2000);
-        const auto first = waited.elapsed();
+        QVERIFY2(waited.elapsed() >= 28, qPrintable(QString::number(waited.elapsed())));
         waited.restart();
         socket->drop("machine", "queue_full");
         socket->drop("machine", "queue_full");
         QTRY_COMPARE_WITH_TIMEOUT(socket->frames("machine").size(), 4, 2000);
-        QVERIFY2(waited.elapsed() >= first, qPrintable(QString::number(waited.elapsed())));
+        QVERIFY2(waited.elapsed() >= 114, qPrintable(QString::number(waited.elapsed())));
         QCOMPARE(afterOf(socket->frames("machine").last()), 2);
         // Events arriving start the wait over, and nothing is lost or repeated.
         QSignalSpy ready(&stream, &RelayEventStream::eventsReady);

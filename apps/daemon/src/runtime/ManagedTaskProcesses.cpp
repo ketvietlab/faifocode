@@ -2,6 +2,9 @@
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobClient.h"
 #include "storage/RemoteJobRows.h"
+#ifdef Q_OS_WIN
+#include "OwnerOnlyAccess.h"
+#endif
 
 #include <QDateTime>
 #include <QDir>
@@ -22,8 +25,15 @@ void ManagedTaskRuntime::startProcess(const QString& id) {
         failed.neverLaunched = true;
         apply(id, failed);
     };
-    if (!QDir().mkdir(path) ||
-        !QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
+#ifdef Q_OS_WIN
+    // POSIX permission bits do nothing here; the executor refuses a directory others can reach.
+    const bool created = QDir().mkdir(path) && remote::restrictToCurrentUser(path, true);
+#else
+    const bool created =
+        QDir().mkdir(path) &&
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+#endif
+    if (!created) {
         failBeforeLaunch("spawn_failed");
         return;
     }

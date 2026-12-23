@@ -2,8 +2,9 @@
 #   cmake --build --preset release                 # build every target first
 #   cmake --build --preset release --target msix   # -> FaifoCode-<version>-windows-<arch>.msix
 # The target installs the Runtime component into a fresh staging folder (the same tree the ZIP
-# carries), adds AppxManifest.xml and the logos, and packs the folder with MakeAppx. The package is
-# unsigned: the Store signs it on submission (docs/release-process.md).
+# carries), checks it with VerifyStagedTree.cmake, adds AppxManifest.xml, the logos and their
+# resources.pri, and packs the folder with MakeAppx. The package is unsigned: the Store signs it
+# on submission (docs/release-process.md).
 # Included from packaging/CMakeLists.txt on Windows when the desktop is built.
 
 if(NOT TARGET faifocode_pro)
@@ -18,8 +19,10 @@ set(FAIFOCODE_MSIX_PUBLISHER "CN=096EBED5-6A7E-4315-872D-E60165A110A3" CACHE STR
 set(FAIFOCODE_MSIX_PUBLISHER_DISPLAY_NAME "KET VIET JSC" CACHE STRING
     "Package/Properties/PublisherDisplayName of the Store product")
 
-# The Store requires a four-part version whose last part is 0.
-set(FAIFOCODE_MSIX_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
+# The Store's version rules differ from the project's: see MsixVersion.cmake.
+include("${CMAKE_CURRENT_LIST_DIR}/MsixVersion.cmake")
+faifocode_msix_version("${PROJECT_VERSION_MAJOR}" "${PROJECT_VERSION_MINOR}"
+    "${PROJECT_VERSION_PATCH}" FAIFOCODE_MSIX_VERSION)
 string(TOUPPER "${CMAKE_SYSTEM_PROCESSOR}" faifocode_msix_processor)
 if(faifocode_msix_processor MATCHES "^(AMD64|X86_64)$")
     set(FAIFOCODE_MSIX_ARCHITECTURE "x64")
@@ -33,8 +36,11 @@ endif()
 # The Visual Studio developer environment puts the Windows SDK bin folder on PATH.
 find_program(FAIFOCODE_MAKEAPPX makeappx
     HINTS "$ENV{WindowsSdkVerBinPath}/x64" "$ENV{WindowsSdkVerBinPath}")
-if(NOT FAIFOCODE_MAKEAPPX)
-    message(STATUS "MSIX: makeappx not found (Windows SDK); the msix target is not available")
+find_program(FAIFOCODE_MAKEPRI makepri
+    HINTS "$ENV{WindowsSdkVerBinPath}/x64" "$ENV{WindowsSdkVerBinPath}")
+if(NOT FAIFOCODE_MAKEAPPX OR NOT FAIFOCODE_MAKEPRI)
+    message(STATUS
+        "MSIX: makeappx or makepri not found (Windows SDK); the msix target is not available")
     return()
 endif()
 
@@ -42,20 +48,30 @@ set(faifocode_msix_dir "${CMAKE_BINARY_DIR}/msix")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/msix/AppxManifest.xml.in"
     "${faifocode_msix_dir}/AppxManifest.xml" @ONLY)
 
+# Only a package deliberately configured without the browser runtime may lack it.
+set(faifocode_msix_without_browser OFF)
+if(DEFINED FAIFOCODE_BUNDLE_BROWSER_RUNTIME AND NOT FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
+    set(faifocode_msix_without_browser ON)
+endif()
+
 add_custom_target(msix
     COMMAND "${CMAKE_COMMAND}"
         "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
         "-DSTAGE=${faifocode_msix_dir}/stage"
         "-DMANIFEST=${faifocode_msix_dir}/AppxManifest.xml"
         "-DASSETS=${CMAKE_CURRENT_LIST_DIR}/msix/Assets"
+        "-DPRICONFIG=${CMAKE_CURRENT_LIST_DIR}/msix/priconfig.xml"
         "-DMAKEAPPX=${FAIFOCODE_MAKEAPPX}"
+        "-DMAKEPRI=${FAIFOCODE_MAKEPRI}"
+        "-DFAIFOCODE_VERSION=${PROJECT_VERSION}"
+        "-DALLOW_NO_BROWSER_RUNTIME=${faifocode_msix_without_browser}"
         "-DOUTPUT=${CMAKE_BINARY_DIR}/FaifoCode-${PROJECT_VERSION}-windows-${FAIFOCODE_MSIX_ARCHITECTURE}.msix"
         -P "${CMAKE_CURRENT_LIST_DIR}/MsixPack.cmake"
     USES_TERMINAL
     VERBATIM
 )
 add_dependencies(msix faifocode_pro)
-foreach(faifocode_msix_program IN ITEMS faifoengine faifoctl)
+foreach(faifocode_msix_program IN ITEMS faifoengine faifoctl faifocode_job_executor)
     if(TARGET ${faifocode_msix_program})
         add_dependencies(msix ${faifocode_msix_program})
     endif()

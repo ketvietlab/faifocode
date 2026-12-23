@@ -239,24 +239,42 @@ cmake --build --preset release --target msix
 ```
 
 `msix` installs the `Runtime` component into `build\release\msix\stage` (the tree the ZIP
-carries), adds `AppxManifest.xml` and the logos from `packaging/windows/msix`, and runs
-`makeappx pack` into `FaifoCode-<version>-windows-x64.msix`. The target exists only when
-`makeappx` is found (Windows SDK; the Visual Studio developer environment puts it on `PATH`). The
+carries), checks that tree with `VerifyStagedTree.cmake` (as for the ZIP: programs, DLLs, plugins,
+license texts, and every program started with only the Windows directories on `PATH`), adds
+`AppxManifest.xml` and the logos from `packaging/windows/msix`, indexes the logos into
+`resources.pri` with `makepri` (configured by `msix/priconfig.xml`) and runs `makeappx pack` into
+`build\release\FaifoCode-<version>-windows-x64.msix`. The target exists only when `makeappx` and
+`makepri` are found (Windows SDK; the Visual Studio developer environment puts them on `PATH`). The
 manifest carries the identity the Store assigned to the product (`FAIFOCODE_MSIX_*` cache
-variables in `packaging/windows/Msix.cmake`), the version as `<project version>.0`, and
-`faifoctl.exe` as an execution alias. File system and registry write virtualization are off
+variables in `packaging/windows/Msix.cmake`), the version as `<major + 1>.<minor>.<patch>.0` of
+the project version (`MsixVersion.cmake`; packing fails on a version the Store refuses), and
+`faifoctl.exe` as an execution alias of the package's one application (a second `Application`
+for it fails the certification kit's application count). File system and registry write virtualization are off
 (`unvirtualizedResources`), so agents and tools started by the app write to the user's real
-`AppData` (ADR [2026-12-08](decisions/2026-12-08-windows-store-msix.md)). The logos are exported
-by `assets/icons/generate-app-icons.sh`.
+`AppData` (ADR [2026-12-08](decisions/2026-12-08-windows-store-msix.md)).
 
-The package is unsigned; the Store signs it on submission. To install it locally first, sign it
-with a test certificate whose subject equals the manifest `Publisher`, or register the staged
+The logos are exported by `assets/icons/generate-app-icons.sh pro` (macOS): each of `StoreLogo`,
+`Square44x44Logo` and `Square150x150Logo` at scale 100, 125, 150, 200 and 400, and
+`Square44x44Logo` at the target sizes 16, 24, 32, 48 and 256, plated and unplated. The manifest
+names the logos without qualifiers; Windows picks the file through `resources.pri`.
+
+Settings → Updates on Windows says who installs new versions. A FaifoCode whose files belong to
+the package it runs in says the Microsoft Store does and offers to open the Store's updates page
+(`ms-windows-store://downloadsandupdates`); any other says to replace it by hand. Neither contacts
+a server. A package installed by the test methods below also counts as installed from the Store.
+
+The package is unsigned; the Store signs it on submission. To install it locally first, sign a
+copy with a test certificate whose subject equals the manifest `Publisher` and trust that
+certificate (`LocalMachine\TrustedPeople`; this changes the machine's trust list, so remove it
+afterwards), or register the staged
 folder with `Add-AppxPackage -Register build\release\msix\stage\AppxManifest.xml` with
 Developer Mode on.
 
-Not done yet: code signing, an installer (NSIS/WiX), a bundled Node for the Claude sidecar (the
-daemon needs `node` on `PATH` for Claude sessions; it could reuse the browser runtime's `node.exe`
-as on macOS), and a check of the Pro window on a real Windows desktop.
+The Claude sidecar runs on the browser runtime's `node.exe`, as on macOS; a package without the
+runtime uses `node` from `PATH`, and `FAIFOCODE_CLAUDE_NODE` overrides both.
+
+Not done yet: code signing, an installer (NSIS/WiX), and a check of the Pro window on a real
+Windows desktop.
 
 ## Build presets
 
@@ -342,7 +360,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
   -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
-cmake --build build/remote-demo --target faifocode
+cmake --build build/remote-demo --target faifocode_pro
 FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode.app"
 ```
 

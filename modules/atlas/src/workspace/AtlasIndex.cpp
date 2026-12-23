@@ -1,4 +1,5 @@
 #include "workspace/AtlasIndex.h"
+#include "core/PathLinks.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -108,7 +109,7 @@ QFileInfoList directoryJsonFiles(const QString& root,
             if (excludedDirectories.contains(info.fileName()) || !info.isDir() ||
                 (info.fileName().startsWith(u'.') &&
                  !info.fileName().endsWith(atlasDirectorySuffix, Qt::CaseInsensitive)) ||
-                info.absoluteFilePath() == library)
+                info.absoluteFilePath() == library || path_links::isLink(info.absoluteFilePath()))
                 continue;
             directories.append(info.absoluteFilePath());
         }
@@ -178,6 +179,7 @@ AtlasDescriptor AtlasIndex::readManifest(const QString& path, const QString& roo
     const auto canonicalPath = info.canonicalFilePath();
     if (canonicalRoot.isEmpty() || !info.isFile() || info.isSymLink() ||
         !canonicalPath.startsWith(canonicalRoot + QLatin1Char('/')) ||
+        !path_links::resolvesInside(canonicalPath, canonicalRoot) ||
         !canonicalPath.endsWith(".ketatlas/atlas.json") || info.size() > maximumManifestBytes)
         return {};
     return parseManifest(QFileInfo(canonicalPath), canonicalRoot);
@@ -316,7 +318,8 @@ AtlasIndex::Snapshot AtlasIndex::scanSnapshot(const QString& suppliedRoot,
         const QString path = info.absoluteFilePath();
         const QString relativePath = QDir(root).relativeFilePath(path);
         if (visited.contains(path) || isExcluded(relativePath) || info.isSymLink() ||
-            !info.isFile() || info.size() > maximumManifestSize)
+            !info.isFile() || info.size() > maximumManifestSize ||
+            !path_links::resolvesInside(path, root))
             continue;
         visited.insert(path);
 

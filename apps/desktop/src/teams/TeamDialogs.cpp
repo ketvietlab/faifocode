@@ -929,6 +929,13 @@ void AddMemberForm::submit(std::function<void()> added) {
         });
 }
 
+bool AddMemberForm::event(QEvent* event) {
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::LayoutRequest)
+        emit layoutChanged();
+    return handled;
+}
+
 faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
                                       const QJsonObject& team, const QVariantList& models,
                                       const QString& role) {
@@ -943,9 +950,14 @@ faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
     // body grows to the form then, up to the window's limit, so nothing scrolls without need.
     const auto fit = [scroll, form] {
         QTimer::singleShot(0, scroll, [scroll, form] {
-            scroll->setMinimumHeight(qMin(form->sizeHint().height(), scroll->maximumHeight()));
+            // Wrapped lines make the form taller than its size hint says.
+            const int wanted =
+                qMax(form->sizeHint().height(),
+                     form->layout()->totalHeightForWidth(scroll->viewport()->width()));
+            scroll->setMinimumHeight(qMin(wanted, scroll->maximumHeight()));
         });
     };
+    QObject::connect(form, &AddMemberForm::layoutChanged, scroll, fit);
     QObject::connect(form, &AddMemberForm::roleChanged, scroll, fit);
     QObject::connect(form, &AddMemberForm::developerCountChanged, scroll, fit);
     dialog->setCardWidth(480);

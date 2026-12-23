@@ -1,4 +1,5 @@
 #include "agent/WorkReportPane.h"
+#include "agent/QmlViewLoader.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
@@ -27,7 +28,7 @@ WorkReportPane::WorkReportPane(QWidget* parent) : QWidget(parent), view_(new QQu
     applyTheme();
     view_->rootContext()->setContextProperty(QStringLiteral("reportHost"), this);
     static_cast<void>(InterfaceUiFont::resolvedFamily());
-    view_->setSource(QUrl(QStringLiteral("qrc:/agent/WorkReportPane.qml")));
+    loadQmlView(view_, QUrl(QStringLiteral("qrc:/agent/WorkReportPane.qml")));
 }
 
 // The scene goes before this host, so no binding reads a destroyed reportHost.
