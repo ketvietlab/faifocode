@@ -576,6 +576,10 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 149999)), QString{});
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 150000)),
                  QStringLiteral("context_size"));
+        // Above the limit too, with a warm cache, the same task and few turns: only the size.
+        for (const qint64 tokens : {150001, 900000})
+            QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, tokens)),
+                     QStringLiteral("context_size"));
         QVERIFY(!teams_->update(team_, {{"context_reset_tokens", 5.5}}, "user").ok());
         QVERIFY(teams_->update(team_, {{"context_reset_tokens", 200000}}, "user").ok());
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 150000)), QString{});
