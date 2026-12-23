@@ -2,6 +2,7 @@
 #include "runtime/TeamWorktreeRemoval.h"
 
 #include "LinkedWorktreeRemoval.h"
+#include "runtime/WorktreeAddition.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -116,6 +117,8 @@ QString worktreeRemovalRefusal(const QString& path) {
 }
 
 QString removeCheckedWorktree(const QString& repository, const Checkout& checkout) {
+    // What is checked here still holds when the worktree goes.
+    const RepositoryWrite write(repository);
     QString error;
     const auto current = repositoryCheckouts(repository, &error);
     if (!error.isEmpty())
@@ -131,6 +134,7 @@ QString removeCheckedWorktree(const QString& repository, const Checkout& checkou
 }
 
 QString pruneWorktrees(const QString& repository) {
+    const RepositoryWrite write(repository);
     const auto pruned = git(repository, {"worktree", "prune"}, 5000);
     if (!pruned.ok)
         return QStringLiteral("The worktree was removed, but git worktree prune failed: %1")
@@ -154,9 +158,14 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
                         bool reconcileMissing) {
     pool.start([receiver = QPointer<QObject>(receiver), repository, worktree, identity, merged,
                 reconcileMissing, done = std::move(done)]() mutable {
-        QString error = reconcileMissing ? faifocode::git::reconcileMissingLinkedWorktree(
-                                               repository, worktree, identity, merged)
-                                         : removeWorktree(repository, worktree, identity, merged);
+        const auto remove = [&] {
+            // The checks and the removal are one step to the team's other Git.
+            const RepositoryWrite write(repository);
+            return reconcileMissing ? faifocode::git::reconcileMissingLinkedWorktree(
+                                          repository, worktree, identity, merged)
+                                    : removeWorktree(repository, worktree, identity, merged);
+        };
+        QString error = remove();
         if (!receiver)
             return;
         QMetaObject::invokeMethod(

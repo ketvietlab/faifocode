@@ -514,6 +514,7 @@ faifocode_add_daemon_test(faifocode_team_severities_tests TeamSeveritiesTest.cpp
 faifocode_add_daemon_test(faifocode_team_finding_routing_tests TeamFindingRoutingTest.cpp)
 faifocode_add_daemon_test(faifocode_team_protocol_tests TeamProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckoutTest.cpp)
+add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 # T-2: team.provider.set through the provider handoff, against the fake providers.
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)

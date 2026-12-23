@@ -59,6 +59,9 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner, false);
     }
+    [[nodiscard]] std::optional<QStringList> liveJobDirectories() const {
+        return ledger_.liveJobDirectories();
+    }
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
     }

@@ -338,6 +338,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamTasks.cpp
     src/runtime/SessionHostWorkspacePullRequests.cpp
     src/runtime/SessionHostLeaderCheckout.cpp
+    src/runtime/SessionHostLeaderFetch.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/WorktreeAddition.cpp

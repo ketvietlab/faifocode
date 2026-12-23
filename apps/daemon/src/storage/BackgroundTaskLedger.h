@@ -151,6 +151,9 @@ class BackgroundTaskLedger final {
     [[nodiscard]] bool hasPendingWake(const BackgroundTaskOwner& owner) const;
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner,
                                     bool worktreeSetups = true) const;
+    // The directories live jobs work in; runtime only. Nothing when they could not be read. A
+    // GitHub watch reads no files, and an isolated agent works in a worktree of its own.
+    [[nodiscard]] std::optional<QStringList> liveJobDirectories() const;
     // Runtime-only recovery scan; callers must apply authorization to every API projection.
     [[nodiscard]] QJsonObject nonterminal(bool includeRemoteExecutions = false) const;
     // Commits completion dedup and its queued owner-turn record in one transaction.

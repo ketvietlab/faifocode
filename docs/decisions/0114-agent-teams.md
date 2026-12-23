@@ -69,8 +69,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   remote. When the checkout is already the one the team asks for, the daemon only
   fast-forwards it to the integration ref fetched last, on a pool that other teams'
   Git work does not use, and starts the turn. A fetch then runs behind the turn, after
-  one that is already running. It moves refs only: a leader with a turn or background task
-  running keeps its files, and gets the new integration before a later turn. The turn input
+  one that is already running. It moves refs only: a checkout where a turn or a managed job
+  works keeps its files, and gets the new integration before a later turn. A job never holds the
+  leader's turn back: that turn runs beside it on the same commits and is told so. The turn input
   names the age of the last fetch, however recent: one from before the user's message may
   miss the merge that message is about. After a
   failed fetch, or when another Git command holds the repository for more than 100 ms, the
@@ -80,8 +81,8 @@ and a digest instead of status messages — and leaves messaging as it is.
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
   The daemon's own Git commands that write refs, branches, configuration, worktrees or a
-  checkout take one lock per repository, so the pools never write one repository at the same
-  time.
+  checkout, the removal of finished worktrees among them, take one lock per repository, so the
+  pools never write one repository at the same time.
   *Rejected*: a shorter fetch limit, since every turn would still pay for the remote, and
   moving a running leader's checkout when the fetch ends, since its files would change
   under it.

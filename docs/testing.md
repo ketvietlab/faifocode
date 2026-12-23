@@ -801,8 +801,9 @@ integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
 while other commands get replies, a ready leader's turn answered while a fake `git`
 holds the fetch, or while another team's Git runs in the same or another repository,
-a running turn whose checkout stays put until a later one, a turn right after a merge
-that is told its checkout may miss it, a failed fetch that leaves the checkout and is told to
+a running turn or managed job whose checkout stays put until a later one, a refused turn that
+leaves the time of the one still waiting, a worktree removal that waits for the fetch, a
+turn right after a merge that is told its checkout may miss it, a failed fetch that leaves the checkout and is told to
 that turn or to the next one until a fetch works again, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file

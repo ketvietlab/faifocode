@@ -10,6 +10,7 @@
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamWorktreeRemoval.h"
 #include "runtime/WorktreeAddition.h"
 
 #include <QDir>
@@ -20,6 +21,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <chrono>
@@ -271,6 +273,71 @@ class TeamTaskGitTest final : public QObject {
             }
             for (auto& write : waiting)
                 QVERIFY(write.get().has_value());
+        }
+
+        // So are the worktrees that go, the registrations of missing ones and a phone's worktree.
+        {
+            const QString cleaned = directory.filePath("cleaned");
+            const QString missing = directory.filePath("missing");
+            const QString reviewed = directory.filePath("reviewed");
+            for (const QString& path : {cleaned, missing, reviewed})
+                git(repository, {"worktree", "add", "-b", QFileInfo(path).fileName(), path});
+            const QString identity = faifocode::git::linkedWorktreeIdentity(missing);
+            const QString gone = QFileInfo(missing).canonicalFilePath();
+            QVERIFY(QDir(missing).removeRecursively());
+            QString error;
+            team_git::Checkout chosen;
+            for (const auto& checkout :
+                 team_git::repositoryCheckouts(QFileInfo(repository).canonicalFilePath(), &error))
+                if (QFileInfo(checkout.path).fileName() == "reviewed")
+                    chosen = checkout;
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            const QString head =
+                team_git::output(repository, {"rev-parse", "HEAD"}).value_or(QString{}).trimmed();
+            QCOMPARE(chosen.head, head);
+
+            QThreadPool pool;
+            pool.setMaxThreadCount(2);
+            QObject receiver;
+            QHash<QString, QString> removed;
+            const auto registered = [&] {
+                return team_git::output(repository, {"worktree", "list"}).value_or(QString{});
+            };
+            std::vector<std::future<QString>> waiting;
+            {
+                const RepositoryWrite busy(repository);
+                team_git::removeInBackground(
+                    pool, &receiver, repository, QFileInfo(cleaned).canonicalFilePath(),
+                    [&](const QString& refusal) { removed.insert("cleaned", refusal); });
+                team_git::removeInBackground(
+                    pool, &receiver, repository, gone,
+                    [&](const QString& refusal) { removed.insert("missing", refusal); }, identity,
+                    {"missing", head}, /*reconcileMissing=*/true);
+                waiting.push_back(std::async(std::launch::async, [&] {
+                    return team_git::removeCheckedWorktree(
+                        QFileInfo(repository).canonicalFilePath(), chosen);
+                }));
+                waiting.push_back(std::async(std::launch::async,
+                                             [&] { return team_git::pruneWorktrees(repository); }));
+                waiting.push_back(std::async(std::launch::async, [&] {
+                    return addWorktree(repository, "feat/phone", "main").message;
+                }));
+                QTest::qWait(500);
+                for (const auto& write : waiting)
+                    QCOMPARE(write.wait_for(std::chrono::milliseconds(0)),
+                             std::future_status::timeout);
+                QVERIFY(removed.isEmpty());
+                QVERIFY(QFileInfo::exists(cleaned) && QFileInfo::exists(reviewed));
+                QVERIFY(registered().contains("missing"));
+                QVERIFY(!registered().contains("feat/phone"));
+            }
+            for (auto& write : waiting)
+                QCOMPARE(write.get(), QString{});
+            QTRY_COMPARE(removed.size(), 2);
+            QCOMPARE(removed.value("cleaned"), QString{});
+            QVERIFY(!QFileInfo::exists(cleaned) && !QFileInfo::exists(reviewed));
+            QVERIFY(!registered().contains("missing"));
+            QVERIFY(registered().contains("feat/phone"));
         }
 
         const RepositoryWrite held(repository);

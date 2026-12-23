@@ -43,8 +43,9 @@ struct LeaderCheckout {
                                                    const QSet<QString>& busyCheckouts = {});
 // The same checkout once it is on the leader's branch and follows the integration branch: brings
 // it to what was last fetched and never asks the remote, so a turn does not wait for it. A
-// repository another Git command writes to, or a failed last fetch, leaves the checkout behind
-// (`unsynced`, `updateWaits`). Nothing when `current` needs prepareLeaderCheckout.
+// repository another Git command writes to, a turn or job in `busyCheckouts`, or a failed last
+// fetch leaves the checkout behind (`unsynced`, `updateWaits`). Nothing when `current` needs
+// prepareLeaderCheckout.
 [[nodiscard]] std::optional<LeaderCheckout>
 updateLeaderCheckout(const teams::Team& team, const QString& current,
                      const QSet<QString>& busyCheckouts = {});
@@ -78,11 +79,8 @@ struct PlanningArtifact final {
 void removeUnusedLeaderCheckout(const QString& worktree);
 void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning::Round& round);
 
-// Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
-[[nodiscard]] QString syncIntegration(const teams::Team& team,
-                                      const QSet<QString>& busyCheckouts = {});
-// syncIntegration after a fetch: fast-forward the local integration branch to the fetched
-// origin ref when that is safe. An empty reason means it is current (or there is no origin).
+// Fast-forwards the local integration branch to the origin ref last fetched when that is safe. An
+// empty reason means it is current (or there is no origin).
 [[nodiscard]] QString syncLocalIntegration(const teams::Team& team,
                                            const QSet<QString>& busyCheckouts = {});
 enum class IntegrationFetch { noOrigin, fetched, failed };

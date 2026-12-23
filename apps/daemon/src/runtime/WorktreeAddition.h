@@ -23,9 +23,9 @@ class WorktreeAddition final {
     QMutexLocker<QMutex> held_;
 };
 
-// Held while the daemon's team Git writes to the repository `checkout` belongs to: a fetch, a
-// branch, a worktree or a fast-forward. The team Git runs on several threads (ADR 0114), and two
-// such commands never run in one repository at a time. Other repositories do not wait, reads do
+// Held while the daemon writes to the repository `checkout` belongs to: a fetch, a branch, a
+// worktree added or removed, or a fast-forward. Its Git runs on several threads (ADR 0114), and
+// two such commands never run in one repository at a time. Other repositories do not wait, reads do
 // not take it, and one thread may take it again. Taken before a WorktreeAddition, never after.
 class RepositoryWrite final {
   public:

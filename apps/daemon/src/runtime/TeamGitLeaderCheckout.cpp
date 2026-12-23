@@ -211,6 +211,12 @@ bool operationUnderWay(const QDir& git) {
     return false;
 }
 
+QString inUse(const QString& branch) {
+    return QStringLiteral("A turn or background job works in the checkout of %1, so its files stay "
+                          "as they are until it ends.")
+        .arg(branch);
+}
+
 // Fast-forwards `branch`, checked out in `checkout`, to `commit`, the tip of `upstream`. With
 // `follow`, a branch that cannot fast-forward but holds no commit of its own (every commit is on
 // another branch or a remote) moves to `commit` instead: the leader's branch after the team's
@@ -256,8 +262,7 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
                 .arg(branch, upstream);
     }
     if (busyCheckouts.contains(checkout))
-        return QStringLiteral("Finish the active turn or background tasks on %1 before syncing.")
-            .arg(branch);
+        return inUse(branch);
     const auto collision = [&] {
         return QStringLiteral("The uncommitted files%2 on %1 collide with %3. Commit them, move "
                               "notes into the team plan, or remove them.")
@@ -520,6 +525,7 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         // and is told why, rather than failing until someone cleans the checkout.
         ready.notice = refused;
         ready.unsynced = true;
+        ready.updateWaits = refused == inUse(branch);
     }
     return ready;
 }
@@ -572,6 +578,7 @@ std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, cons
         if (const RepositoryWrite write(repository, repositoryWaitMs); write.held()) {
             ready.notice = fastForward(ready.worktree, branch, commit, upstream, busyCheckouts,
                                        /*follow=*/true, /*keepLocalChanges=*/true);
+            ready.updateWaits = ready.notice == inUse(branch);
         } else {
             ready.notice = QStringLiteral("Another Git command is writing to the repository, so "
                                           "%1 did not wait to move to %2.")
@@ -586,15 +593,6 @@ std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, cons
     }
     ready.unsynced = !ready.notice.isEmpty();
     return ready;
-}
-
-QString syncIntegration(const teams::Team& team, const QSet<QString>& busyCheckouts) {
-    const auto fetched = fetchIntegration(team);
-    if (fetched == IntegrationFetch::noOrigin)
-        return {};
-    if (fetched == IntegrationFetch::failed)
-        return fetchFailure(team.integrationBranch);
-    return syncLocalIntegration(team, busyCheckouts);
 }
 
 QString syncLocalIntegration(const teams::Team& team, const QSet<QString>& busyCheckouts) {

@@ -301,7 +301,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // Nothing in the checkout is in the way of that update: a later turn makes it.
         bool leaderCheckoutUpdateWaits{false};
         bool leaderCheckoutFollowsOrigin{false};
-        // When the user's turn being started arrived. Null for turns the team starts.
+        // When the user's turn being started arrived, while it is started. Null for turns the
+        // team starts.
         QDateTime leaderTurnAsked;
         QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
@@ -465,6 +466,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // remote-tracking refs move, and the checkout follows once the leader is idle.
     // `again`: a fetch already running is followed by another one.
     void fetchLeaderIntegration(const QString& sessionId, bool again = false);
+    void finishLeaderFetch(const QString& key, const teams::Team& scope);
     void syncLeaderIntegration(const QString& sessionId);
     [[nodiscard]] static bool leaderBusy(const Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
@@ -472,7 +474,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // the integration branch.
     [[nodiscard]] static QString leaderCheckoutBranch(const teams::Team& team);
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
+    // Where a turn runs.
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
+    // Where a turn or a managed job runs: their files stay as they are. A job does not hold a
+    // turn back, so it does not make a leader busy.
+    [[nodiscard]] QSet<QString> checkoutsInUse() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
     void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);
@@ -489,7 +495,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void prepareLeaderImages(const Session& session, QJsonArray& input,
                              const QHash<QString, QJsonObject>& storedImages) const;
     void cleanUnusedLeaderCheckouts();
-    QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
+    struct LeaderCheckoutWaiter final {
+        CommandCallback done;
+        // When the user asked for the turn that waits. Null for any other work.
+        QDateTime asked;
+    };
+    QHash<QString, QList<LeaderCheckoutWaiter>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.

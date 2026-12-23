@@ -93,14 +93,6 @@ void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& noti
         appendEvent(session, "conversation.checkout_blocked", {{"reason", notice}});
 }
 
-QSet<QString> SessionHost::busyIntegrationCheckouts() const {
-    QSet<QString> paths;
-    for (const auto& session : sessions_)
-        if (leaderBusy(session))
-            paths.insert(session.stored.worktreePath);
-    return paths;
-}
-
 bool SessionHost::leaderCheckoutMatches(const Session& session, const teams::Team& team) const {
     if (!team.planningDocument && !team.unreadablePlanningRounds.isUndefined())
         return false;
@@ -180,7 +172,8 @@ void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
                                        const bool checkoutExists) {
     (checkoutExists ? leaderCheckouts_ : teamGit_)
         .start([guard = QPointer<SessionHost>(this), preparation, checkoutExists,
-                busy = busyIntegrationCheckouts()] {
+                // A job in a Planning checkout is in nobody's way: nothing updates that one.
+                busy = preparation.round ? busyIntegrationCheckouts() : checkoutsInUse()] {
             const auto& [sessionId, team, round, branch, previous, generation, revision] =
                 preparation;
             std::optional<team_git::LeaderCheckout> ready;
@@ -272,7 +265,8 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
                                  });
                 if (historic != team->planningRounds.cend() &&
                     conversationsIn(previous).isEmpty() &&
-                    !workspaceWorktreeRemovalPending(previous)) {
+                    !workspaceWorktreeRemovalPending(previous) &&
+                    !checkoutsInUse().contains(previous)) {
                     const teams::Team scope{
                         .id = teamId, .repository = repository, .integrationBranch = branch};
                     workspaceWorktreesBeingRemoved_.insert(previous);
@@ -304,9 +298,11 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
     if (ready.created && roundId.isEmpty())
         unusedLeaderCheckouts_.insert(ready.worktree);
     const auto waiters = leaderCheckoutWaiters_.take(sessionId);
-    const auto asked = current == sessions_.end() ? QDateTime{} : current->leaderTurnAsked;
-    for (const auto& done : waiters) {
-        done(result);
+    QDateTime asked;
+    for (const auto& waiter : waiters) {
+        if (waiter.asked.isValid() && (!asked.isValid() || waiter.asked > asked))
+            asked = waiter.asked;
+        waiter.done(result);
         if (!guard)
             return;
     }
@@ -318,79 +314,23 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
     cleanUnusedLeaderCheckouts();
     // A turn that did not wait for the remote asks it now, after its own Git is done.
     if (const auto* scope = leaderIntegrationTeam(sessionId);
-        !waiters.isEmpty() && scope &&
+        asked.isValid() && scope &&
         !(team_git::integrationFreshness(scope->repository, scope->integrationBranch).begun >=
           asked))
         fetchLeaderIntegration(sessionId, /*again=*/true);
-}
-
-void SessionHost::fetchLeaderIntegration(const QString& sessionId, const bool again) {
-    const auto session = sessions_.constFind(sessionId);
-    const auto* team = leaderIntegrationTeam(sessionId);
-    if (!team || session == sessions_.cend() || !leaderCheckoutMatches(*session, *team))
-        return;
-    // A Planning round keeps its base. Only its hosted repository may still be missing.
-    const auto* round = team->activePlanningRound();
-    if (round && !round->repositoryId.isEmpty())
-        return;
-    const teams::Team scope{.id = team->id,
-                            .repository = team->repository,
-                            .integrationBranch = team->integrationBranch};
-    const QString key = scope.repository + u'\n' + scope.integrationBranch;
-    // The running fetch may have read origin already: a turn's own fetch follows it.
-    if (const auto running = integrationFetchesRunning_.find(key);
-        running != integrationFetchesRunning_.end()) {
-        if (again)
-            *running = sessionId;
-        return;
-    }
-    integrationFetchesRunning_.insert(key, {});
-    integrationFetches_.start([guard = QPointer<SessionHost>(this), key, scope,
-                               planning = round ? std::optional(*round) : std::nullopt,
-                               current = session->stored.worktreePath,
-                               busy = busyIntegrationCheckouts()] {
-        if (planning)
-            // Only the round's registration changes, never its files.
-            (void)team_git::preparePlanningCheckout(scope, *planning, current, busy);
-        else
-            (void)team_git::syncIntegration(scope, busy);
-        QMetaObject::invokeMethod(
-            guard,
-            [guard, key, scope] {
-                const QString next = guard->integrationFetchesRunning_.take(key);
-                // Every idle leader on this branch follows it now. A busy one does before a
-                // later turn.
-                for (const auto* other : guard->teams_->teams())
-                    if (const auto* leader = other->memberWithRole(teams::role::leader);
-                        leader && other->repository == scope.repository &&
-                        other->integrationBranch == scope.integrationBranch)
-                        guard->refreshLeaderIntegrationCheckout(leader->sessionId);
-                if (!next.isEmpty())
-                    guard->fetchLeaderIntegration(next);
-            },
-            Qt::QueuedConnection);
-    });
-}
-
-// Every minute: a leader's checkout follows the integration branch.
-void SessionHost::syncLeaderIntegration(const QString& sessionId) {
-    const auto session = sessions_.constFind(sessionId);
-    const auto* team = leaderIntegrationTeam(sessionId);
-    if (!team || session == sessions_.cend())
-        return;
-    const auto* round = team->activePlanningRound();
-    if (leaderCheckoutMatches(*session, *team) && (!round || round->repositoryId.isEmpty()))
-        fetchLeaderIntegration(sessionId);
-    else
-        refreshLeaderIntegrationCheckout(sessionId);
 }
 
 void SessionHost::cleanUnusedLeaderCheckouts() {
     // Wait for all selections to settle: another team may have selected the same checkout.
     if (!leaderCheckoutWaiters_.isEmpty())
         return;
+    if (unusedLeaderCheckouts_.isEmpty())
+        return;
+    const auto inUse = checkoutsInUse();
     for (const auto& path : std::exchange(unusedLeaderCheckouts_, {})) {
-        if (conversationsIn(path).isEmpty())
+        if (inUse.contains(path)) // A job still works there: a later preparation looks again.
+            unusedLeaderCheckouts_.insert(path);
+        else if (conversationsIn(path).isEmpty())
             teamGit_.start([path] { team_git::removeUnusedLeaderCheckout(path); });
     }
 }
@@ -422,25 +362,27 @@ bool SessionHost::prepareAgentTurnCheckout(const QString& sessionId) {
 void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                           CommandCallback done) {
     const auto sessionId = request.value("session_id").toString();
-    if (auto session = sessions_.find(sessionId); session != sessions_.end()) {
+    const auto asked = QDateTime::currentDateTimeUtc();
+    if (auto session = sessions_.find(sessionId); session != sessions_.end())
         session->leaderCheckoutReady = QDeadlineTimer(0);
-        session->leaderTurnAsked = QDateTime::currentDateTimeUtc();
-    }
-    // Turns the team starts later do not count from this message.
-    const auto settled = [this, sessionId] {
+    // Only this request counts from its own time: another one may be refused or start while it
+    // waits, and turns the team starts later do not count from any message.
+    const auto handle = [this, sessionId, asked, clientId](const QJsonObject& command) {
+        if (auto session = sessions_.find(sessionId); session != sessions_.end())
+            session->leaderTurnAsked = asked;
+        const auto answered = handleCommand(command, clientId);
         if (auto session = sessions_.find(sessionId); session != sessions_.end())
             session->leaderTurnAsked = {};
+        return answered;
     };
-    const auto result = handleCommand(request, clientId);
+    const auto result = handle(request);
     if (result.value("error_code") != "team_checkout_preparing") {
-        settled();
         done(result);
         return;
     }
-    leaderCheckoutWaiters_[sessionId].append([this, request, clientId, sessionId, settled,
-                                              done = std::move(done)](const QJsonObject& result) {
+    auto start = [this, request, clientId, sessionId, handle,
+                  done = std::move(done)](const QJsonObject& result) {
         if (!result.isEmpty()) {
-            settled();
             if (clientId == "cloud-control-v2" &&
                 result.value("error_code") == "team_checkout_blocked") {
                 // The paired client receives actionable details in the path-free event.
@@ -460,9 +402,7 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
         // just made, keeping the incoming generation and idempotency key.
         if (request.value("message_type") == "session.decision.answer") {
             // An approval is not transferable to a checkout that preparation moved.
-            const auto answered = handleCommand(request, clientId);
-            settled();
-            done(answered);
+            done(handle(request));
             return;
         }
         auto payload = request.value("payload").toObject();
@@ -472,10 +412,9 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
         payload.insert("expected_context_revision", session->stored.contextRevision);
         auto adjusted = request;
         adjusted.insert("payload", payload);
-        const auto answered = handleCommand(adjusted, clientId);
-        settled();
-        done(answered);
-    });
+        done(handle(adjusted));
+    };
+    leaderCheckoutWaiters_[sessionId].append({std::move(start), asked});
 }
 
 } // namespace faifocode::daemon
