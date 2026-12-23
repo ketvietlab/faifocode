@@ -7,6 +7,7 @@
 #include "FaifoSelect.h"
 #include "FaifoToggle.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDialogBody.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
@@ -149,6 +150,7 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                                         body);
     layout->addWidget(fields);
     auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
+    team_dialogs::showWhole(refusal);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
     refusal->hide();
     layout->addWidget(refusal);

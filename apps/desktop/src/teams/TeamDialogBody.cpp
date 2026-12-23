@@ -1,6 +1,7 @@
 #include "teams/TeamDialogBody.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "teams/TeamPageParts.h"
@@ -134,6 +135,12 @@ void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* 
     if (dialog->isVisible() && scroll->minimumHeight() != scroll->maximumHeight())
         fit();
     QMetaObject::invokeMethod(scroll, fit, Qt::QueuedConnection);
+}
+
+void team_dialogs::showWhole(faifo::Banner* banner) {
+    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+    policy.setHeightForWidth(true);
+    banner->setSizePolicy(policy);
 }
 
 void team_dialogs::keepFitted(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form) {

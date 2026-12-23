@@ -62,6 +62,7 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
       reviewed_(TeamDirectory::count(team, QStringLiteral("reviewer")) > 0),
       failure_(new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, this)) {
     setObjectName(QStringLiteral("teamContextForm"));
+    team_dialogs::showWhole(failure_);
     auto* rows = new QVBoxLayout(this);
     rows->setContentsMargins(0, 0, 0, 0);
     const bool all =
@@ -73,6 +74,7 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
             tr("This FaifoEngine does not keep the limits marked Not available. The team works "
                "with the engine's own limits there."),
             this);
+        team_dialogs::showWhole(old);
         old->setObjectName(QStringLiteral("teamContextUnsupported"));
         rows->addWidget(old);
     }

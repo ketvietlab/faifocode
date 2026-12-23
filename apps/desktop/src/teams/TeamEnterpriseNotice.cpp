@@ -1,6 +1,7 @@
 #include "teams/TeamEnterpriseNotice.h"
 
 #include "FaifoBanner.h"
+#include "teams/TeamDialogBody.h"
 
 #include <QCoreApplication>
 
@@ -17,6 +18,7 @@ QWidget* teamEnterpriseNotice(QWidget* parent) {
         tr("Planning, several agents and reviews can use a lot of your time and tokens. For a "
            "small or quick task, use one conversation instead."),
         parent);
+    team_dialogs::showWhole(notice);
     notice->setObjectName(QStringLiteral("teamEnterpriseNotice"));
     // The kit's banner has no name of its own: a screen reader would announce an empty group.
     notice->setAccessibleName(notice->title());
