@@ -546,10 +546,11 @@ class LiteWindowTest final : public QObject {
         faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        // Taken first: the terminal has a tab widget of its own.
+        auto* tabs = window.findChild<QTabWidget*>();
         viewAction(window, QStringLiteral("Terminal"))->trigger();
         auto* view = window.findChild<faifocode::TerminalView*>();
         QVERIFY(view != nullptr);
-        auto* tabs = window.findChild<QTabWidget*>();
         const auto currentEditor = [tabs] {
             return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         };
