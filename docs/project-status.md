@@ -331,7 +331,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a folder of the same repository joins as a developer.
   `DaemonClient::teamEventReceived` carries `team.changed` and `team.removed` to the
   desktop's `TeamDirectory`.
-  Dialogs (#465): New team sends one `team.create` with the name, goal, integration
+  Dialogs (#465): New team opens with a notice that is always shown and stops nothing: teams
+  are for enterprise-scale work, they can use a lot of time and tokens, and one conversation
+  suits a small or quick task (`TeamEnterpriseNotice`, 2026-12-23). It offers the same review
+  settings as Review…, with "Developers fix p2 findings without another pass" on by default
+  (`developer_fixes_minor`). New team sends one `team.create` with the name, goal, integration
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
@@ -424,12 +428,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). Discard Changes (`git.discard/1`),
+  daemon over the same owner socket (`git/1`). Both follow changes made on the
+  machine without Refresh (`fs.watch/1`). Discard Changes (`git.discard/1`),
   choosing and creating worktrees (`git.worktrees/1`) and removing a repository
   from the machine's list work there too. Search, Replace All and Quick Open
   run on the machine through its daemon (`search/1`). A Linux daemon can run
-  terminals (`pty/1`), but the window does not show them yet. File watching and
-  the window's terminal are later phases.
+  terminals (`pty/1`), but the window does not show them yet. The window's
+  terminal is a later phase.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
