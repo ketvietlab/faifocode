@@ -3,6 +3,8 @@
 #include "daemon/FakeCodex.h"
 #include "daemon/QuotedAttachmentBlock.h"
 
+#include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -109,15 +111,19 @@ class AttachmentSendTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(received("input:").size(), 1, patience);
         const QString contents = hostileAttachmentText();
         const QVariantList attachments = attach("note.txt", contents.toUtf8());
-        // Guidance is refused until the turn has its id.
-        QTRY_VERIFY_WITH_TIMEOUT(
-            [&] {
-                finished.clear();
-                manager_->steerPrompt(worktree_, "also this", attachments);
-                return QTest::qWaitFor([&] { return !finished.isEmpty(); }, 2000) &&
-                       finished.first().at(3).toBool();
-            }(),
-            patience);
+        // Guidance is refused until the turn has its id, so send it again until it is taken.
+        bool taken = false;
+        QElapsedTimer waited;
+        waited.start();
+        while (!taken && waited.elapsed() < patience) {
+            finished.clear();
+            manager_->steerPrompt(worktree_, "also this", attachments);
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, patience);
+            taken = finished.first().at(3).toBool();
+            if (!taken)
+                QTest::qWait(50);
+        }
+        QVERIFY(taken);
         QCOMPARE(received("steer-input:").size(), 1);
         const auto block = QuotedAttachmentBlock::read(received("steer-input:").first());
         QCOMPARE(block.before, QStringLiteral("also this\n\n"));
