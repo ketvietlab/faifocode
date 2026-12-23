@@ -17,6 +17,7 @@
 #include "app/SettingsBrowserPage.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsProvidersPage.h"
+#include "app/SettingsUpdatesPage.h"
 #include "app/SettingsWorkspacePage.h"
 #include "daemon/FakeSshLink.h"
 #include "editor/EditorWidget.h"
@@ -34,6 +35,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -58,6 +60,7 @@
 #include <QTimeZone>
 #include <QTimer>
 #include <QToolButton>
+#include <QUrl>
 #include <QtTest>
 #include <atomic>
 
@@ -122,6 +125,17 @@ class ScopedAppUpdater final {
     ScopedAppUpdater& operator=(const ScopedAppUpdater&) = delete;
 };
 
+// Stands in for the program that opens a URL scheme, so no test opens the real Store.
+class UrlRecorder final : public QObject {
+    Q_OBJECT
+
+  public slots:
+    void open(const QUrl& url) { urls.append(url); }
+
+  public:
+    QList<QUrl> urls;
+};
+
 } // namespace
 
 class MainWindowSettingsTest final : public QObject {
@@ -132,6 +146,7 @@ class MainWindowSettingsTest final : public QObject {
     void archivedPageStopsRunningTurnAndRestoresInPlace();
     void settingsUsesWorkspacePage();
     void themeSwitchRecoloursAnOpenDiff();
+    void themeChangeOnAnotherPageReachesTheEditor();
     void browserPageDefaultsOnAndPersistsChoices();
     void providersPageShowsRuntimeStatus();
     void providersPageGuidesAProviderThatCannotWork();
@@ -140,6 +155,7 @@ class MainWindowSettingsTest final : public QObject {
     void updatesPageAndReminderDriveTheUpdater();
     void hiddenStatusMessagesShowAsToasts();
     void unconfiguredBuildExplainsUpdatesInsteadOfChecking();
+    void windowsInstallsSayWhoUpdatesThem();
 };
 
 void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
@@ -754,6 +770,45 @@ void MainWindowSettingsTest::themeSwitchRecoloursAnOpenDiff() {
     theme.setMode(faifocode::ThemeManager::Mode::Light);
     QTRY_COMPARE(contextBackground(),
                  QColor(faifo::Tokens::color(u"panel-bg", faifo::Theme::Light)));
+}
+
+void MainWindowSettingsTest::themeChangeOnAnotherPageReachesTheEditor() {
+    QTemporaryDir settingsDirectory;
+    QTemporaryDir workspace;
+    QVERIFY(settingsDirectory.isValid() && workspace.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    QSettings().clear();
+    const QString path = workspace.filePath(QStringLiteral("example.cpp"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("int value = 1;\n");
+    file.close();
+
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::MainWindow window(theme);
+    window.show();
+    window.openFolder(workspace.path());
+    window.openFile(path);
+    faifocode::EditorWidget* editor = nullptr;
+    QTRY_VERIFY((editor = window.findChild<faifocode::EditorWidget*>()) != nullptr);
+
+    // The Agent Workspace and Atlas pages cover the editor; returning changes no tab.
+    for (const auto& page : {QStringLiteral("Agent Workspace"), QStringLiteral("New Atlas Tab")}) {
+        QAction* open = nullptr;
+        for (auto* action : window.findChildren<QAction*>())
+            if (action->text() == page)
+                open = action;
+        QVERIFY2(open != nullptr, qPrintable(page));
+        open->trigger();
+        QTRY_VERIFY(!editor->isVisible());
+        for (const auto mode :
+             {faifocode::ThemeManager::Mode::Dark, faifocode::ThemeManager::Mode::Light}) {
+            theme.setMode(mode);
+            QVERIFY2(!editor->hasPendingTheme(), qPrintable(page));
+        }
+    }
 }
 
 void MainWindowSettingsTest::settingsUsesWorkspacePage() {
@@ -1381,6 +1436,51 @@ void MainWindowSettingsTest::unconfiguredBuildExplainsUpdatesInsteadOfChecking()
     QVERIFY(navigation != nullptr);
     QTest::qWait(20);
     QCOMPARE(navigation->currentItem()->data(Qt::UserRole).toString(), QStringLiteral("updates"));
+}
+
+void MainWindowSettingsTest::windowsInstallsSayWhoUpdatesThem() {
+    using Source = faifocode::AppUpdater::ExternalUpdates;
+    UrlRecorder recorder;
+    QDesktopServices::setUrlHandler(QStringLiteral("ms-windows-store"), &recorder, "open");
+    const auto restore =
+        qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("ms-windows-store")); });
+    QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
+    QObject owner;
+
+    for (const auto source : {Source::MicrosoftStore, Source::PortableArchive}) {
+        auto* updater = faifocode::AppUpdater::createExternal(source, &owner);
+        QVERIFY(!updater->isConfigured());
+        QCOMPARE(updater->externalUpdates(), source);
+        faifocode::SettingsUpdatesPage page(*updater);
+        page.show();
+        const QString status = page.findChild<QLabel*>(QStringLiteral("updatesStatus"))->text();
+        auto* open = page.findChild<QAbstractButton*>(QStringLiteral("updatesCheckNow"));
+        QVERIFY(status.contains(QStringLiteral("FaifoCode 9.8.7")));
+        // There is no feed to schedule or download from.
+        for (const auto* name : {"updatesAutomaticChecks", "updatesAutomaticDownloads"})
+            QVERIFY(!page.findChild<QAbstractButton*>(QLatin1String(name))->isVisible());
+        QVERIFY(!page.findChild<QWidget*>(QStringLiteral("updatesCard"))->isVisible());
+        if (source == Source::MicrosoftStore) {
+            QVERIFY(status.contains(QStringLiteral("Store downloads and installs new versions")));
+            QCOMPARE(open->text(), QStringLiteral("Open Microsoft Store updates"));
+            QVERIFY(open->isVisible() && open->isEnabled());
+            open->click();
+            QCOMPARE(recorder.urls,
+                     QList<QUrl>{QUrl(QStringLiteral("ms-windows-store://downloadsandupdates"))});
+        } else {
+            QVERIFY(status.contains(QStringLiteral("does not update itself")));
+            QVERIFY(status.contains(QStringLiteral("Update it manually")));
+            QVERIFY(!open->isVisible());
+            updater->checkForUpdates();
+            QCOMPARE(recorder.urls.size(), 1); // only the Store package opens anything
+        }
+    }
+
+#ifdef Q_OS_WIN
+    // This test binary is not installed from a package, like the ZIP.
+    faifocode::AppUpdater::setInstanceForTesting(nullptr);
+    QCOMPARE(faifocode::AppUpdater::instance().externalUpdates(), Source::PortableArchive);
+#endif
 }
 
 QTEST_MAIN(MainWindowSettingsTest)

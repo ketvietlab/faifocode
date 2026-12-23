@@ -11,17 +11,31 @@ namespace faifocode {
 // Sparkle's own release-notes, progress and install windows; this interface exposes only what
 // Settings → Updates, the menu and the sidebar reminder need.
 //
+// On Windows FaifoCode never updates itself: the Microsoft Store updates the MSIX package, and
+// the ZIP is replaced by hand (ADR 2026-12-08). Neither is "configured"; externalUpdates() says
+// which one Settings has to explain.
+//
 // Updating relaunches only the Desktop. Agent turns run in the per-user daemon, which keeps
 // serving them; the new Desktop replaces that daemon once it is idle (ADR 0003).
 class AppUpdater : public QObject {
     Q_OBJECT
 
   public:
+    // Who installs new versions of a FaifoCode that has no in-app updater.
+    enum class ExternalUpdates {
+        None,           // nobody in particular: a build without a feed (developer, QA, Linux)
+        MicrosoftStore, // the MSIX package: the Store installs them
+        PortableArchive // the Windows ZIP: the user replaces the folder
+    };
+
     // The process-wide updater, created on first use. A build without a configured feed (or a
     // platform without Sparkle) gets an updater whose isConfigured() is false.
     static AppUpdater& instance();
     // Called during QA startup, before the first use of the process-wide updater.
     static void enableQaSettingsIsolation();
+    // An updater that leaves updates to `source`. It never contacts a server itself; for the
+    // Microsoft Store, checkForUpdates() opens the Store's updates page.
+    static AppUpdater* createExternal(ExternalUpdates source, QObject* parent);
     // Replaces the process-wide updater; the caller keeps ownership. Tests only.
     static void setInstanceForTesting(AppUpdater* updater);
 
@@ -30,6 +44,7 @@ class AppUpdater : public QObject {
     // Starts scheduled checks. Called once the first window is visible.
     virtual void start() {}
     [[nodiscard]] virtual bool isConfigured() const = 0;
+    [[nodiscard]] virtual ExternalUpdates externalUpdates() const { return ExternalUpdates::None; }
     // False while a check, download or install session is already in progress.
     [[nodiscard]] virtual bool canCheckForUpdates() const = 0;
     // A user-initiated check: shows progress and the result, including "up to date".

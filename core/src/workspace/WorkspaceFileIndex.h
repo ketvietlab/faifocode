@@ -24,9 +24,11 @@ inline constexpr int maximumWorkspaceFileLimit = 5000000;
 // Lists files under `rootPath` relative to it, sorted. In a Git working tree these are the
 // files `git ls-files --cached --others --exclude-standard` names; elsewhere a walk skips VCS
 // metadata, hidden, dependency and build folders. Safe to call from a worker thread; stops
-// early and returns what it has when `cancelled` becomes true.
+// early and returns what it has when `cancelled` becomes true. `maximumListingBytes` bounds what
+// is read from Git (0: no bound); a longer listing is cut and marked truncated.
 [[nodiscard]] WorkspaceFileList collectWorkspaceFiles(const QString& rootPath,
                                                       int maximumFiles = defaultWorkspaceFileLimit,
-                                                      const std::atomic_bool* cancelled = nullptr);
+                                                      const std::atomic_bool* cancelled = nullptr,
+                                                      qint64 maximumListingBytes = 0);
 
 } // namespace faifocode

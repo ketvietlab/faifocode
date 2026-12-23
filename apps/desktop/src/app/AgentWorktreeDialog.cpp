@@ -8,6 +8,7 @@
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 
 #include "app/AgentWorktreeCreator.h"
 
@@ -672,12 +673,12 @@ AgentConversationDeleteDialog::AgentConversationDeleteDialog(const QStringList& 
     const QString subject = reference.isEmpty() ? tr("This conversation") : reference;
     auto* message = new QLabel(
         linkedWorktreeCount > 0
-            ? tr("%1 and its transcript are removed from this Mac. Archive keeps a conversation "
+            ? tr("%1 and its transcript are removed from this %2. Archive keeps a conversation "
                  "you may need again.")
-                  .arg(subject)
-            : tr("%1 and its transcript are removed from this Mac. Its worktree and files stay. "
+                  .arg(subject, faifocode::remote::machineNoun())
+            : tr("%1 and its transcript are removed from this %2. Its worktree and files stay. "
                  "Archive keeps a conversation you may need again.")
-                  .arg(subject),
+                  .arg(subject, faifocode::remote::machineNoun()),
         this);
     message->setObjectName(QStringLiteral("conversationDeleteMessage"));
     message->setTextFormat(Qt::PlainText);

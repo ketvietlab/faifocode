@@ -122,7 +122,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("fs/1"), QStringLiteral("git/1"),
             // git.branches and git.worktree.add; git.discard and the revisions it checks.
             QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
-            QStringLiteral("transport.oversized/1")};
+            // search.start, search.next and search.cancel for that window's Search and Quick Open.
+            QStringLiteral("search/1"), QStringLiteral("transport.oversized/1")};
 }
 
 QString timestamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }

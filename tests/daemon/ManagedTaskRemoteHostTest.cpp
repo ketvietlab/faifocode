@@ -1,5 +1,6 @@
 #include "FakeCodex.h"
 #include "LocalJobSupport.h"
+#include "TaskCommands.h"
 #include "providers/CodexAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runtime/ManagedTaskRuntime.h"
@@ -24,6 +25,14 @@ namespace {
 // Set in a copy of this test that runs where no local executor is installed.
 constexpr auto withoutExecutor = "FAIFOCODE_REMOTE_HOST_TEST_WITHOUT_EXECUTOR";
 
+QString executorFile() {
+#if defined(Q_OS_WIN)
+    return QStringLiteral("faifocode_job_executor.exe");
+#else
+    return QStringLiteral("faifocode_job_executor");
+#endif
+}
+
 QJsonObject command(SessionHost& host, const QString& type, const QJsonObject& payload = {}) {
     auto result = std::make_shared<QJsonObject>();
     host.handleCommandDeferred({{"message_id", QUuid::createUuid().toString()},
@@ -45,7 +54,7 @@ QJsonObject process(const QString& cwd, const QString& request = "request") {
             {"kind", "process"},
             {"title", "Build"},
             {"timeout_ms", 60000},
-            {"execution_spec", QJsonObject{{"argv", QJsonArray{"/usr/bin/printf", "local"}},
+            {"execution_spec", QJsonObject{{"argv", task_commands::print("local")},
                                            {"cwd", cwd},
                                            {"env_delta", QJsonObject{}}}}};
 }
@@ -591,7 +600,7 @@ class ManagedTaskRemoteHostTest final : public QObject {
         QVERIFY(QFile::copy(self, copy));
         QVERIFY(
             QFile::setPermissions(copy, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(!QFileInfo::exists(directory.filePath("faifocode_job_executor")));
+        QVERIFY(!QFileInfo::exists(directory.filePath(executorFile())));
         QProcess child;
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(withoutExecutor, "1");
@@ -615,8 +624,7 @@ class WithoutExecutorTest final : public QObject {
     Q_OBJECT
   private slots:
     void init() {
-        QVERIFY(
-            !QFileInfo::exists(QCoreApplication::applicationDirPath() + "/faifocode_job_executor"));
+        QVERIFY(!QFileInfo::exists(QCoreApplication::applicationDirPath() + "/" + executorFile()));
     }
 
     // No executor, containment check or Linux probe: the task is reserved, asked for and

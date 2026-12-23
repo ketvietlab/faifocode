@@ -27,11 +27,16 @@ SettingsClaudeAnalytics::SettingsClaudeAnalytics(SettingsClaudeCredentials::Requ
     // The mock's section: a divider, the heading and help, the key's row and one row of actions.
     column->addWidget(settings_rows::divider(this));
     column->addWidget(label(tr("Claude organization usage"), "settingsWorkspaceSubheading"));
+#if defined(Q_OS_MACOS)
+    const QString storage = tr("Stored separately in macOS Keychain; never sent to the agent.");
+#else
+    const QString storage = tr("Never sent to the agent.");
+#endif
     column->addWidget(label(tr("Optional Admin API key for organization-wide monthly usage and "
-                               "cost. Stored separately in macOS Keychain; never sent to the "
-                               "agent. This key may belong to a different organization from "
+                               "cost. %1 This key may belong to a different organization from "
                                "your inference key. Reports include all organization products "
-                               "and keys."),
+                               "and keys.")
+                                .arg(storage),
                             "settingsWorkspaceHelp"));
     key_ = new faifo::TextField(this);
     key_->setObjectName("claudeAdminKey");

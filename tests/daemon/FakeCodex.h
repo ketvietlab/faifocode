@@ -158,6 +158,9 @@ for line in sys.stdin:
         turns += 1
         thread_id = message['params']['threadId']
         turn_id = 'turn-' + str(turns)
+        # A restarted process counts from 1 again; real ids never repeat.
+        if os.environ.get('FAIFOCODE_FAKE_CODEX_UNIQUE_TURNS'):
+            turn_id += '-' + str(os.getpid())
         text = message['params']['input'][0]['text']
         previews.setdefault(thread_id, text)
         log('turn:' + thread_id)
@@ -210,6 +213,9 @@ for line in sys.stdin:
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
+            continue
+        if text == 'hang-until-stopped':
+            held_compactions[turn_id] = thread_id
             continue
         if text == 'reconnect-image':
             image = next(block['path'] for block in message['params']['input']
