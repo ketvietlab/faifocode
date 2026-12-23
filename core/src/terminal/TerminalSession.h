@@ -146,6 +146,15 @@ class TerminalSession final : public QObject {
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
 
+    // TerminalSessionReplay.cpp
+    void readReplay(const QByteArray& bytes, const faifocode::PtyReplay& piece);
+    void endReplay();
+    void startOver();
+    void setParserGrid(int rows, int columns);
+    // Whether the output is one that was read before, perhaps by another window: its bells have
+    // rung, its commands were announced, and when they ran is not known.
+    [[nodiscard]] bool readsFromStart() const { return replay_ && replay_->fromStart; }
+
     // TerminalSessionMarks.cpp
     void forgetHistory();
     void readPromptMark(const TerminalPromptMark& mark);
@@ -187,6 +196,14 @@ class TerminalSession final : public QObject {
     bool resizing_{false};
     int pushedRows_{0};
     int poppedRows_{0};
+
+    struct Replay final {
+        bool fromStart{false};
+        // The view's size. rows_ and columns_ are those of the output being read.
+        int rows{0};
+        int columns{0};
+    };
+    std::optional<Replay> replay_; // From the first replayed piece until replayEnded
 
     // While set, what libvterm would send is stored here instead.
     QByteArray* capturedOutput_{nullptr};

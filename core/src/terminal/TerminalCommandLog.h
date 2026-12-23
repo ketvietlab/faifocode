@@ -22,6 +22,8 @@ struct TerminalCommand final {
     QString command;
     bool commandIsExact{false};  // False when it was read from the screen or cut
     std::optional<int> exitCode; // Unset while running, and when the shell did not say
+    // Invalid when not known: the command started while nobody read its terminal, on another
+    // machine. finishedAt then only tells that it ended, and there is no duration.
     QDateTime startedAt;
     QDateTime finishedAt; // Invalid while running
 
@@ -55,7 +57,8 @@ class TerminalCommandLog final {
     void inputStarted(Position at);
     // Where the text of the command starts, when the marks said so and nothing runs yet.
     [[nodiscard]] std::optional<Position> input() const;
-    void outputStarted(Position at, const QString& command, bool commandIsExact);
+    void outputStarted(Position at, const QString& command, bool commandIsExact,
+                       const QDateTime& startedAt = QDateTime::currentDateTimeUtc());
     void finished(Position at, std::optional<int> exitCode);
 
     void moveLines(const TerminalLineMap& map);

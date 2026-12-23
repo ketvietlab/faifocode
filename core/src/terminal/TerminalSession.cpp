@@ -59,17 +59,21 @@ TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> ba
         emit outputReceived(bytes);
         feedOutput(bytes);
     });
-    connect(&process_, &PtyProcess::replayReceived, this,
-            [this](const QByteArray& bytes, const PtyReplay&) { feedOutput(bytes); });
+    connect(&process_, &PtyProcess::replayReceived, this, &TerminalSession::readReplay);
+    connect(&process_, &PtyProcess::replayEnded, this, &TerminalSession::endReplay);
     connect(&process_, &PtyProcess::errorOccurred, this, &TerminalSession::statusMessageRequested);
     connect(&process_, &PtyProcess::messageRequested, this,
             &TerminalSession::statusMessageRequested);
     connect(&process_, &PtyProcess::opening, this, &TerminalSession::opening);
-    connect(&process_, &PtyProcess::failed, this, &TerminalSession::failed);
+    connect(&process_, &PtyProcess::failed, this, [this](const QString& message) {
+        endReplay();
+        emit failed(message);
+    });
     connect(&process_, &PtyProcess::connectionLost, this, &TerminalSession::connectionLost);
     connect(&process_, &PtyProcess::connectionRestored, this, &TerminalSession::connectionRestored);
     connect(&process_, &PtyProcess::started, this, &TerminalSession::started);
     connect(&process_, &PtyProcess::exited, this, [this](const int exitCode) {
+        endReplay();
         emit statusMessageRequested(
             QStringLiteral("Terminal process exited with code %1").arg(exitCode));
         closeRunningCommand();
@@ -145,18 +149,30 @@ bool TerminalSession::restart() {
     if (workingDirectory_.isEmpty()) {
         return false;
     }
-    process_.stop();
+    stop();
     reset();
     return process_.start(workingDirectory_, rows_, columns_);
 }
 
-void TerminalSession::stop() { process_.stop(); }
+void TerminalSession::stop() {
+    process_.stop();
+    endReplay();
+}
 
 void TerminalSession::detach() { process_.detach(); }
 
 void TerminalSession::resizeTerminal(const int rows, const int columns) {
     const int nextRows = std::max(2, rows);
     const int nextColumns = std::max(2, columns);
+    if (replay_) {
+        // The program gets the size now, the parser once it has read the old output.
+        if (nextRows != replay_->rows || nextColumns != replay_->columns) {
+            replay_->rows = nextRows;
+            replay_->columns = nextColumns;
+            process_.resizeTerminal(nextRows, nextColumns);
+        }
+        return;
+    }
     if (nextRows == rows_ && nextColumns == columns_) {
         return;
     }
@@ -221,9 +237,9 @@ void TerminalSession::sendPaste(const QString& text) {
 bool TerminalSession::bracketedPasteEnabled() {
     // libvterm keeps the mode to itself, but opens a paste with a marker only when it is on.
     QByteArray marker;
-    capturedOutput_ = &marker;
+    QByteArray* const captured = std::exchange(capturedOutput_, &marker);
     vterm_keyboard_start_paste(terminal_);
-    capturedOutput_ = nullptr;
+    capturedOutput_ = captured;
     return !marker.isEmpty();
 }
 
@@ -255,7 +271,13 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
         return;
     }
     trackSynchronizedOutput(bytes);
+    // Nobody waits for the parser's answers to old output any more. Only they are held back: what
+    // the user types meanwhile is sent.
+    QByteArray unsent;
+    QByteArray* const captured =
+        std::exchange(capturedOutput_, replay_ ? &unsent : capturedOutput_);
     vterm_input_write(terminal_, bytes.constData(), static_cast<size_t>(bytes.size()));
+    capturedOutput_ = captured;
     vterm_screen_flush_damage(screen_);
     emitMarkChanges();
     contentChangePending_ = true;
@@ -410,7 +432,9 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
 }
 
 int TerminalSession::bellCallback(void* user) {
-    emit static_cast<TerminalSession*>(user)->bellRequested();
+    auto* session = static_cast<TerminalSession*>(user);
+    if (!session->readsFromStart())
+        emit session->bellRequested();
     return 1;
 }
 
@@ -481,7 +505,8 @@ void TerminalSession::trackSynchronizedOutput(const QByteArray& bytes) {
 }
 
 void TerminalSession::emitContentChangedWhenReady() {
-    if (!synchronizedOutput_ && contentChangePending_) {
+    // A replay shows once, when all of it was read and the grid is the view's again.
+    if (!synchronizedOutput_ && !replay_ && contentChangePending_) {
         contentChangePending_ = false;
         emit contentChanged();
     }

@@ -44,7 +44,10 @@ int TerminalSession::oscCallback(const int command, const VTermStringFragment fr
     const bool truncated = session->osc_.truncated();
     if (command == 7) {
         static const QString localHostName = QSysInfo::machineHostName();
-        if (auto directory = parseWorkingDirectory(text, truncated, localHostName))
+        // The name of another machine is not known here, so a directory that names a host counts
+        // as unknown there.
+        if (auto directory = parseWorkingDirectory(
+                text, truncated, session->machineName().isEmpty() ? localHostName : QString()))
             session->reportedDirectory_ = std::move(directory);
     } else if (const auto mark = parsePromptMark(text, truncated)) {
         session->readPromptMark(*mark);
@@ -63,7 +66,8 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
         break;
     case TerminalPromptMark::Kind::Output:
         commands_.outputStarted(at, mark.command.isEmpty() ? typedCommand(at) : mark.command,
-                                mark.commandIsExact);
+                                mark.commandIsExact,
+                                replay_ ? QDateTime() : QDateTime::currentDateTimeUtc());
         break;
     case TerminalPromptMark::Kind::Finished:
         commands_.finished(at, mark.exitCode);
@@ -191,7 +195,9 @@ void TerminalSession::closeRunningCommand() {
 void TerminalSession::emitMarkChanges() {
     commands_.dropBefore(firstLine_);
     const QVector<TerminalLineMap> maps = std::exchange(movedLines_, {});
-    const QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
+    QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
+    if (readsFromStart())
+        finished.clear();
     const bool changed = commands_.takeChanged();
     const QString directory = currentDirectory();
     const bool moved = std::exchange(announcedDirectory_, directory) != directory;
@@ -202,7 +208,7 @@ void TerminalSession::emitMarkChanges() {
         emit currentDirectoryChanged(directory);
     if (changed)
         emit commandsChanged();
-    for (const TerminalCommandLog::Record& record : finished)
+    for (const TerminalCommandLog::Record& record : std::as_const(finished))
         emit commandFinished(describe(record));
 }
 

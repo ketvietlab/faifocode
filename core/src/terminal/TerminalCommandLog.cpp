@@ -47,7 +47,7 @@ std::optional<TerminalCommandLog::Position> TerminalCommandLog::input() const {
 }
 
 void TerminalCommandLog::outputStarted(const Position at, const QString& command,
-                                       const bool commandIsExact) {
+                                       const bool commandIsExact, const QDateTime& startedAt) {
     if (running_) {
         // A second mark for the same command may be the one that names it.
         Record& last = records_.back();
@@ -65,7 +65,7 @@ void TerminalCommandLog::outputStarted(const Position at, const QString& command
     record.outputEndLine = at.line;
     record.command = command;
     record.commandIsExact = commandIsExact;
-    record.startedAt = QDateTime::currentDateTimeUtc();
+    record.startedAt = startedAt;
     records_.push_back(std::move(record));
     if (records_.size() > maximumRecords)
         records_.pop_front();
@@ -81,7 +81,9 @@ void TerminalCommandLog::finished(const Position at, const std::optional<int> ex
     Record& last = records_.back();
     last.outputEndLine = std::max(last.outputLine, endLine(at));
     last.exitCode = exitCode;
-    last.finishedAt = std::max(last.startedAt, QDateTime::currentDateTimeUtc());
+    last.finishedAt = QDateTime::currentDateTimeUtc();
+    if (last.startedAt.isValid())
+        last.finishedAt = std::max(last.startedAt, last.finishedAt);
     running_ = false;
     changed_ = true;
     // Marks cost a program nothing to print; what nobody has taken yet is bounded as well.

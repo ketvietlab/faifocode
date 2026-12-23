@@ -28,6 +28,7 @@ struct Log final {
     QStringList calls;
     QByteArray written;
     QString command;
+    QList<QSize> sizes; // Columns by rows
 };
 
 class RemoteBackend final : public PtyBackend {
@@ -42,7 +43,7 @@ class RemoteBackend final : public PtyBackend {
         return true;
     }
     void write(const QByteArray& bytes) override { log_->written += bytes; }
-    void resize(int, int) override {}
+    void resize(int rows, int columns) override { log_->sizes.append(QSize(columns, rows)); }
     void stop() override {
         log_->calls.append("stop");
         running_ = false;
@@ -186,6 +187,138 @@ class TerminalBackendTest final : public QObject {
         QCOMPARE(session.lineText(0), QString::fromLatin1(sent));
         // The same buffer all the way: nothing on the way copies the output.
         QCOMPARE(static_cast<const void*>(parsed), static_cast<const void*>(sent.constData()));
+    }
+
+    void oldOutputIsNotAnswered() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        // A slot may ask for the paste mode while the parser reads.
+        connect(&session, &TerminalSession::titleChanged, this,
+                [&session] { QVERIFY(!session.bracketedPasteEnabled()); });
+        const QByteArray query("\x1b]2;title\x1b\\\x1b[6n");
+        emit remote.backend->replayReceived(query, {false, 24, 80});
+        QVERIFY(remote.log->written.isEmpty());
+        // What the user types between two pieces is not an answer.
+        session.sendBytes("ls");
+        session.sendCodepoint('\r', VTERM_MOD_NONE);
+        QCOMPARE(remote.log->written, QByteArray("ls\r"));
+        emit remote.backend->replayEnded();
+        emit remote.backend->outputReceived(query);
+        QCOMPARE(remote.log->written, QByteArray("ls\r\x1b[1;1R"));
+    }
+
+    // The daemon sends what it still has from its beginning, to a terminal that may have shown
+    // something else or stopped inside a sequence.
+    void aReplayFromTheStartReplacesTheScreenQuietly() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        QByteArray lines;
+        for (int line = 0; line < 60; ++line)
+            lines += "before\r\n";
+        emit remote.backend->outputReceived(lines + "\x1b[?1049hfull screen\x1b]2;cut");
+        QVERIFY(session.alternateScreen());
+
+        QSignalSpy bell(&session, &TerminalSession::bellRequested);
+        QSignalSpy screen(&session, &TerminalSession::alternateScreenChanged);
+        QList<TerminalCommand> finished;
+        connect(&session, &TerminalSession::commandFinished, this,
+                [&finished](const TerminalCommand& command) { finished.append(command); });
+        emit remote.backend->replayReceived("\x1b]7;file:///srv/repo/src\x1b\\", {true, 24, 80});
+        emit remote.backend->replayReceived("\x1b]133;A\a$ \x1b]133;B\amake\r\n\x1b]133;C\a"
+                                            "done\a\r\n\x1b]133;D;2\a"
+                                            "\x1b]133;A\a$ \x1b]133;B\atop\r\n\x1b]133;C\a",
+                                            {false, 24, 80});
+        emit remote.backend->replayEnded();
+        QVERIFY(!session.alternateScreen());
+        QCOMPARE(screen.size(), 1);
+        QCOMPARE(session.historyLineCount(), 0);
+        QCOMPARE(session.lineText(0), QString("$ make"));
+        QCOMPARE(session.currentDirectory(), QString("/srv/repo/src"));
+        QVERIFY(bell.isEmpty());
+        QVERIFY(finished.isEmpty());
+        const QVector<TerminalCommand> commands = session.commands();
+        QCOMPARE(commands.size(), 2);
+        QCOMPARE(commands.first().exitCode, std::optional<int>(2));
+        QVERIFY(!commands.first().isRunning());
+        QVERIFY(!commands.first().startedAt.isValid());
+
+        // It ends while this window watches, which cannot say how long it ran.
+        QVERIFY(commands.last().isRunning());
+        emit remote.backend->outputReceived("\a\x1b]133;D;0\a");
+        QCOMPARE(bell.size(), 1);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().command, QString("top"));
+        QVERIFY(!finished.first().startedAt.isValid());
+        QVERIFY(!finished.first().isRunning());
+    }
+
+    void missedOutputStillTellsWhatEnded() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        QSignalSpy bell(&session, &TerminalSession::bellRequested);
+        QList<TerminalCommand> finished;
+        connect(&session, &TerminalSession::commandFinished, this,
+                [&finished](const TerminalCommand& command) { finished.append(command); });
+        emit remote.backend->outputReceived("$ make\r\n\x1b]133;C\a");
+        emit remote.backend->connectionLost();
+        emit remote.backend->connectionRestored();
+        emit remote.backend->replayReceived("built\a\r\n\x1b]133;D;0\a", {false, 24, 80});
+        emit remote.backend->replayEnded();
+        QCOMPARE(session.lineText(0), QString("$ make"));
+        QCOMPARE(session.lineText(1), QString("built"));
+        QCOMPARE(bell.size(), 1);
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(finished.first().startedAt.isValid());
+    }
+
+    void oldOutputIsReadInItsOwnGrid() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        session.resizeTerminal(30, 100);
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        remote.log->sizes.clear();
+        QSignalSpy content(&session, &TerminalSession::contentChanged);
+        // The last column of the grid it was written for.
+        emit remote.backend->replayReceived("\x1b[1;40Hx\x1b[2;1Hnext", {false, 10, 40});
+        QCOMPARE(session.columns(), 40);
+        QCOMPARE(session.lineText(0).size(), 40);
+        QVERIFY(remote.log->sizes.isEmpty());
+        // The window is resized meanwhile: the program hears of it at once.
+        session.resizeTerminal(32, 120);
+        QCOMPARE(remote.log->sizes, QList<QSize>{QSize(120, 32)});
+        QCOMPARE(session.columns(), 40);
+        QVERIFY(content.isEmpty());
+        emit remote.backend->replayEnded();
+        QCOMPARE(session.columns(), 120);
+        QCOMPARE(session.rows(), 32);
+        QCOMPARE(remote.log->sizes.size(), 1);
+        QCOMPARE(content.size(), 1);
+
+        // A connection that ends inside a replay leaves the view's grid as well.
+        emit remote.backend->replayReceived("old", {false, 10, 40});
+        remote.backend->end("It was closed.");
+        QCOMPARE(session.columns(), 120);
+    }
+
+    void aDirectoryOfAnotherHostIsUnknown() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        QCOMPARE(session.machineName(), QString("devbox"));
+        remote.backend->finishStart();
+        emit remote.backend->outputReceived("\x1b]7;file:///srv/repo/a%20b\a");
+        QCOMPARE(session.currentDirectory(), QString("/srv/repo/a b"));
+        // Even this computer's name: the shell is not here.
+        emit remote.backend->outputReceived("\x1b]7;file://" +
+                                            QSysInfo::machineHostName().toUtf8() + "/srv/repo\a");
+        QCOMPARE(session.currentDirectory(), QString());
     }
 
     void closingATabStopsAndDestroyingItDetaches() {

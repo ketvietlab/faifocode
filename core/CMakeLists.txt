@@ -224,6 +224,7 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalSessionReplay.cpp
 )
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
