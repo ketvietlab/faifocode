@@ -3,6 +3,7 @@
 #include "git/GitLocation.h"
 
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -42,5 +43,8 @@ struct TabLabel final {
 // its direction, and with '&' escaped, since tabs and menus take it for a shortcut.
 [[nodiscard]] QString plainName(const QString& name);
 [[nodiscard]] QString menuEscaped(QString text);
+
+// A tooltip that shows these lines as they are, whatever a folder is called.
+[[nodiscard]] QString literalToolTip(QStringList lines);
 
 } // namespace faifocode

@@ -41,9 +41,11 @@ class GitLocationTest final : public QObject {
 
     void parsesCheckouts_data();
     void parsesCheckouts();
+    void findsTheRootAsThePathSpellsIt();
     void overridesOnlyTheRepositorysOwnFilters();
 
     void locatesTheMainCheckout();
+    void locatesThroughASymbolicLink();
     void locatesALinkedWorktree();
     void locatesABareRepositorysWorktree();
     void namesTheCommitOfADetachedHead();
@@ -143,26 +145,26 @@ void GitLocationTest::parsesCheckouts_data() {
     QTest::addColumn<QString>("repository");
     QTest::addColumn<QString>("worktree");
 
-    QTest::newRow("main") << QByteArray("/w/harbor\n/w/harbor/.git\n.git\n") << "harbor" << "";
+    QTest::newRow("main") << QByteArray("/w/harbor\n/w/harbor/.git\n.git\n\n") << "harbor" << "";
     QTest::newRow("main, from a subfolder")
-        << QByteArray("/w/harbor\n/w/harbor/.git\n../.git\n") << "harbor" << "";
+        << QByteArray("/w/harbor\n/w/harbor/.git\n../.git\nsrc/\n") << "harbor" << "";
     QTest::newRow("main, absolute")
-        << QByteArray("/w/harbor\n/w/harbor/.git\n/w/harbor/.git\n") << "harbor" << "";
+        << QByteArray("/w/harbor\n/w/harbor/.git\n/w/harbor/.git\n\n") << "harbor" << "";
     QTest::newRow("linked") << QByteArray(
-                                   "/w/login\n/w/harbor/.git/worktrees/login\n/w/harbor/.git\n")
+                                   "/w/login\n/w/harbor/.git/worktrees/login\n/w/harbor/.git\n\n")
                             << "harbor"
                             << "login";
     QTest::newRow("linked to a bare repository")
-        << QByteArray("/w/login\n/w/harbor.git/worktrees/login\n/w/harbor.git\n") << "harbor"
+        << QByteArray("/w/login\n/w/harbor.git/worktrees/login\n/w/harbor.git\n\n") << "harbor"
         << "login";
     QTest::newRow("linked to a hidden bare repository")
-        << QByteArray("/w/harbor/login\n/w/harbor/.bare/worktrees/login\n/w/harbor/.bare\n")
+        << QByteArray("/w/harbor/login\n/w/harbor/.bare/worktrees/login\n/w/harbor/.bare\n\n")
         << "harbor" << "login";
     QTest::newRow("submodule")
-        << QByteArray("/w/harbor/kit\n/w/harbor/.git/modules/kit\n../.git/modules/kit\n") << "kit"
+        << QByteArray("/w/harbor/kit\n/w/harbor/.git/modules/kit\n../.git/modules/kit\n\n") << "kit"
         << "";
     QTest::newRow("line break in a path")
-        << QByteArray("/w/har\nbor\n/w/har\nbor/.git\n.git\n") << "" << "";
+        << QByteArray("/w/har\nbor\n/w/har\nbor/.git\n.git\n\n") << "" << "";
     QTest::newRow("nothing") << QByteArray() << "" << "";
 }
 
@@ -176,6 +178,17 @@ void GitLocationTest::parsesCheckouts() {
         QCOMPARE(checkout->repository, repository);
         QCOMPARE(checkout->worktree, worktree);
     }
+}
+
+void GitLocationTest::findsTheRootAsThePathSpellsIt() {
+    const auto root = [](const char* path, const char* prefix) {
+        return git_parser::rootWithin(QLatin1String(path), QLatin1String(prefix));
+    };
+    QCOMPARE(root("/link", ""), QStringLiteral("/link"));
+    QCOMPARE(root("/link/src/ui", "src/ui/"), QStringLiteral("/link"));
+    // The link leads into the checkout, past its top folder.
+    QCOMPARE(root("/sources", "src/"), QString());
+    QCOMPARE(root("/other-src", "src/"), QString());
 }
 
 void GitLocationTest::overridesOnlyTheRepositorysOwnFilters() {
@@ -222,6 +235,25 @@ void GitLocationTest::locatesTheMainCheckout() {
     QCOMPARE(location->repository, QStringLiteral("harbor"));
     QCOMPARE(location->worktree, QString());
     QVERIFY(location->dirty);
+}
+
+void GitLocationTest::locatesThroughASymbolicLink() {
+#if defined(Q_OS_WIN)
+    QSKIP("QFile::link makes a shortcut file here, which Git does not follow.");
+#else
+    const QString root = base_ + QStringLiteral("/harbor");
+    const QString alias = base_ + QStringLiteral("/alias");
+    QVERIFY(createRepository(root));
+    QVERIFY(QFile::link(root, alias));
+    GitLocationReader reader;
+    for (const QString& folder : {alias, alias + QStringLiteral("/src")}) {
+        const auto location = locate(reader, folder);
+        QVERIFY(location);
+        QCOMPARE(location->path, folder);
+        QCOMPARE(location->root, root);
+        QCOMPARE(location->enteredRoot, alias);
+    }
+#endif
 }
 
 void GitLocationTest::locatesALinkedWorktree() {

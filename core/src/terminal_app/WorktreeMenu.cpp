@@ -49,7 +49,7 @@ void WorktreeMenu::list(const QVector<GitWorktree>& worktrees) {
         const QString folder = QFileInfo(worktree.path).fileName();
         QAction* action = addAction(
             menuEscaped(checkoutName(worktree.branch, worktree.head, linked ? folder : QString())));
-        action->setToolTip(plainName(QDir::toNativeSeparators(worktree.path)).toHtmlEscaped());
+        action->setToolTip(literalToolTip({plainName(QDir::toNativeSeparators(worktree.path))}));
         action->setData(worktree.path);
         action->setCheckable(true);
         action->setChecked(worktree.current);

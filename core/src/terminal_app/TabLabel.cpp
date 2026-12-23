@@ -46,11 +46,7 @@ QString toolTipFor(const TabFacts& facts) {
         else if (location.dirty)
             lines << QStringLiteral("Uncommitted changes");
     }
-    for (QString& line : lines)
-        line = line.toHtmlEscaped();
-    // Rich text on purpose: Qt would guess it from a folder named like a tag.
-    return QStringLiteral("<p style='white-space:pre'>%1</p>")
-        .arg(lines.join(QStringLiteral("<br>")));
+    return literalToolTip(lines);
 }
 
 QString checkoutNameWithin(const QString& branch, const QString& head, const QString& worktree,
@@ -110,6 +106,14 @@ TabLabel tabLabel(const TabFacts& facts, const std::function<bool(const QString&
     label.accessibleName =
         label.dirty ? QStringLiteral("%1, uncommitted changes").arg(label.title) : label.title;
     return label;
+}
+
+QString literalToolTip(QStringList lines) {
+    for (QString& line : lines)
+        line = line.toHtmlEscaped();
+    // Rich text on purpose: Qt would guess it from a folder named like a tag.
+    return QStringLiteral("<p style='white-space:pre'>%1</p>")
+        .arg(lines.join(QStringLiteral("<br>")));
 }
 
 } // namespace faifocode

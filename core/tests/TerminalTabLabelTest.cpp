@@ -15,6 +15,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTextDocument>
 #include <QtTest>
 
 #include <memory>
@@ -37,6 +38,7 @@ class TerminalTabLabelTest final : public QObject {
     void namesCannotHideOrInject();
 
     void followsTheFolderAndCommands();
+    void keepsItsLabelInsideALinkedFolder();
     void staysUsableWhileGitHangs();
     void forgetsAClosedTab();
     void showingAnotherPaneAsksNothing();
@@ -44,6 +46,7 @@ class TerminalTabLabelTest final : public QObject {
     void anUnknownFolderShowsTheShellTitle();
     void keepsLabelsWithinTheWidestTab();
     void listsWorktreesInTheMenu();
+    void theMenuShowsPathsAsTheyAre();
 
   private:
     bool git(const QString& directory, const QStringList& arguments) const;
@@ -268,6 +271,33 @@ void TerminalTabLabelTest::followsTheFolderAndCommands() {
     QCOMPARE(tabs.tabText(0), QStringLiteral("tmp"));
 }
 
+// Git answers with the folder a symbolic link leads to, while the shell reports the link.
+void TerminalTabLabelTest::keepsItsLabelInsideALinkedFolder() {
+    const QString alias = base_ + QStringLiteral("/alias");
+    QVERIFY(QDir().mkpath(root_ + QStringLiteral("/src/ui")));
+    QVERIFY(QFile::link(root_, alias));
+    GitLocationReader reader;
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
+    locations.setShellTitle(page, QStringLiteral("shell"));
+    const QString inMain = QStringLiteral("harbor · main");
+    locations.setDirectory(page, alias + QStringLiteral("/src"));
+    QTRY_COMPARE(tabs.tabText(0), inMain);
+
+    // Read right after each change, before Git can answer.
+    locations.setDirectory(page, alias + QStringLiteral("/src/ui"));
+    QCOMPARE(tabs.tabText(0), inMain);
+    locations.setDirectory(page, alias);
+    QCOMPARE(tabs.tabText(0), inMain);
+    locations.setDirectory(page, root_);
+    QCOMPARE(tabs.tabText(0), inMain);
+    locations.setDirectory(page, alias + QStringLiteral("-other"));
+    QCOMPARE(tabs.tabText(0), QStringLiteral("shell"));
+}
+
 void TerminalTabLabelTest::staysUsableWhileGitHangs() {
     GitLocationReader reader(nullptr, scriptedGit(), 30000);
     QTabWidget tabs;
@@ -484,6 +514,27 @@ void TerminalTabLabelTest::listsWorktreesInTheMenu() {
     emit tabMenu.aboutToShow();
     QTRY_COMPARE(menu.actions().constFirst()->text(), QStringLiteral("Not in a Git repository"));
     QVERIFY(!menu.actions().constFirst()->isEnabled());
+}
+
+void TerminalTabLabelTest::theMenuShowsPathsAsTheyAre() {
+    const QString path = base_ + QStringLiteral("/R&D \"new\" > <b>old");
+    QVERIFY(git(root_, {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-q"),
+                        QStringLiteral("-b"), QStringLiteral("research"), path}));
+    GitLocationReader reader;
+    QMenu tabMenu;
+    WorktreeMenu menu(&reader, [this] { return root_; }, &tabMenu);
+    emit tabMenu.aboutToShow();
+    QTRY_COMPARE(menu.actions().size(), 3);
+    QStringList paths;
+    for (const QAction* action : menu.actions()) {
+        // What QToolTip does: show it as rich text only if it looks like that.
+        QVERIFY(Qt::mightBeRichText(action->toolTip()));
+        QTextDocument shown;
+        shown.setHtml(action->toolTip());
+        paths << action->data().toString();
+        QCOMPARE(shown.toPlainText(), paths.constLast());
+    }
+    QVERIFY(paths.contains(path));
 }
 
 } // namespace faifocode

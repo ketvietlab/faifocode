@@ -84,7 +84,9 @@ void TabLocations::setDirectory(QWidget* pane, const QString& directory) {
         return;
     known.facts.directory = path;
     // Moving inside a checkout keeps its label until Git answers; leaving it does not.
-    if (!isWithin(path, known.facts.location.root))
+    // The shell can name a checkout through a symbolic link, while Git names what it leads to.
+    const GitLocation& last = known.facts.location;
+    if (!isWithin(path, last.root) && !isWithin(path, last.enteredRoot))
         known.facts.location = {};
     reader_->locate(known.key, path);
     updateTabOf(pane);

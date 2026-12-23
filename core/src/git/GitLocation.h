@@ -15,6 +15,9 @@ namespace faifocode {
 struct GitLocation final {
     QString path; // The folder that was asked about.
     QString root; // Its checkout's top folder; empty outside a repository.
+    // The same folder as `path` spells it, which differs behind a symbolic link. Empty when `path`
+    // does not go through it.
+    QString enteredRoot;
     QString repository;
     QString worktree; // The checkout's folder name, for a linked worktree only.
     QString branch;   // Empty on a detached HEAD, and when statusKnown is false.

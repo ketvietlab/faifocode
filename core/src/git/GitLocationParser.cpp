@@ -23,10 +23,11 @@ std::optional<Checkout> parseCheckout(const QByteArray& output) {
     QList<QByteArray> lines = output.split('\n');
     if (!lines.isEmpty() && lines.constLast().isEmpty())
         lines.removeLast();
-    if (lines.size() != 3)
+    if (lines.size() != 4)
         return std::nullopt;
     Checkout checkout{.root = QFile::decodeName(lines.at(0)),
-                      .gitDirectory = QFile::decodeName(lines.at(1))};
+                      .gitDirectory = QFile::decodeName(lines.at(1)),
+                      .prefix = QFile::decodeName(lines.at(3))};
     if (!QDir::isAbsolutePath(checkout.root) || !QDir::isAbsolutePath(checkout.gitDirectory))
         return std::nullopt;
     const QString folder = QFileInfo(checkout.root).fileName();
@@ -40,6 +41,13 @@ std::optional<Checkout> parseCheckout(const QByteArray& output) {
         checkout.repository = folder;
     }
     return checkout;
+}
+
+QString rootWithin(const QString& path, const QString& prefix) {
+    if (prefix.isEmpty())
+        return path;
+    const QString inside = QLatin1Char('/') + prefix.chopped(1);
+    return path.endsWith(inside) ? path.chopped(inside.size()) : QString();
 }
 
 std::optional<QStringList> repositoryFilterOverrides(const QByteArray& output) {

@@ -87,6 +87,9 @@ shortened in the middle until the label fits a fixed width, because branches oft
 their end. While the shell is on another computer, over `ssh` for example, the tab shows the shell's
 own title and asks Git nothing.
 
+Moving inside a checkout keeps the label until Git answers, also when the shell reached the checkout
+through a symbolic link. Leaving the checkout shows the shell's title at once.
+
 A split tab is named after its focused pane, and its menu acts on that pane's folder. What is known
 is kept for every pane, so moving between panes asks Git nothing.
 

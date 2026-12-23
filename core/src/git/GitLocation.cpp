@@ -165,7 +165,7 @@ class GitLocationReader::Worker final : public QObject {
         run(ticket, git_,
             {QStringLiteral("-C"), ticket.path, QStringLiteral("rev-parse"),
              QStringLiteral("--show-toplevel"), QStringLiteral("--absolute-git-dir"),
-             QStringLiteral("--git-common-dir")},
+             QStringLiteral("--git-common-dir"), QStringLiteral("--show-prefix")},
             [this, ticket](const int exitCode, const QByteArray& output) {
                 const auto checkout =
                     exitCode == 0 ? git_parser::parseCheckout(output) : std::nullopt;
@@ -254,6 +254,7 @@ class GitLocationReader::Worker final : public QObject {
             return;
         GitLocation location{.path = ticket.path,
                              .root = checkout.root,
+                             .enteredRoot = git_parser::rootWithin(ticket.path, checkout.prefix),
                              .repository = checkout.repository,
                              .worktree = checkout.worktree};
         if (status) {
