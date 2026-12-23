@@ -38,11 +38,21 @@ Shortcuts, a script or another app (#616). Whatever can do that can run any comm
 
 - An app that is allowed to control FaifoTerm can read every tab and run anything as the user.
   Secure Keyboard Entry does not limit it, and the help says so.
-- macOS counts a program started in FaifoTerm as FaifoTerm. It does not let such a program script
-  FaifoTerm unasked: in a trial app that starts shells the same way, on macOS 27.2.1, `osascript`
-  was held at an undecided Automation request and no event arrived. The answer is for the app, so
-  once the user allows it, every program in every tab can reach the other tabs, such as one with an
-  open `ssh` or `sudo` session. The guide warns about it.
+- macOS counts a program started in FaifoTerm as FaifoTerm, and the permission is for the app. Once
+  the user allows FaifoTerm to control FaifoTerm, every program in every tab can reach the other
+  tabs, such as one with an open `ssh` or `sudo` session. The guide warns about it. There is no
+  switch of our own: macOS refuses until the user allows it, and the user can take it back under
+  Automation.
+- FaifoTerm has neither the `com.apple.security.automation.apple-events` entitlement nor an
+  `NSAppleEventsUsageDescription`. Under the hardened runtime, which release signing turns on,
+  macOS requires the entitlement for sending Apple events to other apps, so a script run in a tab
+  is expected to control no app, FaifoTerm included. Scripts from other apps are not affected.
+  Adding the two is a separate decision, as it also makes the point above reachable.
+- What was tried: an app of its own that starts shells the same way, on macOS 27.2.1, signed ad hoc
+  with and without the hardened runtime. `osascript` in its shell, aimed at that app, was held and
+  no event arrived; the system log named an undecided Automation request, and for the hardened
+  build also the missing entitlement. A FaifoTerm signed with a Developer ID and other target apps
+  have not been tried.
 - `quit` is AppKit's own command, not one of the dictionary, and takes the same way out as Quit in
   the Dock.
 - `history` is one string. Reading a full scrollback blocks the window while it is copied.

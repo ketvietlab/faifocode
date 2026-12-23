@@ -7,9 +7,14 @@ The first time an app controls FaifoTerm, macOS asks whether it may. The answer 
 **System Settings > Privacy & Security > Automation**. An app you allow can read every tab and run
 any command as you.
 
-A program that runs in FaifoTerm counts as FaifoTerm itself. macOS asks for that too, as FaifoTerm
-wanting to control FaifoTerm. If you allow it, every program in every tab can read and type into the
-others, also where `ssh` or `sudo` is open. Do not allow it unless you need it.
+A program that runs in FaifoTerm counts as FaifoTerm itself, and the permission is for the app, not
+for one tab. If you ever allow FaifoTerm to control FaifoTerm, every program in every tab can read
+and type into the others, also where `ssh` or `sudo` is open. Do not allow it unless you need it.
+
+Release builds do not carry the entitlement that macOS wants from an app that controls others. So
+expect `osascript` in a FaifoTerm tab not to work, whichever app it is for. Run such scripts from
+Shortcuts, Script Editor or another terminal. This has been tried only with a small ad-hoc signed
+trial app scripting itself, not with a released FaifoTerm.
 
 Script Editor shows the whole dictionary: choose **File > Open Dictionary** and FaifoTerm.
 
