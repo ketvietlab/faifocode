@@ -9,8 +9,9 @@ they are; both also count with Native.
 Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
 are 1440 × 900 at zoom 1.
 
-New team, `--screen=teams --open=<state>`; the whole form is in view, and only the errors of
-`new-team-invalid-*` and the schedule's own fields make it scroll:
+New team, `--screen=teams --open=<state>`; the whole form is in view at the
+defaults and with every role on Native. A line more under a limit makes it scroll by about that line
+(`custom`, `no-reviewer`), and so do errors and a schedule's own fields:
 
 | Files | State | Shows |
 |---|---|---|
