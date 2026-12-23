@@ -900,7 +900,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         if (condition != "collision")
             QVERIFY(localHead != original);
         syncIntegration(fixture);
-        QTRY_COMPARE(ref(checkout, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The fetch is over once the idle leader followed it, or could not.
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
         const auto ran = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
         QCOMPARE(ref(checkout, "HEAD"), localHead);
@@ -944,7 +945,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         commitFile(publisher, "integrated", "remote");
         git(publisher, {"push", "-q", "origin", "release/team"});
         syncIntegration(fixture);
-        QTRY_COMPARE(ref(checkout, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        QTRY_COMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
         const auto ran = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
         QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
@@ -1747,8 +1748,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
 
         QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
-        syncIntegration(fixture);
-        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_ready"), 1);
+        // A sync does nothing while the fetch behind the turn runs.
+        QTRY_VERIFY(
+            (syncIntegration(fixture), fixture.count(leader, "conversation.checkout_ready") == 1));
         const auto before = told();
         const auto later = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(later.value("ok").toBool(), qPrintable(text(later)));
@@ -1773,10 +1775,10 @@ class TeamLeaderCheckoutTest final : public QObject {
         clonePublisher(repo, publisher);
         const SteeredGit steered;
         QVERIFY(steered.installed);
-        const auto created = create(fixture, repo);
+        const auto created = create(fixture, repo, "Ship the cart");
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const QString leader = leaderOf(created);
-        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
         const QString checkout = executionOf(fixture, leader).worktreePath;
         const QString before = ref(checkout, "HEAD");
         commitFile(publisher, "merged", "merged");
@@ -1797,12 +1799,12 @@ class TeamLeaderCheckoutTest final : public QObject {
                                          {{"to", "leader"}, {"text", "The cart is merged."}});
         QVERIFY2(sent.value("ok").toBool(), qPrintable(text(sent)));
         QTRY_VERIFY(steered.started("fetch"));
-        QCOMPARE(fixture.count(leader, "user.message"), 0);
+        QCOMPARE(fixture.count(leader, "user.message"), 1);
 
         const auto reply = sendTurn(fixture, turnRequest(leader, "needs-approval", 2));
         QTRY_VERIFY(reply->has_value());
         QVERIFY2((*reply)->value("ok").toBool(), qPrintable(text(**reply)));
-        QCOMPARE(fixture.count(leader, "user.message"), 1);
+        QCOMPARE(fixture.count(leader, "user.message"), 2);
         // The turn is told what it runs on.
         QTRY_VERIFY(logText(fixture.claudeLog).contains("your checkout has origin/release/team"));
         QJsonArray pending;
@@ -1829,11 +1831,11 @@ class TeamLeaderCheckoutTest final : public QObject {
                     leader, 1));
         QVERIFY2(resolved.value("ok").toBool(), qPrintable(text(resolved)));
         // The teammate's message starts the next turn, with the merge it is about.
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 2, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 3, 20000);
         QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
         QVERIFY(QFileInfo::exists(QDir(checkout).filePath("merged")));
         QCOMPARE(executionOf(fixture, leader).worktreePath, checkout);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 2, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 3, 20000);
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
         QVERIFY(!steered.overlapped());
 #endif
@@ -1949,8 +1951,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
 
         QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
-        syncIntegration(fixture);
-        QTRY_COMPARE(ref(initial.worktreePath, "HEAD"), ref(publisher, "HEAD"));
+        // A sync does nothing while the fetch behind the turn runs.
+        QTRY_VERIFY((syncIntegration(fixture),
+                     ref(initial.worktreePath, "HEAD") == ref(publisher, "HEAD")));
         QTRY_COMPARE(fixture.count(leader, "conversation.checkout_ready"), 1);
 #endif
     }
