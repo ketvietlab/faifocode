@@ -765,7 +765,7 @@ faifocode_add_daemon_test(faifocode_daemon_push_signal_tests PushSignalsTest.cpp
 qt_add_executable(faifocode_peer_link_tests PeerLinkTest.cpp)
 faifocode_enable_warnings(faifocode_peer_link_tests)
 target_link_libraries(faifocode_peer_link_tests
-    PRIVATE Qt6::Test faifocode_peer_link OpenSSL::Crypto)
+    PRIVATE Qt6::Test Qt6::Network faifocode_peer_link OpenSSL::Crypto)
 # libdatachannel's logger, to hold its threads where a test needs them.
 target_include_directories(faifocode_peer_link_tests SYSTEM
     PRIVATE $<TARGET_PROPERTY:plog,INTERFACE_INCLUDE_DIRECTORIES>)

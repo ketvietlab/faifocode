@@ -16,7 +16,7 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # with 400 Bad Request; libwebrtc sends exactly that from its TURN-over-TCP ports, so an iOS
 # client relayed over TCP never connects. libjuice cb52376 is 1.7.4 plus only that fix (#356).
 # Drop the checkout once a libdatachannel release pins libjuice 1.7.5 or later.
-# Two patches fix races that these pinned versions have; the daemon tests check each one.
+# Three patches fix faults that these pinned versions have; the daemon tests check each one.
 # libdatachannel (PeerLinkTest):
 # - the MTU is set before the DTLS transport starts to receive, or a server that reads the
 #   ClientHello first fails the handshake and the link never opens (also in 0.25.0);
@@ -27,6 +27,8 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # usrsctp (SctpRetransmissionTest): a send timer restarted while its handler waits for the
 # association lock is counted once, or later data can be left without a retransmission
 # timer and the link stalls for good.
+# libjuice (PeerLinkTest), macOS only: an ephemeral dual-stack socket takes its port from IPv4
+# first, or it can share the port of an IPv4 socket, hear nothing over IPv4 and fail ICE.
 # Drop each part once a release has it.
 # core.autocrlf keeps the checkout in LF, which the patch needs on Windows.
 find_package(Git REQUIRED)
@@ -48,6 +50,9 @@ FetchContent_Declare(faifocode_libdatachannel
                   cb523763255f241442da1fbdd72c498f33a54b35
         COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice checkout --quiet
                 cb523763255f241442da1fbdd72c498f33a54b35
+        COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice checkout --quiet -- src/udp.c
+        COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice apply --ignore-space-change
+                "${CMAKE_CURRENT_LIST_DIR}/patches/libjuice-dual-stack-port.patch"
 )
 FetchContent_MakeAvailable(faifocode_libdatachannel)
 

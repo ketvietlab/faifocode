@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QUdpSocket>
 #include <QtEndian>
 #include <QtTest>
 #include <atomic>
@@ -26,6 +27,10 @@
 #include <rtc/rtc.hpp>
 #include <set>
 #include <thread>
+#include <vector>
+#ifdef Q_OS_UNIX
+#include <sys/resource.h>
+#endif
 
 using namespace faifocode::daemon::transport;
 
@@ -464,6 +469,37 @@ class PeerLinkTest final : public QObject {
         QCOMPARE(closed.count(), 0);
         sender.resetCallbacks();
         control->resetCallbacks();
+    }
+
+    // An ICE socket must not share its port with an IPv4 socket, which would receive everything
+    // sent over IPv4. macOS hands out such ports unless IPv4 is asked first.
+    void iceSocketsNeverTakeAPortAnIpv4SocketHolds() {
+#ifdef Q_OS_UNIX
+        rlimit files{};
+        QCOMPARE(getrlimit(RLIMIT_NOFILE, &files), 0);
+        const auto restoreFiles = qScopeGuard([files] { setrlimit(RLIMIT_NOFILE, &files); });
+        rlimit more = files;
+        more.rlim_cur = 4096;
+        QCOMPARE(setrlimit(RLIMIT_NOFILE, &more), 0);
+#endif
+        std::vector<std::unique_ptr<QUdpSocket>> holders;
+        std::set<int> held;
+        for (int i = 0; i < 1500; ++i) {
+            auto socket = std::make_unique<QUdpSocket>();
+            QVERIFY2(socket->bind(QHostAddress::AnyIPv4, 0), qPrintable(socket->errorString()));
+            held.insert(socket->localPort());
+            holders.push_back(std::move(socket));
+        }
+        for (int i = 0; i < 150; ++i) {
+            WebRtcPeerLink link;
+            QSignalSpy candidates(&link, &WebRtcPeerLink::localCandidate);
+            QVERIFY(link.offer({}));
+            QTRY_VERIFY_WITH_TIMEOUT(!candidates.isEmpty(), 10000);
+            const QString candidate = candidates.first().first().toString();
+            const int port = candidate.section(QLatin1Char(' '), 5, 5).toInt();
+            QVERIFY2(port > 0, qPrintable(candidate));
+            QVERIFY2(!held.contains(port), qPrintable(candidate));
+        }
     }
 
     void closingDuringATransferIsSafe() {
