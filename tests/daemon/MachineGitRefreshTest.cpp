@@ -286,7 +286,8 @@ class MachineGitRefreshTest final : public QObject {
             const QJsonObject status{
                 {"path", machine.root},
                 {"arguments", QJsonArray{"--git-dir", machine.root + "/.git", "--work-tree",
-                                         machine.root, "status"}}};
+                                         machine.root, "status", "--porcelain=v2", "-z", "--branch",
+                                         "--untracked-files=all"}}};
             machine.host->handleCommandDeferred(
                 {{"protocol_version", protocol::currentVersion},
                  {"message_id", QUuid::createUuid().toString()},
