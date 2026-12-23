@@ -1039,12 +1039,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
     target_link_libraries(faifocode_machine_files_tests
-        PRIVATE Qt6::Test faifocode_git_ui faifocode_workspace)
+        PRIVATE Qt6::Test faifocode_editor faifocode_git_ui faifocode_workspace)
     faifocode_enable_warnings(faifocode_machine_files_tests)
 
     faifocode_cm_add_test(faifocode_machine_files_tests faifocode_machine_files_tests)
+    # Freed memory is overwritten, so that reading a closed tab fails.
     set_tests_properties(faifocode_machine_files_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;MallocScribble=1;MALLOC_PERTURB_=165"
     )
 
     add_executable(faifocode_navigation_tests tests/NavigationTest.cpp)

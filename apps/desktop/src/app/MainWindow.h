@@ -725,10 +725,17 @@ class MainWindow final : public QMainWindow {
     QTimer* machineWatchTimer_{nullptr};
     QTimer* machineFileTimer_{nullptr};
     QSet<QString> machineChangedFiles_;
-    bool readingMachineFile_{false};
     void setupMachineWatch();
     void updateMachineWatch();
     void refreshNextMachineFile();
+    // Coming back to the application reads the files that changed meanwhile. One reading of open
+    // files runs at a time, for this and for the machine's notices: each waits for the machine
+    // in an event loop.
+    QTimer* openFilesTimer_{nullptr};
+    bool readingOpenFiles_{false};
+    bool openFilesDue_{false};
+    void refreshOpenFiles();
+    void finishReadingOpenFiles();
     [[nodiscard]] QList<EditorWidget*> machineEditors() const;
     [[nodiscard]] QList<ImageView*> machineImageViews() const;
     MachineSearch* machineTextSearch_{nullptr};

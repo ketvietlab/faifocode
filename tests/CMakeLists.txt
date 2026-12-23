@@ -446,6 +446,17 @@ target_link_libraries(faifocode_machine_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# ADR 0144: files read again on activation. Freed memory is overwritten, so that reading a tab or
+# window that closed meanwhile fails instead of finding its old bytes.
+faifocode_add_gui_test(faifocode_machine_activation_tests MachineActivationTest.cpp)
+target_include_directories(faifocode_machine_activation_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_activation_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+set_property(TEST faifocode_machine_activation_tests APPEND PROPERTY
+    ENVIRONMENT "MallocScribble=1" "MALLOC_PERTURB_=165")
+
 # ADR 0144: another machine's images and links, with a different file at the same path here.
 faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)
 target_link_libraries(faifocode_machine_images_tests PRIVATE
