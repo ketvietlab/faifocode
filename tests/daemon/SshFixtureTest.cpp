@@ -113,6 +113,8 @@ class SshFixtureTest : public QObject {
         SshFixture other;
         if (!other.start())
             QSKIP(qPrintable(other.skip));
+        const QByteArray otherServer = identity(other.sshd.processId());
+        QVERIFY(!otherServer.isEmpty());
 
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -163,7 +165,7 @@ class SshFixtureTest : public QObject {
             QTRY_VERIFY2_WITH_TIMEOUT(!runs(process), commandOf(process).constData(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(fixtureDirectory), 5000);
 
-        QCOMPARE(other.sshd.state(), QProcess::Running);
+        QVERIFY(runs(otherServer));
         QVERIFY(QFile::exists(other.path("sshd_config")));
     }
 };
