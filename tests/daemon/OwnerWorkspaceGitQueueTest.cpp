@@ -665,13 +665,13 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
     }
 
     void aChangeCanLetTheNextStartBeforeItIsDone() {
-        Rig rig;
+        // They outlive the rig, which waits for its running commands when it goes.
         QSemaphore read;
         QSemaphore written;
+        Rig rig;
         const auto unblock = qScopeGuard([&] {
             read.release();
             written.release();
-            rig.queue.reset();
         });
         OwnerWorkspaceGitQueue::Operation worktree;
         worktree.path = "/a";
