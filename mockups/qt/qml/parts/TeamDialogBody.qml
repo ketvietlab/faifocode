@@ -35,10 +35,12 @@ Flickable {
             return
         const top = item.mapToItem(bodyFields, 0, 0).y
         const margin = px(12)
+        // Below a field there is its help or its error, up to two lines.
+        const below = Math.min(px(48), height - item.height)
         if (top - margin < contentY)
             contentY = Math.max(0, top - margin)
-        else if (top + item.height + margin > contentY + height)
-            contentY = Math.min(contentHeight - height, top + item.height + margin - height)
+        else if (top + item.height + below > contentY + height)
+            contentY = Math.min(contentHeight - height, top + item.height + below - height)
         else
             return
         followEnd = false

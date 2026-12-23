@@ -21,6 +21,12 @@ Column {
     readonly property var problems: tried && scheduled ? Rules.startProblems(date, time, zone) : ({ date: "", time: "" })
     spacing: FaifoTheme.px(8, FaifoTheme.zoom)
     function reset() { scheduled = false; date = "2026-11-13"; time = "22:00"; zoneField.currentIndex = 0 }
+    // Puts the keyboard on the field that is wrong; false when none is.
+    function focusProblem() {
+        const wrong = problems.date !== "" ? dateField : problems.time !== "" ? timeField : null
+        if (wrong) wrong.forceActiveFocus()
+        return wrong !== null
+    }
     function setZone(zone) { zoneField.currentIndex = Math.max(0, Rules.zones.indexOf(zone)) }
     function preset(tomorrow) { scheduled = true; date = tomorrow ? "2026-11-14" : "2026-11-13"; time = tomorrow ? "08:00" : "22:00" }
     TeamField {

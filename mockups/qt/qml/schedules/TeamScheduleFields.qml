@@ -21,6 +21,10 @@ Column {
     readonly property string workOrder: order.text
     readonly property string problem: start.problem || (recurring ? Rules.error(Object.assign({}, recurringDraft, { name: "Team work order", prompt: workOrder })) : "")
     function reset() { start.reset(); repeat.reset(); order.text = Qt.binding(() => fields.goal) }
+    function focusProblem() {
+        if (start.focusProblem() || !recurring || repeat.focusProblem()) return
+        if (!order.text.trim()) order.input.forceActiveFocus()
+    }
     function preset(tomorrow) { start.preset(tomorrow) }
     function previewRepeat(rule) { repeat.selection = rule || 1 }
     property string language: "en"

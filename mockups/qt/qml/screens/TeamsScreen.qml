@@ -483,7 +483,7 @@ Item {
             teamStart.preset(false)
             if (name === "new-team-repeat") teamStart.previewRepeat()
             if (name === "new-team-members") { teamStart.previewRepeat(); Qt.callLater(() => newTeamBody.scrollToEnd()) }
-            if (name === "new-team-start-invalid") { teamStart.date = "2026-11-13"; teamStart.time = "14:59"; newTeamDialog.tried = true }
+            if (name === "new-team-start-invalid") { teamStart.date = "2026-11-13"; teamStart.time = "14:59"; newTeamDialog.tried = true; Qt.callLater(teamStart.focusProblem) }
             if (name === "new-team-repeat-invalid") { teamStart.previewRepeat(4); teamStart.repeatTime = "25:00"; teamStart.repeatHours = "0"; newTeamDialog.tried = true }
         }
         else if (name === "new-team")
@@ -2880,8 +2880,13 @@ Item {
                     newTeamDialog.tried = true
                     const name = teamName.text.trim()
                     const contextValid = newTeamMembers.check()
-                    if (name === "" || !contextValid || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))
+                    if (name === "" || !contextValid || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "")
                         return
+                    // The schedule can be longer than the dialog: go to what is wrong in it.
+                    if (!planFirst.checked && teamStart.problem !== "") {
+                        teamStart.focusProblem()
+                        return
+                    }
                     newTeamDialog.accept()
                     const created = screen.createTeam(newTeamDialog.repository, name, teamGoal.text.trim(), teamBranch.currentText,
                                       leaderWrites.checked, newTeamDialog.plan, newTeamDialog.merges, teamPermission.currentText,

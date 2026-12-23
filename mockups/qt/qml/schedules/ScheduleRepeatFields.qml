@@ -21,6 +21,12 @@ Column {
     readonly property var found: Rules.repeatProblems(draft)
     readonly property var problems: tried && selection > 0 ? found : ({ time: "", days: "", hours: "" })
     spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+    // Puts the keyboard on the field that is wrong; false when none is.
+    function focusProblem() {
+        const wrong = problems.days !== "" ? dayButtons.children[0] : problems.hours !== "" ? hoursField : problems.time !== "" ? timeField : null
+        if (wrong) wrong.forceActiveFocus()
+        return wrong !== null
+    }
     function setZone(zone) { zonePicker.currentIndex = Math.max(0, Rules.zones.indexOf(zone)) }
     function reset() { selection = 0; time = "08:00"; hours = "4"; days = [1,2,3,4,5]; zonePicker.currentIndex = 0 }
     FaifoFieldRow {
@@ -41,6 +47,7 @@ Column {
     Column {
         width: parent.width; visible: fields.selection > 0; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
         Flow {
+            id: dayButtons
             visible: fields.selection === 3; width: parent.width; spacing: FaifoTheme.px(4, FaifoTheme.zoom)
             Repeater {
                 model: [1,2,3,4,5,6,0]

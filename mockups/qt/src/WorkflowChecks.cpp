@@ -989,6 +989,23 @@ bool labelsOnOneLine(const QQuickItem* item) {
     return std::all_of(children.begin(), children.end(), labelsOnOneLine);
 }
 
+// Where an item is in a scrolling form, once the layout and the scrolling have come to rest.
+QPointF settledPlace(Driver& d, const QQuickItem* body, const char* name) {
+    QPointF last(-1, -1);
+    for (int pass = 0; pass < 40; ++pass) {
+        const auto* item = d.find(name);
+        if (!item)
+            return {};
+        const QPointF now =
+            item->mapToItem(body, QPointF(0, 0)) + QPointF(0, body->property("contentY").toReal());
+        if (pass > 1 && (now - last).manhattanLength() < 0.5)
+            return now;
+        last = now;
+        QTest::qWait(40);
+    }
+    return last;
+}
+
 // New team's short fields share rows: labels on one line, controls as wide as their content, the
 // whole form in view in a full-size window, Tab in reading order, and an error under its own field
 // that moves nothing beside it.
@@ -1048,10 +1065,8 @@ void checkNewTeamForm(Driver& d) {
     d.require(textFits(body, body), "the longer review help fits");
     d.key(Qt::Key_Left);
 
-    const auto place = [&d, body](const char* name) {
-        return d.find(name)->mapToItem(body, QPointF(0, 0)) +
-               QPointF(0, body->property("contentY").toReal());
-    };
+    const auto place = [&d, body](const char* name) { return settledPlace(d, body, name); };
+    const auto same = [](QPointF a, QPointF b) { return (a - b).manhattanLength() < 0.5; };
     const QPointF merges = place("newTeamMerges");
     const QPointF budget = place("newTeamBudget");
     d.focus("newTeamBudget");
@@ -1060,7 +1075,7 @@ void checkNewTeamForm(Driver& d) {
     d.click("newTeamCreate");
     d.require(d.find("newTeamBudget") && d.find("newTeamBudget")->property("invalid").toBool(),
               "Create stops at too few turns");
-    d.require(place("newTeamMerges") == merges && place("newTeamBudget") == budget,
+    d.require(same(place("newTeamMerges"), merges) && same(place("newTeamBudget"), budget),
               "an error moves nothing beside it");
     d.require(textFits(body, body), "the error fits");
     d.focus("newTeamBudget");
@@ -1157,26 +1172,31 @@ void checkNewTeamSchedule(Driver& d) {
         d.require(item && item->property("error").toString().contains(QLatin1String(error)), row);
         d.require(d.find(field) && d.find(field)->property("invalid").toBool(), field);
         d.require(textFits(body, body), error);
+        d.waitUntil([&] { return d.find(field) && d.find(field)->hasActiveFocus(); },
+                    "Create goes to the wrong field");
+        // The whole row, with the error under the field.
+        d.waitUntil(
+            [&] {
+                const auto* shown = d.find(row);
+                const qreal top = shown ? shown->mapToItem(body, QPointF(0, 0)).y() : -1;
+                return shown && top >= 0 && top + shown->height() <= body->height() + 1;
+            },
+            "the error is in view");
     };
     const auto clear = [&d](const char* row) {
         d.require(d.find(row) && d.find(row)->property("error").toString().isEmpty(), row);
     };
-    const auto place = [&d, body](const char* name) {
-        const auto* item = d.find(name);
-        return item ? item->mapToItem(body, QPointF(0, 0)) +
-                          QPointF(0, body->property("contentY").toReal())
-                    : QPointF();
-    };
     d.require(d.find("startSummary") && d.find("repeatSummary"), "a valid schedule is summed up");
 
-    const QPointF repeatTime = place("repeatTime");
+    const QPointF repeatTime = settledPlace(d, body, "repeatTime");
     enter("startTime", "14:59");
     d.require(!d.find("startSummary"), "a start that has passed is not promised");
     refused("startTimeRow", "startTime", "at least 1 minute from now");
     clear("startDateRow");
     clear("repeatTimeRow");
     if (body->width() >= 900)
-        d.require(place("repeatTime") == repeatTime, "the start's error moves nothing beside it");
+        d.require((settledPlace(d, body, "repeatTime") - repeatTime).manhattanLength() < 0.5,
+                  "the start's error moves nothing beside it");
     enter("startTime", "22:00");
     clear("startTimeRow");
     enter("startDate", "2026-11-12");
