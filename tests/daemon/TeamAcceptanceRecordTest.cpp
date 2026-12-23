@@ -413,6 +413,9 @@ class TeamAcceptanceRecordTest final : public QObject {
         change("workplaces_confirmed", {{"workplaces_confirmed", QJsonObject{{"dev1", "now"}}},
                                         {"workplaces_numbered", 1}});
         change("workplaces_numbered", {{"workplaces_numbered", 7}});
+        change("workplace_records",
+               {{"workplace_records", QJsonObject{{"W-1", QJsonObject{{"inode", "7"}}}}},
+                {"workplaces_numbered", 1}});
         change("branch_slug", {{"branch_type", "docs"}, {"branch_slug", "another"}});
         change("history", {{"history", QJsonArray{}}});
         change("external_wait_question", {{"external_wait_question", "When?"}});

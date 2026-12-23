@@ -67,6 +67,29 @@ naming what is missing. The user’s personal browser profile is never used.
 Tests use the same selection; run them against Playwright’s Chromium with
 `npm run install:browser` and `FAIFOCODE_BROWSER_ENGINE=playwright npm test`.
 
+## What a browser leaves on disk
+
+Each launch works in a folder of its own, `<temp>/faifocode-browser-run-XXXXXX`, which holds the
+profile, Playwright's files and `owner.json`, a record of the server and the Chrome that use it.
+
+- **Normal end.** Fifteen seconds after its last session closes, the browser is closed; the
+  next session starts another. SIGINT, SIGTERM, SIGHUP or the end of the MCP connection close it
+  as well, for up to 30 seconds. Once Chrome has exited its folder is removed, and with it the
+  `com.google.Chrome.*` folder in which Chrome keeps its socket.
+- **Killed server or browser.** What cannot be removed then is removed by the next start of a
+  server, once neither process of the record is alive.
+- **No copies of the app.** On macOS Chrome copies its bundle to `code_sign_clone.*` for each run,
+  and a killed Chrome leaves the copy. These browsers start with `MacAppCodeSignClone` disabled.
+
+Only folders with this record are ever removed. The user's Chrome, its copies and its profiles
+have none, and the browser of another server that still runs is recognized as alive.
+
+Limits: what a killed run left stays until a server starts again. A process that got the PID of an
+ended one delays the removal to a later start. Leftovers of versions before this one, and of
+other programs, carry no record and stay. On Windows the profile's `lockfile` stands in for
+Chrome's PID, which its lock does not have there. The switch for the app copy is a Chrome feature
+name; a Chrome that renames it would copy again.
+
 ## Bundled runtime
 
 `node scripts/package-runtime.mjs --out <dir> [--node-cache <dir>]` stages the
