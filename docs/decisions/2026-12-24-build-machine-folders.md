@@ -14,20 +14,24 @@ A read-only survey on 2026-12-24 found:
 
 | Machine | Free | Work folders | In folders whose work is merged |
 | --- | --- | --- | --- |
-| Mac build machine | 95 GiB | 217 GiB in 391 entries | 104 GiB |
+| Mac build machine | 172 GiB | 139 GiB in 89 folders | 26 GiB |
 | Linux build machine 1 | 227 GiB | 128 GiB | 89 GiB |
 | Linux build machine 2 | 428 GiB | 463 GiB | 191 GiB |
 | Windows build machine | not measured: it did not answer | | |
 | Computer running FaifoCode | 15 GiB on the system disk | 33 GiB temporary, 42 GiB staged bundles | not attributable |
+
+The Mac was measured after the product owner approved removing the build trees of 12 merged checkouts.
+Before that it had 95 GiB free, 217 GiB of work folders and 104 GiB in merged ones. That one cleanup
+freed about 77 GiB and kept the logs and screenshots, which took less than 20 MiB.
 
 The last column is an upper bound on what a cleanup can free. On the Mac a folder counts when its
 commit is in `integration`; on Linux, when its pull request is merged. Neither shows whether someone
 still uses the folder, and some hold uncommitted changes, among them two Linux folders of 44 and
 45 GiB.
 
-Four findings shape the design:
+Five findings shape the design:
 
-- **Build trees are the problem.** They are 179 of the 217 GiB on the Mac. A full tree is 15 to
+- **Build trees are the problem.** They were at least 179 of the 217 GiB on the Mac. A full tree is 15 to
   23 GiB there and mostly 40 to 45 GiB on Linux.
 - **Linux trees are mostly repeated debug information.** In one 43 GiB tree, 248 test programs take
   36.5 GiB. In the program examined, 214 of 248 MiB is debug information, linked again into each one.
@@ -35,6 +39,10 @@ Four findings shape the design:
   different tasks were "T-9"), and one commit belongs to many pull requests once it is merged.
 - **Checkouts are often nested or have no Git data.** Several sit one level down, beside scripts and
   logs, so a check of the top folder alone would miss their changes.
+
+- **Processes are left behind too.** The Mac had 13 SSH servers without a parent, most of them about a
+  day old. Tests start them (`tests/daemon/SshFixture.h`) and nothing stops them when the test itself
+  is killed. Their working directory is `/`, so no folder check finds them.
 
 What exists today:
 
@@ -120,6 +128,14 @@ The script does these steps in order and stops at the first refusal:
 The tool answers in about 20 seconds. A longer deletion returns `pending`, and the leader calls again
 to read the result. This is the only deletion that outlives a call, and the leader started it.
 
+**Processes.** The script also lists the account's processes that belong to the folder: those with their
+working directory, program or a command argument inside it. For each it gives name, PID, age and whether
+its parent is gone, and never the arguments. Such a process keeps the folder. The leader asks the member
+to end it, or calls again with `stop_processes`, naming the listed PIDs. The script then ends only those
+that still have the same start time and still belong to the folder. Members keep a task's temporary files
+in its folder (`TMPDIR`), so that test servers can be matched this way. A process that belongs to no known
+folder is only listed, and needs the user's approval like an unclaimed folder.
+
 ### 4. Folders nobody claims
 
 A folder that no task reports and whose name matches no known task is **unclaimed**. All folders from
@@ -141,8 +157,8 @@ up. There is no timer.
 | Computer running FaifoCode | 40 GiB | 20 GB free (today's value) | 12 GB free (today's value) |
 
 Warn leaves room for about three full trees and stop for about one and a half. The Linux values can
-drop once its trees are smaller (section 6). The Mac, Linux machine 2 and
-the computer running FaifoCode are over their limit today.
+drop once its trees are smaller (section 6). Linux machine 2 and the
+computer running FaifoCode are over their limit today, and the Mac is close to it.
 
 - **Warn, or over the limit:** the leader is told in its next digest and cleans up merged tasks.
 - **Stop:** members make no new folder and start no full build there. They reuse a tree, use another
@@ -177,7 +193,7 @@ Estimated savings. They overlap with each other and with the cleanup, so they mu
 
 | Change | Basis | Estimate |
 | --- | --- | --- |
-| Slots on the Mac | 8 folders of about 15 GiB or more hold 150 GiB; keep the 3 largest | 87 GiB |
+| Slots on the Mac | 5 folders of about 15 GiB or more hold 97 GiB; keep the 3 largest | 34 GiB (87 GiB before the cleanup) |
 | Slots on Linux machine 2 | 9 folders hold 461 GiB; keep the 3 largest | 272 GiB |
 | Slot on Linux machine 1 | 2 folders hold 85 GiB; keep 1 | 41 GiB |
 | Split DWARF | 214 of 248 MiB in one program, applied to 36.5 GiB | up to 31 GiB per Linux tree |
@@ -199,6 +215,7 @@ These always need the user's approval, for the exact folders shown:
 - anything with uncommitted changes, or commits on no remote branch;
 - a task closed without a merge;
 - a shared cache or a slot;
+- ending a process that belongs to no known folder;
 - adding a build machine or a work folder to the list.
 
 ## Failure cases
@@ -207,7 +224,9 @@ These always need the user's approval, for the exact folders shown:
 | --- | --- |
 | Machine offline | `unreachable`, nothing changed. The leader tries again at its next cleanup; the user sees it |
 | Connection lost during removal | The result is unknown until the next call, which looks for the folder and its `.trash-` name and continues |
-| Build still running after its job ended | Working-directory or build-log check refuses: `kept`, with the process name and PID. FaifoCode does not stop it |
+| Build still running after its job ended | Working-directory or build-log check refuses: `kept`, with the process name and PID. It is stopped only when the leader names it |
+| Test server left by a killed test | Listed with its age and missing parent; matched to the task when its files are in the task's folder |
+| PID reused between listing and stopping | The start time differs, so nothing is stopped |
 | Build in a container the account cannot inspect | The build-log check still sees it. If neither check can answer, the folder is kept |
 | Two teams use one folder | Refused while the other task is open. A team on another computer is unknown to this daemon; the folder name protects it |
 | Two tasks report one path, neither says `shared` | Same check, so the flag is not trusted alone |
@@ -228,12 +247,15 @@ no code, but needs the user's approval because they are unclaimed.
 | --- | --- | --- | --- |
 | 1 | Keep debug information out of Linux test programs in the development presets | – | The same commit is built before and after: tree size recorded, at least 20 GiB smaller; a debugger still shows source lines; the compiler cache still hits; release packages are unchanged |
 | 2 | List of build machines with work folders and limits | – | Invalid destinations and folders are refused; an unlisted name never starts SSH; free space is read; tests use a fake SSH program |
-| 3 | The check-and-remove script for macOS and Linux | – | Every refusal in section 3 has a test on a temporary folder, including nested checkouts, links and an interrupted removal |
+| 3 | The check-and-remove script for macOS and Linux | – | Every refusal in section 3 has a test on a temporary folder, including nested checkouts, links, an interrupted removal and a reused PID |
 | 4 | `team_task_cleanup` removes reported remote folders | 2, 3, T-19 | Only the leader can call it; `workplace_ids` needs one task; offline, pending and repeated calls are tested; a path another open task reports is refused |
 | 5 | Limits and the list of unclaimed folders for the leader | 2, 3 | Each level tells the right role once per change; nothing is deleted at any level |
 | 6 | Storage section of the team page | 4, 5 | Rows, reasons and offline state are shown; each removal of an unclaimed folder asks for approval and names what is lost |
 | 7 | Shared slots with leases | 3, 4 | Two tasks cannot take one slot; cleanup releases and never deletes it; a second task builds incrementally, with times recorded |
 | 8 | Windows version of the script | 4, and the machine measured | The same tests pass on Windows; an open file causes a refusal, not a partial removal |
+
+Independent of these steps, `tests/daemon/SshFixture.h` should end its SSH server when the test process
+dies. That is one small pull request, accepted when killing the test leaves no server on macOS or Linux.
 
 ## Consequences
 
