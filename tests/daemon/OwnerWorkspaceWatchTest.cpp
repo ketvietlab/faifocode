@@ -719,12 +719,18 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(reply.value("ok").toBool());
         QCOMPARE(reply.value("directories").toInt(-1), 0);
         QCOMPARE(reply.value("files").toInt(-1), 0);
-        QCOMPARE(DirectoryWatcher::total(), 0);
+        // Only the checkout itself, which holds the links and would show them get another target.
+        QCOMPARE(DirectoryWatcher::total(), 1);
+        settle(reports);
+        QVERIFY(writeFile(outside + "/secret.txt", "1\n2\n"));
+        QVERIFY(writeFile(outside + "/new.txt", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
 
         // One that stays in the checkout is watched, and reported by the window's own path.
         reply = watch.handle("fs.watch", shown(root, {root + "/staying"}, {}, false), {root});
         QCOMPARE(reply.value("directories").toInt(-1), 1);
-        QCOMPARE(DirectoryWatcher::total(), 1);
+        QCOMPARE(DirectoryWatcher::total(), 2);
         settle(reports);
         QVERIFY(writeFile(root + "/src/new.txt", "\n"));
         QTRY_COMPARE_WITH_TIMEOUT(reports.directories, QSet<QString>{root + "/staying"}, patience);
@@ -1006,9 +1012,11 @@ class OwnerWorkspaceWatchTest final : public QObject {
         Checkout checkout;
         QVERIFY(checkout.create());
         const QString root = checkout.root;
+        // In two folders: without inotify a change is reported for every open file in its folder.
         QVERIFY(QDir().mkpath(root + "/config"));
+        QVERIFY(QDir().mkpath(root + "/other"));
         QVERIFY(writeFile(root + "/config/one.txt", "1\n"));
-        QVERIFY(writeFile(root + "/config/two.txt", "1\n"));
+        QVERIFY(writeFile(root + "/other/two.txt", "1\n"));
         const QString middle = root + "/build/active.txt";
         const QString file = root + "/src/active.txt";
         if (const auto reason = faifocode::test::createSymlink(root + "/config/one.txt", middle);
@@ -1025,10 +1033,10 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
 
         QVERIFY(QFile::remove(middle));
-        QCOMPARE(faifocode::test::createSymlink(root + "/config/two.txt", middle), QString());
+        QCOMPARE(faifocode::test::createSymlink(root + "/other/two.txt", middle), QString());
         QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
         settle(reports);
-        QVERIFY(writeFile(root + "/config/two.txt", "1\n2\n"));
+        QVERIFY(writeFile(root + "/other/two.txt", "1\n2\n"));
         QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
         settle(reports);
         QVERIFY(writeFile(root + "/config/one.txt", "1\n2\n3\n"));
