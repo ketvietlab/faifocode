@@ -242,7 +242,7 @@ Rectangle {
                     { id: "attention", text: "Attention", icon: "view-list" },
                     // Approved brand reference specimens.
                     { id: "brand", text: "Brand", icon: "palette" }
-                ]
+                ].filter(entry => !Mock.productShot || entry.id !== "brand")
 
                 FaifoNavItem {
                     required property var modelData

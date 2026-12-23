@@ -574,10 +574,21 @@ The signed-out Connections introduction shows this mock and the FaifoCode App mo
 question (`assets/connections/{desktop,mobile}-question-{light,dark}.png`). Capture them again
 when either screen changes:
 
-- Desktop: `FaifoCodeMock --screen=workspace --state=question --light --screenshot=out.png` (and
-  `--dark`), scaled to 1440 × 900.
+- Desktop: offscreen on macOS, rendered at 2× and scaled to 1440 × 900. `--product-shot` leaves
+  out the mock's Brand destination and drawn window buttons (the introduction draws its own title
+  bar). The screen in `offscreen.json` must be large enough for the window, or it is clamped:
+
+  ```sh
+  echo '{"screens":[{"name":"capture","x":0,"y":0,"width":3840,"height":2400,"logicalDpi":72,"logicalBaseDpi":72}]}' > offscreen.json
+  QT_SCALE_FACTOR=2 QT_QPA_PLATFORM=offscreen:configfile=offscreen.json \
+    build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --screen=workspace --state=question \
+    --size=1440x900 --product-shot --light --screenshot=desktop@2x.png   # and --dark
+  sips -z 900 1440 desktop@2x.png --out assets/connections/desktop-question-light.png
+  ```
+
 - Mobile: a private mobile mock, at 393 × 852 CSS pixels and 2×,
-  with focus moved off the sheet's Close button.
+  with focus moved off the sheet's Close button. Its sample repository is named as this mock's
+  (`cinder-trail`).
 
 The desktop app's Connections page (`RemoteConnectionsIntro`) shows the same files as resources
 under `:/connections`, so a new capture updates both.
