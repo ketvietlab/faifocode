@@ -650,6 +650,8 @@ class MainWindow final : public QMainWindow {
     // MainWindowMachineTerminal.cpp: the terminal through the machine's daemon.
     void setupMachineTerminal();
     [[nodiscard]] bool machineTerminalOpens();
+    // In a tab of its own. With a `terminalId` it shows that shell, otherwise a new one.
+    void openMachineTerminal(const QString& directory, const QString& terminalId = {});
     MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The

@@ -41,6 +41,7 @@ struct PtyReplay final {
 // - Input written before the terminal runs is dropped, never kept for later.
 // - A lost connection is not an exit: isRunning() stays true between connectionLost() and
 //   connectionRestored(), and input written meanwhile is dropped.
+// - A backend that has no room takes nothing of a write(). A paste with its markers is one write().
 // - After stop() or detach(), nothing is emitted for that session any more.
 class PtyBackend : public QObject {
     Q_OBJECT

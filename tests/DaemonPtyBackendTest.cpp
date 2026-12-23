@@ -46,6 +46,7 @@ class FakeDaemon final : public QObject {
     void listen() { listening = server_.listen(path_); }
     void drop() {
         server_.close();
+        waiting_.clear();
         if (socket_)
             socket_->abort();
     }
@@ -308,12 +309,14 @@ class DaemonPtyBackendTest final : public QObject {
         daemon_->listen();
         QTRY_COMPARE_WITH_TIMEOUT(restored.size(), 1, patience);
         QCOMPARE(daemon_->count("pty.open"), 1);
-        QCOMPARE(daemon_->sent("pty.attach").first(),
-                 (QJsonObject{{"terminal_id", "t1"},
-                              {"offset", 6},
-                              {"rows", 40},
-                              {"columns", 120},
-                              {"previous_attachment_id", attachment}}));
+        QJsonObject attach = daemon_->sent("pty.attach").first();
+        QVERIFY(!attach.take("client_id").toString().isEmpty());
+        QCOMPARE(attach.take("attempt").toInt(), 1);
+        QCOMPARE(attach, (QJsonObject{{"terminal_id", "t1"},
+                                      {"offset", 6},
+                                      {"rows", 40},
+                                      {"columns", 120},
+                                      {"previous_attachment_id", attachment}}));
         // Four bytes were written while nobody was there, the rest is new.
         daemon_->output(6, "gapslive");
         QTRY_COMPARE(output.size(), 2);
@@ -448,6 +451,101 @@ class DaemonPtyBackendTest final : public QObject {
         QTRY_COMPARE(daemon_->count("pty.close"), 1);
         QCOMPARE(daemon_->sent("pty.close").first().value("terminal_id").toString(),
                  QStringLiteral("t1"));
+    }
+
+    // The daemon tells this window, which names itself, from another one that came in between.
+    void aLostAnswerTakesNothingFromAnotherWindow() {
+        open();
+        QSignalSpy failed(backend_.get(), &PtyBackend::failed);
+        const QString attachment = daemon_->attachment();
+        daemon_->held = {"pty.attach"};
+        daemon_->drop();
+        daemon_->listen();
+        QTRY_COMPARE_WITH_TIMEOUT(daemon_->count("pty.attach"), 1, patience);
+        daemon_->drop();
+        daemon_->held.clear();
+        daemon_->answers.insert("pty.attach", {{"ok", false},
+                                               {"error_code", "attached_elsewhere"},
+                                               {"error_message", "Open in another window."}});
+        daemon_->listen();
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, patience);
+        QCOMPARE(failed.first().first().toString(), QStringLiteral("Open in another window."));
+        const auto attaches = daemon_->sent("pty.attach");
+        QCOMPARE(attaches.size(), 2);
+        for (const QJsonObject& attach : attaches) {
+            QVERIFY(!attach.contains("take_over"));
+            QCOMPARE(attach.value("previous_attachment_id").toString(), attachment);
+            QCOMPARE(attach.value("client_id"), attaches.first().value("client_id"));
+        }
+        QVERIFY(!attaches.first().value("client_id").toString().isEmpty());
+        QVERIFY(attaches.at(1).value("attempt").toInt() > attaches.at(0).value("attempt").toInt());
+        backend_->stop();
+        QTest::qWait(100);
+        QCOMPARE(daemon_->count("pty.close"), 0);
+    }
+
+    void aTabClosedWhileAttachingWaitsForTheAnswer_data() {
+        QTest::addColumn<QJsonObject>("answer");
+        QTest::addColumn<int>("closed");
+        QTest::newRow("attached") << QJsonObject{} << 1;
+        QTest::newRow("another window's")
+            << QJsonObject{{"ok", false},
+                           {"error_code", "attached_elsewhere"},
+                           {"error_message", "Open in another window."}}
+            << 0;
+    }
+    void aTabClosedWhileAttachingWaitsForTheAnswer() {
+        QFETCH(QJsonObject, answer);
+        QFETCH(int, closed);
+        connectClient();
+        daemon_->held = {"pty.attach"};
+        daemon_->answers.insert("pty.attach", answer);
+        backend_ = std::make_unique<DaemonPtyBackend>(client_.get(), "box", "t1");
+        start();
+        QTRY_COMPARE(daemon_->count("pty.attach"), 1);
+        backend_->stop();
+        backend_.reset();
+        QTest::qWait(100);
+        QCOMPARE(daemon_->count("pty.close"), 0);
+        daemon_->release();
+        QTRY_COMPARE(daemon_->count("pty.close"), closed);
+        QTest::qWait(100);
+        QCOMPARE(daemon_->count("pty.close"), closed);
+        if (closed > 0)
+            QCOMPARE(daemon_->sent("pty.close").first().value("attachment_id").toString(),
+                     daemon_->attachment());
+    }
+
+    // The daemon ends the shell only while no other window has it.
+    void aTabClosedWithoutAConnectionSaysWhichTerminalItHad_data() {
+        QTest::addColumn<bool>("attaching");
+        QTest::newRow("disconnected") << false;
+        QTest::newRow("attaching again") << true;
+    }
+    void aTabClosedWithoutAConnectionSaysWhichTerminalItHad() {
+        QFETCH(bool, attaching);
+        open();
+        QSignalSpy lost(backend_.get(), &PtyBackend::connectionLost);
+        const QString attachment = daemon_->attachment();
+        daemon_->held = {"pty.attach"};
+        daemon_->drop();
+        QTRY_COMPARE(lost.size(), 1);
+        if (attaching) {
+            daemon_->listen();
+            QTRY_COMPARE_WITH_TIMEOUT(daemon_->count("pty.attach"), 1, patience);
+        }
+        backend_->stop();
+        if (attaching)
+            daemon_->drop();
+        daemon_->listen();
+        QTRY_COMPARE_WITH_TIMEOUT(daemon_->count("pty.close"), 1, patience);
+        const QJsonObject close = daemon_->sent("pty.close").first();
+        QCOMPARE(close.value("terminal_id").toString(), QStringLiteral("t1"));
+        QCOMPARE(close.value("attachment_id").toString(), attachment);
+        QVERIFY(!close.value("client_id").toString().isEmpty());
+        if (attaching)
+            QCOMPARE(close.value("client_id"),
+                     daemon_->sent("pty.attach").first().value("client_id"));
     }
 
   private:

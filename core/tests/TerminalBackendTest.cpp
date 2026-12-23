@@ -28,6 +28,7 @@ namespace {
 struct Log final {
     QStringList calls;
     QByteArray written;
+    qsizetype room{std::numeric_limits<qsizetype>::max()}; // For input, all of a write or none
     QString command;
     QList<QSize> sizes; // Columns by rows
 };
@@ -43,7 +44,12 @@ class RemoteBackend final : public PtyBackend {
         log_->command = launch_.command;
         return true;
     }
-    void write(const QByteArray& bytes) override { log_->written += bytes; }
+    void write(const QByteArray& bytes) override {
+        if (bytes.size() > log_->room)
+            return;
+        log_->room -= bytes.size();
+        log_->written += bytes;
+    }
     void resize(int rows, int columns) override { log_->sizes.append(QSize(columns, rows)); }
     void stop() override {
         log_->calls.append("stop");
@@ -140,6 +146,28 @@ class TerminalBackendTest final : public QObject {
         QVERIFY(remote.log->written.isEmpty());
         process.send("ls\r");
         QCOMPARE(remote.log->written, QByteArray("ls\r"));
+    }
+
+    // Without its end marker, the shell would take every later key as pasted text.
+    void aPasteIsTakenWholeOrNotAtAll_data() {
+        QTest::addColumn<int>("room");
+        QTest::addColumn<QByteArray>("written");
+        const QByteArray paste("\x1b[200~rm a\nrm b\x1b[201~");
+        QTest::newRow("fits") << int(paste.size()) << paste;
+        QTest::newRow("no room for the end") << int(paste.size()) - 1 << QByteArray{};
+        QTest::newRow("room for the text only") << 9 << QByteArray{};
+    }
+    void aPasteIsTakenWholeOrNotAtAll() {
+        QFETCH(int, room);
+        QFETCH(QByteArray, written);
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        emit remote.backend->outputReceived("\x1b[?2004h");
+        remote.log->room = room;
+        session.sendPaste("rm a\nrm b");
+        QCOMPARE(remote.log->written, written);
     }
 
     void aLateFailureEndsTheStart() {

@@ -564,6 +564,76 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(first.attach({{"terminal_id", second.terminal}}).value("ok").toBool());
     }
 
+    // Its connection was lost before it heard of its attachment.
+    void aClientThatMissedTheAnswerIsKnownAgain() {
+        Daemon daemon;
+        Client first(daemon.endpoint());
+        first.open(daemon.root);
+        const QString terminal = first.terminal;
+        const auto attempt = [&terminal, known = first.attachment](const char* id, int number) {
+            return QJsonObject{{"terminal_id", terminal},
+                               {"previous_attachment_id", known},
+                               {"client_id", id},
+                               {"attempt", number}};
+        };
+        Client unheard(daemon.endpoint());
+        QVERIFY(unheard.attach(attempt("one", 2)).value("ok").toBool());
+        // An earlier attempt that was held up, or another client, does not replace it.
+        QCOMPARE(code(first.attach(attempt("one", 1))), QString("attached_elsewhere"));
+        QCOMPARE(code(first.attach(attempt("two", 3))), QString("attached_elsewhere"));
+        QCOMPARE(code(first.attach(attempt("", 3))), QString("attached_elsewhere"));
+        Client back(daemon.endpoint());
+        QVERIFY(back.attach(attempt("one", 3)).value("ok").toBool());
+        QVERIFY(unheard.detachments.isEmpty());
+
+        // Another window took over: the first one no longer has a claim.
+        Client other(daemon.endpoint());
+        QVERIFY(other
+                    .attach({{"terminal_id", terminal},
+                             {"client_id", "two"},
+                             {"attempt", 1},
+                             {"take_over", true}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(code(back.attach(attempt("one", 4))), QString("attached_elsewhere"));
+    }
+
+    void closingEndsNoShellOfAnotherWindow() {
+        Daemon daemon;
+        Client first(daemon.endpoint());
+        first.open(daemon.root);
+        const auto mine = first.target();
+        Client other(daemon.endpoint());
+        QVERIFY(other
+                    .attach({{"terminal_id", first.terminal},
+                             {"client_id", "two"},
+                             {"attempt", 1},
+                             {"take_over", true}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(code(first.call("pty.close", mine)), QString("attached_elsewhere"));
+        // Picked from a list that was made before the other window opened it.
+        QCOMPARE(
+            code(first.call("pty.close", {{"terminal_id", first.terminal}, {"attachment_id", ""}})),
+            QString("attached_elsewhere"));
+        QCOMPARE(daemon.terminals->openCount(), 1);
+        // The other window did not hear of its attachment, but names itself.
+        QVERIFY(first
+                    .call("pty.close", {{"terminal_id", first.terminal},
+                                        {"attachment_id", ""},
+                                        {"client_id", "two"}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(daemon.terminals->openCount(), 0);
+
+        // Nobody has it any more.
+        first.open(daemon.root);
+        const auto left = first.target();
+        QVERIFY(first.call("pty.detach", left).value("ok").toBool());
+        QVERIFY(other.call("pty.close", left).value("ok").toBool());
+        QCOMPARE(daemon.terminals->openCount(), 0);
+    }
+
     void aSlowClientStopsTheProgramButADeadOneDoesNot() {
         TerminalLimits limits;
         limits.historyBytes = 64 * 1024;

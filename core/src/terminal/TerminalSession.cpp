@@ -252,9 +252,15 @@ void TerminalSession::sendPaste(const QString& text) {
     if (safe.isEmpty()) {
         return;
     }
+    // One write, which a backend takes or refuses whole. Without its end marker, the shell would
+    // take every later key as pasted text.
+    QByteArray paste;
+    QByteArray* const captured = std::exchange(capturedOutput_, &paste);
     vterm_keyboard_start_paste(terminal_);
-    sendBytes(safe.toUtf8());
+    paste += safe.toUtf8();
     vterm_keyboard_end_paste(terminal_);
+    capturedOutput_ = captured;
+    sendBytes(paste);
 }
 
 bool TerminalSession::bracketedPasteEnabled() {

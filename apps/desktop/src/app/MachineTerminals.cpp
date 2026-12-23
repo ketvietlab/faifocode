@@ -171,29 +171,31 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
         if (row == nullptr || !daemon_)
             return;
         end->setEnabled(false);
-        daemon_->call(QStringLiteral("pty.close"),
-                      {{"terminal_id", row->property("terminalId").toString()}}, {}, -1,
-                      [self = QPointer(this), guard = QPointer(dialog), group, end,
-                       row](const QJsonObject& result, const QString& error) {
-                          if (!self || !guard)
-                              return;
-                          end->setEnabled(true);
-                          // One that has ended by itself is gone as well.
-                          if (!error.isEmpty() &&
-                              result.value("error_code").toString() != "not_found") {
-                              emit self->messageRequested(error);
-                              return;
-                          }
-                          if (row) {
-                              group->removeButton(row);
-                              delete row;
-                          }
-                          if (group->buttons().isEmpty()) {
-                              guard->accept();
-                              return;
-                          }
-                          group->buttons().constFirst()->setChecked(true);
-                      });
+        // Refused when a window has opened the terminal since the list was made.
+        daemon_->call(
+            QStringLiteral("pty.close"),
+            {{"terminal_id", row->property("terminalId").toString()}, {"attachment_id", QString()}},
+            {}, -1,
+            [self = QPointer(this), guard = QPointer(dialog), group, end,
+             row](const QJsonObject& result, const QString& error) {
+                if (!self || !guard)
+                    return;
+                end->setEnabled(true);
+                // One that has ended by itself is gone as well.
+                if (!error.isEmpty() && result.value("error_code").toString() != "not_found") {
+                    emit self->messageRequested(error);
+                    return;
+                }
+                if (row) {
+                    group->removeButton(row);
+                    delete row;
+                }
+                if (group->buttons().isEmpty()) {
+                    guard->accept();
+                    return;
+                }
+                group->buttons().constFirst()->setChecked(true);
+            });
     });
     dialog->open();
     team_dialogs::keepFitted(dialog, scroll, rows);

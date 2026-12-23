@@ -65,16 +65,23 @@ class DaemonPtyBackend final : public PtyBackend {
     void sendInput();
     void inputAnswered(const QJsonObject& result, const QString& error, quint64 round);
     void sendGrid();
+    // For pty.close: the daemon refuses it when the terminal is another client's by then.
+    [[nodiscard]] QJsonObject claim() const;
     [[nodiscard]] QJsonObject addressed(QJsonObject payload = {}) const;
 
     QPointer<DaemonClient> daemon_;
     QString machineName_;
     QString terminalId_;
     QString attachmentId_;
+    // The last one the daemon told us, while an attach request has not been answered.
+    QString previousAttachmentId_;
+    // Name this terminal's attach requests, so that the daemon knows it again when it took one
+    // whose answer was lost.
+    const QString clientId_;
+    qint64 attempt_{0};
     QString directory_;
     State state_{State::Idle};
     std::shared_ptr<Unclaimed> unclaimed_; // Of the open or attach request on its way.
-    bool answerLost_{false};               // The daemon may hold an attachment we never heard of.
     Grid grid_;
     Grid sentGrid_;
 

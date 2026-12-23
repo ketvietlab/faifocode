@@ -3,6 +3,8 @@
 #include "DaemonClient.h"
 #include "terminal/ShellIntegration.h"
 
+#include <QUuid>
+
 #include <algorithm>
 #include <utility>
 
@@ -26,7 +28,8 @@ QByteArray decoded(const QJsonValue& value) {
 } // namespace
 
 DaemonPtyBackend::DaemonPtyBackend(DaemonClient* daemon, QString machineName, QString terminalId)
-    : daemon_(daemon), machineName_(std::move(machineName)), terminalId_(std::move(terminalId)) {
+    : daemon_(daemon), machineName_(std::move(machineName)), terminalId_(std::move(terminalId)),
+      clientId_(QUuid::createUuid().toString(QUuid::WithoutBraces)) {
     acknowledgement_.setSingleShot(true);
     acknowledgement_.setInterval(acknowledgeLaterMs);
     connect(&acknowledgement_, &QTimer::timeout, this, &DaemonPtyBackend::acknowledge);
@@ -79,6 +82,8 @@ bool DaemonPtyBackend::start(const QString& workingDirectory, const int rows, co
 // Opens a terminal, or attaches to the one with terminalId_.
 void DaemonPtyBackend::request(const bool fromStart) {
     const bool opens = terminalId_.isEmpty();
+    if (!attachmentId_.isEmpty())
+        previousAttachmentId_ = std::exchange(attachmentId_, {});
     QJsonObject payload{{"rows", grid_.rows}, {"columns", grid_.columns}};
     if (opens) {
         payload.insert("path", directory_);
@@ -86,35 +91,42 @@ void DaemonPtyBackend::request(const bool fromStart) {
         payload.insert("shell_integration", shellIntegrationEnabled());
     } else {
         payload.insert("terminal_id", terminalId_);
+        payload.insert("client_id", clientId_);
+        payload.insert("attempt", ++attempt_);
         if (!fromStart) {
             if (consumed_ >= 0)
                 payload.insert("offset", consumed_);
-            payload.insert("previous_attachment_id", attachmentId_);
-            if (answerLost_)
-                payload.insert("take_over", true);
+            payload.insert("previous_attachment_id", previousAttachmentId_);
         }
     }
     sentGrid_ = grid_;
-    attachmentId_.clear();
     unclaimed_ = std::make_shared<Unclaimed>(Unclaimed::Keep);
     // The answer is needed even when the tab is gone by then: nobody else knows this shell.
-    daemon_->call(opens ? QStringLiteral("pty.open") : QStringLiteral("pty.attach"), payload, {},
-                  -1,
-                  [backend = QPointer<DaemonPtyBackend>(this), daemon = daemon_,
-                   unclaimed = unclaimed_](const QJsonObject& result, const QString& error) {
-                      if (*unclaimed == Unclaimed::Keep) {
-                          if (backend && backend->unclaimed_ == unclaimed)
-                              backend->answered(result, error);
-                          return;
-                      }
-                      if (!error.isEmpty() || !daemon)
-                          return;
-                      const QJsonObject address{{"terminal_id", result.value("terminal_id")},
-                                                {"attachment_id", result.value("attachment_id")}};
-                      daemon->call(*unclaimed == Unclaimed::Close ? QStringLiteral("pty.close")
-                                                                  : QStringLiteral("pty.detach"),
-                                   address, {}, -1, {});
-                  });
+    daemon_->call(
+        opens ? QStringLiteral("pty.open") : QStringLiteral("pty.attach"), payload, {}, -1,
+        [backend = QPointer<DaemonPtyBackend>(this), daemon = daemon_, unclaimed = unclaimed_,
+         claimed = opens ? QJsonObject{} : claim()](const QJsonObject& result,
+                                                    const QString& error) {
+            if (*unclaimed == Unclaimed::Keep) {
+                if (backend && backend->unclaimed_ == unclaimed)
+                    backend->answered(result, error);
+                return;
+            }
+            if (!daemon)
+                return;
+            if (!error.isEmpty()) {
+                // Refused, the terminal is not ours to close. When only the answer was
+                // lost, the daemon decides once it is back.
+                if (*unclaimed == Unclaimed::Close && result.isEmpty() && !claimed.isEmpty())
+                    daemon->call(QStringLiteral("pty.close"), claimed, {}, -1, {});
+                return;
+            }
+            const QJsonObject address{{"terminal_id", result.value("terminal_id")},
+                                      {"attachment_id", result.value("attachment_id")}};
+            daemon->call(*unclaimed == Unclaimed::Close ? QStringLiteral("pty.close")
+                                                        : QStringLiteral("pty.detach"),
+                         address, {}, -1, {});
+        });
 }
 
 void DaemonPtyBackend::answered(const QJsonObject& result, const QString& error) {
@@ -123,11 +135,8 @@ void DaemonPtyBackend::answered(const QJsonObject& result, const QString& error)
         attached(result);
         return;
     }
-    if (result.isEmpty() && state_ == State::Reconnecting) {
-        // The connection was lost again; the next one asks again.
-        answerLost_ = true;
-        return;
-    }
+    if (result.isEmpty() && state_ == State::Reconnecting)
+        return; // The connection was lost again; the next one asks again.
     if (result.isEmpty())
         end(tr("The connection to %1 was lost.").arg(machineName_));
     else if (result.value("error_code").toString() == QStringLiteral("not_found"))
@@ -142,8 +151,8 @@ void DaemonPtyBackend::attached(const QJsonObject& result) {
     const bool returned = state_ == State::Reconnecting;
     terminalId_ = result.value("terminal_id").toString();
     attachmentId_ = result.value("attachment_id").toString();
+    previousAttachmentId_.clear();
     shellPath_ = result.value("shell").toString();
-    answerLost_ = false;
     inputOffset_ = result.value("input_offset").toInteger();
     liveOffset_ = result.value("live_offset").toInteger();
     // A replay from the start announces its own offset with its first event.
@@ -174,7 +183,7 @@ void DaemonPtyBackend::leave() {
     unclaimed_.reset();
     terminalId_.clear();
     attachmentId_.clear();
-    answerLost_ = false;
+    previousAttachmentId_.clear();
     replaying_ = false;
     consumed_ = acknowledged_ = liveOffset_ = 0;
     acknowledgement_.stop();
@@ -190,11 +199,11 @@ void DaemonPtyBackend::end(const QString& reason) {
 }
 
 void DaemonPtyBackend::stop() {
-    // An attach on its way names a terminal that is closed here; an open does not yet.
+    // Until a request on its way is answered, the terminal may be another window's.
     if (unclaimed_)
         *unclaimed_ = Unclaimed::Close;
-    if (state_ != State::Idle && !terminalId_.isEmpty() && daemon_)
-        daemon_->call(QStringLiteral("pty.close"), {{"terminal_id", terminalId_}}, {}, -1, {});
+    else if (state_ != State::Idle && !terminalId_.isEmpty() && daemon_)
+        daemon_->call(QStringLiteral("pty.close"), claim(), {}, -1, {});
     leave();
 }
 
@@ -237,7 +246,7 @@ void DaemonPtyBackend::receive(const QString& type, const QJsonObject& payload) 
         const int code =
             payload.value("signal").toInt() > 0 ? -1 : payload.value("exit_code").toInt();
         // Its output has been read, so the machine need not keep it.
-        daemon_->call(QStringLiteral("pty.close"), {{"terminal_id", terminalId_}}, {}, -1, {});
+        daemon_->call(QStringLiteral("pty.close"), claim(), {}, -1, {});
         leave();
         emit exited(code);
     } else if (type == QStringLiteral("pty.detached")) {
@@ -379,6 +388,12 @@ void DaemonPtyBackend::sendGrid() {
     sentGrid_ = grid_;
     daemon_->call(QStringLiteral("pty.resize"),
                   addressed({{"rows", grid_.rows}, {"columns", grid_.columns}}), {}, -1, {});
+}
+
+QJsonObject DaemonPtyBackend::claim() const {
+    return {{"terminal_id", terminalId_},
+            {"attachment_id", attachmentId_.isEmpty() ? previousAttachmentId_ : attachmentId_},
+            {"client_id", clientId_}};
 }
 
 QJsonObject DaemonPtyBackend::addressed(QJsonObject payload) const {

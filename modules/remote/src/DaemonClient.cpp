@@ -214,14 +214,18 @@ void DaemonClient::handleDisconnected() {
     {
         const bool wasReady = ready_;
         stableTimer_.stop();
+        // Taken before anyone is told: a call made in answer connects at once, and its
+        // daemon.hello must not be dropped with the calls of the old connection.
+        auto lost = std::exchange(pending_, {});
+        const auto lostTerminal = std::exchange(pendingTerminal_, {});
         setReady(false);
         buffer_.clear();
         expectedSize_ = 0;
-        for (const QueuedCall& call : std::exchange(pendingTerminal_, {}))
+        for (const QueuedCall& call : lostTerminal)
             if (call.callback)
                 call.callback({}, notConnectedReason());
         QList<QueuedCall> interrupted;
-        for (QueuedCall& call : std::exchange(pending_, {})) {
+        for (QueuedCall& call : lost) {
             if (call.type.startsWith(QStringLiteral("storage."))) {
                 if (call.callback)
                     call.callback(

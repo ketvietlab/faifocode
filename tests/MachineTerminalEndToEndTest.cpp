@@ -221,6 +221,36 @@ class MachineTerminalEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(terminals(), 0, patience);
     }
 
+    void aNewTerminalFromTheListOpensBesideTheOneShown() {
+        if (!remote_->windowMachine().daemon->hasFeature("pty/1"))
+            QSKIP("The daemon runs terminals on Linux only.");
+        auto* agentView = remote_->findChild<QAction*>("agentWorkspaceAction");
+        QVERIFY(agentView != nullptr);
+        agentView->setChecked(false);
+        openShell();
+        if (QTest::currentTestFailed())
+            return;
+        const QPointer<TerminalTab> shown = tab();
+        // Another window leaves a shell running.
+        remote_->windowMachine().daemon->call(
+            "pty.open", {{"path", worktree_}, {"rows", 24}, {"columns", 80}}, {}, -1,
+            [daemon = remote_->windowMachine().daemon](const QJsonObject& result, const QString&) {
+                daemon->call("pty.detach",
+                             {{"terminal_id", result.value("terminal_id")},
+                              {"attachment_id", result.value("attachment_id")}},
+                             {}, -1, {});
+            });
+        QTRY_COMPARE_WITH_TIMEOUT(terminals(), 2, patience);
+        remote_->findChild<QAction*>("machineTerminalsAction")->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(choice() != nullptr, patience);
+        remote_->findChild<QAbstractButton*>("machineTerminalNew")->click();
+        QTRY_COMPARE_WITH_TIMEOUT(remote_->findChildren<TerminalTab*>().size(), 2, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(terminals(), 3, patience);
+        QVERIFY(shown && shown->isRunning());
+        for (const TerminalTab* one : remote_->findChildren<TerminalTab*>())
+            QTRY_VERIFY_WITH_TIMEOUT(one->isRunning(), patience);
+    }
+
     // Set FAIFOCODE_E2E_VIM to a vim that is not on the machine's PATH.
     void vimOutlivesTheConnectionAndTheWindow() {
         if (!remote_->windowMachine().daemon->hasFeature("pty/1"))

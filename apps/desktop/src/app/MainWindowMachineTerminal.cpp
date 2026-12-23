@@ -15,25 +15,30 @@ void MainWindow::setupMachineTerminal() {
     machineTerminals_ = new MachineTerminals(machine_.daemon.data(), machine_.name, this);
     connect(machineTerminals_, &MachineTerminals::messageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 6000); });
-    connect(machineTerminals_, &MachineTerminals::chosen, this,
-            [this](const QString& directory, const QString& terminalId) {
-                if (agentWorkspaceMode_) {
-                    openAgentTerminalTab(directory, terminalId);
-                    return;
-                }
-                showTerminalPanel();
-                terminal_->open(directory, machineTerminals_->backends(terminalId)());
-                terminal_->focusTerminal();
-            });
+    connect(machineTerminals_, &MachineTerminals::chosen, this, &MainWindow::openMachineTerminal);
     auto* left = new QAction(tr("Terminals Left Running…"), this);
     left->setObjectName(QStringLiteral("machineTerminalsAction"));
-    connect(left, &QAction::triggered, this,
-            [this] { machineTerminals_->choose([this] { setTerminalVisible(true); }); });
+    connect(left, &QAction::triggered, this, [this] {
+        machineTerminals_->choose([this] {
+            if (!atlasWorkspaceMode_ && machineTerminalOpens())
+                openMachineTerminal(workspaceRoot_);
+        });
+    });
     for (QObject* menu : terminalAction_->associatedObjects())
         if (auto* widget = qobject_cast<QWidget*>(menu)) {
             const auto actions = widget->actions();
             widget->insertAction(actions.value(actions.indexOf(terminalAction_) + 1), left);
         }
+}
+
+void MainWindow::openMachineTerminal(const QString& directory, const QString& terminalId) {
+    if (agentWorkspaceMode_) {
+        openAgentTerminalTab(directory, terminalId);
+        return;
+    }
+    showTerminalPanel();
+    terminal_->open(directory, machineTerminals_->backends(terminalId)());
+    terminal_->focusTerminal();
 }
 
 // False when the window's terminal cannot open now: it says why, or asks the user first.

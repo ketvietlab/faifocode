@@ -84,6 +84,11 @@ They are never broadcast.
 
 - A client that returns after a lost connection names its previous attachment and replaces it, even
   if the daemon has not noticed the loss yet.
+- If the answer to an attach is lost with the connection, the client does not know that attachment.
+  So it also sends a `client_id` of its own and counts its attempts. The daemon knows it again by
+  the id and a higher attempt; an attempt held up on a dead connection cannot replace a later one.
+- `pty.close` names the client's attachment too. It is refused while another client is attached, so
+  a tab closed without a connection cannot end a shell that another window has taken since.
 - Any other client gets `attached_elsewhere`, unless the user chose to take over. The previous
   client is then told with `pty.detached` and the reason `taken_over`. When a session is closed
   under an attached client, the reason is `closed`.
