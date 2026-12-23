@@ -61,6 +61,7 @@ namespace faifocode {
 
 class DocumentFormatControls;
 class MachineFileSystem;
+class MachineWatch;
 class MachineSearch;
 class MachineSearchMatcher;
 
@@ -675,6 +676,17 @@ class MainWindow final : public QMainWindow {
     // ADR 0144 phase 3: the machine's files, for the Explorer and every editor of this window;
     // null in a This Mac window.
     MachineFileSystem* machineFiles_{nullptr};
+    // MainWindowMachineWatch.cpp: what this window shows, watched on the machine, and the open
+    // files still to be read again.
+    MachineWatch* machineWatch_{nullptr};
+    QTimer* machineWatchTimer_{nullptr};
+    QTimer* machineFileTimer_{nullptr};
+    QSet<QString> machineChangedFiles_;
+    bool readingMachineFile_{false};
+    void setupMachineWatch();
+    void updateMachineWatch();
+    void refreshNextMachineFile();
+    [[nodiscard]] QList<EditorWidget*> machineEditors() const;
     MachineSearch* machineTextSearch_{nullptr};
     MachineSearchMatcher* machineMatcher_{nullptr};
     MachineSearch* machineFileList_{nullptr};

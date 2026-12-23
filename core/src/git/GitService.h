@@ -86,6 +86,11 @@ class GitService final : public QObject {
     QVector<GitWorktree> worktrees_;
     quint64 workspaceGeneration_{0};
     quint64 refreshGeneration_{0};
+    // On a machine, commands of the running refresh not answered yet, and whether to refresh
+    // again after them. A steady stream of changes would otherwise drop every slow answer.
+    int refreshCommands_{0};
+    bool refreshAgain_{false};
+    void refreshCommandFinished();
     // Only the newest diff request is answered; an older reply would replace it.
     quint64 diffGeneration_{0};
     // Git commands run outside FaifoCode (terminal, agents) change the index, HEAD and reflog

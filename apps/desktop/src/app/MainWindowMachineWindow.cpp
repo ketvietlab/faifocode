@@ -9,6 +9,7 @@
 #include "app/MachineSearchMatcher.h"
 #include "git/GitService.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/ExplorerPanel.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -96,8 +97,9 @@ void MainWindow::setupMachineWindow() {
                                       done(error);
                               });
     });
-    connect(machineFiles_, &MachineFileSystem::directoryChanged, git_,
+    connect(machineFiles_, &MachineFileSystem::entryChanged, git_,
             [this] { git_->scheduleRefresh(); });
+    setupMachineWatch();
     terminalAction_->setEnabled(false);
     terminalAction_->setToolTip(notOnMachine);
     activityBar_->showMachine(machine_.id);
@@ -256,6 +258,8 @@ void MainWindow::closeMachineRepository() {
     repositoryDisplayRoot_.clear();
     fileContextRoot_.clear();
     resetMachineSearch();
+    if (explorer_ != nullptr)
+        explorer_->setRootPath({});
     git_->setWorkspacePath({});
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();

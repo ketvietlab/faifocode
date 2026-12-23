@@ -106,7 +106,12 @@ clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
 The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
 Source Control refreshes after owner Git changes, saves from the machine editor,
-and agent activity. Use Refresh Status for changes made in an external shell.
+agent activity, and changes made by anything else on the machine, such as a shell:
+the daemon watches the checkout's folders that Git does not ignore and its Git
+directory (`fs.watch/1`, `docs/daemon-architecture.md`). Status is read when the
+window connects and once more when that watch is in place. Only one refresh runs
+at a time; changes during it lead to one more. When the machine has no inotify
+watches left, or its daemon is older, use Refresh Status.
 
 The operations below are for the machine's owner too. Control v2 answers
 `forbidden` to each of them. A window whose daemon lacks the feature says
