@@ -279,6 +279,8 @@ class TerminalScriptingTest final : public QObject {
         const QString answer =
             script(QStringLiteral("do script \"echo a\" & (character id 27) & \"b\" in window 1"));
         QVERIFY2(answer.startsWith(QLatin1String("error -50:")), qPrintable(answer));
+        QVERIFY(script(QStringLiteral("do script \"rm no-su\" & tab in window 1"))
+                    .startsWith(QLatin1String("error -50:")));
         QVERIFY(script(QStringLiteral("do script (character id 3)"))
                     .startsWith(QLatin1String("error -50:")));
         QCOMPARE(received(input), QByteArray());
@@ -353,6 +355,22 @@ class TerminalScriptingTest final : public QObject {
         QCOMPARE(script(QStringLiteral("close every tab of window 1\ncount windows")),
                  QStringLiteral("0"));
         QCOMPARE(script(QStringLiteral("create tab\ncount windows")), QStringLiteral("1"));
+    }
+
+    void withoutATargetEveryScriptIsRefused() {
+        windows_->open();
+        setScriptingTarget(nullptr);
+        for (const QString& lines :
+             {QStringLiteral("count windows"), QStringLiteral("contents of tab 1 of window 1"),
+              QStringLiteral("profile names"), QStringLiteral("create window"),
+              QStringLiteral("create tab"), QStringLiteral("do script \"ls\""),
+              QStringLiteral("do script \"ls\" in window 1"),
+              QStringLiteral("split tab 1 of window 1"), QStringLiteral("close window 1"),
+              QStringLiteral("open window group \"none\"")})
+            QVERIFY2(script(lines).startsWith(QLatin1String("error ")), qPrintable(lines));
+        QCOMPARE(launches_, 0);
+        QCOMPARE(windows_->windows().size(), 1);
+        QCOMPARE(windows_->windows().constFirst()->tabs().size(), 1);
     }
 
     void anOpenPanelOrMenuHoldsUpWhatWouldBreakIt() {

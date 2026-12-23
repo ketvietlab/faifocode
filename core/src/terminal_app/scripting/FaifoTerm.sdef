@@ -76,7 +76,7 @@
             <property name="working directory" code="FTwd" type="text" access="r" description="The POSIX path of the folder the shell is in. Empty while it is on another computer.">
                 <cocoa key="workingDirectory"/>
             </property>
-            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running.">
+            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running, or was just sent. Without shell integration, only programs count, not what the shell does itself.">
                 <cocoa key="isBusy"/>
             </property>
             <property name="profile" code="FTpf" type="text" access="r" description="The name of the profile."/>
@@ -107,7 +107,7 @@
             <property name="working directory" code="FTwd" type="text" access="r" description="The POSIX path of the folder the shell is in. Empty while it is on another computer.">
                 <cocoa key="workingDirectory"/>
             </property>
-            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running.">
+            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running, or was just sent. Without shell integration, only programs count, not what the shell does itself.">
                 <cocoa key="isBusy"/>
             </property>
             <property name="profile" code="FTpf" type="text" access="r" description="The name of the profile."/>
@@ -156,7 +156,7 @@
 
         <command name="do script" code="FTrmdosc" description="Type a command and press Return, in a new window unless a tab, pane or window is given.">
             <cocoa class="FaifoTermDoScriptCommand"/>
-            <direct-parameter type="text" description="The command. It may have several lines but no other control characters."/>
+            <direct-parameter type="text" description="The command. It may have several lines but no tabs or other control characters."/>
             <parameter name="in" code="FTin" optional="yes" description="Where to type it. A window stands for its current tab and a tab for its focused pane.">
                 <cocoa key="target"/>
                 <type type="tab"/>

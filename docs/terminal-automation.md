@@ -7,6 +7,10 @@ The first time an app controls FaifoTerm, macOS asks whether it may. The answer 
 **System Settings > Privacy & Security > Automation**. An app you allow can read every tab and run
 any command as you.
 
+A program that runs in FaifoTerm counts as FaifoTerm itself. macOS asks for that too, as FaifoTerm
+wanting to control FaifoTerm. If you allow it, every program in every tab can read and type into the
+others, also where `ssh` or `sudo` is open. Do not allow it unless you need it.
+
 Script Editor shows the whole dictionary: choose **File > Open Dictionary** and FaifoTerm.
 
 ## Shortcuts
@@ -89,14 +93,20 @@ A folder is a file reference or a full path, which may start with `~`.
   except `custom title` and panes. What a tab says about its shell is about its focused pane.
 - `custom title` can be set; an empty one returns to the automatic title.
 - `do script` types into whatever runs in the tab. Check `busy` first if that must be the prompt.
-  The text may have several lines but no other control characters.
+  The text may have several lines but no tabs, at which a shell completes, or other control
+  characters.
+- `busy` is also true for a second after `do script`, until the command has started. With shell
+  integration it covers everything the prompt waits for. Without it (`sh`, or integration turned
+  off) only programs count: a loop or `wait` in the shell itself does not.
+- A new shell gets the command at its first prompt. One that shows none gets it after three
+  seconds at most.
 - A reference to something that was closed is an error; it never becomes the next tab.
 
 | Error | Meaning |
 | --- | --- |
 | -1743 | macOS does not let this app control FaifoTerm. |
 | -1728 | There is no such window, tab, pane, profile or group. |
-| -50 | A path that is not a full path, or control characters in a command. |
+| -50 | A path that is not a full path, or a tab or control character in a command. |
 | -43 | The folder could not be opened. |
 | -10000 | FaifoTerm could not do it: no room for a pane, the shell has ended, or a panel is open. |
 

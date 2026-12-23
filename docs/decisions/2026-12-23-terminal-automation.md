@@ -14,6 +14,8 @@ Shortcuts, a script or another app (#616). Whatever can do that can run any comm
   answers it with Cocoa Scripting. macOS asks the user before an app may control FaifoTerm and
   keeps the answer under Automation. There is no network port, URL scheme, watched file or
   escape sequence that runs a command, so a terminal's output cannot reach the bridge.
+- **One gate.** Every command and reference passes `scriptingTarget()`. Without a target it refuses
+  all of them, so a switch that turns automation off has one place to go.
 - **It is idle until a script calls.** `TerminalScripting` makes the changes through
   `TerminalWindows`, like the menus, and `ScriptingObjects` and `ScriptingCommands` translate.
   Nothing is observed, timed or numbered before the first call.
@@ -22,7 +24,8 @@ Shortcuts, a script or another app (#616). Whatever can do that can run any comm
   cannot answer a dialog.
 - **`do script` types into whatever runs there**, as in macOS Terminal. `busy` tells a script
   whether that is the prompt. In a new shell the text waits for the prompt. Control characters
-  other than line breaks and tabs are refused and nothing is typed.
+  other than line breaks are refused and nothing is typed. So is a tab, at which a shell completes
+  and may run something else.
 - **References are ids that are not used again**, not positions. A script that keeps a reference
   to a closed tab gets an error; it never reaches the tab that took its place. The ids start from
   a random number, so one kept from before a restart does not match either.
@@ -35,9 +38,13 @@ Shortcuts, a script or another app (#616). Whatever can do that can run any comm
 
 - An app that is allowed to control FaifoTerm can read every tab and run anything as the user.
   Secure Keyboard Entry does not limit it, and the help says so.
-- macOS may count a program started in FaifoTerm as FaifoTerm itself and not ask when it scripts
-  its own terminal. Such a program already runs as the user, but it can then also reach the other
-  tabs, such as one with an open `ssh` or `sudo` session.
+- macOS counts a program started in FaifoTerm as FaifoTerm. It does not let such a program script
+  FaifoTerm unasked: in a trial app that starts shells the same way, on macOS 27.2.1, `osascript`
+  was held at an undecided Automation request and no event arrived. The answer is for the app, so
+  once the user allows it, every program in every tab can reach the other tabs, such as one with an
+  open `ssh` or `sudo` session. The guide warns about it.
+- `quit` is AppKit's own command, not one of the dictionary, and takes the same way out as Quit in
+  the Dock.
 - `history` is one string. Reading a full scrollback blocks the window while it is copied.
 - FaifoTerm is built for macOS only. Its command line opens folders and files, and is no
   replacement for the dictionary.

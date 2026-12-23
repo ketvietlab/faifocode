@@ -33,10 +33,11 @@ bool panelIsOpen(ScriptError& error) {
 }
 
 bool canRun(const QString& text, ScriptError& error) {
-    if (paste_guard::withoutControlCharacters(text) == text)
+    // A shell may complete at a Tab, and so run something else than the script asked for.
+    if (!text.contains(QLatin1Char('\t')) && paste_guard::withoutControlCharacters(text) == text)
         return true;
     error = {ScriptError::wrongParameter,
-             QStringLiteral("The command has a control character. Nothing was typed.")};
+             QStringLiteral("The command has a tab or a control character. Nothing was typed.")};
     return false;
 }
 

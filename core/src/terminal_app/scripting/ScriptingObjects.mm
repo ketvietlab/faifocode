@@ -62,10 +62,14 @@ namespace faifocode {
 
 void setScriptingTarget(TerminalScripting* scripting) { target = scripting; }
 
-// Everything a script can reach goes through here, so the first call finishes the launch.
+// Everything a script can reach goes through here: each command, and each reference, which starts
+// at the application's windows.
 TerminalScripting* scriptingTarget() {
     if (target != nullptr)
-        target->finishLaunch();
+        target->finishLaunch(); // By the first call, if the app has not yet.
+    else
+        refuse(NSScriptCommand.currentCommand,
+               {ScriptError::failed, QStringLiteral("FaifoTerm does not take scripts now.")});
     return target;
 }
 
