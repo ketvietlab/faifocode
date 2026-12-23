@@ -1,7 +1,6 @@
 #include "DaemonClient.h"
 #include "FaifoCommandPalette.h"
 #include "FaifoDialog.h"
-#include "FaifoSegmentedControl.h"
 #include "FaifoSelect.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTextArea.h"
@@ -1911,7 +1910,7 @@ class MachineEndToEndTest final : public QObject {
         agentDialog()->findChild<QAbstractButton*>("teamAgentUse")->click();
         QTRY_VERIFY_WITH_TIMEOUT(agentDialog() == nullptr, patience);
         // So the leader reviews, with Full access.
-        auto* reviewers = form->findChild<faifo::SegmentedControl*>("teamReviewerCount");
+        auto* reviewers = form->findChild<faifo::Select*>("teamReviewerCount");
         auto* permissions = form->findChild<faifo::Select*>("teamPermissions");
         QVERIFY(reviewers != nullptr && permissions != nullptr);
         reviewers->setCurrentIndex(0);
