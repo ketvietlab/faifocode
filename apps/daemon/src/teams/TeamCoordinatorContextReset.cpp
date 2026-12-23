@@ -127,8 +127,9 @@ std::optional<TeamError> TeamCoordinator::changeContextReset(Team& team, const Q
             said << QStringLiteral("%1 %2 → %3").arg(what, name(from), name(to));
     };
     const auto tokens = [](const int value) {
-        return value == 0 ? QStringLiteral("Native")
-                          : QStringLiteral("%1 tokens").arg(QLocale::c().toString(value));
+        return value == 0
+                   ? QStringLiteral("Native")
+                   : QStringLiteral("%1 tokens").arg(QLocale(QLocale::English).toString(value));
     };
     const auto counted = [](const QString& unit) {
         return [unit](const int value) {
