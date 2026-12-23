@@ -29,6 +29,10 @@ What the mock owns:
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
   the profile's id, so renaming or reordering keeps it. The shipped view draws a blinking block
   cursor only, so another cursor shape shows in the preview but not in the mock's tabs;
+- repository tabs (#608): a tab shows `repository · branch`, the folder of a linked worktree in
+  parentheses and a dot for uncommitted changes; its tooltip has the full path. A folder outside any
+  repository keeps its name and a renamed tab shows only its own title. File > New Tab in Worktree
+  lists the repository's worktrees; the tab's context menu adds Copy Path and Reveal in Finder;
 - the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
   with made-up processes; its signals ask first and change only the made-up list;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
@@ -77,6 +81,20 @@ capture shows where the menus open.
 
 `--paste-question` opens the shipped question before a risky paste
 (`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
+
+```sh
+FaifoTermMock --worktrees --tab=1 --screenshot=tabs.png            # add --tooltip for the full path
+FaifoTermMock --worktrees --tab=1 --menu=tabWorktreeMenu --screenshot=tab-menu.png
+FaifoTermMock --worktrees --tab=1 --menu=newWorktreeTabMenu --screenshot=file-menu.png
+FaifoTermMock --worktrees --tab=2 --panes=3 --zoomed --secure --narrow --screenshot=narrow.png
+```
+
+`--worktrees` opens five tabs from fixtures in `MockLocations.cpp`: a main checkout, a linked
+worktree with uncommitted changes, one with a long branch name, a folder outside any repository
+and a renamed tab. The folders are made up; no Git runs in the mock.
+
+Offscreen, Qt's screen is 800 pixels wide and pushes submenus over their parents. Give it a larger
+one with `QT_QPA_PLATFORM=offscreen:configfile=<screens.json>`.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. `--marks` adds a mark and two bookmarks to its commands; `--menu` then also takes

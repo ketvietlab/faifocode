@@ -90,6 +90,7 @@ TerminalInspector::TerminalInspector(TerminalWindow* window, TerminalProcessSyst
     resize(QSize(scaled(340), scaled(760)).boundedTo(screen()->availableSize()));
 
     connect(window_, &TerminalWindow::currentTabChanged, this, &TerminalInspector::showTab);
+    connect(window_, &TerminalWindow::currentTabTitleChanged, this, &TerminalInspector::showTitles);
     connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, this,
             &TerminalInspector::showInformation);
     const auto& appearance = faifo::Appearance::instance();
@@ -261,7 +262,8 @@ void TerminalInspector::showTitles() {
     const TerminalTitleSettings settings =
         tab_ == nullptr ? TerminalTitleSettings() : window_->currentPanes()->titleSettings();
     showText(tabTitle_, settings.customTitle);
-    tabTitle_->setPlaceholderText(tab_ == nullptr ? QString() : tab_->automaticTitle());
+    // What the tab is called without a title of the user's own; it shows only then.
+    tabTitle_->setPlaceholderText(tab_ == nullptr ? QString() : window_->currentTabTitle());
     showText(windowTitle_, window_->customTitle());
     for (qsizetype index = 0; index < parts_.size(); ++index) {
         const QSignalBlocker blocker(parts_.at(index));

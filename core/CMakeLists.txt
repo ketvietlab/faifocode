@@ -148,6 +148,12 @@ add_library(FaifoCodeCM::core ALIAS faifocode_core)
 add_library(faifocode_git STATIC
     src/git/GitRevisionContent.cpp
     src/git/GitRevisionContent.h
+    src/git/GitCommand.cpp
+    src/git/GitCommand.h
+    src/git/GitLocation.cpp
+    src/git/GitLocation.h
+    src/git/GitLocationParser.cpp
+    src/git/GitLocationParser.h
     src/git/GitParser.cpp
     src/git/GitParser.h
     src/git/GitService.cpp
@@ -599,11 +605,17 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     add_library(faifocode_terminal_app_ui STATIC
         src/terminal_app/SecureKeyboardEntry.cpp
         src/terminal_app/SecureKeyboardEntry.h
+        src/terminal_app/TabLabel.cpp
+        src/terminal_app/TabLabel.h
+        src/terminal_app/TabLocations.cpp
+        src/terminal_app/TabLocations.h
         src/terminal_app/TerminalAppearance.cpp
         src/terminal_app/TerminalAppearance.h
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/WorktreeMenu.cpp
+        src/terminal_app/WorktreeMenu.h
         src/terminal_app/inspector/ProcessListView.cpp
         src/terminal_app/inspector/ProcessListView.h
         src/terminal_app/inspector/TerminalInspector.cpp
@@ -628,6 +640,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     target_link_libraries(faifocode_terminal_app_ui
         PUBLIC
             Qt6::Widgets
+            FaifoCodeCM::git
             FaifoCodeCM::terminal_ui
             FaifoCodeCM::ui
         PRIVATE
@@ -1154,6 +1167,28 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         set_tests_properties(faifocode_terminal_profile_app_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
+
+        add_executable(faifocode_terminal_tab_label_tests tests/TerminalTabLabelTest.cpp)
+        target_link_libraries(faifocode_terminal_tab_label_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_tab_label_tests)
+        faifocode_cm_add_test(faifocode_terminal_tab_label_tests
+            faifocode_terminal_tab_label_tests)
+        set_tests_properties(faifocode_terminal_tab_label_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        )
+
+        add_executable(faifocode_terminal_location_app_tests tests/TerminalLocationAppTest.cpp)
+        target_link_libraries(faifocode_terminal_location_app_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_location_app_tests)
+        faifocode_cm_add_test(faifocode_terminal_location_app_tests
+            faifocode_terminal_location_app_tests)
+        set_tests_properties(faifocode_terminal_location_app_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
     endif()
 
     add_executable(faifocode_git_tests tests/GitParserTest.cpp)
@@ -1161,6 +1196,11 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_git_tests)
 
     faifocode_cm_add_test(faifocode_git_tests faifocode_git_tests)
+
+    add_executable(faifocode_git_location_tests tests/GitLocationTest.cpp)
+    target_link_libraries(faifocode_git_location_tests PRIVATE Qt6::Test faifocode_git)
+    faifocode_enable_warnings(faifocode_git_location_tests)
+    faifocode_cm_add_test(faifocode_git_location_tests faifocode_git_location_tests)
 
     add_executable(faifocode_git_diff_view_tests
         tests/GitDiffViewTest.cpp
