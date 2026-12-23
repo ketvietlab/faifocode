@@ -57,7 +57,7 @@ Column {
         wrapMode: Text.Wrap
     }
 
-    spacing: px(8)
+    spacing: px(6)
 
     component Info: TeamInfoButton {
         anchors.verticalCenter: parent.verticalCenter

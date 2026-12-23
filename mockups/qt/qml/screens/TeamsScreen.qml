@@ -2697,6 +2697,7 @@ Item {
         DialogBody {
             id: newTeamBody
             objectName: "newTeamBody"
+            spacing: screen.px(12)
             FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Name")

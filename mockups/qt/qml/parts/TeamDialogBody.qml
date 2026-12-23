@@ -16,6 +16,10 @@ Flickable {
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     Layout.fillWidth: true
     Layout.fillHeight: true
+    // The scroll bar runs in the dialog's own margin, so the fields keep their width and place
+    // when an error makes the form long enough to scroll.
+    readonly property real gutter: px(16)
+    Layout.rightMargin: -gutter
     implicitHeight: bodyFields.height
     contentHeight: bodyFields.height
     property bool followEnd: false
@@ -50,7 +54,7 @@ Flickable {
     }
     Column {
         id: bodyFields
-        width: dialogBody.width - (dialogBody.scrolls ? dialogBody.px(14) : 0)
+        width: dialogBody.width - dialogBody.gutter
         spacing: dialogBody.px(14)
     }
 }

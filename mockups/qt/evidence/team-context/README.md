@@ -1,19 +1,24 @@
-# Context limits: New team and a team's settings
+# New team, and a team's context limits
 
-A proposal for review; the app has no control for these limits yet. Captured from the Qt mock,
-offscreen, with synthetic content. Files ending in `-light` and `-dark` are 1440 × 900 at zoom 1.
+A proposal for review. The app has no control for the context limits yet and gives the leader,
+the developers and the reviewers 150,000 tokens each. **Native as the default of developers and
+reviewers is a proposed default, not what the app does today.** The leader stays at 150,000, and the
+developers' turns (12) and rest (60 minutes) stay as they are; both also count with Native.
 
-New team, `--screen=teams --open=<state>`, scrolled to the members:
+Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
+are 1440 × 900 at zoom 1.
+
+New team, `--screen=teams --open=<state>`; the whole form is in view:
 
 | Files | State | Shows |
 |---|---|---|
-| `new-team-*` | `new-team-context` | Each role's limit right of its model and effort, at the default |
+| `new-team-*` | `new-team-context` | The defaults: short fields in four columns, developers and reviewers on Native |
 | `new-team-custom-*` | `new-team-context-custom` | A typed limit and its range |
-| `new-team-invalid-*` | `new-team-context-invalid` | A refused number; Create stops at it |
-| `new-team-off-*` | `new-team-context-off` | Every limit off, and what still applies |
+| `new-team-invalid-*` | `new-team-context-invalid` | No name, too few automatic turns and a refused limit, each under its own field |
+| `new-team-native-*` | `new-team-context-native` | Every role on Native |
 | `new-team-no-reviewer-*` | `new-team-context-no-reviewer` | No reviewer: its model and limit are disabled |
 
-A running team, Team actions › Context…:
+A running team, Team actions › Context…, Automatic turns… and Review…:
 
 | Files | State | Shows |
 |---|---|---|
@@ -21,15 +26,31 @@ A running team, Team actions › Context…:
 | `settings-*` | `team-context` | The defaults; Save and Restore defaults are off |
 | `settings-custom-*` | `team-context-custom` | A typed limit, ready to save |
 | `settings-invalid-*` | `team-context-invalid` | Two refused numbers; Save is off |
-| `settings-off-*` | `team-context-off` | Every limit off |
+| `settings-native-*` | `team-context-native` | Every role on Native, the developers' turns and rest off |
 | `settings-saving-*` | `team-context-saving` | A save in progress; Close leaves it running |
 | `settings-error-*` | `team-context-error` | A failed save that keeps the draft |
 | `settings-no-reviewer-*` | `team-context-no-reviewer` | A team whose leader reviews |
+| `turns-*` | `turn-budget` | The team's automatic turns |
+| `review-light` | `team-review` | The review fields New team also has |
 
-Narrow, 1024 × 640 at zoom 1.25: `new-team-narrow` (light), `new-team-invalid-narrow` (dark),
-`settings-narrow` (light), `settings-invalid-narrow` (dark), `settings-error-narrow` (light).
-`new-team-zoom150` is `new-team-context-custom` at 1024 × 1100 and zoom 1.5, where the limit goes
-under the model. `new-team-vi` and `settings-vi` add `--state=vi`, a team that works in Vietnamese.
+Narrow, zoom 1.25: `new-team-narrow` (light) and `new-team-invalid-narrow` (dark) are 1024 × 1500, so
+the whole two-column form shows; `new-team-small` is the same form at 1024 × 640, scrolled to its
+end. `settings-narrow` (light), `settings-invalid-narrow` (dark) and `settings-error-narrow` (light)
+are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 1500 and zoom 1.5, where
+the limit goes under the model. `new-team-vi`, `new-team-vi-narrow` and `settings-vi` add
+`--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form these replace.
+
+## What the kit lacks
+
+The mock draws these itself, in `qml/parts`; the app needs them from faifo-qt:
+
+- a field cell with its label above and the control at its own width (`TeamField.qml`,
+  `TeamFieldGrid.qml`): `FaifoFieldRow` stretches its control over the whole row;
+- a select as wide as its widest choice (`TeamFitSelect.qml`);
+- an info button whose tooltip also opens on keyboard focus (`TeamInfoButton.qml`):
+  `FaifoIconButton` shows its tooltip on hover only;
+- a segmented control for a setting (`TeamSegments.qml`): `FaifoSegmentedControl` ends a binding to
+  `currentIndex` when it is used, and tells a screen reader it is a list of tabs.
 
 ```sh
 FaifoCodeMock --screen=teams --open=team-context-error --dark \

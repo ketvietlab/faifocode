@@ -17,5 +17,5 @@ GridLayout {
     }
     columns: Math.min(most, width >= px(760) ? 4 : width >= px(360) ? 2 : 1)
     columnSpacing: px(16)
-    rowSpacing: px(14)
+    rowSpacing: px(12)
 }
