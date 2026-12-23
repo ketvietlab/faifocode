@@ -2768,8 +2768,8 @@ Item {
                     Layout.preferredWidth: teamGrid.span(2)
                     Layout.alignment: Qt.AlignTop
                     label: screen.copy("Permissions")
-                    help: Fixtures.permissionModes[teamPermission.currentIndex].description
-                          + screen.copy(". For the leader and the developers; a Claude reviewer stays read-only.")
+                    help: screen.copy(Fixtures.permissionModes[teamPermission.currentIndex].description + ".")
+                          + " " + screen.copy("For the leader and the developers; a Claude reviewer stays read-only.")
                     moreName: screen.copy("About permissions")
                     more: screen.copy("Change it for one member in its conversation. A Codex reviewer needs Full access.")
                     TeamFitSelect {

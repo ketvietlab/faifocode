@@ -1223,8 +1223,8 @@
             <translation>Cho trang team, cập nhật và quyết định.</translation>
         </message>
         <message>
-            <source>. For the leader and the developers; a Claude reviewer stays read-only.</source>
-            <translation>. Cho leader và developer; reviewer Claude luôn chỉ đọc.</translation>
+            <source>For the leader and the developers; a Claude reviewer stays read-only.</source>
+            <translation>Cho leader và developer; reviewer Claude luôn chỉ đọc.</translation>
         </message>
         <message>
             <source>About permissions</source>
