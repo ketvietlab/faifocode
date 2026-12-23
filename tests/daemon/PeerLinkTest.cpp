@@ -4,6 +4,7 @@
 #include "transport/SendQueue.h"
 #include "transport/WebRtcPeerLink.h"
 
+#include <QDeadlineTimer>
 #include <QJsonDocument>
 #include <QPointer>
 #include <QRegularExpression>
@@ -65,6 +66,15 @@ struct Inbox {
 };
 
 // Wires two links as the relay would, optionally rewriting the answer before the offerer sees it.
+// Keeps this thread asleep, so that nothing is taken, until the link holds a full queue, however
+// long the machine needs to fill it, then a second more for a link that reads past it to show that.
+void holdUntilFull(const WebRtcPeerLink& link) {
+    const QDeadlineTimer filling(10'000);
+    while (link.queuedMessages() < 64 && !filling.hasExpired())
+        QThread::msleep(10);
+    QThread::msleep(1000);
+}
+
 struct Pair {
     WebRtcPeerLink offerer;
     WebRtcPeerLink answerer;
@@ -389,7 +399,7 @@ class PeerLinkTest final : public QObject {
             bool sent = true;
             for (int i = 0; i < count; ++i)
                 sent = pair->offerer.send({Channel::Bulk, QByteArray(size, char(i)), true}) && sent;
-            QThread::msleep(1000);
+            holdUntilFull(pair->answerer);
             return sent;
         };
         QVERIFY(flood());
@@ -772,7 +782,8 @@ class PeerLinkTest final : public QObject {
         for (auto& pair : full)
             for (int i = 0; i < 128; ++i)
                 QVERIFY(pair.offerer.send({Channel::Bulk, QByteArray(32 * 1024, 'x'), true}));
-        QThread::msleep(1000); // nothing is taken meanwhile
+        for (auto& pair : full)
+            holdUntilFull(pair.answerer);
         for (auto& pair : full)
             QCOMPARE(pair.answerer.queuedMessages(), 64);
         Pair fresh;
