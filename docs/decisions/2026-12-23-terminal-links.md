@@ -25,8 +25,9 @@ the folder it was started in otherwise.
 libvterm does not keep a hyperlink with its cells. `TerminalHyperlinkLog` remembers the last 1,000 by
 line id, with their text. Cells that show other text are not the link anymore.
 
-The scrollback does not record which rows wrapped. There, a row written to its last column counts as
-continued, and each row boundary is also tried as the end of a file name.
+A wrapped line is read whole, also in the scrollback, which records which rows continue. A row wider
+than the window is read to its end, so an address is never opened cut short. A program can break lines
+itself at the last column, so each row boundary is also tried as the end of a file name.
 
 ### One function decides what opens
 
