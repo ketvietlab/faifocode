@@ -6,6 +6,7 @@
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamRules.h"
 
 #include <QDir>
 #include <QProcess>
@@ -176,7 +177,7 @@ class TeamContextResetTest final : public QObject {
         const auto cold = activity(5000, 900000);
         for (const QString& policy : QStringList{"never", "threshold", "task_and_threshold"}) {
             QVERIFY(teams_->update(team_, {{"context_reset", policy}}, "user").ok());
-            QVERIFY(teams_->update(team_, {{"context_reset_tokens", 1000}}, "user").ok());
+            QVERIFY(teams_->update(team_, {{"context_reset_tokens", 100000}}, "user").ok());
             for (const qint64 turn : {1, 2, 40}) {
                 const QString thread = QStringLiteral("t-%1").arg(policy);
                 QVERIFY2(!teams_->planContextReset("lead", second_, thread, turn, cold),
@@ -272,7 +273,7 @@ class TeamContextResetTest final : public QObject {
         const auto cold = activity(5000, 900000);
         for (const QString& policy : QStringList{"task_and_threshold", "threshold"}) {
             QVERIFY(teams_->update(team_, {{"context_reset", policy}}, "user").ok());
-            QVERIFY(teams_->update(team_, {{"context_reset_tokens", 1000}}, "user").ok());
+            QVERIFY(teams_->update(team_, {{"context_reset_tokens", 100000}}, "user").ok());
             const QString thread = "pr-" + policy;
             for (const qint64 turn : {1, 2, 40, 900})
                 QCOMPARE(coldReason("rev", first_, thread, turn, cold), QString{});
@@ -307,6 +308,7 @@ class TeamContextResetTest final : public QObject {
     // A context the reset rules would end is not resumed: the return starts fresh, and the
     // left context goes.
     void aContextPastTheRulesIsNotResumed() {
+        QVERIFY(teams_->update(team_, {{"context_reset_tokens", 150000}}, "user").ok());
         const Member& developer = *team().member("dev1");
         const Member& reviewer = *team().member("rev");
         const ParkedContext parked{.adapter = "claude",
@@ -327,6 +329,13 @@ class TeamContextResetTest final : public QObject {
         changed = parked;
         changed.contextTokens = team().contextResetTokens;
         QVERIFY(!context_reset::resumable(team(), developer, changed, "claude", now));
+        // With Native a context of any size is resumed; its turns still end it.
+        Team native = team();
+        native.contextResetTokens = 0;
+        changed.contextTokens = 900000;
+        QVERIFY(context_reset::resumable(native, developer, changed, "claude", now));
+        changed.turns = 12;
+        QVERIFY(!context_reset::resumable(native, developer, changed, "claude", now));
         // A cold cache: 60 minutes of rest and 50,000 tokens.
         changed = parked;
         changed.contextTokens = 60000;
@@ -562,10 +571,15 @@ class TeamContextResetTest final : public QObject {
     }
 
     void sizeThresholdUsesTheLastReportedRequest() {
+        QVERIFY(teams_->update(team_, {{"context_reset_tokens", 150000}}, "user").ok());
         QCOMPARE(coldReason("dev1", first_, "size-thread", 1, activity(0, 150000)), QString{});
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 149999)), QString{});
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 150000)),
                  QStringLiteral("context_size"));
+        // Above the limit too, with a warm cache, the same task and few turns: only the size.
+        for (const qint64 tokens : {150001, 900000})
+            QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, tokens)),
+                     QStringLiteral("context_size"));
         QVERIFY(!teams_->update(team_, {{"context_reset_tokens", 5.5}}, "user").ok());
         QVERIFY(teams_->update(team_, {{"context_reset_tokens", 200000}}, "user").ok());
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 150000)), QString{});
@@ -575,6 +589,186 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(team().contextResetTokens, 200000);
         QVERIFY(teams_->update(team_, {{"context_reset_tokens", 0}}, "user").ok());
         QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(0, 200000)), QString{});
+        // Native leaves the turns, the rest and the change of task.
+        QCOMPARE(coldReason("dev1", first_, "size-thread", 2, activity(61, 200000)),
+                 QStringLiteral("cache_cold"));
+        QCOMPARE(coldReason("dev1", first_, "size-thread", 13, activity(0, 200000)),
+                 QStringLiteral("threshold"));
+        QCOMPARE(coldReason("dev1", second_, "size-thread", 2, activity(0, 200000)),
+                 QStringLiteral("task_changed"));
+    }
+
+    // T-14: a new team holds its leader to 150,000 tokens and leaves the others on Native; a
+    // restart keeps that.
+    void aNewTeamLimitsOnlyItsLeader() {
+        for (int pass = 0; pass < 2; ++pass) {
+            QCOMPARE(team().leaderCompactTokens, 150000);
+            QCOMPARE(team().contextResetTokens, 0);
+            QCOMPARE(team().reviewerCompactTokens, 0);
+            QCOMPARE(team().compactTokens("leader"), 150000);
+            QCOMPARE(team().compactTokens("developer"), 0);
+            const QJsonObject json = teams_->teamJson(team());
+            QCOMPARE(json.value("leader_compact_tokens"), QJsonValue(150000));
+            QCOMPARE(json.value("context_reset_tokens"), QJsonValue(0));
+            QCOMPARE(json.value("reviewer_compact_tokens"), QJsonValue(0));
+            load();
+        }
+    }
+
+    // A team saved before the settings keeps the 150,000 every role had, and what it had chosen.
+    void anOlderTeamKeepsItsLimits() {
+        QJsonObject json = toJson(team());
+        json.remove("leader_compact_tokens");
+        json.remove("reviewer_compact_tokens");
+        json.insert("context_reset_tokens", 150000);
+        Team read = teamFromJson(json);
+        QCOMPARE(read.leaderCompactTokens, 150000);
+        QCOMPARE(read.contextResetTokens, 150000);
+        QCOMPARE(read.reviewerCompactTokens, 150000);
+        json.remove("context_reset_tokens");
+        QCOMPARE(teamFromJson(json).contextResetTokens, 150000);
+        // Saved while context_reset_tokens took any size, and Native.
+        for (const int saved : {0, 1000, 5000000}) {
+            json.insert("context_reset_tokens", saved);
+            read = teamFromJson(json);
+            QCOMPARE(read.contextResetTokens, saved);
+            QCOMPARE(teamFromJson(toJson(read)).contextResetTokens, saved);
+            QCOMPARE(teamFromJson(toJson(read)).leaderCompactTokens, 150000);
+        }
+        // A hand-edited document never reads as Native.
+        for (const QJsonValue& bad :
+             {QJsonValue(3), QJsonValue(-1), QJsonValue("0"), QJsonValue(150000.5), QJsonValue()}) {
+            json.insert("leader_compact_tokens", bad);
+            json.insert("reviewer_compact_tokens", bad);
+            read = teamFromJson(json);
+            QCOMPARE(read.leaderCompactTokens, 150000);
+            QCOMPARE(read.reviewerCompactTokens, 150000);
+        }
+    }
+
+    void theLimitsAreValidatedAndKept() {
+        const QStringList keys{"leader_compact_tokens", "context_reset_tokens",
+                               "reviewer_compact_tokens"};
+        for (const QString& key : keys) {
+            const Team before = team();
+            for (const QJsonValue& bad :
+                 {QJsonValue(1), QJsonValue(99999), QJsonValue(1000001), QJsonValue(-1),
+                  QJsonValue(150000.5), QJsonValue("150000"), QJsonValue(true), QJsonValue()}) {
+                // The refused value undoes the valid one beside it.
+                const auto refused =
+                    teams_->update(team_, {{"context_reset_turns", 20}, {key, bad}}, "user");
+                QVERIFY2(!refused.ok(), qPrintable(key));
+                QCOMPARE(refused.error->code, QStringLiteral("invalid_payload"));
+                QCOMPARE(toJson(team()), toJson(before));
+            }
+            for (const int good : {100000, 1000000, 0, 175000}) {
+                QVERIFY(teams_->update(team_, {{key, good}}, "user").ok());
+                QCOMPARE(teams_->teamJson(team()).value(key), QJsonValue(good));
+            }
+        }
+        load();
+        for (const QString& key : keys)
+            QCOMPARE(teams_->teamJson(team()).value(key), QJsonValue(175000));
+    }
+
+    // A size saved under the wider range stays until it is changed, and may be sent back.
+    void aSavedSizeOutsideTheRangeMayStay() {
+        QJsonObject json = toJson(team());
+        json.insert("context_reset_tokens", 5000000);
+        Team changed = teamFromJson(json);
+        QVERIFY(!rules::readContextLimits(
+            {{"context_reset_tokens", 5000000}, {"leader_compact_tokens", 0}}, changed));
+        QCOMPARE(changed.contextResetTokens, 5000000);
+        QCOMPARE(changed.leaderCompactTokens, 0);
+        QVERIFY(rules::readContextLimits({{"context_reset_tokens", 4000000}}, changed));
+        QCOMPARE(changed.contextResetTokens, 5000000);
+    }
+
+    // One update for one command, with the old and the new value of what changed, and none
+    // when nothing did. The change moves the settings' revision, so a stale app is refused.
+    void aChangeSaysTheOldAndTheNewValue() {
+        const auto changes = [&] {
+            QList<TeamUpdateRecord> found;
+            for (const auto& update : journal_->teamUpdates(team_, false, 100))
+                if (update.kind == "context_reset")
+                    found.append(update);
+            return found;
+        };
+        QVERIFY(teams_->update(team_, {{"leader_compact_tokens", 150000}}, "user").ok());
+        QCOMPARE(changes().size(), 0);
+        const qint64 revision = team().settingsRevision;
+        QVERIFY(teams_
+                    ->update(team_,
+                             {{"leader_compact_tokens", 0},
+                              {"context_reset_tokens", 200000},
+                              {"context_reset_turns", 0}},
+                             "user")
+                    .ok());
+        QVERIFY(team().settingsRevision > revision);
+        QCOMPARE(changes().size(), 1);
+        const TeamUpdateRecord update = changes().first();
+        QCOMPARE(update.actor, QStringLiteral("user"));
+        QCOMPARE(update.text,
+                 QStringLiteral("Context limits: leader 150,000 tokens → Native; developers "
+                                "Native → 200,000 tokens; developers' turns 12 turns → off."));
+        QCOMPARE(update.data.value("leader_tokens_from").toInt(), 150000);
+        QCOMPARE(update.data.value("leader_tokens_to").toInt(-1), 0);
+        QCOMPARE(update.data.value("tokens_from").toInt(-1), 0);
+        QCOMPARE(update.data.value("tokens_to").toInt(), 200000);
+        QCOMPARE(update.data.value("reviewer_tokens_to").toInt(-1), 0);
+    }
+
+    // Through the protocol: an older app sends none of the settings, a newer one all five, and a
+    // wrong one starts neither the team nor a conversation.
+    void theProtocolCreatesATeamWithItsLimits() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto create = [&](const QJsonObject& settings) {
+            QJsonObject payload{{"repository", fixture.directory.path()},
+                                {"name", "Limits"},
+                                {"goal", "Ship it"},
+                                {"integration_branch", "integration"},
+                                {"plan", plan()}};
+            for (auto it = settings.begin(); it != settings.end(); ++it)
+                payload.insert(it.key(), it.value());
+            return fixture.host->handleCommand(agent_test::request("team.create", payload),
+                                               "desktop-test");
+        };
+        const auto sessions = fixture.journal->sessions().size();
+        for (const QString& key :
+             {"leader_compact_tokens", "context_reset_tokens", "reviewer_compact_tokens",
+              "context_reset_turns", "context_reset_idle_minutes"})
+            for (const QJsonValue& bad : {QJsonValue(1), QJsonValue(1000001), QJsonValue("150000"),
+                                          QJsonValue(150000.5), QJsonValue(true)}) {
+                const QJsonObject refused = create({{key, bad}});
+                QCOMPARE(refused.value("error_code").toString(), QStringLiteral("invalid_payload"));
+            }
+        QVERIFY(fixture.journal->teamDocuments().isEmpty());
+        QCOMPARE(fixture.journal->sessions().size(), sessions);
+
+        const QJsonObject older = create({});
+        QVERIFY2(older.value("ok").toBool(), qPrintable(agent_test::text(older)));
+        QJsonObject made = older.value("team").toObject();
+        QCOMPARE(made.value("leader_compact_tokens"), QJsonValue(150000));
+        QCOMPARE(made.value("context_reset_tokens"), QJsonValue(0));
+        QCOMPARE(made.value("reviewer_compact_tokens"), QJsonValue(0));
+        QCOMPARE(made.value("context_reset_turns"), QJsonValue(12));
+        QCOMPARE(made.value("context_reset_idle_minutes"), QJsonValue(60));
+
+        const QJsonObject settings{{"leader_compact_tokens", 0},
+                                   {"context_reset_tokens", 300000},
+                                   {"reviewer_compact_tokens", 250000},
+                                   {"context_reset_turns", 0},
+                                   {"context_reset_idle_minutes", 120}};
+        const QJsonObject newer = create(settings);
+        QVERIFY2(newer.value("ok").toBool(), qPrintable(agent_test::text(newer)));
+        made = newer.value("team").toObject();
+        const QJsonObject read = fixture.host->handleCommand(
+            agent_test::request("team.get", {{"team_id", made.value("id")}}), "desktop-test");
+        for (auto it = settings.begin(); it != settings.end(); ++it) {
+            QCOMPARE(made.value(it.key()), it.value());
+            QCOMPARE(read.value("team").toObject().value(it.key()), it.value());
+        }
     }
 
     // T-10: a member woken after its thread rested an hour, with a large context, starts fresh

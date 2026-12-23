@@ -112,19 +112,10 @@ void TerminalView::rebuildSearchMatches() {
         return;
     }
 
+    QVector<int> columnsForCharacter;
     for (int row = 0; row < session_.contentLineCount(); ++row) {
-        QString line;
-        QVector<int> columnsForCharacter;
-        for (int column = 0; column < session_.columns(); ++column) {
-            QString cellText = session_.textForCell(session_.cellAt(row, column));
-            if (cellText.isEmpty()) {
-                cellText = QStringLiteral(" ");
-            }
-            line.append(cellText);
-            for (int character = 0; character < cellText.size(); ++character) {
-                columnsForCharacter.append(column);
-            }
-        }
+        const QString line =
+            session_.textInColumns(row, 0, session_.columns() - 1, &columnsForCharacter);
         qsizetype from = 0;
         while ((from = line.indexOf(query, from, Qt::CaseInsensitive)) >= 0) {
             const qsizetype end = from + query.size() - 1;

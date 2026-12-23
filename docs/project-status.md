@@ -230,6 +230,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the leader immediately.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
+  Each role has its own context limit (ADR 0114 §11, ADR 0139): `leader_compact_tokens`,
+  `context_reset_tokens` (developers) and `reviewer_compact_tokens`, 0 for Native. A new team
+  gives its leader 150,000 tokens and the others Native; a team saved before the settings keeps
+  150,000 for every role. `team.create` and `team.update` take them.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
   left is moved on: an idle developer with a task in progress (or the reviewer with a
   task in review) is nudged once, an idle team wakes the leader with the open tasks at
@@ -331,7 +335,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a folder of the same repository joins as a developer.
   `DaemonClient::teamEventReceived` carries `team.changed` and `team.removed` to the
   desktop's `TeamDirectory`.
-  Dialogs (#465): New team sends one `team.create` with the name, goal, integration
+  Dialogs (#465): New team opens with a notice that is always shown and stops nothing: teams
+  are for enterprise-scale work, they can use a lot of time and tokens, and one conversation
+  suits a small or quick task (`TeamEnterpriseNotice`, 2026-12-23). It offers the same review
+  settings as Review…, with "Developers fix p2 findings without another pass" on by default
+  (`developer_fixes_minor`). New team sends one `team.create` with the name, goal, integration
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
