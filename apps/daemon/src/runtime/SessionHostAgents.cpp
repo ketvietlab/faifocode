@@ -162,14 +162,18 @@ AgentConversation SessionHost::agentConversationOf(const Session& session) const
                           state == QStringLiteral("stopping");
     conversation.idle = !turnOpen && !hasLiveBackgroundTasks(session);
     const bool claude = stored.adapter == QStringLiteral("claude");
-    conversation.steerable = state == QStringLiteral("running") && !stored.turnId.isEmpty() &&
-                             (claude || !stored.threadId.isEmpty()) &&
+    // A stop was asked for but the provider has not ended the turn yet: it refuses a steer, and
+    // the message would be lost. It waits for the next turn instead (ADR 0114 §11).
+    const bool stopping =
+        turnOpen && (session.stopRequested || state == QStringLiteral("stopping"));
+    conversation.steerable = state == QStringLiteral("running") && !stopping &&
+                             !stored.turnId.isEmpty() && (claude || !stored.threadId.isEmpty()) &&
                              providerSupports(stored.adapter, compat::capability::turnSteer);
     if (!conversation.idle && !conversation.steerable)
         conversation.waitingOn =
-            state == QStringLiteral("waiting_for_input")
+            stopping ? QStringLiteral("its turn to stop")
+            : state == QStringLiteral("waiting_for_input")
                 ? QStringLiteral("an approval or an answer from the user")
-            : state == QStringLiteral("stopping") ? QStringLiteral("its turn to stop")
             : session.startingTurn || state == QStringLiteral("starting") ||
                     (state == QStringLiteral("running") && stored.turnId.isEmpty())
                 ? QStringLiteral("its turn to start")

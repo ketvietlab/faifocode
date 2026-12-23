@@ -358,6 +358,15 @@ void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
         QCOMPARE(QToolTip::font().pixelSize(), tooltipPixels());
         QCOMPARE(shownTooltipPixels(), tooltipPixels());
         QCOMPARE(faifocode::tooltipFontPixels(), tooltipPixels());
+        // On a system theme change Qt puts the platform's tooltip palette over the kit's and then
+        // sends ThemeChange; the kit's ink has to be back on the panel after it.
+        QPalette platformTooltips = QToolTip::palette();
+        platformTooltips.setColor(QPalette::ToolTipText, Qt::black);
+        QToolTip::setPalette(platformTooltips);
+        QEvent themeChange(QEvent::ThemeChange);
+        QApplication::sendEvent(qApp, &themeChange);
+        QCOMPARE(QToolTip::palette().color(QPalette::ToolTipText),
+                 faifo::tooltipRecipe(faifo::Appearance::instance().theme()).text);
     }
     const QString styleSheet = qApp->styleSheet();
     for (const char* selector : {"QMenu {", "QMenu::item", "QTabBar::tab"}) {

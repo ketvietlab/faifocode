@@ -27,6 +27,10 @@ class TeamCopyCatalogTest(unittest.TestCase):
         paths = [MOCK / "qml/screens/TeamsScreen.qml",
                  MOCK / "qml/parts/TeamReviewFields.qml",
                  MOCK / "qml/parts/TeamGoalField.qml",
+                 MOCK / "qml/parts/TeamContext.js",
+                 MOCK / "qml/parts/TeamContextDialog.qml",
+                 MOCK / "qml/parts/TeamMembersFields.qml",
+                 MOCK / "qml/parts/TeamContextLimit.qml",
                  MOCK / "qml/parts/EpicSteps.qml",
                  MOCK / "qml/schedules/TeamSchedules.qml"]
         sources = set()

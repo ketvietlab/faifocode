@@ -357,6 +357,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostIdleCompaction.cpp
+    src/runtime/SessionHostReadMarker.cpp
     src/runtime/SessionHostManualCompaction.cpp
     src/storage/LocalJournalAgentRelease.cpp
     src/runtime/SessionHostUsage.cpp
@@ -432,7 +433,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/JournalSpace.cpp
     src/storage/JournalFormat.h
     src/storage/JournalSpace.h
+    src/storage/LocalJournalReadMarker.cpp
     src/storage/LocalJournalTranscriptWindow.cpp
+    src/storage/ReadMarker.h
     src/storage/LocalJournal.h
     src/storage/McpMediaPreview.cpp
     src/storage/McpMediaReferences.cpp

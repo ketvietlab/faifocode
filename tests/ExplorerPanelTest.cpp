@@ -71,6 +71,8 @@ void ExplorerPanelTest::loadsOnlyAfterReceivingARoot() {
 
     explorer.setRootPath(directory.path());
     QCOMPARE(explorer.rootPath(), directory.path());
+    QCOMPARE(explorer.findChild<QWidget*>(QStringLiteral("explorerRoot"))->toolTip(),
+             QDir::toNativeSeparators(directory.path()));
 
     auto* tree = explorer.findChild<QTreeView*>(QStringLiteral("explorerTree"));
     QVERIFY(tree != nullptr);

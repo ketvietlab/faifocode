@@ -152,7 +152,7 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview RequestDiff Attention PrStatus
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamContext TeamPlanning DiffReview RequestDiff Attention PrStatus
                   WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
@@ -219,4 +219,10 @@ if(BUILD_TESTING)
     add_flow_test(worktrees_narrow --screen=worktrees ${narrow})
     add_flow_test(rewind_light --screen=workspace --state=rewind --light)
     add_flow_test(rewind_narrow --screen=workspace --state=rewind ${narrow})
+    # Context limits: the settings dialog and New team by keyboard, a failed save and its retry,
+    # and every state without clipped or overflowing text.
+    foreach(panel team-context new-team-context)
+        add_flow_test(${panel}_light --screen=teams --open=${panel} --light)
+        add_flow_test(${panel}_narrow --screen=teams --open=${panel} ${narrow})
+    endforeach()
 endif()
