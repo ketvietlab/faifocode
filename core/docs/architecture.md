@@ -79,7 +79,10 @@ Qt application shell
   through `currentTab()`, `currentPanes()` and `currentTabChanged()`, and reaches
   processes only through `TerminalProcessSystem`: tests replace it, and
   `signalTerminalProcess()` is the one path that sends a signal, after reading the
-  pane's terminal again. The
+  pane's terminal again.
+  `SecureKeyboardEntry` is the only code that calls secure event input: it
+  holds it while the user's choice is on and a terminal window is active, whichever
+  pane has the focus, and releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;
