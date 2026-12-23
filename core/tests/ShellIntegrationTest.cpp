@@ -78,6 +78,8 @@ class ShellIntegrationTest final : public QObject {
     void marksRealShells();
     void keepsTheUsersStartup_data();
     void keepsTheUsersStartup();
+    void marksAShellThatRejectsUnsetVariables_data();
+    void marksAShellThatRejectsUnsetVariables();
     void marksTheShellOfAProfile_data();
     void marksTheShellOfAProfile();
     void leavesOtherCommandsAlone_data();
@@ -298,6 +300,45 @@ void ShellIntegrationTest::keepsTheUsersStartup() {
     }
     session.stop();
     QCOMPARE(snapshot(), before);
+}
+
+void ShellIntegrationTest::marksAShellThatRejectsUnsetVariables_data() { addShells(); }
+
+// set -u in a startup file: bash before 4.4 takes the DEBUG trap, later ones PS0.
+void ShellIntegrationTest::marksAShellThatRejectsUnsetVariables() {
+    QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
+    if (QFileInfo(shell).fileName() == QLatin1String("fish"))
+        QSKIP("fish has no such option");
+    writeFile(home_->path() + QStringLiteral("/.zshrc"), "setopt no_unset\nPS1='test> '\n");
+    writeFile(home_->path() + QStringLiteral("/.bash_profile"), "set -u\nPS1='test> '\n");
+    TerminalSession session;
+    QByteArray recorded;
+    connect(&session, &TerminalSession::outputReceived, &session,
+            [&recorded](const QByteArray& bytes) { recorded += bytes; });
+    startShell(session, shell);
+    const QStringList typed = {QStringLiteral("echo \"options:$-\""), QStringLiteral("echo two")};
+    for (qsizetype index = 0; index < typed.size(); ++index) {
+        QTest::qWait(300);
+        session.sendBytes(typed.at(index).toUtf8() + '\r');
+        QTRY_VERIFY2_WITH_TIMEOUT(session.commands().size() == index + 1 &&
+                                      !session.commands().constLast().isRunning(),
+                                  recorded.toPercentEncoding(" ;'\r\n").constData(), 10000);
+        const TerminalCommand command = session.commands().constLast();
+        QCOMPARE(command.command, typed.at(index));
+        QVERIFY(command.commandIsExact);
+        QCOMPARE(command.exitCode, std::optional(0));
+    }
+    const QString options = session.lineText(session.commands().constFirst().outputRow);
+    QVERIFY2(options.startsWith(QStringLiteral("options:")) &&
+                 options.sliced(8).contains(QLatin1Char('u')),
+             qPrintable(options));
+    QCOMPARE(session.lineText(session.commands().constLast().outputRow), QStringLiteral("two"));
+    // What bash and zsh say about an unset variable.
+    QVERIFY2(!recorded.contains("unbound variable") && !recorded.contains("parameter not set"),
+             recorded.toPercentEncoding(" ;'\r\n").constData());
+    session.stop();
 }
 
 void ShellIntegrationTest::marksTheShellOfAProfile_data() {

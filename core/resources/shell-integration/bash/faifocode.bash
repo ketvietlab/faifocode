@@ -2,9 +2,10 @@
 # because a login bash reads no file of ours. It reads the login files first, in bash's own order,
 # then marks prompts, commands and output (OSC 133) and names the directory (OSC 7).
 # Marks another script prints as well do no harm: the terminal counts a repeated mark once.
+# The user may have set -u: a variable that can be unset is read as ${NAME-}.
 # Turn it off with the setting terminal/shellIntegration.
 
-if [ -n "$FAIFOCODE_BASHRC" ]; then
+if [ -n "${FAIFOCODE_BASHRC-}" ]; then
     # A profile's command started a bash that is not a login shell.
     unset FAIFOCODE_BASHRC
     if [ -r ~/.bashrc ]; then
@@ -75,7 +76,7 @@ __faifocode_status() {
 }
 
 __faifocode_preexec() {
-    local seen=$__faifocode_seen
+    local seen=${__faifocode_seen-}
     __faifocode_read_history
     # A command the history did not take (HISTCONTROL) is read from the screen by the terminal.
     if [[ -n $__faifocode_number && $__faifocode_number != "$seen" ]]; then
@@ -89,14 +90,14 @@ __faifocode_preexec() {
 # Last in PROMPT_COMMAND, to see the prompt the others made.
 __faifocode_prompt() {
     local exit_code=$?
-    if [[ $PS1 != *'133;'* ]]; then
-        PS1='\[\e]133;A\a\]'$PS1'\[\e]133;B\a\]'
+    if [[ ${PS1-} != *'133;'* ]]; then
+        PS1='\[\e]133;A\a\]'${PS1-}'\[\e]133;B\a\]'
     fi
-    if [[ $__faifocode_start_mark == ps0 && $PS0 != *'133;'* && $PS0 != *__faifocode_* ]]; then
+    if [[ $__faifocode_start_mark == ps0 && ${PS0-} != *'133;'* && ${PS0-} != *__faifocode_* ]]; then
         if shopt -q promptvars; then
-            PS0=$PS0'$(__faifocode_preexec)'
+            PS0=${PS0-}'$(__faifocode_preexec)'
         else
-            PS0=$PS0'\e]133;C\a'
+            PS0=${PS0-}'\e]133;C\a'
         fi
     fi
     __faifocode_read_history
@@ -107,7 +108,7 @@ __faifocode_prompt() {
 
 # bash before 4.4 has no PS0; the first command after a prompt marks the start of the output.
 __faifocode_debug() {
-    if [[ -n $__faifocode_armed && -z $COMP_LINE && $BASH_COMMAND != __faifocode_* ]]; then
+    if [[ -n ${__faifocode_armed-} && -z ${COMP_LINE-} && $BASH_COMMAND != __faifocode_* ]]; then
         __faifocode_armed=
         __faifocode_preexec
     fi
