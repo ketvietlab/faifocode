@@ -15,6 +15,8 @@ class Button;
 
 namespace faifocode {
 
+class SecureKeyboardEntry;
+class TerminalInspector;
 class TerminalPaneArea;
 class TerminalTab;
 struct TerminalPaneSpec;
@@ -29,16 +31,24 @@ class TerminalWindow final : public QMainWindow {
 
   public:
     // An empty folder starts where the profile says; an empty profile id is the default profile.
+    // Without `secureEntry` (platforms that have no secure input) the window shows neither the
+    // Secure Keyboard Entry menu items nor its indicator. It must outlive the window.
     explicit TerminalWindow(const QString& workingDirectory, const QString& commandPath = {},
-                            const QString& profileId = {}, QWidget* parent = nullptr);
+                            const QString& profileId = {},
+                            SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
     // Changes a running pane: what it starts applies from its next start, the rest at once.
     void setTabProfile(TerminalTab* tab, const QString& profileId);
-    // The session the menus act on: the focused pane of the current tab.
+    // The session the menus and the Inspector act on: the focused pane of the current tab.
     [[nodiscard]] TerminalTab* currentTab() const;
     [[nodiscard]] TerminalPaneArea* currentPanes() const;
+    // The user's own window title. Empty: the window is named after its current tab.
+    [[nodiscard]] const QString& customTitle() const { return customTitle_; }
+    void setCustomTitle(const QString& title);
+    void toggleInspector();
+    [[nodiscard]] bool inspectorVisible() const;
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
@@ -47,9 +57,13 @@ class TerminalWindow final : public QMainWindow {
 
   protected:
     void closeEvent(QCloseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
   private:
     void createMenus();
+    void createSecureEntryIndicator(QWidget* actions);
+    void showSecureEntryHelp();
     void listProfiles(QMenu* menu, bool markCurrent,
                       const std::function<void(const QString&)>& chosen);
     void createPaneMenu(QMenu* viewMenu);
@@ -76,7 +90,10 @@ class TerminalWindow final : public QMainWindow {
     void updateZoomAction();
 
     QTabWidget* tabs_{nullptr};
+    TerminalInspector* inspector_{nullptr}; // Built the first time it opens.
+    QString customTitle_;
     faifo::Button* showAllPanes_{nullptr};
+    SecureKeyboardEntry* secureEntry_{nullptr};
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.
 };

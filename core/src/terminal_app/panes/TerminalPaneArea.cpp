@@ -190,6 +190,12 @@ void TerminalPaneArea::setZoomed(const bool zoomed) {
     emit arrangementChanged();
 }
 
+void TerminalPaneArea::setTitleSettings(const TerminalTitleSettings& settings) {
+    titleSettings_ = settings;
+    for (TerminalTab* pane : std::as_const(panes_))
+        pane->setTitleSettings(settings);
+}
+
 void TerminalPaneArea::paintEvent(QPaintEvent*) {
     const QHash<int, QRect> rects = tree_.geometry(rect(), dividerWidth);
     if (rects.size() < 2)
@@ -229,6 +235,7 @@ bool TerminalPaneArea::eventFilter(QObject* watched, QEvent* event) {
 void TerminalPaneArea::addPane(const int id) {
     TerminalTab* pane = hooks_.create(tree_.spec(id), this);
     panes_.insert(id, pane);
+    pane->setTitleSettings(titleSettings_);
     pane->view()->viewport()->installEventFilter(this);
 }
 

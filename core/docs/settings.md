@@ -24,6 +24,11 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+`terminal/automaticallyMarkPromptLines` (default on) is not part of
+`AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
+in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
+so a change applies to every open terminal at once.
+
 ## Shell integration
 
 `terminal/shellIntegration` (boolean, `true` by default) starts zsh, bash and fish with a script that
@@ -83,6 +88,17 @@ and scrollback at once; the command and environment apply from the next start or
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
 command; **Restart Session** on that tab then starts the profile's command.
 
+## Other FaifoTerm settings
+
+Also in FaifoTerm's own domain, and set from its menus:
+
+- `appearance/theme` and `appearance/interfaceZoom`;
+- `terminal/secureKeyboardEntry` (macOS, off by default): Secure Keyboard Entry in the
+  FaifoTerm menu. While it is on and a FaifoTerm terminal window is active, other apps cannot
+  read what is typed, and screen-control and text-expansion tools cannot type into the
+  terminal. The Settings window does not hold it. See the
+  [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
+
 ## Terminal paste
 
 The terminal asks before a risky paste: text with a line break while the program has not enabled
@@ -97,6 +113,30 @@ application keeps its own values, and a change applies to the next paste.
 
 Control characters other than tab and line breaks are removed from every paste, whatever these keys
 say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` holds the rules.
+
+## Titles and the Inspector
+
+**Shell > Show Inspector** (`Cmd+I`) follows the window's active tab, and in a split
+tab its focused pane. Nothing in it is saved yet.
+
+A title typed for a tab stays when a program sets its own; clearing the field gives the title back
+to the program. The title and its parts belong to the tab: they stay whichever pane has the focus,
+while the program's title, folder, command and size shown are the focused pane's. A title typed
+for the window does the same against the active tab's title. **Show in
+the tab title** picks the parts beside it: the program's title (on by default), the working folder,
+the active process, its arguments and the terminal's size. Active process and Arguments come from
+the command the shell reports, never from the system's process list, so they need shell integration
+and are left out when no command runs. That text is untrusted: control characters are removed, its
+length is limited, leading `NAME=value` assignments are left out, and it is never written to
+settings or logs. An argument can still hold a secret, so both are off by default.
+
+The process list reads the system only while the Inspector is on screen, and at most once a second.
+Changing the tab or pane empties the list and waits for the next read, so it can take up to a second
+to fill. Hiding or closing the Inspector stops it. A session without a terminal on this computer,
+such as one whose shell has ended, has no process list and the Inspector says so. **Interrupt**, **Terminate** and **Kill** send
+SIGINT, SIGTERM and SIGKILL to the selected process alone after a confirmation. The pane's terminal
+is read again just before sending, and nothing is sent unless the same process (pid, start time and
+name) is still on it.
 
 ## Extending the dialog
 

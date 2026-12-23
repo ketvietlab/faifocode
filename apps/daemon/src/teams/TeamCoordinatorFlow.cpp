@@ -168,11 +168,13 @@ void TeamCoordinator::send(const qint64 teamId, const TeamMessage& message) {
     if (!message.pointAt.isEmpty())
         notePointError(teamId, message,
                        host_->pointConversationAt(message.toSession, message.pointAt));
-    if (const QString error = host_->postTeamMessage(message); !error.isEmpty())
+    if (const QString error = host_->postTeamMessage(message); !error.isEmpty()) {
         qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                  qUtf8Printable(message.toSession), qUtf8Printable(error));
-    else
+        severitiesRequestFailed(message.toSession, message.id, error);
+    } else {
         noteDelivered(teamId, message);
+    }
 }
 
 // T-12: a turn the leader was actually sent, not one only queued, held or dropped.
@@ -476,6 +478,7 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
                 retryOutboxEntry(message.id);
                 return;
             }
+            severitiesRequestFailed(message.toSession, message.id, error);
         } else if (!posted) {
             noteDelivered(teamId, message);
         }

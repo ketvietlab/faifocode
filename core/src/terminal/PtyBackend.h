@@ -48,6 +48,9 @@ class PtyBackend : public QObject {
     // The other machine the shell runs on, as the user knows it; empty for this computer. Paths
     // and processes of such a terminal are that machine's and mean nothing here.
     [[nodiscard]] virtual QString machineName() const { return {}; }
+    // The running terminal's device, such as /dev/ttys012. Empty when none runs, and on Windows,
+    // which has no such device.
+    [[nodiscard]] virtual QString terminalDevice() const { return {}; }
 
     // What the next start() runs. Written for this computer: a backend of another machine
     // ignores it.

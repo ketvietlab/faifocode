@@ -219,7 +219,9 @@ class TerminalBackendTest final : public QObject {
         QByteArray lines;
         for (int line = 0; line < 60; ++line)
             lines += "before\r\n";
-        emit remote.backend->outputReceived(lines + "\x1b[?1049hfull screen\x1b]2;cut");
+        emit remote.backend->outputReceived(lines);
+        session.marks().add({session.lineAt(50), TerminalMarkKind::Bookmark, {}, "here"});
+        emit remote.backend->outputReceived("\x1b[?1049hfull screen\x1b]2;cut");
         QVERIFY(session.alternateScreen());
 
         QSignalSpy bell(&session, &TerminalSession::bellRequested);
@@ -236,6 +238,7 @@ class TerminalBackendTest final : public QObject {
         QVERIFY(!session.alternateScreen());
         QCOMPARE(screen.size(), 1);
         QCOMPARE(session.historyLineCount(), 0);
+        QVERIFY(session.marks().all().isEmpty()); // Its line is gone.
         QCOMPARE(session.lineText(0), QString("$ make"));
         QCOMPARE(session.currentDirectory(), QString("/srv/repo/src"));
         QVERIFY(bell.isEmpty());
@@ -285,6 +288,7 @@ class TerminalBackendTest final : public QObject {
         remote.backend->finishStart();
         remote.log->sizes.clear();
         QSignalSpy content(&session, &TerminalSession::contentChanged);
+        QSignalSpy size(&session, &TerminalSession::sizeChanged);
         // The last column of the grid it was written for.
         emit remote.backend->replayReceived("\x1b[1;40Hx\x1b[2;1Hnext", {false, 10, 40});
         QCOMPARE(session.columns(), 40);
@@ -300,6 +304,8 @@ class TerminalBackendTest final : public QObject {
         QCOMPARE(session.rows(), 32);
         QCOMPARE(remote.log->sizes.size(), 1);
         QCOMPARE(content.size(), 1);
+        QCOMPARE(size.size(), 1);
+        QCOMPARE(size.first(), (QVariantList{32, 120}));
 
         // A connection that ends inside a replay leaves the view's grid as well.
         emit remote.backend->replayReceived("old", {false, 10, 40});

@@ -43,11 +43,17 @@ Qt application shell
   `TerminalView` and `TerminalPanel` own painting, selection, clipboard, search,
   and panel actions. `TerminalView` keeps each behaviour in its own file:
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
-  `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`
-  and `TerminalViewContextMenu`; `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
-  the complete UI. `PtyProcess` isolates platform process creation so a ConPTY
-  backend can be added without changing the session or UI contracts. Its PTY
-  master is marked close-on-exec right after `forkpty`, so shells and child
+  `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
+  `TerminalViewMarks` and `TerminalViewContextMenu`; `TerminalView.cpp` has setup,
+  theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
+  the complete UI. `TerminalSession` gives each line an id that keeps naming the
+  same text: `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow
+  after a resize, inserted or deleted lines and an erased screen. `TerminalMarks`
+  holds the marks and bookmarks on those ids; `toJson` and `restore` save them
+  with a tab's text, and each mark records whether the user, a Return at a prompt
+  or a command placed it. `PtyProcess` isolates platform process creation so a
+  ConPTY backend can be added without changing the session or UI contracts. Its
+  PTY master is marked close-on-exec right after `forkpty`, so shells and child
   processes started later do not inherit another terminal's master. A process
   forked by another thread in the short window before that is not covered.
   Stopping sends the shell SIGHUP. A shell that has not exited yet is then
@@ -71,7 +77,18 @@ Qt application shell
   pane, and reads and writes itself as versioned JSON, so a saved layout is the
   tree alone. A pane hidden by a zoom keeps its size and its shell but does not
   paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
-  tools act on, the focused pane, and `currentTabChanged()` reports another one. The
+  tools act on, the focused pane, and `currentTabChanged()` reports another one.
+  `terminalTitle()` in `terminal_core` composes a title from its settings, the
+  program's title and the running command. The settings belong to the tab:
+  `TerminalPaneArea` keeps them and gives them to each of its panes, also to one
+  split later. The Inspector (`src/terminal_app/inspector`) finds what it shows only
+  through `currentTab()`, `currentPanes()` and `currentTabChanged()`, and reaches
+  processes only through `TerminalProcessSystem`: tests replace it, and
+  `signalTerminalProcess()` is the one path that sends a signal, after reading the
+  pane's terminal again.
+  `SecureKeyboardEntry` is the only code that calls secure event input: it
+  holds it while the user's choice is on and a terminal window is active, whichever
+  pane has the focus, and releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

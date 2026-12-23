@@ -25,6 +25,7 @@ class PtyProcess final : public QObject {
     [[nodiscard]] bool isOpening() const noexcept { return opening_; }
     [[nodiscard]] QString shellPath() const;
     [[nodiscard]] QString machineName() const;
+    [[nodiscard]] QString terminalDevice() const;
 
     // What the next start() runs; a running shell is not affected.
     void setLaunch(const TerminalLaunch& launch);

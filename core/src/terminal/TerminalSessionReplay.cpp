@@ -24,6 +24,8 @@ void TerminalSession::endReplay() {
         return;
     const Replay ended = *std::exchange(replay_, std::nullopt);
     setParserGrid(ended.rows, ended.columns);
+    // Whoever asked meanwhile got the size of the old output, and a resize was not told.
+    emit sizeChanged(rows_, columns_);
     emitContentChangedWhenReady();
 }
 

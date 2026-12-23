@@ -25,7 +25,7 @@ TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> ba
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
-        nullptr,
+        &TerminalSession::moveRectCallback,
         &TerminalSession::cursorCallback,
         &TerminalSession::propertyCallback,
         &TerminalSession::bellCallback,
@@ -95,6 +95,7 @@ bool TerminalSession::isOpening() const noexcept { return process_.isOpening(); 
 QString TerminalSession::shellPath() const { return process_.shellPath(); }
 
 QString TerminalSession::machineName() const { return process_.machineName(); }
+QString TerminalSession::terminalDevice() const { return process_.terminalDevice(); }
 
 int TerminalSession::rows() const noexcept { return rows_; }
 
@@ -180,6 +181,7 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
     columns_ = nextColumns;
     resizeScreen();
     process_.resizeTerminal(rows_, columns_);
+    emit sizeChanged(rows_, columns_);
     emit contentChanged();
 }
 
@@ -443,6 +445,9 @@ int TerminalSession::resizeCallback(int, int, void*) { return 1; }
 int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
                                             void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (!session->keepScrolledRows_) {
+        return 1;
+    }
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));

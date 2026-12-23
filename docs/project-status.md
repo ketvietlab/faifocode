@@ -1329,6 +1329,23 @@ FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
+FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
+focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
+Titles are not saved yet (#613). Active process and Arguments in a title come from shell
+integration (#602).
+
+Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
+Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
+jump, select between marks and clear back to one, in the focused pane. FaifoTerm uses
+macOS Terminal's shortcuts, except for jumping between bookmarks: ⌥⌘↑ and ⌥⌘↓ select a
+pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor's menus hold
+the others. Marks last as long as the session; saving them with a tab's
+text is #613 and marking from shell integration is #603.
+
+FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
+application menu, a lock in the tab strip while it is on, and secure event input
+held only while a terminal window is active. The embedded panel does not have it.
+
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace
