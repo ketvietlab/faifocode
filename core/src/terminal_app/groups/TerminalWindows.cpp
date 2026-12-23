@@ -62,12 +62,21 @@ bool TerminalWindows::openGroup(const QString& id) {
     if (group == nullptr)
         return false;
     const TerminalArrangement arrangement = group->arrangement;
+    openArrangement(arrangement);
+    return !arrangement.windows.isEmpty();
+}
+
+void TerminalWindows::openArrangement(const TerminalArrangement& arrangement,
+                                      const Prepare& prepare) {
     TerminalWindow* front = nullptr;
     for (qsizetype index = 0; index < arrangement.windows.size(); ++index) {
         const TerminalWindowLayout& saved = arrangement.windows.at(index);
         auto* window = new TerminalWindow(saved, secureEntry_);
+        if (prepare)
+            prepare(window, saved);
         add(window);
         showAt(window, saved);
+        window->sizeHiddenPanes(); // Their shells start with it.
         if (front == nullptr || index == arrangement.front)
             front = window;
     }
@@ -75,7 +84,6 @@ bool TerminalWindows::openGroup(const QString& id) {
         front->raise();
         front->activateWindow();
     }
-    return front != nullptr;
 }
 
 void TerminalWindows::openPath(const QString& path) {
@@ -119,6 +127,7 @@ void TerminalWindows::add(TerminalWindow* window) {
                 open(workingDirectory, {}, profileId);
             });
     addMenu(window);
+    emit opened(window);
 }
 
 void TerminalWindows::addMenu(TerminalWindow* window) {

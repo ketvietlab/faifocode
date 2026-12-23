@@ -54,6 +54,7 @@ TerminalSession::TerminalSession(QObject* parent)
         emitContentChangedWhenReady();
     });
 
+    connect(&marks_, &TerminalMarks::changed, this, [this] { ++textRevision_; });
     connect(&process_, &PtyProcess::outputReceived, this, [this](const QByteArray& bytes) {
         emit outputReceived(bytes);
         feedOutput(bytes);
@@ -172,9 +173,6 @@ void TerminalSession::reset() {
 }
 
 void TerminalSession::clearScrollback() {
-    if (history_.isEmpty()) {
-        return;
-    }
     forgetHistory();
     emitMarkChanges();
     emit contentChanged();
@@ -242,6 +240,7 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
     if (bytes.isEmpty()) {
         return;
     }
+    ++textRevision_;
     trackSynchronizedOutput(bytes);
     vterm_input_write(terminal_, bytes.constData(), static_cast<size_t>(bytes.size()));
     vterm_screen_flush_damage(screen_);

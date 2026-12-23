@@ -91,6 +91,10 @@ Qt application shell
   `TerminalWindowLayout` is the saved form of the windows and places them on the screens it
   is given; it has no widgets, and `WindowGroupStore` is the only code that reads and writes
   the groups' file ([format](../../docs/decisions/2026-12-23-terminal-window-layout-format.md)).
+  Resume is in `src/terminal_app/resume`. `TerminalResume` decides when windows and text are
+  saved, restored and deleted; `ResumeFiles` is the only code that touches their files, and
+  `TerminalSession::savedText()` and `restoreText()` turn a terminal into text and back
+  ([storage](../../docs/decisions/2026-12-23-terminal-resume-storage.md)).
   `SecureKeyboardEntry` is the only code that calls secure event input: it
   holds it while the user's choice is on and a terminal window is active, whichever
   pane has the focus, and releases it on every other transition and at quit. The

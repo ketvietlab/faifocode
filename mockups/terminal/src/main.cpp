@@ -25,6 +25,8 @@
 //   --save-group=<name>             ask for a group name; a taken one asks to replace it
 //   --groups=<view>                 the window groups: list, rename, delete or empty
 //   --lost-folder=<path>            say in the pane that its saved folder is gone
+//   --resumed                       the demo tab as Resume opens it, above a new prompt
+//   --resume-notice=<reason>        why the windows did not come back: crashed or damaged
 //   --paste-question=<case>         ask before a paste: lines, control or long
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
@@ -38,6 +40,7 @@
 #include "MockLocations.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
+#include "ResumeNotice.h"
 #include "SaveGroupDialog.h"
 #include "TerminalMockWindow.h"
 #include "terminal/PasteQuestion.h"
@@ -260,14 +263,21 @@ int main(int argc, char* argv[]) {
         QStringLiteral("lost-folder"),
         QStringLiteral("Say in the pane that its saved folder <path> is gone."),
         QStringLiteral("path"));
+    const QCommandLineOption resumed(
+        QStringLiteral("resumed"),
+        QStringLiteral("Show the demo tab as Resume opens it, above a new prompt."));
+    const QCommandLineOption resumeNotice(
+        QStringLiteral("resume-notice"),
+        QStringLiteral("Say why the windows did not come back: crashed or damaged."),
+        QStringLiteral("reason"));
     const QCommandLineOption noTerminal(
         QStringLiteral("no-terminal"),
         QStringLiteral("Show the Inspector of a session without a terminal here."));
-    parser.addOptions({dark,       light,         zoom,      cwd,       demo,       find,
-                       marks,      secure,        appMenu,   panes,     zoomed,     profile,
-                       menu,       settings,      scroll,    inspector, signalName, tabTitle,
-                       noTerminal, pasteQuestion, saveGroup, groups,    lostFolder, narrow,
-                       worktrees,  tab,           tooltip,   screenshot});
+    parser.addOptions({dark,       light,         zoom,      cwd,       demo,         find,
+                       marks,      secure,        appMenu,   panes,     zoomed,       profile,
+                       menu,       settings,      scroll,    inspector, signalName,   tabTitle,
+                       noTerminal, pasteQuestion, saveGroup, groups,    lostFolder,   narrow,
+                       worktrees,  tab,           tooltip,   resumed,   resumeNotice, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -303,7 +313,10 @@ int main(int argc, char* argv[]) {
         }
     } else if (parser.isSet(demo)) {
         window->addTab(QDir::homePath());
-        window->addTab(first, extractDemoScript(), parser.value(profile));
+        window->addTab(first,
+                       extractDemoScript(parser.isSet(resumed) ? QStringLiteral("resumed")
+                                                               : QStringLiteral("demo")),
+                       parser.value(profile));
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
@@ -377,6 +390,9 @@ int main(int argc, char* argv[]) {
     if (const QString folder = parser.value(lostFolder); !folder.isEmpty())
         QTimer::singleShot(1000, window,
                            [window, folder] { showLostFolder(window->currentTab(), folder); });
+    if (const QString reason = parser.value(resumeNotice); !reason.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, reason] { showResumeNotice(window->currentTab(), reason); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(
             4000, window,

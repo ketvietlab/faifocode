@@ -24,7 +24,8 @@ struct MockProfile final {
     Cursor cursor = Cursor::Block;
     bool cursorBlink = true;
     int scrollbackLines = 5000;
-    QString command; // Empty: the login shell.
+    bool restoreScrollback = true; // Resume (#613) brings the text back too.
+    QString command;               // Empty: the login shell.
     Folder folder = Folder::CurrentTab;
     QString customFolder;
     QStringList environment; // NAME=value

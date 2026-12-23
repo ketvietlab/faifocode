@@ -39,6 +39,10 @@ class TerminalTab final : public QWidget {
 
     void start();
     void setDirectoryBeforeStart(const QString& path);
+    // Shows saved text above `divider` and the new shell's first prompt (Resume, #613).
+    void setTextBeforeStart(TerminalText text, const QString& divider);
+    // The text is not in the session yet.
+    [[nodiscard]] bool textIsWaiting() const { return !pendingText_.lines.isEmpty(); }
     [[nodiscard]] bool isRunning() const { return session_.isRunning(); }
     // The scrollback limit applies at once; what the tab runs applies from its next start or
     // restart. The owner draws the profile's colors and text (applyColorScheme, setTypography),
@@ -89,6 +93,8 @@ class TerminalTab final : public QWidget {
     QString pendingCommandPath_;
     QByteArray pendingRun_; // A run command waiting for the shell's first prompt.
     QString pendingTypedText_;
+    TerminalText pendingText_;
+    QString pendingDivider_;
     QStringList pendingRunTexts_;
     QDateTime runTextSentAt_; // Invalid once a command that started after it has ended.
     QTimer promptSettled_;

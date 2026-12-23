@@ -47,6 +47,11 @@ class TerminalWindow final : public QMainWindow {
     explicit TerminalWindow(const TerminalWindowLayout& saved,
                             SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
     [[nodiscard]] TerminalWindowLayout savedLayout() const;
+    // Tab by tab and in reading order, as in savedLayout().
+    [[nodiscard]] QList<TerminalTab*> panes() const;
+    // Gives the panes behind other tabs or a zoomed pane their size, which they otherwise get when
+    // they are first shown. The window must be visible.
+    void sizeHiddenPanes();
 
     TerminalPaneArea* addTab(const QString& workingDirectory, const QString& commandPath = {},
                              const QString& profileId = {});
@@ -75,6 +80,11 @@ class TerminalWindow final : public QMainWindow {
     // currentTab() is another session now: another tab, or another pane of the same tab.
     void currentTabChanged();
     void currentTabTitleChanged();
+    // The user opened, closed, moved or renamed something, or chose another profile for it. Output
+    // and what the shell says about itself never cause it.
+    void arrangementChanged();
+    // Its tabs are gone.
+    void closed();
 
   protected:
     void closeEvent(QCloseEvent* event) override;

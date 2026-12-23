@@ -150,6 +150,7 @@ TerminalWindow::TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent
         updateWindowTitle();
         emit currentTabTitleChanged();
     });
+    connect(tabs_->tabBar(), &QTabBar::tabMoved, this, &TerminalWindow::arrangementChanged);
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
         if (index < 0) {
             openTab();
@@ -165,6 +166,7 @@ void TerminalWindow::closeEvent(QCloseEvent* event) {
         delete page;
     }
     QMainWindow::closeEvent(event);
+    emit closed();
 }
 
 void TerminalWindow::showEvent(QShowEvent* event) {
@@ -235,6 +237,10 @@ TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QStri
         emit currentTabChanged();
     });
     connect(panes, &TerminalPaneArea::arrangementChanged, this, &TerminalWindow::updateZoomAction);
+    connect(panes, &TerminalPaneArea::arrangementChanged, this,
+            &TerminalWindow::arrangementChanged);
+    connect(panes, &TerminalPaneArea::titleSettingsChanged, this,
+            &TerminalWindow::arrangementChanged);
     connect(panes, &TerminalPaneArea::titleSettingsChanged, this, [this, panes] {
         locations_->setTitleChosen(panes, panes->titleSettings().isChosen());
     });
@@ -243,6 +249,7 @@ TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QStri
     workingDirectory_ = panes->focusedPane()->workingDirectory();
     panes->start();
     updateWindowTitle();
+    emit arrangementChanged();
     return panes;
 }
 
@@ -293,6 +300,8 @@ void TerminalWindow::closeTab(const int index) {
     delete page;
     if (tabs_->count() == 0) {
         close();
+    } else {
+        emit arrangementChanged();
     }
 }
 
@@ -313,7 +322,10 @@ void TerminalWindow::closeAfterExit(TerminalTab* pane, const int exitCode) {
 }
 
 void TerminalWindow::setTabProfile(TerminalTab* tab, const QString& profileId) {
+    const QString before = tab->profileId();
     applyProfile(tab, TerminalProfileStore::shared().profile(profileId));
+    if (tab->profileId() != before)
+        emit arrangementChanged();
 }
 
 void TerminalWindow::applyProfiles() {
@@ -384,6 +396,7 @@ QString TerminalWindow::tabTitle(const TerminalPaneArea* tab) const {
 void TerminalWindow::setCustomTitle(const QString& title) {
     customTitle_ = terminalTitleText(title);
     updateWindowTitle();
+    emit arrangementChanged();
 }
 
 void TerminalWindow::toggleInspector() {

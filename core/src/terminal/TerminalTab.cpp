@@ -173,6 +173,13 @@ void TerminalTab::setDirectoryBeforeStart(const QString& path) {
     setProgramTitle({});
 }
 
+void TerminalTab::setTextBeforeStart(TerminalText text, const QString& divider) {
+    if (session_.isRunning())
+        return;
+    pendingText_ = std::move(text);
+    pendingDivider_ = divider;
+}
+
 void TerminalTab::start() {
     if (started_) {
         terminal_->setFocus(Qt::ShortcutFocusReason);
@@ -187,6 +194,7 @@ void TerminalTab::start() {
         if (!pendingCommandPath_.isEmpty())
             launch.command.clear();
         session_.setLaunch(launch);
+        session_.restoreText(std::exchange(pendingText_, {}), pendingDivider_);
         terminal_->start(workingDirectory_);
         if (!session_.isRunning())
             pendingRunTexts_.clear();

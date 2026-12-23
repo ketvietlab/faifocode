@@ -121,7 +121,7 @@ void TerminalWindow::createMenus() {
     settingsAction->setObjectName(QStringLiteral("settingsAction"));
     settingsAction->setMenuRole(QAction::PreferencesRole);
     QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
-                              [] { QApplication::closeAllWindows(); });
+                              [] { QCoreApplication::quit(); });
     quitAction->setMenuRole(QAction::QuitRole);
     if (secureEntry_ != nullptr) {
         // macOS shows it in the application menu, where Terminal has it.
