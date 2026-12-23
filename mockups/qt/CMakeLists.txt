@@ -229,5 +229,6 @@ if(BUILD_TESTING)
     # A wrong start or repeat says so under its own field.
     add_flow_test(new-team-repeat_light --screen=teams --open=new-team-repeat --light)
     add_flow_test(new-team-repeat_narrow --screen=teams --open=new-team-repeat ${narrow})
+    add_flow_test(new-team-repeat_zoom --screen=teams --open=new-team-repeat --size=1024x640 --zoom=1.5 --light)
     add_flow_test(new-team-context_zoom --screen=teams --open=new-team-context --size=1024x900 --zoom=1.5 --light)
 endif()
