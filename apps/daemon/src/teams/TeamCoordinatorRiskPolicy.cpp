@@ -171,8 +171,12 @@ TeamResult TeamCoordinator::decideRoute(const qint64 teamId, const QString& task
         if (decision.route == risk::Route::DeveloperLeader) {
             applyMove(*team, *task, state::ready, actor, "host-verified leader acceptance",
                       updates);
-            completion::seal(*team, *task, "leader_policy", actor,
-                             host_->completionRepository(*team, *task));
+            if (!completion::seal(*team, *task, "leader_policy", actor,
+                                  host_->completionRepository(*team, *task).value_or(QString{}))) {
+                *team = before;
+                return refused("role_forbidden",
+                               "Only the leader, and not on its own task, accepts it this way.");
+            }
             offerMerges(*team, updates);
         } else {
             // Unsupported proof takes the existing independent-review path, not
@@ -187,17 +191,10 @@ TeamResult TeamCoordinator::decideRoute(const qint64 teamId, const QString& task
 void TeamCoordinator::invalidateAcceptance(Team& team, Task& task, const QString& reason,
                                            QList<Update>& updates) {
     task.acceptance.reset();
-    task.mergeOffered = false;
-    task.leaderMayMerge = false;
+    withdrawMergeOffer(team, task, QStringLiteral("acceptance_stale"));
     task.resumeState = state::inProgress;
     task.reviewBlock = QStringLiteral("acceptance_stale");
     task.question = reason;
-    for (Decision& decision : team.decisions)
-        if (decision.taskId == task.id && decision.kind == "merge" && decision.state == "open") {
-            decision.state = QStringLiteral("withdrawn");
-            decision.reason = QStringLiteral("acceptance_stale");
-            decision.answeredAt = nowIso();
-        }
     applyMove(team, task, state::blocked, QStringLiteral("daemon"), reason, updates);
 }
 

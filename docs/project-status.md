@@ -303,7 +303,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
   leader's digest under `mergePolicy` `leader`, as a "Merge T-n?" decision under
-  `user` — and becomes Done when the integration branch contains its branch
+  `user`, and again when that setting changes — and becomes Done when the integration branch contains its branch
   (`git merge-base --is-ancestor`, checked after every member's turn and on
   `team.get`), also for a merge made by hand.
   Repository ([ADR 0123](decisions/0123-team-and-task-repository.md)): the user (Team page,

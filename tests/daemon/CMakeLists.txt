@@ -553,6 +553,13 @@ faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest
 # T-56: a team's language, its Updates, decisions and digests in it.
 faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)
+# ADR 0134: which changes of a team keep a Ready task's acceptance, and the stored record.
+faifocode_add_daemon_test(faifocode_team_acceptance_tests TeamAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_team_completion_read_tests TeamCompletionReadTest.cpp)
+faifocode_add_daemon_test(faifocode_team_acceptance_record_tests TeamAcceptanceRecordTest.cpp)
+target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
+    FAIFOCODE_DAEMON_SOURCE_DIR="${PROJECT_SOURCE_DIR}/apps/daemon/src"
+    FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.

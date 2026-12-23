@@ -2,6 +2,7 @@
 #include "teams/TeamCoordinator.h"
 
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
 #include "teams/TeamStart.h"
 
@@ -105,8 +106,17 @@ void TeamCoordinator::load() {
     }
     teams_.clear();
     teamBySession_.clear();
-    for (const QJsonObject& document : documents) {
+    // Teams whose version 1 acceptances were judged, with the revision they were read at.
+    QHash<qint64, qint64> upgraded;
+    const auto fromDocument = [&upgraded](const QJsonObject& document) {
         Team team = teamFromJson(document);
+        // Before anything else touches the team: they are judged against what was stored.
+        if (completion::upgrade(team))
+            upgraded.insert(team.id, team.revision);
+        return team;
+    };
+    for (const QJsonObject& document : documents) {
+        Team team = fromDocument(document);
         if (team.id <= 0)
             continue;
         // Earlier versions noted every retried move of a conversation; drop the repeats once.
@@ -122,7 +132,7 @@ void TeamCoordinator::load() {
                                     &error)) {
                 qWarning("Unable to drop repeated history of team %lld: %s",
                          static_cast<long long>(team.id), qUtf8Printable(error));
-                team = teamFromJson(document);
+                team = fromDocument(document);
             }
         }
         if (const auto* plan = team.lastMergedPlan();
@@ -182,6 +192,23 @@ void TeamCoordinator::load() {
             if (!journal_->updateAgentMessage(*request))
                 qWarning("Unable to mark the interrupted team review request as failed.");
         }
+    }
+    // What the upgrade above decided is stored once, and a Ready task whose acceptance does not
+    // hold is blocked now, not at the next unrelated change of its team.
+    for (const qint64 id : ids) {
+        Team* team = mutableTeam(id);
+        if (!team)
+            continue;
+        const bool stale =
+            std::any_of(team->tasks.cbegin(), team->tasks.cend(), [team](const Task& task) {
+                return task.state == state::ready && !completion::valid(*team, task);
+            });
+        if (!stale && upgraded.value(id, -1) != team->revision)
+            continue;
+        const Team before = *team;
+        if (const auto error = commit(*team, before, QStringLiteral("daemon"), {}))
+            qWarning("Unable to store the checked acceptances of team %lld: %s",
+                     static_cast<long long>(id), qUtf8Printable(error->message));
     }
     // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     for (const qint64 id : ids) {
@@ -756,16 +783,22 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                         TeamError{QStringLiteral("invalid_payload"),
                                   QStringLiteral("Who merges tasks is \"leader\" or \"user\".")}};
         }
-        if (policy != team->mergePolicy)
-            updates.append(
-                {.kind = QStringLiteral("merge_policy"),
-                 .text = policy == role::leader
-                             ? say(team->language,
-                                   QT_TRANSLATE_NOOP("Team", "The leader merges reviewed tasks."))
-                             : say(team->language,
-                                   QT_TRANSLATE_NOOP("Team", "The user merges reviewed tasks.")),
-                 .data = {{QStringLiteral("from"), team->mergePolicy},
-                          {QStringLiteral("to"), policy}}});
+        if (policy != team->mergePolicy) {
+            const QString text =
+                policy == role::leader
+                    ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The leader merges reviewed tasks."))
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The user merges reviewed tasks."));
+            // It applies to the tasks that wait for their merge too (ADR 0114 §5). A leader told
+            // to merge one must hear that it may not any more.
+            const bool withdrawn = withdrawMergeOffers(*team, text);
+            updates.append({.kind = QStringLiteral("merge_policy"),
+                            .text = text,
+                            .actionable = withdrawn && policy != role::leader,
+                            .data = {{QStringLiteral("from"), team->mergePolicy},
+                                     {QStringLiteral("to"), policy}}});
+        }
         team->mergePolicy = policy;
     }
     if (changes.contains(QStringLiteral("leader_writes_requirements")))
@@ -871,6 +904,9 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                                       QT_TRANSLATE_NOOP("Team", "Automatic turns resumed."))});
         }
     }
+    // After every other change: a task the same update withdraws is not offered.
+    if (before.mergePolicy != team->mergePolicy)
+        offerMerges(*team, updates);
     const bool resumed = before.paused && !team->paused;
     const bool planned = before.planning && !team->planning;
     const bool opened = !before.planning && team->planning;
@@ -1160,6 +1196,8 @@ void TeamCoordinator::unassignTasksOf(Team& team, const QString& sessionId, cons
                                 stateName(team.language, state::todo), reason),
                        {{QStringLiteral("from"), task.state}, {QStringLiteral("to"), state::todo}});
             task.state = state::todo;
+            task.acceptance.reset();
+            withdrawMergeOffer(team, task, reason);
         }
         addHistory(task, actor, QStringLiteral("owner"),
                    say(team.language, QT_TRANSLATE_NOOP("Team", "Unassigned: %1")).arg(reason),
