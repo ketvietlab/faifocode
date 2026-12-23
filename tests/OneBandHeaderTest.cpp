@@ -65,10 +65,16 @@ QString dragMismatches(const MainWindow& window, const OneBandHeader& header) {
     for (int x = 1; x < window.width(); x += 4) {
         const QPoint point(x, y);
         QString control;
+        bool onEdge = false;
         for (const auto& each : found) {
-            if (each.rect.contains(point))
+            if (each.rect.contains(point)) {
                 control = each.name;
+                onEdge = !each.rect.adjusted(1, 0, -1, 0).contains(point);
+            }
         }
+        // An item at a fractional position owns only part of the pixel column at its edge.
+        if (onEdge)
+            continue;
         const bool underWindowButtons =
             x < header.leftRoom() || x >= window.width() - header.rightRoom();
         if (header.isDragArea(point) != (control.isEmpty() && !underWindowButtons))
@@ -216,9 +222,11 @@ class OneBandHeaderTest final : public QObject {
         window.openFolder(repository_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY2(!window.windowFlags().testAnyFlags(Qt::ExpandedClientAreaHint |
-                                                    Qt::NoTitleBarBackgroundHint),
-                 QByteArray::number(window.windowFlags().toInt(), 16).constData());
+        QVERIFY(!window.windowFlags().testFlag(Qt::ExpandedClientAreaHint));
+        // macOS has this one anyway, from the window's unified title and toolbar.
+#ifndef Q_OS_MACOS
+        QVERIFY(!window.windowFlags().testFlag(Qt::NoTitleBarBackgroundHint));
+#endif
         QTRY_VERIFY(window.menuBar()->isNativeMenuBar() || window.menuBar()->height() > 0);
         QVERIFY(window.menuBar()->styleSheet().isEmpty());
         QVERIFY(window.findChild<OneBandHeader*>() == nullptr);
