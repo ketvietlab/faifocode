@@ -23,11 +23,27 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifdef Q_OS_MACOS
+QT_BEGIN_NAMESPACE
+// Exported by Qt GUI, declared in its header for the documentation build only.
+Q_GUI_EXPORT void qt_set_sequence_auto_mnemonic(bool enable);
+QT_END_NAMESPACE
+#endif
+
 using namespace faifocode;
 
 namespace {
 QRect inWindow(const QWidget* widget) {
     return {widget->mapTo(widget->window(), QPoint()), widget->size()};
+}
+
+// What of a widget can show: its rectangle clipped by every parent below the window.
+QRect shownInWindow(const QWidget* widget) {
+    QRect rect = inWindow(widget);
+    for (const auto* parent = widget->parentWidget(); parent != nullptr && !parent->isWindow();
+         parent = parent->parentWidget())
+        rect &= inWindow(parent);
+    return rect;
 }
 
 CaptionButtons* captions(const MainWindow& window) {
@@ -50,7 +66,7 @@ QQuickItem* headerItem(const MainWindow& window, const char* name) {
 }
 
 // Every visible control of the window that reaches into the area of the window buttons.
-QStringList underButtons(const MainWindow& window) {
+QString underButtons(const MainWindow& window) {
     const auto* buttons = captions(window);
     const QRect reserved = inWindow(buttons);
     QStringList found;
@@ -67,11 +83,11 @@ QStringList underButtons(const MainWindow& window) {
             continue;
         }
         if (qobject_cast<const QAbstractButton*>(widget) != nullptr &&
-            inWindow(widget).intersects(reserved))
+            shownInWindow(widget).intersects(reserved))
             found.append(widget->objectName().isEmpty() ? widget->metaObject()->className()
                                                         : widget->objectName());
     }
-    return found;
+    return found.join(QStringLiteral(", "));
 }
 
 // Records a menu action's shortcut instead of running it.
@@ -115,6 +131,9 @@ class WindowsTitleBarTest final : public QObject {
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 settings_.filePath("worktrees.sqlite").toUtf8());
         WindowsTitleBar::setForced(true);
+#ifdef Q_OS_MACOS
+        qt_set_sequence_auto_mnemonic(true); // off by default on macOS
+#endif
     }
     void init() { QSettings().clear(); }
     void cleanupTestCase() {
@@ -152,7 +171,7 @@ class WindowsTitleBarTest final : public QObject {
         QCOMPARE(sidebarBand->menuButton()->label(), QStringLiteral("Menu"));
         QVERIFY(inWindow(sidebarBand->sidebarToggle()).left() >
                 inWindow(sidebarBand->menuButton()).right());
-        QTRY_COMPARE(underButtons(window), QStringList());
+        QTRY_COMPARE(underButtons(window), QString());
 
         action(window, "toggleSidebarAction")->trigger();
         QTRY_VERIFY(band->menuButton()->isVisible());
@@ -175,7 +194,7 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(!productBand(window)->isVisible());
         QTRY_COMPARE(header->property("trailing").toInt(), reserved);
         QVERIFY(!menu->isVisible());
-        QTRY_COMPARE(underButtons(window), QStringList());
+        QTRY_COMPARE(underButtons(window), QString());
 
         action(window, "toggleSidebarAction")->trigger();
         QTRY_VERIFY(menu->isVisible());
@@ -191,10 +210,7 @@ class WindowsTitleBarTest final : public QObject {
         window.resize(window.minimumWidth(), 600);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QAction* atlas = nullptr;
-        for (auto* each : window.findChildren<QAction*>())
-            if (each->text() == QStringLiteral("Atlas"))
-                atlas = each;
+        QAction* atlas = action(window, "newAtlasTabAction");
         QVERIFY(atlas);
         atlas->trigger();
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
@@ -203,8 +219,8 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(!productBand(window)->isVisible());
         const int height = TitleBand::bandHeight(faifo::Appearance::instance().zoom());
         QTRY_COMPARE(tabs->tabBar()->height(), height);
-        QCOMPARE(inWindow(tabs->tabBar()).top(), 0);
-        QTRY_COMPARE(underButtons(window), QStringList());
+        QTRY_COMPARE(inWindow(tabs->tabBar()).top(), 0);
+        QTRY_COMPARE(underButtons(window), QString());
     }
 
     void menuButtonAltAndF10OpenTheSameMenus() {
@@ -216,9 +232,11 @@ class WindowsTitleBarTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowActive(&window));
         auto* appMenu = window.findChild<AppMenu*>();
         QVERIFY(appMenu);
-        const auto close = [appMenu] {
+        const auto close = [appMenu, &window] {
             QTest::keyClick(appMenu->menu(), Qt::Key_Escape);
             QTRY_VERIFY(appMenu->menu() == nullptr);
+            window.activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
         };
 
         window.findChild<ActivityBar*>()->titleBand()->menuButton()->click();
@@ -226,14 +244,29 @@ class WindowsTitleBarTest final : public QObject {
         QStringList titles;
         for (const auto* each : appMenu->menu()->actions())
             titles.append(each->text());
-        QCOMPARE(titles, QStringList({"&File", "&Edit", "&Go", "&Git", "&View", "&Help"}));
+        QStringList expected{"&File", "&Edit", "&Go", "&Git", "&View"};
+#ifndef Q_OS_MACOS
+        expected.append("&Help");
+#endif
+        QCOMPARE(titles, expected);
         // The menu bar's own menus, not copies of them.
         QCOMPARE(appMenu->menu()->actions(), window.menuBar()->actions());
         close();
 
+        // F10 highlights File; Right opens it, Esc steps back out and returns the focus.
+        QWidget* focused = QApplication::focusWidget();
         QTest::keyClick(window.windowHandle(), Qt::Key_F10);
         QTRY_VERIFY(appMenu->menu() && appMenu->menu()->isVisible());
+        QMenu* opened = appMenu->menu();
+        QCOMPARE(opened->activeAction(), opened->actions().constFirst());
+        QTest::qWait(400); // longer than the submenu delay: nothing opens by itself
+        QCOMPARE(QApplication::activePopupWidget(), opened);
+        QTest::keyClick(opened, Qt::Key_Right);
+        QTRY_COMPARE(QApplication::activePopupWidget(), opened->actions().constFirst()->menu());
+        QTest::keyClick(QApplication::activePopupWidget(), Qt::Key_Escape);
+        QTRY_COMPARE(QApplication::activePopupWidget(), opened);
         close();
+        QTRY_COMPARE(QApplication::focusWidget(), focused);
 
         QTest::keyPress(window.windowHandle(), Qt::Key_Alt);
         QTest::keyRelease(window.windowHandle(), Qt::Key_Alt);
@@ -254,7 +287,9 @@ class WindowsTitleBarTest final : public QObject {
         QTest::newRow("edit") << int(Qt::Key_E) << "&Edit";
         QTest::newRow("go") << int(Qt::Key_G) << "&Go";
         QTest::newRow("view") << int(Qt::Key_V) << "&View";
+#ifndef Q_OS_MACOS
         QTest::newRow("help") << int(Qt::Key_H) << "&Help";
+#endif
     }
 
     void altMnemonicsOpenTheirMenu() {

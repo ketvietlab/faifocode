@@ -43,8 +43,9 @@ void AppMenu::open(const QPoint& position) {
     menu->addActions(window_->menuBar()->actions());
     menu_ = menu;
     menu->popup(window_->mapToGlobal(position));
-    if (!menu->actions().isEmpty())
-        menu->setActiveAction(menu->actions().constFirst());
+    // Highlights the first menu for the arrow keys; setActiveAction would open it as well.
+    QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+    QApplication::sendEvent(menu, &down);
 }
 
 bool AppMenu::eventFilter(QObject* watched, QEvent* event) {

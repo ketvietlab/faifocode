@@ -644,6 +644,20 @@ the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar an
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
 
+On Windows the Pro main window is one 44-point band of the same kind (`ui/WindowsTitleBar`),
+with no title bar and no menu row. The same `TitleBand` is led by a ☰ button and the sidebar
+toggle; the screen's own row (the conversation header, the content tabs beside Chat, or the Atlas
+tabs) sits in the band, and Minimize, Maximize and Close are at the top right. Each row that
+reaches that corner keeps their width clear (`updateTopBand`, `reserveTabRow`).
+The buttons are the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's
+overlay buttons sit under native child views, act on press and do not repaint with the app theme.
+`WindowsTitleBar` keeps Qt's window flags for the frame and answers the hit tests itself, for the
+top resize edge, the empty band and Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The menu
+bar stays on the window with no height, so shortcuts, Alt mnemonics, the command palette and
+schedules keep one source; ☰, a lone Alt and F10 open the same menus in a popup (`ui/AppMenu`).
+Full screen hides the window buttons. Other platforms, the Lite app, terminal windows and dialogs
+keep their own title bars.
+
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
 files, changes or Settings show. Its one destination row, Attention, opens the page of what waits
