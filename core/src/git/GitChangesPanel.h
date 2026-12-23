@@ -52,6 +52,7 @@ class GitChangesPanel final : public QWidget {
     void requestItemDiff(QTreeWidgetItem* item);
     void openItem(QTreeWidgetItem* item);
     [[nodiscard]] bool openable(const QString& path) const;
+    [[nodiscard]] QString hintPath(const QString& path) const;
     WorkspaceFileSystem* fileSystem_{nullptr};
 
     void createCommitControls(QVBoxLayout* layout);

@@ -400,13 +400,18 @@ target_link_libraries(faifocode_pro PRIVATE faifocode_desktop_shell faifocode_pr
     FaifoCodeCM::core)
 faifocode_enable_warnings(faifocode_pro)
 
-# On the shell library, so its tests draw the same lockup mark as the app.
+# On the shell library, so its tests draw the same logo as the app.
 qt_add_resources(faifocode_desktop_shell "faifocode_brand"
     PREFIX "/brand"
     BASE "${PROJECT_SOURCE_DIR}/assets/brand"
+    FILES "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
+)
+qt_add_resources(faifocode_desktop_shell "faifocode_logo"
+    PREFIX "/brand"
+    BASE "${PROJECT_SOURCE_DIR}/core/assets/brand"
     FILES
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-dark.svg"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-light.svg"
 )
 
 # Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.

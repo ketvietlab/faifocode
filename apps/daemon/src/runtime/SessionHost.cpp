@@ -1795,6 +1795,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
         resumeManagedTaskWake(sessionId, it->stored.generation);
     it->startingTurn = true;
+    it->interruptPending = false;
     it->stopRequested = false;
     it->stoppedBy.clear();
     if (!compaction.isEmpty()) {
@@ -1863,6 +1864,9 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
         cursor = 0;
     if (cursor > session->stored.lastCursor)
         cursor = session->stored.lastCursor;
+    if (cursor < session->stored.lastCursor)
+        cursor = journal_->readThrough(session->stored.id, session->stored.generation,
+                                       qMax(cursor, session->stored.lastSeenCursor));
     if (!journal_->markSessionSeen(session->stored.id, session->stored.generation, cursor)) {
         // No row matched (should not happen after checkedSession) or journal error.
         if (!journal_->errorString().isEmpty())
@@ -2323,12 +2327,21 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     session->postTurnCompactionCursor = 0;
     session->turnContextTokens = -1;
-    session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
-                             session->stored.state == QStringLiteral("running");
+    const bool stopping = session->startingTurn || !session->stored.turnId.isEmpty() ||
+                          session->stored.state == QStringLiteral("running");
+    const bool newStop = !std::exchange(session->stopRequested, stopping);
+    if (newStop) {
+        ++session->stopId;
+        session->openInterrupts = 0;
+    }
     // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.
     const bool byLeader =
         request.value(QStringLiteral("stopped_by")).toString() == QStringLiteral("leader");
-    session->stoppedBy = byLeader ? QStringLiteral("leader") : QString{};
+    // Once the user has asked for this Stop as well, it stays the user's, in either order.
+    if (!byLeader)
+        session->stoppedBy.clear();
+    else if (newStop)
+        session->stoppedBy = QStringLiteral("leader");
     if (byLeader && managedTasks_) {
         // The accepted interrupt fences the waiter, not the job or its future wake.
         managedTasks_->releaseStartReplies({sessionId, generation, {}});
@@ -2385,17 +2398,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
                              [](const QJsonObject&, const QString&) {});
             return ok({{QStringLiteral("accepted"), true}});
         }
-        const auto finish = whileAlive(
-            [this, sessionId, generation](const QJsonObject&, const QString& providerError) {
-                auto it = sessions_.find(sessionId);
-                if (it != sessions_.end() && it->stored.generation == generation &&
-                    !providerError.isEmpty()) {
-                    appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                                {{QStringLiteral("message"), providerError}});
-                }
-            });
         target->call(QStringLiteral("turn/interrupt"), {{QStringLiteral("sessionId"), sessionId}},
-                     finish);
+                     interruptReply(*session));
         return ok({{QStringLiteral("accepted"), true}});
     }
     // Codex can likewise be between turn/start and its turn/started notification. The daemon
@@ -2408,19 +2412,10 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to interrupt."));
     }
-    adapter_->call(
-        QStringLiteral("turn/interrupt"),
-        {{QStringLiteral("threadId"), session->stored.threadId},
-         {QStringLiteral("turnId"), session->stored.turnId}},
-        whileAlive([this, sessionId, generation](const QJsonObject&, const QString& providerError) {
-            auto it = sessions_.find(sessionId);
-            if (it != sessions_.end() && it->stored.generation == generation &&
-                !providerError.isEmpty()) {
-                // The turn keeps running when an interrupt fails.
-                appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                            {{QStringLiteral("message"), providerError}});
-            }
-        }));
+    adapter_->call(QStringLiteral("turn/interrupt"),
+                   {{QStringLiteral("threadId"), session->stored.threadId},
+                    {QStringLiteral("turnId"), session->stored.turnId}},
+                   interruptReply(*session));
     return ok({{QStringLiteral("accepted"), true}});
 }
 
@@ -2626,8 +2621,12 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         // Its completion already arrived: the turn is over, not running, and a Stop kept for
         // it has nothing left to stop.
         if (!startedTurnId.isEmpty() && startedTurnId == session->completedTurnId) {
-            session->startingTurn = false;
-            session->interruptPending = false;
+            // A later turn that is already starting keeps its own state and its own Stop.
+            if (session->stored.turnId.isEmpty() &&
+                session->stored.state != QStringLiteral("starting")) {
+                session->startingTurn = false;
+                session->interruptPending = false;
+            }
             return;
         }
         session->stored.turnId = startedTurnId;
@@ -2638,19 +2637,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             *session, QStringLiteral("turn.started"),
             {{QStringLiteral("turn_id"), session->stored.turnId},
              {QStringLiteral("source_turn_cursor"), session->submittedSourceCursor}});
-        if (std::exchange(session->interruptPending, false)) {
-            const QString sessionId = session->stored.id;
-            const qint64 generation = session->stored.generation;
-            QTimer::singleShot(0, this, [this, sessionId, generation] {
-                auto current = sessions_.find(sessionId);
-                if (current == sessions_.end() || current->stored.generation != generation ||
-                    current->stored.state != QStringLiteral("running")) {
-                    return;
-                }
-                (void)interrupt({{QStringLiteral("session_id"), sessionId},
-                                 {QStringLiteral("session_generation"), generation}});
-            });
-        }
+        sendKeptStop(*session);
         return;
     }
     if (method == QStringLiteral("item/agentMessage/delta")) {
@@ -3180,6 +3167,7 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     const QString sessionId = session.stored.id;
     const qint64 generation = session.stored.generation;
     const QPointer<SessionHost> alive(this);
+    keepReadPast(session, type, cursor);
     session.stored.lastCursor = cursor;
     if (type == QStringLiteral("user.message")) {
         ++session.stored.currentTurnSequence;
@@ -3438,20 +3426,7 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
                      {"context_revision", payload.value("context_revision")},
                      {"provenance", payload.value("provenance")},
                      {"source_turn_cursor", it->submittedSourceCursor}});
-        if (std::exchange(it->interruptPending, false)) {
-            const qint64 generation = it->stored.generation;
-            // Cursor emits turn.started immediately before it writes session/prompt. Queue the
-            // interrupt so ACP receives cancel after that prompt rather than before it exists.
-            QTimer::singleShot(0, this, [this, sessionId, generation] {
-                auto current = sessions_.find(sessionId);
-                if (current == sessions_.end() || current->stored.generation != generation ||
-                    current->stored.state != QStringLiteral("running")) {
-                    return;
-                }
-                (void)interrupt({{QStringLiteral("session_id"), sessionId},
-                                 {QStringLiteral("session_generation"), generation}});
-            });
-        }
+        sendKeptStop(*it);
         return;
     }
     if (type == QStringLiteral("turn.completed")) {

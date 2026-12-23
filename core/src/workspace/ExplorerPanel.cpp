@@ -171,7 +171,7 @@ void ExplorerPanel::setRootPath(const QString& path) {
     pendingReveal_.clear();
     rootRow_->setText(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setAccessibleName(root.fileName().isEmpty() ? rootPath_ : root.fileName());
-    rootRow_->setToolTip(rootPath_);
+    rootRow_->setToolTip(onMachine() ? rootPath_ : QDir::toNativeSeparators(rootPath_));
     rootRow_->setChecked(true);
     rootRow_->show();
     pages_->setCurrentWidget(tree_);

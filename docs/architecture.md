@@ -582,7 +582,7 @@ The desktop composes the native credential form in Settings → Providers.
 
 Explorer and Source Control render Két row recipes through Qt item delegates, retaining lazy filesystem loading, stable selection and inline rename. Explorer creates entries through an inline Két field and only writes after confirmation. Git mutations live in `GitService`: paths use the same canonical-entry normalization as diff requests, use literal Git pathspecs, serialize operations and suppress stale completion notifications after a workspace switch. Commit acts on the existing index only; it never stages files implicitly.
 
-`terminal/TerminalTab` now owns the shared session/view lifecycle for the standalone Terminal window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
+`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
 
 ### Pro sidebar presentation
 
@@ -651,7 +651,7 @@ for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)); files an
 open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
 1600 points wide, and never so narrow that the switch runs under the toggle, the FaifoCode
-lockup is squeezed, or the machine picker cuts a listed machine's state (`ActivityBar`).
+logo is squeezed, or the machine picker cuts a listed machine's state (`ActivityBar`).
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
 (`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's

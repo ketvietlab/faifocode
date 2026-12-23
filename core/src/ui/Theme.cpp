@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QEvent>
 #include <QFont>
 #include <QFontDatabase>
 #include <QRegularExpression>
@@ -688,6 +689,7 @@ ThemeManager::ThemeManager(QApplication& application, QObject* parent, QString s
     faifo::Profile::setCurrent(profile);
     faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(interfaceZoomPercent_));
     faifo::Style::install(application_);
+    application_.installEventFilter(this);
     loadInterfaceFont();
 
     schemes_ = new ThemeSchemeController(
@@ -766,6 +768,14 @@ void ThemeManager::setInterfaceScale(const int fontSizePixels, const int zoomPer
     // apply() sized the tooltip font from the previous zoom.
     restoreTooltipFont();
     emit themeChanged();
+}
+
+bool ThemeManager::eventFilter(QObject* watched, QEvent* event) {
+    // At the end of a system theme change Qt puts the platform's tooltip palette over the
+    // kit's, after the colour scheme signal, and then sends ThemeChange to the application.
+    if (watched == &application_ && event->type() == QEvent::ThemeChange)
+        QToolTip::setPalette(faifo::Style::paletteFor(faifo::Appearance::instance().theme()));
+    return QObject::eventFilter(watched, event);
 }
 
 void ThemeManager::apply(const bool notify) {

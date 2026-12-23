@@ -118,7 +118,14 @@ core target. The local slice includes:
   Codex `thread/name/set` synchronization and normalized title-update replay;
 - durable sidebar read markers through `session.mark_seen` (`last_seen_cursor` in
   the journal; `session.list` exposes both `last_event_cursor` and
-  `last_seen_cursor` so Desktop can restore unread completed conversations);
+  `last_seen_cursor` so Desktop can restore unread completed conversations).
+  The marker never moves back and never passes something the user has not seen.
+  It does run on over the daemon's own bookkeeping (`storage/ReadMarker.h`: a
+  rename, usage rows, a work report, background job state): events of these types
+  that directly follow the cursor a client marks, and those recorded while the
+  conversation is read. Every other type, including one added later, leaves the
+  conversation unread. Marking seeks the `events` primary key from the marker and
+  reads at most 512 rows;
 - the "Waiting for you" flag (`awaiting_reply` in the journal, `session.list`
   and `turn.completed`, cleared by a new message, a new turn or
   `session.mark_done`; set by the `request_user_decision` MCP tool or a final
@@ -1441,7 +1448,9 @@ aliases, five digits once half are held, 30-day quarantine after deletion) and
 generation, answers `agents.whoami/list/send/inbox`, delivers queued messages
 when a receiver becomes idle (or steers an `urgent` one), turns a final answer
 into the reply and applies the hop, chain and hourly limits, the per-sender
-backlog and the per-turn delivery budget. `SessionHost`
+backlog and the per-turn delivery budget. An `urgent` message to a turn that is being
+stopped waits for its end; once the provider refused every interrupt of that stop, the
+turn takes the message as a steer again. `SessionHost`
 implements its narrow `AgentHostPort` in `SessionHostAgents.cpp`: an agent turn
 journals `user.message` with `origin: "agent"`, and `agent_message.state`
 reports a message the conversation sent (`sent`, with its delivery) or answered

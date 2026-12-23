@@ -117,6 +117,25 @@ class MachineFilesTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    // Another machine's paths keep its own separators in every Source Control hint.
+    void sourceControlHintsKeepTheMachinesSeparators() {
+        FakeMachine machine;
+        GitChangesPanel panel;
+        panel.setFileSystem(&machine);
+        GitSnapshot snapshot;
+        snapshot.repositoryRoot = QStringLiteral("/srv/repo");
+        snapshot.branch = QStringLiteral("develop");
+        snapshot.files = {{QStringLiteral("docs/guides/notes.md"), {}, u'.', u'M'}};
+        panel.setSnapshot(snapshot);
+        QCOMPARE(panel.findChild<QLabel*>("sourceControlBranch")->toolTip(),
+                 QStringLiteral("/srv/repo"));
+        auto* tree = panel.findChild<QTreeWidget*>("sourceControlFiles");
+        QVERIFY(tree);
+        const auto* folder = tree->topLevelItem(0)->child(0);
+        QCOMPARE(folder->toolTip(0), QStringLiteral("docs/guides"));
+        QCOMPARE(folder->child(0)->toolTip(0), QStringLiteral("/srv/repo/docs/guides/notes.md"));
+    }
+
     // Discard asks first, names the machine for a new file, and passes the revision the menu was
     // opened on even when the list refreshes behind the question.
     void discardConfirmsBeforeAskingTheMachine() {
@@ -258,6 +277,8 @@ class MachineFilesTest final : public QObject {
         // The folder is not on This Mac's disk; the panel takes it anyway.
         panel.setRootPath("/srv/repo");
         QCOMPARE(panel.rootPath(), QString("/srv/repo"));
+        // Another machine's path keeps its own separators.
+        QCOMPARE(panel.findChild<QWidget*>("explorerRoot")->toolTip(), QString("/srv/repo"));
         panel.resize(320, 480);
         panel.show();
 

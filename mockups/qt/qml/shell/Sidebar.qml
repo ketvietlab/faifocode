@@ -173,7 +173,6 @@ Rectangle {
         BrandLockup {
             id: brand
             objectName: "sidebarBrand"
-            edition: "pro"
             size: sidebar.px(17)
             Layout.leftMargin: sidebar.px(11)
             Layout.topMargin: sidebar.px(4)
