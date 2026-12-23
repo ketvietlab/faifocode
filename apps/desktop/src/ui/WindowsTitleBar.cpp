@@ -76,7 +76,11 @@ bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
         dialog && dialog->window() == window_) {
         if (!dialogs_.contains(dialog)) {
             dialogs_.append(dialog);
-            connect(dialog, &QObject::destroyed, this, &WindowsTitleBar::dimUnderDialogs);
+            // A widget reports its end while it still looks alive, so it is dropped here.
+            connect(dialog, &QObject::destroyed, this, [this](QObject* gone) {
+                dialogs_.removeIf([gone](const QWidget* listed) { return listed == gone; });
+                dimUnderDialogs();
+            });
         }
         dimUnderDialogs();
     }
@@ -84,13 +88,32 @@ bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void WindowsTitleBar::dimUnderDialogs() {
-    // A destroyed dialog's pointer is already null here.
-    dialogs_.removeIf([](const auto& dialog) { return dialog.isNull(); });
     if (buttons_ == nullptr)
         return;
-    buttons_->setDimmed(std::ranges::any_of(dialogs_, [this](const auto& dialog) {
+    buttons_->setDimmed(std::ranges::any_of(dialogs_, [this](const QWidget* dialog) {
         return dialog->isVisible() && dialog->window() == window_;
     }));
+}
+
+// Qt 6.11 takes an expanded client area's side borders to be 2 px (times the rounded scale) each
+// thinner than WM_NCCALCSIZE makes them, its own handler included, so the window's width runs
+// past what is on screen. Measured, so that it is nothing once Qt agrees with Windows.
+int WindowsTitleBar::clippedWidth() const {
+#ifdef Q_OS_WIN
+    // Another platform plugin's window ids are not window handles.
+    if (QGuiApplication::platformName() != QStringLiteral("windows") ||
+        !buttons_->testAttribute(Qt::WA_WState_Created))
+        return 0;
+    RECT client{};
+    // Minimized, the client area is empty.
+    if (!GetClientRect(reinterpret_cast<HWND>(window_->winId()), &client) || client.right <= 0)
+        return 0;
+    const int shown = qFloor(client.right / window_->devicePixelRatioF());
+    // Bounded: between a native resize and Qt hearing of it the two differ by anything.
+    return std::clamp(window_->width() - shown, 0, 8);
+#else
+    return 0;
+#endif
 }
 
 void WindowsTitleBar::place() {
@@ -98,8 +121,11 @@ void WindowsTitleBar::place() {
         return;
     const qreal zoom = faifo::Appearance::instance().zoom();
     const int width = CaptionButtons::widthFor(zoom);
+    const int clipped = clippedWidth();
+    window_->setContentsMargins(0, 0, clipped, 0);
     buttons_->setMaximized(window_->isMaximized());
-    buttons_->setGeometry(window_->width() - width, 0, width, TitleBand::bandHeight(zoom));
+    buttons_->setGeometry(window_->width() - clipped - width, 0, width,
+                          TitleBand::bandHeight(zoom));
     buttons_->setVisible(!window_->isFullScreen());
     // Above whatever native view arrived since.
     buttons_->raise();
@@ -161,15 +187,15 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
         const POINT point{GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
         RECT rect{};
         GetWindowRect(top, &rect);
+        POINT inside = point;
+        ScreenToClient(top, &inside);
+        RECT client{};
+        GetClientRect(top, &client);
         // The top edge gives way to what is clicked: a control, a window button among them,
         // keeps all of itself. The side borders, outside the client area, keep the corners.
         bool onTopEdge =
             resizable && point.y >= rect.top && point.y < rect.top + borderThickness(top);
         if (onTopEdge && header_ != nullptr) {
-            POINT inside = point;
-            ScreenToClient(top, &inside);
-            RECT client{};
-            GetClientRect(top, &client);
             const qreal scale = window_->devicePixelRatioF();
             onTopEdge = inside.x < 0 || inside.x >= client.right ||
                         header_->isDragArea({qFloor(inside.x / scale), qFloor(inside.y / scale)});
@@ -186,10 +212,13 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
                           : point.x >= rect.right - corner ? HTTOPRIGHT
                                                            : HTTOP);
         }
-        // The left, right and bottom borders are still outside the client area.
-        const LRESULT frame = DefWindowProcW(top, WM_NCHITTEST, msg->wParam, msg->lParam);
-        if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE)
-            return answer(frame);
+        // The left, right and bottom borders are still outside the client area. Inside it
+        // Windows would answer for its own top border, over the corner of the close button.
+        if (!PtInRect(&client, inside)) {
+            const LRESULT frame = DefWindowProcW(top, WM_NCHITTEST, msg->wParam, msg->lParam);
+            if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE)
+                return answer(frame);
+        }
         return answer(overMaximize(buttons, point) ? HTMAXBUTTON : HTCLIENT);
     }
     if (!isTop)

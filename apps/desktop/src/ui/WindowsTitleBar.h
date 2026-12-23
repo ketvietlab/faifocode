@@ -38,6 +38,7 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
   private:
     void place();
     void dimUnderDialogs();
+    [[nodiscard]] int clippedWidth() const;
 
     QMainWindow* window_;
     // Says which points of the band are empty; deleted before this.
@@ -46,7 +47,7 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     QPointer<CaptionButtons> buttons_;
     // The dialogs shown in this window. Looked up here because the window's child tree cannot be
     // searched while the window is deleting it, which is when a screen deletes its dialog.
-    QList<QPointer<QWidget>> dialogs_;
+    QList<QWidget*> dialogs_;
 };
 
 } // namespace faifocode

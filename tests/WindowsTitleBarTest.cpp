@@ -404,21 +404,47 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(band->menuButton()->isVisible());
         QTRY_VERIFY(buttons->isVisible());
 
-        // What a point of the window's top row (logical x) answers to the hit test.
-        const auto hitAt = [hwnd, &window](const int x) {
-            POINT point{qRound(x * window.devicePixelRatioF()), 0};
-            ClientToScreen(hwnd, &point);
-            return SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y + 1));
+        // Qt sizes an expanded client area wider than it is; nothing may be laid out out there.
+        const auto clientWidth = [hwnd, &window] {
+            RECT client{};
+            GetClientRect(hwnd, &client);
+            return qFloor(client.right / window.devicePixelRatioF());
         };
+        const auto contentReaches = [&clientWidth, &window] {
+            return window.centralWidget()->geometry().right() + 1 == clientWidth();
+        };
+        const auto allReaches = [&clientWidth, &contentReaches, buttons] {
+            return contentReaches() && buttons->geometry().right() + 1 == clientWidth();
+        };
+        QTRY_VERIFY(allReaches());
+        window.showMaximized();
+        QTRY_VERIFY(window.isMaximized());
+        QTRY_VERIFY(allReaches());
+        window.showNormal();
+        QTRY_VERIFY(!window.isMaximized());
+        QTRY_VERIFY(allReaches());
+
+        // What a point of the window (logical, by default on its top row) answers to the hit test.
+        const auto hitAt = [hwnd, &window](const int x, const int y = 1) {
+            POINT point{qRound(x * window.devicePixelRatioF()),
+                        qRound(y * window.devicePixelRatioF())};
+            ClientToScreen(hwnd, &point);
+            return SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(point.x, point.y));
+        };
+        // A band control keeps all of itself, its top row inside the resize zone included;
+        // the strip above it still resizes.
         for (const QWidget* control :
              std::initializer_list<const QWidget*>{band->menuButton(), band->sidebarToggle()}) {
             const int x = control->mapTo(&window, control->rect().center()).x();
-            QCOMPARE(hitAt(x), LRESULT(HTCLIENT));
+            const int top = control->mapTo(&window, QPoint()).y();
+            QVERIFY(top > 1);
+            QCOMPARE(hitAt(x, top), LRESULT(HTCLIENT));
+            QCOMPARE(hitAt(x), LRESULT(HTTOP));
         }
         const int third = buttons->width() / 3;
         QCOMPARE(hitAt(buttons->x() + third / 2), LRESULT(HTCLIENT));
         QCOMPARE(hitAt(buttons->x() + third + third / 2), LRESULT(HTMAXBUTTON));
-        QCOMPARE(hitAt(window.width() - 2), LRESULT(HTCLIENT));
+        QCOMPARE(hitAt(buttons->geometry().right() - 1), LRESULT(HTCLIENT));
         // Empty band still resizes, and so do the corners beside the client area.
         QCOMPARE(hitAt(buttons->x() - 20), LRESULT(HTTOP));
         QCOMPARE(hitAt(-2), LRESULT(HTTOPLEFT));
@@ -444,6 +470,7 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(GetWindowRect(hwnd, &outer) && GetClientRect(hwnd, &client) &&
                     client.right == outer.right - outer.left &&
                     client.bottom == outer.bottom - outer.top);
+        QTRY_VERIFY(contentReaches());
 #endif
     }
 };

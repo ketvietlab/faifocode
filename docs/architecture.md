@@ -670,7 +670,10 @@ split in two:
   the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's overlay buttons
   sit under native child views, act on press and do not repaint with the app theme. They take
   the surface of the row they end, which is a tab row's or the page's, and go under its
-  backdrop while a kit dialog is open inside the window.
+  backdrop while a kit dialog is open inside the window. Qt 6.11 counts such a window's side
+  borders 2 px (times the rounded scale) each thinner than the client area it makes, so the
+  window's width runs past the screen edge; `WindowsTitleBar` measures the difference and keeps
+  it as a right contents margin, which is zero once Qt agrees with Windows.
 
 Full screen hides the window buttons and takes their room back. The compact window and
 distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app, terminal
