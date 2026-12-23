@@ -87,8 +87,11 @@ struct RunningPrompt final {
     }
 
     [[nodiscard]] QWidget* question() const {
-        QWidget* found = window.findChild<QWidget*>(QStringLiteral("pasteQuestion"));
-        return found != nullptr && found->isVisible() ? found : nullptr;
+        // One that was answered stays, hidden, until the event loop deletes it.
+        for (QWidget* found : window.findChildren<QWidget*>(QStringLiteral("pasteQuestion")))
+            if (found->isVisible())
+                return found;
+        return nullptr;
     }
     [[nodiscard]] QAbstractButton* button(const char* name) const {
         return question()->findChild<QAbstractButton*>(QString::fromLatin1(name));
