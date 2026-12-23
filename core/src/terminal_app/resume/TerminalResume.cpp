@@ -132,13 +132,16 @@ void TerminalResume::open(const ResumeFiles::Layout& layout) {
         reportDeletionFailure();
     settled_.start();
     if (damagedTexts_ > 0 || layout.incomplete)
-        report(QStringLiteral("resumeDamagedNotice"),
-               QStringLiteral("Some of what was saved could not be read"),
-               layout.incomplete
-                   ? QStringLiteral("The file was damaged, so not every window was reopened.")
-                   : QStringLiteral("The text of %1 terminals was damaged, so they opened without "
-                                    "it.")
-                         .arg(damagedTexts_));
+        report(
+            QStringLiteral("resumeDamagedNotice"),
+            QStringLiteral("Some of what was saved could not be read"),
+            layout.incomplete
+                ? QStringLiteral("The file was damaged, so not every window was reopened.")
+            : damagedTexts_ == 1
+                ? QStringLiteral("The text of one terminal was damaged, so it opened without it.")
+                : QStringLiteral("The text of %1 terminals was damaged, so they opened without "
+                                 "it.")
+                      .arg(damagedTexts_));
 }
 
 void TerminalResume::restoreText(TerminalTab* pane, const QString& id) {
@@ -167,6 +170,7 @@ void TerminalResume::startSaving() {
 }
 
 void TerminalResume::follow(TerminalWindow* window) {
+    quitClosedAll_ = false;
     connect(window, &TerminalWindow::arrangementChanged, this, [this] {
         dropUnwantedTexts(); // Another profile was chosen for a pane.
         if (saving_ && !quitting_)
@@ -256,7 +260,9 @@ void TerminalResume::saveNextText() {
 bool TerminalResume::saveText(TerminalTab* pane, const qsizetype limit) {
     Saved& entry = saved(pane);
     const quint64 revision = pane->session().textRevision();
-    if (pane->textIsWaiting() || (entry.revision == revision && entry.limit <= limit))
+    const bool isSaved = entry.revision == revision && entry.limit <= limit &&
+                         (!entry.hasFile || files_.hasText(entry.id));
+    if (pane->textIsWaiting() || isSaved)
         return false;
     const TerminalText text = pane->session().savedText(limit);
     if (text.lines.isEmpty()) {
@@ -283,12 +289,13 @@ void TerminalResume::saveArrangement() {
         return;
     arrangementTimer_.stop();
     const TerminalArrangement now = arrangement();
-    if (now.windows.isEmpty()) { // The user closed them, so none opens the next time.
-        dropEverything();
+    if (now.windows.isEmpty()) {
+        if (!quitClosedAll_) // The user closed them, so none opens the next time.
+            dropEverything();
         return;
     }
     const QByteArray content = ResumeFiles::layoutContent(now);
-    if (content != savedLayout_) {
+    if (content != savedLayout_ || !files_.hasLayout()) {
         if (!files_.writeLayout(content)) {
             report(QStringLiteral("resumeWriteNotice"),
                    QStringLiteral("Your windows could not be saved"),
@@ -332,7 +339,9 @@ void TerminalResume::saveBeforeQuit() {
 void TerminalResume::quitCancelled() {
     if (!std::exchange(quitting_, false))
         return;
-    // Windows that closed before one refused are not open any more, and their text goes.
+    // Windows that closed before one refused are not open any more, and their text goes. When all
+    // did, what was saved stays until a window opens.
+    quitClosedAll_ = arrangement().windows.isEmpty();
     savedLayout_.clear();
     saveArrangement();
 }

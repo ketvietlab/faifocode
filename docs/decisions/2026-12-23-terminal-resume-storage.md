@@ -53,7 +53,8 @@ UUID never becomes a path, and of two panes with the same one only the first get
   a turn of the event loop.
 - **Output never causes a write.** It only raises a counter.
 - Menu, Dock, logout and an update all reach the quit event, where FaifoTerm saves before the first
-  window closes. If a window refuses to close, saving goes on with the windows that are left.
+  window closes. If a window refuses to close, saving goes on with the windows that are
+  left; if none is left, what was saved stays until a window opens.
 - Closing the last window means that nothing opens the next time, and deletes the files.
 
 ### When it is deleted

@@ -90,6 +90,7 @@ class TerminalResume final : public QObject {
     bool saving_{false};    // This process restores and saves.
     bool undecided_{false}; // The user has to choose what happens to the saved windows.
     bool quitting_{false};
+    bool quitClosedAll_{false}; // By a quit that was cancelled later, and not by the user.
 };
 
 } // namespace faifocode

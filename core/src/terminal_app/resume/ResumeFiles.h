@@ -43,6 +43,9 @@ class ResumeFiles final {
     // A text is named by one pane only: ids that are not valid or used before are left out.
     [[nodiscard]] Layout readLayout() const;
     [[nodiscard]] static QByteArray layoutContent(const TerminalArrangement& arrangement);
+    // Another process, or the user, may have deleted what this one wrote.
+    [[nodiscard]] bool hasLayout() const;
+    [[nodiscard]] bool hasText(const QString& id) const;
     // These return false when it did not work; a file that was there before then stays as it was.
     bool writeLayout(const QByteArray& content);
     [[nodiscard]] Result readText(const QString& id, TerminalText& text) const;

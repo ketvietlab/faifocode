@@ -234,11 +234,13 @@ class TerminalResumeTest final : public QObject {
         QCOMPARE(texts().size(), 2);
         // Only the terminal that has something new is written again.
         for (const QString& name : texts())
-            QVERIFY(QFile::remove(folder_ + QLatin1Char('/') + name));
+            overwrite(name, "{}");
         print(panes.at(1), "\r\nmore\r\n");
         snapshot();
-        QCOMPARE(texts().size(), 1);
-        QVERIFY(contentOf(texts().constFirst()).contains("more"));
+        QCOMPARE(texts().size(), 2);
+        QCOMPARE(std::ranges::count_if(
+                     texts(), [this](const QString& name) { return contentOf(name) == "{}"; }),
+                 1);
 
         // The app crashes, and the next one shows the snapshot.
         crash();
@@ -246,6 +248,33 @@ class TerminalResumeTest final : public QObject {
         QTRY_VERIFY(allRun(only()));
         QVERIFY(rowOf(only()->panes().at(1), QStringLiteral("more")) >= 0);
         QCOMPARE(dividerRow(only()->panes().at(0)), -1);
+    }
+
+    // Such as by another FaifoTerm, where Resume was turned off and on again.
+    void writesAgainWhatWasDeleted() {
+        launch();
+        print(startedPane(), "\r\ntext\r\n");
+        settle();
+        snapshot();
+        QCOMPARE(texts().size(), 1);
+        QVERIFY(QDir(folder_).removeRecursively());
+        snapshot();
+        QCOMPARE(texts().size(), 1);
+        QCOMPARE(savedWindows(), 1);
+    }
+
+    void windowGroupsDoNotNameTheText() {
+        launch();
+        print(startedPane(), "\r\ntext\r\n");
+        quit();
+        launch();
+        QVERIFY(dividerRow(startedPane()) > 0);
+        const auto namesText = [](const QByteArray& json) { return json.contains("\"session\""); };
+        QVERIFY(namesText(QJsonDocument(windows_->arrangement().toJson()).toJson()));
+        QCOMPARE(groups_->save(QStringLiteral("Work"), windows_->arrangement(), false), QString());
+        const QByteArray saved = contentOf(QStringLiteral("../window-groups.json"));
+        QVERIFY(saved.contains("Work"));
+        QVERIFY(!namesText(saved));
     }
 
     void aLastWindowThatIsClosedStaysClosed() {
@@ -400,6 +429,27 @@ class TerminalResumeTest final : public QObject {
         QVERIFY(windows_->windows().isEmpty());
         QCOMPARE(savedWindows(), open);
         QCOMPARE(texts().size(), open);
+    }
+
+    // Another window refused, after all terminals had closed.
+    void aCancelledQuitKeepsWhatItSaved() {
+        launch();
+        print(startedPane(), "\r\ntext\r\n");
+        resume_->saveBeforeQuit();
+        closeAll();
+        resume_->quitCancelled();
+        snapshot();
+        QCOMPARE(texts().size(), 1);
+        quit();
+        launch();
+        QVERIFY(dividerRow(startedPane()) > 0);
+
+        // Once the user opened another window, closing it is their choice again.
+        resume_->saveBeforeQuit();
+        closeAll();
+        resume_->quitCancelled();
+        windows_->open()->close();
+        QVERIFY(!QDir(folder_).exists());
     }
 
     void keepsTheRequestedWindowInFront() {

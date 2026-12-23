@@ -113,6 +113,13 @@ QByteArray ResumeFiles::layoutContent(const TerminalArrangement& arrangement) {
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
 
+bool ResumeFiles::hasLayout() const { return QFile::exists(path(QLatin1StringView(layoutName))); }
+
+bool ResumeFiles::hasText(const QString& id) const {
+    const QString file = textPath(id);
+    return !file.isEmpty() && QFile::exists(file);
+}
+
 bool ResumeFiles::writeLayout(const QByteArray& content) {
     return content.size() <= maximumLayoutBytes &&
            write(path(QLatin1StringView(layoutName)), content);
