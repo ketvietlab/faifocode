@@ -57,11 +57,42 @@ inline void capture(QtMsgType, const QMessageLogContext&, const QString& message
     logged().append(message);
 }
 
+// Runs beside a fixture and reads a pipe only the test process writes to. A line on it means the
+// fixture ended by itself. End of file means the test died: then stop every process that names the
+// fixture's own directory (sshd, a daemon, ssh clients) and all their descendants, because sshd
+// gives each connection its own session, and remove the directory. Left running, they would hold
+// the test's stderr and ctest would wait for them until its timeout. The directory comes in the
+// environment, so this script never finds itself.
+inline constexpr auto fixtureWatcher = R"sh(
+trap '' HUP INT TERM
+if read -r line; then exit 0; fi
+round=0
+while [ "$round" -lt 25 ]; do
+    pids=$(ps -axww -o pid= -o ppid= -o command= | awk '
+        { parent[$1] = $2 }
+        index($0, ENVIRON["FAIFOCODE_FIXTURE_DIRECTORY"] "/") { found[$1] = 1 }
+        END {
+            do {
+                more = 0
+                for (pid in parent)
+                    if (!(pid in found) && (parent[pid] in found)) { found[pid] = 1; more = 1 }
+            } while (more)
+            for (pid in found) print pid
+        }')
+    if [ -z "$pids" ]; then break; fi
+    kill -9 $pids
+    sleep 0.2
+    round=$((round + 1))
+done
+rm -rf -- "$FAIFOCODE_FIXTURE_DIRECTORY"
+)sh";
+
 // One sshd, one daemon socket and the ssh client config that reaches them. The client config
 // also carries the options a user's own config may hold that would hijack a call: a shared
 // ControlMaster, a RemoteCommand, a LocalForward and a LocalCommand.
 struct SshFixture {
     QTemporaryDir dir{QDir::tempPath() + "/kp-ssh-XXXXXX"};
+    QProcess watcher;
     QProcess sshd;
     QLocalServer daemon;
     QList<QLocalSocket*> daemonConnections;
@@ -146,6 +177,12 @@ struct SshFixture {
                 return false;
             }
         }
+        QProcessEnvironment watched = QProcessEnvironment::systemEnvironment();
+        watched.insert("FAIFOCODE_FIXTURE_DIRECTORY", dir.path());
+        watcher.setProcessEnvironment(watched);
+        watcher.setStandardOutputFile(QProcess::nullDevice());
+        watcher.setStandardErrorFile(QProcess::nullDevice());
+        watcher.start("/bin/sh", {"-c", fixtureWatcher});
         sshd.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         sshd.start("/usr/sbin/sshd", {"-D", "-e", "-f", path("sshd_config")});
         for (int attempt = 0; attempt < 100; ++attempt) {
@@ -163,6 +200,10 @@ struct SshFixture {
     ~SshFixture() {
         sshd.kill();
         sshd.waitForFinished(5000);
+        if (watcher.state() != QProcess::NotRunning) {
+            watcher.write("ended\n");
+            watcher.waitForFinished(5000);
+        }
     }
     void trust(const HostKey& key, const QString& marker = {}) const {
         writeFile(path("user_known_hosts"), QStringLiteral("%1%2 %3 %4\n")
