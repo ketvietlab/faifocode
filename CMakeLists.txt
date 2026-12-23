@@ -132,15 +132,23 @@ target_include_directories(faifocode_product_version INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>"
 )
 
-# The daemon, faifoctl, the runner and their modules take the product data directory from
-# core/ (core/ProductData.h). A build without Desktop does not add core/, so it compiles that one
-# file under core's target name.
+# The daemon, faifoctl, the runner and their modules take the product data directory and the
+# link checks from core/ (core/ProductData.h, core/PathLinks.h). A build without Desktop does not
+# add core/, so it compiles those files under core's target name.
 if(NOT FAIFOCODE_BUILD_DESKTOP)
-    add_library(faifocode_product_data STATIC core/src/core/ProductData.cpp)
+    add_library(faifocode_product_data STATIC
+        core/src/core/PathLinks.cpp core/src/core/ProductData.cpp)
     target_include_directories(faifocode_product_data PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/src>")
     target_link_libraries(faifocode_product_data PUBLIC Qt6::Core)
     add_library(FaifoCodeCM::core ALIAS faifocode_product_data)
+    # Search for a machine window (ADR 0144) is core's own, Qt Core only.
+    add_library(faifocode_headless_workspace_search STATIC
+        core/src/core/Document.cpp core/src/core/Document.h core/src/core/WorkspaceFileSystem.h
+        core/src/workspace/WorkspaceFileIndex.cpp core/src/workspace/WorkspaceFileIndex.h
+        core/src/workspace/WorkspaceSearch.cpp core/src/workspace/WorkspaceSearch.h)
+    target_link_libraries(faifocode_headless_workspace_search PUBLIC faifocode_product_data)
+    add_library(FaifoCodeCM::workspace_search ALIAS faifocode_headless_workspace_search)
 endif()
 
 add_subdirectory(modules/tools)
@@ -212,6 +220,8 @@ if(FAIFOCODE_BUILD_TESTS)
     set_tests_properties(faifocode_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME faifocode_agent_updates_policy_tests
         COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/AgentUpdatesPolicyTest.cmake")
+    add_test(NAME faifocode_msix_version_tests
+        COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/MsixVersionTest.cmake")
     faifocode_label_tests(packaging)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
     if(FAIFOCODE_BUILD_DESKTOP)

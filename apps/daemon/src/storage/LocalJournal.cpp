@@ -1177,19 +1177,6 @@ QHash<QString, QString> LocalJournal::worktreeRepositories() const {
     return result;
 }
 
-bool LocalJournal::rememberWorktreeRepository(const QString& worktreePath,
-                                              const QString& repositoryPath) {
-    QSqlQuery query(database_);
-    query.prepare(QStringLiteral("UPDATE worktree_catalog SET repository_path=? WHERE path=?"));
-    query.addBindValue(repositoryPath);
-    query.addBindValue(worktreePath);
-    if (!query.exec()) {
-        setError(query.lastError().text());
-        return false;
-    }
-    return true;
-}
-
 qint64 LocalJournal::appendEvent(const QString& sessionId, const qint64 generation,
                                  const QString& type, const QJsonObject& payload, QString* error) {
     return appendEventWithMutation(sessionId, generation, type, payload, error, {});

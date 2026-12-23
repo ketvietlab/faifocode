@@ -13,6 +13,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     QString escapedLog = logPath;
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
+    // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
 import json, os, shlex, sys, threading, time
 
@@ -157,6 +158,9 @@ for line in sys.stdin:
         turns += 1
         thread_id = message['params']['threadId']
         turn_id = 'turn-' + str(turns)
+        # A restarted process counts from 1 again; real ids never repeat.
+        if os.environ.get('FAIFOCODE_FAKE_CODEX_UNIQUE_TURNS'):
+            turn_id += '-' + str(os.getpid())
         text = message['params']['input'][0]['text']
         previews.setdefault(thread_id, text)
         log('turn:' + thread_id)
@@ -209,6 +213,9 @@ for line in sys.stdin:
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
+            continue
+        if text == 'hang-until-stopped':
+            held_compactions[turn_id] = thread_id
             continue
         if text == 'reconnect-image':
             image = next(block['path'] for block in message['params']['input']
@@ -316,7 +323,8 @@ for line in sys.stdin:
             emit({'id': request_id, 'method': 'item/commandExecution/requestApproval',
                   'params': {'threadId': thread_id, 'itemId': 'command-' + turn_id,
                              'command': ['echo', 'approved'], 'reason': 'test'}})
-        elif text == 'mcp-requests':
+)PY"
+                                             R"PY(        elif text == 'mcp-requests':
             # Browser tool approval, an unsupported request, then another server's approval.
             # The turn finishes once the other server's approval is answered.
             base = 800 + turns * 10

@@ -41,6 +41,8 @@ class AgentWorkspaceViewTest final : public QObject {
     void heldMessageNoticeRendersInTranscript();
     void atlasResultsUseExplicitCompletedLinks();
     void atlasResultCardFencesChangedWorktrees();
+    void atlasResultsAcceptDrivePaths();
+    void screenshotPathsWithDriveLettersKeepThumbnails();
     void webSearchLabelsAndAnimation();
     void activityGalleryLoadsInBatches();
     void browserEvidenceStaysVisible_data();

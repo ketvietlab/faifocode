@@ -90,7 +90,8 @@ Qt application shell
   database, with the source file's own Git worktree as the language-server root.
   It sends the source buffer and modified C/C++ buffers in that root over stdio,
   uses UTF-16 positions, and discards cancelled responses and replies to changed
-  source buffers. The existing declaration index and text lookup remain available
+  source buffers. Starting the server has 30 seconds and each lookup 8. The
+  existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
 - Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
   TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (FaifoCode
@@ -124,12 +125,19 @@ Qt application shell
   Dragging an entry onto a folder moves it (Option or Ctrl copies), files dropped from
   another application are copied in, and Copy, Cut and Paste use the system clipboard's
   file URLs (`workspace/FileTransfer`); a moved entry retargets its tabs as a rename does.
+- A link is a symlink or, on Windows, an NTFS junction or any other reparse point that
+  names another path (`core/src/core/PathLinks`); cloud placeholders and `.lnk` files are
+  not links. Removing a tree never follows one: the link goes and its target stays.
+  Copying or moving a folder recreates the links inside it, and fails, keeping the
+  original, when the system refuses to create one. Workspace listings, Search and
+  Replace do not go through links.
   Search decodes files as the editor does. Replace All is off when results reached
   the match limit. Its file globs match a name anywhere when they have no slash, and a
   glob with a leading `!` leaves the files it matches out.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
   `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
-  terminal processes, or editor state. `AgentSessionManager` owns the transcript
+  terminal processes, or editor state. Its Quick views load through `loadQmlView`, never
+  a first `QQuickView::setSource`, which can deadlock with Qt's QML loader thread. `AgentSessionManager` owns the transcript
   and per-worktree lifecycle. Its `CodexAppServer` compatibility facade maps the
   existing UI lifecycle to the authenticated `DaemonClient`; only the daemon
   owns Codex JSONL transport and provider processes. Switching worktrees or
@@ -686,7 +694,9 @@ out one PR at a time, starting with the PRs the current snapshot lacks so a read
 cut short by its time budget does not starve the same ones. Team rows read this
 way take CI from the check rollup only. For a
 conversation the Engine performs a bounded lookup of its checkout's
-GitHub origin, branch and exact head. The snapshot identifies a PR by its
+GitHub origin, branch and exact head. When the host's GitHub CLI is why nothing could be
+read, the snapshot's `reason` is `gh_missing` or `gh_signed_out` (sign-in is told
+apart for a conversation only); the CLI's own output is not sent. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
 states. Active workflow runs verified for that repository, pull request number
 and head take priority in the CI badge. When those runs finish, unsuccessful

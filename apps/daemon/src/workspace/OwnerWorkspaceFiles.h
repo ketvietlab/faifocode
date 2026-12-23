@@ -23,6 +23,9 @@ class OwnerWorkspaceFiles final {
 
     [[nodiscard]] static bool handles(const QString& type);
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
+    // The cleaned path of an existing folder inside a root, where a terminal may start;
+    // otherwise empty and `failure` says why.
+    [[nodiscard]] QString directory(const QString& supplied, QJsonObject* failure) const;
 
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;
@@ -35,6 +38,10 @@ class OwnerWorkspaceFiles final {
     // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
     [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;
     [[nodiscard]] bool isRoot(const QString& path) const;
+    // Whether the resolved path `target` is a root or lies below one.
+    [[nodiscard]] bool holds(const QString& target) const;
+    // Whether the folder of `path` lies inside a root: where removing or renaming it acts.
+    [[nodiscard]] bool holdsEntry(const QString& path) const;
 
     QStringList roots_;
 };

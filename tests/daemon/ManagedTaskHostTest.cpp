@@ -1,4 +1,6 @@
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
+#include "TaskCommands.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/BackgroundTaskSummary.h"
 #include "runtime/SessionHost.h"
@@ -107,6 +109,7 @@ class ManagedTaskHostTest final : public QObject {
     // The task projection stops at 16 rows; the summary in tasks.changed and the catalog
     // still counts every live job, and reads zero once they have ended.
     void ownerSummaryCoversJobsBeyondTheProjection() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -118,7 +121,7 @@ class ManagedTaskHostTest final : public QObject {
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QStringList ids;
         for (int i = 0; i < 17; ++i) {
-            auto input = process(cwd, {"/bin/sleep", "30"});
+            auto input = process(cwd, task_commands::sleepFor(30));
             input.insert("client_request_id", QString("request-%1").arg(i));
             const auto started = command(host, "session.task.start", input);
             QVERIFY2(started.value("ok").toBool(),
@@ -163,6 +166,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void ownerReceivesReadyCompletionsInOneTurnDuringFrequentEvents() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -180,7 +184,8 @@ class ManagedTaskHostTest final : public QObject {
 
         QHash<QString, QString> expected;
         for (const int code : {0, 1, 0}) {
-            auto input = process(cwd, {"/bin/sh", "-c", QString("exit %1").arg(code)});
+            auto input = process(cwd, task_commands::script(QString("exit %1").arg(code),
+                                                            {"exit", QString::number(code)}));
             input.insert("client_request_id", QString("burst-%1").arg(expected.size()));
             const auto started = command(host, "session.task.start", input);
             QVERIFY(started.value("ok").toBool());
@@ -240,6 +245,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void explicitCompletionPolicyControlsInference() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(QString, policy);
         QFETCH(int, exitCode);
         QFETCH(bool, wakes);
@@ -253,7 +259,9 @@ class ManagedTaskHostTest final : public QObject {
         CodexAdapter adapter(fake);
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
-        auto input = process(cwd, {"/bin/sh", "-c", QString("printf done; exit %1").arg(exitCode)});
+        auto input = process(
+            cwd, task_commands::script(QString("printf done; exit %1").arg(exitCode),
+                                       {"print", "done", "exit", QString::number(exitCode)}));
         input.insert("on_completion", policy);
         const auto started = command(host, "session.task.start", input);
         QVERIFY2(started.value("ok").toBool(),
@@ -278,6 +286,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void ownerApprovalHoldsCompletionUntilTheDecisionIsAnswered() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -298,7 +307,7 @@ class ManagedTaskHostTest final : public QObject {
                                   .first()
                                   .toObject();
         const auto started =
-            command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
+            command(host, "session.task.start", process(cwd, task_commands::print("done")));
         const auto id = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "completed", 6000);
         QTRY_COMPARE(task(host, id).value("completion").toObject().value("reason"),
@@ -315,6 +324,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void busyOwnerEnqueuesCompletionWithoutSteeringItsCurrentTurn() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -327,7 +337,7 @@ class ManagedTaskHostTest final : public QObject {
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
         QTRY_COMPARE(turns(log), 1);
         const auto started =
-            command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
+            command(host, "session.task.start", process(cwd, task_commands::print("done")));
         const auto id = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("completion").toObject().value("status"),
                                   "delivered", 6000);
@@ -344,6 +354,39 @@ class ManagedTaskHostTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(turns(log), 2, 6000);
         QTest::qWait(700);
         QCOMPARE(turns(log), 2);
+    }
+
+    // Without a systemd user manager no Linux machine can contain a job: the start is refused
+    // with what is missing, and leaves no task behind. Root is refused before the manager is
+    // asked. The other causes: LinuxProbeWaitTest.
+    void aMachineThatCannotContainAJobSaysWhy() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only Linux jobs need the systemd user manager.");
+#else
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(directory.filePath("never-start-provider"));
+        SessionHost host(&journal, &adapter);
+        const auto bus = qgetenv("DBUS_SESSION_BUS_ADDRESS");
+        const bool hadBus = qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS");
+        const auto restore = qScopeGuard([&] {
+            hadBus ? qputenv("DBUS_SESSION_BUS_ADDRESS", bus)
+                   : qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+        });
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/faifocode-test-bus");
+        const auto refused =
+            command(host, "session.task.start", process(cwd, task_commands::print("done")));
+        QCOMPARE(refused.value("error_code"), "containment_unavailable");
+        const auto shown = QJsonDocument(refused).toJson();
+        QVERIFY2(shown.contains("Background commands cannot run on this Linux machine: "),
+                 shown.constData());
+        const bool root = geteuid() == 0;
+        QCOMPARE(shown.contains("FaifoEngine runs as root"), root);
+        QCOMPARE(shown.contains("loginctl enable-linger"), !root);
+        QVERIFY(journal.backgroundTasks().nonterminal().value("tasks").toArray().isEmpty());
+#endif
     }
 
     void childKeepsItsOwnApprovalBrokerAfterOwnerApprovesStart() {
@@ -408,6 +451,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void jobApprovalSurvivesOwnerTurnEndAndIsNotAProviderRequest() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -420,7 +464,7 @@ class ManagedTaskHostTest final : public QObject {
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
         QTRY_COMPARE(turns(log), 1);
         const auto start =
-            command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "approved"}));
+            command(host, "session.task.start", process(cwd, task_commands::print("approved")));
         QVERIFY2(start.value("ok").toBool(),
                  qPrintable(QJsonDocument(start).toJson(QJsonDocument::Compact)));
         const auto id = start.value("task").toObject().value("task_id").toString();
@@ -452,6 +496,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void processCompletionUsesDurableOwnerWakeAndNeverDuplicatesInference() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -461,7 +506,7 @@ class ManagedTaskHostTest final : public QObject {
         CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &adapter);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
-        const auto input = process(cwd, {"/usr/bin/printf", "hello"});
+        const auto input = process(cwd, task_commands::print("hello"));
         const auto started = command(host, "session.task.start", input);
         QVERIFY2(started.value("ok").toBool(),
                  qPrintable(started.value("error_message").toString()));
@@ -496,6 +541,7 @@ class ManagedTaskHostTest final : public QObject {
     // ADR 0127 §7a: a job held behind its root's full slots wakes its idle owner once with a
     // notice that names why, before the job's timeout and through the durable wake path.
     void queuedJobWakesItsOwnerOnceWithANoticeBeforeItsTimeout() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -507,7 +553,7 @@ class ManagedTaskHostTest final : public QObject {
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
         QStringList holders;
         for (int i = 0; i < BackgroundTaskLedger::rootSlotLimit; ++i) {
-            auto input = process(cwd, {"/bin/sleep", "30"});
+            auto input = process(cwd, task_commands::sleepFor(30));
             input.insert("client_request_id", "holder" + QString::number(i));
             input.insert("timeout_ms", 60000);
             const auto started = command(host, "session.task.start", input);
@@ -517,7 +563,7 @@ class ManagedTaskHostTest final : public QObject {
         }
         for (const auto& id : holders)
             QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "running", 6000);
-        auto input = process(cwd, {"/usr/bin/printf", "late"});
+        auto input = process(cwd, task_commands::print("late"));
         input.insert("client_request_id", "queued");
         input.insert("timeout_ms", 4000);
         const auto started = command(host, "session.task.start", input);
@@ -559,6 +605,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void teamFencesReportOneHeldWakeAndResumeIt() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(bool, budget);
         QFETCH(bool, restart);
         QFETCH(bool, read);
@@ -646,7 +693,7 @@ class ManagedTaskHostTest final : public QObject {
             SessionHost host(&journal, &adapter);
             const auto stop = qScopeGuard([&] { adapter.stop(); });
             const auto started =
-                command(host, "session.task.start", process(cwd, {"/usr/bin/printf", "done"}));
+                command(host, "session.task.start", process(cwd, task_commands::print("done")));
             QVERIFY(started.value("ok").toBool());
             taskId = started.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE_WITH_TIMEOUT(notices(journal).size(), 1, 6000);
@@ -683,6 +730,7 @@ class ManagedTaskHostTest final : public QObject {
     // checkout is not ready, as after any pause of more than ten seconds, waits for it and
     // then wakes the leader; it does not end as a follow-up that could not start.
     void leaderWakeWaitsForItsIntegrationCheckout() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto root = QFileInfo(directory.path()).canonicalFilePath();
@@ -711,7 +759,7 @@ class ManagedTaskHostTest final : public QObject {
         const auto stop = qScopeGuard([&] { adapter.stop(); });
 
         const auto started =
-            command(host, "session.task.start", process(repo, {"/usr/bin/printf", "done"}));
+            command(host, "session.task.start", process(repo, task_commands::print("done")));
         QVERIFY2(started.value("ok").toBool(), QJsonDocument(started).toJson().constData());
         const auto taskId = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 15000);
@@ -725,6 +773,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void stoppedOwnerKeepsProcessAndHoldsWakeUntilExplicitUserTurn() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -777,7 +826,8 @@ class ManagedTaskHostTest final : public QObject {
         QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
         QTRY_COMPARE(turns(log), 1);
         milestones.insert("before_task_start", elapsed.elapsed());
-        const auto start = command(host, "session.task.start", process(cwd, {"/bin/sleep", "2"}));
+        const auto start =
+            command(host, "session.task.start", process(cwd, task_commands::sleepFor(2)));
         id = start.value("task").toObject().value("task_id").toString();
         milestones.insert("accepted", elapsed.elapsed());
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "running", 4000);
@@ -823,7 +873,7 @@ class ManagedTaskHostTest final : public QObject {
         const auto token = host.agentToken("owner");
         QVERIFY(!token.isEmpty());
         QJsonObject result;
-        auto forged = process(cwd, {"/bin/sleep", "60"});
+        auto forged = process(cwd, task_commands::sleepFor(60));
         forged.insert("owner_session_id", "other");
         host.handleAgentCommandDeferred(token, "session.task.start", forged,
                                         [&](const QJsonObject& value) { result = value; });
@@ -836,6 +886,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void providerExitDoesNotOwnTheProcessJobLifetime() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -849,7 +900,9 @@ class ManagedTaskHostTest final : public QObject {
         QTRY_COMPARE(turns(log), 1);
         const auto started = command(
             host, "session.task.start",
-            process(cwd, {"/bin/sh", "-c", "printf started > marker; sleep 1; printf survived"}));
+            process(cwd, task_commands::script(
+                             "printf started > marker; sleep 1; printf survived",
+                             {"write", "marker", "started", "sleep", "1", "print", "survived"})));
         const auto id = started.value("task").toObject().value("task_id").toString();
         QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("state"), "running", 6000);
         QTRY_VERIFY(QFileInfo::exists(directory.filePath("marker")));
@@ -877,6 +930,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void successfulDescendantResumesParkedChild() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(int, fillers);
         QFETCH(bool, deferProviderStart);
         QTemporaryDir directory;
@@ -922,7 +976,7 @@ class ManagedTaskHostTest final : public QObject {
                                .toString();
         QStringList occupied;
         for (int i = 0; i < fillers; ++i) {
-            auto input = process(cwd, {"/bin/sleep", "60"});
+            auto input = process(cwd, task_commands::sleepFor(60));
             input.insert("client_request_id", "filler-" + QString::number(i));
             input.insert("timeout_ms", 60000);
             const auto reply = command(host, "session.task.start", input);
@@ -932,7 +986,7 @@ class ManagedTaskHostTest final : public QObject {
             QTRY_COMPARE_WITH_TIMEOUT(task(host, other).value("state"), "running", 7000);
         }
         const auto descendant = command(host, "session.task.start",
-                                        process(cwd, {"/usr/bin/printf", "child result"}), child);
+                                        process(cwd, task_commands::print("child result")), child);
         const auto leaf = descendant.value("task").toObject().value("task_id").toString();
         QVERIFY2(!leaf.isEmpty(), qPrintable(QJsonDocument(descendant).toJson()));
         const auto failureDiagnostics = qScopeGuard([&] {
@@ -984,6 +1038,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void failedChildCancelsDescendantsWithoutReceivingTheirWake() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -1007,7 +1062,7 @@ class ManagedTaskHostTest final : public QObject {
                                .value("child_session_id")
                                .toString();
         const auto descendant =
-            command(host, "session.task.start", process(cwd, {"/bin/sleep", "15"}), child)
+            command(host, "session.task.start", process(cwd, task_commands::sleepFor(15)), child)
                 .value("task")
                 .toObject()
                 .value("task_id")

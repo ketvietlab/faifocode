@@ -3,6 +3,7 @@
 #include "RemoteControlFixture.h"
 #include "cloud-privacy/StalledTlsRelay.h"
 #include <memory>
+#include <optional>
 
 using faifocode::testing::Identity;
 using Relay = faifocode::testing::StalledTlsRelay;
@@ -18,7 +19,8 @@ struct Outcome {
 class RemoteStalledTransportTest final : public QObject {
     Q_OBJECT
 
-    Identity identity_;
+    // Made after the TLS backend is chosen: a certificate object makes Qt choose one.
+    std::optional<Identity> identity_;
     std::unique_ptr<Relay> relay_;
     std::unique_ptr<ControlV2Client> client_;
 
@@ -35,14 +37,15 @@ class RemoteStalledTransportTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        faifocode::testing::useShippedTlsBackend();
         identity_ = faifocode::testing::localhostIdentity();
-        QVERIFY(!identity_.certificate.isNull());
-        QVERIFY(!identity_.key.isNull());
-        faifocode::testing::trust(identity_);
+        QVERIFY(!identity_->certificate.isNull());
+        QVERIFY(!identity_->key.isNull());
+        faifocode::testing::trust(*identity_);
     }
 
     void init() {
-        relay_ = std::make_unique<Relay>(identity_);
+        relay_ = std::make_unique<Relay>(*identity_);
         client_ = std::make_unique<ControlV2Client>(
             QUrl(QStringLiteral("https://localhost:%1").arg(relay_->serverPort())));
         RemoteControlTestAccess::requestTimeout(*client_, 700);
@@ -67,7 +70,7 @@ class RemoteStalledTransportTest final : public QObject {
 
         const auto next = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(next->done, 5000);
-        QCOMPARE(next->status, 202);
+        QVERIFY2(next->status == 202, qPrintable(next->error));
         QVERIFY(next->error.isEmpty());
         QCOMPARE(relay_->connections, 2);
     }
@@ -77,7 +80,7 @@ class RemoteStalledTransportTest final : public QObject {
         relay_->hangingPaths.insert("/v2/mobile/worktrees");
         const auto warm = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(warm->done, 5000);
-        QCOMPARE(warm->status, 202);
+        QVERIFY2(warm->status == 202, qPrintable(warm->error));
         const auto hanging = send("/v2/mobile/worktrees");
         const auto answered = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(hanging->done && answered->done, 5000);
@@ -87,7 +90,7 @@ class RemoteStalledTransportTest final : public QObject {
 
         const auto next = send("/v2/mobile/sessions");
         QTRY_VERIFY_WITH_TIMEOUT(next->done, 5000);
-        QCOMPARE(next->status, 202);
+        QVERIFY2(next->status == 202, qPrintable(next->error));
         QCOMPARE(relay_->connections, before);
     }
 };

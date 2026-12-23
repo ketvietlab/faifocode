@@ -8,10 +8,41 @@
 #include <QSignalBlocker>
 #include <QStyleHints>
 #include <QtConcurrentRun>
+#ifdef Q_OS_WIN
+#include <QTimer>
+#include <QWindow>
+#include <windows.h>
+#endif
 
 namespace faifocode {
 namespace {
 bool systemDark() { return qApp->styleHints()->colorScheme() == Qt::ColorScheme::Dark; }
+
+#ifdef Q_OS_WIN
+// Windows 10 and Server keep a title bar's old colour until the window's activation changes, so
+// replay that once Qt has set the new one.
+void repaintWindowFrames() {
+    if (QGuiApplication::platformName() != u"windows")
+        return;
+    for (auto* window : QGuiApplication::topLevelWindows()) {
+        if (window->handle() == nullptr || !window->isVisible())
+            continue;
+        const auto handle = reinterpret_cast<HWND>(window->winId());
+        const WPARAM active = GetActiveWindow() == handle;
+        SendMessageW(handle, WM_NCACTIVATE, !active, 0);
+        SendMessageW(handle, WM_NCACTIVATE, active, 0);
+    }
+}
+#endif
+
+// Windows paints the native title bar from Qt's color scheme, which otherwise tracks only the
+// system setting. Unknown drops the override, so systemDark() reads Windows again.
+void setWindowFrameScheme([[maybe_unused]] Qt::ColorScheme scheme) {
+#if defined(Q_OS_WIN)
+    qApp->styleHints()->setColorScheme(scheme);
+    QTimer::singleShot(0, qApp, &repaintWindowFrames);
+#endif
+}
 } // namespace
 ThemeSchemeController::Prepared ThemeSchemeController::prepare(ColorScheme scheme) {
     scheme = resolveColorScheme(scheme);
@@ -122,8 +153,11 @@ bool ThemeSchemeController::useKitSystem() const {
            wanted.darkSchemeId == u"builtin-dark";
 }
 void ThemeSchemeController::request() {
-    const auto generation = ++generation_;
     const auto wanted = previewSelection_.value_or(selection());
+    // Before the generation is taken: dropping an override can report a system change at once.
+    if (!previewScheme_ && wanted.followSystem)
+        setWindowFrameScheme(Qt::ColorScheme::Unknown);
+    const auto generation = ++generation_;
     const auto fallback =
         wanted.followSystem && systemDark() ? SchemeKind::Dark : SchemeKind::Light;
     const auto id = wanted.followSystem
@@ -181,5 +215,9 @@ void ThemeSchemeController::publish(Prepared prepared, quint64 generation) {
     const auto rejected = appearance.setColorOverrides(branch, prepared_.overrides);
     Q_ASSERT(rejected.isEmpty());
     publishing_ = false;
+    const auto wanted = previewSelection_.value_or(selection());
+    if (previewScheme_ || !wanted.followSystem)
+        setWindowFrameScheme(prepared_.palette.dark ? Qt::ColorScheme::Dark
+                                                    : Qt::ColorScheme::Light);
 }
 } // namespace faifocode

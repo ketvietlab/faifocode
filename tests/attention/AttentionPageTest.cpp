@@ -229,8 +229,8 @@ class AttentionPageTest final : public QObject {
         Entry entry{.key = "local/pull/acme/shop#4",
                     .machineId = "local",
                     .title = "Acme/Shop #4",
-                    .facts = {{.kind = Kind::PullRequest, .id = "pull/acme/shop#4", .title = "x"}},
-                    .choices = {{"s1", "One"}, {"s2", "Two"}}};
+                    .choices = {{"s1", "One"}, {"s2", "Two"}},
+                    .facts = {{.kind = Kind::PullRequest, .id = "pull/acme/shop#4", .title = "x"}}};
         EntryRow row(entry, true, false, nullptr);
         row.resize(500, 120);
         row.show();

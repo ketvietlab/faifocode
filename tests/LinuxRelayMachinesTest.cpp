@@ -362,10 +362,83 @@ class LinuxRelayMachinesTest : public QObject {
         QVERIFY(!row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineToggle")));
         auto* note = row->findChild<QLabel*>(QStringLiteral("linuxMachinePresence"));
         QVERIFY(note);
-        QVERIFY(note->text().contains(QStringLiteral("Relay access")));
-        QVERIFY(note->text().contains(QStringLiteral("KetSuite account")));
-        QVERIFY(note->text().contains(QStringLiteral("SSH stays free")));
+        QVERIFY(note->text().contains(remote::relayAccessHint()));
+        QVERIFY(note->text().contains(QStringLiteral("Use SSH, which is free")));
         delete row;
+    }
+
+    void lostAccessEndsTheLinksAndReturningAccessStartsThem() {
+        LinuxMachineModel model;
+        model.setBackendsAttached(true);
+        LinuxRelayMachines relay(&model, factory());
+        relay.setEnabled(true);
+        const LinuxRelayListing first{QStringLiteral("relay-1"), pinned, QStringLiteral("builder"),
+                                      QDateTime::currentDateTimeUtc()};
+        relay.setListed({first});
+        FakeRelayLink* link = links_.value(QStringLiteral("relay-1"));
+        link->setPending(2);
+        relay.endAccess();
+        relay.endAccess();
+        QCOMPARE(link->accessEnds, 1);
+        QCOMPARE(link->disconnects, 0);
+        QCOMPARE(link->connects, 1);
+        auto machine = model.machines().first();
+        QVERIFY(!machine.connectable);
+        QCOMPARE(machine.error, Error::None);
+        QCOMPARE(machine.pendingCommands, 0);
+        QCOMPARE(linuxMachineBadgeText(machine, true), QStringLiteral("Needs Pro"));
+        // A host listed meanwhile keeps nothing from before either.
+        relay.setListed({first,
+                         {QStringLiteral("relay-2"), QStringLiteral("SHA256:other"),
+                          QStringLiteral("second"), QDateTime::currentDateTimeUtc()}});
+        QCOMPARE(links_.value(QStringLiteral("relay-2"))->accessEnds, 1);
+        QCOMPARE(links_.value(QStringLiteral("relay-2"))->connects, 0);
+        relay.setEnabled(true);
+        QCOMPARE(link->connects, 2);
+        QCOMPARE(links_.value(QStringLiteral("relay-2"))->connects, 1);
+        machine = model.machines().first();
+        QCOMPARE(machine.state, State::Connected);
+        QVERIFY(machine.connectable);
+    }
+
+    void sshStaysUsableWithoutRelayAccess() {
+        LinuxMachineModel model;
+        model.setBackendsAttached(true);
+        LinuxRelayMachines relay(&model, factory());
+        relay.setEnabled(true);
+        relay.setListed({{QStringLiteral("relay-1"), pinned, QStringLiteral("builder"),
+                          QDateTime::currentDateTimeUtc()}});
+        LinuxMachine ssh;
+        ssh.id = pinned;
+        ssh.name = QStringLiteral("builder");
+        ssh.route = Route::Ssh;
+        ssh.sshTarget = QStringLiteral("dev@builder");
+        ssh.state = State::Connected;
+        model.setSshMachines({ssh});
+        relay.endAccess();
+        auto machine = model.machines().first();
+        QCOMPARE(machine.route, Route::Ssh);
+        QCOMPARE(machine.state, State::Connected);
+        QVERIFY(machine.connectable);
+        QVERIFY(machine.relayFailure.isEmpty());
+        // SSH fails: the row keeps SSH and its Connect, and says why the Relay cannot help.
+        ssh.state = State::Offline;
+        ssh.error = Error::Other;
+        ssh.errorText = QStringLiteral("Connection refused");
+        model.setSshMachines({ssh});
+        machine = model.machines().first();
+        QCOMPARE(machine.route, Route::Ssh);
+        QCOMPARE(machine.relayFailure, remote::relayAccessHint());
+        QWidget window;
+        auto* row = makeLinuxMachineRow(machine, &model, &window);
+        QVERIFY(row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineToggle")));
+        auto* note = row->findChild<QLabel*>(QStringLiteral("linuxMachineRelayFailure"));
+        QVERIFY(note);
+        QVERIFY(note->text().contains(remote::relayAccessHint()));
+        delete row;
+        // Access is back: the Relay stands in again.
+        relay.setEnabled(true);
+        QCOMPARE(model.machines().first().route, Route::Relay);
     }
 
     void eachHostHasItsOwnOutboxFile() {

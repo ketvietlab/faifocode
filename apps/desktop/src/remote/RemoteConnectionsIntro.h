@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QColor>
+#include <QImage>
+#include <QRect>
 #include <QWidget>
 
 class QBoxLayout;
@@ -25,6 +27,12 @@ class RemoteConnectionsIntro final : public QWidget {
         QColor glow, page, border, strong, panel, muted;
         bool dark{false};
     };
+
+    // Where the desktop capture, taken on macOS, names the machine and the quick search keys.
+    static constexpr QRect captureMachineArea{8, 251, 134, 20};
+    static constexpr QRect captureShortcutArea{120, 58, 108, 18};
+    // The desktop capture with those two labels as this system has them.
+    [[nodiscard]] static QImage desktopCapture(bool dark, const QFont& font);
 
     explicit RemoteConnectionsIntro(QWidget* parent = nullptr);
     [[nodiscard]] QAbstractButton* signInButton() const { return signIn_; }

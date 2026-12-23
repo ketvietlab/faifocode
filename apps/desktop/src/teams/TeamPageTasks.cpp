@@ -14,6 +14,7 @@
 #include "teams/TeamTaskSteps.h"
 
 #include <algorithm>
+#include <memory>
 
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -42,6 +43,35 @@ QString hex(const QStringView token) {
     return faifo::Tokens::color(token, faifo::Appearance::instance().theme()).name(QColor::HexArgb);
 }
 
+// The state as the kit's badge, over the cell whose text the delegate leaves out.
+QWidget* stateCell(const QString& state, QWidget* parent) {
+    auto* cell = new QWidget(parent);
+    cell->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto* line = new QHBoxLayout(cell);
+    line->setContentsMargins(px(8), 0, px(8), 0);
+    line->setSpacing(px(6));
+    line->addWidget(new faifo::Badge(team_states::label(state), stateTone(state), cell));
+    line->addStretch();
+    return cell;
+}
+
+// Room for every state, shown now or not: a task that changes state moves no column.
+int stateColumnWidth(QWidget* parent) {
+    int width = px(96);
+    for (const QString& state : team_states::all()) {
+        const std::unique_ptr<QWidget> cell(stateCell(state, parent));
+        width = qMax(width, cell->sizeHint().width());
+    }
+    return width;
+}
+
+// Porto Faifo draws proportional figures: with even ones a count keeps its width as it changes.
+void useTabularFigures(QWidget* widget) {
+    QFont figures;
+    figures.setFeature(QFont::Tag("tnum"), 1);
+    widget->setFont(figures);
+}
+
 } // namespace
 
 void TeamPage::buildTasks(const QJsonObject& team) {
@@ -64,6 +94,7 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     // window of its own for a moment (T-6, finding A3).
     QWidget* filter = nullptr;
     auto* segments = new faifo::SegmentedControl(labels, column_);
+    useTabularFigures(segments);
     segmentedWidth_ = segments->sizeHint().width();
     segmented_ = filterFits();
     if (segmented_) {
@@ -73,6 +104,7 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     } else {
         delete segments;
         auto* select = new faifo::Select(column_);
+        useTabularFigures(select);
         select->addItems(labels);
         select->setCurrentIndex(current);
         connect(select, &QComboBox::activated, this, choose);
@@ -174,7 +206,7 @@ void TeamPage::fillTasks() {
             shown.append(value.toObject());
     tasks_->setRowCount(0); // also drops the badges of the rows before
     tasks_->setRowCount(static_cast<int>(shown.size()));
-    int stateWidth = px(96);
+    int stateWidth = stateColumnWidth(tasks_);
     for (int row = 0; row < shown.size(); ++row) {
         const QJsonObject& task = shown.at(row);
         const int criteria =
@@ -210,14 +242,8 @@ void TeamPage::fillTasks() {
             }
             tasks_->setItem(row, column, item);
         }
-        // The state as the kit's badge, over the cell whose text the delegate leaves out.
-        auto* cell = new QWidget(tasks_);
-        cell->setAttribute(Qt::WA_TransparentForMouseEvents);
-        auto* line = new QHBoxLayout(cell);
-        line->setContentsMargins(px(8), 0, px(8), 0);
-        line->setSpacing(px(6));
-        line->addWidget(new faifo::Badge(team_states::label(stateId), stateTone(stateId), cell));
-        line->addStretch();
+        // Only a state this version does not know can still need more room.
+        QWidget* cell = stateCell(stateId, tasks_);
         stateWidth = qMax(stateWidth, cell->sizeHint().width());
         tasks_->setCellWidget(row, team_page::TaskRows::kStateColumn, cell);
     }

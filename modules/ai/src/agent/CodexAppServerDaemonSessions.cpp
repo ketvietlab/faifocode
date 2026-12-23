@@ -235,13 +235,20 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         return;
     }
     if (method == QStringLiteral("thread/start")) {
-        const QString sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        // A first message with images already has its conversation (session.prepare).
+        QString sessionId = params.value(QStringLiteral("preparedSessionId")).toString();
+        if (sessionId.isEmpty())
+            sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         DaemonSession session;
         session.cwd = params.value(QStringLiteral("cwd")).toString();
         session.options = params;
-        session.windowReady = true;
+        // Images can take until the user reads another conversation: that one stays the live one,
+        // and this one loads its window when it is opened.
+        const bool background = params.value(QStringLiteral("background")).toBool();
+        session.windowReady = !background;
         daemonSessions_.insert(sessionId, session);
-        daemonRestorePrioritySession_ = sessionId;
+        if (!background)
+            daemonRestorePrioritySession_ = sessionId;
         callback({{QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), sessionId},
                                                          {QStringLiteral("turns"), QJsonArray{}}}}},
                  {});
@@ -357,30 +364,23 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                 break;
             }
         }
-        QJsonObject options;
-        for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
-            QString value = params.value(key).toString();
-            if (value.isEmpty()) {
-                value = found->options.value(key).toString();
-            }
-            if (!value.isEmpty()) {
-                options.insert(key, value);
-            }
-        }
+        const auto option = [&params, &found](const QString& key) {
+            const QString value = params.value(key).toString();
+            return value.isEmpty() ? found->options.value(key).toString() : value;
+        };
         const QString sandboxType = params.value(QStringLiteral("sandboxPolicy"))
                                         .toObject()
                                         .value(QStringLiteral("type"))
                                         .toString();
-        options.insert(QStringLiteral("permission"),
-                       sandboxType == QStringLiteral("readOnly") ? QStringLiteral("read-only")
-                       : sandboxType == QStringLiteral("dangerFullAccess")
-                           ? QStringLiteral("danger-full-access")
-                           : QStringLiteral("workspace-write"));
         const QString provider = params.value(QStringLiteral("provider"))
                                      .toString(found->options.value(QStringLiteral("provider"))
                                                    .toString(QStringLiteral("codex")));
-        if (!provider.isEmpty())
-            options.insert(QStringLiteral("provider"), provider);
+        // A prepared conversation was given its options then, and its first turn takes them.
+        const QJsonObject options =
+            params.value(QStringLiteral("preparedSession")).toBool()
+                ? QJsonObject{}
+                : daemonTurnOptions(option(QStringLiteral("model")),
+                                    option(QStringLiteral("effort")), sandboxType, provider);
         const auto retry = params.value("retryStart").toObject();
         const auto generation =
             retry.isEmpty() ? found->generation : retry.value("generation").toInteger();
@@ -419,6 +419,9 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             }
             payload.insert("input", input);
         }
+        if (const auto staged = params.value(QStringLiteral("attachmentIds")).toArray();
+            !staged.isEmpty())
+            payload.insert(QStringLiteral("attachment_ids"), staged);
         const auto commandId = payload.value("client_message_id").toString();
         found->turnStartInFlight = true;
         daemon_->call(
@@ -489,13 +492,17 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             prompt = input.first().toObject().value(QStringLiteral("text")).toString();
         }
         // The whole input goes along: the daemon hands its images to the provider.
-        daemon_->call(
-            QStringLiteral("session.steer"),
-            {{QStringLiteral("prompt"), prompt},
-             {QStringLiteral("display_text"), params.value(QStringLiteral("displayText"))},
-             {QStringLiteral("input"), input},
-             {"expected_context_revision", found->contextRevision}},
-            sessionId, found->generation, std::move(callback));
+        QJsonObject payload{
+            {QStringLiteral("prompt"), prompt},
+            {QStringLiteral("display_text"), params.value(QStringLiteral("displayText"))},
+            {QStringLiteral("input"), input},
+            {"expected_context_revision", found->contextRevision},
+            {QStringLiteral("expected_turn_id"), params.value(QStringLiteral("expectedTurnId"))}};
+        if (const auto staged = params.value(QStringLiteral("attachmentIds")).toArray();
+            !staged.isEmpty())
+            payload.insert(QStringLiteral("attachment_ids"), staged);
+        daemon_->call(QStringLiteral("session.steer"), payload, sessionId, found->generation,
+                      std::move(callback));
         return;
     }
     if (method == QStringLiteral("turn/interrupt")) {
@@ -551,6 +558,12 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
 qint64 CodexAppServer::daemonSessionCursor(const QString& sessionId, qint64 generation) const {
     const auto found = daemonSessions_.constFind(sessionId);
     return found != daemonSessions_.cend() && found->generation == generation ? found->cursor : 0;
+}
+
+void CodexAppServer::forgetDaemonSession(const QString& sessionId) {
+    daemonSessions_.remove(sessionId);
+    if (daemonRestorePrioritySession_ == sessionId)
+        daemonRestorePrioritySession_.clear();
 }
 
 void CodexAppServer::markDaemonSessionSeen(const QString& sessionId, const qint64 cursor,
