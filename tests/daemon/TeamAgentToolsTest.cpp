@@ -1236,6 +1236,85 @@ class TeamAgentToolsTest final : public QObject {
                  reason == "user" ? QStringList{"user_stopped"} : QStringList{});
     }
 
+    void aStopKeptWhileACompactionStartsStaysWithWhoAskedForIt_data() {
+        aStopKeptWhileTheTurnStartsStaysWithWhoAskedForIt_data();
+    }
+
+    // ADR 0139: a compaction is a turn as well. The leader's stop of it is no user's Stop, so what
+    // the member waits for stays.
+    void aStopKeptWhileACompactionStartsStaysWithWhoAskedForIt() {
+        QFETCH(QString, provider);
+        QFETCH(QStringList, stops);
+        QFETCH(QString, reason);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", provider);
+        QVERIFY(!team.id.isEmpty());
+        const auto accepted = [](const QJsonObject& answer) {
+            if (!answer.value("ok").toBool())
+                qWarning().noquote() << text(answer);
+            return answer.value("ok").toBool();
+        };
+        // The user assigns: the leader's assignments are held until the plan is approved.
+        QVERIFY(accepted(
+            command(fixture, "team.task.create", {{"team_id", team.id}, {"title", "First"}})));
+        QVERIFY(accepted(
+            command(fixture, "team.task.assign",
+                    {{"team_id", team.id}, {"task_id", "T-1"}, {"owner", team.developer}})));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed"), 1, 8000);
+        QTRY_COMPARE_WITH_TIMEOUT(state(fixture, team.developer), QStringLiteral("ready"), 5000);
+        QVERIFY(accepted(fixture.agents(team.developer, "agents.team_task_update",
+                                        {{"task_id", "T-1"}, {"state", "in_progress"}})));
+        QVERIFY(accepted(fixture.agents(team.developer, "agents.team_wait",
+                                        {{"task_id", "T-1"}, {"reason", "CI"}, {"minutes", 5}})));
+        const auto waitsFor = [&] {
+            const QJsonArray tasks =
+                fixture.agents(team.leader, "agents.team_status").value("tasks").toArray();
+            return tasks.first()
+                .toObject()
+                .value("owner")
+                .toObject()
+                .value("wait_reason")
+                .toString();
+        };
+        QCOMPARE(waitsFor(), QStringLiteral("CI"));
+
+        const QString log = provider == "claude" ? fixture.claudeLog : fixture.codexLog;
+        QVERIFY(touch(log + ".held-start-compact"));
+        // The task has its own worktree, so the conversation's context has moved on.
+        qint64 revision = 0;
+        for (const StoredSession& session : fixture.journal->sessions())
+            if (session.id == team.developer)
+                revision = session.contextRevision;
+        QVERIFY(accepted(fixture.host->handleCommand(
+            request("session.compact", {{"expected_context_revision", revision}}, team.developer,
+                    1),
+            "desktop-test")));
+        // The provider has the command and has not said that its turn started.
+        QTRY_VERIFY_WITH_TIMEOUT(logText(log).contains("\ncompact:"), 5000);
+        for (const QString& by : std::as_const(stops))
+            QVERIFY(accepted(
+                by == "user"
+                    ? fixture.host->handleCommand(
+                          request("session.interrupt", {}, team.developer, 1), "desktop-test")
+                    : fixture.agents(team.leader, "agents.team_member_interrupt",
+                                     {{"member", fixture.number(team.developer)},
+                                      {"text", "Use the new API instead"},
+                                      {"reason", "wrong_way"}})));
+        QVERIFY(!logText(log).contains("\ninterrupt:"));
+        QCOMPARE(waitsFor(), QStringLiteral("CI"));
+        QVERIFY(touch(log + ".start"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") >= 2, 5000);
+        const QJsonObject ended = fixture.payloads(team.developer, "turn.completed").at(1);
+        QCOMPARE(ended.value("compaction").toString(), QStringLiteral("manual"));
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("reason").toString(), reason);
+        QCOMPARE(ended.contains("stopped_by"), reason == "leader");
+        QCOMPARE(waitsFor(), reason == "leader" ? QStringLiteral("CI") : QString());
+        QCOMPARE(heldWakes(fixture, team.developer),
+                 reason == "user" ? QStringList{"user_stopped"} : QStringList{});
+    }
+
     // Codex can repeat the start of a turn that has ended while the next one is starting.
     void aLateStartOfTheTurnBeforeLeavesAKeptStop() {
         Fixture fixture;

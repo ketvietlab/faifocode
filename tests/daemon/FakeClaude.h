@@ -166,6 +166,21 @@ for line in sys.stdin:
         result={'turn': {'id': turn_id}, 'thread': {'id': thread_id}}
         if params.get('managedTransportEpoch'):
             result['managedTransportEpoch']=params['managedTransportEpoch']
+        if params.get('compact') and os.path.exists(log_path + '.held-start-compact'):
+            # The turn is answered and started once the test makes the file; it then runs until
+            # stopped.
+            log('compact:' + session_id)
+            def held_compact(message_id=message_id, result=result, session_id=session_id,
+                             turn_id=turn_id, thread_id=thread_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                hanging[session_id] = turn_id
+                emit({'id': message_id, 'result': result})
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'turn.started',
+                    'payload': {'turn_id': turn_id, 'thread_id': thread_id}}})
+            threading.Thread(target=held_compact, daemon=True).start()
+            continue
         emit({'id': message_id, 'result': result})
         params['prompt'] = params.get('prompt', '').split('\n\n<faifocode_response_preferences>')[0]
         if params.get('compact'):

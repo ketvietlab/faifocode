@@ -700,22 +700,6 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     session.interruptPending = false;
     QJsonObject completed{{QStringLiteral("status"), status}};
-    // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
-    // the reply the conversation waits for, and its work report, as they were.
-    if (!session.compactionSource.isEmpty()) {
-        completed.insert(QStringLiteral("compaction"), session.compactionSource);
-        // The command ending is not proof that the context shrank; the provider's marker is.
-        if (session.compactionSource == QStringLiteral("manual"))
-            completed.insert(QStringLiteral("compacted"), session.nativeCompactedThisTurn);
-        if (std::exchange(session.stopRequested, false) &&
-            (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
-            completed.insert(QStringLiteral("reason"), QStringLiteral("user"));
-        session.stoppedBy.clear();
-        session.lastAnswerText.clear();
-        session.decisionRequested = false;
-        session.turnDecision = {};
-        return completed;
-    }
     // Only an interrupted end is the Stop's; a turn that finished first keeps its own status.
     const QString stoppedBy = std::exchange(session.stoppedBy, QString{});
     if (std::exchange(session.stopRequested, false) &&
@@ -726,6 +710,18 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
                          byLeader ? QStringLiteral("leader") : QStringLiteral("user"));
         if (byLeader)
             completed.insert(QStringLiteral("stopped_by"), QStringLiteral("leader"));
+    }
+    // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
+    // the reply the conversation waits for, and its work report, as they were.
+    if (!session.compactionSource.isEmpty()) {
+        completed.insert(QStringLiteral("compaction"), session.compactionSource);
+        // The command ending is not proof that the context shrank; the provider's marker is.
+        if (session.compactionSource == QStringLiteral("manual"))
+            completed.insert(QStringLiteral("compacted"), session.nativeCompactedThisTurn);
+        session.lastAnswerText.clear();
+        session.decisionRequested = false;
+        session.turnDecision = {};
+        return completed;
     }
     // Only the actual end row publishes pending data. A page containing this row is
     // self-contained, and an older turn's ledger can never become this turn's report.

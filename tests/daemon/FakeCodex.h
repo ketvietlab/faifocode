@@ -451,6 +451,16 @@ for line in sys.stdin:
                 'threadId': thread_id, 'turnId': turn_id, 'willRetry': False,
                 'error': {'message': 'Fixture compaction failed before turn/started'}}})
             continue
+        if os.path.exists(log_path + '.held-start-compact'):
+            # turn/started follows once the test makes the file; it then runs until stopped.
+            def held_compact(thread_id=thread_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                held_compactions[turn_id] = thread_id
+                emit({'method': 'turn/started', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
+            threading.Thread(target=held_compact, daemon=True).start()
+            continue
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
         if os.path.exists(log_path + '.hold-compact'):
