@@ -301,6 +301,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorRepository.cpp
     src/teams/TeamCoordinatorReviews.cpp
     src/teams/TeamCoordinatorReviewTools.cpp
+    src/teams/TeamCoordinatorSeverities.cpp
     src/teams/TeamCoordinatorTamper.cpp
     src/teams/TeamCoordinatorReviewers.cpp
     src/teams/TeamCoordinatorTasks.cpp

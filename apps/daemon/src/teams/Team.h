@@ -380,6 +380,20 @@ struct Relocation final {
     bool operator==(const Relocation&) const = default;
 };
 
+// A counted verdict whose finding severities the daemon could not read (ADR 0132). It is kept
+// here, not on the task yet, while its reviewer is asked once for them: the task stays In
+// review, in the same round, and the verdict is recorded with the answer or without it.
+struct UngradedVerdict final {
+    QString text;
+    bool noFindings{false};
+    // The commit it was given for.
+    QString head;
+    // The comment it left on the pull request, when it was reviewed there.
+    bool posted{false};
+    QString commentUrl;
+    QString commentError;
+};
+
 // T-23: one reviewer's share of the reviews (ADR 0114 §2): the task it reviews, the request
 // that review is bound to, and the tasks waiting for it, first in first out. A team keeps
 // one per reviewer, in the order the reviewers joined.
@@ -391,6 +405,8 @@ struct ReviewSlot final {
     // journal written before reviews were bound to their request.
     QString message;
     QStringList queue;
+    // Set while `message` asks for the severities of this verdict, not for a review.
+    std::optional<UngradedVerdict> ungraded;
 };
 
 struct Team final {

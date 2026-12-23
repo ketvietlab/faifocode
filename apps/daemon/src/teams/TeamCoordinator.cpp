@@ -152,15 +152,23 @@ void TeamCoordinator::load() {
             if (slot.reviewing.isEmpty() || slot.message.isEmpty())
                 continue;
             auto request = journal_->agentMessage(slot.message);
-            if (!request || request->kind != QStringLiteral("review") ||
-                !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
-                request->state != QStringLiteral("delivered"))
+            if (slot.ungraded) {
+                // The verdict is known; only its severities were asked for. Unless that
+                // request can still be answered, the verdict is recorded without them.
+                if (severitiesStillComing(*this->team(id), slot, request))
+                    continue;
+            } else if (!request || request->kind != QStringLiteral("review") ||
+                       !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
+                       request->state != QStringLiteral("delivered")) {
                 continue;
+            }
             const QString reason = QStringLiteral("daemon_restart");
             reviewFinished(slot.reviewer, slot.message, {}, false, reason);
             const ReviewSlot* current = this->team(id)->reviewSlot(slot.reviewer);
             if (current && current->message == slot.message)
                 continue; // The journal refused the board change; retry on the next load.
+            if (!request || request->state != QStringLiteral("delivered"))
+                continue;
             request->state = QStringLiteral("failed");
             request->error = reason;
             if (!journal_->updateAgentMessage(*request))
@@ -316,6 +324,14 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
+    // A verdict kept while its severities are asked for is the daemon's working state.
+    QJsonArray reviews = json.value(QStringLiteral("reviews")).toArray();
+    for (QJsonValueRef value : reviews) {
+        QJsonObject slot = value.toObject();
+        slot.remove(QStringLiteral("ungraded"));
+        value = slot;
+    }
+    json.insert(QStringLiteral("reviews"), reviews);
     QJsonArray decisions;
     qsizetype answered = 0;
     for (auto it = team.decisions.crbegin(); it != team.decisions.crend(); ++it) {

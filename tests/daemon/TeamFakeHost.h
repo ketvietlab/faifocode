@@ -365,11 +365,18 @@ inline ReviewSlot firstReviews(const Team& team) {
 }
 
 // The reviewer `session` answers the request its review in flight is bound to.
+// Findings without a readable severity block make the team ask the reviewer once more; unless a
+// test is about that question, it stays without an answer.
 inline void finishReview(TeamCoordinator& teams, const QString& session, const QString& text,
                          const bool noFindings, const QString& failure = {}) {
     const Team* team = teams.teamOf(session);
     const ReviewSlot* slot = team ? team->reviewSlot(session) : nullptr;
     teams.reviewFinished(session, slot ? slot->message : QString{}, text, noFindings, failure);
+    team = teams.teamOf(session);
+    slot = team ? team->reviewSlot(session) : nullptr;
+    if (slot && slot->ungraded)
+        teams.reviewFinished(session, QString(slot->message), {}, false,
+                             QStringLiteral("no_reply"));
 }
 
 inline Team standardTeam() {

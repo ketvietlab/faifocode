@@ -521,10 +521,19 @@ QJsonObject toJson(const Team& team) {
     QStringList waiting = team.reviewQueue;
     const ReviewSlot* first = nullptr;
     for (const ReviewSlot& slot : team.reviews) {
-        reviews.append(QJsonObject{{QStringLiteral("reviewer"), slot.reviewer},
-                                   {QStringLiteral("reviewing"), slot.reviewing},
-                                   {QStringLiteral("reviewing_message"), slot.message},
-                                   {QStringLiteral("queue"), strings(slot.queue)}});
+        QJsonObject row{{QStringLiteral("reviewer"), slot.reviewer},
+                        {QStringLiteral("reviewing"), slot.reviewing},
+                        {QStringLiteral("reviewing_message"), slot.message},
+                        {QStringLiteral("queue"), strings(slot.queue)}};
+        if (slot.ungraded)
+            row.insert(QStringLiteral("ungraded"),
+                       QJsonObject{{QStringLiteral("text"), slot.ungraded->text},
+                                   {QStringLiteral("no_findings"), slot.ungraded->noFindings},
+                                   {QStringLiteral("head"), slot.ungraded->head},
+                                   {QStringLiteral("posted"), slot.ungraded->posted},
+                                   {QStringLiteral("comment_url"), slot.ungraded->commentUrl},
+                                   {QStringLiteral("comment_error"), slot.ungraded->commentError}});
+        reviews.append(row);
         waiting.append(slot.queue);
         if (!first && !slot.reviewing.isEmpty())
             first = &slot;
@@ -760,6 +769,15 @@ Team teamFromJson(const QJsonObject& json) {
                  .reviewing = slot.value(QStringLiteral("reviewing")).toString(),
                  .message = slot.value(QStringLiteral("reviewing_message")).toString(),
                  .queue = stringList(slot.value(QStringLiteral("queue")))});
+            if (const QJsonObject kept = slot.value(QStringLiteral("ungraded")).toObject();
+                !kept.isEmpty())
+                team.reviews.last().ungraded = UngradedVerdict{
+                    .text = kept.value(QStringLiteral("text")).toString(),
+                    .noFindings = kept.value(QStringLiteral("no_findings")).toBool(),
+                    .head = kept.value(QStringLiteral("head")).toString(),
+                    .posted = kept.value(QStringLiteral("posted")).toBool(),
+                    .commentUrl = kept.value(QStringLiteral("comment_url")).toString(),
+                    .commentError = kept.value(QStringLiteral("comment_error")).toString()};
         }
         team.reviewQueue = stringList(json.value(QStringLiteral("review_waiting")));
     }

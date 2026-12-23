@@ -777,6 +777,11 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool leaderReviews(const Team& team) const;
     void reviewFinished(const QString& reviewerSession, const QString& messageId,
                         const QString& text, bool noFindings, const QString& failure = {});
+    // The request for a kept verdict's severities (TeamCoordinatorSeverities.cpp) will not be
+    // answered: it was refused, expired or never sent. The verdict is recorded without them.
+    // Any other message is ignored.
+    void severitiesRequestFailed(const QString& reviewerSession, const QString& messageId,
+                                 const QString& reason);
     // faifocode#295 (TeamCoordinatorTamper.cpp): what the review bound to `messageId` reviews;
     // nothing when that review is not in flight.
     [[nodiscard]] std::optional<review_integrity::Scope>
@@ -1027,6 +1032,8 @@ class TeamCoordinator : public QObject {
     // p2/nit findings, on a new commit. The findings become fixed_by_developer and the task
     // Ready, without another pass. False, with nothing changed, otherwise.
     bool closeMinorFixes(Team& team, Task& task, const QString& actor, QList<Update>& updates);
+    // Whether the task's developer may close its last review's findings that way.
+    [[nodiscard]] static bool developerCloses(const Team& team, const Task& task);
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);
@@ -1040,11 +1047,26 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static bool blockedByReview(const Task& task);
     [[nodiscard]] static QString reviewText(const Team& team, const Task& task,
                                             const std::optional<TaskDiff>& diff);
+    // TeamCoordinatorSeverities.cpp. What a reviewer is told about the block its findings need.
+    [[nodiscard]] static QString severityBlockGuide();
+    // The one request for the severities of a verdict that came without a readable block.
+    [[nodiscard]] static QString severitiesText(const Team& team, const Task& task,
+                                                const UngradedVerdict& verdict);
+    // The severities the reviewer's answer gives a kept verdict; nothing when the answer has
+    // no valid block, is about another commit, or is milder than the verdict was.
+    [[nodiscard]] static std::optional<review_policy::Record>
+    severitiesOf(const UngradedVerdict& verdict, const QString& answer, const Task& task,
+                 const QString& reviewer);
+    // After a restart: whether the request bound to the slot can still reach its reviewer.
+    [[nodiscard]] static bool
+    severitiesStillComing(const Team& team, const ReviewSlot& slot,
+                          const std::optional<AgentMessageRecord>& request);
     // T-40: records the answer of the review bound to `messageId`, with the comment its
-    // findings left on the pull request when it was reviewed there.
-    void recordReview(const QString& reviewerSession, const QString& messageId, const QString& text,
-                      bool noFindings, const QString& failure,
-                      const std::optional<ReviewComment>& comment);
+    // findings left on the pull request when it was reviewed there. A verdict without readable
+    // severities is kept and its reviewer asked for them once; that answer records it.
+    void recordReview(const QString& reviewerSession, const QString& messageId,
+                      const QString& reply, bool replyNoFindings, const QString& replyFailure,
+                      const std::optional<ReviewComment>& replyComment);
     // The rounds a task in review has: those of the team when it entered review.
     [[nodiscard]] static int roundLimit(const Team& team, const Task& task);
     // Restarts the quiet period of the team's digest.

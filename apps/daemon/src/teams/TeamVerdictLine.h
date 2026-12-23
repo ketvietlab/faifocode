@@ -43,6 +43,10 @@ struct Verdict final {
     bool atLimit{false};
     // The findings do not block: the task is ready all the same.
     bool ready{false};
+    // The reviewer gave no usable severities, also when asked for them.
+    bool ungraded{false};
+    // Every finding is p2 or nit, and the developer's fix makes the task ready by itself.
+    bool developerCloses{false};
     QString reply;
     QString language{QStringLiteral("en")};
 };

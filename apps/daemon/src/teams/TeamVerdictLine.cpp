@@ -128,6 +128,18 @@ QString text(const Verdict& verdict) {
     if (verdict.ready)
         return line + say(verdict.language,
                           QT_TRANSLATE_NOOP("Team", " None of them blocks: ready to merge."));
+    if (verdict.ungraded)
+        line += say(verdict.language,
+                    QT_TRANSLATE_NOOP("Team",
+                                      " The reviewer gave no usable severities, also when asked "
+                                      "again, so every finding blocks, minor ones too, and the fix "
+                                      "needs another review."));
+    if (verdict.developerCloses)
+        return line +
+               say(verdict.language,
+                   QT_TRANSLATE_NOOP("Team", " All are p2 or nit: back to its developer, whose fix "
+                                             "on a new commit makes it ready without another "
+                                             "review."));
     line += verdict.atLimit
                 ? say(verdict.language,
                       QT_TRANSLATE_NOOP("Team", " The round limit is reached: you decide."))

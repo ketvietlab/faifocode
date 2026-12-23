@@ -40,11 +40,16 @@ void TeamCoordinator::queueReview(Team& team, const Task& task) {
         team.reviewQueue.append(task.id);
 }
 
+bool TeamCoordinator::developerCloses(const Team& team, const Task& task) {
+    const Member* developer = team.member(task.owner);
+    return team.developerFixesMinor && developer && developer->role == role::developer &&
+           task.round >= 1 && task.reviewFindings &&
+           review_policy::developerFixable(*task.reviewFindings);
+}
+
 bool TeamCoordinator::closeMinorFixes(Team& team, Task& task, const QString& actor,
                                       QList<Update>& updates) {
-    const Member* developer = team.member(actor);
-    if (!team.developerFixesMinor || task.owner != actor || !developer ||
-        developer->role != role::developer || task.round < 1 || !task.reviewFindings)
+    if (task.owner != actor || !developerCloses(team, task))
         return false;
     const QString at = nowIso();
     const auto fixed =
@@ -79,6 +84,7 @@ void TeamCoordinator::dropReview(Team& team, const QString& taskId) {
         if (slot.reviewing == taskId) {
             slot.reviewing.clear();
             slot.message.clear();
+            slot.ungraded.reset();
         }
     }
 }
