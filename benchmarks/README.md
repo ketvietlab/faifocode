@@ -347,7 +347,7 @@ between runs:
   not follow each other. The raw file has the binary's SHA-256, the time and load of each run
   and the number of dropped runs.
 - It exits with 3 when the clean runs of a workload differ by more than 7% CPU: a 15% gate
-  cannot tell a real change from noise that wide.
+  cannot tell a real change from noise that wide. For an idle workload, see the CPU gate below.
 - Clean runs wait in `after.txt.runs`. Started again with the same arguments, it continues from
   them; it refuses runs of another binary.
 - `--queue-lock FILE` names the `lockf` file of a build queue whose jobs wait while a process
@@ -366,3 +366,8 @@ record both results instead of comparing with the committed file.
 table. 15% or more CPU time on any workload, or any sustained CPU in an idle terminal above
 the baseline, means stop and ask the owner before continuing. The script marks; it does not
 fail.
+
+When the clean runs of an idle workload differ by more than 7% CPU, and only then, that workload
+is judged by its instructions (`minstr`) and wakeups instead of its CPU time: neither may exceed
+the variation of the baseline's runs. Say so next to the table and give the values of each run.
+The other workloads keep the 15% CPU gate. (Owner's decision, 2026-12-23.)
