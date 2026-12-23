@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace faifocode {
 namespace {
@@ -19,8 +20,8 @@ constexpr uint32_t firstWideCodepoint = 0x1100;
 
 } // namespace
 
-TerminalSession::TerminalSession(QObject* parent)
-    : QObject(parent), process_(), terminal_(vterm_new(24, 80)),
+TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> backend)
+    : QObject(parent), process_(nullptr, std::move(backend)), terminal_(vterm_new(24, 80)),
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
@@ -55,6 +56,12 @@ TerminalSession::TerminalSession(QObject* parent)
         feedOutput(bytes);
     });
     connect(&process_, &PtyProcess::errorOccurred, this, &TerminalSession::statusMessageRequested);
+    connect(&process_, &PtyProcess::messageRequested, this,
+            &TerminalSession::statusMessageRequested);
+    connect(&process_, &PtyProcess::opening, this, &TerminalSession::opening);
+    connect(&process_, &PtyProcess::failed, this, &TerminalSession::failed);
+    connect(&process_, &PtyProcess::connectionLost, this, &TerminalSession::connectionLost);
+    connect(&process_, &PtyProcess::connectionRestored, this, &TerminalSession::connectionRestored);
     connect(&process_, &PtyProcess::started, this, &TerminalSession::started);
     connect(&process_, &PtyProcess::exited, this, [this](const int exitCode) {
         emit statusMessageRequested(
@@ -72,7 +79,11 @@ TerminalSession::~TerminalSession() {
 
 bool TerminalSession::isRunning() const noexcept { return process_.isRunning(); }
 
+bool TerminalSession::isOpening() const noexcept { return process_.isOpening(); }
+
 QString TerminalSession::shellPath() const { return process_.shellPath(); }
+
+QString TerminalSession::machineName() const { return process_.machineName(); }
 
 int TerminalSession::rows() const noexcept { return rows_; }
 
@@ -130,6 +141,8 @@ bool TerminalSession::restart() {
 }
 
 void TerminalSession::stop() { process_.stop(); }
+
+void TerminalSession::detach() { process_.detach(); }
 
 void TerminalSession::resizeTerminal(const int rows, const int columns) {
     const int nextRows = std::max(2, rows);

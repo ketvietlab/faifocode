@@ -1,5 +1,6 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/RunCommand.h"
+#include "terminal/TerminalNotice.h"
 
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
@@ -26,8 +27,9 @@ QString displayNameForDirectory(const QString& path) {
 } // namespace
 
 TerminalTab::TerminalTab(const QString& workingDirectory, const QString& commandPath,
-                         QWidget* parent)
-    : QWidget(parent), session_(this), terminal_(new TerminalView(session_, this)),
+                         QWidget* parent, std::unique_ptr<PtyBackend> backend)
+    : QWidget(parent), session_(this, std::move(backend)),
+      terminal_(new TerminalView(session_, this)),
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)),
       pendingCommandPath_(commandPath), title_(displayNameForDirectory(workingDirectory_)) {
@@ -105,9 +107,16 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         setTitle(QStringLiteral("Exited (%1)").arg(exitCode));
         emit exited(exitCode);
     });
+    if (!session_.machineName().isEmpty()) {
+        // A file of this computer cannot run there.
+        pendingCommandPath_.clear();
+        connect(&session_, &TerminalSession::failed, this, [this] { setTitle(tr("Ended")); });
+        auto* notice = new TerminalNotice(session_, *this);
+        connect(notice, &TerminalNotice::restartRequested, this, &TerminalTab::restart);
+    }
 }
 
-TerminalTab::~TerminalTab() { stop(); }
+TerminalTab::~TerminalTab() { session_.detach(); }
 
 bool TerminalTab::powerShellPromptVisible() const {
     // The screen ends with a prompt such as `PS C:\Users\me>`. A long prompt wraps, so the

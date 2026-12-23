@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVector>
 
+#include <memory>
+
 #include <vterm.h>
 
 class QTimer;
@@ -19,11 +21,16 @@ class TerminalSession final : public QObject {
     Q_OBJECT
 
   public:
-    explicit TerminalSession(QObject* parent = nullptr);
+    // Without a backend, a shell of this computer.
+    explicit TerminalSession(QObject* parent = nullptr, std::unique_ptr<PtyBackend> backend = {});
     ~TerminalSession() override;
 
     [[nodiscard]] bool isRunning() const noexcept;
+    [[nodiscard]] bool isOpening() const noexcept;
     [[nodiscard]] QString shellPath() const;
+    // The other machine the shell runs on; empty for this computer. While it is set, no path or
+    // process the terminal names may be used here (PtyBackend::machineName).
+    [[nodiscard]] QString machineName() const;
     [[nodiscard]] int rows() const noexcept;
     [[nodiscard]] int columns() const noexcept;
     [[nodiscard]] int historyLineCount() const noexcept;
@@ -41,6 +48,8 @@ class TerminalSession final : public QObject {
     bool start(const QString& workingDirectory);
     bool restart();
     void stop();
+    // The widget goes away; see PtyBackend::detach.
+    void detach();
     void resizeTerminal(int rows, int columns);
     void reset();
     void clearScrollback();
@@ -90,6 +99,11 @@ class TerminalSession final : public QObject {
     void statusMessageRequested(const QString& message);
     void started();
     void exited(int exitCode);
+    // Only from a backend of another machine; see PtyBackend.
+    void opening();
+    void failed(const QString& message);
+    void connectionLost();
+    void connectionRestored();
 
   private:
     static void outputCallback(const char* bytes, size_t length, void* user);

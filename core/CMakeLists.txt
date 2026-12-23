@@ -236,6 +236,8 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
     src/terminal/PasteSettingsForm.h
+    src/terminal/TerminalNotice.cpp
+    src/terminal/TerminalNotice.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -964,6 +966,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
+
+    add_executable(faifocode_terminal_backend_tests tests/TerminalBackendTest.cpp)
+    target_link_libraries(faifocode_terminal_backend_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_backend_tests)
+    faifocode_cm_add_test(faifocode_terminal_backend_tests faifocode_terminal_backend_tests)
+    set_tests_properties(faifocode_terminal_backend_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_terminal_tests tests/PtyProcessTest.cpp)
     target_link_libraries(faifocode_terminal_tests
