@@ -17,6 +17,7 @@
 #include "FaifoTextField.h"
 
 #include <QAction>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -28,6 +29,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace faifocode {
@@ -36,6 +38,7 @@ namespace {
 
 const QString notOnMachine = QStringLiteral("Not available on Linux machines yet.");
 constexpr int checkoutMilliseconds = 45'000;
+constexpr int checkoutRetryMilliseconds = 2'000;
 
 } // namespace
 
@@ -150,15 +153,38 @@ void MainWindow::readExecutionCheckout(const QString& path) {
         if (window && window->machine_.isRemote() && window->executionCheckoutRead_ == read)
             window->agentWorkspace_->setExecutionCheckoutUnavailable();
     };
-    agentManager_->executionWorktreeCommand(path, QStringLiteral("session.worktrees"),
-                                            {{"limit", 1}},
-                                            [unanswered](const QJsonObject&, const QString& error) {
-                                                if (!error.isEmpty())
-                                                    unanswered();
-                                            });
+    askExecutionCheckout(path, read, QDeadlineTimer(checkoutMilliseconds), unanswered);
     // The request waits for a lost connection without a limit of its own.
     if (machine_.isRemote())
         QTimer::singleShot(checkoutMilliseconds, this, unanswered);
+}
+
+void MainWindow::askExecutionCheckout(const QString& path, const quint64 read,
+                                      const QDeadlineTimer deadline,
+                                      const std::function<void()>& unanswered) {
+    agentManager_->executionWorktreeCommand(
+        path, QStringLiteral("session.worktrees"), {{"limit", 1}},
+        [window = QPointer<MainWindow>(this), path, read, deadline,
+         unanswered](const QJsonObject& reply, const QString& error) {
+            if (error.isEmpty() || !window)
+                return;
+            // Git was too slow or busy there. Nothing reports when that is over, so ask again
+            // until the wait for an answer ends.
+            const bool passing = reply.value(QStringLiteral("error_code")).toString() ==
+                                 QStringLiteral("worktree_unavailable");
+            if (!passing || !window->machine_.isRemote() ||
+                deadline.remainingTime() <= checkoutRetryMilliseconds) {
+                unanswered();
+                return;
+            }
+            QTimer::singleShot(
+                checkoutRetryMilliseconds, window, [window, path, read, deadline, unanswered] {
+                    if (window && window->executionCheckoutRead_ == read &&
+                        window->agentWorkspace_->activePath() == path &&
+                        !window->agentWorkspace_->executionCheckoutKnown())
+                        window->askExecutionCheckout(path, read, deadline, unanswered);
+                });
+        });
 }
 
 void MainWindow::retryExecutionCheckout() {

@@ -13,6 +13,7 @@
 #include "workspace/WorkspaceFileIndex.h"
 #include "workspace/WorkspaceSearch.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -651,6 +652,8 @@ class MainWindow final : public QMainWindow {
     // Asks where the shown conversation's agent runs. A machine's window says so when no answer
     // comes, and asks again when the machine is back.
     void readExecutionCheckout(const QString& path);
+    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline,
+                              const std::function<void()>& unanswered);
     void retryExecutionCheckout();
     quint64 executionCheckoutRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
