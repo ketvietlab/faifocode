@@ -5,7 +5,6 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
-#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -376,18 +375,24 @@ LinuxPopulated linuxPopulatedOf(const QByteArray& events) {
     }
     return found.value_or(LinuxPopulated::Unknown);
 }
+LinuxWaitClock LinuxWaitClock::monotonic() {
+    return {[]() -> std::chrono::nanoseconds {
+                return std::chrono::steady_clock::now().time_since_epoch();
+            },
+            [](const std::chrono::nanoseconds time) { std::this_thread::sleep_for(time); }};
+}
 bool linuxAwaitEmpty(const std::function<std::optional<QByteArray>()>& readEvents,
-                     const int deadlineMs, const int pollMs) {
-    const QDeadlineTimer deadline(deadlineMs, Qt::PreciseTimer);
+                     const int deadlineMs, const int pollMs, const LinuxWaitClock& clock) {
+    const auto deadline = clock.now() + std::chrono::milliseconds(deadlineMs);
     for (;;) {
         const auto events = readEvents();
         const auto state = events ? linuxPopulatedOf(*events) : LinuxPopulated::Unknown;
         if (state != LinuxPopulated::Populated)
             return state == LinuxPopulated::Empty;
-        const qint64 left = deadline.remainingTime();
-        if (left <= 0)
+        const auto left = deadline - clock.now();
+        if (left <= left.zero())
             return false;
-        std::this_thread::sleep_for(std::chrono::milliseconds(std::min<qint64>(pollMs, left)));
+        clock.sleep(std::min<std::chrono::nanoseconds>(std::chrono::milliseconds(pollMs), left));
     }
 }
 bool linuxBoundaryEmptyWithin(const QJsonObject& identity, const int deadlineMs) {

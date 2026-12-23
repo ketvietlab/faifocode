@@ -45,6 +45,7 @@ class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
 class ManagedTaskBridge;
+class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
 }
@@ -653,7 +654,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void startScheduleRunner();
     void stopScheduleRunner();
     void noteSchedulesChanged();
-    Q_INVOKABLE void noteScheduleClockChanged();
+    void noteScheduleClockChanged();
     void noteScheduleTurnEnded(const QString& sessionId, bool succeeded, const QString& errorCode,
                                const QString& errorMessage);
     [[nodiscard]] QJsonObject runScheduleNow(const QString& id);
@@ -1080,6 +1081,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
     QThreadPool ownerWorkspaceGit_;
+    // A child, made for the first search of a machine window.
+    OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

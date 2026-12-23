@@ -484,6 +484,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
         type.startsWith(QStringLiteral("session.setup.")) ||
         type == QStringLiteral("pull_requests.get") || type.startsWith(QStringLiteral("git.")) ||
+        type.startsWith(QStringLiteral("search.")) ||
         type == QStringLiteral("workspace.repository.preview") ||
         type == QStringLiteral("workspace.repository.remove") ||
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||

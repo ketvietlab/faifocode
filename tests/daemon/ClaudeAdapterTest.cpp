@@ -405,6 +405,26 @@ class ClaudeAdapterTest final : public QObject {
         QTRY_VERIFY(logText(logPath).contains(
             QStringLiteral("steer:%1:SKILL BODY. Request: run it").arg(sessionId).toUtf8()));
         QVERIFY(events(QStringLiteral("turn.steer_failed")).isEmpty());
+        // Guidance that names its turn reaches that turn only.
+        const QString turnId =
+            events(QStringLiteral("turn.started")).first()["payload"]["turn_id"].toString();
+        QVERIFY(!turnId.isEmpty());
+        const auto steerTurn = [&](const QString& id, const QString& expected) {
+            return host.handleCommand(request(QStringLiteral("session.steer"), id,
+                                              {{QStringLiteral("prompt"), id},
+                                               {QStringLiteral("expected_turn_id"), expected}},
+                                              sessionId, 1),
+                                      QStringLiteral("desktop-test"));
+        };
+        const QJsonObject late = steerTurn(QStringLiteral("for-an-older-turn"), "older-turn");
+        QCOMPARE(late.value(QStringLiteral("error_code")).toString(),
+                 QStringLiteral("turn_changed"));
+        QVERIFY(steerTurn(QStringLiteral("for-this-turn"), turnId)
+                    .value(QStringLiteral("ok"))
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(events(QStringLiteral("turn.steered")).size(), 3, 3000);
+        QVERIFY(logText(logPath).contains("for-this-turn"));
+        QVERIFY(!logText(logPath).contains("for-an-older-turn"));
         adapter.stop();
     }
 

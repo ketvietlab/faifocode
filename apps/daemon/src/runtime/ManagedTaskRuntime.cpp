@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskRuntime.h"
+#include "core/PathLinks.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RemoteLiveTasks.h"
 #include "runtime/executor/LinuxJobContainment.h"
@@ -177,11 +178,11 @@ void ManagedTaskRuntime::maintain() {
             continue;
         const auto path = directory_ + '/' + id;
         const QFileInfo file(path);
-        if (file.isSymLink())
+        if (path_links::isLink(path))
             continue;
         if (!file.exists() ||
             (file.isDir() && file.canonicalFilePath() == path &&
-             file.ownerId() == effectiveUserId() && QDir(path).removeRecursively()))
+             file.ownerId() == effectiveUserId() && path_links::removeRecursively(path)))
             if (ledger_.outputRemoved(id))
                 ++removed;
     }

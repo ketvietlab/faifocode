@@ -1,21 +1,24 @@
 # Application icon and brand sources
 
-The mark (`assets/brand/faifocode-mark.png`, 1024 px) is the approved artwork
-from `mockups/qt/assets/faifocode-mark-v2.png`, in the interface's accent blue. It is
-not licensed under MPL 2.0; all rights reserved. The wordmark is `FaifoCode` in
-Porto Faifo Sans Bold 700 (SIL OFL 1.1), with "Code" and the framed Pro badge in the
-accent-text blue (`#1238DB` light, `#9EB5FF` dark). The product was named FaifoCode until
-the display rename; the mark did not change.
+The FaifoCode logo is one drawn word: `core/assets/brand/faifocode-logo-light.svg` for light
+grounds and `faifocode-logo-dark.svg` for dark ones. Its letters come from the FaifoApp logo,
+whose bridge is the bar of the e, so there is no mark beside it. "Faifo" is `#020C57` (white on
+dark), "Code" `#003BEC` (`#3563FF`) and the bridge `#3F8BFC` (`#01C6FC`). The desktop app, its
+tests, the README and the mock in `mockups/qt` all load these two files. It is drawn in a box
+1.45× as high as the type size it stands beside, by the widget `core/src/ui/BrandLockup.*`,
+`modules/ai/src/agent/qml/BrandLockup.qml` and `mockups/qt/qml/parts/BrandLockup.qml`.
 
-Lockup geometry, shared by `mockups/qt/qml/parts/BrandLockup.qml`,
-`modules/ai/src/agent/qml/BrandLockup.qml`, the widget `core/src/ui/BrandLockup.*`
-and `render-brand.swift`: the mark is 1.45× the wordmark pixel size, the gap is
-0.12× the mark; the Pro badge starts 0.3× the wordmark size after it, with 0.6× text,
-centred on the x-height, with a 1.5 px stroke at 17 px.
+FaifoText keeps its lockup: its mark at 1.45× the wordmark pixel size, a gap of 0.12× the mark
+and `FaifoText` in Porto Faifo Sans Bold 700 (SIL OFL 1.1).
+
+The mark (`assets/brand/faifocode-mark.png`, 1024 px) is the approved artwork
+from `mockups/qt/assets/faifocode-mark-v2.png`, in the interface's accent blue. Only the
+application icons use it. The logo and the mark are not licensed under MPL 2.0; all rights
+reserved.
 
 Both editions use the same app icon: the mark on the white tile of the mock's
 Brand screen, inside the macOS icon grid (824 px tile on 1024 px). The icon has no
-"Pro"; the edition shows in the lockup only.
+"Pro".
 
 Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
 `sips`, `iconutil`, Python 3). It downloads the pinned Porto Faifo Sans release (or uses
@@ -27,9 +30,10 @@ Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
 | Windows icon, 16–256 | `core/assets/icons/FaifoCode.ico` | `assets/icons/FaifoCode.ico` |
 | Window icon, 1024 px | `core/assets/brand/faifocode-app-icon.png` | `assets/brand/faifocode-app-icon.png` |
 | Linux hicolor, 16–512 | `core/assets/linux/hicolor` (`faifocode`) | `packaging/linux/hicolor` (`faifocode-pro`) |
-| Widget lockup mark, 256 px | `core/assets/brand/faifocode-mark-256.png` | `assets/brand/faifocode-mark-256.png` |
-| README lockup, light/dark | `core/assets/brand/faifocode-lockup-*.png` | `assets/brand/faifocode-pro-lockup-*.png` |
-| DMG lockup | | `packaging/macos/dmg-lockup.png` |
+| Mark of the Markdown sample, 256 px | `core/assets/brand/faifocode-mark-256.png` | `assets/brand/faifocode-mark-256.png` |
+| FaifoText lockup mark, 256 px | `core/assets/brand/faifotext-mark-256.png` | |
+| FaifoText README lockup, light/dark | `core/assets/brand/faifocode-lockup-*.png` | |
+| DMG logo | | `packaging/macos/dmg-lockup.png` |
 | MSIX logos, 44/50/150 px | | `packaging/windows/msix/Assets` |
 
 The Linux desktop entries are `core/assets/linux/faifocode.desktop` and

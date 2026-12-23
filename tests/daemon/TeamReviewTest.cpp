@@ -4,6 +4,7 @@
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
+#include "TestSymlink.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -652,6 +653,16 @@ class TeamReviewTest final : public QObject {
         fill(busy);
         fill(idle);
         fill(QStringLiteral("deleted-reviewer"));
+        // Folder links a reviewer left, such as a package manager's: only they are removed.
+        const QString kept = fixture.directory.filePath("linked-from-scratch");
+        QVERIFY(QDir().mkpath(kept));
+        QFile precious(kept + "/keep.txt");
+        QVERIFY(precious.open(QIODevice::WriteOnly));
+        precious.close();
+        QCOMPARE(
+            faifocode::test::createFolderLink(kept, root.filePath("deleted-reviewer/build/linked")),
+            QString());
+        QCOMPARE(faifocode::test::createFolderLink(kept, root.filePath("stray-link")), QString());
         QFile stray(root.filePath("stray.txt"));
         QVERIFY(stray.open(QIODevice::WriteOnly));
         stray.close();
@@ -662,6 +673,8 @@ class TeamReviewTest final : public QObject {
         QVERIFY(!QFileInfo::exists(root.filePath(idle)));
         QVERIFY(!QFileInfo::exists(root.filePath("deleted-reviewer")));
         QVERIFY(!QFileInfo::exists(root.filePath("stray.txt")));
+        QVERIFY(!QFileInfo::exists(root.filePath("stray-link")));
+        QVERIFY(QFileInfo::exists(kept + "/keep.txt"));
 
         // The reviewer leaves its team: its review goes to the other one, its scratch goes.
         const QJsonObject removed =

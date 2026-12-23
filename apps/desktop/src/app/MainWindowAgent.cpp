@@ -217,9 +217,14 @@ void MainWindow::ensureAgentWorkspace() {
                                             QDir::cleanPath(executionPath), executionPath)
                                       : sidebarRepositoryForPath(executionPath))
                             .fileName());
-                    if (gitPathForWindow(executionPath) !=
-                        gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
-                                                                    : fileContextRoot_))
+                    // A repository taken off the machine's list is not shown again until it is
+                    // back.
+                    const bool removed =
+                        machine_.isRemote() && machineFolderRemoved(QDir::cleanPath(executionPath));
+                    if (!removed &&
+                        gitPathForWindow(executionPath) !=
+                            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
+                                                                        : fileContextRoot_))
                         setFileContextWorktree(executionPath);
                     scheduleSidebarRefresh(true);
                     agentWorkspace_->setSessionState(agentManager_->title(path),
@@ -460,6 +465,12 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
+    connect(agentManager_, &AgentSessionManager::imageSendChanged, agentWorkspace_,
+            &AgentWorkspaceView::setImageSendState);
+    connect(agentManager_, &AgentSessionManager::imageSendAccepted, agentWorkspace_,
+            &AgentWorkspaceView::acceptImageSend);
+    connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
+            [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
         if (refuseOnMachine(tr("The terminal")))
             return;

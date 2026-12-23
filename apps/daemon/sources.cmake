@@ -384,7 +384,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceSearch.cpp
+    src/workspace/OwnerWorkspaceSearch.h
+    src/workspace/PinnedWorktree.cpp
+    src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
+    src/workspace/ReadOnlyWorkspaceDiff.cpp
+    src/workspace/ReadOnlyWorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFileAccess.h
@@ -442,4 +448,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/schedule/JournalScheduleStore.h
     src/schedule/TeamStartRuntime.cpp
     src/schedule/TeamStartRuntime.h
+    src/schedule/WakeWatch.cpp
+    src/schedule/WakeWatch.h
 )

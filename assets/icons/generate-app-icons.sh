@@ -1,7 +1,9 @@
 #!/bin/sh
 # Export the desktop branding from the FaifoText and FaifoCode marks and Porto Faifo Sans Bold.
 # Usage: generate-app-icons.sh [lite|pro|all]. Writes the selected edition's app icons,
-# runtime brand assets and README lockups, plus the DMG and MSIX artwork for Pro.
+# runtime brand assets and the FaifoText README lockup, plus the DMG and MSIX artwork for Pro.
+# The FaifoCode logo is a drawing, core/assets/brand/faifocode-logo-*.svg; only the DMG needs a
+# picture of it.
 # macOS tools: swiftc (AppKit/CoreText), sips, iconutil; Python 3 writes the ICOs.
 # WORDMARK_FONT=/path/PortoFaifoSans-Bold.ttf skips the download of the pinned Porto Faifo release.
 # Terminal keeps its own icon: core/assets/icons/generate-terminal-icon.sh.
@@ -81,22 +83,31 @@ if [ "$selection" != pro ]; then
 fi
 
 if [ "$selection" != lite ]; then
-    for size in 128 256; do
-        sips -z "$size" "$size" "$pro_mark" --out "$root/assets/brand/faifocode-mark-$size.png" >/dev/null
-    done
-    # Keep the Pro specimen available to the standalone editor's About tests.
+    sips -z 256 256 "$pro_mark" --out "$root/assets/brand/faifocode-mark-256.png" >/dev/null
+    # The Markdown sample of the standalone editor shows it.
     cp "$root/assets/brand/faifocode-mark-256.png" "$root/core/assets/brand/faifocode-mark-256.png"
     export_edition pro "$root/assets/brand" "$root/assets/icons" faifocode-pro \
         "$root/packaging/linux/hicolor" "$pro_mark"
 
-    for logo in StoreLogo:50 Square44x44Logo:44 Square150x150Logo:150; do
-        render icon pro "$pro_mark" "$WORDMARK_FONT" "${logo#*:}" \
-            "$root/packaging/windows/msix/Assets/${logo%%:*}.png"
+    # MSIX logos: one file per Windows scale, and the exact sizes the taskbar, Start list and
+    # Alt+Tab ask for. makepri indexes the qualifiers in the names into resources.pri.
+    msix="$root/packaging/windows/msix/Assets"
+    rm -f "$msix"/*.png
+    msix_logo() { render icon pro "$pro_mark" "$WORDMARK_FONT" "$1" "$msix/$2.png"; }
+    for scale in 100 125 150 200 400; do
+        msix_logo $(((50 * scale + 50) / 100)) "StoreLogo.scale-$scale"
+        msix_logo $(((44 * scale + 50) / 100)) "Square44x44Logo.scale-$scale"
+        msix_logo $(((150 * scale + 50) / 100)) "Square150x150Logo.scale-$scale"
     done
-    for theme in light dark; do
-        render lockup pro "$pro_mark" "$WORDMARK_FONT" 96 "$theme" \
-            "$root/assets/brand/faifocode-pro-lockup-$theme.png"
+    for size in 16 24 32 48 256; do
+        target="Square44x44Logo.targetsize-$size"
+        msix_logo "$size" "$target"
+        # The icon carries its own tile, so the unplated forms are the same picture: without
+        # them Windows puts an accent-coloured plate behind it.
+        cp "$msix/$target.png" "$msix/${target}_altform-unplated.png"
+        cp "$msix/$target.png" "$msix/${target}_altform-lightunplated.png"
     done
-    # Render the 17 px DMG wordmark at 2×.
-    render lockup pro "$pro_mark" "$WORDMARK_FONT" 34 dark "$root/packaging/macos/dmg-lockup.png"
+    # The disk image's background is dark; its logo is 28 px high, at 2×.
+    render logo pro "$root/core/assets/brand/faifocode-logo-dark.svg" "$WORDMARK_FONT" 56 \
+        "$root/packaging/macos/dmg-lockup.png"
 fi

@@ -1,6 +1,7 @@
 #include "AgentTestFixture.h"
 #include "FakeCodex.h"
 #include "LocalJobSupport.h"
+#include "TaskCommands.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/SessionHost.h"
@@ -259,7 +260,7 @@ class ManagedTaskForkTest final : public QObject {
                      {"title", "Build"},
                      {"timeout_ms", 10000},
                      {"on_completion", "notify"},
-                     {"execution_spec", QJsonObject{{"argv", QJsonArray{"/bin/echo", "ok"}},
+                     {"execution_spec", QJsonObject{{"argv", task_commands::print("ok")},
                                                     {"cwd", cwd},
                                                     {"env_delta", QJsonObject{}}}}});
         QVERIFY2(process.value("ok").toBool(),

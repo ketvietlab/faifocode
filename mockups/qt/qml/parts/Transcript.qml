@@ -140,12 +140,9 @@ Item {
             spacing: transcript.px(18)
             topPadding: transcript.px(90)
 
-            Image {
+            BrandLockup {
                 anchors.horizontalCenter: parent.horizontalCenter
-                source: transcript.asset + "faifocode-mark-v2.png"
-                width: transcript.px(44)
-                height: width
-                sourceSize: Qt.size(width * 2, height * 2)
+                size: transcript.px(26)
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter

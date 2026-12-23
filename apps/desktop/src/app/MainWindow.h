@@ -61,6 +61,8 @@ namespace faifocode {
 
 class DocumentFormatControls;
 class MachineFileSystem;
+class MachineSearch;
+class MachineSearchMatcher;
 
 class QuickOpenPopup;
 class SearchPanel;
@@ -172,6 +174,9 @@ class MainWindow final : public QMainWindow {
     // How long a collected file list is reused before the tree is walked again.
     static constexpr qint64 workspaceFileListMaxAgeMs = 30 * 1000;
     [[nodiscard]] int workspaceFileLimit(const QString& root) const;
+    [[nodiscard]] int fullWorkspaceFileLimit() const;
+    // How `root` is remembered among the folders scanned in full.
+    [[nodiscard]] QString fullScanKey(const QString& root) const;
     // The cached file list for `root`, empty when it is missing or too old to trust.
     [[nodiscard]] WorkspaceFileList cachedWorkspaceFiles(const QString& root) const;
     void askAboutFullWorkspaceScan(const QString& root);
@@ -621,12 +626,24 @@ class MainWindow final : public QMainWindow {
     void withMachineWorktree(const QString& path, const QString& repository,
                              std::function<void(const QString& path)> then);
     [[nodiscard]] QString machineGitUnavailableReason() const;
+    // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
+    // reason they are unavailable now, empty when they work and in a This Mac window.
+    [[nodiscard]] QString machineSearchUnavailableReason() const;
+    void startMachineSearch(const QString& root, const WorkspaceSearchOptions& options,
+                            const QRegularExpression& expression,
+                            const QHash<QString, QString>& openBuffers);
+    void listMachineFiles(const QString& root);
+    // The window shows another folder: what was found or is still arriving belongs to the last.
+    void resetMachineSearch();
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
     QHash<QString, QString> machineRepositoryByWorktree_;
+    // The same for repositories taken off the machine's list, which names their worktrees no more.
+    QHash<QString, QString> removedMachineWorktrees_;
+    [[nodiscard]] bool machineFolderRemoved(const QString& folder) const;
     // The repository just added on the machine, opened once the list has it.
     QString pendingMachineRepository_;
     void refreshMachineRepositories();
@@ -657,6 +674,10 @@ class MainWindow final : public QMainWindow {
     // ADR 0144 phase 3: the machine's files, for the Explorer and every editor of this window;
     // null in a This Mac window.
     MachineFileSystem* machineFiles_{nullptr};
+    MachineSearch* machineTextSearch_{nullptr};
+    MachineSearchMatcher* machineMatcher_{nullptr};
+    MachineSearch* machineFileList_{nullptr};
+    quint64 machineFileGeneration_{0};
     // Asks for the absolute path on the machine to save a file at; empty when cancelled.
     [[nodiscard]] QString askMachineSavePath(const QString& suggested);
     MachineComposition* machines_{nullptr};

@@ -96,6 +96,12 @@ struct AgentSessionManager::Session final {
     QJsonObject unsentTurn;
     QString unsentTurnError;
     bool unsentTurnInFlight{false};
+    // Remote hosts: the message whose images are on their way, and the last one the machine
+    // was sent without answering before the connection dropped.
+    ImageSendPtr imageSend;
+    ImageSendPtr unconfirmedImageSend;
+    // The daemon is being asked to drop this conversation's preparation.
+    bool preparationSettling{false};
     QVariantMap options;
     // The user picked this conversation's provider; until then a new conversation follows the
     // providers the machine has (settleDefaultProvider).

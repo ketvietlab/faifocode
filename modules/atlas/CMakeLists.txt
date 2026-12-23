@@ -21,6 +21,7 @@ target_link_libraries(faifocode_atlas PUBLIC
     faifocode_tool_locations
     faifocode_typography
     FaifoQt::Widgets
+    FaifoCodeCM::core
 )
 target_include_directories(faifocode_atlas PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

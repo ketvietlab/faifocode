@@ -1,5 +1,6 @@
 #include "machine/MachineRichTranscript.h"
 
+#include "ThisMachine.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -31,8 +32,9 @@ MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) 
     view_ = new AgentWorkspaceView(parent);
     view_->setObjectName(QStringLiteral("machineRichTranscript"));
     view_->setTranscriptOnly(
-        tr("This file is on the other machine. Open it there; this Mac cannot open, diff or "
-           "reveal it."));
+        tr("This file is on the other machine. Open it there; this %1 cannot open, diff or "
+           "reveal it.")
+            .arg(faifocode::remote::machineNoun()));
     view_->resetMessages({}, {});
     connect(view_, &AgentWorkspaceView::composerErrorOccurred, this,
             &MachineRichTranscript::actionRefused);

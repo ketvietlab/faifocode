@@ -3,6 +3,7 @@
 // a temporary Git repository, a git that is slow on purpose and the scripted fake providers.
 // No real provider is started.
 #include "AgentTestFixture.h"
+#include "ScriptFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
 #include "WorktreeSetupFixture.h"
@@ -12,6 +13,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -77,9 +80,8 @@ struct SlowGit final {
     SlowGit& operator=(const SlowGit&) = delete;
 };
 
-#ifndef Q_OS_WIN
 // Puts a `git` first on PATH whose `worktree add` waits up to a second for another one to run
-// beside it, and writes down whether it met any. It is a shell script, which Windows cannot run.
+// beside it, and writes down whether it met any. A script fixture, so Windows runs it too.
 struct MeetingGit final {
     QByteArray path = qgetenv("PATH");
     QString notes;
@@ -87,35 +89,34 @@ struct MeetingGit final {
 
     MeetingGit(const QString& directory, const QString& running) : notes(directory) {
         const QString real = QStandardPaths::findExecutable(QStringLiteral("git"));
-        QFile script(directory + QStringLiteral("/git"));
+        QFile script(directory + u'/' + fixtureName(QStringLiteral("git")));
         if (real.isEmpty() || !QDir().mkpath(directory) || !script.open(QIODevice::WriteOnly))
             return;
-        script.write(QStringLiteral(R"sh(#!/bin/sh
-case " $* " in
-*" worktree add "*) ;;
-*) exec '%1' "$@" ;;
-esac
-echo add >> '%2/added'
-: > "%3/$$"
-turn=0
-while [ $turn -lt 50 ]; do
-    if [ "$(ls '%3' | wc -l)" -gt 1 ]; then
-        echo met >> '%2/met'
+        script.write("#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running=");
+        script.write(QJsonDocument(QJsonArray{real, directory, running}).toJson());
+        script.write(R"PY(
+def git():
+    return subprocess.call([real] + sys.argv[1:])
+def note(name, line):
+    with open(os.path.join(notes, name), 'a') as log:
+        log.write(line + '\n')
+if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]):
+    sys.exit(git())
+note('added', 'add')
+mine = os.path.join(running, str(os.getpid()))
+open(mine, 'w').close()
+for turn in range(50):
+    if len(os.listdir(running)) > 1:
+        note('met', 'met')
         break
-    fi
-    turn=$((turn + 1))
-    sleep 0.02
-done
-'%1' "$@"
-status=$?
-rm "%3/$$"
-exit $status
-)sh")
-                         .arg(real, directory, running)
-                         .toUtf8());
-        script.close();
-        installed = script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        qputenv("PATH", directory.toUtf8() + ':' + path);
+    time.sleep(0.02)
+status = git()
+os.remove(mine)
+sys.exit(status)
+)PY");
+        installed = finalizeScriptFixture(script);
+        qputenv("PATH", QDir::toNativeSeparators(directory).toLocal8Bit() +
+                            QDir::listSeparator().toLatin1() + path);
     }
     qsizetype lines(const QString& name) const {
         QFile file(notes + u'/' + name);
@@ -125,7 +126,6 @@ exit $status
     MeetingGit(const MeetingGit&) = delete;
     MeetingGit& operator=(const MeetingGit&) = delete;
 };
-#endif
 
 } // namespace
 
@@ -219,12 +219,10 @@ class TeamTaskGitTest final : public QObject {
         task.branchType = "fix";
         task.branchSlug = "checkout";
 
-#ifndef Q_OS_WIN
         const QString running = directory.filePath("running");
         QVERIFY(QDir().mkpath(running));
         const MeetingGit meeting(directory.filePath("bin"), running);
         QVERIFY(meeting.installed);
-#endif
         teams::WorktreeAnswer forTask;
         team_git::LeaderCheckout forLeader;
         agent_worktree::Created forJob;
@@ -242,10 +240,8 @@ class TeamTaskGitTest final : public QObject {
         QVERIFY2(forLeader.error.isEmpty(), qPrintable(forLeader.error));
         QVERIFY2(forJob.error.isEmpty(), qPrintable(forJob.error));
         QVERIFY2(forPhone.errorCode.isEmpty(), qPrintable(forPhone.message));
-#ifndef Q_OS_WIN
         QCOMPARE(meeting.lines("added"), 4);
         QCOMPARE(meeting.lines("met"), 0);
-#endif
     }
 
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }

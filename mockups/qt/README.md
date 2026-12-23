@@ -219,8 +219,9 @@ double-click does the System Settings title bar action, Zoom by default, which f
 without entering full screen. In full screen macOS hides the buttons until the pointer reaches
 the top edge, as in other apps. `FAIFOCODE_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
 and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
-Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
-window buttons, which the system draws. Older Qt and FaifoCode keep the system title bar.
+Connections, Files & Editor or Source Control entries. Offscreen captures (`--screenshot`) on
+macOS draw the window buttons and leave out the menus, which belong to the system's menu bar.
+Older Qt and FaifoCode keep the system title bar.
 
 The sidebar toggle sits after the window buttons (at the top left without them, and in full screen,
 where macOS hides them) and stays there when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
@@ -536,6 +537,10 @@ when either screen changes:
 The desktop app's Connections page (`RemoteConnectionsIntro`) shows the same files as resources
 under `:/connections`, so a new capture updates both.
 
+The captures are taken on macOS. Off macOS the app repaints the desktop capture's machine name and
+quick search keys (`RemoteConnectionsIntro::desktopCapture`); if a new capture moves either label,
+update `captureMachineArea` or `captureShortcutArea` (`RemoteControlViewTest` fails until then).
+
 ## Mermaid and the image viewer
 
 A ```` ```mermaid ```` fence in an answer or a Markdown file (`parts/MarkdownView.qml`) shows its
@@ -587,22 +592,21 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 
 `--open=repo-folded` folds every repository for a capture of the labels alone.
 
-The supplied FaifoCodeMark PNG is the approved mark in the sidebar,
-Settings and transcript (`assets/faifocode-mark-v2.png`). Its 64/128 px derivatives
-use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
-1024 px source on Retina displays. The mark, its derivatives and the FaifoCode / FaifoCode
-Pro lockups are trademarks, all rights reserved; no licence is granted (see
-[TRADEMARKS.md](../../TRADEMARKS.md)).
+The sidebar and the welcome of a new conversation show the FaifoCode logo, a drawn word shared
+with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The FaifoCodeMark PNG
+(`assets/faifocode-mark-v2.png`) is the artwork of the application icons; its 64/128 px
+derivatives use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
+1024 px source on Retina displays. The logo, the mark and its derivatives are trademarks, all
+rights reserved; no licence is granted (see [TRADEMARKS.md](../../TRADEMARKS.md)).
 
 The names FaifoCode and FaifoCode Pro are trademarks and are not licensed.
 
 ## Approved brand reference
 
-Open **Brand** in the sidebar (`--screen=brand`). It compares Lite/iOS and Pro at
-17, 32 and 64 px on light and dark backgrounds, the mark at 16–128 px, 60 pt iOS
-icon tiles. Jay approved the new mark and **`FaifoCode`** casing on 2026-11-12
-(team decision D-5). The wordmark uses Bold 700 and the mark is 1.45× the
-wordmark pixel size so the icon has more presence.
+Open **Brand** in the sidebar (`--screen=brand`). It shows the logo beside 17, 32 and 64 px
+type on light and dark backgrounds, the icon mark at 16–128 px and 60 pt iOS icon tiles. Jay
+chose the drawn word on 2026-12-22 and asked for no mark in it; the mark approved on
+2026-11-12 (team decision D-5) stays on the application icons.
 
 The supplied FaifoCodeMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
 near-transparent isolated noise), centred in a square with a 4% margin on each
@@ -612,26 +616,16 @@ its original hue to the interface accent blue (hue 228.7°, the kit's `accent-te
 hue changes, saturation, value and alpha are kept, and all three sizes come from
 the one 1024 px master.
 
-`BrandLockup` owns mark geometry and wordmark spacing. Porto Faifo Sans Bold (700) is
-embedded; smoke checks the resolved family,
-Bold face and weight. `Faifo` follows the main text colour, `Code` the kit's
-`accent-text` token (`#1238DB` light, 7.4:1 on the sidebar `#F7F5F5`; `#9EB5FF`
-dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses Porto Faifo Sans Bold (700) at 0.6×,
-a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
-0.35 em horizontal / 0.12 em vertical padding, and a 0.3 em wordmark gap.
-The frame and Pro text use the same token; there is no separate brand colour.
+The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding
+data: the name and editions, the drawings and their proportions, the light and dark colours,
+the mark files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
+**Branding data** section lists each value with a Copy button and copies all of it as JSON
+(`Mock.copyText`).
 
-The Brand navigation entry retains the approved lockup specimens.
-
-The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding data: the name and editions, the
-wordmark parts, typeface and proportions, the light and dark colours, the mark files and the
-rights notice. `BrandLockup` draws from it, and the Brand screen's **Branding data** section
-lists each value with a Copy button and copies all of it as JSON (`Mock.copyText`).
-The badge is centred on the wordmark’s x-height; its fractional
-stroke disables pixel alignment to preserve 1.5 px at 100% zoom. Jay’s direct
-review changed the original Black 900 requirement to Bold 700 and increased the
-mark relative to the wordmark. A further review tightened the icon-to-wordmark
-gap from 0.35× to 0.12× mark height. The unused Black face is no longer embedded.
+The logo's letters come from the FaifoApp logo, and its bridge is the bar of the e. It fills a
+box 1.45× as high as the type size it stands beside, the height the earlier lockup had, so it
+takes the same place in every layout. "Faifo" is `#020C57` (white on dark), "Code" `#003BEC`
+(`#3563FF`) and the bridge `#3F8BFC` (`#01C6FC`). Its files hold curves only: no font draws it.
 
 
 Agent message cards share the same bordered surface in both directions. Incoming

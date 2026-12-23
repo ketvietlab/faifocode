@@ -32,7 +32,8 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 
 The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
 mark (`mockups/qt/assets/faifocode-mark-v2.png` and every derivative: app icons, lockups,
-installer artwork) and the wordmark lockups are trademarks, all rights reserved.
+installer artwork), the drawn logo (`core/assets/brand/faifocode-logo-*.svg`) and the wordmark
+lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
 [TRADEMARKS.md](../TRADEMARKS.md) lists the covered files and the permitted uses. A
@@ -261,8 +262,6 @@ The following gaps exist in the current tree and packaging configuration:
 
 - Exact Qt and deployed Qt third-party notices are not generated yet; these vary
   by operating system, plugins, and the Qt build used for packaging.
-- Pro Windows CI is deferred until the required Qt 6.11 WebView development
-  packages are available from Qt's public Windows repository.
 - CMake installs license files and shared About exposes build source revision,
   its public source and installed notices/licenses. Missing source identity or
   installed files are explicit unavailable states. Verify access in each final
