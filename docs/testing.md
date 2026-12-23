@@ -658,7 +658,14 @@ geometry cases cover two columns at 1280 × 900 and 1024 × 420, a single column
 and keyboard access through both columns. Existing cases resize and zoom the
 open dialog through 100%, 125% and 150%. `faifocode_team_goal_form_tests` covers
 mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`
-covers language behavior. No provider or real team is started. Add member's Number of
+covers language behavior. No provider or real team is started. The notice at the top (what a
+team is for) is checked for its place, its text for a screen reader, every line shown at each
+zoom, and that Create needs no acknowledgement. `faifocode_team_review_settings_tests` covers
+the review rows New team shares with Review…: `developer_fixes_minor` sent on, off and on
+again, then read back by Review…; `faifocode_team_protocol_tests` covers `team.create` with it
+true, false, absent and of another type. For PNGs of both dialogs in light and dark at 100%
+and 150%, set `FAIFOCODE_TEAM_REVIEW_CAPTURE` to a local directory and run
+`faifocode_team_review_settings_tests captureForReview`. Add member's Number of
 developers (T-4) is covered there too: the count offered, the prefilled names and lanes,
 rows kept when the count changes, refused duplicates and the `developers` payload;
 `faifocode_team_protocol_tests` covers the daemon side (one change, refusals before any
