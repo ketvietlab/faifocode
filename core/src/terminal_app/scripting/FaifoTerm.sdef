@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="FaifoTerm Terminology">
+    <suite name="Standard Suite" code="????" description="Common terms.">
+        <command name="count" code="corecnte" description="Return the number of elements of a class within an object.">
+            <cocoa class="NSCountCommand"/>
+            <access-group identifier="*"/>
+            <direct-parameter type="specifier" requires-access="r" description="The objects to count."/>
+            <parameter name="each" code="kocl" type="type" optional="yes" description="The class of the objects to count." hidden="yes">
+                <cocoa key="ObjectClass"/>
+            </parameter>
+            <result type="integer" description="The number of objects."/>
+        </command>
+        <command name="exists" code="coredoex" description="Say whether an object exists, such as a tab that may have been closed.">
+            <cocoa class="NSExistsCommand"/>
+            <access-group identifier="*"/>
+            <direct-parameter type="any" requires-access="r" description="The object to look for."/>
+            <result type="boolean" description="Whether it exists."/>
+        </command>
+    </suite>
+    <suite name="FaifoTerm Suite" code="FTrm" description="Terminal windows, tabs and panes.">
+        <enumeration name="split direction" code="FTsd">
+            <enumerator name="right" code="FTsr" description="The new pane is on the right."/>
+            <enumerator name="down" code="FTsb" description="The new pane is below."/>
+        </enumeration>
+
+        <class name="application" code="capp" description="FaifoTerm.">
+            <cocoa class="NSApplication"/>
+            <property name="name" code="pnam" type="text" access="r" description="The name of the application."/>
+            <property name="frontmost" code="pisf" type="boolean" access="r" description="Whether FaifoTerm is the active application.">
+                <cocoa key="isActive"/>
+            </property>
+            <property name="version" code="vers" type="text" access="r" description="The version of the application.">
+                <cocoa key="faifoTermVersion"/>
+            </property>
+            <property name="profile names" code="FTpr" access="r" description="The names of the profiles, in the order of Settings.">
+                <cocoa key="faifoTermProfileNames"/>
+                <type type="text" list="yes"/>
+            </property>
+            <property name="window group names" code="FTgr" access="r" description="The names of the saved window groups.">
+                <cocoa key="faifoTermWindowGroupNames"/>
+                <type type="text" list="yes"/>
+            </property>
+            <element type="window" access="r" description="The terminal windows, the front one first.">
+                <cocoa key="faifoTermWindows"/>
+            </element>
+        </class>
+
+        <class name="window" code="cwin" description="A terminal window.">
+            <cocoa class="FaifoTermWindow"/>
+            <property name="id" code="ID  " type="integer" access="r" description="Names the window until FaifoTerm quits. It is never used again.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="title" code="FTti" type="text" access="r" description="The title the window shows."/>
+            <property name="custom title" code="titl" type="text" access="rw" description="The title you gave the window. Empty: it is named after its current tab.">
+                <cocoa key="customTitle"/>
+            </property>
+            <property name="current tab" code="FTct" type="tab" access="r" description="The tab the window shows.">
+                <cocoa key="currentTab"/>
+            </property>
+            <element type="tab" access="r" description="The tabs, from left to right."/>
+            <responds-to command="close">
+                <cocoa method="closeForScript:"/>
+            </responds-to>
+        </class>
+
+        <class name="tab" code="ttab" description="A tab. Its folder, profile, busy, contents and history are those of its focused pane.">
+            <cocoa class="FaifoTermTab"/>
+            <property name="id" code="ID  " type="integer" access="r" description="Names the tab until FaifoTerm quits. It is never used again.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="title" code="FTti" type="text" access="r" description="The title the tab shows, never shortened."/>
+            <property name="custom title" code="titl" type="text" access="rw" description="The title you gave the tab. Empty: programs and the folder name it.">
+                <cocoa key="customTitle"/>
+            </property>
+            <property name="working directory" code="FTwd" type="text" access="r" description="The POSIX path of the folder the shell is in. Empty while it is on another computer.">
+                <cocoa key="workingDirectory"/>
+            </property>
+            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running.">
+                <cocoa key="isBusy"/>
+            </property>
+            <property name="profile" code="FTpf" type="text" access="r" description="The name of the profile."/>
+            <property name="contents" code="FTco" type="text" access="r" description="The text of the terminal's screen, wherever the user scrolled to.">
+                <cocoa key="screenText"/>
+            </property>
+            <property name="history" code="hist" type="text" access="r" description="The text of the scrollback and the screen. A full-screen program shows only its screen.">
+                <cocoa key="historyText"/>
+            </property>
+            <property name="current pane" code="FTcp" type="pane" access="r" description="The focused pane.">
+                <cocoa key="currentPane"/>
+            </property>
+            <element type="pane" access="r" description="The panes, from left to right and top to bottom."/>
+            <responds-to command="split">
+                <cocoa method="splitForScript:"/>
+            </responds-to>
+            <responds-to command="close">
+                <cocoa method="closeForScript:"/>
+            </responds-to>
+        </class>
+
+        <class name="pane" code="FTpn" description="One of the terminals a tab is split into. A tab that is not split has one.">
+            <cocoa class="FaifoTermPane"/>
+            <property name="id" code="ID  " type="integer" access="r" description="Names the pane until FaifoTerm quits. It is never used again.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="title" code="FTti" type="text" access="r" description="The title of the pane."/>
+            <property name="working directory" code="FTwd" type="text" access="r" description="The POSIX path of the folder the shell is in. Empty while it is on another computer.">
+                <cocoa key="workingDirectory"/>
+            </property>
+            <property name="busy" code="busy" type="boolean" access="r" description="Whether something other than the shell's prompt is running.">
+                <cocoa key="isBusy"/>
+            </property>
+            <property name="profile" code="FTpf" type="text" access="r" description="The name of the profile."/>
+            <property name="contents" code="FTco" type="text" access="r" description="The text of the terminal's screen, wherever the user scrolled to.">
+                <cocoa key="screenText"/>
+            </property>
+            <property name="history" code="hist" type="text" access="r" description="The text of the scrollback and the screen. A full-screen program shows only its screen.">
+                <cocoa key="historyText"/>
+            </property>
+            <responds-to command="split">
+                <cocoa method="splitForScript:"/>
+            </responds-to>
+            <responds-to command="close">
+                <cocoa method="closeForScript:"/>
+            </responds-to>
+        </class>
+
+        <command name="create window" code="FTrmcrwn" description="Open a window.">
+            <cocoa class="FaifoTermCreateWindowCommand"/>
+            <parameter name="with profile" code="FTpf" type="text" optional="yes" description="The name of the profile. Without it, the default profile.">
+                <cocoa key="profile"/>
+            </parameter>
+            <parameter name="at folder" code="FTfo" optional="yes" description="The folder to start in, as a file or a POSIX path. Without it, the folder the profile names.">
+                <cocoa key="folder"/>
+                <type type="text"/>
+                <type type="file"/>
+            </parameter>
+            <result type="window" description="The new window."/>
+        </command>
+
+        <command name="create tab" code="FTrmcrtb" description="Open a tab.">
+            <cocoa class="FaifoTermCreateTabCommand"/>
+            <parameter name="in" code="FTin" type="window" optional="yes" description="The window. Without it, the front window, or a new one when none is open.">
+                <cocoa key="window"/>
+            </parameter>
+            <parameter name="with profile" code="FTpf" type="text" optional="yes" description="The name of the profile. Without it, the default profile.">
+                <cocoa key="profile"/>
+            </parameter>
+            <parameter name="at folder" code="FTfo" optional="yes" description="The folder to start in, as a file or a POSIX path. Without it, the folder the profile names.">
+                <cocoa key="folder"/>
+                <type type="text"/>
+                <type type="file"/>
+            </parameter>
+            <result type="tab" description="The new tab."/>
+        </command>
+
+        <command name="do script" code="FTrmdosc" description="Type a command and press Return, in a new window unless a tab, pane or window is given.">
+            <cocoa class="FaifoTermDoScriptCommand"/>
+            <direct-parameter type="text" description="The command. It may have several lines but no other control characters."/>
+            <parameter name="in" code="FTin" optional="yes" description="Where to type it. A window stands for its current tab and a tab for its focused pane.">
+                <cocoa key="target"/>
+                <type type="tab"/>
+                <type type="pane"/>
+                <type type="window"/>
+            </parameter>
+            <result type="tab" description="The tab the command was typed in."/>
+        </command>
+
+        <command name="split" code="FTrmsplt" description="Divide a pane in two. The new pane has its folder and profile.">
+            <cocoa class="NSScriptCommand"/>
+            <direct-parameter description="The pane, or a tab for its focused pane.">
+                <type type="tab"/>
+                <type type="pane"/>
+            </direct-parameter>
+            <parameter name="direction" code="FTsd" type="split direction" optional="yes" description="Where the new pane goes. Without it, right.">
+                <cocoa key="direction"/>
+            </parameter>
+            <result type="pane" description="The new pane."/>
+        </command>
+
+        <command name="open window group" code="FTrmopgr" description="Open the windows of a saved window group beside those that are open.">
+            <cocoa class="FaifoTermOpenWindowGroupCommand"/>
+            <direct-parameter type="text" description="The name of the group."/>
+        </command>
+
+        <command name="close" code="coreclos" description="Close a window, tab or pane and end what runs in it, without asking.">
+            <cocoa class="NSScriptCommand"/>
+            <direct-parameter description="What to close.">
+                <type type="window"/>
+                <type type="tab"/>
+                <type type="pane"/>
+            </direct-parameter>
+        </command>
+    </suite>
+</dictionary>

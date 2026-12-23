@@ -42,7 +42,12 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             &TerminalTab::statusMessageRequested);
     connect(&session_, &TerminalSession::currentDirectoryChanged, this,
             &TerminalTab::directoryChanged);
-    connect(&session_, &TerminalSession::commandFinished, this, [this] { emit commandFinished(); });
+    connect(&session_, &TerminalSession::commandFinished, this,
+            [this](const TerminalCommand& command) {
+                if (command.startedAt >= runTextSentAt_)
+                    runTextSentAt_ = {};
+                emit commandFinished();
+            });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
         titleSource_.runningCommand.clear();
@@ -106,10 +111,14 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             session_.sendBytes(std::exchange(pendingRun_, {}));
         if (!pendingTypedText_.isEmpty())
             session_.sendPaste(std::exchange(pendingTypedText_, {}));
+        for (const QString& text : std::exchange(pendingRunTexts_, {}))
+            sendRunText(text);
     });
     connect(&session_, &TerminalSession::exited, this, [this](const int exitCode) {
         titleSource_.exitCode = exitCode;
         titleSource_.runningCommand.clear();
+        pendingRunTexts_.clear();
+        runTextSentAt_ = {};
         refreshTitle();
         emit exited(exitCode);
     });
@@ -166,13 +175,17 @@ void TerminalTab::start() {
         return;
     }
     started_ = true;
+    starting_ = true;
     QTimer::singleShot(0, this, [this] {
+        starting_ = false;
         TerminalLaunch launch = launch_;
         // A file to run is typed at a shell's prompt, not into the profile's own command.
         if (!pendingCommandPath_.isEmpty())
             launch.command.clear();
         session_.setLaunch(launch);
         terminal_->start(workingDirectory_);
+        if (!session_.isRunning())
+            pendingRunTexts_.clear();
     });
 }
 
@@ -186,6 +199,8 @@ void TerminalTab::setProfile(const TerminalProfile& profile) {
 bool TerminalTab::restart() {
     pendingCommandPath_.clear();
     pendingRun_.clear();
+    pendingRunTexts_.clear();
+    runTextSentAt_ = {};
     runQuiet_.stop();
     runDeadline_.stop();
     session_.setLaunch(launch_);
@@ -212,15 +227,45 @@ void TerminalTab::typeText(const QString& text) {
         typePendingTextWhenReady();
 }
 
+bool TerminalTab::runText(const QString& text) {
+    if (!session_.isRunning() && !starting_)
+        return false;
+    if (session_.isRunning() && shellReady_) {
+        sendRunText(text);
+        return true;
+    }
+    pendingRunTexts_.append(text);
+    if (session_.isRunning())
+        typePendingTextWhenReady();
+    return true;
+}
+
+void TerminalTab::sendRunText(const QString& text) {
+    session_.sendPaste(text);
+    session_.sendBytes(QByteArrayLiteral("\r"));
+    runTextSentAt_ = QDateTime::currentDateTime();
+}
+
+bool TerminalTab::isAboutToRun() const {
+    constexpr qint64 longestStartMs = 1000;
+    return !pendingRunTexts_.isEmpty() ||
+           (runTextSentAt_.isValid() &&
+            runTextSentAt_.msecsTo(QDateTime::currentDateTime()) < longestStartMs);
+}
+
 void TerminalTab::typePendingTextWhenReady() {
-    // A pending run command has its own readiness rules (runQuiet_, runDeadline_).
-    if (shellReady_ || pendingTypedText_.isEmpty() || !pendingRun_.isEmpty())
+    const auto waiting = [this] {
+        return !shellReady_ && (!pendingTypedText_.isEmpty() || !pendingRunTexts_.isEmpty()) &&
+               // A pending run command has its own readiness rules (runQuiet_, runDeadline_).
+               pendingRun_.isEmpty();
+    };
+    if (!waiting())
         return;
     // A shell that prints nothing still gets the text, after at most three seconds.
     constexpr qint64 longestWaitMs = 3000;
     const qint64 left = longestWaitMs - (sinceStart_.isValid() ? sinceStart_.elapsed() : 0);
-    QTimer::singleShot(qMax<qint64>(0, left), this, [this] {
-        if (!shellReady_ && !pendingTypedText_.isEmpty() && pendingRun_.isEmpty())
+    QTimer::singleShot(qMax<qint64>(0, left), this, [this, waiting] {
+        if (waiting())
             promptSettled_.start(0);
     });
 }
