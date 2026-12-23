@@ -25,6 +25,8 @@ constexpr int kCountX = 104;
 constexpr int kCountWidth = 72;
 constexpr int kAgentX = 184;
 constexpr int kAgentWidth = 280;
+// Narrower than this beside its number, the agent gets a line of its own.
+constexpr int kLeastAgentWidth = 120;
 constexpr int kColumnGap = 16;
 constexpr int kLabelGap = 8;
 constexpr int kRowGap = 6;
@@ -152,6 +154,13 @@ TeamContextLimitField* TeamMembersFields::limit(const QString& role) const {
     for (const Row& row : rows_)
         if (row.role == role)
             return row.limit;
+    return nullptr;
+}
+
+QWidget* TeamMembersFields::note(const QString& role) const {
+    for (const Row& row : rows_)
+        if (row.role == role)
+            return row.note;
     return nullptr;
 }
 
@@ -289,8 +298,11 @@ int TeamMembersFields::place(const int width, const bool apply) const {
             centered(fixed, px(kCountX + 11), y, px(kCountWidth - 11));
         else
             put(row.count, px(kCountX), y, px(kCountWidth), height);
-        const int agentWidth = qMin(px(kAgentWidth), qMax(px(80), width - px(kAgentX)));
-        put(row.agent, px(kAgentX), y, agentWidth, height);
+        const bool under = width < px(kAgentX + kLeastAgentWidth);
+        const int agentX = under ? 0 : px(kAgentX);
+        if (under)
+            y += height + px(kRowGap);
+        put(row.agent, agentX, y, qMin(px(kAgentWidth), width - agentX), height);
         if (!column)
             y += height + px(kRowGap);
         if (apply)
@@ -319,7 +331,7 @@ QSize TeamMembersFields::sizeHint() const {
     return {width, heightForWidth(width)};
 }
 
-QSize TeamMembersFields::minimumSizeHint() const { return {px(kAgentX) + px(80), 0}; }
+QSize TeamMembersFields::minimumSizeHint() const { return {px(kCountX + kCountWidth), 0}; }
 
 void TeamMembersFields::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);

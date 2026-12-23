@@ -150,7 +150,7 @@ class NewTeamFormTest final : public QObject {
         auto* members = form.findChild<TeamMembersFields*>();
         choose(members->limit("leader"), "Native");
         type(members->limit("developer"), "175,000");
-        choose(members->limit("reviewer"), "200,000");
+        choose(members->limit("reviewer"), "200,000 tokens");
         form.submit({});
         QCOMPARE(sent_.size(), 1);
         QCOMPARE(sent_.first().value("leader_compact_tokens"), QJsonValue(0));

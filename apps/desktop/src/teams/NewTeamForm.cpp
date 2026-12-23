@@ -443,6 +443,9 @@ void NewTeamForm::revealError() {
                 control = members_->agentButton(role);
             else if (!control && !limit->error().isEmpty())
                 control = limit->field();
+            // The words are under the row.
+            if (control && !whole)
+                whole = members_->note(role);
         }
     if (!control && errors_.contains({}))
         whole = error_;
@@ -453,10 +456,12 @@ void NewTeamForm::revealError() {
     if (!scroll_)
         return;
     // After the body has fitted the error's own lines, which it does on the next events.
-    QTimer::singleShot(0, this, [this, target = QPointer<QWidget>(whole ? whole : control)] {
-        if (scroll_ && target)
-            scroll_->ensureWidgetVisible(target, 0, px(32));
-    });
+    QTimer::singleShot(0, this,
+                       [this, said = QPointer<QWidget>(whole), typed = QPointer<QWidget>(control)] {
+                           for (QWidget* target : {said.data(), typed.data()})
+                               if (scroll_ && target)
+                                   scroll_->ensureWidgetVisible(target, 0, px(12));
+                       });
 }
 
 void NewTeamForm::showErrors(const QJsonObject& refusal) {

@@ -38,6 +38,8 @@ class TeamMembersFields final : public QWidget {
     void setAgentError(const QString& role, const QString& message);
 
     [[nodiscard]] TeamContextLimitField* limit(const QString& role) const;
+    // What is said under a role's row: an error, a number's range, or who reviews.
+    [[nodiscard]] QWidget* note(const QString& role) const;
     // An engine without teams.context_limits/1 ignores the limits of team.create, so they are
     // not offered and a line says so.
     void setLimitsSupported(bool supported);
