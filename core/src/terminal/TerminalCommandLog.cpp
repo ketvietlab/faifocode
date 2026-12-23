@@ -13,6 +13,11 @@ qint64 endLine(const TerminalCommandLog::Position at) {
     return at.column > 0 ? at.line + 1 : at.line;
 }
 
+void endOutput(TerminalCommandLog::Record& record, const TerminalCommandLog::Position at) {
+    record.outputEndLine = std::max(record.outputLine, endLine(at));
+    record.outputEndColumn = at.line >= record.outputLine ? at.column : 0;
+}
+
 } // namespace
 
 void TerminalCommandLog::promptStarted(const Position at, const bool timeIsExact) {
@@ -21,11 +26,11 @@ void TerminalCommandLog::promptStarted(const Position at, const bool timeIsExact
     // A prompt drawn higher than before replaced what was there (clear, Ctrl+L).
     while (!records_.empty()) {
         Record& last = records_.back();
-        if ((last.promptLine >= 0 ? last.promptLine : last.outputLine) < at.line) {
+        if (last.firstLine() < at.line) {
             // Output without a final line break shares its last line with the prompt.
             if (last.outputEndLine > endLine(at)) {
-                last.outputEndLine = endLine(at);
-                last.outputLine = std::min(last.outputLine, last.outputEndLine);
+                last.outputLine = std::min(last.outputLine, endLine(at));
+                endOutput(last, at);
                 changed_ = true;
             }
             break;
@@ -80,7 +85,7 @@ bool TerminalCommandLog::close(const Position at, const std::optional<int> exitC
     if (!running_)
         return false;
     Record& last = records_.back();
-    last.outputEndLine = std::max(last.outputLine, endLine(at));
+    endOutput(last, at);
     last.exitCode = exitCode;
     last.finishedAt = QDateTime::currentDateTimeUtc();
     if (last.startedAt.isValid())
@@ -129,15 +134,24 @@ void TerminalCommandLog::moveLines(const TerminalLineMap& map) {
             }
             record.outputLine = std::min(record.outputLine, map.firstMovedLine());
             record.outputEndLine = record.outputLine;
+            record.outputEndColumn = 0;
         } else {
             // The end is a line that may not exist yet, so follow the last line of output.
             const bool empty = record.outputEndLine <= record.outputLine;
             const qint64 last = record.outputEndLine - 1;
             record.outputLine = map.map(record.outputLine);
-            if (empty)
+            if (empty) {
                 record.outputEndLine = record.outputLine;
-            else
-                record.outputEndLine = erasedAt(last) ? map.firstMovedLine() : map.end(last);
+            } else if (erasedAt(last)) {
+                record.outputEndLine = map.firstMovedLine();
+                record.outputEndColumn = 0;
+            } else if (record.outputEndColumn > 0) {
+                int column = record.outputEndColumn - 1;
+                record.outputEndLine = map.map(last, &column) + 1;
+                record.outputEndColumn = column + 1;
+            } else {
+                record.outputEndLine = map.end(last);
+            }
         }
         changed_ = true;
         ++index;

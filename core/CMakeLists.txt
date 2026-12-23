@@ -216,6 +216,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/TerminalCommandBlock.cpp
+    src/terminal/TerminalCommandBlock.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
     src/terminal/TerminalLineMap.cpp
@@ -231,6 +233,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionCommands.cpp
+    src/terminal/TerminalSessionHistory.cpp
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
     src/terminal/TerminalSessionReplay.cpp
@@ -256,6 +260,8 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/TerminalCommandMenu.cpp
+    src/terminal/TerminalCommandMenu.h
     src/terminal/TerminalMarkMenus.cpp
     src/terminal/TerminalMarkMenus.h
     src/terminal/PasteQuestion.cpp
@@ -270,6 +276,7 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalPanel.h
     src/terminal/TerminalView.cpp
     src/terminal/TerminalView.h
+    src/terminal/TerminalViewCommands.cpp
     src/terminal/TerminalViewContextMenu.cpp
     src/terminal/TerminalViewInput.cpp
     src/terminal/TerminalViewMarks.cpp
@@ -1070,6 +1077,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_backend_tests)
     faifocode_cm_add_test(faifocode_terminal_backend_tests faifocode_terminal_backend_tests)
     set_tests_properties(faifocode_terminal_backend_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(faifocode_terminal_command_blocks_tests tests/TerminalCommandBlocksTest.cpp)
+    target_link_libraries(faifocode_terminal_command_blocks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_command_blocks_tests)
+    faifocode_cm_add_test(faifocode_terminal_command_blocks_tests
+        faifocode_terminal_command_blocks_tests)
+    set_tests_properties(faifocode_terminal_command_blocks_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 

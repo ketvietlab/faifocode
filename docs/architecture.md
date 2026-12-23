@@ -176,7 +176,11 @@ Qt application shell
     which also comes when the next prompt or the end of the shell is all that says it ended. When a
     terminal of another machine is lost (`failed`), its command is closed without `commandFinished`.
     `startedAt` may be unknown, and `finishedAtIsExact` is false when the end was only noticed later;
-    show a duration or the time of the end only when both are known.
+    show a duration only when `hasDuration()`, which needs both.
+  - `commandBlock(id)`: a command with the text of its output as it was printed, read when asked for.
+    `outputIsComplete` is false when its start left the scrollback. `TerminalPanel::setCommandActions`
+    and `TerminalView::setCommandActions` let a host add items to a command's menu; each gets that
+    block after the user chose it, and must treat it as untrusted text.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 

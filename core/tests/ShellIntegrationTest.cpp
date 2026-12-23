@@ -54,6 +54,13 @@ void verifySession(const TerminalSession& session, const QString& folder) {
                  qPrintable(session.lineText(command.promptRow)));
         if (step.output != nullptr)
             QCOMPARE(session.lineText(command.outputRow), QString::fromUtf8(step.output));
+        // The whole output and nothing else, though each shell ends a row without a line break in
+        // its own way.
+        const std::optional<TerminalCommandBlock> block = session.commandBlock(command.id);
+        QVERIFY(block && block->command.outputIsComplete);
+        const QString first = step.output == nullptr ? QString() : QString::fromUtf8(step.output);
+        QCOMPARE(block->output,
+                 first == QStringLiteral("one") ? QStringLiteral("one\ntwo") : first);
         if (index > 0)
             QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow - 1);
     }

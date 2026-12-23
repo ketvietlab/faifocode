@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVector>
 
+#include <algorithm>
 #include <deque>
 #include <optional>
 
@@ -19,6 +20,10 @@ struct TerminalCommand final {
     int promptRow{-1};    // -1 when the prompt is no longer kept
     int outputRow{-1};    // First row of output; equals outputEndRow when there is none
     int outputEndRow{-1}; // Row after the last one of output
+    // Where output ends on its last row, which the next prompt may share; 0 for the whole row.
+    int outputEndColumn{0};
+    // False when the start of the output left the scrollback, or none of it can be read now.
+    bool outputIsComplete{false};
     QString command;
     bool commandIsExact{false};  // False when it was read from the screen or cut
     std::optional<int> exitCode; // Unset while running, and when the shell did not say
@@ -32,6 +37,17 @@ struct TerminalCommand final {
     bool finishedAtIsExact{false};
 
     [[nodiscard]] bool isRunning() const { return !finishedAt.isValid(); }
+    // Whether it is known how long the command took: it ended, and both times are when it happened.
+    [[nodiscard]] bool hasDuration() const {
+        return !isRunning() && startedAt.isValid() && finishedAtIsExact;
+    }
+    // 0 without a duration.
+    [[nodiscard]] qint64 milliseconds() const {
+        return hasDuration() ? startedAt.msecsTo(finishedAt) : 0;
+    }
+    // The rows of the prompt, the command and its output.
+    [[nodiscard]] int firstRow() const { return promptRow >= 0 ? promptRow : outputRow; }
+    [[nodiscard]] int endRow() const { return std::max({outputEndRow, outputRow, firstRow() + 1}); }
 };
 
 // The commands between the marks of a session, by line id. Marks may repeat, be missing or come
@@ -50,12 +66,15 @@ class TerminalCommandLog final {
         qint64 promptLine{-1}; // -1 when erased
         qint64 outputLine{0};
         qint64 outputEndLine{0};
+        int outputEndColumn{0};
         QString command;
         bool commandIsExact{false};
         std::optional<int> exitCode;
         QDateTime startedAt;
         QDateTime finishedAt;
         bool finishedAtIsExact{false};
+
+        [[nodiscard]] qint64 firstLine() const { return promptLine >= 0 ? promptLine : outputLine; }
     };
 
     // `timeIsExact`: the mark is read as the shell prints it, so a command it ends ended now.

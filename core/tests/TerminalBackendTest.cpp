@@ -2,6 +2,7 @@
 // machine: a start that finishes later, a connection that comes and goes, close and detach.
 #include "terminal/PtyBackend.h"
 #include "terminal/PtyProcess.h"
+#include "terminal/TerminalCommandMenu.h"
 #include "terminal/TerminalNotice.h"
 #include "terminal/TerminalPanel.h"
 #include "terminal/TerminalSession.h"
@@ -11,9 +12,12 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 
+#include <QHelpEvent>
+#include <QMenu>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolTip>
 #include <QtTest>
 
 #include <limits>
@@ -84,6 +88,12 @@ struct Remote final {
     std::unique_ptr<RemoteBackend> owned{std::make_unique<RemoteBackend>(log)};
     RemoteBackend* backend{owned.get()};
 };
+
+// A command as a shell with integration prints it, up to its output.
+QByteArray startOf(const QByteArray& command) {
+    return "\x1b]133;A\a$ \x1b]133;B\a" + command + "\r\n\x1b]133;C;cmdline_url=" + command + "\a";
+}
+const QByteArray endAndPrompt("\x1b]133;D;0\a\x1b]133;A\a$ \x1b]133;B\a");
 
 } // namespace
 
@@ -267,7 +277,15 @@ class TerminalBackendTest final : public QObject {
         QVERIFY(!session.alternateScreen());
         QCOMPARE(screen.size(), 1);
         QCOMPARE(session.historyLineCount(), 0);
-        QVERIFY(session.marks().all().isEmpty()); // Its line is gone.
+        // The bookmark's line is gone. Only the commands of the old output are marked.
+        const auto markOf = [&session](const int index) {
+            return TerminalMark{session.lineAt(session.commands().at(index).promptRow),
+                                TerminalMarkKind::Mark,
+                                TerminalMarkOrigin::Command,
+                                {}};
+        };
+        QCOMPARE(session.commands().size(), 2);
+        QCOMPARE(session.marks().all(), (QList<TerminalMark>{markOf(0), markOf(1)}));
         QCOMPARE(session.lineText(0), QString("$ make"));
         QCOMPARE(session.currentDirectory(), QString("/srv/repo/src"));
         QVERIFY(bell.isEmpty());
@@ -433,6 +451,141 @@ class TerminalBackendTest final : public QObject {
         remote.backend->exit(0);
         QCOMPARE(finished.size(), 1);
         QVERIFY(!finished.first().finishedAtIsExact);
+    }
+
+    // The time it was read is not the time it ended, so its block shows no time at all.
+    void aBlockWithoutAnExactTimeShowsNoDuration() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        TerminalView view(session);
+        view.resize(500, 260);
+        view.show();
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        const auto toolTip = [&view] {
+            QToolTip::hideText();
+            if (!QTest::qWaitFor([] { return QToolTip::text().isEmpty(); }))
+                return QStringLiteral("(still shown)");
+            const QPoint at(4, 12);
+            QHelpEvent help(QEvent::ToolTip, at, view.viewport()->mapToGlobal(at));
+            QApplication::sendEvent(view.viewport(), &help);
+            return QToolTip::text();
+        };
+        // The end of the first row, where the duration is.
+        const auto label = [&view] {
+            const QImage image = view.viewport()->grab().toImage();
+            const qreal scale = image.devicePixelRatio();
+            return image.copy(QRect(QPointF(300 * scale, 8 * scale).toPoint(),
+                                    QSizeF(190 * scale, 14 * scale).toSize()));
+        };
+        const QByteArray hidden("\x1b[?25l");
+        emit remote.backend->outputReceived(hidden);
+        const QImage nothing = label();
+
+        // Read as it happened: the time is there.
+        emit remote.backend->outputReceived(startOf("make") + "built\r\n" + endAndPrompt);
+        QVERIFY(session.commands().constFirst().hasDuration());
+        QVERIFY(toolTip().contains(QStringLiteral("Succeeded · ")));
+        QVERIFY(label() != nothing);
+
+        // It ended while the connection was lost.
+        session.reset();
+        emit remote.backend->outputReceived(hidden + startOf("make"));
+        QVERIFY(label() != nothing); // "Running"
+        emit remote.backend->connectionLost();
+        QTest::qWait(5);
+        emit remote.backend->connectionRestored();
+        emit remote.backend->replayReceived("built\r\n" + endAndPrompt, {false, 24, 80});
+        emit remote.backend->replayEnded();
+        TerminalCommand command = session.commands().constFirst();
+        QVERIFY(command.startedAt.isValid() && !command.finishedAtIsExact);
+        QVERIFY(!command.hasDuration());
+        QCOMPARE(command.milliseconds(), 0);
+        QVERIFY(toolTip().contains(QStringLiteral("Succeeded</p>")));
+        QCOMPARE(label(), nothing);
+
+        // It started unseen, and its end was seen.
+        emit remote.backend->replayReceived(hidden + startOf("make"), {true, 24, 80});
+        emit remote.backend->replayEnded();
+        emit remote.backend->outputReceived("built\r\n" + endAndPrompt);
+        command = session.commands().constFirst();
+        QVERIFY(!command.startedAt.isValid() && command.finishedAtIsExact);
+        QVERIFY(!command.hasDuration());
+        QVERIFY(toolTip().contains(QStringLiteral("Succeeded</p>")));
+        QCOMPARE(label(), nothing);
+    }
+
+    // Old output makes blocks, and blocks do nothing by themselves.
+    void oldOutputActsOnNothing() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        TerminalView view(session);
+        int hostRuns = 0;
+        view.setCommandActions({{"Explain", [&hostRuns](const auto&) { ++hostRuns; }}});
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        QSignalSpy finished(&session, &TerminalSession::commandFinished);
+        QSignalSpy input(&session, &TerminalSession::inputGenerated);
+        const QByteArray old = "\x1b[?2004h" + startOf("make") + "built\r\n" + endAndPrompt;
+        for (int time = 0; time < 2; ++time) {
+            emit remote.backend->replayReceived(old, {true, 24, 80});
+            emit remote.backend->replayEnded();
+            QCOMPARE(session.commands().size(), 1);
+        }
+        QCOMPARE(session.commandBlock(session.commands().constFirst().id)->output,
+                 QString("built"));
+        QVERIFY(finished.isEmpty());
+        QVERIFY(input.isEmpty());
+        QVERIFY(remote.log->written.isEmpty());
+        QCOMPARE(hostRuns, 0);
+    }
+
+    void rerunNeedsATerminalThatTakesInput() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        TerminalView view(session);
+        const auto item = [&] {
+            QMenu menu;
+            addTerminalCommandActions(&menu, view, session.commands().constFirst());
+            const auto* rerun = menu.findChild<QAction*>("terminalRerunCommand");
+            return rerun->text() + (rerun->isEnabled() ? "" : " -");
+        };
+        // Chosen anyway, as from a menu that was open when the state changed.
+        const auto placed = [&] {
+            remote.log->written.clear();
+            view.rerunCommand(session.commands().constFirst().id);
+            return std::exchange(remote.log->written, {});
+        };
+        const QString off("Re-run Command -");
+        const QString disconnected("Re-run Command (Not Connected) -");
+        const QByteArray old = startOf("make") + "built\r\n" + endAndPrompt;
+
+        QVERIFY(session.start("/srv/repo"));
+        session.feedOutput(old);
+        QVERIFY(session.isOpening());
+        QCOMPARE(item(), off);
+        QCOMPARE(placed(), QByteArray());
+
+        remote.backend->finishStart();
+        QCOMPARE(item(), QString("Re-run Command"));
+        QCOMPARE(placed(), QByteArray("make")); // At the prompt, without Return
+
+        emit remote.backend->connectionLost();
+        QCOMPARE(item(), disconnected);
+        QCOMPARE(placed(), QByteArray());
+
+        emit remote.backend->connectionRestored();
+        emit remote.backend->replayReceived(old, {true, 24, 80});
+        QCOMPARE(item(), disconnected);
+        QCOMPARE(placed(), QByteArray());
+
+        emit remote.backend->replayEnded();
+        QCOMPARE(item(), QString("Re-run Command"));
+        QCOMPARE(placed(), QByteArray("make"));
+
+        remote.backend->exit(0);
+        QCOMPARE(item(), off);
+        QCOMPARE(placed(), QByteArray());
     }
 
     void inputIsTakenOnlyWhileConnectedAndUpToDate() {

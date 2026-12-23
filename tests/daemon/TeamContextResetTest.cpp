@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
 #include <QTimeZone>
@@ -537,6 +538,68 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(reason("dev2", first_, "dev2-thread", 1), QString{});
         QCOMPARE(reason("dev2", first_, "dev2-thread", 500), QString{});
         QCOMPARE(reason("dev2", second_, "dev2-thread", 501), QStringLiteral("task_changed"));
+    }
+
+    // T-17: the read model names the task whose context still holds a reviewer to its limit, for
+    // the usage card. Under `never` that is a context tied before the change of rule, or one begun
+    // when the reviewer moved from a plan to a task (ADR 0139).
+    void theReadModelNamesAReviewersUnfinishedTask() {
+        const auto named = [this](const QString& session) {
+            QString task;
+            for (const auto& value : teams_->directoryJson(team()).value("members").toArray())
+                if (value.toObject().value("session_id") == session)
+                    task = value.toObject().value("unfinished_review_task").toString();
+            return task;
+        };
+        const auto finish = [this](const QString& id) {
+            Team stored = team();
+            for (Task& task : stored.tasks)
+                if (task.id == id)
+                    task.state = state::done;
+            ++stored.revision;
+            QVERIFY(journal_->saveTeam(team_, team().revision, toJson(stored),
+                                       stored.memberSessions()));
+            load();
+        };
+        host_.conversations["rev"].thread = "rev-1";
+        host_.conversations["dev1"].thread = "dev-1";
+        QCOMPARE(named("rev"), QString{});
+
+        // Tied before the rule changed, and kept after it.
+        QCOMPARE(reason("rev", first_, "rev-1", 1), QString{});
+        QCOMPARE(reason("dev1", first_, "dev-1", 1), QString{});
+        QCOMPARE(named("rev"), first_);
+        QVERIFY(teams_->update(team_, {{"context_reset", "never"}}, "user").ok());
+        QCOMPARE(named("rev"), first_);
+        QCOMPARE(named("dev1"), QString{});
+        QCOMPARE(named("lead"), QString{});
+        // Another native thread is not the one that was tied.
+        host_.conversations["rev"].thread = "rev-other";
+        QCOMPARE(named("rev"), QString{});
+        host_.conversations["rev"].thread = "rev-1";
+        finish(first_);
+        QCOMPARE(named("rev"), QString{});
+
+        // A context begun under `never` is tied to no task, though its review is unfinished.
+        teams_->noteHandoffContext("rev", 2);
+        QCOMPARE(reason("rev", second_, "rev-1", 3), QString{});
+        QCOMPARE(named("rev"), QString{});
+
+        // From a plan to a task: the plan ties nothing, the task's fresh context does, before and
+        // after the provider names its thread.
+        teams_->noteContextReset("rev", {.next = {.task = "planning/p-1", .thread = "rev-1"}});
+        QCOMPARE(named("rev"), QString{});
+        const auto moved = teams_->planContextReset("rev", second_, "rev-1", 4);
+        QVERIFY(moved);
+        host_.conversations["rev"].thread.clear();
+        QSignalSpy changed(teams_.get(), &TeamCoordinator::teamChanged);
+        teams_->noteContextReset("rev", *moved);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(named("rev"), second_);
+        host_.conversations["rev"].thread = "rev-2";
+        QCOMPARE(named("rev"), second_);
+        finish(second_);
+        QCOMPARE(named("rev"), QString{});
     }
 
     void settingsAreValidatedAndKept() {

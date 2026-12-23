@@ -44,8 +44,8 @@ Qt application shell
   and panel actions. `TerminalView` keeps each behaviour in its own file:
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
   `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
-  `TerminalViewMarks` and `TerminalViewContextMenu`; `TerminalView.cpp` has setup,
-  theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
+  `TerminalViewMarks`, `TerminalViewCommands` and `TerminalViewContextMenu`;
+  `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
   the complete UI. `TerminalSession` gives each line an id that keeps naming the
   same text: `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow
   after a resize, inserted or deleted lines and an erased screen. `TerminalMarks`
@@ -62,7 +62,10 @@ Qt application shell
   quitting right after closing a terminal leaves no stray shell behind.
   `ShellIntegration` starts zsh, bash and fish with a script that marks prompts, commands
   and the directory; `TerminalSession` turns the marks into `commands()` and
-  `currentDirectory()` (see `docs/architecture.md`).
+  `currentDirectory()` (see `docs/architecture.md`). `TerminalViewCommands` shows
+  those commands as blocks and copies, selects or places them again. A host adds its
+  own items with `TerminalPanel::setCommandActions` or `TerminalView::setCommandActions`;
+  each receives a `TerminalCommandBlock` when the user chooses it.
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, the profile Settings window, Finder open
   requests, and LaunchServices metadata, while reusing `terminal_core` and

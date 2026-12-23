@@ -6,6 +6,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
+#include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -14,6 +15,9 @@
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
+#include "teams/TeamContextLimitField.h"
+#include "teams/TeamContextSettings.h"
+#include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
@@ -33,7 +37,10 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMenu>
+#include <QPointer>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -85,12 +92,23 @@ class ScriptedDaemon final : public QObject {
             write(socket, {{"message_type", "pull_requests.changed"},
                            {"payload", QJsonObject{{"scope", scope}, {"id", id}}}});
     }
-    void setTeamTasks(const QJsonArray& tasks) {
+    void setTeamTasks(const QJsonArray& tasks) { setTeam({{"tasks", tasks}}); }
+    void setTeam(const QJsonObject& fields) {
         auto teams = teamList_.value("teams").toArray();
         auto team = teams.first().toObject();
-        team.insert("tasks", tasks);
+        for (auto it = fields.begin(); it != fields.end(); ++it)
+            team.insert(it.key(), it.value());
         teams.replace(0, team);
         teamList_.insert("teams", teams);
+    }
+    // What the engine sends when a team changes by itself.
+    void changeTeam(QJsonObject fields) {
+        fields.insert("revision", ++revision_);
+        setTeam(fields);
+        for (auto* socket : buffers_.keys())
+            write(socket,
+                  {{"message_type", "team.changed"},
+                   {"payload", QJsonObject{{"team", teamList_.value("teams").toArray().first()}}}});
     }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
@@ -137,7 +155,13 @@ class ScriptedDaemon final : public QObject {
                 payload.insert("capabilities", QJsonArray{"session.read"});
             } else if (type == "team.list")
                 payload = teamList_;
-            else if (type == "session.list")
+            else if (type == "team.update") {
+                auto changes = envelope.value("payload").toObject();
+                changes.remove("team_id");
+                changes.insert("revision", ++revision_);
+                setTeam(changes);
+                payload.insert("team", teamList_.value("teams").toArray().first());
+            } else if (type == "session.list")
                 payload.insert("sessions", sessions);
             else if (type == "pull_requests.get") {
                 const auto asked = envelope.value("payload").toObject();
@@ -194,6 +218,7 @@ class ScriptedDaemon final : public QObject {
 
     qint64 cursor_{0};
     qint64 turn_{0};
+    int revision_{1};
     QJsonObject teamList_;
     QLocalServer server_;
     QHash<QLocalSocket*, QByteArray> buffers_;
@@ -510,6 +535,121 @@ class TeamSidebarWindowTest final : public QObject {
                 QTRY_COMPARE(jobs(), QStringList{});
             },
             true);
+    }
+
+    // T-17: the usage card of a team member names the limit the team keeps for its role, at once
+    // after Context… saves another one and after another member's conversation is opened. An engine
+    // without the fields compacts its leader above 150,000 tokens.
+    void theUsageCardFollowsTheTeamsContextLimits_data() {
+        QTest::addColumn<bool>("older");
+        QTest::newRow("current engine") << false;
+        QTest::newRow("older engine") << true;
+    }
+    void theUsageCardFollowsTheTeamsContextLimits() {
+        QFETCH(bool, older);
+        withSidebarWindow(
+            [older](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                const auto open = [&window](const QString& session) {
+                    for (auto* row : window.findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (row->property("sessionId").toString() == session) {
+                            row->click();
+                            return true;
+                        }
+                    return false;
+                };
+                const auto card = [&window] {
+                    const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                    const QObject* popup =
+                        agent && agent->isVisible() && agent->quickView()->rootObject()
+                            ? agent->quickView()->rootObject()->findChild<QObject*>(
+                                  "usageLimitsPopover")
+                            : nullptr;
+                    return popup ? popup->property("compactionText").toString() : QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(open("s-lead"), 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    card(), QStringLiteral("Compacts after a turn that ends above 150K tokens"),
+                    10000);
+                if (older)
+                    return;
+
+                auto* teams = window.findChild<faifocode::TeamDirectory*>();
+                QVERIFY(teams);
+                const auto save = [&](const faifocode::team_context::Kind kind, const int choice) {
+                    const QPointer<faifo::Dialog> dialog =
+                        faifocode::teamContextSettings(&window, teams, teams->teams().first());
+                    dialog->findChild<faifocode::TeamContextForm*>()
+                        ->limit(kind)
+                        ->choice()
+                        ->setCurrentIndex(choice);
+                    dialog->findChild<QAbstractButton*>("teamContextSave")->click();
+                };
+                // The choices are Native, 100,000, 150,000, 200,000, …
+                save(faifocode::team_context::Kind::Leader, 3);
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Compacts after a turn that ends above 200K tokens"));
+                save(faifocode::team_context::Kind::Leader, 0);
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Context compaction is managed by the provider"));
+
+                QVERIFY(open("s-dev1"));
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Context compaction is managed by the provider. From "
+                                            "300K tokens, the team's next message starts a new "
+                                            "context"));
+
+                // Under `never` a reviewer's limit applies while its context is still that of an
+                // unfinished task, and no longer once the task is done.
+                const QString limited =
+                    QStringLiteral("Compacts after a review turn that ends above 200K tokens");
+                const QString provider =
+                    QStringLiteral("Context compaction is managed by the provider");
+                const auto reviewing = [&daemon](const QString& rule, const QString& task) {
+                    auto reviewer = member("s-rev", "reviewer", "Review");
+                    if (!task.isEmpty())
+                        reviewer.insert("unfinished_review_task", task);
+                    daemon.changeTeam(
+                        {{"context_reset", rule},
+                         {"reviewer_compact_tokens", 200000},
+                         {"members",
+                          QJsonArray{member("s-lead", "leader", "Lead"),
+                                     member("s-dev1", "developer", "Dev 1"), reviewer}}});
+                };
+                reviewing("task_and_threshold", "T-1");
+                QVERIFY(open("s-rev"));
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
+                reviewing("never", "T-1");
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
+            },
+            false,
+            [older](ScriptedDaemon& daemon, const QString& repository) {
+                if (!older)
+                    daemon.setTeam({{"leader_compact_tokens", 150000},
+                                    {"context_reset_tokens", 300000},
+                                    {"reviewer_compact_tokens", 0},
+                                    {"context_reset", "task_and_threshold"},
+                                    {"context_reset_turns", 12},
+                                    {"context_reset_idle_minutes", 60}});
+                const auto session = [&repository](const QString& id, const QString& title,
+                                                   const QString& number) {
+                    return QJsonObject{{"session_id", id},
+                                       {"session_generation", 1},
+                                       {"conversation_path", repository},
+                                       {"worktree_path", repository},
+                                       {"adapter", "codex"},
+                                       {"state", "ready"},
+                                       {"title", title},
+                                       {"number", number}};
+                };
+                daemon.sessions = {session("s-lead", "Lead", "1234"),
+                                   session("s-dev1", "Dev 1", "1235"),
+                                   session("s-rev", "Review", "1236")};
+            });
     }
 
     // Dev 1 recorded #4 and moved on to another branch, so nothing at the checkout lists it. It
