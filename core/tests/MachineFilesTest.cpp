@@ -121,15 +121,15 @@ class MachineFilesTest final : public QObject {
         GitSnapshot snapshot;
         snapshot.repositoryRoot = QStringLiteral("/srv/repo");
         snapshot.branch = QStringLiteral("develop");
-        snapshot.files = {{QStringLiteral("docs/notes.md"), {}, u'.', u'M'}};
+        snapshot.files = {{QStringLiteral("docs/guides/notes.md"), {}, u'.', u'M'}};
         panel.setSnapshot(snapshot);
         QCOMPARE(panel.findChild<QLabel*>("sourceControlBranch")->toolTip(),
                  QStringLiteral("/srv/repo"));
         auto* tree = panel.findChild<QTreeWidget*>("sourceControlFiles");
         QVERIFY(tree);
         const auto* folder = tree->topLevelItem(0)->child(0);
-        QCOMPARE(folder->toolTip(0), QStringLiteral("/srv/repo/docs"));
-        QCOMPARE(folder->child(0)->toolTip(0), QStringLiteral("/srv/repo/docs/notes.md"));
+        QCOMPARE(folder->toolTip(0), QStringLiteral("docs/guides"));
+        QCOMPARE(folder->child(0)->toolTip(0), QStringLiteral("/srv/repo/docs/guides/notes.md"));
     }
 
     // Discard asks first, names the machine for a new file, and passes the revision the menu was
