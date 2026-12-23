@@ -268,8 +268,8 @@ class TeamReviewTest final : public QObject {
 
     void findingsGoBackToTheOwnerUntilTheRoundLimit() {
         const QString id = inReview("Cart", "dev1");
-        finishReview(*teams_, "rev", "web/cart.txt:3 high: the total is wrong.\nVerdict: findings",
-                     false);
+        finishReview(*teams_, "rev",
+                     graded("web/cart.txt:3 high: the total is wrong.\nVerdict: findings"), false);
         QCOMPARE(task(id).state, state::inProgress);
         QCOMPARE(reviewsTo("dev1").size(), 1);
         QVERIFY(reviewsTo("dev1").first().body.contains("the total is wrong"));
@@ -449,7 +449,8 @@ class TeamReviewTest final : public QObject {
         QTest::addColumn<QString>("title");
         QTest::addColumn<QString>("verdict");
         // The fake reviewer answers "Verdict: no findings" to a prompt naming no-findings and
-        // "Verdict: findings" to one naming with-findings. Without a verdict line (T-19) the
+        // "Verdict: findings" to one naming with-findings, without severities until it is asked
+        // for them. Without a verdict line (T-19) the
         // reviewer is asked once more, then the task waits for the leader.
         QTest::newRow("no findings") << "Cart no-findings" << "ready";
         QTest::newRow("findings") << "Cart with-findings" << "in_progress";
@@ -519,9 +520,9 @@ class TeamReviewTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(state(), verdict, 10000);
         const auto requests = fixture.journal->agentMessagesOf(reviewer, 1, 10);
         QVERIFY(!requests.isEmpty());
-        QCOMPARE(requests.first().kind, QStringLiteral("review"));
-        QVERIFY(requests.first().body.contains("web/cart.txt"));
-        QVERIFY(requests.first().body.contains("+cart"));
+        QCOMPARE(requests.last().kind, QStringLiteral("review"));
+        QVERIFY(requests.last().body.contains("web/cart.txt"));
+        QVERIFY(requests.last().body.contains("+cart"));
         QVERIFY(agent_test::logText(fixture.claudeLog).contains("Adds an item"));
         // ADR 0114 §2: a team's review round verifies, with a scratch directory of its own.
         QJsonObject round;
@@ -557,6 +558,23 @@ class TeamReviewTest final : public QObject {
             QCOMPARE(received.first().kind, QStringLiteral("review"));
             QCOMPARE(received.first().state, QStringLiteral("delivered"));
             QVERIFY(received.first().body.contains("found issues"));
+            // ADR 0132: the verdict had no severities, so the reviewer was asked for them once.
+            // They make the finding the developer's to close: its fix needs no other review.
+            QCOMPARE(requests.size(), 2);
+            QVERIFY(requests.first().body.contains("Do not review again"));
+            QCOMPARE(requests.first().state, QStringLiteral("answered"));
+            QVERIFY(received.first().body.contains("without another review"));
+            git(worktree, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                           "--allow-empty", "-m", "Fix"});
+            const QJsonObject fixed =
+                fixture.agents(developer, "agents.team_task_update",
+                               {{"task_id", "T-1"},
+                                {"state", "in_review"},
+                                {"note", "Fixed; tests pass."},
+                                {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}});
+            QVERIFY2(fixed.value("ok").toBool(), qPrintable(agent_test::text(fixed)));
+            QCOMPARE(state(), QStringLiteral("ready"));
+            QCOMPARE(fixture.journal->agentMessagesOf(reviewer, 1, 10).size(), 2);
         }
     }
 

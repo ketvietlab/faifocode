@@ -235,7 +235,7 @@ class TeamReviewPlaceTest final : public QObject {
         QCOMPARE(task(waiting).round, 1);
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
         const int sent = reviewsTo("rev").size();
-        finishReview(*teams_, "rev", "Verdict: findings", false);
+        finishReview(*teams_, "rev", graded("Verdict: findings"), false);
         QCOMPARE(task(other).state, state::inProgress);
         QTRY_COMPARE(task(waiting).state, state::blocked);
         QCOMPARE(task(waiting).round, 1);
@@ -345,11 +345,11 @@ class TeamReviewPlaceTest final : public QObject {
         const QString id = inReview(pullRequest);
         const QString bound = firstReviews(team()).message;
         host_.holdAnswers = true;
-        teams_->reviewFinished("rev", bound, "Verdict: findings", false);
+        teams_->reviewFinished("rev", bound, graded("Verdict: findings"), false);
         QCOMPARE(task(id).state, state::inReview);
         QCOMPARE(firstReviews(team()).reviewing, id);
         // The same answer again posts nothing more.
-        teams_->reviewFinished("rev", bound, "Verdict: findings", false);
+        teams_->reviewFinished("rev", bound, graded("Verdict: findings"), false);
         QCOMPARE(host_.comments.size(), 1);
         host_.holdAnswers = false;
         QCOMPARE(host_.held.size(), 1);
