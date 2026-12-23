@@ -48,6 +48,7 @@ Item {
     function attachTerminalText(number, item) { setAttached(number, (terminalAttachments[number] || []).concat([item])) }
     function setDraft(text) { composer.text = text }
     function previewAttachment(index) { attachmentPreview.show(attached[index]) }
+    function closeAttachmentPreview() { attachmentPreview.close() }
     property bool busy: false
     signal stopRequested()
     signal messageSubmitted(string text)

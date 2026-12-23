@@ -39,6 +39,7 @@ Rectangle {
     readonly property var lines: cleared ? [output[output.length - 1]] : output
     // The menu of the command under the pointer, as TerminalCommandMenu builds it.
     function openCommandMenu(x, y) { commandMenu.popup(grid, x, y) }
+    function closeCommandMenu() { commandMenu.close() }
     readonly property int matches: {
         if (!searching || query === "")
             return 0

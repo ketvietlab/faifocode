@@ -13,7 +13,7 @@ FocusScope {
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    width: px(248)
+    width: px(272)
     height: px(72)
     activeFocusOnTab: true
     Accessible.role: Accessible.Button

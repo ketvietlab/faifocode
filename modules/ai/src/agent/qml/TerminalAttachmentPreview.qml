@@ -8,21 +8,22 @@ Kit.FaifoDialog {
     id: preview
     objectName: "terminalAttachmentPreview"
 
-    property string body: ""
+    // Not "body": that is where FaifoDialog puts its children.
+    property string shownText: ""
     function px(value) { return Kit.FaifoTheme.px(value, Kit.FaifoTheme.zoom) }
     function show(path) {
-        body = agentHost.terminalAttachmentText(path)
+        shownText = agentHost.terminalAttachmentText(path)
         open()
     }
 
     title: "Terminal output"
     width: parent ? Math.min(px(760), parent.width - 2 * recipe.margin) : px(760)
     // Program output, which can hold a password: kept only while it is shown.
-    onClosed: body = ""
+    onClosed: shownText = ""
 
     Text {
         Layout.fillWidth: true
-        text: preview.body.length > 0
+        text: preview.shownText.length > 0
               ? "The agent gets this text with your message. Check it for passwords and keys before you send."
               : "This text is no longer on this computer. Remove the attachment and send it from the terminal again."
         wrapMode: Text.Wrap
@@ -34,7 +35,7 @@ Kit.FaifoDialog {
         Layout.fillWidth: true
         Layout.topMargin: preview.px(12)
         Layout.preferredHeight: Math.min(preview.px(380), preview.parent ? preview.parent.height * 0.6 : preview.px(380))
-        visible: preview.body.length > 0
+        visible: preview.shownText.length > 0
         radius: preview.px(8)
         color: Kit.FaifoTheme.t.pageBg
         border.color: Kit.FaifoTheme.t.panelBorder
@@ -44,7 +45,7 @@ Kit.FaifoDialog {
             clip: true
             Basic.TextArea {
                 objectName: "terminalAttachmentText"
-                text: preview.body
+                text: preview.shownText
                 textFormat: TextEdit.PlainText
                 readOnly: true
                 selectByMouse: true

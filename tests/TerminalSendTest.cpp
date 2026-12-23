@@ -148,7 +148,7 @@ class TerminalSendTest final : public QObject {
         QVERIFY(QMetaObject::invokeMethod(preview, "show",
                                           Q_ARG(QVariant, attached.value(QStringLiteral("path")))));
         QTRY_VERIFY(preview->property("opened").toBool());
-        QVERIFY(preview->property("body").toString().contains(QStringLiteral("| broken")));
+        QVERIFY(preview->property("shownText").toString().contains(QStringLiteral("| broken")));
     }
 
     void aConversationThatClosedGetsNothing() {

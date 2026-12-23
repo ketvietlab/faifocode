@@ -43,7 +43,7 @@ FocusScope {
         return "file";
     }
     objectName: "composerAttachmentChip"
-    width: image ? FaifoTheme.px(72, FaifoTheme.zoom) : FaifoTheme.px(terminal ? 248 : 208, FaifoTheme.zoom)
+    width: image ? FaifoTheme.px(72, FaifoTheme.zoom) : FaifoTheme.px(terminal ? 272 : 208, FaifoTheme.zoom)
     height: FaifoTheme.px(72, FaifoTheme.zoom)
     activeFocusOnTab: true
     Accessible.role: Accessible.Button

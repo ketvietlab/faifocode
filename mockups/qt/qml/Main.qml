@@ -456,6 +456,9 @@ Basic.ApplicationWindow {
         schedules.hide()
         navigator.closeDialogs()
         worktrees.closeDialogs()
+        sendToAgent.close()
+        editor.terminal.closeCommandMenu()
+        workspace.composer.closeAttachmentPreview()
         scheduledTranscript = false
         jobState = ""
         workspace.decisionFixture = ""

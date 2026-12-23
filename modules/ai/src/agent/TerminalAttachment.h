@@ -20,7 +20,7 @@ inline constexpr qsizetype maximumAttachments = 16;
 struct Content final {
     QString text;   // Exactly what the agent reads
     QString title;  // The command, for the card. Never saved: it may hold a password.
-    QString detail; // "Failed with exit code 2 · middle left out"
+    QString detail; // "Failed with exit code 2 · shortened"
 };
 
 [[nodiscard]] Content fromBlock(const TerminalCommandBlock& block);
