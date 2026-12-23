@@ -1050,7 +1050,9 @@ the four-command limit, the wait against the client's time, a full queue and shu
 and without the machine's change notice) and checks that the list catches up, that the
 tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`
 does the same through a real daemon and its socket, with statuses that are killed or
-hang past the daemon's 15 seconds; `GitChangesPanelTest` renders the
+hang past the daemon's 15 seconds. Both also change files while a status waits for its
+turn or runs: no second status starts beside it, one follows for all the changes, and
+the refreshes then end. `GitChangesPanelTest` renders the
 notice (`FAIFOCODE_GIT_OUTDATED_CAPTURE=<folder>` saves it).
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
