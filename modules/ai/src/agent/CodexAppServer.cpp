@@ -163,7 +163,7 @@ void CodexAppServer::respondToUserInput(const QJsonValue& requestId, const QJson
                                   ? QStringLiteral("accept")
                                   : QStringLiteral("decline"));
         }
-        daemon_->call(approval.kind == QStringLiteral("input") ? QStringLiteral("question.answer")
+        requestDaemon(approval.kind == QStringLiteral("input") ? QStringLiteral("question.answer")
                                                                : QStringLiteral("approval.resolve"),
                       {{QStringLiteral("approval_id"), approvalId},
                        {QStringLiteral("resolution"), resolution}},

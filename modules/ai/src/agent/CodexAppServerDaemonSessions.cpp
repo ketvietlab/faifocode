@@ -36,7 +36,7 @@ void CodexAppServer::answerDaemonDecision(const QString& id, qint64 generation,
         callback({}, QStringLiteral("Decision reply unavailable. Reconnect or use the composer."));
         return;
     }
-    daemon_->call("session.decision.answer", identity, id, generation, std::move(callback));
+    requestDaemon("session.decision.answer", identity, id, generation, std::move(callback));
 }
 namespace {
 
@@ -111,11 +111,20 @@ void CodexAppServer::setupDaemonTransport(remote::DaemonClient* machineDaemon) {
 }
 
 CodexAppServer::~CodexAppServer() {
+    daemonCalls_.invalidate();
     // A pending reply's owner (an AgentSessionManager that was destroyed first) is already gone,
     // so a failure callback now would call into freed memory; nobody is left to tell.
     pending_.clear();
     queued_.clear();
     stop();
+}
+
+void CodexAppServer::requestDaemon(const QString& type, const QJsonObject& payload,
+                                   const QString& sessionId, const qint64 generation,
+                                   ResponseCallback callback, const QString& messageId) {
+    if (callback)
+        callback = daemonCalls_.wrap(std::move(callback));
+    daemon_->call(type, payload, sessionId, generation, std::move(callback), messageId);
 }
 
 void CodexAppServer::prioritizeDaemonRestore(const QString& worktreePath,
@@ -139,7 +148,7 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
         callback({}, "Conversation is not attached to FaifoEngine.");
         return;
     }
-    daemon_->call(
+    requestDaemon(
         type, payload, id, found->generation,
         [this, id, callback = std::move(callback)](const QJsonObject& result,
                                                    const QString& error) {
@@ -184,7 +193,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                         "reload storage settings."));
             return;
         }
-        daemon_->call(capability, params, {}, -1, std::move(callback));
+        requestDaemon(capability, params, {}, -1, std::move(callback));
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/agentOptions/"))) {
@@ -199,17 +208,17 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                     "idle compaction."));
             return;
         }
-        daemon_->call(capability, params, {}, -1, std::move(callback));
+        requestDaemon(capability, params, {}, -1, std::move(callback));
         return;
     }
     if (method == QStringLiteral("model/list")) {
-        daemon_->call(QStringLiteral("provider.models"),
+        requestDaemon(QStringLiteral("provider.models"),
                       {{QStringLiteral("cursor"), params.value(QStringLiteral("cursor"))}}, {}, -1,
                       std::move(callback));
         return;
     }
     if (method == QStringLiteral("account/rateLimits/read")) {
-        daemon_->call(QStringLiteral("provider.rate_limits"), {}, {}, -1, std::move(callback));
+        requestDaemon(QStringLiteral("provider.rate_limits"), {}, {}, -1, std::move(callback));
         return;
     }
     if (method.startsWith(QStringLiteral("provider/claudeCredentials/"))) {
@@ -220,7 +229,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             return;
         }
         const QString operation = method.mid(QStringLiteral("provider/claudeCredentials/").size());
-        daemon_->call(QStringLiteral("provider.claude.credentials.") + operation, params, {}, -1,
+        requestDaemon(QStringLiteral("provider.claude.credentials.") + operation, params, {}, -1,
                       std::move(callback));
         return;
     }
@@ -230,7 +239,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback({}, QStringLiteral("FaifoEngine does not support %1 yet.").arg(method));
             return;
         }
-        daemon_->call(QStringLiteral("provider.runtime_status"), params, {}, -1,
+        requestDaemon(QStringLiteral("provider.runtime_status"), params, {}, -1,
                       std::move(callback));
         return;
     }
@@ -283,7 +292,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
-        daemon_->call(QStringLiteral("session.rename"),
+        requestDaemon(QStringLiteral("session.rename"),
                       {{QStringLiteral("title"), params.value(QStringLiteral("name"))}}, sessionId,
                       found->generation, std::move(callback));
         return;
@@ -296,7 +305,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             return;
         }
         const qint64 generation = found->generation;
-        daemon_->call(QStringLiteral("session.delete"), {}, sessionId, generation,
+        requestDaemon(QStringLiteral("session.delete"), {}, sessionId, generation,
                       [this, sessionId, callback = std::move(callback)](
                           const QJsonObject& result, const QString& error) mutable {
                           if (error.isEmpty())
@@ -318,7 +327,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         }
         // The client names the fork so a retried request cannot fork twice.
         const QString forkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        daemon_->call(
+        requestDaemon(
             QStringLiteral("session.fork"), {{QStringLiteral("fork_session_id"), forkId}},
             sessionId, found->generation,
             [this, sessionId, callback = std::move(callback)](const QJsonObject& result,
@@ -337,7 +346,8 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                 fork.cwd =
                     normalizedLocalPath(result.value(QStringLiteral("worktree_path")).toString());
                 fork.generation = result.value(QStringLiteral("session_generation")).toInteger(1);
-                // The copied transcript is read through the transcript window when it is shown.
+                // The copied transcript is read through the transcript window when it is
+                // shown.
                 fork.cursor = result.value(QStringLiteral("last_event_cursor")).toInteger();
                 fork.windowReady = !daemonHasTranscriptWindow_;
                 daemonSessions_.insert(forkId, fork);
@@ -424,7 +434,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             payload.insert(QStringLiteral("attachment_ids"), staged);
         const auto commandId = payload.value("client_message_id").toString();
         found->turnStartInFlight = true;
-        daemon_->call(
+        requestDaemon(
             QStringLiteral("session.start_turn"), payload, sessionId, generation,
             [this, sessionId, generation, payload, retry,
              callback = std::move(callback)](const QJsonObject& result, const QString& error) {
@@ -434,7 +444,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                     if (!error.isEmpty())
                         found->interruptRequested = false;
                     else if (std::exchange(found->interruptRequested, false))
-                        daemon_->call(QStringLiteral("session.interrupt"), {}, sessionId,
+                        requestDaemon(QStringLiteral("session.interrupt"), {}, sessionId,
                                       found->generation, [](const QJsonObject&, const QString&) {});
                 }
                 if (!error.isEmpty()) {
@@ -501,7 +511,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         if (const auto staged = params.value(QStringLiteral("attachmentIds")).toArray();
             !staged.isEmpty())
             payload.insert(QStringLiteral("attachment_ids"), staged);
-        daemon_->call(QStringLiteral("session.steer"), payload, sessionId, found->generation,
+        requestDaemon(QStringLiteral("session.steer"), payload, sessionId, found->generation,
                       std::move(callback));
         return;
     }
@@ -517,7 +527,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback({{QStringLiteral("accepted"), true}}, {});
             return;
         }
-        daemon_->call(QStringLiteral("session.interrupt"), {}, sessionId, found->generation,
+        requestDaemon(QStringLiteral("session.interrupt"), {}, sessionId, found->generation,
                       std::move(callback));
         return;
     }
@@ -532,7 +542,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                      QStringLiteral("Update FaifoEngine to receive held messages from Desktop."));
             return;
         }
-        daemon_->call(operation, {{"message_ids", params.value("messageIds")}}, sessionId,
+        requestDaemon(operation, {{"message_ids", params.value("messageIds")}}, sessionId,
                       found->generation, std::move(callback));
         return;
     }
@@ -545,7 +555,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             callback({}, QStringLiteral("Update FaifoEngine to see the work report."));
             return;
         }
-        daemon_->call(operation, {}, sessionId, found->generation, std::move(callback));
+        requestDaemon(operation, {}, sessionId, found->generation, std::move(callback));
         return;
     }
     if (method.startsWith(QStringLiteral("task/"))) {
@@ -580,7 +590,7 @@ void CodexAppServer::markDaemonSessionSeen(const QString& sessionId, const qint6
     QJsonObject payload;
     if (cursor >= 0)
         payload.insert(QStringLiteral("cursor"), cursor);
-    daemon_->call(QStringLiteral("session.mark_seen"), payload, sessionId, found->generation,
+    requestDaemon(QStringLiteral("session.mark_seen"), payload, sessionId, found->generation,
                   std::move(callback));
 }
 
@@ -595,7 +605,7 @@ void CodexAppServer::setDaemonSessionArchived(const QString& sessionId, const bo
         callback({}, QStringLiteral("Unknown FaifoEngine session."));
         return;
     }
-    daemon_->call(QStringLiteral("session.set_archived"), {{QStringLiteral("archived"), archived}},
+    requestDaemon(QStringLiteral("session.set_archived"), {{QStringLiteral("archived"), archived}},
                   sessionId, found->generation, std::move(callback));
 }
 
@@ -607,7 +617,7 @@ void CodexAppServer::markDaemonSessionDone(const QString& sessionId, ResponseCal
                  QStringLiteral("This FaifoEngine does not track conversations waiting for you."));
         return;
     }
-    daemon_->call(QStringLiteral("session.mark_done"), {}, sessionId, found->generation,
+    requestDaemon(QStringLiteral("session.mark_done"), {}, sessionId, found->generation,
                   std::move(callback));
 }
 
@@ -764,7 +774,7 @@ void CodexAppServer::attachDaemonSession(const QString& sessionId) {
     }
     found->replayRequestInFlight = true;
     const qint64 after = found->replayCursor;
-    daemon_->call(
+    requestDaemon(
         QStringLiteral("session.attach"),
         {{QStringLiteral("after_cursor"), after},
          {QStringLiteral("compact_completed"), true},
