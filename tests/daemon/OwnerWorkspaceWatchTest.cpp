@@ -1754,6 +1754,41 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
             if (reportsOnlyLaterChanges)
                 QCOMPARE(fileNotices(), current);
+            // Read in parts through a link that leads elsewhere by the time it is watched.
+            const QString way = root + "/way";
+            const QString behind = way + "/main.cpp";
+            const auto behindNotices = [&window, &behind] {
+                int count = 0;
+                for (const auto& frame : std::as_const(window.frames))
+                    count +=
+                        frame.value("payload").toObject().value("files").toArray().contains(behind);
+                return count;
+            };
+            QVERIFY(QDir().mkpath(root + "/elsewhere"));
+            QVERIFY(QFile::copy(file, root + "/elsewhere/main.cpp"));
+            QCOMPARE(faifocode::test::createFolderLink(root + "/src", way), QString());
+            QTest::qWait(2'500);
+            for (const bool replaced : {false, true}) {
+                QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+                QVERIFY(window.call("fs.read_part", {{"path", behind}, {"offset", 0}})
+                            .value("eof")
+                            .toBool());
+                if (replaced) {
+                    QVERIFY(faifocode::path_links::removeRecursively(way));
+                    QCOMPARE(faifocode::test::createFolderLink(root + "/elsewhere", way),
+                             QString());
+                    QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+                }
+                const int beforeWatch = behindNotices();
+                QVERIFY(
+                    window.call("fs.watch", shown(root, {root}, {behind})).value("ok").toBool());
+                if (replaced) {
+                    QTRY_VERIFY_WITH_TIMEOUT(behindNotices() > beforeWatch, patience);
+                } else if (reportsOnlyLaterChanges) {
+                    QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+                    QCOMPARE(behindNotices(), beforeWatch);
+                }
+            }
             QCOMPARE(other.notices("fs.changed"), 0);
             window.socket.abort();
         }
