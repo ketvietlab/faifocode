@@ -538,6 +538,7 @@ faifocode_add_daemon_test(faifocode_team_workplaces_tests TeamWorkplacesTest.cpp
 # ADR 0140: a task's own folders, and what goes or stays after its merge.
 faifocode_add_daemon_test(faifocode_task_place_tests TaskPlaceTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_places_tests TeamTaskPlacesTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_places_host_tests TeamTaskPlacesHostTest.cpp)
 faifocode_add_daemon_test(faifocode_team_wait_tests TeamWaitTest.cpp)
 faifocode_add_daemon_test(faifocode_team_digest_actor_tests TeamDigestActorTest.cpp)
 # ADR 2026-12-21: the host's share of a leader's context, part by part.

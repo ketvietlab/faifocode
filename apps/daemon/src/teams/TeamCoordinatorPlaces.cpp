@@ -71,11 +71,19 @@ QString nextStep(const QString& reason) {
     static constexpr const char* save =
         "Ask the task's owner or reviewer to push the work or say it can go; then call again.";
     static constexpr const char* again = "Call team_task_cleanup again.";
+    static constexpr const char* ended = "Call team_task_cleanup again once it has ended.";
+    static constexpr const char* close =
+        "Ask the member who started it, or the user, to close it; then call again.";
     static constexpr Step steps[] = {
         {"stay until", "Nothing to do now: call again after that day."},
-        {"In use by", "Ask the member who started it, or the user, to close it; then call again."},
-        {"is running", "Call team_task_cleanup again once it has ended."},
-        {"waits for", "Call team_task_cleanup again once it has ended."},
+        {"In use by", close},
+        {"background command", close},
+        {"did not end", close},
+        {"is running", ended},
+        {"job has ended", ended},
+        {"waits for", ended},
+        {"it is idle", ended},
+        {"conversation is idle", ended},
         {"uncommitted", save},
         {"no remote branch", save},
         {"stashed", save},

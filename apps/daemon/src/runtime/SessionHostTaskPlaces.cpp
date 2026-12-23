@@ -73,13 +73,15 @@ void SessionHost::clearNextPlace(const std::shared_ptr<PlacesRemoval>& removal) 
         }
         const QString key = folder.canonicalFilePath();
         QString busy = conversationRunningIn(key);
-        if (busy.isEmpty() && managedTasks_)
+        if (!busy.isEmpty())
+            busy = QStringLiteral("The conversation %1.").arg(busy);
+        else if (managedTasks_)
             busy = managedTasks_->jobRunningIn([key](const QString& where) {
                 const QString real = QFileInfo(where).canonicalFilePath();
                 return real == key || real.startsWith(key + QLatin1Char('/'));
             });
         if (!busy.isEmpty()) {
-            removal->keepNext(QStringLiteral("In use: %1.").arg(busy));
+            removal->keepNext(busy);
             continue;
         }
         workspaceWorktreesBeingRemoved_.insert(key);

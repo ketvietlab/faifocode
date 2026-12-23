@@ -159,7 +159,7 @@ QString ManagedTaskBridge::jobRunningIn(const std::function<bool(const QString&)
         const auto task = value.toObject();
         const auto execution = task.value("execution").toObject();
         if (!execution.contains("worktree_setup") && within(execution.value("cwd").toString()))
-            return QStringLiteral("The managed job “%1” (%2) runs in the worktree. Remove it once "
+            return QStringLiteral("The managed job “%1” (%2) runs in this folder. Remove it once "
                                   "the job has ended.")
                 .arg(task.value("title").toString(), task.value("task_id").toString());
     }

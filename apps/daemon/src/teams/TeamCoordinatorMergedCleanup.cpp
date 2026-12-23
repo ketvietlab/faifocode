@@ -65,6 +65,7 @@ QString nextStep(const QString& reason) {
         {"as their working directory", close},
         {"also works in", "Wait until that task is done, then call again."},
         {"is running", again},
+        {"job has ended", again},
         {"waits for", again},
         {"once it is idle", again},
         {"once the conversation is idle", again},
