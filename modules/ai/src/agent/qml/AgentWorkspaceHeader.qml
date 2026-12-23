@@ -100,7 +100,8 @@ Item {
         x: menuButton.visible ? menuButton.x + menuButton.width + FaifoTheme.px(2, FaifoTheme.zoom) : header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         iconName: "panel-left"
-        text: header.titleBand.sidebarOpen === false ? "Show sidebar" : "Hide sidebar"
+        // The button's text is also its tooltip, which names the keys where the host gives them.
+        text: (header.titleBand.sidebarOpen === false ? "Show sidebar" : "Hide sidebar") + (header.titleBand.sidebarKeys ? " (" + header.titleBand.sidebarKeys + ")" : "")
         onClicked: agentHost.requestTitleBand("toggle-sidebar")
     }
 

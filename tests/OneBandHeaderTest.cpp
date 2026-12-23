@@ -619,6 +619,60 @@ class OneBandHeaderTest final : public QObject {
         // A doubled ampersand is the one a menu draws.
         QCOMPARE(account->text(), QStringLiteral("Account && devices"));
     }
+
+    void sidebarKeysWorkAndAreNamedByTheToggles() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        auto* toggle = action(window, "toggleSidebarAction");
+        QVERIFY(toggle);
+#ifdef Q_OS_MACOS
+        const QKeySequence keys(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S);
+#else
+        // Win+Ctrl+S is the system's.
+        const QKeySequence keys(QStringLiteral("Ctrl+Alt+B"));
+#endif
+        QCOMPARE(toggle->shortcut(), keys);
+        for (const QAction* other : window.findChildren<QAction*>())
+            QVERIFY2(other == toggle || !other->shortcuts().contains(keys),
+                     qPrintable(other->text()));
+
+        const auto named = [](const QString& name, const QKeySequence& sequence) {
+            return name + QStringLiteral(" (") + sequence.toString(QKeySequence::NativeText) +
+                   QStringLiteral(")");
+        };
+        auto* sidebar = window.findChild<ActivityBar*>();
+        auto* sidebarButton = sidebar->titleBand()->sidebarToggle();
+        auto* bandButton = productBand(window)->sidebarToggle();
+        QCOMPARE(sidebarButton->toolTip(), named(QStringLiteral("Hide sidebar"), keys));
+        QCOMPARE(sidebarButton->accessibleName(), QStringLiteral("Hide sidebar"));
+
+        const auto press = [&window, &keys] {
+            QTest::keyClick(&window, keys[0].key(), keys[0].keyboardModifiers());
+        };
+        press();
+        QTRY_VERIFY(!sidebar->isVisible());
+        QCOMPARE(bandButton->toolTip(), named(QStringLiteral("Show sidebar"), keys));
+
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        QTRY_VERIFY(headerItem(window, "headerSidebarToggle"));
+        const auto headerText = [&window] {
+            return headerItem(window, "headerSidebarToggle")->property("text").toString();
+        };
+        QTRY_COMPARE(headerText(), named(QStringLiteral("Show sidebar"), keys));
+
+        const QKeySequence other(QStringLiteral("Ctrl+Alt+Shift+B"));
+        toggle->setShortcut(other);
+        QCOMPARE(bandButton->toolTip(), named(QStringLiteral("Show sidebar"), other));
+        QTRY_COMPARE(headerText(), named(QStringLiteral("Show sidebar"), other));
+        toggle->setShortcut({});
+        QCOMPARE(bandButton->toolTip(), QStringLiteral("Show sidebar"));
+        QTRY_COMPARE(headerText(), QStringLiteral("Show sidebar"));
+    }
 };
 
 QTEST_MAIN(OneBandHeaderTest)

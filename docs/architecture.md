@@ -676,6 +676,9 @@ Full screen hides the window buttons and takes their room back. The compact wind
 distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app, terminal
 windows and dialogs keep their own title bars.
 
+Off macOS, View > Hide Sidebar is Ctrl+Alt+B: the macOS chord would read as Win+Ctrl+S, which
+Windows keeps for itself. In the menu layout the toggle's tooltip names the keys it is bound to.
+
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
 files, changes or Settings show. Its one destination row, Attention, opens the page of what waits

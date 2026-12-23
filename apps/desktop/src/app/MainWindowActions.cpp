@@ -456,10 +456,16 @@ void MainWindow::createActions() {
     });
 
     auto* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    // ⌃⌘S on macOS, as in the system's sidebar apps (Qt's Meta is the Control key there).
+#ifdef Q_OS_MACOS
+    // ⌃⌘S, as in the system's sidebar apps (Qt's Meta is the Control key there).
+    const QKeySequence sidebarKeys(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S);
+#else
+    // Not the macOS chord: Meta is the Windows key here, and Win+Ctrl+S belongs to the system.
+    const QKeySequence sidebarKeys(QStringLiteral("Ctrl+Alt+B"));
+#endif
     sidebarAction_ = viewMenu->addAction(faifo::Icons::icon(u"panel-left"), tr("Hide Sidebar"));
     sidebarAction_->setObjectName(QStringLiteral("toggleSidebarAction"));
-    sidebarAction_->setShortcut(QKeySequence(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S));
+    sidebarAction_->setShortcut(sidebarKeys);
     connect(sidebarAction_, &QAction::triggered, this, [this] { setSidebarOpen(!sidebarOpen_); });
     viewMenu->addSeparator();
     explorerAction_ = viewMenu->addAction(QStringLiteral("Explorer"));

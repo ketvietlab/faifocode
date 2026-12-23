@@ -55,6 +55,8 @@ class TitleBand final : public QWidget {
     void refresh();
     // Names the toggle for what a click does.
     void setSidebarOpen(bool open);
+    // Keys named after the toggle in its tooltip; none when empty.
+    void setSidebarKeys(const QString& keys);
     // Where the toggle ends, in pixels from the window's left edge.
     [[nodiscard]] qreal toggleRight() const;
 
@@ -80,6 +82,7 @@ class TitleBand final : public QWidget {
 
   private:
     void relayout();
+    void updateToggleToolTip();
     // Whether this window lets the band move it.
     [[nodiscard]] static bool movable();
     // The toggle's left edge from the window's, in pixels.
@@ -90,6 +93,7 @@ class TitleBand final : public QWidget {
     bool leadingControls_{true};
     bool toggleShown_{true};
     faifo::IconButton* toggle_{nullptr};
+    QString sidebarKeys_;
     QWidget* trailing_{nullptr};
     int trailingMargin_{0};
     bool buttonsShown_{true};

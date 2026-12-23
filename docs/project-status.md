@@ -1193,7 +1193,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   product name. An opened Atlas keeps KetAtlas's own theme on every platform.
   Off macOS the app repaints its machine name and quick search keys.
   Since that check the Pro main window draws one 44-point band in place of the native title bar
-  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)); the
+  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
+  Hide Sidebar is Ctrl+Alt+B on Windows and Linux (⌃⌘S stays on macOS). The
   frame checks above were made on the native title bar. The band was checked on the same
   Windows 10 machine over Remote Desktop: moving, double-click maximise and restore, resizing
   from the four edges, snapping by dragging and with the Windows key and arrows, the minimise

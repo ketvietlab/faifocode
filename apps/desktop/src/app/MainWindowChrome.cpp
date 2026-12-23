@@ -53,6 +53,9 @@ void MainWindow::setupWindowChrome() {
             connect(band, &TitleBand::menuRequested, header_->appMenu(),
                     qOverload<>(&AppMenu::open));
     }
+    // The toggles name the keys, also after they change.
+    if (header_ != nullptr)
+        connect(sidebarAction_, &QAction::changed, this, &MainWindow::updateTopBand);
     applySidebarVisibility();
 }
 
@@ -69,6 +72,11 @@ void MainWindow::updateTopBand() {
     productBand_->setVisible(!conversation && !(atlas && shown));
     productBand_->setLeadingControls(!shown);
     productBand_->setToggleShown(!compactConversationWindow_ && !distractionFree_);
+    const QString keys = sidebarAction_ == nullptr
+                             ? QString()
+                             : sidebarAction_->shortcut().toString(QKeySequence::NativeText);
+    activityBar_->titleBand()->setSidebarKeys(keys);
+    productBand_->setSidebarKeys(keys);
 
     // In the Chat view the content pane, when open, is the column at the right.
     const bool content = conversation && conversationViewShown_ == conversation_view::View::Chat &&
@@ -90,6 +98,7 @@ void MainWindow::updateTopBand() {
              {QStringLiteral("trailing"), content ? 0 : reserved},
              {QStringLiteral("toggle"), !compactConversationWindow_ && !distractionFree_},
              {QStringLiteral("sidebarOpen"), sidebarOpen_},
+             {QStringLiteral("sidebarKeys"), keys},
              {QStringLiteral("movable"), true}});
     }
 }

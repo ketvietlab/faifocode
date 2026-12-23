@@ -108,6 +108,18 @@ void TitleBand::refresh() {
 
 void TitleBand::setSidebarOpen(const bool open) {
     toggle_->setLabel(open ? tr("Hide sidebar") : tr("Show sidebar"));
+    updateToggleToolTip();
+}
+
+void TitleBand::setSidebarKeys(const QString& keys) {
+    sidebarKeys_ = keys;
+    updateToggleToolTip();
+}
+
+void TitleBand::updateToggleToolTip() {
+    const QString name = toggle_->accessibleName();
+    toggle_->setToolTip(sidebarKeys_.isEmpty() ? name
+                                               : QStringLiteral("%1 (%2)").arg(name, sidebarKeys_));
 }
 
 void TitleBand::relayout() {
