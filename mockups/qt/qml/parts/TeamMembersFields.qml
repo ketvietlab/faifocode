@@ -131,6 +131,15 @@ Column {
                     Accessible.name: fields.copy("Choose model and reasoning effort for ") + line.label.toLowerCase()
                     onClicked: fields.agentRequested(line.modelData)
                 }
+                // Under the model there is no column heading, so the row names the limit.
+                Caption {
+                    visible: !fields.wide && fields.contextX > 0
+                    y: control.y
+                    width: fields.px(96)
+                    height: control.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: fields.copy("Context limit")
+                }
                 TeamContextLimit {
                     id: control
                     objectName: "newTeamContext-" + line.modelData
