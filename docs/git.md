@@ -115,7 +115,11 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
 - **Order.** Commands start in the order they arrived. Stage, unstage, commit and
   discard run one at a time in a checkout, however its path is written, and commands sent
   after one of them wait until it is done. A change does not wait for status or diff
-  commands already running.
+  commands already running. A new worktree takes its turn like a change, in the checkout
+  that has its base branch out, but holds it only until it has read the commit to start
+  from. A commit sent after it is therefore not in the new worktree. When
+  `branch.autoSetupMerge` is `always` or `inherit`, Git needs a local base by name, so
+  the hold lasts until the worktree is written.
 - **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
   client still listens (30 seconds from the desktop, less the time spent
   connecting; 20 when absent, as older apps do). A command waits for at most 15
@@ -134,7 +138,7 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   that, the answer is `git_expired` and nothing is created. So Git is never still
   writing a worktree that the window has reported as failed. The base branch is
   recorded afterwards in the time that remains; without it, the worktree's setup is
-  read from the default branch. Other commands in the checkout do not wait for it.
+  read from the default branch.
 - **Never run later.** A command answered with `git_busy` or `git_expired` has not
   run and will not. When a connection closes, its waiting commands are dropped; those
   the same client sent on a newer connection are not. The desktop does not send
@@ -169,7 +173,9 @@ The operations below are for the machine's owner too. Control v2 answers
 the same confirmation as on the Mac. A tracked file returns to its staged text.
 A new file moves to the account's Trash on the machine. When the checkout is on
 another disk whose top folder the account cannot write, the daemon copies the file
-to the Trash in the account's home and then removes the original.
+to the Trash in the account's home and then removes the original. If the client has
+stopped listening by the time the copy is done, the original stays, the copy is
+removed and the answer is `git_expired`.
 
 - **Revision.** A successful `git.run` status reply ends with one header record,
   `# faifocode.revision <revision> <path>`, for each entry Discard accepts.

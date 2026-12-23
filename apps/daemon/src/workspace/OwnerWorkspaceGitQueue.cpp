@@ -3,6 +3,7 @@
 #include "workspace/OwnerWorkspaceGit.h"
 
 #include <QDir>
+#include <QSet>
 #include <QTimer>
 
 #include <algorithm>
@@ -61,7 +62,7 @@ void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& re
     Operation operation;
     operation.path = request.value("path").toString();
     operation.change = changesOwnerWorkspace(request);
-    operation.prepare = [this, request] {
+    operation.prepare = [this, request](const Release&) {
         return [execute = execute_, roots = registered_(), request](const QDeadlineTimer answerBy) {
             return execute(roots, request, answerBy);
         };
@@ -112,7 +113,7 @@ void OwnerWorkspaceGitQueue::connectionClosed(const quint64 connection) {
 
 void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
     // Commands behind a change to the same checkout, running or started here, keep their place.
-    QSet<QString> held = changing_;
+    QSet<QString> held(changing_.keyBegin(), changing_.keyEnd());
     for (qsizetype index = 0; index < waiting_.size() && running_ < maximumRunning;) {
         const Command& next = waiting_.at(index);
         // An overdue command is left to its timer, which a busy event loop can delay.
@@ -130,8 +131,12 @@ void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
 void OwnerWorkspaceGitQueue::start(Command command) {
     ++running_;
     if (command.change)
-        changing_.insert(command.path);
-    pool_.start([this, work = command.prepare(), command = std::move(command)] {
+        changing_.insert(command.path, command.id);
+    const Release releaseEarly = [this, id = command.id, path = command.path] {
+        QMetaObject::invokeMethod(
+            this, [this, id, path] { release(id, path); }, Qt::QueuedConnection);
+    };
+    pool_.start([this, work = command.prepare(releaseEarly), command = std::move(command)] {
         const QJsonObject result = work(command.answerBy);
         // The destructor waits for this thread, and drops the event if it was not delivered.
         QMetaObject::invokeMethod(
@@ -141,12 +146,17 @@ void OwnerWorkspaceGitQueue::start(Command command) {
 
 void OwnerWorkspaceGitQueue::finish(const Command& command, const QJsonObject& result) {
     --running_;
-    if (command.change)
-        changing_.remove(command.path);
-    startWaiting();
+    release(command.id, command.path);
     command.reply(result);
     if (result.value("changed").toBool())
         emit changed(command.path);
+}
+
+void OwnerWorkspaceGitQueue::release(const quint64 id, const QString& path) {
+    // After an early release, another change may hold the checkout by now.
+    if (changing_.value(path) == id)
+        changing_.remove(path);
+    startWaiting();
 }
 
 void OwnerWorkspaceGitQueue::expire(const quint64 id) {

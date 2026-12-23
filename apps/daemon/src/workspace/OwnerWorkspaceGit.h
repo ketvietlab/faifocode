@@ -1,5 +1,7 @@
 #pragma once
 
+#include "workspace/OwnerTrash.h"
+
 #include <QDeadlineTimer>
 #include <QJsonObject>
 #include <QStringList>
@@ -24,9 +26,11 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
 
 /// `git.discard`: drops the working tree change of `file`, a path relative to the checkout `path`,
 /// while it is still at `revision`. A tracked file returns to its staged text; a new one moves to
-/// this machine's Trash. `answerBy` is as for `git.run`.
+/// this machine's Trash. `answerBy` is as for `git.run`; a new file whose copy to the Trash takes
+/// longer than that stays where it was. `moveToTrash` is replaced in tests only.
 QJsonObject
 discardOwnerWorkspaceChange(const QStringList& registered, const QJsonObject& request,
-                            QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever));
+                            QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever),
+                            const FileToTrash& moveToTrash = moveFileToTrash);
 
 } // namespace faifocode::daemon

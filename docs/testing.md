@@ -1045,6 +1045,7 @@ binary index content and staging and committing in a temporary repository.
 `faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
 while the refreshes of two windows hold every slot (real Git behind a script that
 delays reads), a connection that closes with a commit waiting, order around a change,
+a new worktree without the commit sent after its request,
 the four-command limit, the wait against the client's time, a full queue and shutdown.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
@@ -1063,7 +1064,8 @@ deletion, scope escape, option-like names, filters, unmerged files), `git.branch
 Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
 copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
 use for an item on another disk, and a file written while that copy's original is
-being removed.
+being removed. A new file whose copy outlasts the client's wait is checked on every
+system: it stays where it was.
 `GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
 `ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
 a real local repository at the machine's path and check it is unchanged.

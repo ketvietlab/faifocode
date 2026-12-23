@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <utility>
 
 using namespace faifocode::daemon;
@@ -338,6 +339,89 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
             answers.value("git.worktree.add").value("path").toString()));
     }
 
+    // The base is read at once, or a commit sent after the request would be in the new worktree.
+    // The commit does not wait for the rest, which can take half a minute.
+    void aNewWorktreeLeavesOutTheCommitSentAfterIt_data() {
+        QTest::addColumn<bool>("byName");
+        QTest::addColumn<bool>("elsewhere");
+        QTest::addColumn<QString>("tracking");
+        QTest::newRow("HEAD") << false << false << QString();
+        QTest::newRow("the branch checked out") << true << false << QString();
+        // The request names the main checkout, the commit is made in the branch's own.
+        QTest::newRow("a branch checked out in another worktree") << true << true << QString();
+        // Git has to be given the name, so the commit waits until the worktree is there.
+        QTest::newRow("a branch to track") << true << false << "always";
+    }
+
+    void aNewWorktreeLeavesOutTheCommitSentAfterIt() {
+        QFETCH(bool, byName);
+        QFETCH(bool, elsewhere);
+        QFETCH(QString, tracking);
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        QVERIFY(tracking.isEmpty() || git.run({"config", "branch.autoSetupMerge", tracking}));
+        const auto before = git.read({"rev-parse", "HEAD"});
+        const QString tree = elsewhere ? QFileInfo(git.root).path() + "/linked" : git.root;
+        QVERIFY(!elsewhere || git.run({"worktree", "add", "-q", "-b", "topic/linked", tree}));
+        const auto branch = "refs/heads/" + git.read({"-C", tree, "branch", "--show-current"});
+        QVERIFY(writeFile(tree + "/notes.md", "two\n"));
+        QVERIFY(git.run({"-C", tree, "add", "notes.md"}));
+        const auto gitDirectory = git.read({"-C", tree, "rev-parse", "--absolute-git-dir"});
+        // Time for the commit to overtake the request, if it could.
+        QVERIFY(git.delay("for-each-ref", 1));
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        for (const QString& path : {git.root, tree})
+            QVERIFY(host.handleCommand(request("workspace.register", {{"path", path}}), "window-1")
+                        .value("ok")
+                        .toBool());
+
+        // Another worktree is being added, so this one cannot be written yet.
+        std::optional<WorktreeAddition> other;
+        if (tracking.isEmpty())
+            other.emplace(git.root);
+        QStringList order;
+        QJsonObject added;
+        QJsonObject committed;
+        host.handleCommandDeferred(
+            request("git.worktree.add",
+                    {{"path", git.root},
+                     {"branch", "topic/new"},
+                     {"base", byName ? QString::fromUtf8(branch) : QStringLiteral("HEAD")},
+                     {"timeout_ms", 60'000}}),
+            "window-1", [&](const QJsonObject& reply) {
+                order.append("worktree");
+                added = reply;
+            });
+        const QJsonObject commit{
+            {"path", tree},
+            {"arguments", QJsonArray{"--git-dir", QString::fromUtf8(gitDirectory), "--work-tree",
+                                     tree, "commit", "-m", "Sent later"}},
+            {"timeout_ms", 30'000}};
+        host.handleCommandDeferred(request("git.run", commit), "window-1",
+                                   [&](const QJsonObject& reply) {
+                                       order.append("commit");
+                                       committed = reply;
+                                   });
+        QTRY_VERIFY_WITH_TIMEOUT(!committed.isEmpty(), 20'000);
+        QVERIFY2(committed.value("ok").toBool(),
+                 qPrintable(committed.value("error_message").toString()));
+        QCOMPARE(committed.value("exit_code").toInt(-1), 0);
+        other.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!added.isEmpty(), 20'000);
+        QVERIFY2(added.value("ok").toBool(), qPrintable(added.value("error_message").toString()));
+        QCOMPARE(order, tracking.isEmpty() ? (QStringList{"commit", "worktree"})
+                                           : (QStringList{"worktree", "commit"}));
+        QCOMPARE(git.read({"rev-parse", "refs/heads/topic/new"}), before);
+        QCOMPARE(git.read({"-C", tree, "rev-parse", "HEAD^"}), before);
+        QCOMPARE(git.read({"config", "--get", "branch.topic/new.merge"}),
+                 tracking.isEmpty() ? QByteArray() : branch);
+        QCOMPARE(git.read({"config", "--get", "branch.topic/new.faifocode-base"}),
+                 byName ? branch : QByteArray("HEAD"));
+    }
+
     // Writing a large checkout takes longer than any other command may.
     void aNewWorktreeMayTakeLongerThanOtherCommands() {
         SlowGit git;
@@ -578,6 +662,44 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTRY_COMPARE(rig.started().size(), 6);
         QVERIFY(rig.started().contains("after"));
         QVERIFY(rig.started().contains("their-stage"));
+    }
+
+    void aChangeCanLetTheNextStartBeforeItIsDone() {
+        Rig rig;
+        QSemaphore read;
+        QSemaphore written;
+        const auto unblock = qScopeGuard([&] {
+            read.release();
+            written.release();
+            rig.queue.reset();
+        });
+        OwnerWorkspaceGitQueue::Operation worktree;
+        worktree.path = "/a";
+        worktree.change = true;
+        worktree.prepare = [&](const OwnerWorkspaceGitQueue::Release& release) {
+            return [&read, &written, release](QDeadlineTimer) {
+                read.acquire();
+                release();
+                written.acquire();
+                return QJsonObject{{"ok", true}};
+            };
+        };
+        bool done = false;
+        rig.queue->run(thisWindow, worktree, 60'000, [&done](const QJsonObject&) { done = true; });
+        rig.send("commit", "change");
+        rig.send("next", "change");
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList());
+        read.release();
+        QTRY_COMPARE(rig.started(), QStringList{"commit"});
+        QVERIFY(!done);
+        // Its end does not end the hold of the commit that runs by now.
+        written.release();
+        QTRY_VERIFY(done);
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList{"commit"});
+        rig.finish("commit");
+        QTRY_COMPARE(rig.started(), (QStringList{"commit", "next"}));
     }
 
     void noMoreThanFourRunAtOnce() {

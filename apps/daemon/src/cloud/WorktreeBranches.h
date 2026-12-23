@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 namespace faifocode::daemon {
 
 /// Every checkout of a repository that still exists: the main one first, then each linked
@@ -57,9 +59,12 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
 /// `refs/heads/...` or `refs/remotes/...`, or `HEAD` for the commit `checkout` has out.
 /// Git starts only while `worktreeAdditionMs` is left before `answerBy`, so it is never still
 /// running after that. Otherwise nothing is created and the error is `git_expired`. Recording the
-/// base takes no longer than `answerBy` either.
+/// base takes no longer than `answerBy` either. `baseRead` is called once later commits on the
+/// base can no longer reach the new worktree. It is not called when Git has to be given the branch
+/// by name, because `branch.autoSetupMerge` makes the new branch track it.
 AddedWorktree addWorktreeFromRef(const QString& repository, const QString& checkout,
                                  const QString& branch, const QString& ref,
-                                 QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever));
+                                 QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever),
+                                 const std::function<void()>& baseRead = {});
 
 } // namespace faifocode::daemon

@@ -1,5 +1,4 @@
 #include "workspace/OwnerWorkspaceGit.h"
-#include "workspace/OwnerTrash.h"
 
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
@@ -547,7 +546,8 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
 }
 
 QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJsonObject& request,
-                                        const QDeadlineTimer answerBy) {
+                                        const QDeadlineTimer answerBy,
+                                        const FileToTrash& moveToTrash) {
     const QString file = request.value("file").toString();
     const QByteArray expected = request.value("revision").toString().toLatin1();
     Checkout checkout;
@@ -592,9 +592,18 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
     if (tooLateToChange(checkout))
         return expired();
     if (entry->untracked) {
-        // Git has no copy of a new file, so it goes to the account's Trash on this machine.
-        if (!moveFileToTrash(QDir(checkout.root).filePath(file), unchanged))
-            return failure("trash_failed", "The file could not be moved to this machine's Trash.");
+        // Git has no copy of a new file, so it goes to the account's Trash on this machine. A copy
+        // to another disk can outlast the client, which then reports that Discard failed.
+        bool late = false;
+        const auto mayRemove = [&] {
+            const bool same = unchanged();
+            late = answerBy.hasExpired();
+            return same && !late;
+        };
+        if (!moveToTrash(QDir(checkout.root).filePath(file), mayRemove))
+            return late ? expired()
+                        : failure("trash_failed",
+                                  "The file could not be moved to this machine's Trash.");
         return {{"ok", true}, {"changed", true}, {"trashed", true}};
     }
     // Restoring an added-later or unmerged entry would not bring back a version of the file.

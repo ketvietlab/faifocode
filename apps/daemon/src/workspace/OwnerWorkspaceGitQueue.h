@@ -3,11 +3,11 @@
 #include "workspace/OwnerWorkspaceGit.h"
 
 #include <QDeadlineTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
 #include <QObject>
-#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QThreadPool>
@@ -20,8 +20,9 @@ namespace faifocode::daemon {
 // every slot taken waits its turn, for as long as its client still listens for the answer.
 //
 // Commands start in the order they arrived. A change (stage, unstage, commit, discard) runs alone
-// among the changes of its checkout, and commands sent after it wait until it is done. A command
-// that is refused, or whose client left while it waited, has not run and never will.
+// among the changes of its checkout, and commands sent after it wait until it is done. A new
+// worktree holds them only until it has read the commit it starts from. A command that is refused,
+// or whose client left while it waited, has not run and never will.
 class OwnerWorkspaceGitQueue final : public QObject {
     Q_OBJECT
 
@@ -33,13 +34,15 @@ class OwnerWorkspaceGitQueue final : public QObject {
     using Reply = std::function<void(const QJsonObject&)>;
     // Runs on a worker thread. The deadline is as for Execute.
     using Work = std::function<QJsonObject(QDeadlineTimer)>;
+    // Lets the commands behind a change start before it is done. Any thread may call it.
+    using Release = std::function<void()>;
 
     struct Operation final {
         // The checkout it reads or changes. Reads wait for earlier changes there, but hold nothing.
         QString path;
         bool change{false};
         // Called on the event loop when its turn comes, so it sees the state of that moment.
-        std::function<Work()> prepare;
+        std::function<Work(const Release&)> prepare;
         // Kept free of waiting: the time it may take once it runs.
         int runMs{ownerWorkspaceGitTimeoutMs};
         // How long a client listens that does not say so. Those from before `timeout_ms` stop
@@ -80,7 +83,7 @@ class OwnerWorkspaceGitQueue final : public QObject {
         quint64 connection{0};
         QString path;
         bool change{false};
-        std::function<Work()> prepare;
+        std::function<Work(const Release&)> prepare;
         Reply reply;
         QDeadlineTimer startBy;
         QDeadlineTimer answerBy;
@@ -90,14 +93,16 @@ class OwnerWorkspaceGitQueue final : public QObject {
     void startWaiting(quint64 arriving = 0);
     void start(Command command);
     void finish(const Command& command, const QJsonObject& result);
+    // Ends the hold of command `id` on the checkout, if it has one, and starts what can start.
+    void release(quint64 id, const QString& path);
     void expire(quint64 id);
 
     Registered registered_;
     Execute execute_;
     quint64 nextId_{0};
     int running_{0};
-    // Checkouts with a change running.
-    QSet<QString> changing_;
+    // Checkouts held by a running change, and the change that holds each.
+    QHash<QString, quint64> changing_;
     QList<Command> waiting_;
     // Last, so it waits for running commands while the rest is still there.
     QThreadPool pool_;

@@ -40,6 +40,22 @@ QString canonicalRepository(const QString& worktree) {
     return QFileInfo(worktreeRepository(worktree)).canonicalFilePath();
 }
 
+// The checkout whose commits move `base`: the one that has the branch out, which need not be the
+// one the request names.
+QString checkoutOfBase(const QString& checkout, const QString& base) {
+    const QString heads = QStringLiteral("refs/heads/");
+    if (checkout.isEmpty() || !base.startsWith(heads))
+        return checkout;
+    const QString branch = base.mid(heads.size());
+    const QStringList checkouts =
+        QStringList{checkout} + repositoryCheckouts(canonicalRepository(checkout));
+    const auto found =
+        std::find_if(checkouts.cbegin(), checkouts.cend(), [&branch](const QString& candidate) {
+            return checkoutBranch(candidate) == branch;
+        });
+    return found == checkouts.cend() ? checkout : QFileInfo(*found).canonicalFilePath();
+}
+
 QJsonObject branchList(const QString& repository, const QString& checkout) {
     const RepositoryBranches branches = readRepositoryBranches(repository);
     if (!branches.ok)
@@ -63,7 +79,7 @@ void SessionHost::ownerGitCommand(const QString& type, const QJsonObject& payloa
         OwnerWorkspaceGitQueue::Operation discard;
         discard.path = payload.value("path").toString();
         discard.change = true;
-        discard.prepare = [this, payload] {
+        discard.prepare = [this, payload](const OwnerWorkspaceGitQueue::Release&) {
             return [roots = journal_->worktreePaths(), payload](const QDeadlineTimer answerBy) {
                 return discardOwnerWorkspaceChange(roots, payload, answerBy);
             };
@@ -102,15 +118,19 @@ void SessionHost::ownerWorktreeCommand(const QString& type, const QJsonObject& p
                                  : QString();
     const bool adding = type == "git.worktree.add";
     OwnerWorkspaceGitQueue::Operation operation;
-    // Not a change: a commit in this checkout need not wait for a new worktree to be written.
     operation.path = checkout;
     if (adding) {
+        // A commit sent later must not become part of the new worktree. It waits until the commit
+        // to start from is read, not until the worktree is written.
+        operation.path = checkoutOfBase(checkout, payload.value("base").toString());
+        operation.change = true;
         operation.runMs = worktreeAdditionMs;
         operation.unstatedTimeoutMs = 45'000;
     }
     operation.prepare =
         [this, adding, checkout, branch = payload.value("branch").toString().trimmed(),
-         base = payload.value("base").toString()]() -> OwnerWorkspaceGitQueue::Work {
+         base = payload.value("base").toString()](
+            const OwnerWorkspaceGitQueue::Release& release) -> OwnerWorkspaceGitQueue::Work {
         const auto refuse = [](const char* code, const char* message) {
             return [refusal = failure(code, message)](QDeadlineTimer) { return refusal; };
         };
@@ -122,9 +142,9 @@ void SessionHost::ownerWorktreeCommand(const QString& type, const QJsonObject& p
                 [repository, checkout](QDeadlineTimer) { return branchList(repository, checkout); };
         if (workspaceRepositoryOperations_.contains(repository))
             return refuse("repository_busy", "This repository is being removed.");
-        return [repository, checkout, branch, base](const QDeadlineTimer answerBy) {
+        return [repository, checkout, branch, base, release](const QDeadlineTimer answerBy) {
             const AddedWorktree added =
-                addWorktreeFromRef(repository, checkout, branch, base, answerBy);
+                addWorktreeFromRef(repository, checkout, branch, base, answerBy, release);
             return added.errorCode.isEmpty() ? QJsonObject{{"ok", true},
                                                            {"path", added.path},
                                                            {"branch", branch},
