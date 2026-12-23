@@ -2,6 +2,7 @@
 #include "providers/acp/AcpAdapter.h"
 
 #include <QProcess>
+#include <QTimer>
 #include <QUuid>
 
 namespace faifocode::daemon {
