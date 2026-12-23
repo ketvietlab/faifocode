@@ -28,8 +28,8 @@ class TerminalWindow;
 // The Inspector (Command+I) of a FaifoTerm window: how its current tab is named, and what runs in
 // that tab's focused pane and what it is. It follows the window through currentTab(),
 // currentPanes() and currentTabChanged() only.
-// Processes are read while it can be seen, never more than once a second for one pane; hidden,
-// closed or fully covered, it reads nothing and has no timer running.
+// Processes are read while it can be seen, never more than once a second, however often the pane
+// changes; hidden, closed or fully covered, it reads nothing and has no timer running.
 class TerminalInspector final : public QWidget {
     Q_OBJECT
 

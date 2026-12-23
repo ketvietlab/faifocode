@@ -236,7 +236,7 @@ class TerminalInspectorTest final : public QObject {
         feed(second, "\x1b]0;by a program\x07");
         window.currentPanes()->focusPane(first);
         QCOMPARE(device->text(), first->session().terminalDevice());
-        QCOMPARE(system.reads.constLast(), first->session().terminalDevice());
+        QTRY_COMPARE(system.reads.constLast(), first->session().terminalDevice());
         QCOMPARE(tabs->tabText(0), QStringLiteral("Web"));
         QVERIFY(window.currentPanes()->closePane(first));
         QCOMPARE(window.currentTab(), second);
@@ -244,6 +244,68 @@ class TerminalInspectorTest final : public QObject {
         QCOMPARE(device->text(), second->session().terminalDevice());
         type(title, {});
         QCOMPARE(tabs->tabText(0), QStringLiteral("by a program"));
+    }
+
+    // Going back and forth never reads more often, and never shows another pane's processes.
+    void changingPanesKeepsTheReadLimit() {
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        TerminalTab* first = window.currentTab();
+        TerminalTab* second = window.currentPanes()->split(Qt::Horizontal);
+        QVERIFY(second != nullptr);
+        QTRY_VERIFY(!first->session().terminalDevice().isEmpty() &&
+                    !second->session().terminalDevice().isEmpty());
+        FakeSystem system;
+        TerminalInspector inspector(&window, system);
+        inspector.show();
+        const auto* list = named<ProcessListView>(inspector, "inspectorProcesses");
+        QTRY_COMPARE(list->count(), 2);
+
+        for (int change = 0; change < 25; ++change) {
+            window.currentPanes()->focusPane(change % 2 == 0 ? first : second);
+            QCOMPARE(list->count(), 0);
+            QTest::qWait(100);
+        }
+        QCOMPARE(window.currentTab(), first);
+        QTRY_COMPARE(system.reads.constLast(), first->session().terminalDevice());
+        QTRY_COMPARE(list->count(), 2);
+        QVERIFY(system.reads.size() >= 3); // Changing panes does not put the reads off either.
+        for (qsizetype index = 1; index < system.sinceStart.size(); ++index)
+            QVERIFY(system.sinceStart.at(index) - system.sinceStart.at(index - 1) >=
+                    999); // Both are rounded down.
+    }
+
+    void showsAProcessNameAsPlainText() {
+        ProcessListView list;
+        const QString name = QStringLiteral("no\u001bde\u202e\ntxt");
+        list.setProcesses({{.pid = 502, .startedMicroseconds = 20, .name = name}});
+        const QString shown = list.item(0)->text();
+        for (const QChar character : {QChar(0x1b), QChar(0x202e), QChar(u'\n')}) {
+            QVERIFY(!shown.contains(character));
+            QVERIFY(!list.item(0)->data(Qt::AccessibleTextRole).toString().contains(character));
+        }
+        // What a signal is checked against stays the real name.
+        list.setCurrentRow(0);
+        QCOMPARE(list.selected().name, name);
+    }
+
+    void aDeselectedProcessCannotBeSignalled() {
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        FakeSystem system;
+        TerminalInspector inspector(&window, system);
+        inspector.show();
+        auto* list = named<ProcessListView>(inspector, "inspectorProcesses");
+        QTRY_COMPARE(list->count(), 2);
+        const auto* kill = named<faifo::Button>(inspector, "inspectorKill");
+        const QPoint second = list->visualItemRect(list->item(1)).center();
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, second);
+        QCOMPARE(list->selected().pid, 502);
+        QVERIFY(kill->isEnabled());
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::ControlModifier, second);
+        QCOMPARE(list->currentRow(), 1);
+        QCOMPARE(list->selected().pid, 0);
+        QVERIFY(!kill->isEnabled());
     }
 
     // A pane closed under its question leaves nothing to signal.

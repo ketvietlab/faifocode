@@ -241,7 +241,7 @@ void TerminalInspector::showTab() {
     if (tab != tab_) {
         disconnect(titleConnection_);
         tab_ = tab;
-        sinceRead_.invalidate();
+        // The next read waits its turn also for another pane; until then the list is empty.
         processes_->setProcesses({});
         // Also while the field is being edited: what was typed is already saved on the last tab.
         const QString custom =

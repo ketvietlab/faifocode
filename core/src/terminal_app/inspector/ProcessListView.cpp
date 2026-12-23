@@ -1,4 +1,5 @@
 #include "terminal_app/inspector/ProcessListView.h"
+#include "terminal/TerminalTitle.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoRecipes.h"
@@ -115,13 +116,14 @@ void ProcessListView::setProcesses(const QList<TerminalProcess>& processes) {
         clear();
         processes_ = processes;
         for (const TerminalProcess& process : processes_) {
-            auto* item = new QListWidgetItem(process.name, this);
+            const QString name = terminalTitleText(process.name); // A program chooses its name.
+            auto* item = new QListWidgetItem(name, this);
             item->setData(pidRole, process.pid);
             item->setData(activeRole, process.foreground);
             item->setData(
                 Qt::AccessibleTextRole,
                 QStringLiteral("%1, process %2%3")
-                    .arg(process.name)
+                    .arg(name)
                     .arg(process.pid)
                     .arg(process.foreground ? QStringLiteral(", foreground") : QString()));
             if (process.isStill(kept))
@@ -133,8 +135,10 @@ void ProcessListView::setProcesses(const QList<TerminalProcess>& processes) {
 }
 
 TerminalProcess ProcessListView::selected() const {
-    const int row = currentRow();
-    return row < 0 || row >= processes_.size() ? TerminalProcess() : processes_.at(row);
+    // Not the current row: Command-click clears the selection and leaves the row current.
+    const QList<QListWidgetItem*> items = selectedItems();
+    const int chosen = items.isEmpty() ? -1 : row(items.constFirst());
+    return chosen < 0 || chosen >= processes_.size() ? TerminalProcess() : processes_.at(chosen);
 }
 
 } // namespace faifocode
