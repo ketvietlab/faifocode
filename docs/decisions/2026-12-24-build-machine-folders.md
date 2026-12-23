@@ -18,7 +18,7 @@ A read-only survey on 2026-12-24 found:
 | Linux build machine 1 | 227 GiB | 128 GiB | 89 GiB |
 | Linux build machine 2 | 428 GiB | 463 GiB | 191 GiB |
 | Windows build machine | not measured: it did not answer | | |
-| Computer running FaifoCode | 15 GiB on the system disk | 33 GiB temporary, 42 GiB staged bundles | not attributable |
+| Computer running FaifoCode | 15 GiB on the system disk | On that disk: 33 GiB temporary, 5 GiB staged bundles. On another disk: 42 GiB staged bundles | not attributable |
 
 The Mac was measured after the product owner approved removing the build trees of 12 merged checkouts.
 Before that it had 95 GiB free, 217 GiB of work folders and 104 GiB in merged ones. That one cleanup
@@ -29,7 +29,7 @@ commit is in `integration`; on Linux, when its pull request is merged. Neither s
 still uses the folder, and some hold uncommitted changes, among them two Linux folders of 44 and
 45 GiB.
 
-Five findings shape the design:
+Seven findings shape the design:
 
 - **Build trees are the problem.** They were at least 179 of the 217 GiB on the Mac. A full tree is 15 to
   23 GiB there and mostly 40 to 45 GiB on Linux.
@@ -42,6 +42,15 @@ Five findings shape the design:
 - **Processes are left behind too.** The Mac had 13 SSH servers without a parent, most of them about a
   day old. Tests start them (`tests/daemon/SshFixture.h`) and nothing stops them when the test itself
   is killed. Their working directory is `/`, so no folder check finds them.
+- **The computer running FaifoCode fills up with agents' scratch files.** Of the 33 GiB in the system's
+  temporary folder, 11 GiB is in folders named only after a task number, 7 GiB in folders named after a
+  project, 6 GiB is Xcode output, 5 GiB review checkouts and 4 GiB a provider's own scratch space. The
+  largest are mobile and web work, and FaifoCode's own tests left almost nothing there. macOS clears old
+  entries once a day; everything found was from the last three days, so this space refills.
+- **Tests leave folders on the build machines.** Linux machine 2 had 1,870, of which 1,675 were empty. Most
+  of the 14 GiB is journals of about 1 GiB each from the storage and retention tests. The Mac had over
+  2,600 from the two runner snapshot tests. The runner receiver test left folders in multiples of 31 on
+  Linux, which points to a leak in every run. The cause has not been established.
 
 What exists today:
 
@@ -80,10 +89,14 @@ The format is shared with T-19, which stores it in the team's data. A task has `
 | `kind` | `checkout`, `build`, `cache` or `log` |
 | `shared` | It existed before the task, or others use it. Cleanup never removes it |
 | `reported_by`, `reported_at` | Filled in by the daemon |
-| `cleanup` | `state` (`removed`, `kept` or `unreachable`), `reason` and `at`; absent until tried |
+| `cleanup` | `state` (`removed`, `kept` or `unreachable`), `reason`, `at` and `by`; absent until tried |
 
 - **How:** the task's owner, its reviewer and the leader call `team_task_places`. Reporting the same
   machine and path again updates the entry. The reporter or the leader can withdraw a wrong one.
+- **By hand:** the leader can record `removed` or `kept` with a reason for a place on another machine.
+  Until step 4 of the plan is done, it cleans those up by hand. Reporting a cleaned place again keeps
+  its mark unless the member sends `reopen`.
+- **After the task is done** places can still be reported, withdrawn and marked.
 - **When:** as soon as the folder is made, so a crashed turn does not lose it, and again at handover.
 - **Confirmation:** each member confirms its own list in `workplaces_confirmed`, also when it used no
   other place. This tells "nothing to report" from "forgot to report".
@@ -252,9 +265,13 @@ no code, but needs the user's approval because they are unclaimed.
 | 6 | Storage section of the team page | 4, 5 | Rows, reasons and offline state are shown; each removal of an unclaimed folder asks for approval and names what is lost |
 | 7 | Shared slots with leases | 3, 4 | Two tasks cannot take one slot; cleanup releases and never deletes it; a second task builds incrementally, with times recorded |
 | 8 | Windows version of the script | 4, and the machine measured | The same tests pass on Windows; an open file causes a refusal, not a partial removal |
+| 9 | A temporary folder for each task, on the disk of its worktree, reported as a place. Members' `TMPDIR` points to it and their instructions name it | T-19 | A member's temporary files land there on macOS and Linux; the leader's cleanup removes it with the worktree; local socket paths stay within the system's limit |
+| 10 | Tests clean up after themselves: the SSH server of `tests/daemon/SshFixture.h`, the folders of the runner snapshot tests, the journals of the storage and retention tests | – | A full run leaves no new folder and no process on macOS or Linux; killing the SSH test leaves no server |
 
-Independent of these steps, `tests/daemon/SshFixture.h` should end its SSH server when the test process
-dies. That is one small pull request, accepted when killing the test leaves no server on macOS or Linux.
+Steps 1, 2, 3 and 10 can start now. For the system disk of the computer running FaifoCode, step 9 is the
+one that matters: it moves scratch files to the larger disk and gives them an owner. Files a tool writes
+to the system's temporary folder by a fixed path are not moved. The staged bundles there are few and need
+only the user's approval.
 
 ## Consequences
 
