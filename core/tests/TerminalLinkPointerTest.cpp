@@ -13,6 +13,7 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QScrollArea>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
@@ -46,6 +47,8 @@ class TerminalLinkPointerTest final : public QObject {
     void opensAFileAtItsLine();
     void showsAHiddenTargetBeforeOpening();
     void doesNotOpenARefusedTarget();
+    void showsTheWholeCard_data();
+    void showsTheWholeCard();
     void leavesTheMouseToTheProgram();
     void forgetsTheLinkWhenTheTextChanges();
     void offersTheLinkInTheMenu();
@@ -225,6 +228,25 @@ void TerminalLinkPointerTest::doesNotOpenARefusedTarget() {
     click(cell(0, 4));
     QVERIFY(opened_.isEmpty());
     QCOMPARE(messages.size(), 1);
+}
+
+void TerminalLinkPointerTest::showsTheWholeCard_data() {
+    QTest::addColumn<QByteArray>("target");
+    QTest::newRow("refused") << QByteArray("vscode://file/etc/hosts");
+    QTest::newRow("long") << QByteArray("https://preview.example.net/login?next=%2Fpull%2F1190");
+}
+
+void TerminalLinkPointerTest::showsTheWholeCard() {
+    QFETCH(QByteArray, target);
+    session_->feedOutput(link(target, "https://example.com"));
+    move(cell(0, 4));
+    QTRY_VERIFY(card());
+    QCoreApplication::processEvents();
+    // The target and what a click does are in sight without scrolling.
+    const auto* area = card()->findChild<QScrollArea*>();
+    QVERIFY(area);
+    QCOMPARE(area->widget()->height(), area->viewport()->height());
+    QCOMPARE(area->viewport()->width(), area->width());
 }
 
 void TerminalLinkPointerTest::leavesTheMouseToTheProgram() {
