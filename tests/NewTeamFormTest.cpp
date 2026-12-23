@@ -296,6 +296,31 @@ class NewTeamFormTest final : public QObject {
         dialog->reject();
     }
 
+    // A row that says more right after opening, or later, is given the room for it: nothing
+    // scrolls while the window has more to give.
+    void theCardGrowsWithItsContent() {
+        QWidget window;
+        window.resize(1440, 1400);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        for (const int wait : {0, 100}) {
+            auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", models);
+            auto* bar = dialog->findChild<QScrollArea*>("teamDialogScroll")->verticalScrollBar();
+            QTest::qWait(wait);
+            dialog->findChild<faifo::Select*>("teamReviewerCount")->setCurrentIndex(0);
+            QTest::qWait(50);
+            QTRY_COMPARE(bar->maximum(), 0);
+            type(dialog->findChild<TeamMembersFields*>()->limit("leader"), "5000");
+            dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+            QTest::qWait(50);
+            QTRY_COMPARE(bar->maximum(), 0);
+            const int tall = dialog->card()->height();
+            choose(dialog->findChild<TeamMembersFields*>()->limit("leader"), "Native");
+            QTRY_VERIFY(dialog->card()->height() < tall);
+            dialog->reject();
+        }
+    }
+
     // Tab goes where the eye does, with four columns and with one, and scrolls along.
     void tabFollowsTheReadingOrder_data() {
         QTest::addColumn<int>("width");

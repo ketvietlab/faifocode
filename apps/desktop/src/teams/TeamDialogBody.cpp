@@ -43,18 +43,36 @@ class BodyFit final : public QObject {
 
   private:
     void fit() {
-        if (fitting_ || !dialog_ || !scroll_)
+        if (!dialog_ || !scroll_)
             return;
+        if (fitting_) {
+            again_ = true;
+            return;
+        }
         fitting_ = true;
+        again_ = false;
         team_dialogs::fitBody(dialog_, scroll_, form_);
-        // What fitting itself lays out is not a reason to fit again.
-        QMetaObject::invokeMethod(this, [this] { fitting_ = false; }, Qt::QueuedConnection);
+        // What changed meanwhile is fitted after it. Fitting what already fits changes nothing,
+        // so this ends by itself; the limit is for a layout that never settles.
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                fitting_ = false;
+                rounds_ = again_ ? rounds_ + 1 : 0;
+                if (again_ && rounds_ < kMostRounds)
+                    fit();
+            },
+            Qt::QueuedConnection);
     }
+
+    static constexpr int kMostRounds = 5;
 
     QPointer<faifo::Dialog> dialog_;
     QPointer<QScrollArea> scroll_;
     QWidget* form_;
     bool fitting_{false};
+    bool again_{false};
+    int rounds_{0};
 };
 
 } // namespace
