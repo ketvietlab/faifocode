@@ -62,6 +62,8 @@ class OwnerWorkspaceWatch final : public QObject {
     // Whether the connection can take a change notice now. Until it can, changes are merged into
     // the next one, so a client that stopped reading never has them pile up.
     void setReady(std::function<bool()> ready) { ready_ = std::move(ready); }
+    // Runs after the entries were resolved and before their folders are watched; tests only.
+    void setBeforeArmForTest(std::function<void()> hook) { beforeArm_ = std::move(hook); }
 
   signals:
     void notice(const QString& type, const QJsonObject& payload);
@@ -74,7 +76,8 @@ class OwnerWorkspaceWatch final : public QObject {
     void clearGit();
     // Finds what the entries of the last request lead to now.
     void resolveShown();
-    // Whether an entry that passes through a link leads elsewhere than resolveShown() found.
+    // Whether an entry that passes through a link leads elsewhere than resolveShown() found, or
+    // gets there through other links.
     [[nodiscard]] bool linksMoved() const;
     // Resolves the entries again and reports those that lead elsewhere since.
     void followLinks();
@@ -96,7 +99,14 @@ class OwnerWorkspaceWatch final : public QObject {
     void schedule();
     void flush();
 
+    // What an entry that passes through a link led to, empty when that is outside, and the links.
+    struct LinkedEntry {
+        QString target;
+        QStringList links;
+    };
+
     std::function<bool()> ready_;
+    std::function<void()> beforeArm_;
     std::unique_ptr<DirectoryWatcher> watcher_;
     // The checkouts as the last request found them.
     OwnerWorkspaceFiles access_{QStringList{}};
@@ -108,9 +118,9 @@ class OwnerWorkspaceWatch final : public QObject {
     // The entries of the last request, as the window named them.
     QStringList requestedDirectories_;
     QStringList requestedFiles_;
-    // Those that pass through a link, with what they led to; empty when that is outside. Replacing
-    // the link changes nothing in the folder it led to, so the folders holding links are watched.
-    QHash<QString, QString> linkedEntries_;
+    // Those that pass through a link. Replacing the link changes nothing in the folder it led to,
+    // so the folders holding links are watched.
+    QHash<QString, LinkedEntry> linkedEntries_;
     QSet<QString> links_;
     QSet<QString> linkDirectories_;
     bool relink_{false};

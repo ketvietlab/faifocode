@@ -213,7 +213,10 @@ again, never the content.
 - **Links.** The window names a path that may pass through a link, and it does not ask
   again when that link gets another target. The daemon therefore also watches the
   folder that holds each such link, follows the new target and reports the entry. A
-  target outside the checkouts is reported once and not watched.
+  target outside the checkouts is reported once and not watched. An entry that a new
+  request keeps is reported too when it leads elsewhere than at the last request, and
+  the links are compared as well as the target, since other links may lead to the same
+  file.
 - **No loop.** Reading does not write: `git status` runs with optional locks
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.

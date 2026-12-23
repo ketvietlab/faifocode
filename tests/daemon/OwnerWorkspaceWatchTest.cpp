@@ -7,6 +7,7 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 #include "workspace/DirectoryWatcher.h"
+#include "workspace/LinksOnPath.h"
 #include "workspace/OwnerWorkspaceGit.h"
 #include "workspace/WorktreeDirectories.h"
 
@@ -27,6 +28,7 @@
 
 #include <cstdio>
 #include <ctime>
+#include <utility>
 
 using namespace faifocode::daemon;
 
@@ -38,8 +40,10 @@ constexpr int patience = 20'000;
 // read, so only the others are held to reporting nothing.
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
 constexpr bool reportsOnlyLaterChanges = true;
+constexpr bool followsLinksBeforeParent = true;
 #else
 constexpr bool reportsOnlyLaterChanges = false;
+constexpr bool followsLinksBeforeParent = false;
 #endif
 #if defined(Q_OS_LINUX)
 constexpr bool usesInotify = true;
@@ -1005,6 +1009,134 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
         QVERIFY(follows(link));
         QVERIFY(ignores(first));
+    }
+
+    // The link on the way changes after the entry was resolved and before anything is watched, and
+    // the entry still leads to the same file.
+    void anotherWayToTheSameFileIsFollowed() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (const QString folder : {"/lib", "/other", "/first", "/second", "/deep"})
+            QVERIFY(QDir().mkpath(root + folder));
+        QVERIFY(writeFile(root + "/lib/main.cpp", "1\n"));
+        QVERIFY(writeFile(root + "/other/main.cpp", "1\n"));
+        const QString current = root + "/deep/current";
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", root + "/first/way"), QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", root + "/second/way"), QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/first/way", current), QString());
+        const QString file = current + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        bool replaced = false;
+        watch.setBeforeArmForTest([&] {
+            if (!std::exchange(replaced, true))
+                QVERIFY(relink(root + "/second/way", current));
+        });
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        QVERIFY(replaced);
+        settle(reports);
+        // The folders of the file, of `current` and of the second way; not of the first.
+        QCOMPARE(DirectoryWatcher::total(), 3);
+        QVERIFY(relink(root + "/other", root + "/second/way"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/other/main.cpp", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+    }
+
+    // The window sends its next request between the change of a link and the notice about it.
+    void aLinkChangedJustBeforeARequestIsReported_data() {
+        QTest::addColumn<bool>("leaves");
+        QTest::addColumn<bool>("seen");
+        QTest::newRow("out of the checkout, not seen yet") << true << false;
+        QTest::newRow("out of the checkout, notice held back") << true << true;
+        QTest::newRow("inside the checkout, not seen yet") << false << false;
+        QTest::newRow("inside the checkout, notice held back") << false << true;
+    }
+    void aLinkChangedJustBeforeARequestIsReported() {
+        QFETCH(bool, leaves);
+        QFETCH(bool, seen);
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString target = leaves ? QFileInfo(root).path() + "/outside" : root + "/other";
+        const QString link = root + "/deep/current";
+        for (const auto& folder : {root + "/lib", target}) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(writeFile(folder + "/main.cpp", "1\n"));
+        }
+        QVERIFY(QDir().mkpath(root + "/deep"));
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", link), QString());
+        const QString file = link + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        bool ready = true;
+        watch.setReady([&] { return ready; });
+        QVERIFY(watch.handle("fs.watch", shown(root, {link}, {file}, false), {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+
+        ready = false;
+        QVERIFY(relink(target, link));
+        // Without this no event loop runs before the request, so the watch has not seen the change.
+        if (seen)
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
+        QVERIFY(
+            watch
+                .handle("fs.watch",
+                        shown(root, {link, root + "/src"}, {file, root + "/src/main.cpp"}, false),
+                        {root})
+                .value("ok")
+                .toBool());
+        ready = true;
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file) && reports.directories.contains(link),
+                                 patience);
+        settle(reports);
+        // Said once, and what it leads to now is followed only inside the checkout.
+        QVERIFY(writeFile(target + "/main.cpp", "1\n2\n"));
+        if (leaves) {
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            QCOMPARE(reports.count, 0);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        }
+    }
+
+    // `..` in a link's target starts from where the link before it leads, not from its own folder.
+    void aLinkBeforeAParentFolderIsFollowed() {
+        if (!followsLinksBeforeParent)
+            QSKIP("Covers how Linux and macOS follow `..` in a link's target");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (const QString folder : {"/bridge", "/deep", "/one/inner", "/two/inner"})
+            QVERIFY(QDir().mkpath(root + folder));
+        QVERIFY(writeFile(root + "/one/main.cpp", "1\n"));
+        QVERIFY(writeFile(root + "/two/main.cpp", "1\n"));
+        const QString middle = root + "/bridge/switch";
+        const QString file = root + "/deep/active.cpp";
+        QCOMPARE(faifocode::test::createSymlink("../one/inner", middle, true), QString());
+        QCOMPARE(faifocode::test::createSymlink("../bridge/switch/../main.cpp", file), QString());
+        QCOMPARE(QFileInfo(file).canonicalFilePath(), root + "/one/main.cpp");
+        QCOMPARE(linksOnPath(file), QStringList({file, middle}));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        settle(reports);
+        QVERIFY(relink("../two/inner", middle));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/two/main.cpp", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/one/main.cpp", "1\n2\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
     }
 
     // The same for a link that is the open file itself, reached through a second link.
