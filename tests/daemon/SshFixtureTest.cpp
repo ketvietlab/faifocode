@@ -85,8 +85,13 @@ int endEarly(const QByteArray& ending) {
         if (pid != getpid() && pid != watcher && !process.isEmpty())
             report += process + '\n';
     }
-    if (!writeFile(qEnvironmentVariable("FAIFOCODE_FIXTURE_REPORT"), report))
+    // The report appears whole, and this test ends once the other side has read it.
+    const QString reportPath = qEnvironmentVariable("FAIFOCODE_FIXTURE_REPORT");
+    if (!writeFile(reportPath + ".part", report) ||
+        !QFile::rename(reportPath + ".part", reportPath))
         return 94;
+    if (!QTest::qWaitFor([&] { return QFile::exists(reportPath + ".read"); }, 20000))
+        return 95;
     if (ending == "killed")
         raise(SIGKILL);
     if (ending == "exits")
@@ -135,23 +140,38 @@ class SshFixtureTest : public QObject {
         ctest.setProcessEnvironment(environment);
         ctest.setWorkingDirectory(directory.path());
         ctest.setProcessChannelMode(QProcess::MergedChannels);
+        ctest.start(FAIFOCODE_TEST_CTEST, {"--output-on-failure"});
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(report) || ctest.state() == QProcess::NotRunning,
+                                 patience);
+        QFile file(report);
+        QVERIFY2(file.open(QIODevice::ReadOnly), ctest.readAll().constData());
+        QList<QByteArray> processes = file.readAll().trimmed().split('\n');
+        const QString fixtureDirectory = QString::fromUtf8(processes.takeFirst());
+
+        // Somebody else's process that names a file of the fixture, and its child.
+        QProcess outsider;
+        QList<QByteArray> outsiders;
+        // Do not leave any behind when this test fails either.
+        const auto cleanup = qScopeGuard([&processes, &outsiders] {
+            for (const QByteArray& process : processes + outsiders)
+                if (runs(process))
+                    ::kill(pid_t(process.left(process.indexOf(' ')).toInt()), SIGKILL);
+        });
+        outsider.start("/bin/sh", {"-c", "sleep 600 & echo $!; wait", "outsider",
+                                   fixtureDirectory + "/sshd_config"});
+        QVERIFY(outsider.waitForReadyRead(5000));
+        outsiders = {identity(outsider.processId()),
+                     identity(outsider.readLine().trimmed().toLongLong())};
+        QVERIFY(!outsiders.at(0).isEmpty() && !outsiders.at(1).isEmpty());
+        QVERIFY(commandOf(outsiders.at(0)).contains(fixtureDirectory.toUtf8() + '/'));
+
         QElapsedTimer elapsed;
         elapsed.start();
-        ctest.start(FAIFOCODE_TEST_CTEST, {"--output-on-failure"});
+        QVERIFY(writeFile(report + ".read", {}));
         const bool finished = ctest.waitForFinished((innerTimeoutSeconds + 30) * 1000);
         const qint64 milliseconds = elapsed.elapsed();
         const QByteArray output = ctest.readAll();
 
-        QFile file(report);
-        QVERIFY2(file.open(QIODevice::ReadOnly), output.constData());
-        QList<QByteArray> processes = file.readAll().trimmed().split('\n');
-        const QString fixtureDirectory = QString::fromUtf8(processes.takeFirst());
-        // Do not leave them behind when this test fails either.
-        const auto cleanup = qScopeGuard([&processes] {
-            for (const QByteArray& process : processes)
-                if (runs(process))
-                    ::kill(pid_t(process.left(process.indexOf(' ')).toInt()), SIGKILL);
-        });
         QVERIFY(processes.size() >= 5); // the daemon, the ssh client and the three behind sshd
 
         QVERIFY(finished);
@@ -165,6 +185,8 @@ class SshFixtureTest : public QObject {
             QTRY_VERIFY2_WITH_TIMEOUT(!runs(process), commandOf(process).constData(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(fixtureDirectory), 5000);
 
+        for (const QByteArray& process : outsiders)
+            QVERIFY2(runs(process), process.constData());
         QVERIFY(runs(otherServer));
         QVERIFY(QFile::exists(other.path("sshd_config")));
     }

@@ -1105,7 +1105,8 @@ identity fail-closed and re-trust, machine store) and
 FakeCodex behind the loopback `sshd`; see [`ssh-transport.md`](ssh-transport.md)) and
 `faifocode_ssh_fixture_tests` (a test that is killed, exits or fails under a real `ctest`
 is reported within seconds, with the `sshd` and daemon log in its output and none of its
-processes left; not on Windows). The normal full Desktop suite still covers the shared build/interface
+processes left, while another process that names the fixture's directory keeps running; a test
+that starts its own process beside `SshFixture` passes it to `own()`; not on Windows). The normal full Desktop suite still covers the shared build/interface
 changes. Also run the standalone Release cloud-privacy characterization, then
 stage/install and check the runtime outside the Qt SDK; see
 [`linux-headless-daemon.md`](linux-headless-daemon.md).

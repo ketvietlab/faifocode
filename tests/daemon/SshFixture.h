@@ -57,37 +57,43 @@ inline void capture(QtMsgType, const QMessageLogContext&, const QString& message
     logged().append(message);
 }
 
-// Runs beside a fixture and reads a pipe only the test process holds. The pipe closes when the
-// fixture ends or the test dies. Then stop every process that names the fixture's own directory
-// (sshd, a daemon, ssh clients) and all their descendants, because sshd gives each connection its
-// own session, and remove the directory. Left running after a crash, they would hold the test's
-// stderr and ctest would wait for them until its timeout. The directory comes in the environment,
-// so this script never finds itself, and anything but a fixture's directory is refused.
+// Runs beside a fixture and reads a pipe only the test process holds: one line for each process
+// the fixture owns. The pipe closes when the fixture ends or the test dies. Then stop those
+// processes and all their descendants, because sshd gives each connection its own session, and
+// remove the directory. Left running after a crash, they would hold the test's stderr and ctest
+// would wait for them until its timeout. A process that only names the directory is not the
+// fixture's and is left alone. The start time tells an owned process from a later one with its
+// PID. Each parent is frozen before its children are listed, so none appears or is reaped between.
 inline constexpr auto fixtureWatcher = R"sh(
 trap '' HUP INT TERM
-cat > /dev/null
+started() {
+    if [ -r "/proc/$1/stat" ]; then
+        sed 's/^.*) //' "/proc/$1/stat" | cut -d ' ' -f 20
+    else
+        echo $(ps -o lstart= -p "$1")
+    fi
+}
+registered=
+while read -r pid; do
+    registered="$registered$pid $(started "$pid")
+"
+done
 case "$FAIFOCODE_FIXTURE_DIRECTORY" in
     /*/kp-ssh-??????) ;;
     *) exit 1 ;;
 esac
-round=0
-while [ "$round" -lt 25 ]; do
-    pids=$(ps -axww -o pid= -o ppid= -o command= | awk '
-        { parent[$1] = $2 }
-        index($0, ENVIRON["FAIFOCODE_FIXTURE_DIRECTORY"] "/") { found[$1] = 1 }
-        END {
-            do {
-                more = 0
-                for (pid in parent)
-                    if (!(pid in found) && (parent[pid] in found)) { found[pid] = 1; more = 1 }
-            } while (more)
-            for (pid in found) print pid
-        }')
-    if [ -z "$pids" ]; then break; fi
-    kill -9 $pids
-    sleep 0.2
-    round=$((round + 1))
+owned=$(printf '%s' "$registered" | while read -r pid start; do
+    if [ -n "$start" ] && [ "$(started "$pid")" = "$start" ]; then echo "$pid"; fi
+done)
+found=$owned
+while [ -n "$found" ]; do
+    kill -STOP $found
+    found=$(ps -ax -o pid= -o ppid= | OWNED="$owned" awk '
+        BEGIN { count = split(ENVIRON["OWNED"], pids); for (i = 1; i <= count; i++) owned[pids[i]] }
+        ($2 in owned) && !($1 in owned) { print $1 }')
+    owned="$owned $found"
 done
+kill -9 $owned
 rm -rf -- "$FAIFOCODE_FIXTURE_DIRECTORY"
 )sh";
 
@@ -96,7 +102,7 @@ rm -rf -- "$FAIFOCODE_FIXTURE_DIRECTORY"
 // ControlMaster, a RemoteCommand, a LocalForward and a LocalCommand.
 struct SshFixture {
     QTemporaryDir dir{QDir::tempPath() + "/kp-ssh-XXXXXX"};
-    QProcess watcher;
+    mutable QProcess watcher;
     QProcess sshd;
     QLocalServer daemon;
     QList<QLocalSocket*> daemonConnections;
@@ -110,6 +116,15 @@ struct SshFixture {
 
     QString path(const QString& name) const { return dir.filePath(name); }
     QString knownName() const { return QStringLiteral("[127.0.0.1]:%1").arg(port); }
+
+    // Stops this process and its descendants when the fixture ends or the test dies. Call it right
+    // after start(), for every process that can outlive the test.
+    void own(const QProcess& process) const {
+        if (process.processId() <= 0)
+            return;
+        watcher.write(QByteArray::number(process.processId()) + '\n');
+        watcher.waitForBytesWritten(5000);
+    }
 
     bool start(bool authorized = true, bool listening = true) {
         user = qEnvironmentVariable("USER", qEnvironmentVariable("LOGNAME"));
@@ -187,8 +202,13 @@ struct SshFixture {
         watcher.setStandardOutputFile(QProcess::nullDevice());
         watcher.setStandardErrorFile(QProcess::nullDevice());
         watcher.start("/bin/sh", {"-c", fixtureWatcher});
+        if (!watcher.waitForStarted(5000)) {
+            skip = "/bin/sh is unavailable";
+            return false;
+        }
         sshd.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         sshd.start("/usr/sbin/sshd", {"-D", "-e", "-f", path("sshd_config")});
+        own(sshd);
         for (int attempt = 0; attempt < 100; ++attempt) {
             if (sshd.state() == QProcess::NotRunning)
                 break;
