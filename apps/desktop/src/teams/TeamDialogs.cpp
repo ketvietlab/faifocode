@@ -16,6 +16,7 @@
 #include "teams/TeamCommands.h"
 #include "teams/TeamDeveloperRows.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamEnterpriseNotice.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamReviewSettings.h"
 #include "teams/TeamTurnBudget.h"
@@ -163,6 +164,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     setObjectName(QStringLiteral("newTeamForm"));
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(teamEnterpriseNotice(this));
     columns_ = new QBoxLayout(QBoxLayout::LeftToRight);
     columns_->setContentsMargins(0, 0, 0, 0);
     layout->addLayout(columns_);
@@ -224,7 +226,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     mergeRow->addStretch();
     mergeRow_ = mergeRow;
     settingsLayout->addWidget(new faifo::FieldRow(tr("Merges tasks"), merges, {}, this));
-    review_ = new TeamReviewFields(team_review::standardRounds, team_review::board, {}, this);
+    review_ = new TeamReviewFields(team_review::standardRounds, team_review::board, true, {}, this);
     settingsLayout->addWidget(review_);
 
     budget_ = team_budget::field(tr("Automatic turns"), this);
@@ -357,6 +359,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         review_->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds")),
         review_->findChild<faifo::Radio*>(QStringLiteral("teamReviewPlaceBoard")),
         review_->findChild<faifo::Radio*>(QStringLiteral("teamReviewPlacePullRequest")),
+        review_->findChild<faifo::Checkbox*>(QStringLiteral("teamReviewDeveloperFixesMinor")),
         budget_,
         permissions_};
     for (qsizetype index = 1; index < tabOrder.size(); ++index)
@@ -431,6 +434,7 @@ QJsonObject NewTeamForm::payload() const {
                        {QStringLiteral("turn_budget"), budget_->text().trimmed().toInt()},
                        {QStringLiteral("max_rounds"), review_->rounds()},
                        {QStringLiteral("review_place"), review_->place()},
+                       {QStringLiteral("developer_fixes_minor"), review_->developerFixesMinor()},
                        {QStringLiteral("language"), language_->currentData().toString()},
                        {QStringLiteral("plan"),
                         QJsonObject{{QStringLiteral("leader"), agents_.value(leader).json()},

@@ -145,6 +145,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamGoal.h
     src/teams/TeamGoal.cpp
     src/teams/TeamDialogs.h
+    src/teams/TeamEnterpriseNotice.cpp
+    src/teams/TeamEnterpriseNotice.h
     src/teams/TeamPage.cpp
     src/teams/TeamPagePlanning.cpp
     src/teams/TeamPagePlanDocument.cpp

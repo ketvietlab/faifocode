@@ -1,6 +1,6 @@
-// T-40, T-53: a team's Max review passes per PR (one to five) and review place (the board or the
-// pull request), chosen in New team and changed in the team's Review settings, against a fake
-// daemon. Run with QT_QPA_PLATFORM=offscreen.
+// T-40, T-53: a team's Max review passes per PR (one to five), review place (the board or the
+// pull request) and whether developers close minor findings, chosen in New team and changed in the
+// team's Review settings, against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "teams/TeamReviewSettings.h"
 #include "FaifoAppearance.h"
 #include "FaifoBanner.h"
@@ -22,6 +22,7 @@
 #include <QLabel>
 #include <QMainWindow>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QStandardPaths>
 #include <QtTest>
@@ -42,7 +43,8 @@ QVariantMap model(const QString& provider, const QString& id) {
 
 const QVariantList models{model("codex", "gpt-5"), model("claude", "opus")};
 
-QJsonObject team(const int rounds = 2, const QString& place = QStringLiteral("board")) {
+QJsonObject team(const int rounds = 2, const QString& place = QStringLiteral("board"),
+                 const bool developerFixesMinor = true) {
     return {
         {"id", "7"},
         {"name", "Shop"},
@@ -54,6 +56,7 @@ QJsonObject team(const int rounds = 2, const QString& place = QStringLiteral("bo
         {"automatic_turns", 0},
         {"max_rounds", rounds},
         {"review_place", place},
+        {"developer_fixes_minor", developerFixesMinor},
         {"members",
          QJsonArray{QJsonObject{{"session_id", "lead"}, {"role", "leader"}, {"name", "Lead"}},
                     QJsonObject{{"session_id", "rev"}, {"role", "reviewer"}, {"name", "Review"}}}},
@@ -156,6 +159,89 @@ class TeamReviewSettingsTest final : public QObject {
                     .contains("A task without a pull request is reviewed on the board"));
     }
 
+    // The third row is one component with one wording in New team and in the settings; an older
+    // engine's team, without the value, reads as on.
+    void minorFindingsReadTheSameInBothPlaces() {
+        QVERIFY(team_review::developerFixesMinor(QJsonObject{}));
+        QVERIFY(!team_review::developerFixesMinor(team(2, "board", false)));
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        QPointer<faifo::Dialog> create =
+            NewTeamForm::present(&window, teams_.get(), "/repo", models);
+        QPointer<faifo::Dialog> settings = teamReviewSettings(&window, teams_.get(), team());
+        QCOMPARE(create->findChildren<TeamReviewFields*>().size(), 1);
+        QCOMPARE(settings->findChildren<TeamReviewFields*>().size(), 1);
+        auto* offered = create->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+        auto* kept = settings->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+        QVERIFY(offered && kept);
+        QVERIFY(offered->isChecked());
+        QVERIFY(kept->isChecked());
+        QCOMPARE(offered->text(), kept->text());
+        QCOMPARE(offered->accessibleName(), offered->text());
+        QCOMPARE(help(create, "teamReviewMinorRow"), help(settings, "teamReviewMinorRow"));
+        QVERIFY(help(create, "teamReviewMinorRow").contains("Any p0 or p1 finding still goes"));
+        create->reject();
+        settings->reject();
+    }
+
+    void newTeamSendsWhoClosesMinorFindings_data() {
+        QTest::addColumn<int>("clicks");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("untouched") << 0 << true;
+        QTest::newRow("off") << 1 << false;
+        QTest::newRow("off and on again") << 2 << true;
+    }
+    // What Create sends, and what Review… then shows for the team the daemon made of it.
+    void newTeamSendsWhoClosesMinorFindings() {
+        QFETCH(int, clicks);
+        QFETCH(bool, expected);
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        QPointer<faifo::Dialog> dialog =
+            NewTeamForm::present(&window, teams_.get(), "/repo", models);
+        dialog->findChild<NewTeamForm*>()->nameField()->setText("Shop");
+        auto* minor = dialog->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+        for (int click = 0; click < clicks; ++click)
+            minor->click();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        const QJsonObject sent = lastOf("team.create");
+        QCOMPARE(sent.value("developer_fixes_minor"), QJsonValue(expected));
+        QTRY_VERIFY(!dialog);
+
+        QJsonObject made = team();
+        made.insert("developer_fixes_minor", sent.value("developer_fixes_minor"));
+        dialog = teamReviewSettings(&window, teams_.get(), made);
+        QCOMPARE(dialog->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor")->isChecked(),
+                 expected);
+        dialog->reject();
+    }
+
+    // Only this value changed: Save sends it, and the rounds and the place as they were.
+    void theSettingsSendWhoClosesMinorFindings_data() {
+        QTest::addColumn<bool>("before");
+        QTest::newRow("turned off") << true;
+        QTest::newRow("turned on") << false;
+    }
+    void theSettingsSendWhoClosesMinorFindings() {
+        QFETCH(bool, before);
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        QPointer<faifo::Dialog> dialog =
+            teamReviewSettings(&window, teams_.get(), team(3, "pull_request", before));
+        auto* minor = dialog->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+        QCOMPARE(minor->isChecked(), before);
+        minor->click();
+        dialog->findChild<faifo::Button*>("teamReviewSave")->click();
+        const QJsonObject update = lastOf("team.update");
+        QCOMPARE(update.value("developer_fixes_minor"), QJsonValue(!before));
+        QCOMPARE(update.value("max_rounds").toInt(), 3);
+        QCOMPARE(update.value("review_place").toString(), QStringLiteral("pull_request"));
+        QTRY_VERIFY(!dialog);
+    }
+
     void newTeamSendsTwoRoundsOnTheBoardUnlessChosen_data() {
         QTest::addColumn<bool>("choose");
         QTest::addColumn<int>("rounds");
@@ -230,39 +316,49 @@ class TeamReviewSettingsTest final : public QObject {
         QTRY_VERIFY(!dialog);
     }
 
-    // With FAIFOCODE_TEAM_REVIEW_CAPTURE set to a folder, saves New team at its review rows and
-    // the team's Review settings, in light and dark, beside the mock's `--open=new-team` and
-    // `--open=team-review`.
+    // With FAIFOCODE_TEAM_REVIEW_CAPTURE set to a folder, saves New team at its top and at its
+    // review rows, and the team's Review settings, in light and dark at 100 % and 150 %, beside
+    // the mock's `--open=new-team` and `--open=team-review`.
     void captureForReview() {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REVIEW_CAPTURE");
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_REVIEW_CAPTURE is not set.");
         auto& appearance = faifo::Appearance::instance();
-        for (const auto& [mode, suffix] : {std::pair(faifo::Appearance::Mode::Light, "light"),
-                                           std::pair(faifo::Appearance::Mode::Dark, "dark")}) {
-            appearance.setMode(mode);
-            TeamPage page(teams_.get(), "7", "/work/shop");
-            page.resize(1280, 900);
-            page.show();
-            QTRY_VERIFY(page.findChild<QLabel*>("teamPageReview"));
-            QPointer<faifo::Dialog> create =
-                NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
-            auto* form = create->findChild<NewTeamForm*>();
-            if (auto* scroll = create->findChild<QScrollArea*>())
-                scroll->ensureWidgetVisible(form->findChild<TeamReviewFields*>(), 0, 120);
-            QTest::qWait(250);
-            QVERIFY(page.grab().save(QDir(folder).filePath(
-                QStringLiteral("app-new-team-%1.png").arg(QLatin1String(suffix)))));
-            create->reject();
-            delete create.data();
-            QPointer<faifo::Dialog> review = teamReviewSettings(&page, teams_.get(), team());
-            QTest::qWait(250);
-            QVERIFY(page.grab().save(QDir(folder).filePath(
-                QStringLiteral("app-team-review-%1.png").arg(QLatin1String(suffix)))));
-            review->reject();
-            delete review.data();
+        const auto restore = qScopeGuard([&appearance] {
+            appearance.setMode(faifo::Appearance::Mode::Light);
+            appearance.setZoom(1.0);
+        });
+        for (const qreal zoom : {1.0, 1.5}) {
+            for (const auto& [mode, theme] : {std::pair(faifo::Appearance::Mode::Light, "light"),
+                                              std::pair(faifo::Appearance::Mode::Dark, "dark")}) {
+                appearance.setMode(mode);
+                appearance.setZoom(zoom);
+                TeamPage page(teams_.get(), "7", "/work/shop");
+                page.resize(1280, 900);
+                page.show();
+                QTRY_VERIFY(page.findChild<QLabel*>("teamPageReview"));
+                const auto save = [&, theme = theme](const char* what) {
+                    QTest::qWait(250);
+                    return page.grab().save(
+                        QDir(folder).filePath(QStringLiteral("app-%1-%2-%3.png")
+                                                  .arg(QLatin1String(what), QLatin1String(theme))
+                                                  .arg(qRound(zoom * 100))));
+                };
+                QPointer<faifo::Dialog> create =
+                    NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
+                QVERIFY(save("new-team"));
+                auto* scroll = create->findChild<QScrollArea*>("teamDialogScroll");
+                scroll->ensureWidgetVisible(create->findChild<QWidget*>("teamReviewMinorRow"), 0,
+                                            40);
+                QVERIFY(save("new-team-review"));
+                create->reject();
+                delete create.data();
+                QPointer<faifo::Dialog> review = teamReviewSettings(&page, teams_.get(), team());
+                QVERIFY(save("team-review"));
+                review->reject();
+                delete review.data();
+            }
         }
-        appearance.setMode(faifo::Appearance::Mode::Light);
     }
 };
 
