@@ -218,7 +218,8 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
     // QTabWidget puts a corner at the row's bottom at its own height: the holder is as tall as
     // the row, below the band too, so its actions sit in the row's middle.
     const int height = band > 0 ? band : tabs->tabBar()->sizeHint().height();
-    const QMargins margins(0, 0, room, 0);
+    // The bottom point is the row's rule: an action as tall as the row must not paint over it.
+    const QMargins margins(0, 0, room, 1);
     if (holder->layout()->contentsMargins() == margins && holder->minimumHeight() == height &&
         tabs->tabBar()->minimumHeight() == band)
         return;
