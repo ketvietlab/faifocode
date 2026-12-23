@@ -1,6 +1,7 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "DaemonClient.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
@@ -9,11 +10,13 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
+#include "app/WindowMachine.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
 #include "teams/TeamPage.h"
 #include "ui/Theme.h"
+#include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
@@ -37,6 +40,7 @@
 #include <QtTest>
 
 #include <functional>
+#include <memory>
 
 namespace {
 
@@ -55,6 +59,15 @@ class ScriptedDaemon final : public QObject {
 
     bool listening{false};
     QString removedRepository;
+    // What its hello offers besides teams, and the checkouts workspace.list names.
+    QStringList features;
+    QJsonArray workspaces;
+    // Another window took a repository off the list, or put it back.
+    void setRemovedRepository(const QString& path, const bool removed) {
+        removedRepository = removed ? path : QString{};
+        for (auto* socket : buffers_.keys())
+            repositoryChanged(socket, path, removed);
+    }
     int removals{0};
     // The commands it was sent.
     QStringList commands;
@@ -130,7 +143,10 @@ class ScriptedDaemon final : public QObject {
             commands.append(type);
             QJsonObject payload{{"ok", true}};
             if (type == "daemon.hello") {
-                payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
+                payload.insert(
+                    "features",
+                    QJsonArray::fromStringList(
+                        QStringList{"teams/1", "workspace.repository_remove/1"} + features));
                 payload.insert("capabilities", QJsonArray{"session.read"});
             } else if (type == "team.list")
                 payload = teamList_;
@@ -141,9 +157,11 @@ class ScriptedDaemon final : public QObject {
                 payload.insert("freshness", "current");
                 payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
                                                           asked.value("id").toString()));
-            } else if (type == "workspace.list" && !removedRepository.isEmpty())
-                payload.insert("removed_repositories", QJsonArray{removedRepository});
-            else if (type == "workspace.repository.preview") {
+            } else if (type == "workspace.list") {
+                payload.insert("workspaces", workspaces);
+                if (!removedRepository.isEmpty())
+                    payload.insert("removed_repositories", QJsonArray{removedRepository});
+            } else if (type == "workspace.repository.preview") {
                 payload = {
                     {"ok", true},
                     {"plan", "daemon-plan"},
@@ -276,7 +294,8 @@ class TeamSidebarWindowTest final : public QObject {
   private:
     using Prepare = std::function<void(ScriptedDaemon& daemon, const QString& repository)>;
     template <typename Check>
-    void withSidebarWindow(Check check, bool memberCheckout = false, const Prepare& prepare = {}) {
+    void withSidebarWindow(Check check, bool memberCheckout = false, const Prepare& prepare = {},
+                           bool onMachine = false) {
         QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kpts-XXXXXX"));
         QVERIFY(directory.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -337,8 +356,16 @@ class TeamSidebarWindowTest final : public QObject {
             prepare(daemon, canonical);
 
         faifocode::ThemeManager theme(*qApp);
-        faifocode::MainWindow window(theme);
-        window.openFolder(repository);
+        // A machine's window is given that machine's client; the scripted daemon answers both.
+        std::unique_ptr<faifocode::remote::DaemonClient> client;
+        faifocode::WindowMachine machine;
+        if (onMachine) {
+            client = std::make_unique<faifocode::remote::DaemonClient>();
+            machine = {.id = "linux-1", .name = "Linux box", .daemon = client.get()};
+        }
+        faifocode::MainWindow window(theme, machine);
+        if (!onMachine)
+            window.openFolder(repository);
         window.resize(1280, 800);
         window.show();
         check(window, daemon, canonical);
@@ -758,6 +785,83 @@ class TeamSidebarWindowTest final : public QObject {
             window.openFolder(repository);
             QTRY_VERIFY(menuAction());
         });
+    }
+
+    // ADR 0144: the daemon keeps a team whose repository left the machine's list, and the team
+    // still names it. In the machine's window the repository stays off the sidebar with it.
+    void aTeamDoesNotBringBackARepositoryRemovedOnItsMachine() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                const auto groups = [&window] {
+                    QStringList paths;
+                    for (auto* group :
+                         window.findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
+                        paths.append(group->property("repositoryPath").toString());
+                    paths.sort();
+                    return paths;
+                };
+                // Only the team names its repository; workspace.list has the other one.
+                const QStringList other{"/srv/other"};
+                QStringList both{"/srv/other", repository};
+                both.sort();
+                QTRY_COMPARE_WITH_TIMEOUT(groups(), both, 10000);
+                daemon.setRemovedRepository(repository, true);
+                QTRY_COMPARE_WITH_TIMEOUT(groups(), other, 10000);
+                // The team is still there: its repository returns with the list.
+                daemon.setRemovedRepository(repository, false);
+                QTRY_COMPARE_WITH_TIMEOUT(groups(), both, 10000);
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString&) {
+                daemon.workspaces = {QJsonObject{{"path", "/srv/other"},
+                                                 {"repository_path", "/srv/other"},
+                                                 {"available", true}}};
+            },
+            true);
+    }
+
+    // An engine without git.worktrees/1 cannot fill the worktree form: the conversation starts
+    // in the repository asked for, not in its worktree on screen.
+    void aNewConversationOnAMachineFollowsItsWorktreeFeature_data() {
+        QTest::addColumn<QStringList>("features");
+        QTest::addColumn<bool>("asksWhere");
+        QTest::newRow("older engine") << QStringList{"git/1"} << false;
+        QTest::newRow("current engine") << QStringList{"git/1", "git.worktrees/1"} << true;
+    }
+
+    void aNewConversationOnAMachineFollowsItsWorktreeFeature() {
+        QFETCH(QStringList, features);
+        QFETCH(bool, asksWhere);
+        withSidebarWindow(
+            [asksWhere](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                auto* bar = window.findChild<faifocode::ActivityBar*>();
+                QVERIFY(agent && bar);
+                // The first repository listed opens by itself; then its worktree is on screen.
+                QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop"), 10000);
+                window.openFolder("/srv/shop-topic");
+                QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop-topic"), 10000);
+                emit bar->newConversationRequested("/srv/shop");
+                const auto asks = [&window] {
+                    return faifocode::agentDialogOpen(
+                        &window, QStringLiteral("agentConversationDialogCard"));
+                };
+                if (asksWhere) {
+                    QTRY_VERIFY_WITH_TIMEOUT(asks(), 10000);
+                    QCOMPARE(agent->activePath(), QString("/srv/shop-topic"));
+                    return;
+                }
+                QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop"), 10000);
+                QVERIFY(!asks());
+            },
+            false,
+            [features](ScriptedDaemon& daemon, const QString&) {
+                daemon.features = features;
+                for (const QString path : {"/srv/shop", "/srv/shop-topic"})
+                    daemon.workspaces.append(QJsonObject{
+                        {"path", path}, {"repository_path", "/srv/shop"}, {"available", true}});
+            },
+            true);
     }
 };
 
