@@ -16,6 +16,7 @@
 #include <QTabWidget>
 #include <QtTest>
 
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -311,6 +312,182 @@ class TerminalBackendTest final : public QObject {
         emit remote.backend->replayReceived("old", {false, 10, 40});
         remote.backend->end("It was closed.");
         QCOMPARE(session.columns(), 120);
+    }
+
+    // The numbers come from a connection. The parser would allocate whatever it was told.
+    void theGridOfOldOutputHasLimits() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        session.resizeTerminal(30, 100);
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        const auto gridFor = [&](const int rows, const int columns) {
+            emit remote.backend->replayReceived("x", {false, rows, columns});
+            return QSize(session.columns(), session.rows());
+        };
+        // Just above the limits first: without them, the next sizes would take all memory.
+        QCOMPARE(gridFor(1001, 2001), QSize(2000, 1000));
+        constexpr int huge = std::numeric_limits<int>::max();
+        QCOMPARE(gridFor(huge, 40), QSize(40, 1000));
+        QCOMPARE(gridFor(10, huge), QSize(2000, 10));
+        QCOMPARE(gridFor(1, 1), QSize(2, 2));
+        // No size at all keeps the one before.
+        for (const int none : {0, -1, std::numeric_limits<int>::min()}) {
+            QCOMPARE(gridFor(none, none), QSize(2, 2));
+            QCOMPARE(gridFor(none, 40), QSize(2, 2));
+            QCOMPARE(gridFor(10, none), QSize(2, 2));
+        }
+        emit remote.backend->replayEnded();
+        QCOMPARE(QSize(session.columns(), session.rows()), QSize(100, 30));
+
+        // The view's own size comes back even when it is above them.
+        session.resizeTerminal(20, 2100);
+        QCOMPARE(gridFor(10, 40), QSize(40, 10));
+        emit remote.backend->replayEnded();
+        QCOMPARE(QSize(session.columns(), session.rows()), QSize(2100, 20));
+    }
+
+    void aLostTerminalClosesItsCommandWithoutSayingItFinished() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        emit remote.backend->outputReceived("$ make\r\n\x1b]133;C\abuilding\r\n");
+        QVERIFY(session.commands().constLast().isRunning());
+        QSignalSpy changed(&session, &TerminalSession::commandsChanged);
+        QSignalSpy finished(&session, &TerminalSession::commandFinished);
+        remote.backend->end("FaifoEngine restarted.");
+        const TerminalCommand command = session.commands().constLast();
+        QVERIFY(!command.isRunning());
+        QVERIFY(!command.exitCode);
+        QVERIFY(command.startedAt.isValid());
+        QVERIFY(!command.finishedAtIsExact);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(finished.isEmpty());
+    }
+
+    // It may have ended hours before the connection came back and somebody read so.
+    void aCommandThatEndedUnseenHasNoExactTime() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        QList<TerminalCommand> finished;
+        connect(&session, &TerminalSession::commandFinished, this,
+                [&finished](const TerminalCommand& command) { finished.append(command); });
+        const auto run = [&](const QByteArray& end, const bool missed) {
+            finished.clear();
+            emit remote.backend->outputReceived("$ make\r\n\x1b]133;C\a");
+            if (missed) {
+                emit remote.backend->replayReceived(end, {false, 24, 80});
+                emit remote.backend->replayEnded();
+            } else {
+                emit remote.backend->outputReceived(end);
+            }
+        };
+        run("\x1b]133;D;0\a", false);
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(finished.first().finishedAtIsExact);
+
+        // With the mark of its end, or only the next prompt.
+        for (const QByteArray& end : {QByteArray("\x1b]133;D;0\a"), QByteArray("\x1b]133;A\a")}) {
+            run(end, true);
+            QCOMPARE(finished.size(), 1);
+            QVERIFY(!finished.first().isRunning());
+            QVERIFY(finished.first().startedAt.isValid());
+            QVERIFY(!finished.first().finishedAtIsExact);
+            QVERIFY(!session.commands().constLast().finishedAtIsExact);
+        }
+
+        // The shell itself ended meanwhile.
+        run("bye\r\n", true);
+        QVERIFY(finished.isEmpty());
+        remote.backend->exit(0);
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(!finished.first().finishedAtIsExact);
+    }
+
+    void inputIsTakenOnlyWhileConnectedAndUpToDate() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(!session.takesInput());
+        QVERIFY(session.start("/srv/repo"));
+        QVERIFY(session.isOpening());
+        QVERIFY(!session.takesInput());
+        // Already true for whoever is told.
+        QList<bool> whenTold;
+        const auto note = [&] { whenTold.append(session.takesInput()); };
+        connect(&session, &TerminalSession::started, this, note);
+        connect(&session, &TerminalSession::connectionLost, this, note);
+        connect(&session, &TerminalSession::connectionRestored, this, note);
+        remote.backend->finishStart();
+        QVERIFY(session.takesInput());
+        emit remote.backend->connectionLost();
+        QVERIFY(session.isRunning());
+        QVERIFY(!session.takesInput());
+        emit remote.backend->connectionRestored();
+        QCOMPARE(whenTold, (QList<bool>{true, false, true}));
+        emit remote.backend->replayReceived("old", {false, 24, 80});
+        QVERIFY(!session.takesInput());
+        emit remote.backend->replayEnded();
+        QVERIFY(session.takesInput());
+        remote.backend->exit(0);
+        QVERIFY(!session.takesInput());
+
+        // Lost for good while disconnected; the next shell is connected again.
+        QVERIFY(session.restart());
+        remote.backend->finishStart();
+        emit remote.backend->connectionLost();
+        remote.backend->end("It was closed.");
+        QVERIFY(!session.takesInput());
+        QVERIFY(session.restart());
+        QVERIFY(!session.takesInput());
+        remote.backend->finishStart();
+        QVERIFY(session.takesInput());
+    }
+
+    void aShellOfThisComputerTakesInputWhileItRuns() {
+        TerminalSession session;
+        QVERIFY(!session.takesInput());
+        QVERIFY(session.start(QDir::tempPath()));
+        QVERIFY(session.takesInput());
+        session.stop();
+        QCOMPARE(session.takesInput(), session.isRunning());
+    }
+
+    void missedOutputRingsOnce() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        QSignalSpy bell(&session, &TerminalSession::bellRequested);
+        emit remote.backend->replayReceived("one\a\a\r\n", {false, 24, 80});
+        emit remote.backend->replayReceived("two\a\r\n", {false, 24, 80});
+        QVERIFY(bell.isEmpty());
+        emit remote.backend->replayEnded();
+        QCOMPARE(bell.size(), 1);
+        emit remote.backend->replayReceived("three\r\n", {false, 24, 80});
+        emit remote.backend->replayEnded();
+        QCOMPARE(bell.size(), 1);
+    }
+
+    void startingOverNeverShowsAnEmptyScreen() {
+        Remote remote;
+        TerminalSession session(nullptr, std::move(remote.owned));
+        QVERIFY(session.start("/srv/repo"));
+        remote.backend->finishStart();
+        emit remote.backend->outputReceived("before");
+        QStringList shown;
+        connect(&session, &TerminalSession::contentChanged, this,
+                [&] { shown.append(session.lineText(0)); });
+        emit remote.backend->replayReceived("\x1b[0m", {true, 24, 80});
+        emit remote.backend->replayReceived("after", {false, 24, 80});
+        QCOMPARE(shown, QStringList());
+        emit remote.backend->replayEnded();
+        QCOMPARE(shown, QStringList{"after"});
+        // The user's own reset still shows at once.
+        session.reset();
+        QCOMPARE(shown.size(), 2);
     }
 
     void aDirectoryOfAnotherHostIsUnknown() {

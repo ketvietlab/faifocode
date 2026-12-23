@@ -59,7 +59,7 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
     const TerminalCommandLog::Position at = cursorLine();
     switch (mark.kind) {
     case TerminalPromptMark::Kind::Prompt:
-        commands_.promptStarted(at);
+        commands_.promptStarted(at, !replay_);
         break;
     case TerminalPromptMark::Kind::Input:
         commands_.inputStarted(at);
@@ -70,7 +70,7 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
                                 replay_ ? QDateTime() : QDateTime::currentDateTimeUtc());
         break;
     case TerminalPromptMark::Kind::Finished:
-        commands_.finished(at, mark.exitCode);
+        commands_.finished(at, mark.exitCode, !replay_);
         break;
     }
 }
@@ -112,6 +112,7 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
     command.exitCode = record.exitCode;
     command.startedAt = record.startedAt;
     command.finishedAt = record.finishedAt;
+    command.finishedAtIsExact = record.finishedAtIsExact;
     command.promptRow = rowOfLine(record.promptLine);
     qint64 end = record.outputEndLine;
     if (command.isRunning()) {
@@ -189,7 +190,15 @@ void TerminalSession::resetMarks() {
 }
 
 void TerminalSession::closeRunningCommand() {
-    commands_.finished(cursorLine(), std::nullopt);
+    // Another machine does not say when its shell exited, which may be before the connection came
+    // back.
+    commands_.finished(cursorLine(), std::nullopt, machineName().isEmpty());
+    emitMarkChanges();
+}
+
+// The terminal is gone, and nobody can tell what became of the command.
+void TerminalSession::abandonRunningCommand() {
+    commands_.abandoned(cursorLine());
     emitMarkChanges();
 }
 

@@ -10,11 +10,20 @@
 
 namespace faifocode {
 
+// The grids a terminal of another machine can have. A size from a connection is only a number
+// until it was held to these.
+struct PtyGridLimits final {
+    static constexpr int minimum = 2;
+    static constexpr int maximumRows = 1000;
+    static constexpr int maximumColumns = 2000;
+};
+
 // How a piece of replayed output is read.
 struct PtyReplay final {
     // The parser starts over: what follows is the output still kept, from its beginning.
     bool reset{false};
     // The grid the bytes were written for. It is the parser's only; the terminal keeps its size.
+    // Held to PtyGridLimits; not positive when the backend does not know it.
     int rows{0};
     int columns{0};
 };

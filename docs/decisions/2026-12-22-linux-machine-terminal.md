@@ -252,8 +252,9 @@ This is for the desktop change, agreed with the terminal's owners first. Nothing
 4. **Replay.** For `reset: true`, a way to reset the parser and set its grid. Up to `live_offset`,
    the parser's replies, the bell and `commandFinished` are muted. When only missed bytes arrive,
    replies are muted, but `commandFinished` is still emitted: the command did finish while the
-   window was away. Setting the parser's grid for old output must not resize the PTY. When a
-   command in old output started is not known, so it has no duration.
+   window was away. Missed bells ring once, at the end. Setting the parser's grid for old output
+   must not resize the PTY, and the grid is held to the limits of `pty.resize`. When a command in
+   old output started or ended is not known, so it has no duration.
 5. **Consumed output.** No new interface. `outputReceived` is a direct connection on one thread, so
    the parser has taken the bytes when `emit` returns, and the remote backend acknowledges them
    then. This becomes a documented contract of `PtyBackend` with a test.

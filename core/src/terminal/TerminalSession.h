@@ -32,6 +32,10 @@ class TerminalSession final : public QObject {
 
     [[nodiscard]] bool isRunning() const noexcept;
     [[nodiscard]] bool isOpening() const noexcept;
+    // Whether what is typed now reaches a program that has shown all of its output: the terminal
+    // runs, is connected and is not reading old output. The same as isRunning() for a terminal of
+    // this computer.
+    [[nodiscard]] bool takesInput() const noexcept;
     [[nodiscard]] QString shellPath() const;
     // The other machine the shell runs on; empty for this computer. While it is set, no path or
     // process the terminal names may be used here (PtyBackend::machineName).
@@ -156,6 +160,8 @@ class TerminalSession final : public QObject {
     void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
+    // reset() without telling that the content changed.
+    void clearTerminal();
 
     // TerminalSessionReplay.cpp
     void readReplay(const QByteArray& bytes, const faifocode::PtyReplay& piece);
@@ -176,6 +182,7 @@ class TerminalSession final : public QObject {
     void resizeScreen();
     void resetMarks();
     void closeRunningCommand();
+    void abandonRunningCommand();
     void emitMarkChanges();
     [[nodiscard]] qint64 firstScreenLine() const { return firstLine_ + history_.size(); }
     [[nodiscard]] TerminalCommandLog::Position cursorLine() const;
@@ -220,8 +227,10 @@ class TerminalSession final : public QObject {
         // The view's size. rows_ and columns_ are those of the output being read.
         int rows{0};
         int columns{0};
+        bool bell{false}; // One rang in it
     };
     std::optional<Replay> replay_; // From the first replayed piece until replayEnded
+    bool connected_{true};         // False between connectionLost and connectionRestored
 
     // While set, what libvterm would send is stored here instead.
     QByteArray* capturedOutput_{nullptr};

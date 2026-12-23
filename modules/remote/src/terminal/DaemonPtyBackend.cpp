@@ -368,7 +368,8 @@ void DaemonPtyBackend::inputAnswered(const QJsonObject& result, const QString& e
 }
 
 void DaemonPtyBackend::resize(const int rows, const int columns) {
-    grid_ = {std::clamp(rows, 2, 1'000), std::clamp(columns, 2, 2'000)};
+    grid_ = {std::clamp(rows, PtyGridLimits::minimum, PtyGridLimits::maximumRows),
+             std::clamp(columns, PtyGridLimits::minimum, PtyGridLimits::maximumColumns)};
     sendGrid();
 }
 

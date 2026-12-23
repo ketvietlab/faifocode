@@ -162,7 +162,9 @@ Qt application shell
   `MachineTerminals` (`apps/desktop/src/app`) gives it to the window and offers the shells
   that outlived one. `TerminalSessionReplay.cpp` reads the output that a backend kept: the answers
   the parser would type, the bell and `commandFinished` are held back, and old output is read in
-  the grid it was written for without resizing the program.
+  the grid it was written for, within `PtyGridLimits`, without resizing the program. Output that was
+  only missed announces its commands and rings at most once, when all of it was read. `takesInput()`
+  tells whether the terminal runs, is connected and is not reading old output.
   `TerminalSession` also reports what the shell says about itself (OSC 133 and OSC 7;
   [ADR](decisions/2026-12-22-terminal-shell-integration.md)):
   - `currentDirectory()` and `currentDirectoryChanged`: the shell's directory, empty while it is on
@@ -171,7 +173,10 @@ Qt application shell
     rows, text, exit code and times. Rows change with scrolling; `id` does not. Rows are -1 when they
     are not kept and while the alternate screen shows. A command has its record, with its text, from
     the moment it starts: `commandsChanged` tells so, and `isRunning()` holds until `commandFinished`,
-    which also comes when the next prompt or the end of the shell is all that says it ended.
+    which also comes when the next prompt or the end of the shell is all that says it ended. When a
+    terminal of another machine is lost (`failed`), its command is closed without `commandFinished`.
+    `startedAt` may be unknown, and `finishedAtIsExact` is false when the end was only noticed later;
+    show a duration or the time of the end only when both are known.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 

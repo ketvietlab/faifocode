@@ -60,18 +60,33 @@ TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> ba
         feedOutput(bytes);
     });
     connect(&process_, &PtyProcess::replayReceived, this, &TerminalSession::readReplay);
-    connect(&process_, &PtyProcess::replayEnded, this, &TerminalSession::endReplay);
+    connect(&process_, &PtyProcess::replayEnded, this, [this] {
+        const bool bell = replay_ && replay_->bell;
+        endReplay();
+        if (bell)
+            emit bellRequested();
+    });
     connect(&process_, &PtyProcess::errorOccurred, this, &TerminalSession::statusMessageRequested);
     connect(&process_, &PtyProcess::messageRequested, this,
             &TerminalSession::statusMessageRequested);
     connect(&process_, &PtyProcess::opening, this, &TerminalSession::opening);
     connect(&process_, &PtyProcess::failed, this, [this](const QString& message) {
         endReplay();
+        abandonRunningCommand();
         emit failed(message);
     });
-    connect(&process_, &PtyProcess::connectionLost, this, &TerminalSession::connectionLost);
-    connect(&process_, &PtyProcess::connectionRestored, this, &TerminalSession::connectionRestored);
-    connect(&process_, &PtyProcess::started, this, &TerminalSession::started);
+    connect(&process_, &PtyProcess::connectionLost, this, [this] {
+        connected_ = false;
+        emit connectionLost();
+    });
+    connect(&process_, &PtyProcess::connectionRestored, this, [this] {
+        connected_ = true;
+        emit connectionRestored();
+    });
+    connect(&process_, &PtyProcess::started, this, [this] {
+        connected_ = true;
+        emit started();
+    });
     connect(&process_, &PtyProcess::exited, this, [this](const int exitCode) {
         endReplay();
         emit statusMessageRequested(
@@ -91,6 +106,8 @@ TerminalSession::~TerminalSession() {
 bool TerminalSession::isRunning() const noexcept { return process_.isRunning(); }
 
 bool TerminalSession::isOpening() const noexcept { return process_.isOpening(); }
+
+bool TerminalSession::takesInput() const noexcept { return isRunning() && connected_ && !replay_; }
 
 QString TerminalSession::shellPath() const { return process_.shellPath(); }
 
@@ -186,6 +203,11 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
 }
 
 void TerminalSession::reset() {
+    clearTerminal();
+    emit contentChanged();
+}
+
+void TerminalSession::clearTerminal() {
     synchronizedOutputTimer_->stop();
     synchronizedOutput_ = false;
     contentChangePending_ = false;
@@ -198,7 +220,6 @@ void TerminalSession::reset() {
     mouseMode_ = VTERM_PROP_MOUSE_NONE;
     vterm_screen_reset(screen_, 1);
     resetMarks();
-    emit contentChanged();
 }
 
 void TerminalSession::clearScrollback() {
@@ -435,8 +456,11 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
 
 int TerminalSession::bellCallback(void* user) {
     auto* session = static_cast<TerminalSession*>(user);
-    if (!session->readsFromStart())
+    // Missed output may have rung many times; it rings once, when it was read.
+    if (!session->replay_)
         emit session->bellRequested();
+    else if (!session->replay_->fromStart)
+        session->replay_->bell = true;
     return 1;
 }
 

@@ -14,8 +14,12 @@ void TerminalSession::readReplay(const QByteArray& bytes, const PtyReplay& piece
         startOver();
         replay_->fromStart = true;
     }
+    // Only a grid that comes from outside is held to the limits. endReplay gives the view its own
+    // size back, whatever it is.
     if (piece.rows > 0 && piece.columns > 0)
-        setParserGrid(piece.rows, piece.columns);
+        setParserGrid(
+            std::clamp(piece.rows, PtyGridLimits::minimum, PtyGridLimits::maximumRows),
+            std::clamp(piece.columns, PtyGridLimits::minimum, PtyGridLimits::maximumColumns));
     feedOutput(bytes);
 }
 
@@ -33,8 +37,8 @@ void TerminalSession::endReplay() {
 void TerminalSession::setParserGrid(const int rows, const int columns) {
     if (rows == rows_ && columns == columns_)
         return;
-    rows_ = std::max(2, rows);
-    columns_ = std::max(2, columns);
+    rows_ = rows;
+    columns_ = columns;
     resizeScreen();
     contentChangePending_ = true;
 }
@@ -44,7 +48,9 @@ void TerminalSession::startOver() {
     vterm_input_write(terminal_, "\x18", 1);
     const int lines = contentLineCount();
     const bool alternateScreen = alternateScreen_;
-    reset();
+    clearTerminal();
+    // Shown together with what follows, so the screen is never empty in between.
+    contentChangePending_ = true;
     emit historyTrimmed(lines);
     if (alternateScreen)
         emit alternateScreenChanged(false);

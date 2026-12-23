@@ -15,9 +15,9 @@ qint64 endLine(const TerminalCommandLog::Position at) {
 
 } // namespace
 
-void TerminalCommandLog::promptStarted(const Position at) {
+void TerminalCommandLog::promptStarted(const Position at, const bool timeIsExact) {
     // The shell is back at its prompt without saying how the command ended.
-    finished(at, std::nullopt);
+    finished(at, std::nullopt, timeIsExact);
     // A prompt drawn higher than before replaced what was there (clear, Ctrl+L).
     while (!records_.empty()) {
         Record& last = records_.back();
@@ -75,21 +75,32 @@ void TerminalCommandLog::outputStarted(const Position at, const QString& command
     input_.reset();
 }
 
-void TerminalCommandLog::finished(const Position at, const std::optional<int> exitCode) {
+bool TerminalCommandLog::close(const Position at, const std::optional<int> exitCode,
+                               const bool timeIsExact) {
     if (!running_)
-        return;
+        return false;
     Record& last = records_.back();
     last.outputEndLine = std::max(last.outputLine, endLine(at));
     last.exitCode = exitCode;
     last.finishedAt = QDateTime::currentDateTimeUtc();
     if (last.startedAt.isValid())
         last.finishedAt = std::max(last.startedAt, last.finishedAt);
+    last.finishedAtIsExact = timeIsExact;
     running_ = false;
     changed_ = true;
+    return true;
+}
+
+void TerminalCommandLog::abandoned(const Position at) { close(at, std::nullopt, false); }
+
+void TerminalCommandLog::finished(const Position at, const std::optional<int> exitCode,
+                                  const bool timeIsExact) {
+    if (!close(at, exitCode, timeIsExact))
+        return;
     // Marks cost a program nothing to print; what nobody has taken yet is bounded as well.
     if (finished_.size() >= static_cast<qsizetype>(maximumRecords))
         finished_.removeFirst();
-    finished_.append(last);
+    finished_.append(records_.back());
 }
 
 void TerminalCommandLog::moveLines(const TerminalLineMap& map) {
