@@ -1642,10 +1642,16 @@ class MachineEndToEndTest final : public QObject {
         QTest::qWait(500);
         QCOMPARE(agent->activePath(), secondPath);
         QVERIFY(shows("in the second") && !shows("in the first"));
+        // Git there fails when the conversation opens and works again later, with no notice of
+        // either: the worktree is asked for again.
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
         QVERIFY(openRow(QStringLiteral("in the first")));
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
         QTRY_VERIFY_WITH_TIMEOUT(shows("in the first"), patience);
         QVERIFY(!shows("in the second"));
+        QTest::qWait(1000);
+        QVERIFY(transcriptImage("shot.png").value("source").toUrl().isEmpty());
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
 
         // The agent moved and the machine cannot say where to: a path of the old worktree would now
         // be read in the new one, so nothing is shown. The event is made here, with a revision
