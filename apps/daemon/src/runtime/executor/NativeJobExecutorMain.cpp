@@ -1,6 +1,11 @@
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobSupervisor.h"
 #include "service/DaemonApplication.h"
+#ifdef Q_OS_WIN
+#include "runtime/executor/NativeJobCommandWindows.h"
+
+#include <cstring>
+#endif
 
 #include <QCoreApplication>
 #include <QFile>
@@ -9,6 +14,11 @@
 #include <QTextStream>
 
 int main(int argc, char** argv) {
+#ifdef Q_OS_WIN
+    // The launcher of a shell job: nothing of Qt's application is wanted in it.
+    if (argc > 1 && std::strcmp(argv[1], "--cmd-utf8") == 0)
+        return faifocode::daemon::executor::runUtf8Shell();
+#endif
     faifocode::daemon::DaemonApplication application(argc, argv);
     // The supervisor opens its output spool with QSQLITE before it writes any receipt.
     faifocode::daemon::DaemonApplication::addBundledPluginPath();

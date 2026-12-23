@@ -68,7 +68,9 @@ void appendAgentChildren(QStringList& structure, const QVariantMap& owner) {
 QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repository) const {
     // The active repository is state, not structure: switching repositories must not rebuild.
     QStringList structure{repository.path, repository.name,
-                          repository.pinnable ? QStringLiteral("pinnable") : QString(),
+                          repository.pinnable    ? QStringLiteral("pinnable")
+                          : repository.removable ? QStringLiteral("removable")
+                                                 : QString(),
                           QString::number(repository.pinOrder),
                           teamsAvailable_ || teamsReconnecting_ ? QStringLiteral("teams")
                                                                 : QString()};
@@ -125,7 +127,7 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     create->setLabel(createText);
     connect(header, &faifo::SidebarRepositoryHeader::actionTriggered, this,
             [this, path = repository.path, create] { onRepositoryAction(path, create); });
-    if (repository.pinnable) {
+    if (repository.pinnable || repository.removable) {
         header->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(header, &QWidget::customContextMenuRequested, this,
                 [this, path = repository.path, header](const QPoint& at) {

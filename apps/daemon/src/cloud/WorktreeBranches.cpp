@@ -128,7 +128,13 @@ QString newWorktreePath(const QString& repository, const QString& branch) {
         primary.dir().filePath(primary.fileName() + QLatin1Char('-') + directory));
 }
 
-AddedWorktree addWorktree(const QString& repository, const QString& branch, const QString& base) {
+namespace {
+
+// Both ways to name a base end here: `baseRef` turns the listed branches into the ref to start
+// from, or into nothing when the base is not one of them.
+template <typename BaseRef>
+AddedWorktree cutWorktree(const QString& repository, const QString& checkout, const QString& branch,
+                          const BaseRef& baseRefOf) {
     AddedWorktree added;
     if (!validNewBranchName(branch)) {
         added.errorCode = QStringLiteral("invalid_branch_name");
@@ -147,11 +153,7 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
         return added;
     }
     // The base is a listed name, so it cannot smuggle an option or a revision expression.
-    QString baseRef;
-    if (branches.local.contains(base))
-        baseRef = QStringLiteral("refs/heads/") + base;
-    else if (branches.remote.contains(base))
-        baseRef = QStringLiteral("refs/remotes/") + base;
+    const QString baseRef = baseRefOf(branches);
     if (baseRef.isEmpty()) {
         added.errorCode = QStringLiteral("base_branch_not_found");
         added.message = QStringLiteral("The branch to start from no longer exists.");
@@ -163,8 +165,8 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
         added.message = QStringLiteral("A folder for this worktree already exists.");
         return added;
     }
-    const WorktreeAddition addition(repository);
-    const GitRun run = runGit(repository,
+    const WorktreeAddition addition(checkout);
+    const GitRun run = runGit(checkout,
                               {QStringLiteral("worktree"), QStringLiteral("add"),
                                QStringLiteral("-b"), branch, QStringLiteral("--"), target, baseRef},
                               30'000);
@@ -177,6 +179,31 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
     }
     added.path = QFileInfo(target).canonicalFilePath();
     return added;
+}
+
+} // namespace
+
+AddedWorktree addWorktree(const QString& repository, const QString& branch, const QString& base) {
+    return cutWorktree(repository, repository, branch, [&base](const RepositoryBranches& branches) {
+        if (branches.local.contains(base))
+            return QStringLiteral("refs/heads/") + base;
+        if (branches.remote.contains(base))
+            return QStringLiteral("refs/remotes/") + base;
+        return QString();
+    });
+}
+
+AddedWorktree addWorktreeFromRef(const QString& repository, const QString& checkout,
+                                 const QString& branch, const QString& ref) {
+    return cutWorktree(repository, checkout, branch, [&ref](const RepositoryBranches& branches) {
+        const QString heads = QStringLiteral("refs/heads/");
+        const QString remotes = QStringLiteral("refs/remotes/");
+        const bool listed =
+            ref == QStringLiteral("HEAD") ||
+            (ref.startsWith(heads) && branches.local.contains(ref.mid(heads.size()))) ||
+            (ref.startsWith(remotes) && branches.remote.contains(ref.mid(remotes.size())));
+        return listed ? ref : QString();
+    });
 }
 
 } // namespace faifocode::daemon

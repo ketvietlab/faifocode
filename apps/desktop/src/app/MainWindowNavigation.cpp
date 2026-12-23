@@ -44,8 +44,7 @@ void MainWindow::showFileSpotlight() {
 
 void MainWindow::refreshWorkspaceFileIndex(const bool force) {
     const auto root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
-    // ADR 0144: the index walks This Mac's disk, so a machine window has none yet.
-    if (root.isEmpty() || workspaceIndexing_ || machine_.isRemote()) {
+    if (root.isEmpty() || workspaceIndexing_) {
         return;
     }
     const bool fresh =
@@ -55,6 +54,10 @@ void MainWindow::refreshWorkspaceFileIndex(const bool force) {
         return;
     }
 
+    if (machine_.isRemote()) {
+        listMachineFiles(root);
+        return;
+    }
     workspaceIndexing_ = true;
     workspaceIndexCancelled_ = std::make_shared<std::atomic_bool>(false);
     const auto cancelled = workspaceIndexCancelled_;
@@ -262,7 +265,9 @@ bool MainWindow::isLocationAvailable(const NavigationLocation& location) const {
         !location.filePath.isEmpty() && splitSource_->document().filePath() == location.filePath) {
         return true;
     }
-    return !location.filePath.isEmpty() && QFileInfo(location.filePath).isFile();
+    // Opening a machine's file reports one that is gone; This Mac's disk cannot tell (ADR 0144).
+    return !location.filePath.isEmpty() &&
+           (machine_.isRemote() || QFileInfo(location.filePath).isFile());
 }
 
 void MainWindow::trackNavigation(EditorWidget* editor) {

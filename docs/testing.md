@@ -70,6 +70,12 @@ and a WebSocket server that drops a connection) and covers a successful sample, 
 reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
 token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
 
+The suites on a TLS loopback server (`faifocode_relay_probe_tests` and the two stalled-transport
+suites) run on Secure Transport on macOS, also where Qt has OpenSSL, because the app and its
+engine ship with that backend alone; each prints the backend it uses. Secure Transport trusts a
+test certificate only if it names the `serverAuth` use, and as a server it does not select an
+ALPN protocol, so the h2 cases talk to an OpenSSL server (`tests/daemon/TlsTerminator.h`).
+
 The app's pairing QR on Windows and Linux is checked module by module against the
 encoder by `faifocode_pairing_qr_code_tests`, which builds on macOS too.
 
@@ -90,12 +96,15 @@ Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_te
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
-`core/`. The Pro desktop build and Release
-characterization run on macOS. Linux Pro desktop packaging is restored on native
-Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
-browser regression and design evidence checks still run on Ubuntu. Pro Windows
-CI remains deferred until the required Qt 6.11 WebView development packages are
-available from Qt's public repository. Integration PRs have the public-tree guard;
+`core/`. On Windows the same function also sets `QT_QPA_FONTDIR` to the system font
+directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
+nothing like the app. A test binary run directly on Windows needs both variables, and
+its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
+without one, Windows drops every write. The Pro desktop build and tests run on
+macOS and Windows (see the matrix below); Release characterization runs on macOS.
+Linux Pro desktop packaging is restored on native Ubuntu 24.04 amd64/arm64 through
+the shared package recipe. The headless daemon, browser regression and design
+evidence checks still run on Ubuntu. Integration PRs have the public-tree guard;
 Linux packaging PRs additionally run the native ARM build-only job. Other native
 integration builds and branch-push builds remain local; run the targets for the area you changed before pushing
 and list them in the pull request. CI runs on promotion pull requests into
@@ -128,6 +137,58 @@ replaced on PATH, plus missing-interpreter and child failure/skip behavior.
 | `lite-macos` | `macos-15` | `macos-15`, `macos-26` |
 | `lite-windows` | `windows-2022` | `windows-2022`, `windows-2025` |
 | `pro-macos` | `macos-15` | `macos-15`, `macos-26`, 16 shards each (serial CTest) |
+| `pro-windows` | `windows-2022` | `windows-2022`, `windows-2025`, 8 shards each (serial CTest) |
+
+`pro-windows` builds the whole Pro tree (app, FaifoEngine, `faifoctl` and every
+test target) with MSVC. What differs from the other jobs:
+
+- Qt 6.11 for Windows sits in a repository layout that the latest released
+  aqtinstall (3.3.0) cannot read, so the job passes `qt-aqt-source`: aqtinstall
+  from its upstream repository at a full commit SHA. Drop the input once a release
+  reads the layout.
+- OpenSSL 3 is the build Qt publishes (`qt-tools`), as in
+  `tools/windows/install-toolchain.ps1`; `OPENSSL_ROOT_DIR` and its `bin` on
+  `PATH` are set in both the build and the test jobs.
+- Python is one exact version on every runner of the set, because the script
+  fixtures start it by the path the build recorded.
+- The checkout turns line-ending conversion off (see
+  [development](development.md), Windows).
+- The test jobs set `QT_FORCE_STDERR_LOGGING=1`. Without it Qt writes a QtTest
+  report only to the debugger when the process has no console, and a failing test
+  prints nothing.
+- `tests/ci-excluded-windows.txt` names the tests the job does not run, one per
+  line with its reason. Only single tests are listed, never a label or a pattern,
+  and a name that the suite no longer has fails the job. Remove a line in the change
+  that fixes its test.
+
+`faifocode_agent_tests` takes about 15 minutes on some Windows machines, so these
+jobs run CTest with `--timeout 1800`.
+
+A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
+these out of a Windows tree, so they are not in the exclude list:
+
+- tests of platform code Windows does not have: the runner app, peer, pairing and
+  run suites, macOS packaging, signing, keychain and autorelease tests. The
+  libraries in `modules/runner` are covered: the pairing, protocol and snapshot
+  store tests run there, and `faifocode_credential_dpapi_tests` covers the store
+  that takes the Keychain's place;
+- the native job executor tests (POSIX executor; `faifocode_native_job_windows_tests`
+  covers the Windows one), and in `faifocode_managed_task_ipc_tests` the GitHub
+  wait rows, whose fake `gh` is a `/bin/sh` script. The other managed task tests
+  and the managed background end-to-end test run there, with
+  `faifocode_task_command_fixture` as the job's command (`tests/daemon/TaskCommands.h`);
+- the daemon runner link and peer session runner tests: the daemon's side builds
+  on Windows, but the other end of each test is code from `apps/runner`, which
+  does not;
+- the journal query audit, which is added only where CMake finds a system SQLite;
+  the Windows CI image has no SQLite development files;
+- the Linux probe wait test (cgroup).
+
+Two registered tests do not run there either:
+`faifocode_claude_sidecar_posix_tests` is disabled on Windows in
+`tests/daemon/CMakeLists.txt`, because those sidecar files spawn POSIX helpers and
+assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
+itself anywhere but Linux.
 
 ### Test labels, costs and CI shards
 
@@ -161,6 +222,17 @@ python3 tests/ci/test_shard_tests.py
 
 The public-tree workflow runs `tests/ci/test_shard_tests.py` on every pull
 request.
+
+`linux-daemon` runs three shards, and each one compiles only what its own tests
+need: `shard_tests.py targets` prints every default Ninja target except the
+executables named after tests of other shards that no CTest entry of this shard
+names, so each shard builds the product and about a third of the test
+executables. A test that runs another test's executable without naming it in its
+CTest entry therefore needs `add_dependencies`, or it fails in the shard that
+lacks it. Only shard 1 stages,
+checks and uploads the daemon package. The limit is 35 minutes per shard; a
+single runner needed 33 to 46 minutes of building and testing in its slower
+runs.
 
 The FetchContent cache (`.cache/fetchcontent`, sources only, without the
 `*-build` directories) is keyed on the suite, OS, architecture, compiler
@@ -329,6 +401,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Theme selection store | `faifocode_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
 | Color scheme contract | `faifocode_color_scheme_tests` (Lite) | RGBA parsing, sparse/unknown-data round trips, structured diagnostics, embedded palette parity, deterministic resolution and locked atomic catalog lifecycle/fallback |
 | Editor features | `faifocode_editor_features_tests` | CM 0.2.0 commands in the Pro shell: recent and closed tabs, Save All, command palette, Spotlight files and back navigation, split view, search and replace in files, file format controls |
+| Links and file removal | `faifocode_path_links_tests` (Lite), `faifocode_owner_workspace_files_tests`, `faifocode_daemon_workspace_files_tests`, `faifocode_agent_updater_tests` | Junctions on Windows and folder symlinks elsewhere, root, nested, looping and broken: removal, copy and move leave targets alone; file index, device reads, owner writes and Git commands cannot leave a checkout through a link; a checkout opened through a link still works; a sidecar staging link that cannot be removed stops the update |
 | Lite editing commands | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_search_view_tests`, `faifocode_git_tests` (Lite) | Block comment toggle per language with the line-comment fallback, indent/outdent snapping to whole levels, copy line up/down, insert line above/below, save-time trim and final newline (Markdown keeps its line-break spaces), indentation detection and an explicit choice winning over it; the window reopens the last session's folder, tabs, active tab and carets, and Auto Save writes a changed file after a pause without the save-time trim; search globs with a leading `!` leave files out; Discard restores a tracked file from the index (the new-file Trash path is not exercised, to keep the user's Trash untouched) |
 | Lite editor, second round | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_workspace_tests`, `faifocode_git_tests` (Lite) | Line comparison for the gutter's change bars (added, modified, deleted, CRLF, the edit limit) and the markers following typing; the staged copy as base, empty for a new file and none when ignored or outside; hot exit keeping a file's and an untitled tab's changes without a dialog; preview tabs replaced until edited or kept, and off when the option is; Explorer copy names, folder copies, refused moves, keyboard Copy/Cut/Paste through the system clipboard and drops; every keymap preset naming existing commands with no key on two commands (macOS keys on macOS) |
 | CM document modes | `faifocode_desktop_document_modes_tests` | Markdown defaults to Preview, floating mode control/menu synchronization, CM terminal search/clear/restart controls |
@@ -390,6 +463,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Daemon protocol/storage | `faifocode_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks, a deleted worktree matched to its repository by name without listing its folder |
 | Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
 | Schedule protocol (ADR 0126) | `faifocode_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
+| Scheduled catch-up after sleep (ADR 0126) | `faifocode_schedule_wake_tests` | simulated wake notifications on a running `SessionHost`: each missed schedule is caught up or recorded missed once however many arrive, a closed watch and a stopped host run nothing, and a wake from another thread runs on the host's thread; macOS and Windows accept the registration; on Windows only the two resume events wake. No test puts a machine to sleep |
 | Schedules and Pull requests of a Linux machine window (ADR 0144) | `faifocode_machine_services_end_to_end_tests`, `faifocode_pull_request_facts_tests`, `faifocode_schedule_client_tests` | a real `faifoengine` behind a loopback `sshd` (skips without one) in another time zone, with FakeCodex and a scripted `gh`: a composer send creates a schedule there, its times name their zone, edit, pause and delete, This Mac's window stays empty; signed-out guidance names the machine and its rows appear after sign-in; a lost connection keeps the last state read-only; an old daemon on a fake link asks for an update. `FAIFOCODE_E2E_SCREENSHOTS=<folder>` saves the windows |
 | Schedules window | `faifocode_schedule_client_tests`, `faifocode_schedule_window_tests`, `faifocode_composer_schedule_tests` | one client applies schedule events without a reload and keeps them over an older answer, even one stamped the same millisecond; a rule names the offset of its own date across a summer time change; the next run shown is the one the daemon's `nextRunAfter` picks, for every kind of rule and for skipped and repeated clock times; a send whose time has passed, by this computer's clock or the machine's, keeps the draft and leaves no schedule behind; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `FAIFOCODE_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
 | Daemon challenge v2 (#85) | `faifocode_daemon_machine_challenge_tests` | hosted service conformance bytes/signature, strict schema and machine/key binding, no legacy retry or credential request on rejection, and real HTTP serialization/signing with an in-memory credential store |
@@ -429,6 +503,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Provider readiness | `faifocode_provider_readiness_tests` | version check before probes, Claude `runtime_missing`, probe `since` kept per state, reported failures outrank an account until a working turn, limits until reset, owner-only persistence across restarts, Codex `account/read` and Cursor `cli-config.json` probes, per-platform commands, `runtime.error` codes (structured first, the #170 messages), Check again keeps an unexpired limit; in `faifocode_provider_compatibility_tests`, a limited Codex turn is coded and keeps its reset, and a working turn clears a persisted failure |
 | Provider setup guide | `faifocode_provider_setup_guide_tests`, `faifocode_settings_integration_tests`, `faifocode_agent_tests` (`providerSetup*`, `claudeSignOutGuidesWithoutHoldingTheMessage`, `aHeldMessageGoesWithItsDraft`, `modelPickerOpensTheProviderSetupGuide`) | in the Agent Workspace, the guide above the composer holds the message until a fresh read lists the same provider without a guide (not a stopped daemon, not a guide that stops blocking), and lets it go when the draft is edited or another conversation opens; Hide and the model button, Type in Terminal, Check again with `still`; a coded failed turn shows the guide with the provider's words and Retry, and turns back into a notice once the user writes again; Claude's sign-out never holds a send; Model & context keeps a guided provider's tab without models, shows its banner, keeps Apply off there, and Show setup steps opens the guide dialog, which closes once the provider works; `FAIFOCODE_SETUP_CAPTURE_DIR` saves the composer, transcript, model picker and dialog captures; `everySetupStateRendersInBothThemesAndZooms` renders all ten #169 states in light and dark at zoom 1 and 1.25, and `FAIFOCODE_SETUP_MATRIX_DIR` saves them as `<state>-<theme>-<zoom>.png` to set beside the mock's `--screen=workspace --state=setup-<state> --zoom=… --screenshot=…`; `anAccountChangeClearsAReportedFailure` (provider compatibility tests) checks that Codex `account/updated` drops a reported failure; guide ids follow the mock for every state and error code, the daemon's commands and the provider's own words, empty rows left out, the limit reset text, a turn error over readiness; in Settings → Providers, the guided badge and card, Copy and Type in Terminal (never run), Check again sends `recheck` and shows `still`, a fixed provider loses its guide; `FAIFOCODE_SETTINGS_CAPTURE_DIR` saves `providers-setup-{light,dark}.png` |
 | App-wide toasts and update notice | `faifocode_settings_integration_tests` | status messages outside the editor show as the kit toast near the bottom, never the idle `Ready`; the sidebar reminder reads Review and install, then Restart to install; `FAIFOCODE_OVERLAYS_CAPTURE=<dir>` saves `toast.png` and `update-pill.png` to set beside `FaifoCodeMock --open=toast` and `--screen=workspace`. The app toast keeps the neutral icon on purpose: a status message may be a failure, while every mock toast is a confirmation |
+| Updates on Windows | `faifocode_settings_integration_tests` (`windowsInstallsSayWhoUpdatesThem`) | the Store package's page names the Microsoft Store and its button opens `ms-windows-store://downloadsandupdates` (caught by a test URL handler); the ZIP's page says to replace it by hand and opens nothing; neither shows the automatic check and download boxes; on Windows the test binary, which belongs to no package, reads as the ZIP. Whether an installed package is recognised needs a real install: see [development](development.md#microsoft-store-package-msix) |
 | Waiting for you (#125) | `faifocode_awaiting_reply_tests`, `faifocode_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `faifocode_agent_tests` (`managedTaskWaitIsShown`) checks the conversation row and the opened job's facts, and `FAIFOCODE_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` |
 | Attention (2026-12-22) | `faifocode_attention_model_tests`, `faifocode_attention_board_tests`, `faifocode_attention_page_tests`, `faifocode_failed_jobs_tests`, `faifocode_pull_request_facts_tests`, `faifocode_sidebar_teams_tests`, `faifocode_team_sidebar_window_tests` | one entry a conversation, priority, machine and repository identity, reconnect, an old head, shared checkouts, job failures and replacements, filters, offline and empty states, keyboard, narrow width, both themes and zoom; the window opens a decision against a scripted daemon and sends no command that changes anything. `FAIFOCODE_ATTENTION_CAPTURE=<folder>` saves the pages. No GitHub or provider |
 | Tag catalog (#429, ADR 0117) | `faifocode_tag_catalog_tests`, `faifocode_desktop_session_discovery_tests`, `faifocode_agent_tests`, `faifocode_workspace_tests`, `faifocode_daemon_cloud_privacy_tests` | daemon: defaults until saved, restart persistence, invalid catalogs refused, renames kept and removals dropped on every conversation; sealed phone metadata carries tags and awaitingReply. Desktop: lists no tags, takes another client's `tags.changed` without an error or a warning, and the header and sidebar draw no user tag, Add tag, Manage tags… or tag filter |
@@ -440,6 +515,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Daemon upgrade | `faifocode_daemon_upgrade_tests` | version advertisement, idle replacement, active-turn deferral |
 | Desktop daemon attach | `faifocode_desktop_daemon_client_tests` | detached UI lifetime, discovery, normalized transcript replay, negotiated features, provider capabilities, fork through the daemon; in-flight writes failed rather than sent again after a disconnect, oversized/zero/malformed daemon frames drop the connection, one replacement request to an older daemon and keeping a daemon that refuses |
 | First-turn remote attachments (ADR 0122) | `faifocode_session_preparation_store_tests`, `faifocode_session_preparation_host_tests`, `faifocode_relay_preparation_host_tests`, `faifocode_machine_preparation_tests` | Private allocation/retry, atomic activation/cancel, restart/expiry and bounded receipts; authenticated hosted service routing and creator-key barrier before ACK; encrypted staging through the first fake-provider turn; offscreen composer retry, visible/removable pending files during preparation/refusal, text-only recovery, late cancellation after view destruction, restart-safe durable cancellation and old-hosted/old-daemon fallback. Run the existing Machine attachment/conversation and SSH/hosted service backend suites too. |
+| Images to a Linux machine from the Agent Workspace (ADR 0144) | `faifocode_machine_image_send_tests`, `faifocode_machine_end_to_end_tests` (`aLinuxMachineOverSshOpensItsOwnWindow`) | a real daemon behind a loopback sshd with FakeCodex: first message, later message and guidance read from the machine's staging store, conversion to PNG, inline text files, limits, a missing file, cancel, a connection lost while uploading and while submitting, an older daemon, a text file removed while the images are sent, guidance whose turn was replaced from another device during the upload and while the guidance was on its way, guidance without images refused the same way with its draft kept and sent again to the new turn, a provider whose capabilities arrive or change after the images, or never arrive because the connection was lost or the machine stays silent; a conversation opened again during the upload whose history never loads; the composer's progress, error, Cancel and per-conversation draft; the composed window's send. The SSH cases skip without `/usr/sbin/sshd` |
 | macOS bundle layout | `faifocode_macos_bundle_layout_tests` | embedded matching daemon, loadable Qt runtime plugins for the daemon and the job executor (`--check-runtime` on both), and absence of bundled Codex. Only the installed bundle (`cmake --install`) proves plugin loading: build-tree helpers find Qt's plugins on their own |
 | Computer use host side | `faifocode_computer_tool_launch_tests`, `faifocode_computer_provider_integration_tests` | settings, host key permissions, token vector shared with the agent, remote-turn markers, server merge, Claude/Cursor injection by settings only (fake providers) |
 | Computer use settings | `faifocode_settings_computer_page_tests` | opt-in disabled without the agent app, persisted toggle, deny list and work display, reverted toggle on save failure |
@@ -494,7 +570,7 @@ Claude usage/budget regressions additionally run `faifocode_claude_account_usage
 rotation and sanitized authorization failure), sidecar `session-usage.test.mjs` and
 `usage.test.mjs`, the daemon Claude adapter suite, and native workspace/settings suites.
 These use fake SDK/network/storage only. The native panel test checks distinct query
-budget/session total/account total and captures `/tmp/faifocode-claude-usage.png`.
+budget/session total/account total and captures `faifocode-claude-usage.png` in the temporary directory.
 Live organization reporting requires the user's separately configured Admin key; tests
 never use a real key, Keychain item or inference quota.
 
@@ -614,9 +690,10 @@ go out: a change of another team, another task or a member's activity builds
 nothing in the dialog, a burst of changes builds each section once, and a section
 is built again only for its own data. It also checks the scroll position, focus,
 current task and an open task dialog across changes, the theme and every zoom step,
-that building makes no top-level window, and that the directory form of a team
-already read changes nothing. Run it with `faifocode_team_page_tests` after changing
-`apps/desktop/src/teams`.
+that building makes no top-level window, that a task going through every state
+moves neither a column of the task table nor a choice of its filter, and that the
+directory form of a team already read changes nothing. Run it with
+`faifocode_team_page_tests` after changing `apps/desktop/src/teams`.
 
 ## Minimum verification
 
@@ -805,6 +882,11 @@ architectures. Changes to the compiled update feed also run the standalone
 `faifocode_updater_feed_policy_tests` with the pinned Sparkle SDK as described in
 [Desktop update QA isolation](#desktop-update-qa-isolation).
 
+Microsoft Store package changes (`packaging/windows/Msix*.cmake`, the manifest) run
+`faifocode_msix_version_tests`, also as `cmake -P tests/packaging/MsixVersionTest.cmake` on any
+platform: the package version of each release and the manifest versions the Store refuses. The
+`msix` target itself needs Windows.
+
 Update publication and rollback changes run
 `python3 -I tests/packaging/test_update_r2_cli.py`. The fixture uses a local
 S3 CLI stub for conditional writes, archive collisions, scope and QA rejection,
@@ -843,7 +925,11 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_terminal_history_tests` (every
+hosted route refused and `fs/1` advertised), `faifocode_owner_workspace_search_tests`
+(`search.*`: ignore rules, globs and match options, a repeated page or start, every
+limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
+refused, a worktree, folder or file replaced by a link before or during a search, the hosted
+route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
@@ -871,6 +957,11 @@ in light/dark and checks all four connection states remain readable before the
 trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
+`faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
+results: their order, a tab past the match limit reported as incomplete, and an expression that
+is slow on an open tab leaving the window's thread and Cancel free. A lost connection, between pages
+or after the last one, ends the search at once with what was listed, as incomplete results.
+
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
@@ -888,18 +979,37 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
-repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+View show the SSH checkout, diff the saved file, stage it and commit the index.
+Discard refuses a file edited after it was shown, then restores it. Search
+finds saved files and a tab's unsaved text with each option and opens a match at its
+line, Replace All saves on the machine and names a file it could not save, Quick Open
+opens a listed file, and another folder, a stopped daemon or removing the last
+repository drops the results. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
-refusal of `fs.write` and `git.run`.
+refusal of `fs.write`, `git.run` and `search.start`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's
@@ -1121,6 +1231,25 @@ separate source receipts for new fork turns.
   measurements required by #126 or the app/mock comparison required by #136.
 - Performance-sensitive behavior: Release build and the matching script under
   `benchmarks/`; record hardware and raw results.
+
+### Terminal CPU gate (#599)
+
+A change to the terminal (`core/src/terminal`, `core/src/terminal_app`) made for epic #599 is
+compared with the committed baseline before it merges, on the baseline's machine with nothing
+else running:
+
+```sh
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
+```
+
+It runs offscreen without a provider, takes about eight minutes and prints the change in CPU
+time, wall time and wakeups of each workload: throughput, full scrollback, resizing, Find, and
+one and ten idle shells. On a machine that other work shares, use
+`benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
+ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
+marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
+stop and ask the owner; do not merge or start dependent work. Workloads, columns and options
+are in `benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 
@@ -1999,7 +2128,7 @@ flag) is retired. Its guarantees are covered by:
 
 `faifocode_linux_probe_wait_tests` covers the containment probe's bounded wait for an
 emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
-at the one-second deadline fails within the deadline plus a stated slack; an
+at the deadline fails exactly there, checked on a fake clock that records every sleep; an
 unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
 exited nonzero or was killed fails without waiting.
 
@@ -2706,6 +2835,17 @@ processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd
 id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `faifoctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
 
+`faifocode_native_job_windows_tests` covers managed `process` jobs with the built executor and a
+fixture program (workloads, an Engine that dies abruptly, a supervisor with a test-controlled lease
+clock): argv, `cmd.exe` and `.cmd` commands, exit codes, output, timeout and stop with a detached
+grandchild, nothing run before the handshake commit, handle inheritance, the access lists of the
+job directory and control pipe, breakaway refused to ordinary children while the supervisor leaves
+the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
+process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
+and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
+ledger, output, spec and managed task runtime suites run on Windows as well;
+`faifocode_native_job_executor_tests` remains POSIX.
+
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
 copies `faifocode_script_launcher` (`ScriptLauncher.cpp`) to `<name>.exe`; the launcher starts the
@@ -2713,7 +2853,9 @@ configured `python.exe` on `<name>.exe.py` with the same arguments and stdio, se
 `PYTHONUTF8=1`, and ends the interpreter when the launcher is killed (Job Object). A fixture name
 therefore goes through `fixtureName()`, and a test that needs an absolute path that does not exist
 uses `absoluteTestPath()` (`"/repo"` is not absolute on Windows). Fixture logs written by Python
-carry `\r\n` on Windows; a test that matches a whole line normalises it first.
+carry `\r\n` on Windows; a test that matches a whole line normalises it first. Where CMake finds no
+Python 3 interpreter, these tests and `faifocode_managed_background_e2e_tests` are registered as
+disabled.
 
 The tests that use these fixtures carry the label `windows-script-fixture`, so
 `ctest --preset daemon-dev -L windows-script-fixture` runs them. They were disabled on Windows
@@ -2917,8 +3059,9 @@ and `faifocode_claude_sidecar_posix_tests` is disabled.
 Fixed for Windows: a path containment check compared a canonical path with `QDir::separator()`
 (a backslash) instead of `/`; `~CodexAppServer` called pending replies back into an
 `AgentSessionManager` that was already destroyed (covered by
-`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); an image name with a drive path
-(`C:/dir/a.png`) was read by `QUrl` as scheme `c`, so it is now turned into a file URL first.
+`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); a drive path (`C:/dir/a.png`) was
+read by `QUrl` as scheme `c`, so inline images, screenshot thumbnails and Atlas manifest links now
+turn it into a local path first.
 
 Skipped on Windows (the `QSKIP` or comment in the test gives the reason; the assertion-level
 ones are not visible in the test output): computer use (macOS app bundle only), symbolic-link
@@ -2926,8 +3069,8 @@ fixtures (`QFile::link` makes a `.lnk`; also the escape.txt checks of
 `AgentWorkspaceInteractionTest`), the nvm install layout, file-mode assertions, the Unix-shell CLI
 fixtures of the Atlas tests, `AgentWorkspaceMissingWorktreeTest::missingWorktreeKeepsHistoryAndCanStop`
 (a running provider's working directory cannot be removed), `AgentWorkspaceViewTest::
-streamingResponseStaysAnchoredAboveRunStatus` and `inlineImageIsResolvedAndPainted` (offscreen:
-`messageImageAt()` is empty and the inline image paints nothing, cause not found, follow-up task),
+streamingResponseStaysAnchoredAboveRunStatus` (the scrollable distance depends on text metrics, not
+diagnosed),
 the `"/C:/…"` file-link expectation in `linksFileReferencesInInlineCode`, the accessible-name
 check of `SettingsStoragePageTest`, and layout checks that depend on text metrics
 (`SettingsStoragePageTest` narrow width, `SidebarTeamsTest` list width at 180 px,

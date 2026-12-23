@@ -8,6 +8,7 @@
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 
 #include "app/AgentWorktreeCreator.h"
 
@@ -168,8 +169,8 @@ bool agentDialogOpen(const QWidget* window, const QString& cardName) {
 
 AgentWorktreeDialog::AgentWorktreeDialog(const QString& repositoryPath, QWidget* parent,
                                          const Purpose purpose, QString primaryWorktreePath,
-                                         QVector<GitWorktree> worktrees)
-    : QWidget(parent), purpose_(purpose),
+                                         QVector<GitWorktree> worktrees, BranchSource branchSource)
+    : QWidget(parent), purpose_(purpose), branchSource_(std::move(branchSource)),
       primaryWorktreePath_(primaryWorktreePath.isEmpty() ? repositoryPath
                                                          : std::move(primaryWorktreePath)),
       branch_(new faifo::TextField(this)), base_(new faifo::Select(this)), error_(new QLabel(this)),
@@ -415,7 +416,7 @@ void AgentWorktreeDialog::populateWorktrees(const QVector<GitWorktree>& worktree
                                             const QString& repositoryPath) {
     anchorPath_ = repositoryPath;
     base_->clear();
-    const QString active = canonicalPath(repositoryPath);
+    const QString active = comparablePath(repositoryPath);
     // The worktree the conversation is being started from wins; the one Git calls
     // current is only a fallback, because the two are compared in different path
     // forms and disagree when a checkout sits behind a symlink.
@@ -423,9 +424,9 @@ void AgentWorktreeDialog::populateWorktrees(const QVector<GitWorktree>& worktree
     int current = -1;
     for (const GitWorktree& worktree : worktrees) {
         if (worktree.bare || worktree.prunable || worktree.path.isEmpty() ||
-            !QFileInfo(worktree.path).isDir())
+            !pathExists(worktree.path))
             continue;
-        const QString path = canonicalPath(worktree.path);
+        const QString path = comparablePath(worktree.path);
         base_->addItem(worktreeLabel(worktree), path);
         base_->setItemData(base_->count() - 1, worktree.path, Qt::ToolTipRole);
         if (selected < 0 && path == active)
@@ -438,7 +439,7 @@ void AgentWorktreeDialog::populateWorktrees(const QVector<GitWorktree>& worktree
     if (base_->count() == 0 && !repositoryPath.isEmpty()) {
         GitWorktree fallback;
         fallback.path = repositoryPath;
-        base_->addItem(worktreeLabel(fallback), canonicalPath(repositoryPath));
+        base_->addItem(worktreeLabel(fallback), comparablePath(repositoryPath));
         selected = 0;
     }
     if (selected < 0 && base_->count() > 0)
@@ -448,12 +449,20 @@ void AgentWorktreeDialog::populateWorktrees(const QVector<GitWorktree>& worktree
     base_->setEnabled(base_->count() > 0);
 }
 
+bool AgentWorktreeDialog::pathExists(const QString& path) const {
+    return branchSource_ || QFileInfo(path).isDir();
+}
+
+QString AgentWorktreeDialog::comparablePath(const QString& path) const {
+    return branchSource_ ? QDir::cleanPath(path) : canonicalPath(path);
+}
+
 void AgentWorktreeDialog::loadLocalBranches(const QString& root) {
     const quint64 generation = ++branchLoadGeneration_;
     branchesReady_ = false;
     setProperty("localBranchesReady", false);
     auto* branches = branchCombo();
-    if (root.isEmpty() || !QFileInfo(root).isDir()) {
+    if (root.isEmpty() || !pathExists(root)) {
         localBranches_.clear();
         branches->clear();
         status_->setText(tr("Could not load branches. Check the repository and try again."));
@@ -462,54 +471,64 @@ void AgentWorktreeDialog::loadLocalBranches(const QString& root) {
         updateActions();
         return;
     }
+    if (branchSource_) {
+        branchSource_(root, [dialog = QPointer<AgentWorktreeDialog>(this),
+                             generation](const QByteArray& output, const bool success) {
+            if (dialog && generation == dialog->branchLoadGeneration_)
+                dialog->showBranches(output, success);
+        });
+        return;
+    }
     auto* watcher = new QFutureWatcher<BranchList>(this);
     connect(watcher, &QFutureWatcher<BranchList>::finished, this, [this, watcher, generation] {
         const auto result = watcher->result();
         watcher->deleteLater();
-        if (generation != branchLoadGeneration_)
-            return;
-        auto* branches = branchCombo();
-        localBranches_.clear();
-        branches->clear();
-        if (!result.success) {
-            status_->setText(tr("Could not load branches. Check the repository and try again."));
-            status_->show();
-            branchesReady_ = true;
-            setProperty("localBranchesReady", true);
-            updateActions();
-            return;
-        }
-        const bool conversation = purpose_ == Purpose::Conversation;
-        int selected = -1;
-        if (!conversation) {
-            // Creating a worktree outside a conversation may start from a commit.
-            branches->addItem(tr("Current HEAD (detached or current commit)"),
-                              QStringLiteral("HEAD"));
-            selected = 0;
-        }
-        for (const auto& line : result.output.split('\n')) {
-            const auto fields = line.split('\t');
-            if (fields.size() != 3 || !fields[2].isEmpty())
-                continue;
-            const auto ref = QString::fromUtf8(fields[0]);
-            const bool local = ref.startsWith("refs/heads/");
-            if (local)
-                localBranches_.insert(ref.mid(11));
-            // Branch names as Git writes them: `develop`, `origin/develop`.
-            branches->addItem(ref.mid(local ? 11 : 13), ref);
-            if (fields[1] == "*")
-                selected = branches->count() - 1;
-        }
-        branches->setCurrentIndex(selected < 0 && branches->count() > 0 ? 0 : selected);
-        branchesReady_ = true;
-        setProperty("localBranchesReady", true);
-        if (conversation)
-            updateSections();
-        else
-            branches->setEnabled(true);
-        updateActions();
+        if (generation == branchLoadGeneration_)
+            showBranches(result.output, result.success);
     });
     watcher->setFuture(QtConcurrent::run(loadBranches, root));
+}
+
+void AgentWorktreeDialog::showBranches(const QByteArray& output, const bool success) {
+    auto* branches = branchCombo();
+    localBranches_.clear();
+    branches->clear();
+    if (!success) {
+        status_->setText(tr("Could not load branches. Check the repository and try again."));
+        status_->show();
+        branchesReady_ = true;
+        setProperty("localBranchesReady", true);
+        updateActions();
+        return;
+    }
+    const bool conversation = purpose_ == Purpose::Conversation;
+    int selected = -1;
+    if (!conversation) {
+        // Creating a worktree outside a conversation may start from a commit.
+        branches->addItem(tr("Current HEAD (detached or current commit)"), QStringLiteral("HEAD"));
+        selected = 0;
+    }
+    for (const auto& line : output.split('\n')) {
+        const auto fields = line.split('\t');
+        if (fields.size() != 3 || !fields[2].isEmpty())
+            continue;
+        const auto ref = QString::fromUtf8(fields[0]);
+        const bool local = ref.startsWith("refs/heads/");
+        if (local)
+            localBranches_.insert(ref.mid(11));
+        // Branch names as Git writes them: `develop`, `origin/develop`.
+        branches->addItem(ref.mid(local ? 11 : 13), ref);
+        if (fields[1] == "*")
+            selected = branches->count() - 1;
+    }
+    branches->setCurrentIndex(selected < 0 && branches->count() > 0 ? 0 : selected);
+    branchesReady_ = true;
+    setProperty("localBranchesReady", true);
+    if (conversation)
+        updateSections();
+    else
+        branches->setEnabled(true);
+    updateActions();
 }
 
 bool AgentWorktreeDialog::branchesReady() const { return branchesReady_; }
@@ -556,7 +575,8 @@ void AgentWorktreeDialog::tryAccept() {
         return;
     }
     const QString path = AgentWorktreeCreator::worktreePath(primaryWorktreePath_, name);
-    if (QFileInfo::exists(path)) {
+    // The machine itself refuses a folder that exists there.
+    if (!branchSource_ && QFileInfo::exists(path)) {
         error_->setText(
             tr("A worktree for \"%1\" already exists. Enter a different name and create again.")
                 .arg(name));
@@ -653,12 +673,12 @@ AgentConversationDeleteDialog::AgentConversationDeleteDialog(const QStringList& 
     const QString subject = reference.isEmpty() ? tr("This conversation") : reference;
     auto* message = new QLabel(
         linkedWorktreeCount > 0
-            ? tr("%1 and its transcript are removed from this Mac. Archive keeps a conversation "
+            ? tr("%1 and its transcript are removed from this %2. Archive keeps a conversation "
                  "you may need again.")
-                  .arg(subject)
-            : tr("%1 and its transcript are removed from this Mac. Its worktree and files stay. "
+                  .arg(subject, faifocode::remote::machineNoun())
+            : tr("%1 and its transcript are removed from this %2. Its worktree and files stay. "
                  "Archive keeps a conversation you may need again.")
-                  .arg(subject),
+                  .arg(subject, faifocode::remote::machineNoun()),
         this);
     message->setObjectName(QStringLiteral("conversationDeleteMessage"));
     message->setTextFormat(Qt::PlainText);

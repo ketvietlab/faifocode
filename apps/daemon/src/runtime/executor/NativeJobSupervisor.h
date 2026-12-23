@@ -1,5 +1,6 @@
 #pragma once
 
+#include "runtime/executor/NativeJobLease.h"
 #include "runtime/executor/NativeProcessIdentity.h"
 #include "storage/BackgroundTaskOutput.h"
 
@@ -16,6 +17,11 @@
 class QSocketNotifier;
 
 namespace faifocode::daemon::executor {
+#ifdef Q_OS_WIN
+class NativeJobInheritance;
+class NativeJobObject;
+#endif
+
 // Who asked the supervisor to stop: the signal and the sender the kernel reported.
 struct SupervisorStopSignal final {
     int signal{0}; // 0: none received
@@ -30,6 +36,8 @@ class NativeJobSupervisor final : public QObject {
                         QObject* parent = nullptr);
     ~NativeJobSupervisor() override;
     bool initialize(QString* error);
+    // The clock the lease is measured with; set before initialize(). Tests replace it.
+    void setLeaseClock(NativeJobLeaseClock clock) { leaseClock_ = std::move(clock); }
 
   private:
     void acceptConnection();
@@ -42,6 +50,9 @@ class NativeJobSupervisor final : public QObject {
     void launch(const QJsonObject& message);
     bool prepareLaunchGate(QString* error);
     void commitLaunchIdentity();
+    // Windows commits the root identity once QProcess created it, suspended; POSIX does it
+    // from the pre-exec gate before that. False: the workload was not let run.
+    bool completeLaunchGate();
     void closeLaunchGate();
     void drainOutput();
     void refreshKnown();
@@ -66,8 +77,15 @@ class NativeJobSupervisor final : public QObject {
     QSocketNotifier* launchReady_{nullptr};
     int launchIdentityPipe_[2]{-1, -1};
     int launchGate_[2]{-1, -1};
+#ifdef Q_OS_WIN
+    std::unique_ptr<NativeJobObject> workloadJob_;
+    std::shared_ptr<NativeJobInheritance> inheritance_;
+#endif
     QTimer timer_;
     QElapsedTimer clock_;
+    // The lease alone leaves out the time the machine slept (NativeJobLease.h).
+    NativeJobLeaseClock leaseClock_;
+    [[nodiscard]] qint64 leaseNow() const { return leaseClock_(); }
     QSqlDatabase outputDatabase_;
     std::unique_ptr<BackgroundTaskOutput> output_;
     QHash<qint64, NativeProcessIdentity> known_;

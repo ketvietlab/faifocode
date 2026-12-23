@@ -70,8 +70,9 @@ void CloudControlClient::logUntrustedDevice(const QString& deviceId, const int k
     if (loggedUntrustedDevices_.size() >= 256)
         loggedUntrustedDevices_.clear();
     loggedUntrustedDevices_.insert(key);
-    qWarning("device %s is active on the relay but not paired with this Mac: %s",
-             qUtf8Printable(key), qUtf8Printable(reason));
+    qWarning("device %s is active on the relay but not paired with this %s: %s",
+             qUtf8Printable(key), qUtf8Printable(faifocode::remote::machineNoun()),
+             qUtf8Printable(reason));
 }
 
 void CloudControlClient::invalidateSenderKeys() {
@@ -141,7 +142,8 @@ void CloudControlClient::withSenderKeys(const QString& senderId, const int versi
 
                 if (!pins_.trustsKeys(senderId, version, keys)) {
                     logUntrustedDevice(senderId, version, pins_.refusal(senderId, version, keys));
-                    callback({}, QStringLiteral("The sender is not paired with this Mac."));
+                    callback({}, QStringLiteral("The sender is not paired with this %1.")
+                                     .arg(faifocode::remote::machineNoun()));
                     return;
                 }
                 if (senderKeys_.size() >= maximumCachedSenderKeys)

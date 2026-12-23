@@ -18,7 +18,8 @@ inline QByteArray readToken(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
 }
 
-// A real faifoengine on the fixture's socket, with FakeCodex as its provider.
+// A real faifoengine on the fixture's socket, with FakeCodex as its provider. The other providers
+// point at files that do not exist, so the daemon never runs a CLI or sidecar this computer has.
 class LoopbackDaemon {
   public:
     explicit LoopbackDaemon(const SshFixture& fixture) : fixture_(fixture) {}
@@ -39,7 +40,10 @@ class LoopbackDaemon {
         process_.start(FAIFOCODE_TEST_DAEMON,
                        {"--socket", fixture_.path("daemon.sock"), "--state",
                         QDir(data).filePath("daemon/journal.sqlite3"), "--token-file",
-                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex")});
+                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex"),
+                        "--claude", fixture_.path("no-claude"), "--cursor",
+                        fixture_.path("no-cursor"), "--copilot", fixture_.path("no-copilot"),
+                        "--antigravity", fixture_.path("no-antigravity")});
         if (!process_.waitForStarted(5000))
             return false;
         return QTest::qWaitFor(

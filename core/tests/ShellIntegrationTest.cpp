@@ -88,6 +88,7 @@ class ShellIntegrationTest final : public QObject {
 
   private:
     static QStringList shells();
+    static QStringList missingShells();
     void addShells();
     // Starts the shell in home_ and waits for its first prompt.
     void startShell(TerminalSession& session, const QString& shell);
@@ -174,9 +175,17 @@ QStringList ShellIntegrationTest::shells() {
     return shells;
 }
 
+QStringList ShellIntegrationTest::missingShells() {
+    QStringList missing = {QStringLiteral("zsh"), QStringLiteral("bash"), QStringLiteral("fish")};
+    for (const QString& shell : shells())
+        missing.removeAll(QFileInfo(shell).fileName());
+    return missing;
+}
+
+// A shell that is not installed has a row of its own, so that the log names it.
 void ShellIntegrationTest::addShells() {
     QTest::addColumn<QString>("shell");
-    for (const QString& shell : shells())
+    for (const QString& shell : shells() + missingShells())
         QTest::newRow(qPrintable(shell)) << shell;
 }
 
@@ -193,6 +202,8 @@ void ShellIntegrationTest::marksRealShells_data() { addShells(); }
 
 void ShellIntegrationTest::marksRealShells() {
     QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
     TerminalSession session;
     QByteArray recorded;
     connect(&session, &TerminalSession::outputReceived, &session,
@@ -227,6 +238,8 @@ void ShellIntegrationTest::keepsTheUsersStartup_data() { addShells(); }
 
 void ShellIntegrationTest::keepsTheUsersStartup() {
     QFETCH(QString, shell);
+    if (missingShells().contains(shell))
+        QSKIP(qPrintable(shell + QStringLiteral(" is not installed")));
     const QString name = QFileInfo(shell).fileName();
     const auto snapshot = [this] {
         QStringList files;
@@ -299,11 +312,15 @@ void ShellIntegrationTest::marksTheShellOfAProfile_data() {
                               qPrintable(options))
                     << loginShell << shell + options;
     }
+    for (const QString& shell : missingShells())
+        QTest::newRow(qPrintable(shell)) << shell << QString();
 }
 
 void ShellIntegrationTest::marksTheShellOfAProfile() {
     QFETCH(QString, loginShell);
     QFETCH(QString, command);
+    if (missingShells().contains(loginShell))
+        QSKIP(qPrintable(loginShell + QStringLiteral(" is not installed")));
     const bool login = command.isEmpty() || command.endsWith(QLatin1String(" -l"));
     const QString name =
         QFileInfo(command.isEmpty() ? loginShell : command.section(QLatin1Char(' '), 0, 0))

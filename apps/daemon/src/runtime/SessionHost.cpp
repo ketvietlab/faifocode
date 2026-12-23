@@ -1,6 +1,8 @@
 #include "runtime/SessionHost.h"
+#include "ThisMachine.h"
+#include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
-#include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -566,10 +568,14 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
     // Durable allocation receipts provide idempotency scoped to their owner, rather than
     // the ordinary global command-result cache. Authorize before any cache lookup.
-    if (type == "git.run")
+    if (type.startsWith("git."))
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    if (OwnerWorkspaceSearch::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Search requires deferred dispatch.")
+                   : error("forbidden", "Search requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -1941,8 +1947,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
-    QDir(handoffDirectory(sessionId)).removeRecursively();
-    QDir(reviewScratchDirectory(sessionId)).removeRecursively();
+    path_links::removeRecursively(handoffDirectory(sessionId));
+    path_links::removeRecursively(reviewScratchDirectory(sessionId));
     deferredJournalBytes_ -= session->deferredJournalBytes;
     deferredJournalCount_ -= session->deferredJournal.size();
     sessions_.remove(sessionId);
@@ -2011,6 +2017,13 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to steer."));
     }
+    // The turn may have been replaced while the command was on its way. Clients that name none
+    // steer whichever turn runs.
+    const QString expectedTurn = payload.value(QStringLiteral("expected_turn_id")).toString();
+    if (!expectedTurn.isEmpty() && expectedTurn != session->stored.turnId)
+        return error(QStringLiteral("turn_changed"),
+                     QStringLiteral("The turn this was written for ended and another one is "
+                                    "running"));
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
     if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),
@@ -2072,9 +2085,10 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         // is recorded replays this instead of steering a second time.
         journal_->replaceCommandResult(
             commandId, error(QStringLiteral("steer_outcome_unknown"),
-                             QStringLiteral("The Mac did not learn whether the agent took this "
+                             QStringLiteral("The %1 did not learn whether the agent took this "
                                             "message. Check the conversation before sending it "
-                                            "again.")));
+                                            "again.")
+                                 .arg(faifocode::remote::machineNoun())));
         QTimer::singleShot(steerOutcomeTimeoutMs, this, [this, commandId, answered, outcome] {
             if (std::exchange(*answered, true))
                 return;
@@ -2159,31 +2173,23 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
-    if (type == "git.run") {
-        if (!localClient(clientId)) {
+    if (type.startsWith("git.")) {
+        if (localClient(clientId))
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+        else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerWorkspaceSearch::handles(type)) {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Search requires the machine's local socket."));
             return;
         }
-        const QPointer<SessionHost> host(this);
-        const auto roots = journal_->worktreePaths();
-        const auto payload = request.value("payload").toObject();
-        const bool started = ownerWorkspaceGit_.tryStart([host, roots, payload, done] {
-            const auto reply = runOwnerWorkspaceGit(roots, payload);
-            if (host)
-                QMetaObject::invokeMethod(
-                    host.data(),
-                    [host, done, reply, payload] {
-                        if (!host)
-                            return;
-                        done(reply);
-                        if (reply.value("changed").toBool())
-                            emit host->noticeReady("workspace.git.changed",
-                                                   {{"path", payload.value("path")}});
-                    },
-                    Qt::QueuedConnection);
-        });
-        if (!started)
-            done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
+        if (ownerWorkspaceSearch_ == nullptr)
+            ownerWorkspaceSearch_ = new OwnerWorkspaceSearch(this);
+        ownerWorkspaceSearch_->handle(
+            type, request.value("payload").toObject(),
+            type == "search.start" ? journal_->worktreePaths() : QStringList{}, std::move(done));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {

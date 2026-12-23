@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <optional>
 
 using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
@@ -47,6 +48,7 @@ class StalledTransportTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        faifocode::testing::useShippedTlsBackend();
         const Identity identity = faifocode::testing::localhostIdentity();
         QVERIFY(!identity.certificate.isNull());
         QVERIFY(!identity.key.isNull());
@@ -59,7 +61,7 @@ class StalledTransportTest final : public QObject {
             QStringLiteral("journal-%1.sqlite").arg(QTest::currentTestFunction())));
         provider_ = std::make_unique<CodexAdapter>(QStringLiteral("/nonexistent/provider"));
         host_ = std::make_unique<SessionHost>(journal_.get(), provider_.get());
-        relay_ = std::make_unique<Relay>(identity_);
+        relay_ = std::make_unique<Relay>(*identity_);
         network_ = std::make_unique<QNetworkAccessManager>();
         client_ = std::make_unique<CloudControlClient>(journal_.get(), host_.get());
         Access::configure(*client_, *network_,
@@ -123,7 +125,8 @@ class StalledTransportTest final : public QObject {
     }
 
   private:
-    Identity identity_;
+    // Made after the TLS backend is chosen: a certificate object makes Qt choose one.
+    std::optional<Identity> identity_;
 };
 
 QTEST_GUILESS_MAIN(StalledTransportTest)
