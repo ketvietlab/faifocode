@@ -4,7 +4,8 @@
 
 These rules say when to run a check and how to read a failure. They remove no check: what
 a change must pass is still [Minimum verification](#minimum-verification) and `AGENTS.md`.
-Before you investigate a failure, look it up in [Known test failures](known-test-failures.md).
+Before you investigate a failure, look it up in [Known test failures](known-test-failures.md);
+rule 3 still applies to a failure listed there.
 
 1. **Run related tests while you edit, and the full matrix once, on the final commit.**
    The matrix is everything the change must pass, including the Lite suite for `core/`. If a
