@@ -103,11 +103,18 @@ class TerminalView final : public QAbstractScrollArea {
         return commandActions_;
     }
     void runCommandAction(const TerminalCommandAction& action, quint64 id);
+    // What the host adds to the context menu for the selection.
+    void setSelectionActions(const QList<TerminalSelectionAction>& actions);
+    [[nodiscard]] const QList<TerminalSelectionAction>& selectionActions() const noexcept {
+        return selectionActions_;
+    }
+    void runSelectionAction(const TerminalSelectionAction& action);
 
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QString visibleText() const;
     [[nodiscard]] QString selectedText() const;
     [[nodiscard]] bool hasSelection() const noexcept;
+    [[nodiscard]] std::optional<TerminalSelection> selection() const;
 
   signals:
     void titleChanged(const QString& title);
@@ -232,6 +239,7 @@ class TerminalView final : public QAbstractScrollArea {
     std::optional<qint64> contextLine_;
     QPointer<faifo::Dialog> pasteQuestion_;
     QList<TerminalCommandAction> commandActions_;
+    QList<TerminalSelectionAction> selectionActions_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

@@ -181,6 +181,7 @@ Rectangle {
                 FaifoMenuItem { text: "Copy"; enabled: false }
                 FaifoMenuItem { text: "Paste" }
                 FaifoMenuItem { text: "Select All" }
+                FaifoMenuItem { text: "Send Selection to Agent…"; enabled: false }
                 FaifoMenuSeparator {}
                 FaifoMenuItem { text: "Copy Command" }
                 FaifoMenuItem { text: "Copy Output" }

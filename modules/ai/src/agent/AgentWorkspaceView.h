@@ -3,6 +3,7 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/ProviderDisplay.h"
 #include "agent/ReasoningHeading.h"
+#include "agent/TerminalAttachment.h"
 #include "agent/TranscriptFileLinks.h"
 #include "git/GitTypes.h"
 #include "ui/Theme.h"
@@ -404,6 +405,14 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE bool pasteClipboardImage();
     Q_INVOKABLE void addAttachments(const QStringList& paths);
     Q_INVOKABLE void removeAttachment(int index);
+    // AgentWorkspaceTerminalText.cpp. Adds text of a terminal to the draft of a conversation,
+    // beside what is there, and sends nothing. Returns why it could not, or an empty string.
+    [[nodiscard]] QString attachTerminalText(const QString& path, const QString& conversationId,
+                                             const terminal_attachment::Content& content);
+    // Exactly what such an attachment adds to the message.
+    Q_INVOKABLE QString terminalAttachmentText(const QString& path) const;
+    // The host took the message, or it `failed` and its terminal text goes back to the draft.
+    void settleSubmission(const QString& path, const QString& conversationId, bool failed);
     Q_INVOKABLE void submitConfiguredPrompt(const QString& prompt, const QVariantMap& options);
     explicit AgentWorkspaceView(QWidget* parent = nullptr);
     ~AgentWorkspaceView() override;
@@ -946,6 +955,10 @@ class AgentWorkspaceView final : public QWidget {
     QString steeringSubmittedPrompt_;
     QVariantList steeringAttachments_;
     QHash<QString, QVariantList> attachmentDrafts_;
+    // By composer scope: terminal text of a message the host has not answered yet.
+    QHash<QString, QVariantList> submittedTerminalText_;
+    [[nodiscard]] QVariantList draftAttachments(const QString& scope) const;
+    void setDraftAttachments(const QString& scope, const QVariantList& attachments);
     // By composer scope: a message can still be on its way while another conversation is shown.
     QHash<QString, QVariantMap> imageSends_;
     // The composer text each scope last sent, cleared from its draft once the host accepts it.

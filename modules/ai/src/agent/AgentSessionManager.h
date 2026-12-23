@@ -243,6 +243,9 @@ class AgentSessionManager final : public QObject {
     // The machine took the message with these attachments, so its draft can go.
     void imageSendAccepted(const QString& worktreePath, const QString& conversationId,
                            const QVariantList& attachments);
+    // The host answered a submitted message, or the user discarded it unsent. Also comes when a
+    // running turn fails, so only the answer after a submission counts.
+    void submissionSettled(const QString& worktreePath, const QString& conversationId, bool failed);
 
   private:
     struct Session;

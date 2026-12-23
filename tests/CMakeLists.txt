@@ -61,6 +61,12 @@ faifocode_add_gui_test(faifocode_bundled_browser_runtime_tests BundledBrowserRun
 target_link_libraries(faifocode_bundled_browser_runtime_tests PRIVATE Qt6::Test faifocode_browser_tools FaifoCodeCM::core)
 
 faifocode_add_gui_test(faifocode_spotlight_tests SpotlightTest.cpp)
+# Send to Agent from a terminal (#606), with a scripted provider: no quota.
+faifocode_add_gui_test(faifocode_terminal_attachment_tests TerminalAttachmentTest.cpp)
+target_link_libraries(faifocode_terminal_attachment_tests PRIVATE Qt6::Test faifocode_ai FaifoCodeCM::terminal_core)
+faifocode_add_gui_test(faifocode_terminal_send_tests TerminalSendTest.cpp)
+target_link_libraries(faifocode_terminal_send_tests PRIVATE Qt6::Test Qt6::Quick faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_repository_metadata_tests RepositoryMetadataTest.cpp)
 target_link_libraries(faifocode_repository_metadata_tests PRIVATE Qt6::Test faifocode_desktop_support)
 

@@ -83,6 +83,7 @@ void TerminalPanel::addTab(bool startSession) {
         tab->applyTheme(palette_);
     tab->setTypography(fontSizePixels_, lineHeightPixels_, fontFamily_);
     tab->view()->setCommandActions(commandActions_);
+    tab->view()->setSelectionActions(selectionActions_);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setTabToolTip(index, tab->workingDirectory());
     tabs_->setCurrentIndex(index);
@@ -161,6 +162,12 @@ void TerminalPanel::setCommandActions(const QList<TerminalCommandAction>& action
     for (int i = 0; i < tabs_->count(); ++i)
         if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(i)))
             tab->view()->setCommandActions(actions);
+}
+void TerminalPanel::setSelectionActions(const QList<TerminalSelectionAction>& actions) {
+    selectionActions_ = actions;
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(i)))
+            tab->view()->setSelectionActions(actions);
 }
 bool TerminalPanel::isSessionRunning() const {
     for (int i = 0; i < tabs_->count(); ++i)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 import Faifo
 
 // The exact text a terminal attachment adds to the message, before the user presses Send.
@@ -15,7 +16,7 @@ FaifoDialog {
     width: parent ? Math.min(px(760), parent.width - 2 * recipe.margin) : px(760)
 
     Text {
-        width: parent.width
+        Layout.fillWidth: true
         text: "The agent gets this text with your message. Check it for passwords and keys before you send."
         wrapMode: Text.Wrap
         color: FaifoTheme.t.textSecondary
@@ -23,8 +24,9 @@ FaifoDialog {
         font.pixelSize: preview.px(13)
     }
     Rectangle {
-        width: parent.width
-        height: preview.px(380)
+        Layout.fillWidth: true
+        Layout.topMargin: preview.px(12)
+        Layout.preferredHeight: preview.px(380)
         radius: preview.px(8)
         color: FaifoTheme.t.pageBg
         border.color: FaifoTheme.t.panelBorder

@@ -63,7 +63,7 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
         break;
     case TerminalPromptMark::Kind::Output:
         commands_.outputStarted(at, mark.command.isEmpty() ? typedCommand(at) : mark.command,
-                                mark.commandIsExact);
+                                mark.commandIsExact, reportedDirectory_.value_or(QString()));
         break;
     case TerminalPromptMark::Kind::Finished:
         commands_.finished(outputEnd(), mark.exitCode);
@@ -106,6 +106,7 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
     command.id = record.id;
     command.command = record.command;
     command.commandIsExact = record.commandIsExact;
+    command.directory = record.directory;
     command.exitCode = record.exitCode;
     command.startedAt = record.startedAt;
     command.finishedAt = record.finishedAt;

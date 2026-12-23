@@ -122,7 +122,6 @@ Item {
     Flow {
         id: attachmentRow
         width: parent.width
-        height: visible ? childrenRect.height : 0
         visible: bar.attached.length > 0
         spacing: bar.px(8)
         Repeater {
@@ -140,7 +139,7 @@ Item {
 
     FaifoComposer {
         id: composer
-        y: attachmentRow.visible ? attachmentRow.height + bar.px(8) : 0
+        y: bar.attached.length > 0 ? attachmentRow.implicitHeight + bar.px(8) : 0
         width: parent.width
         busy: bar.busy
         placeholderText: bar.placeholder
