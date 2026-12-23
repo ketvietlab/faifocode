@@ -275,7 +275,7 @@ void TerminalLinksTest::decidesUrls_data() {
     row("https", QStringLiteral("HTTPS://example.com/a?b#c"), Refusal::None);
     row("mail", QStringLiteral("mailto:someone@example.com?subject=Hi"), Refusal::None);
     row("no scheme", QStringLiteral("example.com"), Refusal::Scheme);
-    row("empty", QString(), Refusal::Scheme);
+    row("empty", QString(), Refusal::Unreadable);
     for (const char* scheme :
          {"javascript:alert(1)", "data:text/html,x", "ssh://host", "ftp://host/a",
           "smb://host/share", "vscode://file/a", "x-apple.systempreferences:", "tel:123",
