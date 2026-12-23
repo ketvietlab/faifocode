@@ -75,6 +75,8 @@ class DaemonMachineBackend final : public MachineBackend {
                          const QJsonObject& resolution, Callback callback) override;
     void answerQuestion(const QString& sessionId, qint64 generation, const QString& questionId,
                         const QJsonObject& resolution, Callback callback) override;
+    void readMedia(const QString& sessionId, qint64 generation, const QJsonObject& request,
+                   Callback callback) override;
     [[nodiscard]] bool supports(Feature feature) const override;
     void renameConversation(const QString& sessionId, qint64 generation, const QString& title,
                             Callback callback) override;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terminal/TerminalLaunch.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QString>
@@ -23,6 +25,12 @@ class PtyBackend : public QObject {
 
     [[nodiscard]] virtual bool isRunning() const noexcept = 0;
     [[nodiscard]] QString shellPath() const { return shellPath_; }
+    // The running terminal's device, such as /dev/ttys012. Empty when none runs, and on Windows,
+    // which has no such device.
+    [[nodiscard]] virtual QString terminalDevice() const { return {}; }
+
+    // What the next start() runs.
+    void setLaunch(const TerminalLaunch& launch) { launch_ = launch; }
 
     // On failure returns false and fills `error` with a user-facing message.
     virtual bool start(const QString& workingDirectory, int rows, int columns, QString& error) = 0;
@@ -36,6 +44,7 @@ class PtyBackend : public QObject {
 
   protected:
     QString shellPath_;
+    TerminalLaunch launch_;
 };
 
 } // namespace faifocode

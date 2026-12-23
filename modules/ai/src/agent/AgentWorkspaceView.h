@@ -32,6 +32,7 @@ class QTimer;
 namespace faifocode {
 
 struct ThemePalette;
+class MachineImages;
 class MermaidRenderer;
 class ConversationListModel;
 
@@ -55,7 +56,9 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(int workingChangesRevision READ workingChangesRevision NOTIFY workingChangesChanged)
     Q_PROPERTY(QString repositoryName READ repositoryName WRITE setRepositoryName NOTIFY
                    repositoryNameChanged)
-    Q_PROPERTY(QUrl messageBaseUrl READ messageBaseUrl NOTIFY activePathChanged)
+    Q_PROPERTY(QUrl messageBaseUrl READ messageBaseUrl NOTIFY messageBaseUrlChanged)
+    Q_PROPERTY(bool onOtherMachine READ onOtherMachine NOTIFY messageBaseUrlChanged)
+    Q_PROPERTY(int machineImageRevision READ machineImageRevision NOTIFY machineImagesChanged)
     Q_PROPERTY(QString monoFontFamily READ monoFontFamily NOTIFY monoFontFamilyChanged)
     Q_PROPERTY(QString sessionTitle READ sessionTitle NOTIFY sessionChanged)
     Q_PROPERTY(QString sessionStatus READ sessionStatus NOTIFY sessionChanged)
@@ -267,15 +270,27 @@ class AgentWorkspaceView final : public QWidget {
             executionCheckoutChanged();
         if (!path.isEmpty())
             executionContextSwitched_ = revision > 1;
+        machineCheckoutChanged();
         emit executionBranchChanged();
         emit presentationStateChanged();
     }
+    // ADR 0144: another machine names the checkout in a reply that may fail or never come.
+    // Images given by a path wait while it is pending and say why once it is unavailable.
+    [[nodiscard]] bool executionCheckoutKnown() const { return !executionPath_.isEmpty(); }
+    void setExecutionCheckoutPending() { setMachineCheckoutUnavailable(false); }
+    void setExecutionCheckoutUnavailable() { setMachineCheckoutUnavailable(true); }
+    // For a transcript whose route does not name the worktree: the agent has moved to another
+    // one, so a relative path in the history has no verified source.
+    void setExecutionContextSwitched(bool switched);
     [[nodiscard]] bool folderPresent(const QString& path) const;
     [[nodiscard]] bool executionFolderPresent() const;
     QString executionPath() const {
         return executionPath_.isEmpty() ? activePath() : executionPath_;
     }
     Q_INVOKABLE void requestExecutionWorktree() { emit executionWorktreeRequested(); }
+    Q_INVOKABLE void requestWorktreeSetup(const QString& taskId) {
+        emit worktreeSetupRequested(taskId);
+    }
     Q_INVOKABLE void requestConversationWorktree(const QString& id) {
         if (!id.isEmpty())
             emit conversationWorktreeRequested(id);
@@ -423,6 +438,7 @@ class AgentWorkspaceView final : public QWidget {
         rebuildWorktreeModel();
         emit agentAvailableChanged();
         emit presentationStateChanged();
+        emit messageBaseUrlChanged();
     }
     [[nodiscard]] QString hostName() const { return hostName_; }
     void setRestoring(bool restoring);
@@ -533,6 +549,9 @@ class AgentWorkspaceView final : public QWidget {
     [[nodiscard]] QString conversationProvider() const;
     [[nodiscard]] QString conversationPermission() const;
     [[nodiscard]] QQuickView* quickView() const;
+    // True when `position` (window coordinates) is on a conversation header but on none of its
+    // controls.
+    [[nodiscard]] bool headerDragAreaAt(const QPoint& position) const;
 
     void prepareBenchmarkMessages(int count);
     void setBenchmarkScrollProgress(double progress);
@@ -613,6 +632,22 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void copyText(const QString& text);
     // The image viewer's host tools (AgentWorkspaceImages.cpp). `source` is a viewer item's
     // URL and `rotation` the viewer's turn in degrees.
+    // ADR 0144: the transcript belongs to another machine, so none of its paths is looked up on
+    // this computer.
+    [[nodiscard]] bool onOtherMachine() const;
+    // Reads session.media.read for the shown conversation (AgentWorkspaceMachineImages.cpp).
+    void setMachineImageReader(
+        std::function<
+            void(const QJsonObject& request,
+                 const std::function<void(const QJsonObject& reply, const QString& error)>&)>
+            reader);
+    // The machine answers again after a lost connection.
+    void retryMachineImages();
+    [[nodiscard]] int machineImageRevision() const { return machineImageRevision_; }
+    // {source, reason, loading} for an image a row names on the other machine.
+    Q_INVOKABLE QVariantMap machineImage(const QString& source);
+    // What the viewer opens for a row's image; empty while the machine has not sent it.
+    Q_INVOKABLE QUrl shownImage(const QUrl& source);
     Q_INVOKABLE QString imageCaption(const QUrl& source) const;
     Q_INVOKABLE bool copyImage(const QUrl& source, int rotation);
     // The saved path, or empty when the image could not be written.
@@ -709,6 +744,8 @@ class AgentWorkspaceView final : public QWidget {
     void conversationCopyRequested();
     void conversationCopyCanceled();
     void mermaidChanged();
+    void messageBaseUrlChanged();
+    void machineImagesChanged();
     void pathStatesChanged();
     void composerScopeChanged();
     void unsentTurnChanged();
@@ -725,6 +762,7 @@ class AgentWorkspaceView final : public QWidget {
     void modelsChanged();
     void skillsChanged();
     void executionWorktreeRequested();
+    void worktreeSetupRequested(const QString& taskId);
     void conversationWorktreeRequested(const QString& conversationId);
     void executionBranchChanged();
     void modelsRequested();
@@ -970,6 +1008,19 @@ class AgentWorkspaceView final : public QWidget {
     bool hasOpenPullRequests_{false};
     bool findActionsProvided_{false};
     bool agentAvailable_{true};
+    // A worktree path as it is compared: resolved on this disk, or only cleaned when it is
+    // another machine's.
+    [[nodiscard]] QString worktreePath(const QString& path) const;
+    [[nodiscard]] MachineImages* machineImages();
+    void machineCheckoutChanged();
+    void setMachineCheckoutUnavailable(bool unavailable);
+    [[nodiscard]] QString machineImageName(const QUrl& source) const;
+    [[nodiscard]] bool machineImageFile(const QUrl& file) const;
+    [[nodiscard]] QString machineMarkdown(const QString& source);
+    MachineImages* machineImages_{nullptr};
+    int machineImageRevision_{0};
+    bool machineCheckoutKnown_{false};
+    bool machineCheckoutUnavailable_{false};
     QString hostName_;
     bool restoring_{false};
     // Keep status indicators static to avoid a continuous Qt Quick render loop.

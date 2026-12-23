@@ -264,6 +264,12 @@ void DaemonMachineBackend::answerQuestion(const QString& sessionId, const qint64
         sessionId, generation, std::move(callback));
 }
 
+void DaemonMachineBackend::readMedia(const QString& sessionId, const qint64 generation,
+                                     const QJsonObject& request, Callback callback) {
+    this->request(QStringLiteral("session.media.read"), request, sessionId, generation,
+                  std::move(callback));
+}
+
 void DaemonMachineBackend::setFeatureSource(DaemonClient* client) {
     client_ = client;
     knowsFeatures_ = client != nullptr;

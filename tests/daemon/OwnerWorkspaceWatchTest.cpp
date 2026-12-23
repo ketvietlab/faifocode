@@ -320,12 +320,34 @@ class PathCase final {
 };
 
 // Waits until nothing is on its way any more.
-void settle(Reports& reports) {
+void waitForQuiet(const Reports& reports) {
     for (int before = -1; before != reports.count;) {
         before = reports.count;
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
     }
+}
+
+void settle(Reports& reports) {
+    waitForQuiet(reports);
     reports.clear();
+}
+
+// Waits until the watch has seen a write in a folder that is watched for Git only; `reports` must
+// be clear before the write. macOS holds events back for half a second, longer when it is busy,
+// and says only that something in the folder changed. An event that comes after the next request
+// would then report everything that request shows.
+bool waitForWriteSeen(const Reports& reports) {
+#ifdef Q_OS_WIN
+    // Nothing reports a write to a file that is not open here, so there is no event to wait for.
+    QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+    return true;
+#else
+    if (!QTest::qWaitFor([&reports] { return reports.git; }, patience))
+        return false;
+    // One write can come as two events.
+    waitForQuiet(reports);
+    return true;
+#endif
 }
 
 class Client final {
@@ -688,7 +710,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
 
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         QVERIFY(reports.files.isEmpty() && reports.directories.isEmpty());
         QVERIFY(ask({root, root + "/src"}, {}));
         QVERIFY(ask({root, root + "/src"}, {file}));
@@ -705,8 +727,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QVERIFY(old.setFileTime(QDateTime::currentDateTime().addDays(-1),
                                     QFileDevice::FileModificationTime));
         }
+        reports.clear();
         QCOMPARE(QProcess::execute("mv", {prepared, file}), 0);
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         reports.clear();
         QVERIFY(ask({root, root + "/src"}, {file}));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
@@ -715,8 +738,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
         QVERIFY(writeFile(root + "/src/other.h", "\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
-        reports.clear();
+        settle(reports);
         QVERIFY(ask({root, root + "/src"}, {file}));
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
         QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
@@ -795,8 +817,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
         for (const auto& path : {folder, changed, kept})
             watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        reports.clear();
         QVERIFY(writeFile(changed, "int main() { return 2; }\n"));
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         reports.clear();
         QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
                     .value("ok")
@@ -1731,6 +1754,64 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QTRY_VERIFY_WITH_TIMEOUT(fileNotices() > earlier, patience);
             if (reportsOnlyLaterChanges)
                 QCOMPARE(fileNotices(), 1);
+            // The same for a file read in parts. A sample of it afterwards, which tells the
+            // file's type, does not stand for what the tab holds.
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QTest::qWait(2'500);
+            QVERIFY(
+                window.call("fs.read_part", {{"path", file}, {"offset", 0}}).value("eof").toBool());
+            QVERIFY(writeFile(file, "int main() { return 2; }\n"));
+            QTest::qWait(2'500);
+            QVERIFY(window.call("fs.read_part", {{"path", file}, {"offset", 0}, {"length", 8}})
+                        .value("ok")
+                        .toBool());
+            const int beforeParts = fileNotices();
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(fileNotices() > beforeParts, patience);
+            // A part with the current content leaves nothing to report.
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QVERIFY(
+                window.call("fs.read_part", {{"path", file}, {"offset", 0}}).value("eof").toBool());
+            const int current = fileNotices();
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), current);
+            // Read in parts through a link that leads elsewhere by the time it is watched.
+            const QString way = root + "/way";
+            const QString behind = way + "/main.cpp";
+            const auto behindNotices = [&window, &behind] {
+                int count = 0;
+                for (const auto& frame : std::as_const(window.frames))
+                    count +=
+                        frame.value("payload").toObject().value("files").toArray().contains(behind);
+                return count;
+            };
+            QVERIFY(QDir().mkpath(root + "/elsewhere"));
+            QVERIFY(QFile::copy(file, root + "/elsewhere/main.cpp"));
+            QCOMPARE(faifocode::test::createFolderLink(root + "/src", way), QString());
+            QTest::qWait(2'500);
+            for (const bool replaced : {false, true}) {
+                QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+                QVERIFY(window.call("fs.read_part", {{"path", behind}, {"offset", 0}})
+                            .value("eof")
+                            .toBool());
+                if (replaced) {
+                    QVERIFY(faifocode::path_links::removeRecursively(way));
+                    QCOMPARE(faifocode::test::createFolderLink(root + "/elsewhere", way),
+                             QString());
+                    QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+                }
+                const int beforeWatch = behindNotices();
+                QVERIFY(
+                    window.call("fs.watch", shown(root, {root}, {behind})).value("ok").toBool());
+                if (replaced) {
+                    QTRY_VERIFY_WITH_TIMEOUT(behindNotices() > beforeWatch, patience);
+                } else if (reportsOnlyLaterChanges) {
+                    QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+                    QCOMPARE(behindNotices(), beforeWatch);
+                }
+            }
             QCOMPARE(other.notices("fs.changed"), 0);
             window.socket.abort();
         }

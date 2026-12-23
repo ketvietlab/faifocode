@@ -92,8 +92,15 @@ struct Fixture final {
         return journal->isOpen();
     }
 
+    // As when the daemon ends and starts again: the next host gets provider processes of its own.
+    // A surviving adapter would hand the replies the old host still waits for to a freed host.
     void restart(const bool endpoint = false) {
-        host.reset();
+        if (host) {
+            host.reset();
+            codex = std::make_unique<CodexAdapter>(codex->executable());
+            claude = std::make_unique<ClaudeAdapter>(claude->executable());
+            cursor = std::make_unique<CursorAdapter>(cursor->executable());
+        }
         host =
             std::make_unique<SessionHost>(journal.get(), codex.get(), claude.get(), cursor.get());
         if (endpoint)

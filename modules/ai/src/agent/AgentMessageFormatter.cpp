@@ -367,7 +367,16 @@ QString retainedTextSuffix(const QJsonObject& item) {
 
 // FaifoCode browser API (apps/browser MCP facade, ADR 0008). Inline screenshots go to the
 // owner-only transcript media cache; rows keep only file URLs and a sanitized payload.
-QVariantMap faifocodeBrowserMessage(const QJsonObject& item, const bool completed) {
+// The image an item names by path. A network path is named, never opened for its thumbnail.
+QVariantList imageAtPath(const QString& path, const mcp_media::Machine machine) {
+    if (path.isEmpty() || namesAnotherMachine(path))
+        return {};
+    return {machine == mcp_media::Machine::Other ? mcp_media::machineImageSource(path)
+                                                 : QUrl::fromLocalFile(path).toString()};
+}
+
+QVariantMap faifocodeBrowserMessage(const QJsonObject& item, const bool completed,
+                                    const mcp_media::Machine machine) {
     const QString tool = item.value(QStringLiteral("tool")).toString();
     const QHash<QString, QString> operations{
         {QStringLiteral("browser_open"), QStringLiteral("open")},
@@ -395,7 +404,8 @@ QVariantMap faifocodeBrowserMessage(const QJsonObject& item, const bool complete
                          sanitizedText(label));
     QVariantList images;
     if (completed)
-        images = mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject());
+        images =
+            mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject(), machine);
     // The mock's "Captured 2 screenshots: 1440 × 900", read from the first image's header.
     if (operation == QStringLiteral("screenshot") && !images.isEmpty()) {
         if (images.size() > 1)
@@ -654,7 +664,8 @@ QVariantMap assistantFinalMessage(const QJsonObject& item, const bool completed)
                      QStringLiteral("Answer"));
 }
 
-QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
+QVariantMap activityMessage(const QJsonObject& item, const bool completed,
+                            const mcp_media::Machine machine) {
     const QString type = item.value(QStringLiteral("type")).toString();
     const QString id = item.value(QStringLiteral("id")).toString();
     if (type == QStringLiteral("commandExecution"))
@@ -668,15 +679,17 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
     if (type == QStringLiteral("imageView")) {
         const QString path = item.value(QStringLiteral("path")).toString();
         QVariantList images =
-            mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject());
-        // A path on another machine is named, never opened for its thumbnail.
-        if (images.isEmpty() && !path.isEmpty() && !namesAnotherMachine(path))
-            images.append(QUrl::fromLocalFile(path).toString());
+            mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject(), machine);
+        if (images.isEmpty())
+            images = imageAtPath(path, machine);
         const QString title =
             completed ? QStringLiteral("Viewed an image") : QStringLiteral("Viewing an image");
-        const QString resource = images.isEmpty() ? QString{} : images.first().toString();
-        auto entry = message(QStringLiteral("tool"), path, QStringLiteral("Image"),
-                             QUrl(resource).toLocalFile(), id);
+        const QString resource = machine == mcp_media::Machine::Other ? path
+                                 : images.isEmpty()                   ? QString{}
+                                                                      : images.first().toString();
+        auto entry =
+            message(QStringLiteral("tool"), path, QStringLiteral("Image"),
+                    machine == mcp_media::Machine::Other ? path : QUrl(resource).toLocalFile(), id);
         entry.insert(QStringLiteral("subtype"), QStringLiteral("imageView"));
         entry.insert(QStringLiteral("images"), images);
         entry.insert(QStringLiteral("running"), !completed);
@@ -690,26 +703,30 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
     if (type == QStringLiteral("imageGeneration")) {
         const QString path = item.value(QStringLiteral("savedPath")).toString();
         QVariantList images =
-            mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject());
-        // A path on another machine is named, never opened for its thumbnail.
-        if (images.isEmpty() && !path.isEmpty() && !namesAnotherMachine(path))
-            images.append(QUrl::fromLocalFile(path).toString());
+            mcp_media::materializeImages(item.value(QStringLiteral("result")).toObject(), machine);
+        if (images.isEmpty())
+            images = imageAtPath(path, machine);
         const QString title =
             (completed ? QStringLiteral("Generated an image")
                        : QStringLiteral("Generating an image")) +
             compactedSuffix(item,
                             {QStringLiteral("image-pixels-v1"), QStringLiteral("image-preview-v1")},
                             QStringLiteral("Full image"));
-        const QString resource = images.isEmpty() ? QString{} : images.first().toString();
+        const QString resource = machine == mcp_media::Machine::Other ? path
+                                 : images.isEmpty()                   ? QString{}
+                                                                      : images.first().toString();
         // The mock's "1024 × 1024 · transparent", read from the image's header only.
         QString size;
-        if (QImageReader reader(QUrl(resource).toLocalFile()); reader.size().isValid()) {
+        if (QImageReader reader(
+                machine == mcp_media::Machine::Other ? QString{} : QUrl(resource).toLocalFile());
+            reader.size().isValid()) {
             size = QStringLiteral("%1 × %2").arg(reader.size().width()).arg(reader.size().height());
             if (QImage::toPixelFormat(reader.imageFormat()).alphaUsage() == QPixelFormat::UsesAlpha)
                 size += QStringLiteral(" · transparent");
         }
-        auto entry = message(QStringLiteral("tool"), path, QStringLiteral("Image generation"),
-                             QUrl(resource).toLocalFile(), id);
+        auto entry =
+            message(QStringLiteral("tool"), path, QStringLiteral("Image generation"),
+                    machine == mcp_media::Machine::Other ? path : QUrl(resource).toLocalFile(), id);
         entry.insert(QStringLiteral("subtype"), QStringLiteral("imageGeneration"));
         entry.insert(QStringLiteral("images"), images);
         // What the image was generated from, for the mock's "Prompt" line under it.
@@ -727,7 +744,7 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
     }
     if (type == QStringLiteral("mcpToolCall") &&
         browser_tools::isServerName(item.value(QStringLiteral("server")).toString()))
-        return faifocodeBrowserMessage(item, completed);
+        return faifocodeBrowserMessage(item, completed, machine);
     if (type == QStringLiteral("mcpToolCall") || type == QStringLiteral("dynamicToolCall")) {
         const QString subtype = semanticToolSubtype(item);
         const QJsonValue safePayload = sanitizedJson(item);
@@ -856,13 +873,14 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
                     isDrivePath(imagePath) ? QUrl::fromLocalFile(imagePath) : QUrl(imagePath);
                 if (!namesAnotherMachine(imagePath) && !namesAnotherMachine(imageUrl) &&
                     (imageUrl.scheme().isEmpty() || imageUrl.isLocalFile()))
-                    entry.insert(QStringLiteral("images"),
-                                 QVariantList{imageUrl.isLocalFile()
-                                                  ? imageUrl.toString()
-                                                  : QUrl::fromLocalFile(imagePath).toString()});
+                    entry.insert(
+                        QStringLiteral("images"),
+                        imageAtPath(imageUrl.isLocalFile() ? imageUrl.toLocalFile() : imagePath,
+                                    machine));
             }
         }
-        const auto resultImages = mcp_media::materializeImages(item.value("result").toObject());
+        const auto resultImages =
+            mcp_media::materializeImages(item.value("result").toObject(), machine);
         if (!resultImages.isEmpty())
             entry.insert("images", resultImages);
         entry.insert(QStringLiteral("sanitizedPayload"), safePayload.toObject().toVariantMap());

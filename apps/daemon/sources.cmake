@@ -70,6 +70,22 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
+    src/runtime/ManagedTaskSetup.cpp
+    src/runtime/ManagedTaskSetupJobs.cpp
+    src/setup/SetupApprovals.cpp
+    src/setup/SetupApprovals.h
+    src/setup/SetupConfig.cpp
+    src/setup/SetupConfig.h
+    src/setup/SetupDriver.cpp
+    src/setup/SetupDriver.h
+    src/setup/SetupGit.cpp
+    src/setup/SetupGit.h
+    src/setup/SetupPlan.cpp
+    src/setup/SetupPlan.h
+    src/setup/SetupPlanJson.cpp
+    src/setup/SetupState.cpp
+    src/setup/SetupYaml.cpp
+    src/setup/SetupYaml.h
     src/runtime/SessionHostManagedTasks.cpp
     src/storage/LocalJournalArchive.cpp
     src/storage/LocalJournalTags.cpp
@@ -261,6 +277,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamAgentTasks.h
     src/teams/TeamRemoteView.cpp
     src/teams/TeamRemoteView.h
+    src/teams/TeamVerdictGrave.cpp
     src/teams/TeamVerdictLine.cpp
     src/teams/TeamVerdictLine.h
     src/teams/TeamCoordinator.cpp
@@ -301,6 +318,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorRepository.cpp
     src/teams/TeamCoordinatorReviews.cpp
     src/teams/TeamCoordinatorReviewTools.cpp
+    src/teams/TeamCoordinatorSeverities.cpp
     src/teams/TeamCoordinatorTamper.cpp
     src/teams/TeamCoordinatorReviewers.cpp
     src/teams/TeamCoordinatorTasks.cpp
@@ -365,6 +383,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerFileParts.cpp
+    src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
     src/workspace/OwnerTrash.cpp

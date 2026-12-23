@@ -7,6 +7,42 @@
 #include <QtMath>
 
 namespace faifocode {
+namespace {
+// Whether `point` (scene coordinates) is on an item under `item` that takes mouse presses.
+bool takesPresses(QQuickItem* item, const QPointF& point) {
+    for (QQuickItem* child : item->childItems()) {
+        if (!child->isVisible())
+            continue;
+        // The header's own drag item covers it all and is not a control.
+        if (child->acceptedMouseButtons() != Qt::NoButton &&
+            child->objectName() != QStringLiteral("headerDragArea") &&
+            child->contains(child->mapFromScene(point)))
+            return true;
+        if (takesPresses(child, point))
+            return true;
+    }
+    return false;
+}
+} // namespace
+
+bool AgentWorkspaceView::headerDragAreaAt(const QPoint& position) const {
+    const std::pair<const QWidget*, const QQuickView*> views[] = {{container_, view_},
+                                                                  {headerBar_, headerBarView_}};
+    for (const auto& [container, view] : views) {
+        if (container == nullptr || view == nullptr || view->rootObject() == nullptr ||
+            container->window()->childAt(position) != container)
+            continue;
+        QQuickItem* root = view->rootObject();
+        const auto name = QStringLiteral("agentWorkspaceHeader");
+        auto* header = root->objectName() == name ? root : root->findChild<QQuickItem*>(name);
+        if (header == nullptr || !header->isVisible())
+            continue;
+        const QPointF point = container->mapFrom(container->window(), position);
+        if (header->contains(header->mapFromScene(point)))
+            return !takesPresses(header, point);
+    }
+    return false;
+}
 
 void AgentWorkspaceView::setConversationView(const QString& view, const bool enabled) {
     if (view == conversationView_ && enabled == conversationViewsEnabled_)

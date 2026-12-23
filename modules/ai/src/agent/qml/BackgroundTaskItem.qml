@@ -86,6 +86,16 @@ ColumnLayout {
             onClicked: taskBar.openTask(row.modelData)
         }
     }
+    // Trying again starts with reading the commands: they may have changed.
+    FaifoButton {
+        objectName: "setupAgain_" + row.modelData.task_id
+        visible: taskBar.setup(row.modelData) && !taskBar.live(row.modelData) && taskBar.state(row.modelData) !== "completed" && taskBar.canControl
+        Layout.leftMargin: row.noteInset
+        text: "Try again…"
+        controlSize: FaifoTheme.ControlSize.Small
+        enabled: !taskBar.offline
+        onClicked: agentHost.requestWorktreeSetup(row.modelData.task_id)
+    }
     Text {
         objectName: "backgroundTaskActionError_" + row.modelData.task_id
         Layout.fillWidth: true

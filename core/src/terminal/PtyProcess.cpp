@@ -15,6 +15,10 @@ bool PtyProcess::isRunning() const noexcept { return backend_->isRunning(); }
 
 QString PtyProcess::shellPath() const { return backend_->shellPath(); }
 
+QString PtyProcess::terminalDevice() const { return backend_->terminalDevice(); }
+
+void PtyProcess::setLaunch(const TerminalLaunch& launch) { backend_->setLaunch(launch); }
+
 bool PtyProcess::start(const QString& workingDirectory, const int rows, const int columns) {
     if (isRunning()) {
         return true;

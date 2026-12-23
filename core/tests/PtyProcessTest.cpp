@@ -1,5 +1,6 @@
 #include "terminal/PtyProcess.h"
 #include "terminal/TerminalPanel.h"
+#include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -138,6 +139,8 @@ class PtyProcessTest final : public QObject {
     void embeddedTabsKeepIndependentSessions();
     void singleSessionHasNoTabChrome();
     void rendersInputMethodPreedit();
+    void drawsTheCursorInItsShape();
+    void blinksOnlyACursorThatCanBeSeen();
     void coalescesStreamingPaints();
     void controlCInterruptsForegroundCommand();
     void honorsSynchronizedOutputTransactions();
@@ -543,6 +546,99 @@ void PtyProcessTest::rendersInputMethodPreedit() {
     QVERIFY(before != after);
 }
 
+void PtyProcessTest::drawsTheCursorInItsShape() {
+    TerminalSession session;
+    TerminalView terminal(session);
+    terminal.resize(640, 240);
+    terminal.show();
+    terminal.activateWindow();
+    terminal.setFocus();
+    QVERIFY(QTest::qWaitForWindowActive(&terminal));
+    QTRY_VERIFY(terminal.hasFocus());
+
+    // The pixels a cursor covers, read against the same screen with the cursor hidden.
+    const auto cursorPixels = [&terminal, &session] {
+        session.feedOutput(QByteArray("\x1b[?25l"));
+        const QImage without = terminal.viewport()->grab().toImage();
+        session.feedOutput(QByteArray("\x1b[?25h"));
+        const QImage with = terminal.viewport()->grab().toImage();
+        QRect covered;
+        for (int y = 0; y < with.height(); ++y)
+            for (int x = 0; x < with.width(); ++x)
+                if (with.pixel(x, y) != without.pixel(x, y))
+                    covered |= QRect(x, y, 1, 1);
+        return covered;
+    };
+
+    const QRect untouched = cursorPixels();
+    // One cell, at the cursor. Only QWidget declares the query public.
+    const QRect cell =
+        static_cast<const QWidget&>(terminal).inputMethodQuery(Qt::ImCursorRectangle).toRect();
+    QCOMPARE(untouched, cell);
+    terminal.setCursorStyle(TerminalCursorShape::Bar, true);
+    QCOMPARE(cursorPixels(), QRect(cell.topLeft(), QSize(2, cell.height())));
+    terminal.setCursorStyle(TerminalCursorShape::Underline, true);
+    QCOMPARE(cursorPixels(), QRect(cell.left(), cell.bottom() - 1, cell.width(), 2));
+    terminal.setCursorStyle(TerminalCursorShape::Block, true);
+    QCOMPARE(cursorPixels(), cell);
+}
+
+void PtyProcessTest::blinksOnlyACursorThatCanBeSeen() {
+    QWidget window;
+    auto* layout = new QVBoxLayout(&window);
+    auto* other = new QLineEdit(&window);
+    TerminalSession session;
+    auto* terminal = new TerminalView(session, &window);
+    layout->addWidget(other);
+    layout->addWidget(terminal);
+    window.resize(640, 320);
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    PaintCounter paints;
+    terminal->viewport()->installEventFilter(&paints);
+
+    // Repaints of an idle terminal over two blinks, once the change before them has drawn.
+    const auto idlePaints = [&paints] {
+        if (!waitUntilPaintsSettle(paints))
+            return -1;
+        paints.count = 0;
+        QTest::qWait(1200);
+        return paints.count;
+    };
+
+    terminal->setFocus();
+    QTRY_VERIFY(terminal->hasFocus());
+    paints.count = 0;
+    QTRY_VERIFY_WITH_TIMEOUT(paints.count >= 3, 5000);
+
+    // Another widget takes the focus: the cursor goes with one repaint, then nothing draws.
+    paints.count = 0;
+    other->setFocus();
+    QTRY_VERIFY(paints.count > 0);
+    QCOMPARE(idlePaints(), 0);
+
+    // It comes back shown, and blinks again.
+    const QImage unfocused = terminal->viewport()->grab().toImage();
+    terminal->setFocus();
+    QVERIFY(terminal->viewport()->grab().toImage() != unfocused);
+    paints.count = 0;
+    QTRY_VERIFY_WITH_TIMEOUT(paints.count >= 3, 5000);
+
+    terminal->setCursorStyle(TerminalCursorShape::Block, false);
+    QCOMPARE(idlePaints(), 0);
+    QVERIFY(terminal->viewport()->grab().toImage() != unfocused); // Steady, not hidden.
+    terminal->setCursorStyle(TerminalCursorShape::Block, true);
+
+    // A program that hides the cursor stops the blinking until it shows the cursor again.
+    session.feedOutput(QByteArray("\x1b[?25l"));
+    QCOMPARE(idlePaints(), 0);
+    session.feedOutput(QByteArray("\x1b[?25h"));
+    paints.count = 0;
+    QTRY_VERIFY_WITH_TIMEOUT(paints.count >= 3, 5000);
+    delete terminal; // It refers to `session`, which goes before `window`.
+}
+
 void PtyProcessTest::coalescesStreamingPaints() {
     TerminalSession session;
     TerminalView terminal(session);
@@ -690,6 +786,17 @@ void PtyProcessTest::boundsCoreScrollback() {
     session.feedOutput(output);
 
     QCOMPARE(session.historyLineCount(), 5000);
+
+    // A lower limit drops the oldest lines at once and holds for later output.
+    QSignalSpy trimmed(&session, &TerminalSession::historyTrimmed);
+    session.setScrollbackLimit(100);
+    QCOMPARE(session.historyLineCount(), 100);
+    QCOMPARE(trimmed.takeFirst().at(0).toInt(), 4900);
+    session.feedOutput("y\r\ny\r\ny\r\n");
+    QCOMPARE(session.historyLineCount(), 100);
+    session.setScrollbackLimit(0);
+    session.feedOutput("z\r\nz\r\nz\r\n");
+    QCOMPARE(session.historyLineCount(), 0);
 }
 
 void PtyProcessTest::shrinkKeepsCursorOnAWrappedLineThatNoLongerFits_data() {

@@ -34,6 +34,9 @@ class RemoteJobCoordinator final {
                          const RunnerTrust& trust, JobPeers& peers);
 
     void setChanged(Changed changed) { changed_ = std::move(changed); }
+    // Asked in dispatch(), before anything is written or sent: a code ends the job as failed.
+    using LaunchCheck = std::function<QString(const QString& taskId)>;
+    void setLaunchCheck(LaunchCheck check) { launchCheck_ = std::move(check); }
     [[nodiscard]] std::optional<RemoteJobRecord> record(const QString& taskId) const;
     [[nodiscard]] std::optional<RemoteJobRecord> recordOfJob(const QString& jobId) const;
     [[nodiscard]] int outstanding() const;
@@ -106,6 +109,7 @@ class RemoteJobCoordinator final {
     const RunnerTrust& trust_;
     JobPeers& peers_;
     Changed changed_;
+    LaunchCheck launchCheck_;
     QHash<QString, RemoteJobRecord> records_;
     QHash<QString, QString> jobs_; // jobId -> taskId
     QHash<QString, Live> live_;

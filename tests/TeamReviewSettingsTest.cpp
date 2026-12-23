@@ -6,8 +6,8 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
-#include "FaifoFieldRow.h"
 #include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "FaifoTextField.h"
@@ -65,13 +65,15 @@ QJsonObject team(const int rounds = 2, const QString& place = QStringLiteral("bo
         {"revision", 1}};
 }
 
-void click(QWidget* root, const char* name) {
-    auto* radio = root->findChild<faifo::Radio*>(QLatin1String(name));
-    QVERIFY2(radio, name);
-    radio->click();
+// Chooses Pull request in Review on.
+void reviewOnPullRequest(QWidget* root) {
+    auto* place = root->findChild<faifo::SegmentedControl*>(QStringLiteral("teamReviewPlace"));
+    QVERIFY(place);
+    QCOMPARE(place->options(), (QStringList{"Board", "Pull request"}));
+    place->setCurrentIndex(1);
 }
 
-// Chooses `rounds` in the Max review passes select, as a click on its item does.
+// Chooses `rounds` in the Review passes per PR select, as a click on its item does.
 void choosePasses(QWidget* root, const int rounds) {
     auto* select = root->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds"));
     QVERIFY(select);
@@ -80,14 +82,16 @@ void choosePasses(QWidget* root, const int rounds) {
     emit select->activated(rounds - 1);
 }
 
-// The row's help, as its note label shows it.
+// What the row says: its label, its help and what its info button tells.
 QString help(QWidget* root, const char* row) {
-    auto* field = root->findChild<faifo::FieldRow*>(QLatin1String(row));
+    const auto* field = root->findChild<QWidget*>(QLatin1String(row));
     if (!field)
         return {};
     QStringList texts;
-    for (const QLabel* label : field->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))
+    for (const QLabel* label : field->findChildren<QLabel*>())
         texts.append(label->text());
+    for (const QAbstractButton* button : field->findChildren<QAbstractButton*>())
+        texts.append(button->accessibleDescription());
     return texts.join(QLatin1Char('\n'));
 }
 
@@ -145,18 +149,18 @@ class TeamReviewSettingsTest final : public QObject {
 
     void theHelpFollowsTheChoice() {
         TeamReviewFields fields(2, "board");
-        QVERIFY(help(&fields, "teamReviewRoundsRow").contains("Max review passes per PR"));
-        QVERIFY(help(&fields, "teamReviewRoundsRow").contains("pass 2 go to the leader"));
+        QVERIFY(help(&fields, "teamReviewRoundsRow").contains("Review passes per PR"));
+        QVERIFY(help(&fields, "teamReviewRoundsRow").contains("After pass 2, the leader decides."));
         choosePasses(&fields, 4);
         QCOMPARE(fields.rounds(), 4);
         QVERIFY(help(&fields, "teamReviewRoundsRow").contains("until pass 4"));
         choosePasses(&fields, 1);
         QCOMPARE(fields.rounds(), 1);
         QVERIFY(help(&fields, "teamReviewRoundsRow").contains("only pass go to the leader"));
-        click(&fields, "teamReviewPlacePullRequest");
+        reviewOnPullRequest(&fields);
         QCOMPARE(fields.place(), QStringLiteral("pull_request"));
-        QVERIFY(help(&fields, "teamReviewPlaceRow")
-                    .contains("A task without a pull request is reviewed on the board"));
+        QVERIFY(
+            help(&fields, "teamReviewPlaceRow").contains("Without a PR, they stay on the board"));
     }
 
     // The third row is one component with one wording in New team and in the settings; an older
@@ -179,7 +183,7 @@ class TeamReviewSettingsTest final : public QObject {
         QVERIFY(kept->isChecked());
         QCOMPARE(offered->text(), kept->text());
         QCOMPARE(offered->accessibleName(), offered->text());
-        QCOMPARE(help(create, "teamReviewMinorRow"), help(settings, "teamReviewMinorRow"));
+        QCOMPARE(offered->accessibleDescription(), kept->accessibleDescription());
         QVERIFY(help(create, "teamReviewMinorRow").contains("Any p0 or p1 finding still goes"));
         create->reject();
         settings->reject();
@@ -218,7 +222,7 @@ class TeamReviewSettingsTest final : public QObject {
         dialog->reject();
     }
 
-    // The settings dialog keeps its label beside the control, so the checkbox wraps when zoomed:
+    // The settings dialog is narrow, so the checkbox wraps when zoomed:
     // it gets every line, and its help starts below it.
     void theSettingsShowTheWholeMinorLabelAtEveryZoom() {
         const auto restore = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
@@ -281,7 +285,7 @@ class TeamReviewSettingsTest final : public QObject {
         form->nameField()->setText("Shop");
         if (choose) {
             choosePasses(form, rounds);
-            click(form, "teamReviewPlacePullRequest");
+            reviewOnPullRequest(form);
         }
         const QJsonObject payload = form->payload();
         QCOMPARE(payload.value("max_rounds").toInt(), rounds);
@@ -301,8 +305,9 @@ class TeamReviewSettingsTest final : public QObject {
         auto* fields = dialog->findChild<TeamReviewFields*>();
         QCOMPARE(fields->rounds(), 2);
         QCOMPARE(fields->place(), QStringLiteral("board"));
-        QVERIFY(
-            help(dialog, "teamReviewPlaceRow").contains("Applies from the next review request"));
+        QVERIFY(dialog->findChild<QLabel*>("teamReviewNote")
+                    ->text()
+                    .contains("Applies from the next review request"));
         // Nothing changed: Save closes without a request.
         dialog->findChild<faifo::Button*>("teamReviewSave")->click();
         QTRY_VERIFY(!dialog);
@@ -317,7 +322,7 @@ class TeamReviewSettingsTest final : public QObject {
         dialog = teamReviewSettings(&page, teams_.get(), team(2, "board"));
         fields = dialog->findChild<TeamReviewFields*>();
         choosePasses(fields, 3);
-        click(fields, "teamReviewPlacePullRequest");
+        reviewOnPullRequest(fields);
         dialog->findChild<faifo::Button*>("teamReviewSave")->click();
         const QJsonObject update = lastOf("team.update");
         QCOMPARE(update.value("team_id").toString(), QStringLiteral("7"));

@@ -20,7 +20,8 @@ constexpr qsizetype kFileMentionSuggestions = 20;
 // long enough to stall typing; it runs on the pool and replaces the entries when it lands.
 void AgentWorkspaceView::refreshFileMentions() {
     const QString root = executionPath();
-    if (root.isEmpty() || fileMentionLoadingRoot_ == root)
+    // ADR 0144: the folder is on the other machine; this disk may hold another at its path.
+    if (onOtherMachine() || root.isEmpty() || fileMentionLoadingRoot_ == root)
         return;
     fileMentionLoadingRoot_ = root;
     QThreadPool::globalInstance()->start([self = QPointer<AgentWorkspaceView>(this), root] {
@@ -113,6 +114,9 @@ QVariantList AgentWorkspaceView::conversationMentionSuggestions(const QString& q
 }
 
 bool AgentWorkspaceView::referencedPathsForPrompt(const QString& prompt, QVariantList& paths) {
+    // ADR 0144: a mention of another machine's file stays the text the agent there reads.
+    if (onOtherMachine())
+        return true;
     const QString root = executionPath();
     QSet<QString> seen;
     for (const file_mentions::Mention& mention : file_mentions::parseMentions(prompt)) {

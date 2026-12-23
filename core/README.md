@@ -77,10 +77,26 @@ search, clear/restart, zoom, full screen, and system/light/dark appearance.
 The window is drawn by the Két Qt kit (`faifo::Style`, FaifoCode profile): document
 tabs with New tab, Find, Clear scrollback and Restart beside them, Két toasts for
 status messages, and terminal colours from Két DS tokens. It keeps the
-`appearance/theme` preference, and `terminal/fontFamily` overrides the profile's
-monospace family (Porto Faifo Mono when installed, then the platform's).
+`appearance/theme` preference.
 
-- `Cmd+T` opens a tab; `Cmd+W` closes the active tab.
+Each tab has a profile: font, colors, cursor, scrollback, start command, folder,
+environment, and whether the tab closes when its shell exits. The built-in
+Standard profile follows the app's light or dark appearance.
+[Settings](docs/settings.md#faifoterm-profiles) lists every field.
+
+- `Cmd+T` opens a tab and `Cmd+N` a window with the default profile; **File > New
+  Tab** and **New Window** list the others.
+- `Cmd+D` splits the focused pane to the right and `Cmd+Shift+D` downwards. The new
+  pane is its own session, in the folder and with the profile of the one it came
+  from. `Cmd+Option+arrow` moves between panes, the line between them can be dragged, and
+  `Cmd+Shift+Return` zooms the focused pane to the whole tab and back. Find, Copy,
+  Paste, Clear Scrollback, Restart Session and Profile act on the focused pane.
+- `Cmd+W` closes the focused pane, and the tab with its last one; `Cmd+Option+W`
+  closes the whole tab.
+- **Shell > Profile** changes the focused pane's profile; `Cmd+,` manages profiles.
+- `Cmd+I` opens the Inspector: the tab's title and the window's, what the title shows,
+  and the processes, TTY, shell, size, scrollback and profile of the focused pane.
+  [Settings](docs/settings.md#titles-and-the-inspector) describes both.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.

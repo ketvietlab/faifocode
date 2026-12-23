@@ -48,7 +48,9 @@ QJsonObject remoteRefusal(runner::entry::RemoteJobPort* port, const BackgroundTa
 } // namespace
 
 ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
-    : QObject(host), host_(host), ledger_(host->journal_->backgroundTasks()) {
+    : QObject(host), host_(host), ledger_(host->journal_->backgroundTasks()),
+      approvals_(ledger_.database()) {
+    setupReads_.setMaxThreadCount(2);
     connect(host_, &SessionHost::eventReady, this, [this](const QJsonObject& event) {
         recordChildEvent(event);
         const auto type = event.value("event_type").toString();
@@ -60,6 +62,7 @@ ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
 }
 
 ManagedTaskBridge::~ManagedTaskBridge() {
+    setupReads_.waitForDone(); // its Git reads are bounded
     for (auto it = startReplies_.cbegin(); it != startReplies_.cend(); ++it)
         ledger_.releaseStartReply(it.key());
 }
@@ -103,6 +106,15 @@ bool ManagedTaskBridge::initialize(QString* error) {
                                createChild(task, execution);
                            },
                            [this](const QJsonObject& task) { stopChild(task); });
+    if (!approvals_.initialize(&error_)) {
+        *error = error_;
+        return false;
+    }
+    runtime_->setLaunchCheck([this](const QJsonObject& task) { return setupLaunchProblem(task); });
+    runtime_->setLaunchGate(
+        [this](const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer) {
+            return admitSetup(task, std::move(answer));
+        });
     auto* streams = host_->githubStreams();
     runtime_->setGitHubMonitor(
         {.read =

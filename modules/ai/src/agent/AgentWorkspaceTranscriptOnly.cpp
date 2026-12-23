@@ -10,6 +10,7 @@ void AgentWorkspaceView::setTranscriptOnly(const QString& localActionReason) {
     localActionReason_ = localActionReason;
     emit transcriptOnlyChanged();
     emit pathStatesChanged();
+    emit messageBaseUrlChanged();
 }
 
 bool AgentWorkspaceView::localActionRefused() {

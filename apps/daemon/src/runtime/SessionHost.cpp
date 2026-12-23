@@ -691,8 +691,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         // ADR 0144 "The new operations are for the owner only".
         if (!localClient(clientId))
             return error("forbidden", "File operations require the machine's local socket.");
-        result = OwnerWorkspaceFiles(journal_->worktreePaths())
-                     .handle(type, request.value("payload").toObject());
+        const OwnerWorkspaceFiles files(journal_->worktreePaths());
+        const auto payload = request.value("payload").toObject();
+        result = OwnerFileParts::handles(type)
+                     ? ownerFileParts_.handle(files, type, payload, clientId)
+                     : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -2233,6 +2236,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     if (request.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("session.worktrees")) {
         sessionWorktreesDeferred(request, clientId, std::move(done));
+        return;
+    }
+    if (type.startsWith("session.setup.")) {
+        if (localClient(clientId) && ManagedTaskBridge::isSetupCommand(type))
+            setupCommand(request, std::move(done));
+        else
+            done(error("forbidden", "A worktree is set up from the local Desktop UI."));
         return;
     }
     if (isManagedTaskCommand(request.value("message_type").toString())) {
