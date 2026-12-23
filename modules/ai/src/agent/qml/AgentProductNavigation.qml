@@ -19,7 +19,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: navigation.compactHeight ? FaifoTheme.px(54, FaifoTheme.zoom) : FaifoTheme.px(67, FaifoTheme.zoom)
 
-        // The FaifoCode lockup, as the mock's sidebar draws it: a 17 px wordmark.
+        // The FaifoCode logo, as the mock's sidebar draws it: beside 17 px type.
         BrandLockup {
             objectName: "productBrandLockup"
             anchors.left: parent.left
@@ -38,7 +38,8 @@ ColumnLayout {
         Layout.bottomMargin: FaifoTheme.px(10, FaifoTheme.zoom)
         text: "Quick search"
         iconName: Kit.FaifoTheme.iconForLucide("search")
-        shortcut: "⌘ K"
+        // Elsewhere the hint is Spotlight's binding (MainWindowActions).
+        shortcut: Qt.platform.os === "osx" ? "⌘ K" : "Ctrl Shift Space"
         checkable: false
         onClicked: agentHost.requestProductNavigation("search")
     }

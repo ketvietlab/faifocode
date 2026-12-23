@@ -289,7 +289,7 @@ Rectangle {
                     font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 }
                 Text {
-                    text: "⌘ ,"
+                    text: Qt.platform.os === "osx" ? "⌘ ," : "Ctrl ,"
                     color: FaifoTheme.t.textMuted
                     font.family: FaifoTheme.fontFamily
                     font.pixelSize: FaifoTheme.dayDividerRecipe(FaifoTheme.dark, FaifoTheme.zoom).fontPixels

@@ -103,12 +103,15 @@ QJsonObject BackgroundTaskLedger::list(const BackgroundTaskOwner& owner, const Q
             {"active_count", activeCount}};
 }
 
-bool BackgroundTaskLedger::ownsLiveJobs(const BackgroundTaskOwner& owner) const {
+bool BackgroundTaskLedger::ownsLiveJobs(const BackgroundTaskOwner& owner,
+                                        const bool worktreeSetups) const {
     QSqlQuery query(database_);
     query.prepare("SELECT 1 FROM managed_jobs WHERE owner_session_id=? AND owner_generation=? "
-                  "AND state IN ('queued','starting','running','stopping') LIMIT 1");
+                  "AND state IN ('queued','starting','running','stopping') AND "
+                  "(? OR json_extract(record,'$.execution.worktree_setup') IS NULL) LIMIT 1");
     query.addBindValue(owner.sessionId);
     query.addBindValue(owner.generation);
+    query.addBindValue(worktreeSetups);
     return query.exec() && query.next();
 }
 } // namespace faifocode::daemon

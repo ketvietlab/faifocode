@@ -11,6 +11,11 @@
 namespace faifocode {
 
 QString AgentWorkspaceView::imageCaption(const QUrl& source) const {
+    if (const QString name = machineImageName(source); !name.isEmpty())
+        return name;
+    // Without a name the machine gave, its file here has only a hash for one.
+    if (machineImageFile(source) || source.scheme() == QLatin1String("faifocode-machine-image"))
+        return tr("Image");
     const QString name =
         QFileInfo(source.isLocalFile() ? source.toLocalFile() : source.path()).fileName();
     return name.isEmpty() ? tr("Image") : name;
@@ -31,7 +36,10 @@ QString AgentWorkspaceView::saveImageToDownloads(const QUrl& source) {
     // A file keeps its bytes and name; anything else is written out as a PNG.
     const bool local = source.isLocalFile();
     const QFileInfo original(local ? source.toLocalFile() : QString());
-    const QString base = local ? original.completeBaseName() : QStringLiteral("image");
+    const QString base = machineImageFile(source)
+                             ? QFileInfo(imageCaption(source)).completeBaseName()
+                         : local ? original.completeBaseName()
+                                 : QStringLiteral("image");
     const QString suffix =
         local && !original.suffix().isEmpty() ? original.suffix() : QStringLiteral("png");
     QString target = downloads.filePath(base + QLatin1Char('.') + suffix);

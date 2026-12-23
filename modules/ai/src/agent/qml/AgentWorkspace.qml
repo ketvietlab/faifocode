@@ -260,6 +260,7 @@ Item {
                 if (prompt.text.trim() === text) prompt.clear()
             } else if (root.drafts[scope] && root.drafts[scope].text.trim() === text) {
                 root.drafts[scope].text = ""
+                agentHost.saveComposerDraft(scope, "")
             }
         }
         function onAgentAvailableChanged() {
@@ -800,12 +801,18 @@ Item {
             readonly property url imageSource: item ? item.source : ""
             // Opens image URLs at `index`; each is captioned with its file name.
             function showImages(sources, index) {
-                items = (sources || []).map(source => ({
-                    source: source.toString(),
+                const wanted = String((sources || [])[index || 0]);
+                // An image another machine has not sent yet has nothing to open.
+                const shown = (sources || []).map(source => ({
+                    origin: String(source),
+                    source: agentHost.shownImage(source).toString(),
                     caption: agentHost.imageCaption(source)
-                }));
+                })).filter(entry => entry.source.length > 0);
+                if (shown.length === 0)
+                    return;
+                items = shown;
                 imageWindow.present();
-                openAt(index || 0);
+                openAt(Math.max(0, shown.findIndex(entry => entry.origin === wanted)));
             }
             // Opens items that carry their own caption: [{ source, caption }].
             function showItems(list, index) {
@@ -1559,7 +1566,7 @@ Item {
     }
 
     function submitCurrentPrompt() {
-        if (!agentHost.agentAvailable || agentHost.steeringPending || root.copilotUnavailable || agentHost.unsentTurn.id)
+        if (!agentHost.agentAvailable || agentHost.steeringPending || agentHost.imageSend.active || root.copilotUnavailable || agentHost.unsentTurn.id)
             return
         const bridge = agentHost.scheduleBridge
         if (bridge && bridge.scheduleSet && bridge.newConversation && !agentHost.sessionRunning) {
@@ -1580,7 +1587,7 @@ Item {
             const planPrompt = value.substring(slashCommand.label.length).trim()
             if (planPrompt.length === 0)
                 return
-            agentHost.submitConfiguredPrompt(planPrompt, {model: selectedModel, effort: selectedEffort, permission: permission, provider: selectedProvider, mode: "plan"})
+            agentHost.submitConfiguredPrompt(planPrompt, {model: selectedModel, effort: selectedEffort, permission: permission, provider: selectedProvider, mode: "plan", draft: value})
             if (agentHost.sessionRunning) {
                 prompt.clear()
                 revealLatestAfterSubmit()

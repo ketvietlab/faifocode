@@ -267,6 +267,7 @@ void ControlV2Client::prepareCommand(const QJsonObject& intent, const QJsonObjec
                                          "session.configuration.read",
                                          "session.configuration.apply",
                                          "session.pending_approvals",
+                                         "session.media.read",
                                          "session.execution_policy.apply",
                                          "session.mode.apply",
                                          "workspace.files.tree",
@@ -306,7 +307,7 @@ void ControlV2Client::prepareCommand(const QJsonObject& intent, const QJsonObjec
         done(command, {});
     });
 }
-void ControlV2Client::submit(const QJsonObject& intent, Callback done) {
+void ControlV2Client::submit(const QJsonObject& intent, Callback done, const Wanted& wanted) {
     const auto content = intent.value("content").toObject();
     if (deviceId_.isEmpty() || content.value("senderDeviceId").toString() != deviceId_ ||
         content.value("senderKeyVersion").toInt() != keyVersion_ ||
@@ -317,7 +318,7 @@ void ControlV2Client::submit(const QJsonObject& intent, Callback done) {
     }
     authorized("POST",
                "/v2/mobile/sessions/" + segment(intent.value("sessionId").toString()) + "/commands",
-               intent, std::move(done));
+               intent, std::move(done), wanted);
 }
 void ControlV2Client::command(const QJsonObject& intent, Callback done) {
     sessionKeys(sessionScope(intent), [this, intent, done = std::move(done)](

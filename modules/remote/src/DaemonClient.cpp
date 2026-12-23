@@ -38,6 +38,19 @@ constexpr int transcriptRequestTimeoutMs = 10'000;
 constexpr int decisionReplyTimeoutMs = 60'000;
 // ADR 0144 phase 3: a machine window waits for fs.* replies, so they never wait unbounded.
 constexpr int fileRequestTimeoutMs = 20'000;
+// The daemon gives `git worktree add` 30 s of its own.
+constexpr int worktreeRequestTimeoutMs = 45'000;
+
+// Daemon pushes that belong to no session; everything else without a session answers a call.
+bool isNotice(const QString& type) {
+    static const QSet<QString> notices{
+        QStringLiteral("tags.changed"), QStringLiteral("runner.pairing.changed"),
+        QStringLiteral("workspace.repository.changed"), QStringLiteral("workspace.git.changed"),
+        QStringLiteral("pull_requests.changed"), QStringLiteral("session.compact_support"),
+        // ADR 0144: only the connection that sent fs.watch gets these.
+        QStringLiteral("fs.changed"), QStringLiteral("fs.watch.state")};
+    return notices.contains(type);
+}
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -301,15 +314,18 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     }
     const auto sequence = ++nextSequence_;
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
-    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) || type == "git.run";
+    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) ||
+                               type.startsWith(QStringLiteral("git.")) ||
+                               type.startsWith(QStringLiteral("search."));
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
         type == QStringLiteral("session.decision.answer") || fileOperation) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
-        const int timeoutMs = type == QStringLiteral("session.decision.answer")
-                                  ? decisionReplyTimeoutMs
-                              : fileOperation ? fileRequestTimeoutMs
-                                              : transcriptRequestTimeoutMs;
+        const int timeoutMs =
+            type == QStringLiteral("session.decision.answer") ? decisionReplyTimeoutMs
+            : type == QStringLiteral("git.worktree.add")      ? worktreeRequestTimeoutMs
+            : fileOperation                                   ? fileRequestTimeoutMs
+                                                              : transcriptRequestTimeoutMs;
         QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
@@ -344,8 +360,10 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
-                     : type == "git.run"
+                     : type.startsWith(QStringLiteral("git."))
                          ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
+                     : type.startsWith(QStringLiteral("search."))
+                         ? QStringLiteral("The machine did not answer in time. Search again.")
                      : type.startsWith(QStringLiteral("fs."))
                          ? QStringLiteral("The machine did not answer in time. Check the file "
                                           "there before you try again.")
@@ -495,6 +513,7 @@ void DaemonClient::authenticate() {
             for (const QJsonValue& value : result.value(QStringLiteral("features")).toArray())
                 features_.append(value.toString());
             hostKeyFingerprint_ = result.value(QStringLiteral("host_key_fingerprint")).toString();
+            hostTimeZone_ = result.value(QStringLiteral("time_zone")).toString();
             if (trustedHostKeyFingerprint_.isEmpty() && hostIdentityRequired_)
                 trustedHostKeyFingerprint_ = hostKeyFingerprint_;
             if ((hostIdentityRequired_ && hostKeyFingerprint_.isEmpty()) ||
@@ -635,38 +654,9 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
         emit scheduleEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-        QStringLiteral("tags.changed")) {
-        emit noticeReceived(QStringLiteral("tags.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("runner.pairing.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("runner.pairing.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("workspace.repository.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("workspace.repository.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("pull_requests.changed") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("pull_requests.changed"),
-                            envelope.value(QStringLiteral("payload")).toObject());
-        return;
-    }
-    if (envelope.value(QStringLiteral("message_type")).toString() ==
-            QStringLiteral("session.compact_support") &&
-        !envelope.contains(QStringLiteral("correlation_id"))) {
-        emit noticeReceived(QStringLiteral("session.compact_support"),
-                            envelope.value(QStringLiteral("payload")).toObject());
+    if (const QString type = envelope.value(QStringLiteral("message_type")).toString();
+        isNotice(type) && !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit noticeReceived(type, envelope.value(QStringLiteral("payload")).toObject());
         return;
     }
     const QString correlationId = envelope.value(QStringLiteral("correlation_id")).toString();
@@ -740,6 +730,12 @@ QString DaemonClient::daemonExecutable() {
         }
     }
     return {};
+}
+
+bool DaemonClient::fitsFrame(const QJsonObject& payload) {
+    // The envelope's own fields are a few hundred bytes.
+    constexpr qsizetype envelopeBytes = 4 * 1024;
+    return encodeFrame(payload).size() <= maximumFrameBytes - envelopeBytes;
 }
 
 QByteArray DaemonClient::encodeFrame(const QJsonObject& envelope) {

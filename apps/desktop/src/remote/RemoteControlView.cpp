@@ -323,7 +323,7 @@ QPushButton[remoteTertiary="true"] { border-color:transparent; background:transp
 QPushButton[remoteDanger="true"] { border-color:@dangerBorder@; background:transparent; color:@danger@; }
 QPushButton[remoteDanger="true"]:hover { border-color:@danger@; background:@dangerBg@; color:@danger@; }
 QPushButton:disabled { border-color:@border@; background:@raised@; color:@disabled@; }
-QLabel[remoteRole="qr"] { background:white; border:10px solid white; border-radius:5px; }
+QLabel[remoteRole="qr"] { background:white; padding:10px; border-radius:5px; }
 )QSS"),
                                    zoomPercent);
     const QList<QPair<QString, QString>> replacements = {{"@page@", p.page},
@@ -511,8 +511,9 @@ QWidget* RemoteControlView::createControlPage() {
     auto* pageTitle = label(QStringLiteral("Connections"), "connectionsTitle");
     pageTitle->setObjectName(QStringLiteral("remotePageTitle"));
     heading->addWidget(pageTitle);
-    auto* pageSubtitle = label(QStringLiteral("Phones that access this Mac and Linux machines "
-                                              "this desktop can use."),
+    auto* pageSubtitle = label(QStringLiteral("Phones that access this %1 and Linux machines "
+                                              "this desktop can use.")
+                                   .arg(faifocode::remote::machineNoun()),
                                "description");
     pageSubtitle->setObjectName(QStringLiteral("remotePageSubtitle"));
     heading->addWidget(pageSubtitle);
@@ -707,10 +708,11 @@ QWidget* RemoteControlView::createControlPage() {
     historyButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     historyLayout->addWidget(historyButton, 0, Qt::AlignLeft);
     auto* historyCopy =
-        label(QStringLiteral("Full history is stored on this Mac. Recent content is synchronized "
+        label(QStringLiteral("Full history is stored on this %1. Recent content is synchronized "
                              "through the cloud for up to 24 hours. Connected devices may keep an "
-                             "account-scoped local cache.\n\nOlder history requires this Mac to be "
-                             "available unless already cached."),
+                             "account-scoped local cache.\n\nOlder history requires this %1 to be "
+                             "available unless already cached.")
+                  .arg(faifocode::remote::machineNoun()),
               "trustNote");
     historyCopy->setObjectName(QStringLiteral("remoteHistoryCopy"));
     chrome_geometry::maximumWidth(historyCopy, 620);
@@ -782,7 +784,8 @@ QWidget* RemoteControlView::createControlPage() {
     scanLayout->addWidget(pairingTimer_);
     pairingSteps_ = label(QStringLiteral("1.  Scan this code.\n"
                                          "2.  Compare the confirmation codes.\n"
-                                         "3.  Approve this device on your Mac."),
+                                         "3.  Approve this device on your %1.")
+                              .arg(faifocode::remote::machineNoun()),
                           "pairSteps");
     pairingSteps_->setObjectName(QStringLiteral("remotePairingSteps"));
     pairingSteps_->setWordWrap(false);
@@ -947,8 +950,9 @@ void RemoteControlView::signOut() {
     }
     if (runDecisionDialog(
             this, QStringLiteral("remoteSignOutDialog"), QStringLiteral("Sign out of Connections?"),
-            QStringLiteral("Remote access from this Mac will be disconnected. Your local "
-                           "conversations and running Agents stay on this Mac."),
+            QStringLiteral("Remote access from this %1 will be disconnected. Your local "
+                           "conversations and running Agents stay on this %1.")
+                .arg(faifocode::remote::machineNoun()),
             QStringLiteral("Signing out is not device revocation. Revoke an untrusted device "
                            "explicitly."),
             QStringLiteral("Cancel"), QStringLiteral("Sign out"), true,
@@ -1067,8 +1071,9 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
             setSignInNotice({});
             signInDialog_->accept();
             // ...and this Mac's sign-in signs the Relay client for Linux machines in too.
-            if (linuxMachines_ && !demoMode_)
-                linuxMachines_->machines()->signInUnlessSignedIn();
+            // The app's set is gone while it quits, and a late answer still comes here.
+            if (auto* set = linuxMachines_ && !demoMode_ ? linuxMachines_->machines() : nullptr)
+                set->signInUnlessSignedIn();
         } else {
             const QString error = status.value(QStringLiteral("sign_in_error")).toString();
             setSignInNotice(error.isEmpty() ? QStringLiteral("Sign-in did not finish. Try again.")
@@ -1104,8 +1109,8 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
     pairButton_->setEnabled(configured_);
     if (linuxMachines_) {
         linuxMachines_->setPairingEntryShown(!configured_);
-        if (!demoMode_)
-            linuxMachines_->machines()->setLocalMachineId(
+        if (auto* set = demoMode_ ? nullptr : linuxMachines_->machines())
+            set->setLocalMachineId(
                 configured_ ? status.value(QStringLiteral("machine_id")).toString() : QString{});
     }
     overviewDescription_->setText(offline_ ? QStringLiteral("Working locally")
@@ -1315,7 +1320,8 @@ void RemoteControlView::createPairing() {
                 pairingDialogTitle_->setText(QStringLiteral("Pairing unavailable"));
                 pairingState_->setText(QStringLiteral("Unable to create a pairing code"));
                 pairingHelp_->setText(
-                    QStringLiteral("No device was connected. Retry when this Mac is online."));
+                    QStringLiteral("No device was connected. Retry when this %1 is online.")
+                        .arg(faifocode::remote::machineNoun()));
                 pairingScanSection_->hide();
                 qrCode_->hide();
                 pairingTimer_->hide();
@@ -1412,7 +1418,8 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
     } else if (connecting) {
         pairingDialogTitle_->setText(QStringLiteral("Connecting device"));
         pairingState_->setText(QStringLiteral("Your phone scanned the code."));
-        pairingHelp_->setText(QStringLiteral("FaifoCode is connecting it to this Mac."));
+        pairingHelp_->setText(QStringLiteral("FaifoCode is connecting it to this %1.")
+                                  .arg(faifocode::remote::machineNoun()));
         pairingScanSection_->hide();
         qrCode_->hide();
         pairingTimer_->hide();
@@ -1487,8 +1494,9 @@ void RemoteControlView::revokeDevice(const QString& deviceId) {
         return;
     if (runDecisionDialog(
             this, QStringLiteral("remoteRevokeDialog"), QStringLiteral("Revoke device access?"),
-            QStringLiteral("This device will lose access to this Mac. Local Agent sessions keep "
-                           "running."),
+            QStringLiteral("This device will lose access to this %1. Local Agent sessions keep "
+                           "running.")
+                .arg(faifocode::remote::machineNoun()),
             QStringLiteral("The device is removed only after revocation is acknowledged."),
             QStringLiteral("Keep device"), QStringLiteral("Revoke access"), true,
             unplugIcon) != DialogChoice::Confirm) {
@@ -1506,7 +1514,8 @@ void RemoteControlView::revokeDevice(const QString& deviceId) {
                           return;
                       }
                       setNotice(QStringLiteral("Access revoked. This device can no longer access "
-                                               "this Mac."));
+                                               "this %1.")
+                                    .arg(faifocode::remote::machineNoun()));
                       devicesLoaded_ = false;
                       refreshDevices();
                   });

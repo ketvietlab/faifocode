@@ -49,6 +49,8 @@ struct WorkspacePullRequests {
     QString label;
     QList<WorkspacePullRequest> rows;
     Freshness freshness{Freshness::Loading};
+    // What the user can do about a status that is not current; empty for the general sentence.
+    QString notice;
 
     [[nodiscard]] bool hasOpen() const;
     bool operator==(const WorkspacePullRequests&) const = default;

@@ -4,6 +4,7 @@
 #include "agent/CodexAppServer.h"
 #include "agent/DaemonTranscriptProjection.h"
 #include "daemon/FakeCodex.h"
+#include "daemon/TaskCommands.h"
 #include "ipc/LocalIpcServer.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -58,7 +59,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         const auto otherCwd = directory.filePath("other");
         QVERIFY(QDir().mkpath(otherCwd));
         const auto providerLog = directory.filePath("provider.log");
-        QVERIFY(writeFakeCodex(directory.filePath("fake-codex"), providerLog));
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")), providerLog));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         for (const auto& id : {QString("owner"), QString("other")}) {
             StoredSession stored;
@@ -69,7 +70,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
             stored.executionPolicy = "full";
             QVERIFY(journal.upsertSession(stored));
         }
-        CodexAdapter provider(directory.filePath("fake-codex"));
+        CodexAdapter provider(directory.filePath(fixtureName("fake-codex")));
         SessionHost host(&journal, &provider);
         const auto stopProvider = qScopeGuard([&] { provider.stop(); });
         auto ipc = std::make_unique<LocalIpcServer>(&host, directory.filePath("ipc.sock"),
@@ -101,9 +102,11 @@ class ManagedBackgroundEndToEndTest final : public QObject {
             {"title", QStringLiteral("Build desktop · Kiểm tra <b>")},
             {"timeout_ms", 10000},
             {"execution_spec",
-             QJsonObject{{"cwd", cwd},
-                         {"argv", QJsonArray{"/bin/sh", "-c", "printf managed-output:ok; sleep 1"}},
-                         {"env_delta", QJsonObject{}}}}};
+             QJsonObject{
+                 {"cwd", cwd},
+                 {"argv", task_commands::script("printf managed-output:ok; sleep 1",
+                                                {"print", "managed-output:ok", "sleep", "1"})},
+                 {"env_delta", QJsonObject{}}}}};
         QJsonObject accepted;
         QString startError;
         controller.call("session.task.start", spec, "owner", 1,
@@ -203,7 +206,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         auto cancellable = spec;
         cancellable.insert("client_request_id", "e2e-stop-request");
         cancellable.insert("execution_spec", QJsonObject{{"cwd", cwd},
-                                                         {"argv", QJsonArray{"/bin/sleep", "60"}},
+                                                         {"argv", task_commands::sleepFor(60)},
                                                          {"env_delta", QJsonObject{}}});
         QJsonObject second;
         controller.call("session.task.start", cancellable, "owner", 1,

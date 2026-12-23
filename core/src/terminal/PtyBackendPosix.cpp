@@ -1,5 +1,7 @@
 #include "terminal/PtyBackend.h"
 
+#include "terminal/ShellIntegration.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -12,9 +14,11 @@
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -130,6 +134,13 @@ class PosixPtyBackend final : public PtyBackend {
 
     bool isRunning() const noexcept override { return childProcessId_ > 0; }
 
+    QString terminalDevice() const override {
+        if (childProcessId_ <= 0 || masterFileDescriptor_ < 0)
+            return {};
+        const char* name = ::ptsname(masterFileDescriptor_);
+        return name == nullptr ? QString() : QFile::decodeName(name);
+    }
+
     bool start(const QString& workingDirectory, const int rows, const int columns,
                QString& error) override {
         shellPath_ = findShell();
@@ -146,8 +157,12 @@ class PosixPtyBackend final : public PtyBackend {
         }
 
         const QByteArray shellBytes = QFile::encodeName(shellPath_);
-        const QByteArray shellName = QFileInfo(shellPath_).fileName().toLocal8Bit();
-        const QByteArray loginName = QByteArray("-") + shellName;
+        // Encoded before the fork, so the child does no work in Qt.
+        ShellStart shell = shellStartFor(shellPath_, launch_, shellIntegrationEnabled());
+        std::vector<char*> arguments;
+        for (QByteArray& argument : shell.arguments)
+            arguments.push_back(argument.data());
+        arguments.push_back(nullptr);
         const QByteArray directoryBytes = QFile::encodeName(cleanWorkingDirectory);
         QByteArray terminalProgram = QCoreApplication::applicationName().toUtf8();
         terminalProgram.replace(" ", "");
@@ -177,7 +192,9 @@ class PosixPtyBackend final : public PtyBackend {
             ::setenv("COLORTERM", "truecolor", 1);
             ::setenv("TERM_PROGRAM", terminalProgram.constData(), 1);
             ::setenv("TERM_PROGRAM_VERSION", terminalProgramVersion.constData(), 1);
-            ::execl(shellBytes.constData(), loginName.constData(), "-i", nullptr);
+            for (const auto& [name, value] : shell.environment)
+                ::setenv(name.constData(), value.constData(), 1);
+            ::execv(shellBytes.constData(), arguments.data());
             _exit(127);
         }
 

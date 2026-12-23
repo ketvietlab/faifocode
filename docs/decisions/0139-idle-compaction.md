@@ -25,10 +25,18 @@ Reviewers keep a separate context per task and can return to it in later review 
 ## Agent Team compaction after a turn
 
 The daemon requests explicit compaction after a successful Codex or Claude turn that reports
-more than 150,000 tokens of current context in that turn. It applies to team leaders and to
-reviewers still using the native context of an unfinished task. Exactly 150,000 tokens, missing
-usage, failed or interrupted turns, and turns that already compacted do not qualify. Developer
-reset rules and conversations outside a team keep their existing behavior.
+more tokens of current context in that turn than the team allows the member's role. It applies
+to team leaders and to reviewers still using the native context of an unfinished task. Exactly
+the limit, missing usage, failed or interrupted turns, and turns that already compacted do not
+qualify. Developer reset rules and conversations outside a team keep their existing behavior.
+
+Amended 2026-12-23: the limit is a team setting for each role, `leader_compact_tokens` and
+`reviewer_compact_tokens` ([ADR 0114 §11](0114-agent-teams.md)); it was 150,000 for both. 0 is
+Native: the daemon never compacts after a turn, and only the conversation's own auto-compaction
+bounds its context. A new team gives its leader 150,000 and its reviewers Native; a team saved
+before the settings keeps 150,000 for both. The daemon reads the limit when a turn ends and once
+more just before it compacts, so a change counts for a turn that is still running and never
+stops it.
 
 The daemon considers this after completion handling and gives pending messages and wakes
 priority. It discards the request if the conversation or review context has changed, the

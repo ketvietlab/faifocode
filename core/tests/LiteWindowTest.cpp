@@ -192,7 +192,8 @@ class LiteWindowTest final : public QObject {
         QMouseEvent click(QEvent::MouseButtonPress, point, editor->viewport()->mapToGlobal(point),
                           Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
         QApplication::sendEvent(editor->viewport(), &click);
-        QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget() != editor, 10000);
+        // The first lookup also starts clangd: the editor allows 30 s for that and 8 s more.
+        QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget() != editor, 40000);
         auto* target = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(target);
         QCOMPARE(QFileInfo(target->document().filePath()).canonicalFilePath(),
@@ -703,8 +704,8 @@ class LiteWindowTest final : public QObject {
         for (auto* item : page->findChildren<faifo::NavItem*>())
             if (item->isVisibleTo(page))
                 sections.append(item->text());
-        QCOMPARE(sections,
-                 (QStringList{QStringLiteral("Appearance"), QStringLiteral("Typography")}));
+        QCOMPARE(sections, (QStringList{QStringLiteral("Appearance"), QStringLiteral("Typography"),
+                                        QStringLiteral("Terminal")}));
         QVERIFY(page->findChild<QWidget*>(QStringLiteral("agentConversationWidth")) == nullptr);
         QVERIFY(page->findChild<QWidget*>(QStringLiteral("interfaceZoom"))->isVisibleTo(page));
 

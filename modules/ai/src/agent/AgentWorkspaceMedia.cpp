@@ -251,6 +251,9 @@ void AgentWorkspaceView::addAttachments(const QStringList& paths) {
 }
 
 QUrl AgentWorkspaceView::messageBaseUrl() const {
+    // ADR 0144: nothing another machine's message names resolves to a file here.
+    if (onOtherMachine())
+        return QUrl(QStringLiteral("faifocode-machine:/"));
     return QUrl::fromLocalFile(activePath_ + QDir::separator());
 }
 
@@ -377,8 +380,8 @@ bool AgentWorkspaceView::mermaidRendered(const QString& messageKey, const int or
 }
 
 QString AgentWorkspaceView::renderChatMarkdown(const QString& source, const QString& messageKey) {
-    const QString markdown =
-        agent_message::qtMarkdownSource(chat_markdown::prepareForDisplay(source));
+    const QString markdown = agent_message::qtMarkdownSource(
+        onOtherMachine() ? machineMarkdown(source) : chat_markdown::prepareForDisplay(source));
     if (!markdown.contains(QStringLiteral("mermaid"), Qt::CaseInsensitive)) {
         fenceOutcomes_.remove(messageKey);
         return markdown;
@@ -520,9 +523,7 @@ namespace {
 // An image name is a URL, a "~/" path or a plain path. QUrl reads "C:/dir/a.png" as scheme "c",
 // so a drive path is turned into a file URL first.
 QUrl imageNameUrl(const QString& name) {
-    const bool drivePath = name.size() >= 3 && name.at(0).isLetter() && name.at(1) == u':' &&
-                           (name.at(2) == u'/' || name.at(2) == u'\\');
-    return drivePath ? QUrl::fromLocalFile(name) : QUrl(name);
+    return isDrivePath(name) ? QUrl::fromLocalFile(name) : QUrl(name);
 }
 } // namespace
 
@@ -538,6 +539,13 @@ QUrl AgentWorkspaceView::messageImageAt(QObject* document, int position) const {
     if (!format.isImageFormat())
         return {};
     const QString name = format.toImageFormat().name();
+    if (onOtherMachine()) {
+        const QUrl shown(name);
+        return shown.isLocalFile() && !machineImageFile(shown) &&
+                       !mermaidImages_.contains(shown.toString())
+                   ? QUrl{}
+                   : shown;
+    }
     if (name.startsWith(QStringLiteral("~/")))
         return QUrl::fromLocalFile(QDir::home().filePath(name.mid(2)));
     return messageBaseUrl().resolved(imageNameUrl(name));
@@ -615,7 +623,7 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
     const QColor linkColor = recipe.link;
     applyTranscriptSyntax(textDocument, theme, colorScheme_.get());
     textDocument->setIndentWidth(px(recipe.listIndent));
-    fileLinks_.setRoot(activePath_.isEmpty() ? QString{} : executionPath());
+    fileLinks_.setRoot(activePath_.isEmpty() ? QString{} : executionPath(), onOtherMachine());
     styleTranscriptTables(textDocument, recipe, zoom, codePadding);
     for (auto block = textDocument->begin(); block.isValid(); block = block.next()) {
         bool containsImage = false;
@@ -628,7 +636,7 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
             containsImage = true;
             auto imageFormat = fragment.charFormat().toImageFormat();
             const QUrl source(imageFormat.name());
-            QUrl resolved = messageBaseUrl().resolved(source);
+            QUrl resolved = messageBaseUrl().resolved(imageNameUrl(imageFormat.name()));
             // A diagram, or what stands in for one, is drawn inside its own frame.
             const qreal diagramWidth = qMax(1.0, availableWidth - 2 * codePadding - 2);
             if (source.toString() == QStringLiteral("qrc:/agent/mermaid-placeholder.svg") ||
@@ -648,6 +656,9 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
                 cursor.setCharFormat(imageFormat);
                 continue;
             }
+            if (onOtherMachine() && !machineImageFile(resolved) &&
+                !mermaidImages_.contains(resolved.toString()))
+                continue;
             if (imageFormat.name().startsWith(QStringLiteral("~/"))) {
                 resolved = QUrl::fromLocalFile(QDir::home().filePath(imageFormat.name().mid(2)));
             }
@@ -981,17 +992,26 @@ QSize AgentWorkspaceView::messageImageSize(const QUrl& source) const {
 
 void AgentWorkspaceView::removeAttachment(int index) {
     if (index >= 0 && index < attachments_.size()) {
+        const QString path =
+            attachments_.at(index).toMap().value(QStringLiteral("path")).toString();
+        // The message left with it; the chip goes or stays with the machine's answer.
+        if (imageSendSubmitting(path))
+            return;
         attachments_.removeAt(index);
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);
+        settleImageSendAfterRemoval(path);
     }
 }
 
 void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVariantMap& options) {
-    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() ||
+    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() || imageSendActive() ||
         (prompt.trimmed().isEmpty() && attachments_.isEmpty()))
         return;
     QVariantMap submittedOptions = options;
+    // What the composer shows for this prompt, when a command wrote it differently.
+    const QString draft = submittedOptions.take(QStringLiteral("draft")).toString();
+    submittedDrafts_.insert(composerScope_, draft.isEmpty() ? prompt.trimmed() : draft);
     QVariantList referencedPaths;
     if (!referencedPathsForPrompt(prompt, referencedPaths))
         return;

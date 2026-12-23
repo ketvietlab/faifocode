@@ -3,6 +3,7 @@
 #include "FaifoTokens.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/ConversationListModel.h"
+#include "agent/MachineImages.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/theme/ColorScheme.h"
 #include <QProcess>
@@ -11,6 +12,7 @@
 
 #include "agent/CodexAppServer.h"
 #include "agent/FileReveal.h"
+#include "agent/QmlViewLoader.h"
 #include "agent/TranscriptNetworkPolicy.h"
 #include "agent/TranscriptTrace.h"
 #include "app/AppearanceSettings.h"
@@ -134,6 +136,8 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     conversationList_ = new ConversationListModel(this);
     // Transcript links resolve `Foo.cpp` against the same background listing as @ mentions.
     fileLinks_.setFileRequester([this] { refreshFileMentions(); });
+    connect(this, &AgentWorkspaceView::activePathChanged, this,
+            &AgentWorkspaceView::messageBaseUrlChanged);
     streamUpdateTimer_ = new QTimer(this);
     streamUpdateTimer_->setSingleShot(true);
     connect(streamUpdateTimer_, &QTimer::timeout, this,
@@ -172,7 +176,7 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     // FaifoTheme's font families are CONSTANT QML properties. Register the bundled
     // faces before the first component reads them, including standalone/Atlas hosts.
     static_cast<void>(InterfaceUiFont::resolvedFamily());
-    view_->setSource(QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
+    loadQmlView(view_, QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
     if (view_->rootObject())
         transcriptPolish_ = new TranscriptPolish(view_->rootObject());
     renderCacheCleanupTimer_ = new QTimer(this);
@@ -240,21 +244,27 @@ AgentWorkspaceView::~AgentWorkspaceView() {
     }
 }
 
+QString AgentWorkspaceView::worktreePath(const QString& path) const {
+    if (onOtherMachine() && !path.isEmpty())
+        return QDir::cleanPath(path);
+    return normalizedPath(path);
+}
+
 void AgentWorkspaceView::setWorktrees(const QVector<GitWorktree>& worktrees,
                                       const QString& activePath,
                                       const QSet<QString>& liveSessionPaths,
                                       const QSet<QString>& conversationPaths) {
     sourceWorktrees_ = worktrees;
-    const QString nextPath = normalizedPath(activePath);
+    const QString nextPath = worktreePath(activePath);
     const bool pathChanged = activePath_ != nextPath;
     activePath_ = nextPath;
     liveSessionPaths_.clear();
     for (const QString& path : liveSessionPaths) {
-        liveSessionPaths_.insert(normalizedPath(path));
+        liveSessionPaths_.insert(worktreePath(path));
     }
     conversationPaths_.clear();
     for (const QString& path : conversationPaths) {
-        conversationPaths_.insert(normalizedPath(path));
+        conversationPaths_.insert(worktreePath(path));
     }
     rebuildWorktreeModel();
     // Git status refreshes must not recursively rescan skill files on the GUI
@@ -267,7 +277,7 @@ void AgentWorkspaceView::setWorktrees(const QVector<GitWorktree>& worktrees,
 }
 
 void AgentWorkspaceView::setActivePath(const QString& path) {
-    const QString normalized = normalizedPath(path);
+    const QString normalized = worktreePath(path);
     if (activePath_ == normalized) {
         return;
     }
@@ -516,6 +526,8 @@ void AgentWorkspaceView::resetMessages(const QVariantList& messages,
     // leak into another conversation (including a warm A -> B -> A switch).
     flushStreamingMessages();
     const QString scope = conversationScope;
+    if (onOtherMachine())
+        machineImages()->setScope(scope);
     if (heldMessageScope_ != scope) {
         heldMessageScope_ = scope;
         heldMessageStates_.clear();
@@ -788,6 +800,11 @@ void AgentWorkspaceView::requestFileDiff(const QString& path, const qint64 curso
 
 QString AgentWorkspaceView::absoluteFilePath(const QString& path) const {
     const QUrl url(path);
+    // ADR 0144: another machine's path is only cleaned; this disk may hold a file of that name.
+    if (onOtherMachine())
+        return QDir::cleanPath(url.isLocalFile()       ? url.toLocalFile()
+                               : path.startsWith(u'/') ? path
+                                                       : executionPath() + u'/' + path);
     if (url.isLocalFile()) {
         return normalizedPath(url.toLocalFile());
     }
@@ -803,13 +820,13 @@ QString AgentWorkspaceView::displayFilePath(const QString& path) const {
         return path;
     }
 
-    QString worktreeRoot = normalizedPath(activePath_);
+    QString worktreeRoot = onOtherMachine() ? executionPath() : normalizedPath(activePath_);
     const auto isInside = [&absolutePath](const QString& root) {
         const QString relative = QDir(root).relativeFilePath(absolutePath);
         return relative != QStringLiteral("..") && !relative.startsWith(QStringLiteral("../")) &&
                !QDir::isAbsolutePath(relative);
     };
-    if (worktreeRoot.isEmpty() || !isInside(worktreeRoot)) {
+    if (!onOtherMachine() && (worktreeRoot.isEmpty() || !isInside(worktreeRoot))) {
         QDir candidate = QFileInfo(absolutePath).absoluteDir();
         while (!candidate.isRoot() &&
                !QFileInfo(candidate.filePath(QStringLiteral(".git"))).exists()) {
@@ -840,7 +857,7 @@ QString AgentWorkspaceView::revealFileActionText() const {
 }
 
 QString AgentWorkspaceView::revealableFilePath(const QString& path) const {
-    if (path.isEmpty() || transcriptOnly())
+    if (path.isEmpty() || onOtherMachine())
         return {};
     const QUrl url(path);
     if ((!url.scheme().isEmpty() && !url.isLocalFile() && !QDir::isAbsolutePath(path)) ||
@@ -870,7 +887,7 @@ constexpr int kPathStateLimit = 4096;
 
 bool AgentWorkspaceView::pathMissing(const QString& path) {
     // Another machine's paths are not on this disk; they are not missing there.
-    if (path.isEmpty() || transcriptOnly())
+    if (path.isEmpty() || onOtherMachine())
         return false;
     const QUrl url(path);
     if (!url.scheme().isEmpty() && !url.isLocalFile() && !QDir::isAbsolutePath(path))
@@ -1041,6 +1058,7 @@ void AgentWorkspaceView::setComposerScope(const QString& scope) {
     attachmentDrafts_.insert(scope, attachments_);
     emit attachmentsChanged();
     emit composerScopeChanged();
+    emit imageSendChanged();
 }
 
 void AgentWorkspaceView::saveAttachmentDraft(const QString& scope) const {

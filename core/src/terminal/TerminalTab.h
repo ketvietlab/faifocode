@@ -1,6 +1,8 @@
 #pragma once
 
+#include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
+#include "terminal/TerminalTitle.h"
 
 #include <QElapsedTimer>
 #include <QTimer>
@@ -22,11 +24,23 @@ class TerminalTab final : public QWidget {
 
     [[nodiscard]] QString workingDirectory() const;
     [[nodiscard]] QString title() const;
+    // How the user named the tab. A custom title stays when a program sets its own. In a
+    // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
+    [[nodiscard]] const TerminalTitleSettings& titleSettings() const { return titleSettings_; }
+    void setTitleSettings(const TerminalTitleSettings& settings);
+    // The title without the custom text, for a field that offers to replace it.
+    [[nodiscard]] QString automaticTitle() const;
+    [[nodiscard]] const TerminalSession& session() const { return session_; }
     [[nodiscard]] TerminalView* view() const noexcept;
 
     void start();
     void setDirectoryBeforeStart(const QString& path);
     [[nodiscard]] bool isRunning() const { return session_.isRunning(); }
+    // The scrollback limit applies at once; what the tab runs applies from its next start or
+    // restart. The owner draws the profile's colors and text (applyColorScheme, setTypography),
+    // since both depend on the app too. A tab without a profile runs the login shell.
+    void setProfile(const TerminalProfile& profile);
+    [[nodiscard]] QString profileId() const { return profileId_; }
     bool restart();
     void stop();
     // Types `text` at the prompt as a paste, without Return, so the user decides to run it. Text
@@ -40,14 +54,20 @@ class TerminalTab final : public QWidget {
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    // The shell ended by itself; the tab stays until its owner closes it.
+    void exited(int exitCode);
 
   private:
-    void setTitle(const QString& title);
+    void setProgramTitle(const QString& title);
+    void refreshTitle();
+    void readRunningCommand();
     [[nodiscard]] QByteArray commandForPath(const QString& path);
     void typePendingTextWhenReady();
     [[nodiscard]] bool powerShellPromptVisible() const;
 
     TerminalSession session_;
+    QString profileId_;
+    TerminalLaunch launch_;
     TerminalView* terminal_{nullptr};
     QString workingDirectory_;
     QString pendingCommandPath_;
@@ -58,6 +78,8 @@ class TerminalTab final : public QWidget {
     QTimer runDeadline_;
     QElapsedTimer sinceStart_;
     bool shellReady_{false};
+    TerminalTitleSettings titleSettings_;
+    TerminalTitleSource titleSource_;
     QString title_;
     bool started_{false};
 };

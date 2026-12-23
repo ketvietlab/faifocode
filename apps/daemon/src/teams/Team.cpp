@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace faifocode::daemon::teams {
@@ -136,6 +137,41 @@ Decision decisionFromJson(const QJsonObject& json) {
             .answeredAt = json.value(QStringLiteral("answered_at")).toString(),
             .reason = json.value(QStringLiteral("reason")).toString(),
             .changedRevision = json.value(QStringLiteral("changed_revision")).toInteger()};
+}
+
+QJsonObject keptJson(const KeptVerdict& kept) {
+    QJsonObject json{{QStringLiteral("text"), kept.text},
+                     {QStringLiteral("serious"), kept.serious},
+                     {QStringLiteral("mandatory"), kept.mandatory},
+                     {QStringLiteral("no_findings"), kept.noFindings},
+                     {QStringLiteral("head"), kept.head},
+                     {QStringLiteral("posted"), kept.posted},
+                     {QStringLiteral("comment_url"), kept.commentUrl},
+                     {QStringLiteral("comment_error"), kept.commentError}};
+    if (kept.record)
+        json.insert(QStringLiteral("record"), review_policy::toJson(*kept.record));
+    return json;
+}
+
+std::optional<KeptVerdict> keptFromJson(const QJsonValue& value) {
+    const QJsonObject json = value.toObject();
+    if (json.isEmpty())
+        return std::nullopt;
+    // What cannot be read blocks: no answer is as grave as an unknown count.
+    constexpr int unknown = std::numeric_limits<int>::max();
+    KeptVerdict kept{.text = json.value(QStringLiteral("text")).toString(),
+                     .record = review_policy::fromJson(json.value(QStringLiteral("record"))),
+                     .serious = json.value(QStringLiteral("serious")).toInt(unknown),
+                     .mandatory = json.value(QStringLiteral("mandatory")).toInt(unknown),
+                     .noFindings = json.value(QStringLiteral("no_findings")).toBool(),
+                     .head = json.value(QStringLiteral("head")).toString(),
+                     .posted = json.value(QStringLiteral("posted")).toBool(),
+                     .commentUrl = json.value(QStringLiteral("comment_url")).toString(),
+                     .commentError = json.value(QStringLiteral("comment_error")).toString()};
+    if (!kept.record && (!kept.noFindings || json.contains(QStringLiteral("record"))))
+        kept.record = review_policy::Record{
+            .reviewer = QStringLiteral("unknown"), .round = 1, .legacy = true};
+    return kept;
 }
 
 } // namespace
@@ -521,10 +557,15 @@ QJsonObject toJson(const Team& team) {
     QStringList waiting = team.reviewQueue;
     const ReviewSlot* first = nullptr;
     for (const ReviewSlot& slot : team.reviews) {
-        reviews.append(QJsonObject{{QStringLiteral("reviewer"), slot.reviewer},
-                                   {QStringLiteral("reviewing"), slot.reviewing},
-                                   {QStringLiteral("reviewing_message"), slot.message},
-                                   {QStringLiteral("queue"), strings(slot.queue)}});
+        QJsonObject row{{QStringLiteral("reviewer"), slot.reviewer},
+                        {QStringLiteral("reviewing"), slot.reviewing},
+                        {QStringLiteral("reviewing_message"), slot.message},
+                        {QStringLiteral("queue"), strings(slot.queue)}};
+        if (slot.ungraded)
+            row.insert(QStringLiteral("ungraded"), keptJson(*slot.ungraded));
+        if (slot.posting)
+            row.insert(QStringLiteral("posting"), keptJson(*slot.posting));
+        reviews.append(row);
         waiting.append(slot.queue);
         if (!first && !slot.reviewing.isEmpty())
             first = &slot;
@@ -556,6 +597,8 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("context_reset_turns"), team.contextResetTurns},
         {QStringLiteral("context_reset_tokens"), team.contextResetTokens},
         {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
+        {QStringLiteral("leader_compact_tokens"), team.leaderCompactTokens},
+        {QStringLiteral("reviewer_compact_tokens"), team.reviewerCompactTokens},
         {QStringLiteral("contexts"), contexts},
         {QStringLiteral("plan_approved"), team.planApproved},
         {QStringLiteral("leader_started"), team.leaderStarted},
@@ -702,10 +745,21 @@ Team teamFromJson(const QJsonObject& json) {
                                                  resetTurns <= context_reset::maximumTurns)
                                  ? resetTurns
                                  : context_reset::defaultTurns;
-    const int resetTokens = json.value(QStringLiteral("context_reset_tokens"))
-                                .toInt(context_reset::defaultContextTokens);
-    if (resetTokens >= 0 && resetTokens <= context_reset::maximumContextTokens)
-        team.contextResetTokens = resetTokens;
+    // A team saved before these were settings keeps the limit it ran with, never Native.
+    const auto storedTokens = [&json](const QString& key, const int least, const int most) {
+        const int tokens = json.value(key).toInt(context_reset::storedContextTokens);
+        return tokens == 0 || (tokens >= least && tokens <= most)
+                   ? tokens
+                   : context_reset::storedContextTokens;
+    };
+    team.contextResetTokens =
+        storedTokens(QStringLiteral("context_reset_tokens"), 1, context_reset::maximumStoredTokens);
+    team.leaderCompactTokens =
+        storedTokens(QStringLiteral("leader_compact_tokens"), context_reset::minimumContextTokens,
+                     context_reset::maximumContextTokens);
+    team.reviewerCompactTokens =
+        storedTokens(QStringLiteral("reviewer_compact_tokens"), context_reset::minimumContextTokens,
+                     context_reset::maximumContextTokens);
     const int idleMinutes = json.value(QStringLiteral("context_reset_idle_minutes"))
                                 .toInt(context_reset::defaultIdleMinutes);
     team.contextResetIdleMinutes =
@@ -760,6 +814,8 @@ Team teamFromJson(const QJsonObject& json) {
                  .reviewing = slot.value(QStringLiteral("reviewing")).toString(),
                  .message = slot.value(QStringLiteral("reviewing_message")).toString(),
                  .queue = stringList(slot.value(QStringLiteral("queue")))});
+            team.reviews.last().ungraded = keptFromJson(slot.value(QStringLiteral("ungraded")));
+            team.reviews.last().posting = keptFromJson(slot.value(QStringLiteral("posting")));
         }
         team.reviewQueue = stringList(json.value(QStringLiteral("review_waiting")));
     }

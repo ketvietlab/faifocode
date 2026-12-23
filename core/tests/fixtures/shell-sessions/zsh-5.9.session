@@ -1,0 +1,10 @@
+[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell[0m[27m[24m[J]133;Atest> ]133;B[K[?2004heecho 'xin chào; 100%'[?2004l
+]133;C;cmdline_url=echo 'xin chào%3B 100%25'xin chào; 100%
+[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell[0m[27m[24m[J]133;Atest> ]133;B[K[?2004hlls /no-such-folder 2>/dev/null; sh -c 'exit 3'[?2004l
+]133;C;cmdline_url=ls /no-such-folder 2>/dev/null%3B sh -c 'exit 3'[1m[7m%[27m[1m[0m                                                                                ]133;D;3]7;file:///private/tmp/faifocode-shell[0m[27m[24m[J]133;Atest> ]133;B[K[?2004hccd 'dự án'[?2004l
+]133;C;cmdline_url=cd 'dự án'[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[0m[27m[24m[J]133;Atest> ]133;B[K[?2004hpprintf 'one\ntwo'[?2004l
+]133;C;cmdline_url=printf 'one\ntwo'one
+two[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[0m[27m[24m[J]133;Atest> ]133;B[K[?2004hpprintf '\033[?1049h\033]133;A\007\033]133;C\007inner\033[?1049l'[?2004l
+]133;C;cmdline_url=printf '\033[?1049h\033]133%3BA\007\033]133%3BC\007inner\033[?1049l'[?1049h]133;A]133;Cinner[?1049l[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[0m[27m[24m[J]133;Atest> ]133;B[K[?2004heecho last[?2004l
+]133;C;cmdline_url=echo lastlast
+[1m[7m%[27m[1m[0m                                                                                ]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[0m[27m[24m[J]133;Atest> ]133;B[K[?2004h

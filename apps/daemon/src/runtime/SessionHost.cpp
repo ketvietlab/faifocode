@@ -1,6 +1,8 @@
 #include "runtime/SessionHost.h"
+#include "ThisMachine.h"
+#include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
-#include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -209,23 +211,6 @@ QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QStri
                                              ? QStringLiteral("local")
                                              : (device.isEmpty() ? QString() : "relay:" + device));
     return request;
-}
-
-// Appends each provider's model list to `merged` in order; a provider that fails adds nothing.
-void appendModelLists(QList<ProviderAdapter*> providers, QJsonArray merged,
-                      std::function<void(const QJsonArray&)> done) {
-    if (providers.isEmpty()) {
-        done(merged);
-        return;
-    }
-    ProviderAdapter* const next = providers.takeFirst();
-    next->call(QStringLiteral("model/list"), {},
-               [providers = std::move(providers), merged = std::move(merged),
-                done = std::move(done)](const QJsonObject& result, const QString&) mutable {
-                   for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
-                       merged.append(value);
-                   appendModelLists(std::move(providers), std::move(merged), std::move(done));
-               });
 }
 
 bool isCanonicalAdapter(const QString& adapter) {
@@ -577,16 +562,22 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     initializeManagedTasks();
 }
 
+bool SessionHost::isLocalClient(const QString& clientId) { return localClient(clientId); }
+
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
     // Durable allocation receipts provide idempotency scoped to their owner, rather than
     // the ordinary global command-result cache. Authorize before any cache lookup.
-    if (type == "git.run")
+    if (type.startsWith("git."))
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    if (OwnerWorkspaceSearch::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Search requires deferred dispatch.")
+                   : error("forbidden", "Search requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -700,8 +691,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         // ADR 0144 "The new operations are for the owner only".
         if (!localClient(clientId))
             return error("forbidden", "File operations require the machine's local socket.");
-        result = OwnerWorkspaceFiles(journal_->worktreePaths())
-                     .handle(type, request.value("payload").toObject());
+        const OwnerWorkspaceFiles files(journal_->worktreePaths());
+        const auto payload = request.value("payload").toObject();
+        result = OwnerFileParts::handles(type)
+                     ? ownerFileParts_.handle(files, type, payload, clientId)
+                     : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -836,6 +830,25 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     });
 }
 
+void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                                   std::function<void(const QJsonArray&)> done) {
+    QPointer<ProviderAdapter> next;
+    while (next.isNull() && !providers.isEmpty())
+        next = providers.takeFirst();
+    if (next.isNull()) {
+        done(merged);
+        return;
+    }
+    next->call(
+        QStringLiteral("model/list"), {},
+        whileAlive([this, providers = std::move(providers), merged = std::move(merged),
+                    done = std::move(done)](const QJsonObject& result, const QString&) mutable {
+            for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray())
+                merged.append(value);
+            appendModelLists(std::move(providers), std::move(merged), std::move(done));
+        }));
+}
+
 void SessionHost::handleProviderQuery(
     const QJsonObject& request, std::function<void(const QJsonObject&, const QString&)> callback) {
     const QString type = request.value(QStringLiteral("message_type")).toString();
@@ -848,12 +861,12 @@ void SessionHost::handleProviderQuery(
         }
         adapter_->call(
             QStringLiteral("model/list"), params,
-            [this, callback = std::move(callback), cursor](QJsonObject result,
-                                                           const QString& providerError) {
+            whileAlive([this, callback = std::move(callback),
+                        cursor](QJsonObject result, const QString& providerError) {
                 if (providerError.isEmpty())
                     tagCodexModels(result);
                 // Other providers list everything on Codex's first page, in registry order.
-                QList<ProviderAdapter*> others;
+                QList<QPointer<ProviderAdapter>> others;
                 if (cursor.isEmpty())
                     for (ProviderAdapter* provider : std::as_const(providers_))
                         if (provider != adapter_ && provider->isAvailable())
@@ -874,7 +887,7 @@ void SessionHost::handleProviderQuery(
                     callback(response, {});
                 };
                 appendModelLists(others, result.value(QStringLiteral("data")).toArray(), finish);
-            });
+            }));
         return;
     }
     if (type == QStringLiteral("provider.configuration_catalog")) {
@@ -1785,6 +1798,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
         resumeManagedTaskWake(sessionId, it->stored.generation);
     it->startingTurn = true;
+    it->interruptPending = false;
     it->stopRequested = false;
     it->stoppedBy.clear();
     if (!compaction.isEmpty()) {
@@ -1853,6 +1867,9 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
         cursor = 0;
     if (cursor > session->stored.lastCursor)
         cursor = session->stored.lastCursor;
+    if (cursor < session->stored.lastCursor)
+        cursor = journal_->readThrough(session->stored.id, session->stored.generation,
+                                       qMax(cursor, session->stored.lastSeenCursor));
     if (!journal_->markSessionSeen(session->stored.id, session->stored.generation, cursor)) {
         // No row matched (should not happen after checkedSession) or journal error.
         if (!journal_->errorString().isEmpty())
@@ -1939,8 +1956,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
-    QDir(handoffDirectory(sessionId)).removeRecursively();
-    QDir(reviewScratchDirectory(sessionId)).removeRecursively();
+    path_links::removeRecursively(handoffDirectory(sessionId));
+    path_links::removeRecursively(reviewScratchDirectory(sessionId));
     deferredJournalBytes_ -= session->deferredJournalBytes;
     deferredJournalCount_ -= session->deferredJournal.size();
     sessions_.remove(sessionId);
@@ -2009,6 +2026,13 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to steer."));
     }
+    // The turn may have been replaced while the command was on its way. Clients that name none
+    // steer whichever turn runs.
+    const QString expectedTurn = payload.value(QStringLiteral("expected_turn_id")).toString();
+    if (!expectedTurn.isEmpty() && expectedTurn != session->stored.turnId)
+        return error(QStringLiteral("turn_changed"),
+                     QStringLiteral("The turn this was written for ended and another one is "
+                                    "running"));
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
     if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),
@@ -2070,17 +2094,19 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         // is recorded replays this instead of steering a second time.
         journal_->replaceCommandResult(
             commandId, error(QStringLiteral("steer_outcome_unknown"),
-                             QStringLiteral("The Mac did not learn whether the agent took this "
+                             QStringLiteral("The %1 did not learn whether the agent took this "
                                             "message. Check the conversation before sending it "
-                                            "again.")));
+                                            "again.")
+                                 .arg(faifocode::remote::machineNoun())));
         QTimer::singleShot(steerOutcomeTimeoutMs, this, [this, commandId, answered, outcome] {
             if (std::exchange(*answered, true))
                 return;
             outcome(journal_->commandResult(commandId));
         });
     }
-    auto finish = [this, sessionId, generation, displayText, images, commandId, turn, answered,
-                   outcome, agentOrigin](const QJsonObject&, const QString& providerError) {
+    auto finish = whileAlive([this, sessionId, generation, displayText, images, commandId, turn,
+                              answered, outcome,
+                              agentOrigin](const QJsonObject&, const QString& providerError) {
         QJsonObject result;
         if (providerError.isEmpty()) {
             result = ok({{QStringLiteral("accepted"), true}, {QStringLiteral("applied"), true}});
@@ -2118,7 +2144,7 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         journal_->replaceCommandResult(commandId, result);
         if (!std::exchange(*answered, true))
             outcome(result);
-    };
+    });
     if (agentOrigin.isEmpty())
         addAgentContext(*session, displayText, input, false);
     if (claude) {
@@ -2156,31 +2182,23 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
-    if (type == "git.run") {
-        if (!localClient(clientId)) {
+    if (type.startsWith("git.")) {
+        if (localClient(clientId))
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+        else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerWorkspaceSearch::handles(type)) {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Search requires the machine's local socket."));
             return;
         }
-        const QPointer<SessionHost> host(this);
-        const auto roots = journal_->worktreePaths();
-        const auto payload = request.value("payload").toObject();
-        const bool started = ownerWorkspaceGit_.tryStart([host, roots, payload, done] {
-            const auto reply = runOwnerWorkspaceGit(roots, payload);
-            if (host)
-                QMetaObject::invokeMethod(
-                    host.data(),
-                    [host, done, reply, payload] {
-                        if (!host)
-                            return;
-                        done(reply);
-                        if (reply.value("changed").toBool())
-                            emit host->noticeReady("workspace.git.changed",
-                                                   {{"path", payload.value("path")}});
-                    },
-                    Qt::QueuedConnection);
-        });
-        if (!started)
-            done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
+        if (ownerWorkspaceSearch_ == nullptr)
+            ownerWorkspaceSearch_ = new OwnerWorkspaceSearch(this);
+        ownerWorkspaceSearch_->handle(
+            type, request.value("payload").toObject(),
+            type == "search.start" ? journal_->worktreePaths() : QStringList{}, std::move(done));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {
@@ -2218,6 +2236,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     if (request.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("session.worktrees")) {
         sessionWorktreesDeferred(request, clientId, std::move(done));
+        return;
+    }
+    if (type.startsWith("session.setup.")) {
+        if (localClient(clientId) && ManagedTaskBridge::isSetupCommand(type))
+            setupCommand(request, std::move(done));
+        else
+            done(error("forbidden", "A worktree is set up from the local Desktop UI."));
         return;
     }
     if (isManagedTaskCommand(request.value("message_type").toString())) {
@@ -2312,12 +2337,21 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     session->postTurnCompactionCursor = 0;
     session->turnContextTokens = -1;
-    session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
-                             session->stored.state == QStringLiteral("running");
+    const bool stopping = session->startingTurn || !session->stored.turnId.isEmpty() ||
+                          session->stored.state == QStringLiteral("running");
+    const bool newStop = !std::exchange(session->stopRequested, stopping);
+    if (newStop) {
+        ++session->stopId;
+        session->openInterrupts = 0;
+    }
     // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.
     const bool byLeader =
         request.value(QStringLiteral("stopped_by")).toString() == QStringLiteral("leader");
-    session->stoppedBy = byLeader ? QStringLiteral("leader") : QString{};
+    // Once the user has asked for this Stop as well, it stays the user's, in either order.
+    if (!byLeader)
+        session->stoppedBy.clear();
+    else if (newStop)
+        session->stoppedBy = QStringLiteral("leader");
     if (byLeader && managedTasks_) {
         // The accepted interrupt fences the waiter, not the job or its future wake.
         managedTasks_->releaseStartReplies({sessionId, generation, {}});
@@ -2374,17 +2408,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
                              [](const QJsonObject&, const QString&) {});
             return ok({{QStringLiteral("accepted"), true}});
         }
-        const auto finish = [this, sessionId, generation](const QJsonObject&,
-                                                          const QString& providerError) {
-            auto it = sessions_.find(sessionId);
-            if (it != sessions_.end() && it->stored.generation == generation &&
-                !providerError.isEmpty()) {
-                appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                            {{QStringLiteral("message"), providerError}});
-            }
-        };
         target->call(QStringLiteral("turn/interrupt"), {{QStringLiteral("sessionId"), sessionId}},
-                     finish);
+                     interruptReply(*session));
         return ok({{QStringLiteral("accepted"), true}});
     }
     // Codex can likewise be between turn/start and its turn/started notification. The daemon
@@ -2400,15 +2425,7 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     adapter_->call(QStringLiteral("turn/interrupt"),
                    {{QStringLiteral("threadId"), session->stored.threadId},
                     {QStringLiteral("turnId"), session->stored.turnId}},
-                   [this, sessionId, generation](const QJsonObject&, const QString& providerError) {
-                       auto it = sessions_.find(sessionId);
-                       if (it != sessions_.end() && it->stored.generation == generation &&
-                           !providerError.isEmpty()) {
-                           // The turn keeps running when an interrupt fails.
-                           appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
-                                       {{QStringLiteral("message"), providerError}});
-                       }
-                   });
+                   interruptReply(*session));
     return ok({{QStringLiteral("accepted"), true}});
 }
 
@@ -2614,8 +2631,12 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         // Its completion already arrived: the turn is over, not running, and a Stop kept for
         // it has nothing left to stop.
         if (!startedTurnId.isEmpty() && startedTurnId == session->completedTurnId) {
-            session->startingTurn = false;
-            session->interruptPending = false;
+            // A later turn that is already starting keeps its own state and its own Stop.
+            if (session->stored.turnId.isEmpty() &&
+                session->stored.state != QStringLiteral("starting")) {
+                session->startingTurn = false;
+                session->interruptPending = false;
+            }
             return;
         }
         session->stored.turnId = startedTurnId;
@@ -2626,19 +2647,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             *session, QStringLiteral("turn.started"),
             {{QStringLiteral("turn_id"), session->stored.turnId},
              {QStringLiteral("source_turn_cursor"), session->submittedSourceCursor}});
-        if (std::exchange(session->interruptPending, false)) {
-            const QString sessionId = session->stored.id;
-            const qint64 generation = session->stored.generation;
-            QTimer::singleShot(0, this, [this, sessionId, generation] {
-                auto current = sessions_.find(sessionId);
-                if (current == sessions_.end() || current->stored.generation != generation ||
-                    current->stored.state != QStringLiteral("running")) {
-                    return;
-                }
-                (void)interrupt({{QStringLiteral("session_id"), sessionId},
-                                 {QStringLiteral("session_generation"), generation}});
-            });
-        }
+        sendKeptStop(*session);
         return;
     }
     if (method == QStringLiteral("item/agentMessage/delta")) {
@@ -3168,6 +3177,7 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     const QString sessionId = session.stored.id;
     const qint64 generation = session.stored.generation;
     const QPointer<SessionHost> alive(this);
+    keepReadPast(session, type, cursor);
     session.stored.lastCursor = cursor;
     if (type == QStringLiteral("user.message")) {
         ++session.stored.currentTurnSequence;
@@ -3426,20 +3436,7 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
                      {"context_revision", payload.value("context_revision")},
                      {"provenance", payload.value("provenance")},
                      {"source_turn_cursor", it->submittedSourceCursor}});
-        if (std::exchange(it->interruptPending, false)) {
-            const qint64 generation = it->stored.generation;
-            // Cursor emits turn.started immediately before it writes session/prompt. Queue the
-            // interrupt so ACP receives cancel after that prompt rather than before it exists.
-            QTimer::singleShot(0, this, [this, sessionId, generation] {
-                auto current = sessions_.find(sessionId);
-                if (current == sessions_.end() || current->stored.generation != generation ||
-                    current->stored.state != QStringLiteral("running")) {
-                    return;
-                }
-                (void)interrupt({{QStringLiteral("session_id"), sessionId},
-                                 {QStringLiteral("session_generation"), generation}});
-            });
-        }
+        sendKeptStop(*it);
         return;
     }
     if (type == QStringLiteral("turn.completed")) {

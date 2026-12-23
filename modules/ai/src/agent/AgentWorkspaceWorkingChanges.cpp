@@ -5,9 +5,11 @@
 
 namespace faifocode {
 namespace {
-QString checkoutPath(const QString& path) {
+QString checkoutPath(const QString& path, const bool otherMachine) {
     if (path.isEmpty())
         return {};
+    if (otherMachine)
+        return QDir::cleanPath(path);
     const QFileInfo info(path);
     const QString canonical = info.canonicalFilePath();
     return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
@@ -15,7 +17,7 @@ QString checkoutPath(const QString& path) {
 } // namespace
 
 void AgentWorkspaceView::setWorkingChanges(const QString& root, const QStringList& relativePaths) {
-    const QString checkout = checkoutPath(root);
+    const QString checkout = checkoutPath(root, onOtherMachine());
     const QSet<QString> changes(relativePaths.cbegin(), relativePaths.cend());
     if (checkout == workingChangesRoot_ && changes == workingChanges_)
         return;
@@ -31,7 +33,8 @@ void AgentWorkspaceView::executionCheckoutChanged() {
 }
 
 bool AgentWorkspaceView::hasUncommittedChange(const QStringList& paths) const {
-    if (workingChangesRoot_.isEmpty() || workingChangesRoot_ != checkoutPath(executionPath()))
+    if (workingChangesRoot_.isEmpty() ||
+        workingChangesRoot_ != checkoutPath(executionPath(), onOtherMachine()))
         return false;
     const QDir root(workingChangesRoot_);
     for (const QString& path : paths) {

@@ -75,11 +75,21 @@ qt_add_resources(faifocode_qt_mock mock_team_translations
 file(GLOB_RECURSE mock_qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS qml/*.qml qml/*.js)
 set_source_files_properties(qml/Fixtures.qml qml/TranscriptFixtures.qml PROPERTIES
                             QT_QML_SINGLETON_TYPE TRUE)
+# The logo's drawing, shared with the desktop app.
+foreach(theme light dark)
+    set_source_files_properties(../../core/assets/brand/faifocode-logo-${theme}.svg PROPERTIES
+                                QT_RESOURCE_ALIAS assets/faifocode-logo-${theme}.svg)
+endforeach()
+foreach(icon faifocode-app-icon.png faifocode-icon.svg faifocode-icon-dark.svg)
+    set_source_files_properties(../../assets/brand/${icon} PROPERTIES QT_RESOURCE_ALIAS assets/${icon})
+endforeach()
 qt_add_qml_module(faifocode_qt_mock
     URI FaifoCodeMock
     VERSION 1.0
     QML_FILES ${mock_qml}
-    RESOURCES assets/faifocode-mark-v2.png assets/faifocode-mark-v2-64.png assets/faifocode-mark-v2-128.png
+    RESOURCES ../../core/assets/brand/faifocode-logo-light.svg ../../core/assets/brand/faifocode-logo-dark.svg
+              ../../assets/brand/faifocode-app-icon.png ../../assets/brand/faifocode-icon.svg
+              ../../assets/brand/faifocode-icon-dark.svg
               assets/screenshot-sidebar.png assets/screenshot-editor.png
               assets/screenshot-settings.png
               assets/mermaid/shared-clock-light@2x.png assets/mermaid/shared-clock-dark@2x.png
@@ -142,7 +152,7 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview RequestDiff Attention PrStatus
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamContext TeamPlanning DiffReview RequestDiff Attention PrStatus
                   WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
@@ -159,7 +169,7 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME mock_scheduled_team_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --state=scheduled --check-state)
     set_tests_properties(mock_scheduled_team_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(panel new-team-repeat new-team-members)
+    foreach(panel new-team-repeat-invalid new-team-start-invalid new-team-members)
         add_test(NAME mock_${panel}_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --open=${panel} --check-state)
         set_tests_properties(mock_${panel}_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     endforeach()
@@ -209,4 +219,17 @@ if(BUILD_TESTING)
     add_flow_test(worktrees_narrow --screen=worktrees ${narrow})
     add_flow_test(rewind_light --screen=workspace --state=rewind --light)
     add_flow_test(rewind_narrow --screen=workspace --state=rewind ${narrow})
+    # Context limits: the settings dialog and New team by keyboard, a failed save and its retry,
+    # and every state without clipped or overflowing text.
+    foreach(panel team-context new-team-context team-review)
+        add_flow_test(${panel}_light --screen=teams --open=${panel} --light)
+        add_flow_test(${panel}_narrow --screen=teams --open=${panel} ${narrow})
+        add_flow_test(${panel}_vi --screen=teams --state=vi --open=${panel} ${narrow})
+    endforeach()
+    # A wrong start or repeat says so under its own field.
+    add_flow_test(new-team-repeat_light --screen=teams --open=new-team-repeat --light)
+    add_flow_test(new-team-repeat_narrow --screen=teams --open=new-team-repeat ${narrow})
+    add_flow_test(new-team-repeat_zoom --screen=teams --open=new-team-repeat --size=1024x640 --zoom=1.5 --light)
+    add_flow_test(team-review_zoom --screen=teams --open=team-review --size=1024x640 --zoom=1.5 --light)
+    add_flow_test(new-team-context_zoom --screen=teams --open=new-team-context --size=1024x900 --zoom=1.5 --light)
 endif()

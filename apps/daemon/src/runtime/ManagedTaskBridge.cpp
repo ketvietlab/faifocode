@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskBridge.h"
+#include "core/PathLinks.h"
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
@@ -47,7 +48,9 @@ QJsonObject remoteRefusal(runner::entry::RemoteJobPort* port, const BackgroundTa
 } // namespace
 
 ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
-    : QObject(host), host_(host), ledger_(host->journal_->backgroundTasks()) {
+    : QObject(host), host_(host), ledger_(host->journal_->backgroundTasks()),
+      approvals_(ledger_.database()) {
+    setupReads_.setMaxThreadCount(2);
     connect(host_, &SessionHost::eventReady, this, [this](const QJsonObject& event) {
         recordChildEvent(event);
         const auto type = event.value("event_type").toString();
@@ -59,6 +62,7 @@ ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
 }
 
 ManagedTaskBridge::~ManagedTaskBridge() {
+    setupReads_.waitForDone(); // its Git reads are bounded
     for (auto it = startReplies_.cbegin(); it != startReplies_.cend(); ++it)
         ledger_.releaseStartReply(it.key());
 }
@@ -86,9 +90,14 @@ bool ManagedTaskBridge::initialize(QString* error) {
         memoryDirectory_ = std::make_unique<QTemporaryDir>();
         directory = QFileInfo(memoryDirectory_->path()).canonicalFilePath();
     }
+#ifdef Q_OS_WIN
+    const QString executorName = QStringLiteral("/faifocode_job_executor.exe");
+#else
+    const QString executorName = QStringLiteral("/faifocode_job_executor");
+#endif
     runtime_ = std::make_unique<ManagedTaskRuntime>(
         ledger_, directory + "/background-jobs",
-        QCoreApplication::applicationDirPath() + "/faifocode_job_executor", this);
+        QCoreApplication::applicationDirPath() + executorName, this);
     runtime_->setCallbacks([this](const QJsonObject& task) { changed(task); },
                            [this](const QJsonObject& task, const QJsonObject& execution) {
                                requestPermission(task, execution);
@@ -97,6 +106,15 @@ bool ManagedTaskBridge::initialize(QString* error) {
                                createChild(task, execution);
                            },
                            [this](const QJsonObject& task) { stopChild(task); });
+    if (!approvals_.initialize(&error_)) {
+        *error = error_;
+        return false;
+    }
+    runtime_->setLaunchCheck([this](const QJsonObject& task) { return setupLaunchProblem(task); });
+    runtime_->setLaunchGate(
+        [this](const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer) {
+            return admitSetup(task, std::move(answer));
+        });
     auto* streams = host_->githubStreams();
     runtime_->setGitHubMonitor(
         {.read =
@@ -274,7 +292,8 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                                current->stored.effort,
                                [cwd](const QString& candidate) {
                                    return !cwd.isEmpty() &&
-                                          (candidate == cwd || candidate.startsWith(cwd + '/'));
+                                          (candidate == cwd || candidate.startsWith(cwd + '/')) &&
+                                          path_links::resolvesInside(candidate, cwd);
                                },
                                {}};
     context.executionPolicy = policy;

@@ -1,20 +1,4 @@
-# Windows builds only the snapshot library and its test: the rest of the runner is Linux-only
-# (apps/runner is not built there), and WorktreeSnapshotTest uses POSIX fixtures.
-if(WIN32)
-    qt_add_executable(faifocode_runner_snapshot_windows_tests WorktreeSnapshotWindowsTest.cpp)
-    faifocode_enable_warnings(faifocode_runner_snapshot_windows_tests)
-    target_link_libraries(faifocode_runner_snapshot_windows_tests PRIVATE Qt6::Test
-        faifocode_runner_snapshot)
-    add_test(NAME faifocode_runner_snapshot_windows_tests
-        COMMAND faifocode_runner_snapshot_windows_tests)
-    return()
-endif()
-
-# Runner worktree snapshots against the system git; temporary repositories only, no network.
-qt_add_executable(faifocode_runner_snapshot_tests WorktreeSnapshotTest.cpp)
-faifocode_enable_warnings(faifocode_runner_snapshot_tests)
-target_link_libraries(faifocode_runner_snapshot_tests PRIVATE Qt6::Test faifocode_runner_snapshot)
-add_test(NAME faifocode_runner_snapshot_tests COMMAND faifocode_runner_snapshot_tests)
+# The libraries of modules/runner, which the desktop's daemon uses on every platform.
 qt_add_executable(faifocode_runner_snapshot_store_tests SnapshotStoreTest.cpp)
 faifocode_enable_warnings(faifocode_runner_snapshot_store_tests)
 target_link_libraries(faifocode_runner_snapshot_store_tests PRIVATE Qt6::Test faifocode_runner_snapshot)
@@ -32,6 +16,23 @@ qt_add_executable(faifocode_runner_protocol_tests
 faifocode_enable_warnings(faifocode_runner_protocol_tests)
 target_link_libraries(faifocode_runner_protocol_tests PRIVATE Qt6::Test faifocode_runner_protocol)
 add_test(NAME faifocode_runner_protocol_tests COMMAND faifocode_runner_protocol_tests)
+
+# Windows builds no apps/runner, which is Linux-only, and WorktreeSnapshotTest uses POSIX fixtures.
+if(WIN32)
+    qt_add_executable(faifocode_runner_snapshot_windows_tests WorktreeSnapshotWindowsTest.cpp)
+    faifocode_enable_warnings(faifocode_runner_snapshot_windows_tests)
+    target_link_libraries(faifocode_runner_snapshot_windows_tests PRIVATE Qt6::Test
+        faifocode_runner_snapshot)
+    add_test(NAME faifocode_runner_snapshot_windows_tests
+        COMMAND faifocode_runner_snapshot_windows_tests)
+    return()
+endif()
+
+# Runner worktree snapshots against the system git; temporary repositories only, no network.
+qt_add_executable(faifocode_runner_snapshot_tests WorktreeSnapshotTest.cpp)
+faifocode_enable_warnings(faifocode_runner_snapshot_tests)
+target_link_libraries(faifocode_runner_snapshot_tests PRIVATE Qt6::Test faifocode_runner_snapshot)
+add_test(NAME faifocode_runner_snapshot_tests COMMAND faifocode_runner_snapshot_tests)
 
 # An in-process Relay on 127.0.0.1 for the runner, and for a desktop with the runner.
 add_library(faifocode_runner_fake_relay STATIC

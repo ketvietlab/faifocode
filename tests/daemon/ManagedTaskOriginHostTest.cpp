@@ -135,7 +135,7 @@ class ManagedTaskOriginHostTest final : public QObject {
   private slots:
     void dedicatedReplacementCanReuseItsPreviousProcessTurnId() {
         QTemporaryDir directory;
-        const auto executable = directory.filePath("fake-codex");
+        const auto executable = directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, directory.filePath("codex.log")));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         QVERIFY(seed(journal, directory.path(), "codex"));

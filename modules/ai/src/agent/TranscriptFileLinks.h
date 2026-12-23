@@ -16,7 +16,9 @@ namespace faifocode {
 // lists it in the background (`requester`) and hands it over with setFiles.
 class TranscriptFileLinks final {
   public:
-    void setRoot(const QString& root);
+    // With `otherMachine` the root is on another computer: nothing is looked up on this disk, and
+    // a path inside the root is a link whether or not the file is still there.
+    void setRoot(const QString& root, bool otherMachine = false);
     // Asked for a new listing of the current root when one is missing or old.
     void setFileRequester(std::function<void()> requester);
     // Entries of `root` from the background listing; folders end with '/'. Returns whether
@@ -28,9 +30,11 @@ class TranscriptFileLinks final {
   private:
     // `final` is false when the answer may change once the file list arrives.
     [[nodiscard]] QString resolve(const QString& path, bool* final);
+    [[nodiscard]] QString resolveOtherMachine(const QString& path) const;
     void requestFiles();
 
     QString root_;
+    bool otherMachine_{false};
     QHash<QString, QString> cache_;
     QStringList files_;
     bool filesListed_{false};

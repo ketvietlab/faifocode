@@ -335,8 +335,15 @@ void MainWindow::createActions() {
     editMenu->addSeparator();
     auto* settingsAction = editMenu->addAction(QStringLiteral("Settings…"));
     settingsAction->setMenuRole(QAction::PreferencesRole);
+    settingsAction->setObjectName(QStringLiteral("settingsAction"));
     settingsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(settingsAction, &QAction::triggered, this, &MainWindow::showSettings);
+    // The sidebar's user menu names the same keys, also after they change.
+    const auto nameKeys = [this, settingsAction] {
+        activityBar_->setSettingsShortcut(settingsAction->shortcut());
+    };
+    connect(settingsAction, &QAction::changed, activityBar_, nameKeys);
+    nameKeys();
     // ApplicationSpecificRole moves this into the macOS application menu, under About.
     auto* updatesAction = editMenu->addAction(QStringLiteral("Check for Updates…"));
     updatesAction->setObjectName(QStringLiteral("checkForUpdatesAction"));
@@ -449,10 +456,16 @@ void MainWindow::createActions() {
     });
 
     auto* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    // ⌃⌘S on macOS, as in the system's sidebar apps (Qt's Meta is the Control key there).
+#ifdef Q_OS_MACOS
+    // ⌃⌘S, as in the system's sidebar apps (Qt's Meta is the Control key there).
+    const QKeySequence sidebarKeys(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S);
+#else
+    // Not the macOS chord: Meta is the Windows key here, and Win+Ctrl+S belongs to the system.
+    const QKeySequence sidebarKeys(QStringLiteral("Ctrl+Alt+B"));
+#endif
     sidebarAction_ = viewMenu->addAction(faifo::Icons::icon(u"panel-left"), tr("Hide Sidebar"));
     sidebarAction_->setObjectName(QStringLiteral("toggleSidebarAction"));
-    sidebarAction_->setShortcut(QKeySequence(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S));
+    sidebarAction_->setShortcut(sidebarKeys);
     connect(sidebarAction_, &QAction::triggered, this, [this] { setSidebarOpen(!sidebarOpen_); });
     viewMenu->addSeparator();
     explorerAction_ = viewMenu->addAction(QStringLiteral("Explorer"));
@@ -607,6 +620,7 @@ void MainWindow::createActions() {
     fullScreenAction_->setShortcut(QKeySequence::FullScreen);
     connect(fullScreenAction_, &QAction::toggled, this, &MainWindow::setFullScreen);
     distractionFreeAction_ = viewMenu->addAction(QStringLiteral("Distraction-Free Mode"));
+    distractionFreeAction_->setObjectName(QStringLiteral("distractionFreeAction"));
     distractionFreeAction_->setCheckable(true);
     distractionFreeAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+K, Z")));
     connect(distractionFreeAction_, &QAction::toggled, this, &MainWindow::setDistractionFree);

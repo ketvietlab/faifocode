@@ -35,9 +35,15 @@ RemoteJobEntry::RemoteJobEntry(remote::RemoteJobs& jobs) : jobs_(jobs) {
         if (ports_.changed)
             ports_.changed(record.taskId);
     });
+    jobs_.coordinator().setLaunchCheck([this](const QString& taskId) {
+        return ports_.launchCheck ? ports_.launchCheck(taskId) : QString();
+    });
 }
 
-RemoteJobEntry::~RemoteJobEntry() { jobs_.setChanged({}); }
+RemoteJobEntry::~RemoteJobEntry() {
+    jobs_.setChanged({});
+    jobs_.coordinator().setLaunchCheck({});
+}
 
 QJsonObject RemoteJobEntry::admit(const BackgroundTaskIntent& intent,
                                   const QJsonObject& execution) const {

@@ -4,6 +4,7 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -69,11 +70,17 @@ class WorkspaceFileSystem : public QObject {
     [[nodiscard]] virtual Result rename(const QString& from, const QString& to) = 0;
     [[nodiscard]] virtual Result moveToTrash(const QString& path) = 0;
     [[nodiscard]] virtual Result makeDirectory(const QString& path) = 0;
+    // The folders whose entries the Explorer holds now, each time that set may have changed. An
+    // implementation that can watch them reports their changes with the signals below.
+    virtual void showDirectories(const QStringList& directories) { Q_UNUSED(directories) }
 
   signals:
-    // Emitted by the implementation after it created, renamed, removed or wrote an entry of
-    // `directory`, so the Explorer lists it again.
+    // An entry of `directory` was created, renamed, removed or written, by this window or by
+    // anything else on the machine, so the Explorer lists it again.
     void directoryChanged(const QString& directory);
+    // Changes may have been missed, for example while the machine was disconnected: everything
+    // shown is read again.
+    void contentsUnknown();
 };
 
 } // namespace faifocode

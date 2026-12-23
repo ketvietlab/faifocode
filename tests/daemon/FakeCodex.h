@@ -13,6 +13,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     QString escapedLog = logPath;
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
+    // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
 import json, os, shlex, sys, threading, time
 
@@ -61,8 +62,26 @@ def emit(value):
         print(json.dumps(value), flush=True)
 
 def log(value):
-    with open(log_path, 'a', encoding='utf-8') as output:
-        output.write(value + '\n')
+    # The catalog process and the per-conversation processes share this file and may log at
+    # once. A Windows append seeks to the end and then writes, so one line can overwrite
+    # another; a handle with only FILE_APPEND_DATA access appends atomically.
+    data = (value + os.linesep).encode('utf-8')
+    if os.name != 'nt':
+        with open(log_path, 'ab') as output:
+            output.write(data)
+        return
+    import ctypes, msvcrt
+    from ctypes import wintypes
+    create = ctypes.WinDLL('kernel32', use_last_error=True).CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    # FILE_APPEND_DATA, shared for read, write and delete, OPEN_ALWAYS.
+    handle = create(log_path, 0x0004, 0x0007, None, 4, 0x0080, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    with open(msvcrt.open_osfhandle(handle, 0), 'wb', buffering=0) as output:
+        output.write(data)
 
 log('args:' + json.dumps(sys.argv[1:]))
 default_mode_request_user_input = (
@@ -157,6 +176,9 @@ for line in sys.stdin:
         turns += 1
         thread_id = message['params']['threadId']
         turn_id = 'turn-' + str(turns)
+        # A restarted process counts from 1 again; real ids never repeat.
+        if os.environ.get('FAIFOCODE_FAKE_CODEX_UNIQUE_TURNS'):
+            turn_id += '-' + str(os.getpid())
         text = message['params']['input'][0]['text']
         previews.setdefault(thread_id, text)
         log('turn:' + thread_id)
@@ -175,6 +197,17 @@ for line in sys.stdin:
                     'threadId': thread_id, 'turn': {'id': turn_id}}})
                 finish(thread_id, turn_id)
             threading.Timer(0.6, late_start).start()
+            continue
+        if text == 'held-start':
+            # turn/started follows once the test makes the file; the turn then runs until stopped.
+            emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
+            def held_start(thread_id=thread_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                held_compactions[turn_id] = thread_id
+                emit({'method': 'turn/started', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id}}})
+            threading.Thread(target=held_start, daemon=True).start()
             continue
         if text == 'fail-start':
             # turn/start fails after a moment, without a turn/started notification.
@@ -209,6 +242,9 @@ for line in sys.stdin:
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
+            continue
+        if text == 'hang-until-stopped':
+            held_compactions[turn_id] = thread_id
             continue
         if text == 'reconnect-image':
             image = next(block['path'] for block in message['params']['input']
@@ -316,7 +352,8 @@ for line in sys.stdin:
             emit({'id': request_id, 'method': 'item/commandExecution/requestApproval',
                   'params': {'threadId': thread_id, 'itemId': 'command-' + turn_id,
                              'command': ['echo', 'approved'], 'reason': 'test'}})
-        elif text == 'mcp-requests':
+)PY"
+                                             R"PY(        elif text == 'mcp-requests':
             # Browser tool approval, an unsupported request, then another server's approval.
             # The turn finishes once the other server's approval is answered.
             base = 800 + turns * 10
@@ -432,6 +469,16 @@ for line in sys.stdin:
                 'threadId': thread_id, 'turnId': turn_id, 'willRetry': False,
                 'error': {'message': 'Fixture compaction failed before turn/started'}}})
             continue
+        if os.path.exists(log_path + '.held-start-compact'):
+            # turn/started follows once the test makes the file; it then runs until stopped.
+            def held_compact(thread_id=thread_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                held_compactions[turn_id] = thread_id
+                emit({'method': 'turn/started', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
+            threading.Thread(target=held_compact, daemon=True).start()
+            continue
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
         if os.path.exists(log_path + '.hold-compact'):
@@ -452,6 +499,10 @@ for line in sys.stdin:
     elif method == 'turn/steer' or method == 'turn/interrupt':
         if method == 'turn/interrupt':
             log('interrupt:' + str(message['params'].get('turnId')))
+            if os.path.exists(log_path + '.refuse-interrupt'):
+                emit({'id': message_id, 'error': {'code': -32000,
+                                                  'message': 'The stop was refused.'}})
+                continue
         elif os.environ.get('FAIFOCODE_FAKE_CODEX_LOG_INPUT'):
             log('steer-input:' + json.dumps(message['params'].get('input', [])))
         emit({'id': message_id, 'result': {}})

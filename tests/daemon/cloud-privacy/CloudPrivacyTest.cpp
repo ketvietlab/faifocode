@@ -2,6 +2,7 @@
 #include "FakeTransport.h"
 #include "MemoryCredentials.h"
 #include "SidebarRepository.h"
+#include "ThisMachine.h"
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlSupport.h"
 #include "cloud/CloudEventProjection.h"
@@ -445,7 +446,19 @@ class CloudPrivacyTest final : public QObject {
                      .value("error_code")
                      .toString(),
                  QString("unknown_operation"));
+        for (const auto* kind : {"fs.read_part", "fs.write_begin", "fs.write_part",
+                                 "fs.write_commit", "fs.write_abort"})
+            QCOMPARE(call(QStringLiteral("phone-%1").arg(QLatin1String(kind)), kind,
+                          {{"path", root + "/notes.md"}})
+                         .value("error_code")
+                         .toString(),
+                     QString("unknown_operation"));
         QCOMPARE(call("phone-git", "git.run", {{"path", root}}).value("error_code").toString(),
+                 QString("unknown_operation"));
+        QCOMPARE(call("phone-text-search", "search.start",
+                      {{"path", root}, {"search_id", "phone"}, {"kind", "files"}})
+                     .value("error_code")
+                     .toString(),
                  QString("unknown_operation"));
     }
 
@@ -2934,8 +2947,10 @@ class CloudPrivacyTest final : public QObject {
             Access::expireSenderKeys(*c.client);
         }
         QTRY_COMPARE(answers.size(), 3);
-        QCOMPARE(answers.at(0).second, QStringLiteral("The sender is not paired with this Mac."));
-        QCOMPARE(answers.at(1).second, QStringLiteral("The sender is not paired with this Mac."));
+        QCOMPARE(answers.at(0).second, QStringLiteral("The sender is not paired with this %1.")
+                                           .arg(faifocode::remote::machineNoun()));
+        QCOMPARE(answers.at(1).second, QStringLiteral("The sender is not paired with this %1.")
+                                           .arg(faifocode::remote::machineNoun()));
         QVERIFY(answers.at(2).second.isEmpty());
         QCOMPARE(answers.at(2).first.value("signingPublicKey"), phone.value("signingPublicKey"));
     }
@@ -3094,11 +3109,13 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(Access::pins(*c.client).refusal("phone", 1, relay),
                  QStringLiteral("its keys are not the ones pinned"));
         QCOMPARE(Access::pins(*c.client).refusal("phone", 2, phone),
-                 QStringLiteral("no pin for this device among the 1 this Mac trusts"));
+                 QStringLiteral("no pin for this device among the 1 this %1 trusts")
+                     .arg(faifocode::remote::machineNoun()));
         QVERIFY(Access::pins(*c.client).unpin("phone"));
         QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, phone));
         QCOMPARE(Access::pins(*c.client).refusal("phone", 1, phone),
-                 QStringLiteral("this Mac trusts no device; pair it again"));
+                 QStringLiteral("this %1 trusts no device; pair it again")
+                     .arg(faifocode::remote::machineNoun()));
     }
 
     // ADR "Pairing without a second approval": the code's holder is approved without a click.

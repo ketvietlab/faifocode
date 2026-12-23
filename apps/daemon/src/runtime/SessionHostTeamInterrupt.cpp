@@ -50,9 +50,11 @@ QJsonObject SessionHost::teamMemberInterrupt(const QString& leaderSession,
     QStringList lines{
         QStringLiteral("Priority message from the leader (interrupt: %1).").arg(reason)};
     if (running)
-        lines << QStringLiteral("The leader stopped your previous turn to send it. Your worktree "
-                                "and your task state are unchanged; uncommitted files are still "
-                                "there. Read the message, then continue from where it says.");
+        // A provider that refuses the stop gets this in the turn that goes on.
+        lines << QStringLiteral("The leader asked to stop your turn to send it, so a command may "
+                                "have been cut off. Your worktree and your task state are "
+                                "unchanged; uncommitted files are still there. Read the message, "
+                                "then continue from where it says.");
     lines << QString{} << text;
     // Stored first, so the next batch has it ahead of what is queued.
     QString messageId;

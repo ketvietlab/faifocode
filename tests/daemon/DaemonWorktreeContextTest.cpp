@@ -3,6 +3,7 @@
 #include "FakeCursor.h"
 #include "LocalOwnerRequest.h"
 #include "TestPaths.h"
+#include "TestSymlink.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
@@ -18,6 +19,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSqlQuery>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -1327,6 +1329,49 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(moved.value("current_branch").toString(), QStringLiteral("feature"));
     }
 
+#if !defined(Q_OS_WIN) // The stand-in for git is a shell script.
+    // The folder becomes a link to another repository after it was identified and before its
+    // worktrees are listed. Recording that list would refuse the other one's conversations.
+    void aFolderReplacedWhileItIsListedEnrolsNothing() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const QString other = QFileInfo(f.directory.path()).canonicalFilePath() + "/other";
+        QVERIFY(QDir().mkpath(other));
+        QVERIFY(git(other, {"init", "-b", "main"}));
+        const QString away = f.a + "-away";
+        const QString armed = f.directory.filePath("armed");
+        const QString bin = f.directory.filePath("bin");
+        QVERIFY(QDir().mkpath(bin));
+        QFile script(bin + "/git");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\n"
+                                    "if [ \"$1 $2\" = 'worktree list' ] && [ -e '%1' ]; then\n"
+                                    "  rm '%1' && mv '%2' '%3' && ln -s '%4' '%2' && cd '%2'\n"
+                                    "fi\n"
+                                    "exec '%5' \"$@\"\n")
+                         .arg(armed, f.a, away, other, QStandardPaths::findExecutable("git"))
+                         .toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        qputenv("PATH", QFile::encodeName(bin) + ':' + path);
+
+        QFile arm(armed);
+        QVERIFY(arm.open(QIODevice::WriteOnly));
+        arm.close();
+        const auto replaced = f.call("session.worktrees", "replaced");
+        QVERIFY(!QFile::exists(armed));
+        QCOMPARE(replaced.value("error_code").toString(), QString("worktree_unavailable"));
+        QVERIFY(!f.journal->worktreeRepositories().contains(other));
+
+        QVERIFY(QFile::remove(f.a));
+        QVERIFY(QDir().rename(away, f.a));
+        QVERIFY(f.call("session.worktrees", "back").value("ok").toBool());
+    }
+#endif
+
     // ADR 0105: the desktop picker lists another repository's worktrees before choosing one.
     void listsAnotherRepositoryWithoutSwitchingOrEnrollingIt() {
         Fixture f;
@@ -1764,7 +1809,8 @@ class DaemonWorktreeContextTest final : public QObject {
         // The checkout moves to another volume and a link takes its old place.
         const auto after = f.directory.filePath("after-move");
         QVERIFY(QDir().rename(before, after));
-        QVERIFY(QFile::link(after, before));
+        const auto linked = faifocode::test::createSymlink(after, before, true);
+        QVERIFY2(linked.isEmpty(), qPrintable(linked));
         const auto resolved = QFileInfo(after).canonicalFilePath();
         QVERIFY(resolved != recorded);
         for (const auto& path : {resolved, recorded}) {

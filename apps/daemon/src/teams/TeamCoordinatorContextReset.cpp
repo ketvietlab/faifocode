@@ -7,6 +7,8 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
+#include <QLocale>
+
 namespace faifocode::daemon::teams {
 
 std::optional<TeamCoordinator::ContextResetPlan>
@@ -108,56 +110,51 @@ bool TeamCoordinator::managesContext(const QString& sessionId) const {
 
 std::optional<TeamError> TeamCoordinator::changeContextReset(Team& team, const QJsonObject& changes,
                                                              QList<Update>& updates) {
-    QString mode = team.contextReset;
-    int turns = team.contextResetTurns;
-    int tokens = team.contextResetTokens;
-    int idleMinutes = team.contextResetIdleMinutes;
+    const Team before = team;
     if (changes.contains(QStringLiteral("context_reset")))
-        if (auto invalid =
-                rules::validContextReset(changes.value(QStringLiteral("context_reset")), &mode))
+        if (auto invalid = rules::validContextReset(changes.value(QStringLiteral("context_reset")),
+                                                    &team.contextReset))
             return invalid;
-    if (changes.contains(QStringLiteral("context_reset_turns")))
-        if (auto invalid = rules::validContextResetTurns(
-                changes.value(QStringLiteral("context_reset_turns")), &turns))
-            return invalid;
-    if (changes.contains(QStringLiteral("context_reset_idle_minutes")))
-        if (auto invalid = rules::validContextResetIdleMinutes(
-                changes.value(QStringLiteral("context_reset_idle_minutes")), &idleMinutes))
-            return invalid;
-    if (changes.contains(QStringLiteral("context_reset_tokens"))) {
-        tokens = changes.value(QStringLiteral("context_reset_tokens")).toInt(-1);
-        if (tokens < 0 || tokens > context_reset::maximumContextTokens)
-            return TeamError{
-                QStringLiteral("invalid_payload"),
-                QStringLiteral("Context reset tokens must be a whole number from 0 to %1.")
-                    .arg(context_reset::maximumContextTokens)};
-    }
-    if (mode == team.contextReset && turns == team.contextResetTurns &&
-        idleMinutes == team.contextResetIdleMinutes && tokens == team.contextResetTokens)
-        return std::nullopt;
-    updates.append(
-        {.kind = QStringLiteral("context_reset"),
-         .text = (turns > 0
-                      ? QStringLiteral("Context reset: %1, threshold %2 turns").arg(mode).arg(turns)
-                      : QStringLiteral("Context reset: %1, no turn threshold").arg(mode)) +
-                 (idleMinutes > 0 ? QStringLiteral(", cold cache after %1 minutes").arg(idleMinutes)
-                                  : QStringLiteral(", no cold cache reset")) +
-                 (tokens > 0 ? QStringLiteral(", size threshold %1 tokens.").arg(tokens)
-                             : QStringLiteral(", no size threshold.")),
-         .taskId = {},
-         .actionable = false,
-         .data = {{QStringLiteral("from"), team.contextReset},
-                  {QStringLiteral("to"), mode},
-                  {QStringLiteral("turns_from"), team.contextResetTurns},
-                  {QStringLiteral("turns_to"), turns},
-                  {QStringLiteral("idle_minutes_from"), team.contextResetIdleMinutes},
-                  {QStringLiteral("idle_minutes_to"), idleMinutes},
-                  {QStringLiteral("tokens_from"), team.contextResetTokens},
-                  {QStringLiteral("tokens_to"), tokens}}});
-    team.contextReset = mode;
-    team.contextResetTurns = turns;
-    team.contextResetTokens = tokens;
-    team.contextResetIdleMinutes = idleMinutes;
+    if (auto invalid = rules::readContextLimits(changes, team))
+        return invalid;
+    QStringList said;
+    QJsonObject data;
+    const auto note = [&](const QString& what, const QString& key, const auto from, const auto to,
+                          const auto& name) {
+        data.insert(key.isEmpty() ? QStringLiteral("from") : key + QStringLiteral("_from"), from);
+        data.insert(key.isEmpty() ? QStringLiteral("to") : key + QStringLiteral("_to"), to);
+        if (from != to)
+            said << QStringLiteral("%1 %2 → %3").arg(what, name(from), name(to));
+    };
+    const auto tokens = [](const int value) {
+        return value == 0
+                   ? QStringLiteral("Native")
+                   : QStringLiteral("%1 tokens").arg(QLocale(QLocale::English).toString(value));
+    };
+    const auto counted = [](const QString& unit) {
+        return [unit](const int value) {
+            return value == 0 ? QStringLiteral("off") : QStringLiteral("%1 ").arg(value) + unit;
+        };
+    };
+    note(QStringLiteral("reset rule"), {}, before.contextReset, team.contextReset,
+         [](const QString& mode) { return mode; });
+    note(QStringLiteral("leader"), QStringLiteral("leader_tokens"), before.leaderCompactTokens,
+         team.leaderCompactTokens, tokens);
+    note(QStringLiteral("developers"), QStringLiteral("tokens"), before.contextResetTokens,
+         team.contextResetTokens, tokens);
+    note(QStringLiteral("reviewers"), QStringLiteral("reviewer_tokens"),
+         before.reviewerCompactTokens, team.reviewerCompactTokens, tokens);
+    note(QStringLiteral("developers' turns"), QStringLiteral("turns"), before.contextResetTurns,
+         team.contextResetTurns, counted(QStringLiteral("turns")));
+    note(QStringLiteral("developers' rest"), QStringLiteral("idle_minutes"),
+         before.contextResetIdleMinutes, team.contextResetIdleMinutes,
+         counted(QStringLiteral("minutes")));
+    if (!said.isEmpty())
+        updates.append({.kind = QStringLiteral("context_reset"),
+                        .text = QStringLiteral("Context limits: %1.").arg(said.join(u"; ")),
+                        .taskId = {},
+                        .actionable = false,
+                        .data = data});
     return std::nullopt;
 }
 

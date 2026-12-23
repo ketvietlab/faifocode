@@ -1,5 +1,7 @@
 #pragma once
 
+#include "terminal/TerminalLaunch.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QString>
@@ -19,7 +21,10 @@ class PtyProcess final : public QObject {
 
     [[nodiscard]] bool isRunning() const noexcept;
     [[nodiscard]] QString shellPath() const;
+    [[nodiscard]] QString terminalDevice() const;
 
+    // What the next start() runs; a running shell is not affected.
+    void setLaunch(const TerminalLaunch& launch);
     bool start(const QString& workingDirectory, int rows, int columns);
     void send(const QByteArray& bytes);
     void resizeTerminal(int rows, int columns);

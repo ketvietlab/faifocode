@@ -1,6 +1,7 @@
 #include "agent/ChatMarkdown.h"
 #include "ui/theme/SchemeDocumentSyntax.h"
 
+#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
@@ -146,9 +147,40 @@ qsizetype bareUrlEnd(const QString& text, const qsizetype start) {
     return parsed.isValid() && !parsed.host().isEmpty() ? start + candidate.size() : start;
 }
 
+// `link` is "[label](destination …)", "[label][reference]" or "[reference]".
+QString rewrittenImage(const QString& link, const ImageRewriter& image,
+                       const QHash<QString, QString>& destinations) {
+    qsizetype labelEnd = 0;
+    int depth = 0;
+    for (; labelEnd < link.size(); ++labelEnd) {
+        const QChar character = link.at(labelEnd);
+        if (character == u'\\')
+            ++labelEnd;
+        else if (character == u'[')
+            ++depth;
+        else if (character == u']' && --depth == 0)
+            break;
+    }
+    const QString label = link.mid(1, labelEnd - 1);
+    const QString rest = link.mid(labelEnd + 1);
+    QString destination;
+    if (rest.startsWith(u'(')) {
+        destination = rest.mid(1, rest.size() - 2).trimmed();
+        destination = destination.startsWith(u'<')
+                          ? destination.mid(1, destination.indexOf(u'>') - 1)
+                          : destination.section(QRegularExpression(QStringLiteral(R"(\s)")), 0, 0);
+    } else {
+        const QString reference = rest.size() > 2 ? rest.mid(1, rest.size() - 2) : label;
+        destination = destinations.value(reference.simplified().toCaseFolded());
+    }
+    static const QRegularExpression escape(QStringLiteral(R"(\\([!-/:-@\[-`{-~]))"));
+    return image(label, destination.replace(escape, QStringLiteral("\\1")));
+}
+
 // One paragraph of inline Markdown, which may span several lines. A code span cannot cross a
 // blank line, so an unmatched backtick run only reaches the end of its paragraph.
-QString transformInline(const QString& text, const bool linkify, const QSet<QString>& references) {
+QString transformInline(const QString& text, const bool linkify, const QSet<QString>& references,
+                        const ImageRewriter& image, const QHash<QString, QString>& destinations) {
     QString output;
     output.reserve(text.size() + 8);
     const qsizetype size = text.size();
@@ -181,7 +213,9 @@ QString transformInline(const QString& text, const bool linkify, const QSet<QStr
                 const qsizetype end = markdownLinkEnd(text, index + 1, references);
                 if (end > index + 1) {
                     const QString link = text.mid(index + 1, end - index - 1);
-                    output += remoteDestination(link) ? link : u'!' + link;
+                    output += remoteDestination(link) ? link
+                              : image                 ? rewrittenImage(link, image, destinations)
+                                                      : u'!' + link;
                     index = end;
                     continue;
                 }
@@ -244,14 +278,26 @@ QString transformInline(const QString& text, const bool linkify, const QSet<QStr
     return output;
 }
 
-QString transformProse(const QString& markdown, const bool linkify) {
+QString transformProse(const QString& markdown, const bool linkify,
+                       const ImageRewriter& image = {}) {
     QSet<QString> references;
+    QHash<QString, QString> destinations;
     if (linkify) {
-        static const QRegularExpression definition(QStringLiteral(R"(^ {0,3}\[([^\]\n]+)\]:)"),
-                                                   QRegularExpression::MultilineOption);
+        static const QRegularExpression definition(
+            QStringLiteral(R"(^ {0,3}\[([^\]\n]+)\]:\s*(<[^>\n]*>|\S*))"),
+            QRegularExpression::MultilineOption);
         auto matches = definition.globalMatch(markdown);
-        while (matches.hasNext())
-            references.insert(matches.next().captured(1).simplified().toCaseFolded());
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            const QString name = match.captured(1).simplified().toCaseFolded();
+            QString destination = match.captured(2);
+            if (destination.startsWith(u'<'))
+                destination = destination.mid(1, destination.size() - 2);
+            references.insert(name);
+            // The first definition of a name counts.
+            if (!destinations.contains(name))
+                destinations.insert(name, destination);
+        }
     }
     static const QRegularExpression fenceOpening(QStringLiteral(R"(^\s*(`{3,}|~{3,})(.*)$)"));
     const QStringList lines = markdown.split(u'\n');
@@ -260,7 +306,8 @@ QString transformProse(const QString& markdown, const bool linkify) {
     const auto flush = [&] {
         if (paragraph.isEmpty())
             return;
-        output.append(transformInline(paragraph.join(u'\n'), linkify, references));
+        output.append(
+            transformInline(paragraph.join(u'\n'), linkify, references, image, destinations));
         paragraph.clear();
     };
     bool previousBlank = true;
@@ -341,6 +388,10 @@ QString prepareForDisplay(const QString& markdown) {
     return escaped.contains(QStringLiteral("http"), Qt::CaseInsensitive)
                ? transformProse(escaped, true)
                : escaped;
+}
+
+QString prepareForDisplay(const QString& markdown, const ImageRewriter& image) {
+    return transformProse(escapeRawHtml(tagShellFences(markdown)), true, image);
 }
 
 } // namespace faifocode::chat_markdown

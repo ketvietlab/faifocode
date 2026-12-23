@@ -10,7 +10,6 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPointer>
-#include <QRegularExpression>
 #include <QStatusBar>
 #include <QUrl>
 
@@ -31,30 +30,6 @@ bool transcriptPathInWorktree(const QString& path, const QString& worktree) {
     return !root.isEmpty() && (path == root || path.startsWith(root + QLatin1Char('/')));
 }
 
-struct TranscriptFileLocation {
-    QString path;
-    int line = 0;
-};
-
-TranscriptFileLocation transcriptFileLocation(const QString& link) {
-    static const QRegularExpression position(QStringLiteral(R"(^(.+?):(\d+)(?::\d+)?$)"));
-    const auto match = position.match(link);
-    const auto decode = [](const QString& value) {
-        const QUrl url(value);
-        if (url.isLocalFile())
-            return url.toLocalFile();
-        if (QDir::isAbsolutePath(value) && !url.scheme().isEmpty())
-            return QUrl::fromPercentEncoding(value.toUtf8()); // A drive letter is not a scheme.
-        return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};
-    };
-    if (match.hasMatch()) {
-        const auto path = decode(match.captured(1));
-        if (!path.isEmpty())
-            return {path, match.captured(2).toInt()};
-    }
-    return {decode(link), 0};
-}
-
 } // namespace
 
 // Links in transcripts come from model output, so where they lead is decided here and not by
@@ -62,8 +37,10 @@ TranscriptFileLocation transcriptFileLocation(const QString& link) {
 // revealed, and URLs other than web and mail ask first.
 void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     // ADR 0144: a path in a machine's transcript names the machine's file, not This Mac's.
-    if (refuseOnMachine(tr("Opening files")))
+    if (machine_.isRemote()) {
+        openMachineTranscriptLink(link, diff);
         return;
+    }
     if (isRemoteFileLink(link)) {
         statusBar()->showMessage(
             QStringLiteral("Refused a link to a network location: %1").arg(link), 5000);
@@ -107,8 +84,6 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
 }
 
 void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) {
-    if (refuseOnMachine(tr("Opening files")))
-        return;
     const auto location = transcriptFileLocation(link);
     if (isRemoteFileLink(link) || isRemoteFileLink(location.path)) {
         statusBar()->showMessage(tr("Refused a link to a network location: %1").arg(link), 5000);
@@ -145,6 +120,10 @@ void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) 
                 const auto note = reply.value("error_message").toString();
                 self->statusBar()->showMessage(
                     note.isEmpty() ? self->tr("The file has no verified source.") : note, 5000);
+                return;
+            }
+            if (self->machine_.isRemote()) {
+                self->openMachineRecordedFile(reply, line);
                 return;
             }
             const auto outside = reply.value("external_file").toString();

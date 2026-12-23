@@ -144,7 +144,9 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  std::function<void(const QString&)> selected,
                                  const QString& fileContextPath, const QStringList& repositories,
                                  const QString& currentRepository,
-                                 std::function<void(const QString&, qint64)> createWorktree) {
+                                 std::function<void(const QString&, qint64)> createWorktree,
+                                 std::function<QString(const QString&)> machineRepositoryOf,
+                                 std::function<void()> setUpWorktree) {
     // The mock's Repository & worktree picker: choose a repository, then one of its worktrees,
     // and "Use this repository" moves the conversation's next turn there (ADR 0105).
     // An in-window card as the mock's FaifoDialog (`width: px(800)`): title and close button in
@@ -209,6 +211,15 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     auto* create = dialog->addButton("Create worktree…", faifo::ButtonVariant::Ghost);
     create->setObjectName("createWorktreeButton");
     create->setIcon(faifo::Icons::icon(u"plus"));
+    auto* setUp = dialog->addButton("Set up or test…", faifo::ButtonVariant::Ghost);
+    setUp->setObjectName("setUpWorktreeButton");
+    setUp->setToolTip("The worktree this conversation works in now");
+    setUp->setVisible(static_cast<bool>(setUpWorktree));
+    QObject::connect(setUp, &QAbstractButton::clicked, dialog,
+                     [dialog, setUpWorktree = std::move(setUpWorktree)] {
+                         dialog->reject();
+                         setUpWorktree();
+                     });
     auto* use = dialog->addButton("Use this repository", faifo::ButtonVariant::Primary);
     use->setObjectName("useRepositoryButton");
     use->setEnabled(false);
@@ -234,6 +245,13 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     state->roots = repositories;
     if (!currentRepository.isEmpty() && !state->roots.contains(currentRepository))
         state->roots.prepend(currentRepository);
+    const auto repositoryOf = [machineRepositoryOf](const QString& worktree) {
+        if (machineRepositoryOf)
+            return machineRepositoryOf(worktree);
+        return QFileInfo(QDir(worktree).filePath(".git")).exists()
+                   ? conversationRepositoryRoot(worktree)
+                   : QString{};
+    };
     auto renderRepos = [=] {
         const QSignalBlocker blocker(repos);
         repos->clear();
@@ -305,14 +323,15 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                 if (!path.isEmpty() && !state->roots.contains(path))
                     state->roots.append(path);
             }
-            if (QFileInfo(QDir(state->current).filePath(".git")).exists())
-                state->repository = conversationRepositoryRoot(state->current);
+            if (const auto owner = repositoryOf(state->current); !owner.isEmpty())
+                state->repository = owner;
             if (state->listed.isEmpty())
                 state->listed = state->repository;
             state->revision = result.value("context_revision").toInteger();
             for (const auto& context : result.value("contexts").toArray()) {
                 const auto path = context.toObject().value("worktree_path").toString();
-                const auto owner = conversationRepositoryRoot(path);
+                const auto owner =
+                    machineRepositoryOf ? repositoryOf(path) : conversationRepositoryRoot(path);
                 if (state->roots.contains(owner))
                     state->lastWorktrees[owner] = path;
             }
