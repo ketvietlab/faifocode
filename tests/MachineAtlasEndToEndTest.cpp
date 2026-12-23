@@ -13,10 +13,13 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
 #include <QListWidget>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSettings>
 #include <QSignalSpy>
@@ -294,6 +297,115 @@ class MachineAtlasEndToEndTest final : public QObject {
                  QByteArray("M design/app.ketatlas/screens/home.html"));
         // This Mac's window has none of it.
         QVERIFY(opened.mac->findChild<AtlasIndex*>()->atlases().isEmpty());
+    }
+
+    // The same on a Linux host that is really elsewhere; skipped unless both are set:
+    // FAIFOCODE_E2E_LINUX_SSH_CONFIG, an ssh_config whose host `fixture` reaches a running engine
+    // and whose known_hosts has its key, and FAIFOCODE_E2E_LINUX_WORKTREE, a checkout there that
+    // this test may commit to. Its largest bundle is opened.
+    void aRealLinuxHostShowsItsLargestAtlas() {
+        const auto config = qEnvironmentVariable("FAIFOCODE_E2E_LINUX_SSH_CONFIG");
+        const auto worktree = qEnvironmentVariable("FAIFOCODE_E2E_LINUX_WORKTREE");
+        if (config.isEmpty() || worktree.isEmpty())
+            QSKIP("Name a Linux host to run this.");
+        const auto onHost = [&config](const QString& script) {
+            QProcess ssh;
+            ssh.start("ssh", {"-F", config, "-T", "fixture", script});
+            return ssh.waitForFinished(patience) && ssh.exitCode() == 0;
+        };
+        QTemporaryDir local;
+        {
+            SshMachineStore saved(local.filePath("machines.json"));
+            QVERIFY(saved.add({"fixture", {}, 0}));
+        }
+        SshTunnel::Options options;
+        options.knownHostsFile = local.filePath("known_hosts");
+        options.sshArguments = {"-F", config};
+        options.initialBackoffMilliseconds = 4'000; // Long enough to see the lost connection.
+        OpenedMachine opened(
+            local.filePath("machines.json"),
+            [&options](const SshTarget& target) {
+                return std::make_unique<SshTunnelLink>(target, options);
+            },
+            workspace_.path());
+        opened.machines.model()->requestConnect(opened.machines.model()->machines().first().id);
+        QTRY_VERIFY_WITH_TIMEOUT(opened.open(), patience);
+        MainWindow& window = *opened.remote;
+        openConversation(window, worktree);
+        if (QTest::currentTestFailed())
+            return;
+
+        auto* index = window.findChild<AtlasIndex*>();
+        QTRY_VERIFY_WITH_TIMEOUT(!index->atlases().isEmpty(), patience);
+        AtlasDescriptor largest;
+        for (const auto& atlas : index->atlases())
+            if (atlas.size > largest.size)
+                largest = atlas;
+        QVERIFY(!QFileInfo::exists(largest.path)); // Not a path of this computer.
+        window.findChild<QAction*>("newAtlasTabAction")->trigger();
+        auto* tabs = window.findChild<QTabWidget*>("atlasWorkspaceTabs");
+        auto* tab = qobject_cast<AtlasTab*>(tabs->currentWidget());
+        QVERIFY(tab != nullptr);
+        QSignalSpy loaded(tab, &AtlasTab::loaded);
+        QElapsedTimer timer;
+        timer.start();
+        tab->openAtlas(largest);
+        const auto copy = MachineAtlasCopies::instance()->find(largest.atlasId());
+        QVERIFY(copy != nullptr);
+        QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Current, patience);
+        qInfo() << "First copy:" << copy->files().size() << "files in" << timer.elapsed() << "ms";
+        if (qEnvironmentVariableIsSet("FAIFOCODE_E2E_KETATLAS")) {
+            QTRY_VERIFY_WITH_TIMEOUT(!loaded.isEmpty(), patience);
+            qInfo() << "First view:" << timer.elapsed() << "ms";
+        }
+
+        const auto note = [&](const QByteArray& text) {
+            return onHost(QStringLiteral("printf %1 > '%2/trial-note.txt'")
+                              .arg(QString::fromLatin1(text), largest.directory));
+        };
+        const auto shows = [&copy](const QByteArray& text) {
+            return QTest::qWaitFor(
+                [&] { return contents(copy->folder() + "/trial-note.txt") == text; }, patience);
+        };
+        QVERIFY(note("one"));
+        timer.start();
+        QVERIFY(shows("one"));
+        qInfo() << "An edit showed after" << timer.elapsed() << "ms";
+        QVERIFY(note("two"));
+        QVERIFY(shows("two"));
+
+        // Only the tunnel's own ssh processes name this file.
+        QCOMPARE(QProcess::execute("pkill", {"-f", options.knownHostsFile}), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Offline, patience);
+        QCOMPARE(contents(copy->folder() + "/trial-note.txt"), QByteArray("two"));
+        QVERIFY(note("three"));
+        QVERIFY(shows("three"));
+        QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Current, patience);
+
+        const QString other = worktree + "-trial";
+        const auto cleanUp = qScopeGuard([&] {
+            onHost(QStringLiteral("rm -f '%1/trial-note.txt'; git -C '%2' worktree remove --force "
+                                  "'%3'; git -C '%2' branch -D trial")
+                       .arg(largest.directory, worktree, other));
+        });
+        QVERIFY(onHost(QStringLiteral("git -C '%1' worktree add -q -b trial '%2' && "
+                                      "mkdir '%2/trial.ketatlas' && "
+                                      "printf %3 > '%2/trial.ketatlas/atlas.json'")
+                           .arg(worktree, other,
+                                R"('{"version":1,"title":"Trial","screens":[],"flows":[]}')")));
+        openConversation(window, other, "continue there");
+        if (QTest::currentTestFailed())
+            return;
+        const auto listed = [index] {
+            for (const auto& atlas : index->atlases())
+                if (atlas.title == "Trial")
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(listed(), patience);
+        QCOMPARE(tab->atlasPath(), largest.path);
+        QVERIFY(note("four"));
+        QVERIFY(shows("four"));
     }
 
     void anOlderEngineIsNamed() {
