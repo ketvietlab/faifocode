@@ -963,7 +963,7 @@ the local socket only. They read; nothing is written, installed or started on th
 
 | Request | Payload | Reply |
 | --- | --- | --- |
-| `fs.find_bundles` | `path`, a registered worktree; optional `manifest`, one relative path | `bundles`: `path`, `title`, `description`, `screens`, `flow_count`, `flows`, `size`, `modified`; `truncated` |
+| `fs.find_bundles` | `path`, a registered worktree; optional `manifest`, the absolute path of one `atlas.json` in it, to describe only that bundle | `bundles`: `path`, `title`, `description`, `screens`, `flow_count`, `flows`, `size`, `modified`; `truncated` |
 | `fs.list_bundle` | `path`, the bundle's folder | `files`: `name`, `size`, `sha256`; `size`; `left_out`: `links`, `hidden`, `other` |
 | `fs.read_bundle` | `path`, `files`: `name`, `size`, `sha256` as listed | `contents`, base64, in the order asked for |
 
