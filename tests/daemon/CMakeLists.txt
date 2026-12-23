@@ -146,6 +146,11 @@ target_link_libraries(faifocode_machine_backend_tests PRIVATE Qt6::Test faifocod
 faifocode_enable_warnings(faifocode_machine_backend_tests)
 add_test(NAME faifocode_machine_backend_tests COMMAND faifocode_machine_backend_tests)
 
+qt_add_executable(faifocode_attachment_quote_tests AttachmentQuoteTest.cpp)
+target_link_libraries(faifocode_attachment_quote_tests PRIVATE Qt6::Test faifocode_remote)
+faifocode_enable_warnings(faifocode_attachment_quote_tests)
+add_test(NAME faifocode_attachment_quote_tests COMMAND faifocode_attachment_quote_tests)
+
 faifocode_add_daemon_test(faifocode_headless_daemon_tests HeadlessDaemonTest.cpp)
 target_compile_definitions(faifocode_headless_daemon_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>" FAIFOCODE_TEST_CTL="$<TARGET_FILE:faifoctl>")
