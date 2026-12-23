@@ -238,6 +238,10 @@ class LocalJournal final {
 
     // Advances last_seen_cursor with MAX so stale callers cannot move it backwards.
     bool markSessionSeen(const QString& sessionId, qint64 generation, qint64 cursor);
+    // The last event a client that read through cursor has nothing left to read in: cursor
+    // itself, or the end of the bookkeeping events (ReadMarker.h) that directly follow it.
+    [[nodiscard]] qint64 readThrough(const QString& sessionId, qint64 generation,
+                                     qint64 cursor) const;
     bool deleteSession(const QString& sessionId, qint64 generation, QString* error = nullptr);
     bool deleteSession(const QString& sessionId, qint64 generation, const QString& operationId,
                        qint64 lifecycleRevision, QString* error = nullptr,

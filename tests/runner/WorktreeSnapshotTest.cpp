@@ -56,8 +56,12 @@ GitResult runGitIn(const QString& home, const QString& directory, const QStringL
         environment.insert(pair.section(QLatin1Char('='), 0, 0), pair.section(QLatin1Char('='), 1));
     process.setProcessEnvironment(environment);
     process.setWorkingDirectory(directory);
+    // `git commit` leaves a detached `git maintenance run --auto` behind. It holds
+    // .git/objects/maintenance.lock and removes it after the commit returned, so it could touch
+    // the repository between two fingerprints.
     process.start(QStringLiteral("git"),
-                  QStringList{QStringLiteral("-c"), QStringLiteral("init.defaultBranch=main")} +
+                  QStringList{QStringLiteral("-c"), QStringLiteral("init.defaultBranch=main"),
+                              QStringLiteral("-c"), QStringLiteral("maintenance.auto=false")} +
                       arguments);
     process.waitForStarted();
     if (!input.isEmpty())
