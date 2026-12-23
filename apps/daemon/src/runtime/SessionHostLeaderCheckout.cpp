@@ -304,6 +304,7 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
     if (ready.created && roundId.isEmpty())
         unusedLeaderCheckouts_.insert(ready.worktree);
     const auto waiters = leaderCheckoutWaiters_.take(sessionId);
+    const auto asked = current == sessions_.end() ? QDateTime{} : current->leaderTurnAsked;
     for (const auto& done : waiters) {
         done(result);
         if (!guard)
@@ -317,11 +318,13 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
     cleanUnusedLeaderCheckouts();
     // A turn that did not wait for the remote asks it now, after its own Git is done.
     if (const auto* scope = leaderIntegrationTeam(sessionId);
-        !waiters.isEmpty() && scope && fetchDue(*scope))
-        fetchLeaderIntegration(sessionId);
+        !waiters.isEmpty() && scope &&
+        !(team_git::integrationFreshness(scope->repository, scope->integrationBranch).begun >=
+          asked))
+        fetchLeaderIntegration(sessionId, /*again=*/true);
 }
 
-void SessionHost::fetchLeaderIntegration(const QString& sessionId) {
+void SessionHost::fetchLeaderIntegration(const QString& sessionId, const bool again) {
     const auto session = sessions_.constFind(sessionId);
     const auto* team = leaderIntegrationTeam(sessionId);
     if (!team || session == sessions_.cend() || !leaderCheckoutMatches(*session, *team))
@@ -334,9 +337,14 @@ void SessionHost::fetchLeaderIntegration(const QString& sessionId) {
                             .repository = team->repository,
                             .integrationBranch = team->integrationBranch};
     const QString key = scope.repository + u'\n' + scope.integrationBranch;
-    if (integrationFetchesRunning_.contains(key))
+    // The running fetch may have read origin already: a turn's own fetch follows it.
+    if (const auto running = integrationFetchesRunning_.find(key);
+        running != integrationFetchesRunning_.end()) {
+        if (again)
+            *running = sessionId;
         return;
-    integrationFetchesRunning_.insert(key);
+    }
+    integrationFetchesRunning_.insert(key, {});
     integrationFetches_.start([guard = QPointer<SessionHost>(this), key, scope,
                                planning = round ? std::optional(*round) : std::nullopt,
                                current = session->stored.worktreePath,
@@ -349,7 +357,7 @@ void SessionHost::fetchLeaderIntegration(const QString& sessionId) {
         QMetaObject::invokeMethod(
             guard,
             [guard, key, scope] {
-                guard->integrationFetchesRunning_.remove(key);
+                const QString next = guard->integrationFetchesRunning_.take(key);
                 // Every idle leader on this branch follows it now. A busy one does before a
                 // later turn.
                 for (const auto* other : guard->teams_->teams())
@@ -357,6 +365,8 @@ void SessionHost::fetchLeaderIntegration(const QString& sessionId) {
                         leader && other->repository == scope.repository &&
                         other->integrationBranch == scope.integrationBranch)
                         guard->refreshLeaderIntegrationCheckout(leader->sessionId);
+                if (!next.isEmpty())
+                    guard->fetchLeaderIntegration(next);
             },
             Qt::QueuedConnection);
     });
@@ -412,47 +422,60 @@ bool SessionHost::prepareAgentTurnCheckout(const QString& sessionId) {
 void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                           CommandCallback done) {
     const auto sessionId = request.value("session_id").toString();
-    if (auto session = sessions_.find(sessionId); session != sessions_.end())
+    if (auto session = sessions_.find(sessionId); session != sessions_.end()) {
         session->leaderCheckoutReady = QDeadlineTimer(0);
+        session->leaderTurnAsked = QDateTime::currentDateTimeUtc();
+    }
+    // Turns the team starts later do not count from this message.
+    const auto settled = [this, sessionId] {
+        if (auto session = sessions_.find(sessionId); session != sessions_.end())
+            session->leaderTurnAsked = {};
+    };
     const auto result = handleCommand(request, clientId);
     if (result.value("error_code") != "team_checkout_preparing") {
+        settled();
         done(result);
         return;
     }
-    leaderCheckoutWaiters_[sessionId].append(
-        [this, request, clientId, sessionId, done = std::move(done)](const QJsonObject& result) {
-            if (!result.isEmpty()) {
-                if (clientId == "cloud-control-v2" &&
-                    result.value("error_code") == "team_checkout_blocked") {
-                    // The paired client receives actionable details in the path-free event.
-                    done(refusal("team_checkout_blocked",
-                                 QStringLiteral("The integration checkout is blocked.")));
-                } else {
-                    done(result);
-                }
-                return;
+    leaderCheckoutWaiters_[sessionId].append([this, request, clientId, sessionId, settled,
+                                              done = std::move(done)](const QJsonObject& result) {
+        if (!result.isEmpty()) {
+            settled();
+            if (clientId == "cloud-control-v2" &&
+                result.value("error_code") == "team_checkout_blocked") {
+                // The paired client receives actionable details in the path-free event.
+                done(refusal("team_checkout_blocked",
+                             QStringLiteral("The integration checkout is blocked.")));
+            } else {
+                done(result);
             }
-            const auto session = sessions_.constFind(sessionId);
-            if (session == sessions_.cend()) {
-                done(refusal("session_not_found", QStringLiteral("The conversation was closed.")));
-                return;
-            }
-            // startTurn validated the original scope before asking Git. Follow the move it
-            // just made, keeping the incoming generation and idempotency key.
-            if (request.value("message_type") == "session.decision.answer") {
-                // An approval is not transferable to a checkout that preparation moved.
-                done(handleCommand(request, clientId));
-                return;
-            }
-            auto payload = request.value("payload").toObject();
-            // Only a turn names its checkout. session.compact refuses every field it does not know.
-            if (request.value("message_type") == "session.start_turn")
-                payload.insert("worktree_path", session->stored.worktreePath);
-            payload.insert("expected_context_revision", session->stored.contextRevision);
-            auto adjusted = request;
-            adjusted.insert("payload", payload);
-            done(handleCommand(adjusted, clientId));
-        });
+            return;
+        }
+        const auto session = sessions_.constFind(sessionId);
+        if (session == sessions_.cend()) {
+            done(refusal("session_not_found", QStringLiteral("The conversation was closed.")));
+            return;
+        }
+        // startTurn validated the original scope before asking Git. Follow the move it
+        // just made, keeping the incoming generation and idempotency key.
+        if (request.value("message_type") == "session.decision.answer") {
+            // An approval is not transferable to a checkout that preparation moved.
+            const auto answered = handleCommand(request, clientId);
+            settled();
+            done(answered);
+            return;
+        }
+        auto payload = request.value("payload").toObject();
+        // Only a turn names its checkout. session.compact refuses every field it does not know.
+        if (request.value("message_type") == "session.start_turn")
+            payload.insert("worktree_path", session->stored.worktreePath);
+        payload.insert("expected_context_revision", session->stored.contextRevision);
+        auto adjusted = request;
+        adjusted.insert("payload", payload);
+        const auto answered = handleCommand(adjusted, clientId);
+        settled();
+        done(answered);
+    });
 }
 
 } // namespace faifocode::daemon

@@ -298,6 +298,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // Nothing in the checkout is in the way of that update: a later turn makes it.
         bool leaderCheckoutUpdateWaits{false};
         bool leaderCheckoutFollowsOrigin{false};
+        // When the user's turn being started arrived. Null for turns the team starts.
+        QDateTime leaderTurnAsked;
         QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
@@ -458,7 +460,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                  const team_git::LeaderCheckout& ready);
     // Fetches the leader's integration branch in the background, also while its turn runs: only
     // remote-tracking refs move, and the checkout follows once the leader is idle.
-    void fetchLeaderIntegration(const QString& sessionId);
+    // `again`: a fetch already running is followed by another one.
+    void fetchLeaderIntegration(const QString& sessionId, bool again = false);
     void syncLeaderIntegration(const QString& sessionId);
     [[nodiscard]] static bool leaderBusy(const Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
@@ -1082,7 +1085,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // writing commands out of one repository.
     QThreadPool leaderCheckouts_;
     QThreadPool integrationFetches_;
-    QSet<QString> integrationFetchesRunning_;
+    // Repository and branch to the leader whose turn wants another fetch after this one.
+    QHash<QString, QString> integrationFetchesRunning_;
     // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
     // large deletion does not block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;

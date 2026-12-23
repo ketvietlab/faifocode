@@ -37,7 +37,9 @@ QString SessionHost::leaderCheckoutNote(const Session& session) const {
             return {};
         const auto fetched =
             team_git::integrationFreshness(team->repository, team->integrationBranch).current;
-        if (team_git::recentlyFetched(fetched))
+        // A fetch from before the user's message may miss the merge the message is about.
+        if (session.leaderTurnAsked.isValid() ? fetched >= session.leaderTurnAsked
+                                              : team_git::recentlyFetched(fetched))
             return {};
         return QStringLiteral(
                    "FaifoCode: your checkout has origin/%1 as fetched %2. FaifoEngine fetches in "

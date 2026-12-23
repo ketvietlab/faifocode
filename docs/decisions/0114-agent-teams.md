@@ -68,10 +68,11 @@ and a digest instead of status messages — and leaves messaging as it is.
   A user turn from Desktop or remote control waits for its checkout, not for the
   remote. When the checkout is already the one the team asks for, the daemon only
   fast-forwards it to the integration ref fetched last, on a pool that other teams'
-  Git work does not use, and starts the turn. A fetch then runs behind the turn if the
-  last one began more than 10 seconds before. It moves refs only: a leader with a turn
-  or background task running keeps its files, and gets the new integration before a later
-  turn. The turn input names the age of the last fetch when it is over 10 seconds. After a
+  Git work does not use, and starts the turn. A fetch then runs behind the turn, after
+  one that is already running. It moves refs only: a leader with a turn or background task
+  running keeps its files, and gets the new integration before a later turn. The turn input
+  names the age of the last fetch, however recent: one from before the user's message may
+  miss the merge that message is about. After a
   failed fetch, or when another Git command holds the repository for more than 100 ms, the
   turn runs on the checkout as it is, with the same journal event and turn input as a
   checkout that could not be updated. A missing or different checkout, and an integration

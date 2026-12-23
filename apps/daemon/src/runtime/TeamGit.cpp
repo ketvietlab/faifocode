@@ -178,6 +178,7 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
     auto& times = fetchTimes();
     const QMutexLocker lock(&times.mutex);
     auto& freshness = times.byBranch[fetchKey(team.repository, team.integrationBranch)];
+    freshness.begun = started;
     freshness.attempted = QDateTime::currentDateTimeUtc();
     freshness.failed = result == IntegrationFetch::failed;
     // What origin gains while git runs may be missing: the fetch vouches for its start.

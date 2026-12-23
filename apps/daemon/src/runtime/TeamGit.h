@@ -98,6 +98,8 @@ struct IntegrationFreshness final {
     QDateTime current;
     // When the last fetch ended, and whether it failed.
     QDateTime attempted;
+    // When that last fetch began: origin's later commits may be missing from it.
+    QDateTime begun;
     bool failed{false};
 };
 [[nodiscard]] IntegrationFreshness integrationFreshness(const QString& repository,
