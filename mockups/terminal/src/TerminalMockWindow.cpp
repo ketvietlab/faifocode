@@ -398,7 +398,7 @@ void TerminalMockWindow::showSecureEntryHelp() {
     box.setWindowTitle(QStringLiteral("Secure Keyboard Entry"));
     box.setText(QStringLiteral("Secure Keyboard Entry"));
     box.setInformativeText(QStringLiteral(
-        "While it is on and a FaifoTerm window is active, other apps cannot read what you "
+        "While it is on and a terminal window is active, other apps cannot read what you "
         "type.\n\n"
         "Screen-control and text-expansion tools cannot type into the terminal while it is on. "
         "Input methods that watch the keyboard, instead of being a macOS input source, may stop "

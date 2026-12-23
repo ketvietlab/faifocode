@@ -1,5 +1,6 @@
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalWindow.h"
+#include "terminal_app/settings/ProfilesWindow.h"
 
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
@@ -10,6 +11,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QLabel>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QSignalSpy>
@@ -73,6 +75,7 @@ class SecureKeyboardEntryTest final : public QObject {
     void retriesARefusedCall();
     void remembersTheChoice();
     void followsTheActiveTerminalWindow();
+    void settingsWindowDoesNotHoldIt();
     void everyWindowShowsTheSameState();
     void saysWhenTheSystemRefuses();
     void hidesEverythingWithoutSystemSupport();
@@ -256,6 +259,59 @@ void SecureKeyboardEntryTest::followsTheActiveTerminalWindow() {
     QVERIFY(QMetaObject::invokeMethod(qApp, "aboutToQuit"));
     QCOMPARE(system.depth(), 0);
     first.close();
+    QVERIFY(system.highest <= 1);
+    QCOMPARE(system.lowest, 0);
+}
+
+void SecureKeyboardEntryTest::settingsWindowDoesNotHoldIt() {
+    FakeSystem system;
+    SecureKeyboardEntry entry(system.calls());
+    entry.setOn(true);
+    followTerminalWindows(entry);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    const auto activate = [&window] {
+        window.show();
+        window.activateWindow();
+        return QTest::qWaitForWindowActive(&window);
+    };
+    const auto openSettings = [&window]() -> QPointer<ProfilesWindow> {
+        window.findChild<QAction*>(QStringLiteral("settingsAction"))->trigger();
+        for (QWidget* top : QApplication::topLevelWidgets()) {
+            auto* settings = qobject_cast<ProfilesWindow*>(top);
+            if (settings != nullptr && QTest::qWaitForWindowActive(settings)) {
+                return settings;
+            }
+        }
+        return {};
+    };
+    QVERIFY(activate());
+    QCOMPARE(system.depth(), 1);
+
+    const QPointer<ProfilesWindow> settings = openSettings();
+    QVERIFY(settings);
+    QVERIFY(window.isVisible());
+    QCOMPARE(system.depth(), 0);
+
+    // macOS keeps the terminal window's menus while Settings is active, so the choice can change
+    // there. It takes nothing until a terminal window is active again.
+    secureAction(window)->trigger();
+    QVERIFY(!entry.isOn());
+    secureAction(window)->trigger();
+    QVERIFY(entry.isOn());
+    QCOMPARE(system.enables, 1);
+    QVERIFY(activate());
+    QCOMPARE(system.depth(), 1);
+
+    // Closing the terminal window behind Settings owes nothing either.
+    QCOMPARE(openSettings(), settings);
+    QCOMPARE(system.depth(), 0);
+    window.close();
+    QCOMPARE(system.depth(), 0);
+    settings->close();
+    QTRY_VERIFY(settings.isNull());
+    QCOMPARE(system.enables, 2);
+    QCOMPARE(system.disables, 2);
     QVERIFY(system.highest <= 1);
     QCOMPARE(system.lowest, 0);
 }

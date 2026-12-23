@@ -20,8 +20,9 @@ enable without its disable leaves the whole session in secure input.
 - **Held only while a terminal window is active.** `SecureKeyboardEntry`
   (`core/src/terminal_app`) is the only caller. It takes secure input when the choice is on, the
   application is active and the focused window is a `TerminalWindow`. It releases it when
-  another app, a dialog or a file panel takes over, when the window or the app hides, and when
-  it quits.
+  another app, a dialog, a file panel or the Settings window takes over, when the window or the
+  app hides, and when it quits. What is typed into Settings, such as a profile's environment, is
+  therefore not covered.
 - **One flag, not a counter.** The class remembers whether it holds secure input and calls the
   system only when that changes, so repeated activations cannot stack. A refused enable is not
   paid back; a refused disable is tried again on the next change. After `aboutToQuit` it takes
