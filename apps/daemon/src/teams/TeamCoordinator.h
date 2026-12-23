@@ -564,7 +564,8 @@ class TeamCoordinator : public QObject {
     bool startLeader(qint64 teamId);
     // name, goal, integration_branch, merge_policy, leader_writes_requirements, planning, paused,
     // max_rounds (1 to 5), review_place ("board" or "pull_request"), developer_fixes_minor,
-    // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
+    // turn_budget, the context settings (changeContextReset), and repository with an optional
+    // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
@@ -898,8 +899,6 @@ class TeamCoordinator : public QObject {
     // new one leaves turns. The turns used stay counted.
     std::optional<TeamError> changeTurnBudget(Team& team, const QJsonValue& value,
                                               QList<Update>& updates);
-    // Applies context_reset, context_reset_turns, context_reset_idle_minutes and
-    // context_reset_tokens from team.update when present.
     // TeamCoordinatorPlanning.cpp: only the user starts or ends planning.
     std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
                                             const QString& actor, QList<Update>& updates) const;
@@ -920,6 +919,9 @@ class TeamCoordinator : public QObject {
                                    bool handover = false, const QString& reason = {});
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,
                                                const QString& requestedPlan = {}) const;
+    // Applies context_reset and the settings of rules::readContextLimits from team.update when
+    // present, with one update that names each old and new value. A turn already running is
+    // left alone: the limits are read when a turn ends or a member is woken.
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,
                                                 QList<Update>& updates);
     // T-90 (ADR 0123), in TeamCoordinatorRepository.cpp: moves the team to another

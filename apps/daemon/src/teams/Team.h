@@ -124,8 +124,18 @@ namespace context_reset {
 inline const QString taskAndThreshold = QStringLiteral("task_and_threshold");
 inline const QString threshold = QStringLiteral("threshold");
 inline const QString never = QStringLiteral("never");
-inline constexpr int defaultContextTokens = 150000;
-inline constexpr int maximumContextTokens = 10000000;
+// How much context each role carries on with: the leader and a reviewer compact after a turn
+// that ends above it (ADR 0139), a developer starts fresh at it. 0 is Native: the team sets no
+// limit, and only the conversation's own auto-compaction bounds the context.
+inline constexpr int defaultLeaderTokens = 150000;
+inline constexpr int defaultDeveloperTokens = 0;
+inline constexpr int defaultReviewerTokens = 0;
+// What a document without the value had: every role was held to it before it was a setting.
+inline constexpr int storedContextTokens = 150000;
+inline constexpr int minimumContextTokens = 100000;
+inline constexpr int maximumContextTokens = 1000000;
+// context_reset_tokens took any number up to this one; a value saved then still counts.
+inline constexpr int maximumStoredTokens = 10000000;
 inline constexpr int defaultTurns = 12;
 inline constexpr int minimumTurns = 4;
 inline constexpr int maximumTurns = 100;
@@ -526,8 +536,16 @@ struct Team final {
     int automaticTurns{0};
     QString contextReset{context_reset::taskAndThreshold};
     int contextResetTurns{context_reset::defaultTurns};
-    int contextResetTokens{context_reset::defaultContextTokens};
+    int contextResetTokens{context_reset::defaultDeveloperTokens};
     int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
+    int leaderCompactTokens{context_reset::defaultLeaderTokens};
+    int reviewerCompactTokens{context_reset::defaultReviewerTokens};
+    // The size above which the role compacts after its turn (ADR 0139); 0 for never.
+    [[nodiscard]] int compactTokens(const QString& role) const {
+        return role == role::leader     ? leaderCompactTokens
+               : role == role::reviewer ? reviewerCompactTokens
+                                        : 0;
+    }
     // T-1: each member's current context, by session id. Bookkeeping, not a setting.
     QHash<QString, ContextMark> contexts;
     bool planApproved{false};

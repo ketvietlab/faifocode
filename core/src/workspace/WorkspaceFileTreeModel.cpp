@@ -5,6 +5,7 @@
 #include <QDir>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode {
 
@@ -20,6 +21,8 @@ struct WorkspaceFileTreeModel::Node {
     std::vector<std::unique_ptr<Node>> children;
     bool listed{false};
     bool listing{false};
+    // The folder changed while it was being listed, so that listing may already be old.
+    bool changedWhileListing{false};
 
     [[nodiscard]] int row() const {
         if (parent == nullptr)
@@ -51,9 +54,12 @@ QCollator naturalCollator() {
 
 WorkspaceFileTreeModel::WorkspaceFileTreeModel(WorkspaceFileSystem* fileSystem, QObject* parent)
     : QAbstractItemModel(parent), fileSystem_(fileSystem), root_(std::make_unique<Node>()) {
-    if (fileSystem_)
-        connect(fileSystem_, &WorkspaceFileSystem::directoryChanged, this,
-                &WorkspaceFileTreeModel::refreshDirectory);
+    if (!fileSystem_)
+        return;
+    connect(fileSystem_, &WorkspaceFileSystem::directoryChanged, this,
+            &WorkspaceFileTreeModel::refreshDirectory);
+    connect(fileSystem_, &WorkspaceFileSystem::contentsUnknown, this,
+            &WorkspaceFileTreeModel::refresh);
 }
 
 WorkspaceFileTreeModel::~WorkspaceFileTreeModel() = default;
@@ -64,7 +70,10 @@ void WorkspaceFileTreeModel::setRootPath(const QString& path) {
     root_ = std::make_unique<Node>();
     root_->name = QDir::cleanPath(path);
     endResetModel();
-    load(root_.get());
+    if (root_->name.isEmpty())
+        reportShown();
+    else
+        load(root_.get());
 }
 
 QString WorkspaceFileTreeModel::rootPath() const { return root_->name; }
@@ -83,7 +92,7 @@ void WorkspaceFileTreeModel::refresh() {
     while (!pending.empty()) {
         Node* node = pending.back();
         pending.pop_back();
-        if (!node->listed)
+        if (!node->directory || !node->listed)
             continue;
         load(node);
         for (const auto& child : node->children)
@@ -92,8 +101,26 @@ void WorkspaceFileTreeModel::refresh() {
 }
 
 void WorkspaceFileTreeModel::refreshDirectory(const QString& directory) {
-    if (Node* node = nodeFor(directory); node != nullptr && node->listed)
+    Node* node = nodeFor(directory);
+    if (node != nullptr && node->directory && (node->listed || node->listing))
         load(node);
+}
+
+void WorkspaceFileTreeModel::reportShown() {
+    if (!fileSystem_)
+        return;
+    QStringList directories;
+    std::vector<const Node*> pending{root_.get()};
+    while (!pending.empty()) {
+        const Node* node = pending.back();
+        pending.pop_back();
+        if (!node->directory || !node->listed)
+            continue;
+        directories.append(pathOf(node));
+        for (const auto& child : node->children)
+            pending.push_back(child.get());
+    }
+    fileSystem_->showDirectories(directories);
 }
 
 QString WorkspaceFileTreeModel::filePath(const QModelIndex& index) const {
@@ -229,8 +256,12 @@ WorkspaceFileTreeModel::Node* WorkspaceFileTreeModel::nodeFor(const QString& pat
 }
 
 void WorkspaceFileTreeModel::load(Node* node) {
-    if (!fileSystem_ || node->listing)
+    if (!fileSystem_)
         return;
+    if (node->listing) {
+        node->changedWhileListing = true;
+        return;
+    }
     node->listing = true;
     const QString path = pathOf(node);
     const quint64 generation = generation_;
@@ -241,9 +272,11 @@ void WorkspaceFileTreeModel::load(Node* node) {
         if (current == nullptr)
             return;
         current->listing = false;
+        const bool again = std::exchange(current->changedWhileListing, false);
         if (!listing.ok) {
             // A folder removed meanwhile disappears from its parent's next listing.
             current->listed = true;
+            reportShown();
             emit directoryLoaded(path);
             return;
         }
@@ -252,6 +285,9 @@ void WorkspaceFileTreeModel::load(Node* node) {
             if (showHidden_ || !entry.name.startsWith('.'))
                 entries.push_back({entry.name, entry.directory});
         apply(current, std::move(entries));
+        reportShown();
+        if (again)
+            load(current);
         emit directoryLoaded(path);
     });
 }

@@ -597,6 +597,8 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("context_reset_turns"), team.contextResetTurns},
         {QStringLiteral("context_reset_tokens"), team.contextResetTokens},
         {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
+        {QStringLiteral("leader_compact_tokens"), team.leaderCompactTokens},
+        {QStringLiteral("reviewer_compact_tokens"), team.reviewerCompactTokens},
         {QStringLiteral("contexts"), contexts},
         {QStringLiteral("plan_approved"), team.planApproved},
         {QStringLiteral("leader_started"), team.leaderStarted},
@@ -743,10 +745,21 @@ Team teamFromJson(const QJsonObject& json) {
                                                  resetTurns <= context_reset::maximumTurns)
                                  ? resetTurns
                                  : context_reset::defaultTurns;
-    const int resetTokens = json.value(QStringLiteral("context_reset_tokens"))
-                                .toInt(context_reset::defaultContextTokens);
-    if (resetTokens >= 0 && resetTokens <= context_reset::maximumContextTokens)
-        team.contextResetTokens = resetTokens;
+    // A team saved before these were settings keeps the limit it ran with, never Native.
+    const auto storedTokens = [&json](const QString& key, const int least, const int most) {
+        const int tokens = json.value(key).toInt(context_reset::storedContextTokens);
+        return tokens == 0 || (tokens >= least && tokens <= most)
+                   ? tokens
+                   : context_reset::storedContextTokens;
+    };
+    team.contextResetTokens =
+        storedTokens(QStringLiteral("context_reset_tokens"), 1, context_reset::maximumStoredTokens);
+    team.leaderCompactTokens =
+        storedTokens(QStringLiteral("leader_compact_tokens"), context_reset::minimumContextTokens,
+                     context_reset::maximumContextTokens);
+    team.reviewerCompactTokens =
+        storedTokens(QStringLiteral("reviewer_compact_tokens"), context_reset::minimumContextTokens,
+                     context_reset::maximumContextTokens);
     const int idleMinutes = json.value(QStringLiteral("context_reset_idle_minutes"))
                                 .toInt(context_reset::defaultIdleMinutes);
     team.contextResetIdleMinutes =

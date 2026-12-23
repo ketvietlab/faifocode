@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
-// How much context a team's members carry on with. The leader and the reviewers compact after
-// a turn that ends above their limit; a developer never compacts and instead starts a new
-// context on a later wake, by size, turns or rest. 0 turns a limit off.
+// How much context a team's members carry on with. With a limit, the leader and the reviewers
+// compact after a turn that ends above it, and a developer starts a new context on a later wake.
+// A developer also does that by turns and by rest, whatever its context limit is.
+//
+// 0 is a role's Native: the team sets no limit, and each conversation's own Auto-compact, as its
+// provider runs it, is the only one. For turns and rest 0 is Off, since nothing else counts them.
 .pragma library
 
+var sizes = [0, 100000, 150000, 200000, 300000, 500000]
+// `suggested` is where a typed number starts when the team has none.
 var kinds = {
-    leader: { standard: 150000, least: 100000, most: 1000000, choices: [100000, 150000, 200000, 300000, 500000], unit: "%1 tokens" },
-    developer: { standard: 150000, least: 100000, most: 1000000, choices: [100000, 150000, 200000, 300000, 500000], unit: "%1 tokens" },
-    reviewer: { standard: 150000, least: 100000, most: 1000000, choices: [100000, 150000, 200000, 300000, 500000], unit: "%1 tokens" },
-    turns: { standard: 12, least: 4, most: 100, choices: [8, 12, 20, 40], unit: "%1 turns" },
-    idle: { standard: 60, least: 5, most: 1440, choices: [30, 60, 120, 240], unit: "%1 minutes" }
+    leader: { standard: 150000, suggested: 150000, least: 100000, most: 1000000, choices: sizes, unit: "%1 tokens" },
+    developer: { standard: 0, suggested: 150000, least: 100000, most: 1000000, choices: sizes, unit: "%1 tokens" },
+    reviewer: { standard: 0, suggested: 150000, least: 100000, most: 1000000, choices: sizes, unit: "%1 tokens" },
+    turns: { standard: 12, suggested: 12, least: 4, most: 100, choices: [8, 12, 20, 40, 0], unit: "%1 turns" },
+    idle: { standard: 60, suggested: 60, least: 5, most: 1440, choices: [30, 60, 120, 240, 0], unit: "%1 minutes" }
 }
 var order = ["leader", "reviewer", "developer", "turns", "idle"]
 
@@ -20,7 +25,7 @@ function defaults() {
 }
 function grouped(value) { return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",") }
 // A whole number, plain or grouped by thousands ("175000", "175,000", "175.000"); else -1.
-// A typed 0 is also -1: only the Off choice turns a limit off.
+// A typed 0 is also -1: Native and Off are choices of their own.
 function parse(text) {
     var trimmed = String(text).trim()
     if (!/^(\d{1,9}|\d{1,3}([,. ]\d{3}){1,2})$/.test(trimmed))
@@ -40,18 +45,30 @@ function range(copy, kind) {
 function error(copy, kind) {
     return copy("Enter a whole number from %1 to %2.").arg(grouped(kinds[kind].least)).arg(grouped(kinds[kind].most))
 }
+function sized(kind) { return kinds[kind].choices === sizes }
+function none(copy, kind) { return sized(kind) ? copy("Native") : copy("Off") }
+// The choices as the closed control shows them, the default marked, then Custom….
+function labels(copy, kind) {
+    var rules = kinds[kind]
+    return rules.choices.map(function(value) {
+        return (value === 0 ? none(copy, kind) : copy(rules.unit).arg(grouped(value)))
+            + (value === rules.standard ? copy(" (default)") : "")
+    }).concat([copy("Custom…")])
+}
 function amount(copy, kind, value) {
-    return value === 0 ? copy("off") : copy(kinds[kind].unit).arg(grouped(value))
+    return value === 0 ? (sized(kind) ? copy("Native") : copy("off")) : copy(kinds[kind].unit).arg(grouped(value))
 }
 function brief(copy, value) {
-    return value === 0 ? copy("off") : value >= 1000000 ? value / 1000000 + "M" : value / 1000 + "k"
+    return value === 0 ? copy("Native") : value >= 1000000 ? value / 1000000 + "M" : value / 1000 + "k"
 }
 // The menu's second line.
 function summary(copy, limits, reviewers) {
-    var equal = limits.leader === limits.developer && (reviewers === 0 || limits.leader === limits.reviewer)
-    if (equal)
-        return limits.leader === 0 ? copy("No limit for any role")
+    var others = reviewers === 0 || limits.developer === limits.reviewer
+    if (others && limits.leader === limits.developer)
+        return limits.leader === 0 ? copy("Native for every role")
                                    : copy("%1 tokens for every role").arg(grouped(limits.leader))
+    if (others && reviewers > 0)
+        return copy("Leader %1 · Others %2").arg(brief(copy, limits.leader)).arg(brief(copy, limits.developer))
     var text = copy("Leader %1 · Developers %2").arg(brief(copy, limits.leader)).arg(brief(copy, limits.developer))
     return reviewers === 0 ? text : text + copy(" · Reviewers %1").arg(brief(copy, limits.reviewer))
 }

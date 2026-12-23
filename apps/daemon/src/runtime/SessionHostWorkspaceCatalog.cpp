@@ -33,6 +33,8 @@ void SessionHost::restoreWorkspaceForConversation(const StoredSession& session) 
                  qUtf8Printable(journal_->errorString()));
 }
 
+QStringList SessionHost::ownerWorkspaceRoots() const { return journal_->worktreePaths(); }
+
 QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject& payload) {
     const auto fail = [](const char* code, const char* message) {
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", message}};

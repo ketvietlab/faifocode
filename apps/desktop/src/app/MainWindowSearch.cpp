@@ -165,10 +165,12 @@ void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
     // Unsaved tab contents, including agent tabs, take precedence over files on disk.
     QHash<QString, QString> openBuffers;
     for (auto* editor : openEditors()) {
-        if (!editor->isHibernated() && !editor->document().isUntitled()) {
-            openBuffers.insert(gitPathForWindow(editor->document().filePath()),
-                               QString::fromUtf8(editor->text()));
-        }
+        if (editor->isHibernated() || editor->document().isUntitled())
+            continue;
+        const QString path = gitPathForWindow(editor->document().filePath());
+        // The tab that Replace All changes, when the file is open in more than one.
+        if (!openBuffers.contains(path) && openEditorForPath(path) == editor)
+            openBuffers.insert(path, QString::fromUtf8(editor->text()));
     }
 
     const QString root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
@@ -273,13 +275,19 @@ void MainWindow::finishWorkspaceSearch(const WorkspaceSearchSummary& summary,
 
 EditorWidget* MainWindow::openEditorForPath(const QString& path) const {
     const QString target = gitPathForWindow(path);
+    // The same file can be open in the main tabs and in Agent Workspace. The tab with unsaved
+    // text comes first, then one whose text is loaded.
+    EditorWidget* found = nullptr;
     for (auto* editor : openEditors()) {
-        if (editor != splitEditor_ && !editor->document().isUntitled() &&
-            gitPathForWindow(editor->document().filePath()) == target) {
+        if (editor == splitEditor_ || editor->document().isUntitled() ||
+            gitPathForWindow(editor->document().filePath()) != target)
+            continue;
+        if (editor->document().isModified())
             return editor;
-        }
+        if (found == nullptr || (found->isHibernated() && !editor->isHibernated()))
+            found = editor;
     }
-    return nullptr;
+    return found;
 }
 
 void MainWindow::replaceInWorkspace() {
