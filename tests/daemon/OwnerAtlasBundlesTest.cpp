@@ -21,11 +21,13 @@
 #include <optional>
 
 #if !defined(Q_OS_WIN)
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 using namespace faifocode::daemon;
+namespace test = faifocode::test;
 
 namespace {
 
