@@ -512,6 +512,9 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         if (const auto invalid = teams::rules::validReviewPlace(
                 payload.value(QStringLiteral("review_place")), &draft.reviewPlace))
             return failure(invalid->code, invalid->message);
+    // A client that sends none of these (an older app, a phone) gets a new team's defaults.
+    if (const auto invalid = teams::rules::readContextLimits(payload, draft))
+        return failure(invalid->code, invalid->message);
     if (payload.contains(QStringLiteral("developer_fixes_minor")))
         if (const auto invalid = teams::rules::validDeveloperFixesMinor(
                 payload.value(QStringLiteral("developer_fixes_minor")), &draft.developerFixesMinor))

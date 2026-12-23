@@ -54,6 +54,8 @@ void stampChanges(Team& team, const Team& before) {
                           one.contextResetTurns,
                           one.contextResetIdleMinutes,
                           one.contextResetTokens,
+                          one.leaderCompactTokens,
+                          one.reviewerCompactTokens,
                           one.executionPolicy};
     };
     team.settingsRevision =
