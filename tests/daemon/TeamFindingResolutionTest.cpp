@@ -510,9 +510,10 @@ class TeamFindingResolutionTest final : public QObject {
         QVERIFY(refused.error);
         QCOMPARE(refused.error->code, QStringLiteral("verification_missing"));
         QVERIFY(teams_
-                    ->moveTask(team_, id_, state::inReview, "dev1",
-                               "Tests on " + fix_.left(9) + ": 12 passed.")
+                    ->updateTask(team_, id_,
+                                 {{"note", "Tests on " + fix_.left(9) + ": 12 passed."}}, "dev1")
                     .ok());
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
         QCOMPARE(task().state, state::ready);
         QCOMPARE(host_.of("review").size(), reviews);
         QCOMPARE(task().round, 1);
