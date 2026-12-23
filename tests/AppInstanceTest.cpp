@@ -187,6 +187,17 @@ class AppInstanceTest final : public QObject {
                     .isEmpty());
     }
 
+    // A data directory in a home is long; a socket's path may have 103 characters on macOS.
+    void aLongDataDirectoryHasRoomForTheSocket() {
+        const QString parent = directory_->path() + QLatin1Char('/');
+        QVERIFY(parent.size() < 75);
+        const QString data = parent + QString(75 - parent.size(), QLatin1Char('d'));
+        AppInstance app(AppInstance::directory({}, data), key);
+        QCOMPARE(app.start({}), AppInstance::Role::Primary);
+        AppInstance second(data, key);
+        QCOMPARE(second.start({}, 100), AppInstance::Role::NotResponding);
+    }
+
     void aDirectoryWithoutRoomForTheSocketKeepsNoLock() {
         // Longer than a socket's path may be, so listening fails after the lock was taken.
         const QString deep = directory_->filePath(QString(120, QLatin1Char('d')));

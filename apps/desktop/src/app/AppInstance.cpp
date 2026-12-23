@@ -34,10 +34,11 @@ AppInstance::AppInstance(QString directory, const QString& key, QObject* parent)
     // A relative path would be another file in every working directory.
     if (!QDir::isAbsolutePath(directory))
         return;
+    // Short: a socket's whole path has about 100 characters, and the data directory is long.
     const QString name =
-        QStringLiteral("faifocode-app-") +
+        QStringLiteral("app-") +
         QString::fromLatin1(
-            QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
+            QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
     const QDir runtime(directory);
     lockPath_ = runtime.filePath(name + QStringLiteral(".lock"));
     socketPath_ = runtime.filePath(name + QStringLiteral(".sock"));
