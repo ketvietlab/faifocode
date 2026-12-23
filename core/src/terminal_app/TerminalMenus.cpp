@@ -167,6 +167,16 @@ void TerminalWindow::createMenus() {
             setTabProfile(tab, profileId);
     });
 
+    shellMenu->addSeparator();
+    QAction* inspectorAction =
+        add(shellMenu, QStringLiteral("Show Inspector"), QKeySequence(QStringLiteral("Ctrl+I")),
+            [this] { toggleInspector(); });
+    inspectorAction->setObjectName(QStringLiteral("inspectorAction"));
+    connect(shellMenu, &QMenu::aboutToShow, inspectorAction, [this, inspectorAction] {
+        inspectorAction->setText(inspectorVisible() ? QStringLiteral("Hide Inspector")
+                                                    : QStringLiteral("Show Inspector"));
+    });
+
     QMenu* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
     createPaneMenu(viewMenu);
     viewMenu->addSeparator();

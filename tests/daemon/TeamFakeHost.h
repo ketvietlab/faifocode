@@ -364,12 +364,30 @@ inline ReviewSlot firstReviews(const Team& team) {
     return team.reviews.isEmpty() ? ReviewSlot{} : team.reviews.first();
 }
 
+// `verdict` with the severity block a reviewer is asked for: one finding of the task. For
+// tests that count review messages or read the verdict's line, and are not about severities.
+inline QString graded(const QString& verdict, const QString& severity = QStringLiteral("p1")) {
+    return QStringLiteral("```faifocode-findings-v1\n"
+                          "{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"%1\","
+                          "\"impact\":\"behavior\",\"scope\":\"task\","
+                          "\"close_when\":\"regression_passes\",\"mandatory_rule\":false}]}\n"
+                          "```\n%2")
+        .arg(severity, verdict);
+}
+
 // The reviewer `session` answers the request its review in flight is bound to.
+// Findings without a readable severity block make the team ask the reviewer once more; unless a
+// test is about that question, it stays without an answer.
 inline void finishReview(TeamCoordinator& teams, const QString& session, const QString& text,
                          const bool noFindings, const QString& failure = {}) {
     const Team* team = teams.teamOf(session);
     const ReviewSlot* slot = team ? team->reviewSlot(session) : nullptr;
     teams.reviewFinished(session, slot ? slot->message : QString{}, text, noFindings, failure);
+    team = teams.teamOf(session);
+    slot = team ? team->reviewSlot(session) : nullptr;
+    if (slot && slot->ungraded)
+        teams.reviewFinished(session, QString(slot->message), {}, false,
+                             QStringLiteral("no_reply"));
 }
 
 inline Team standardTeam() {

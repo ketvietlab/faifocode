@@ -40,11 +40,19 @@ void TeamCoordinator::reviewTampered(const QString& reviewerSession, const QStri
     const Member* member = team->member(reviewerSession);
     if (!member || (member->role != role::reviewer && member->role != role::leader))
         return;
+    // The answer with a kept verdict's severities could not be checked: the verdict stands
+    // without them. A branch the reviewer changed still voids the round, below.
+    if (slot->ungraded && review_integrity::sourceUnavailable(changes)) {
+        severitiesRequestFailed(reviewerSession, messageId, QStringLiteral("review_interrupted"));
+        return;
+    }
     const QString reviewerName = member->name;
     const Team before = *team;
     const QString taskId = slot->reviewing;
     slot->reviewing.clear();
     slot->message.clear();
+    slot->ungraded.reset();
+    slot->posting.reset();
     Task* task = team->task(taskId);
     QList<Update> updates;
     if (task && task->state == state::inReview) {

@@ -33,6 +33,10 @@ add_subdirectory("${faifocode_root}/core" core EXCLUDE_FROM_ALL)
 set(faifoterm_panes "${faifocode_root}/core/src/terminal_app/panes")
 qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
     src/main.cpp
+    src/InspectorProcessList.cpp
+    src/InspectorProcessList.h
+    src/InspectorWindow.cpp
+    src/InspectorWindow.h
     src/MockProfiles.cpp
     src/MockProfiles.h
     src/ProfileColors.cpp

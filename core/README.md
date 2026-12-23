@@ -94,6 +94,9 @@ Standard profile follows the app's light or dark appearance.
 - `Cmd+W` closes the focused pane, and the tab with its last one; `Cmd+Option+W`
   closes the whole tab.
 - **Shell > Profile** changes the focused pane's profile; `Cmd+,` manages profiles.
+- `Cmd+I` opens the Inspector: the tab's title and the window's, what the title shows,
+  and the processes, TTY, shell, size, scrollback and profile of the focused pane.
+  [Settings](docs/settings.md#titles-and-the-inspector) describes both.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.

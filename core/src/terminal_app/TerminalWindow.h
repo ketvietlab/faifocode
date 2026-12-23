@@ -16,6 +16,7 @@ class Button;
 namespace faifocode {
 
 class SecureKeyboardEntry;
+class TerminalInspector;
 class TerminalPaneArea;
 class TerminalTab;
 struct TerminalPaneSpec;
@@ -40,9 +41,14 @@ class TerminalWindow final : public QMainWindow {
                 const QString& profileId = {});
     // Changes a running pane: what it starts applies from its next start, the rest at once.
     void setTabProfile(TerminalTab* tab, const QString& profileId);
-    // The session the menus act on: the focused pane of the current tab.
+    // The session the menus and the Inspector act on: the focused pane of the current tab.
     [[nodiscard]] TerminalTab* currentTab() const;
     [[nodiscard]] TerminalPaneArea* currentPanes() const;
+    // The user's own window title. Empty: the window is named after its current tab.
+    [[nodiscard]] const QString& customTitle() const { return customTitle_; }
+    void setCustomTitle(const QString& title);
+    void toggleInspector();
+    [[nodiscard]] bool inspectorVisible() const;
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
@@ -84,6 +90,8 @@ class TerminalWindow final : public QMainWindow {
     void updateZoomAction();
 
     QTabWidget* tabs_{nullptr};
+    TerminalInspector* inspector_{nullptr}; // Built the first time it opens.
+    QString customTitle_;
     faifo::Button* showAllPanes_{nullptr};
     SecureKeyboardEntry* secureEntry_{nullptr};
     QString workingDirectory_;

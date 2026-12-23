@@ -275,7 +275,8 @@ opens) and `faifocode_terminal_link_pointer_tests` (hovering and clicking in the
 the addresses that would open, so no browser or application starts.
 
 macOS also runs `faifocode_terminal_app_tests`,
-`faifocode_terminal_profile_app_tests`, the split pane tests
+`faifocode_terminal_profile_app_tests`,
+`faifocode_terminal_inspector_tests`, the split pane tests
 (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
 `faifocode_terminal_pane_window_tests`) and
 `faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms.
@@ -603,6 +604,7 @@ conversation isolation and reading without a write or publication.
 
 Bounded review policy changes additionally cover `faifocode_team_review_policy_tests`,
 `faifocode_team_finding_resolution_tests`, `faifocode_team_finding_routing_tests`,
+`faifocode_team_severities_tests` (the one question for a verdict's severities),
 `faifocode_team_verdict_tests`,
 `faifocode_team_review_place_tests` and `faifocode_team_language_tests` (ADR 0132).
 Fake-host receipt tests establish consumer gates; the finding routing suite checks

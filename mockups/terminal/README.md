@@ -32,6 +32,8 @@ What the mock owns:
 - links (#607): hold Cmd over a file name, a web address or text a program linked (OSC 8) to
   underline it; a card shows where linked text goes, and Cmd with a right-click offers Open Link and
   Copy Link. All of it is the shipped `core/src/terminal/TerminalLinkPointer`;
+- the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
+  with made-up processes; its signals ask first and change only the made-up list;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -70,6 +72,7 @@ FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
+FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
 `--links=<text>` prints sample links and holds Cmd over the one with that text; `--link-menu`
