@@ -6,6 +6,7 @@
 
 #include <functional>
 
+class QDeadlineTimer;
 class QLocalSocket;
 
 namespace faifocode {
@@ -29,17 +30,20 @@ class AppInstance final : public QObject {
 
   public:
     enum class Role {
-        Primary,   // This process is the app.
-        Forwarded, // The running app took the request: exit.
-        Unanswered // One is running but did not answer, or the lock is unusable: start anyway.
+        Primary,       // This process is the app.
+        Forwarded,     // The running app took the request: exit.
+        NotResponding, // One holds the lock but never answered: tell the user and exit.
+        Unavailable    // No lock or socket can be made here: start without the guarantee.
     };
 
-    // `directory` is private to the user (the runtime directory); `key` separates profiles and
+    // `directory` is private to the user, see directory(); `key` separates profiles and
     // displays, see currentKey().
     AppInstance(QString directory, const QString& key, QObject* parent = nullptr);
     ~AppInstance() override;
 
-    [[nodiscard]] Role start(const LaunchRequest& request, int answerTimeoutMs = 10'000);
+    // Waits while another process holds the lock. The first start on a cold disk cache takes up
+    // to half a minute before it can answer, so the default leaves room for a slower one.
+    [[nodiscard]] Role start(const LaunchRequest& request, int answerTimeoutMs = 60'000);
     // Called for every request of a later launch, from the event loop. Requests that arrive
     // before the handler is set wait for it.
     void setHandler(std::function<void(const LaunchRequest&)> handler);
@@ -47,11 +51,15 @@ class AppInstance final : public QObject {
     // Settings and per-app data in use, and the display: a QA profile or a second desktop
     // session never raises a window somewhere else.
     [[nodiscard]] static QString currentKey();
+    // Where the lock and socket live: the `runtime` directory, or the app's own `data` directory
+    // (created) when the session has none. Always absolute; empty when neither can be used.
+    [[nodiscard]] static QString directory(const QString& runtime, const QString& data);
     // Files and folders among command line arguments, as absolute paths.
     [[nodiscard]] static QStringList existingPaths(const QStringList& arguments);
 
   private:
-    [[nodiscard]] bool forward(const LaunchRequest& request, int timeoutMs) const;
+    [[nodiscard]] bool forward(const LaunchRequest& request, const QDeadlineTimer& deadline) const;
+    void releaseLock();
     void acceptRequests();
     void read(QLocalSocket* socket);
 

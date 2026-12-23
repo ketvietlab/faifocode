@@ -34,6 +34,8 @@ class MachineWindows final : public QObject {
     // Raises the This Mac window used last (a new one when none is open) and picks
     // `machineId` there unless it is This Mac.
     MainWindow* showThisMac(const QString& machineId = QStringLiteral("local"));
+    // Raises the This Mac window that shows exactly `path`; false when none does.
+    bool raiseFolder(const QString& path);
     // Raises the window used last, whichever machine it shows.
     void raiseLastUsed();
     [[nodiscard]] MainWindow* machineWindow(const QString& machineId) const {

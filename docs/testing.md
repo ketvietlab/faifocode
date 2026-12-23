@@ -458,7 +458,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 
 | Area | Build/test target | Primary coverage |
 | --- | --- | --- |
-| One running app (Linux) | `faifocode_app_instance_tests` (macOS and Linux) | real second processes: paths and activation token handed over, a launch during startup, the first process killed with SIGKILL, a hung app, separate profiles, private socket and lock, malformed requests |
+| One running app (Linux) | `faifocode_app_instance_tests` (macOS and Linux) | real second processes: paths and activation token handed over, a launch during startup and during a start longer than 10 seconds, a launch that takes over when the first ends unanswered, the first process killed with SIGKILL, a hung app that is reported and never doubled, no usable runtime directory, separate profiles, private socket and lock, malformed requests. `faifocode_spotlight_tests` and `faifocode_machine_window_tests` cover a launched folder: a folder inside a checkout opens as itself |
 | Linux desktop services | `faifocode_linux_desktop_services_tests` (Linux) | on a private D-Bus: the taskbar count appears and disappears with a valid object path; the file dialog portal is chosen only when present, and never inherited by children |
 | Embedded views on Wayland (Linux) | `faifocode_embedded_window_input_tests` (Linux) | keys and input method text sent to the main window reach the chat view that has the focus, as on Wayland, and only that one; X11 is chosen when the session has it and never inherited by children |
 | Desktop search and routing | `faifocode_spotlight_tests` | Spotlight file/Atlas search and repository routing |

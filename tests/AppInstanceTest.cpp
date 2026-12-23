@@ -26,7 +26,7 @@ int otherProcess(const QStringList& arguments) {
     QTextStream out(stdout);
     out << (role == AppInstance::Role::Primary     ? "primary"
             : role == AppInstance::Role::Forwarded ? "forwarded"
-                                                   : "unanswered")
+                                                   : "refused")
         << Qt::endl;
     if (arguments.at(2) == QStringLiteral("launch"))
         return 0;
@@ -122,15 +122,79 @@ class AppInstanceTest final : public QObject {
         QVERIFY(ended(*later));
     }
 
-    void anAppThatDoesNotAnswerDoesNotStopTheLaunch() {
+    // The lock is held, so this launch must never become a second app.
+    void anAppThatDoesNotAnswerIsReported() {
         AppInstance app(directory_->path(), key);
         QCOMPARE(app.start({}), AppInstance::Role::Primary);
         // No handler and no event loop: a hung app. Same process, so a second lock conflicts too.
         AppInstance second(directory_->path(), key);
         QElapsedTimer waited;
         waited.start();
-        QCOMPARE(second.start({}, 400), AppInstance::Role::Unanswered);
+        QCOMPARE(second.start({}, 400), AppInstance::Role::NotResponding);
+        QVERIFY(waited.elapsed() >= 400);
         QVERIFY(waited.elapsed() < 5'000);
+    }
+
+    // A cold start took up to 32 seconds; the launch used to give up after 10.
+    void aSlowStartStillGetsTheRequest() {
+        AppInstance app(directory_->path(), key);
+        QCOMPARE(app.start({}), AppInstance::Role::Primary);
+        auto second = run(QStringLiteral("launch"), directory_->path());
+        QVERIFY(second->waitForStarted());
+        QVERIFY(!second->waitForFinished(11'000));
+        QCOMPARE(second->state(), QProcess::Running);
+        int requests = 0;
+        app.setHandler([&requests](const LaunchRequest&) { ++requests; });
+        QTRY_COMPARE_WITH_TIMEOUT(requests, 1, 10'000);
+        QCOMPARE(line(*second), QByteArray("forwarded"));
+        QVERIFY(ended(*second));
+    }
+
+    void aLaunchTakesOverWhenTheOtherEndsUnanswered() {
+        auto app = std::make_unique<AppInstance>(directory_->path(), key);
+        QCOMPARE(app->start({}), AppInstance::Role::Primary);
+        auto second = run(QStringLiteral("launch"), directory_->path());
+        QVERIFY(second->waitForStarted());
+        QVERIFY(!second->waitForFinished(500));
+        app.reset();
+        QCOMPARE(line(*second), QByteArray("primary"));
+        QVERIFY(ended(*second));
+    }
+
+    void withoutARuntimeDirectoryTheAppsOwnIsUsed() {
+        const QString data = directory_->filePath(QStringLiteral("data/app"));
+        QCOMPARE(AppInstance::directory(directory_->path(), data), directory_->path());
+        QVERIFY(!QFileInfo::exists(data));
+        for (const auto& runtime : {QString(), QStringLiteral("."), directory_->filePath("gone")})
+            QCOMPARE(AppInstance::directory(runtime, data), data);
+        QVERIFY(QFileInfo(data).isDir());
+        QCOMPARE(AppInstance::directory({}, {}), QString());
+    }
+
+    // An empty directory once meant the working directory: two launches, two locks.
+    void aRelativeDirectoryIsNotUsed() {
+        const auto previous = QDir::currentPath();
+        QVERIFY(QDir::setCurrent(directory_->path()));
+        AppInstance none(QString(), key);
+        AppInstance relative(QStringLiteral("."), key);
+        const auto noneRole = none.start({});
+        const auto relativeRole = relative.start({});
+        QVERIFY(QDir::setCurrent(previous));
+        QCOMPARE(noneRole, AppInstance::Role::Unavailable);
+        QCOMPARE(relativeRole, AppInstance::Role::Unavailable);
+        QVERIFY(QDir(directory_->path())
+                    .entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot)
+                    .isEmpty());
+    }
+
+    void aDirectoryWithoutRoomForTheSocketKeepsNoLock() {
+        // Longer than a socket's path may be, so listening fails after the lock was taken.
+        const QString deep = directory_->filePath(QString(120, QLatin1Char('d')));
+        QVERIFY(QDir().mkpath(deep));
+        AppInstance app(deep, key);
+        AppInstance second(deep, key);
+        QCOMPARE(app.start({}), AppInstance::Role::Unavailable);
+        QCOMPARE(second.start({}), AppInstance::Role::Unavailable);
     }
 
     void anotherProfileIsAnotherApp() {

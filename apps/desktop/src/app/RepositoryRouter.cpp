@@ -386,6 +386,23 @@ void RepositoryRouter::activate(const QString& path) {
     requestRemote(location.identity, normalized);
 }
 
+void RepositoryRouter::openFolder(const QString& path) {
+    const auto folder = canonicalPath(path);
+    const auto location = locateRepository(folder);
+    if (QFileInfo(folder).isDir() && folder != location.worktree) {
+        emit openRequested(folder);
+        return;
+    }
+    if (auto* window = windows_.value(location.identity).data()) {
+        // Even when the checkout is the registered one: the window can show a folder inside it.
+        emit worktreeRequested(window, location.worktree);
+        raiseWindow(window);
+        remember(location.worktree);
+        return;
+    }
+    activate(folder);
+}
+
 void RepositoryRouter::openFile(const QString& filePath) {
     const QString normalizedFile = canonicalPath(filePath);
     if (!QFileInfo(normalizedFile).isFile()) {

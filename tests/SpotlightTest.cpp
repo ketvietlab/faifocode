@@ -344,6 +344,36 @@ class SpotlightTest final : public QObject {
         QCOMPARE(errors.count(), 1);
         QCOMPARE(requested.count(), 1);
     }
+    void aFolderInsideACheckoutOpensAsItself() {
+        QTemporaryDir directory;
+        const auto root = directory.filePath("repo");
+        const auto linked = directory.filePath("linked worktree");
+        QVERIFY(createWorktree(root, linked));
+        QVERIFY(QDir().mkpath(root + "/src"));
+        const auto canonical = &faifocode::RepositoryRouter::canonicalPath;
+        QWidget window;
+        faifocode::RepositoryRouter router;
+        QSignalSpy opened(&router, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy switched(&router, &faifocode::RepositoryRouter::worktreeRequested);
+
+        // With no window of the repository, and with one: never the checkout around it.
+        router.openFolder(root + "/src");
+        QCOMPARE(opened.count(), 1);
+        router.registerWindow(root + "/src", &window);
+        router.openFolder(root + "/src");
+        QCOMPARE(opened.count(), 2);
+        for (const auto& request : std::as_const(opened))
+            QCOMPARE(request.first().toString(), canonical(root + "/src"));
+        QCOMPARE(switched.count(), 0);
+
+        // The window shows src, so the checkout itself is asked for, not only raised.
+        router.openFolder(root);
+        router.openFolder(linked);
+        QCOMPARE(opened.count(), 2);
+        QCOMPARE(switched.count(), 2);
+        QCOMPARE(switched.at(0).at(1).toString(), canonical(root));
+        QCOMPARE(switched.at(1).at(1).toString(), canonical(linked));
+    }
     void linkedWorktreeUsesSameWindow() {
         QTemporaryDir directory;
         const auto root = directory.filePath("repo");

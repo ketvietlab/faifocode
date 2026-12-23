@@ -122,11 +122,23 @@ int main(int argc, char* argv[]) {
     // Every click on a launcher starts the executable again: hand the request to the running app.
     std::optional<faifocode::AppInstance> instance;
     if (!qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
-        instance.emplace(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation),
-                         faifocode::AppInstance::currentKey());
-        if (instance->start({faifocode::AppInstance::existingPaths(app.arguments().mid(1)),
-                             activationToken}) == faifocode::AppInstance::Role::Forwarded)
+        using faifocode::AppInstance;
+        instance.emplace(
+            AppInstance::directory(
+                QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation),
+                QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)),
+            AppInstance::currentKey());
+        const auto role =
+            instance->start({AppInstance::existingPaths(app.arguments().mid(1)), activationToken});
+        if (role == AppInstance::Role::Forwarded)
             return 0;
+        if (role == AppInstance::Role::NotResponding) {
+            QMessageBox::warning(
+                nullptr, QStringLiteral("FaifoCode is not responding"),
+                QStringLiteral("FaifoCode is already running but does not respond. Wait for it, "
+                               "or end its process, then open FaifoCode again."));
+            return 1;
+        }
     }
 #endif
 
@@ -248,10 +260,12 @@ int main(int argc, char* argv[]) {
                 if (request.paths.isEmpty())
                     machineWindows.raiseLastUsed();
                 for (const auto& path : request.paths) {
-                    if (QFileInfo(path).isDir())
-                        repositories.activate(path);
-                    else if (auto* target = machineWindows.showThisMac())
+                    if (QFileInfo(path).isDir()) {
+                        if (!machineWindows.raiseFolder(path))
+                            repositories.openFolder(path);
+                    } else if (auto* target = machineWindows.showThisMac()) {
                         target->openFile(path);
+                    }
                 }
             });
     }

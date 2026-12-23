@@ -26,11 +26,14 @@ namespace {
 // One JSON line: a long selection in a file manager fits, an endless stream does not.
 constexpr qint64 maximumRequestBytes = 1024 * 1024;
 constexpr int requestLifetimeMs = 5'000;
-constexpr int connectRetryMs = 50;
+constexpr int retryMs = 50;
 
 } // namespace
 
 AppInstance::AppInstance(QString directory, const QString& key, QObject* parent) : QObject(parent) {
+    // A relative path would be another file in every working directory.
+    if (!QDir::isAbsolutePath(directory))
+        return;
     const QString name =
         QStringLiteral("faifocode-app-") +
         QString::fromLatin1(
@@ -43,29 +46,49 @@ AppInstance::AppInstance(QString directory, const QString& key, QObject* parent)
 AppInstance::~AppInstance() {
     server_.close();
     // The lock file stays: removing it would let two processes lock two different files.
-    if (lock_ >= 0)
-        ::close(lock_);
+    releaseLock();
 }
 
 AppInstance::Role AppInstance::start(const LaunchRequest& request, const int answerTimeoutMs) {
+    if (lockPath_.isEmpty())
+        return Role::Unavailable;
     // Close-on-exec: a terminal or an agent the app started must not keep the lock.
     lock_ = ::open(QFile::encodeName(lockPath_).constData(),
                    O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (lock_ < 0)
-        return Role::Unanswered;
-    if (::flock(lock_, LOCK_EX | LOCK_NB) != 0) {
-        const bool running = errno == EWOULDBLOCK;
-        ::close(lock_);
-        lock_ = -1;
-        return running && forward(request, answerTimeoutMs) ? Role::Forwarded : Role::Unanswered;
+        return Role::Unavailable;
+    // The lock is asked for again after every attempt: a process that was starting or quitting
+    // may end while this one waits, and this one is then the app.
+    const QDeadlineTimer deadline(answerTimeoutMs);
+    while (::flock(lock_, LOCK_EX | LOCK_NB) != 0) {
+        const int error = errno;
+        if (error == EINTR)
+            continue;
+        const bool held = error == EWOULDBLOCK;
+        const bool answered = held && forward(request, deadline);
+        if (!held || answered || deadline.hasExpired()) {
+            releaseLock();
+            return !held ? Role::Unavailable : answered ? Role::Forwarded : Role::NotResponding;
+        }
+        QThread::msleep(retryMs);
     }
     // Holding the lock, whatever is at the socket's path belongs to a process that is gone.
     QLocalServer::removeServer(socketPath_);
     server_.setSocketOptions(QLocalServer::UserAccessOption);
-    if (!server_.listen(socketPath_))
+    if (!server_.listen(socketPath_)) {
+        // Keeping the lock would refuse every later launch, with no way to reach this app.
         qWarning("FaifoCode cannot listen for later launches: %s",
                  qPrintable(server_.errorString()));
+        releaseLock();
+        return Role::Unavailable;
+    }
     return Role::Primary;
+}
+
+void AppInstance::releaseLock() {
+    if (lock_ >= 0)
+        ::close(lock_);
+    lock_ = -1;
 }
 
 void AppInstance::setHandler(std::function<void(const LaunchRequest&)> handler) {
@@ -93,18 +116,18 @@ QStringList AppInstance::existingPaths(const QStringList& arguments) {
     return paths;
 }
 
-bool AppInstance::forward(const LaunchRequest& request, const int timeoutMs) const {
-    const QDeadlineTimer deadline(timeoutMs);
+QString AppInstance::directory(const QString& runtime, const QString& data) {
+    if (QDir::isAbsolutePath(runtime) && QFileInfo(runtime).isDir())
+        return runtime;
+    return QDir::isAbsolutePath(data) && QDir().mkpath(data) ? data : QString();
+}
+
+bool AppInstance::forward(const LaunchRequest& request, const QDeadlineTimer& deadline) const {
     QLocalSocket socket;
-    // The first process takes the lock a moment before it listens.
-    for (;;) {
-        socket.connectToServer(socketPath_);
-        if (socket.waitForConnected(static_cast<int>(deadline.remainingTime())))
-            break;
-        if (deadline.hasExpired())
-            return false;
-        QThread::msleep(connectRetryMs);
-    }
+    // Refused while the first process holds the lock but does not listen yet, or any more.
+    socket.connectToServer(socketPath_);
+    if (!socket.waitForConnected(static_cast<int>(deadline.remainingTime())))
+        return false;
     const QJsonObject message{{"paths", QJsonArray::fromStringList(request.paths)},
                               {"activationToken", request.activationToken}};
     socket.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');

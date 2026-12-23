@@ -106,11 +106,15 @@ On Linux the app also differs from macOS and Windows in these ways:
 
 - **One running app** (`AppInstance`). A launcher starts the executable again on each
   click. The first process of a profile and display holds a file lock in
-  `XDG_RUNTIME_DIR`; a later one hands it the paths and the launcher's activation token over a
+  `XDG_RUNTIME_DIR`, or in the app's data directory when the session has none; a later one hands it the paths and the launcher's activation token over a
   socket only the user can open, and exits. Without a path the window used last is raised, a
-  folder opens as from the repository picker, and a file opens in the This Mac window used
-  last. The kernel releases the lock however the process ends. If the running app does not
-  answer within 10 seconds the new one starts normally.
+  file opens in the This Mac window used last, and a folder opens as itself: the window that
+  shows it is raised, a checkout goes to its repository's window, and a folder inside a checkout
+  gets a window of its own. The kernel releases the lock however the process ends.
+  While the lock is held a launch never starts a second app. It waits up to 60 seconds, because
+  a first start on a cold disk cache took up to 32, and becomes the app if the other process
+  ends meanwhile. After that it says that FaifoCode is not responding, and exits. Only where no
+  lock or socket can be made does each launch start its own app.
 - **Taskbar count** (`LinuxLauncherBadge`). The app sends the Unity `LauncherEntry` signal
   itself: Qt's `setBadgeNumber()` puts the application name in the D-Bus object path, where
   the space in "FaifoCode Pro" is not allowed.
