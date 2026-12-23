@@ -652,8 +652,12 @@ class MainWindow final : public QMainWindow {
     // Asks where the shown conversation's agent runs. A machine's window says so when no answer
     // comes, and asks again when the machine is back.
     void readExecutionCheckout(const QString& path);
-    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline,
-                              const std::function<void()>& unanswered);
+    // The shown conversation moved and the machine refused, with this code, to say where to.
+    void executionCheckoutMoved(const QString& path, const QString& errorCode);
+    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline);
+    void executionCheckoutRefused(const QString& path, quint64 read, QDeadlineTimer deadline,
+                                  const QString& errorCode);
+    void executionCheckoutUnanswered(quint64 read);
     void retryExecutionCheckout();
     quint64 executionCheckoutRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});

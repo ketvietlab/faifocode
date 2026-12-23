@@ -141,6 +141,27 @@ struct AskedWindow {
         emit manager->messagesReset(path, {});
         return QTest::qWaitFor([this] { return saysWhy(); });
     }
+    // The machine can name the worktree again.
+    void answerWith(const QString& path, const int revision) {
+        daemon.answers["session.worktrees"] = {{"ok", true},
+                                               {"context_revision", revision},
+                                               {"worktree_path", path},
+                                               {"current_branch", "main"}};
+    }
+    // The shown agent moves from a known worktree while the machine refuses to say where to.
+    // Returns once the image slot says why it is empty.
+    [[nodiscard]] bool moveAgent(const QString& refusal) {
+        answerWith(app, 1);
+        if (!QTest::qWaitFor([this] { return view().executionCheckoutKnown(); }))
+            return false;
+        daemon.answers["session.worktrees"] = refusedListing(refusal);
+        emit backend->daemonClient()->eventReceived(
+            {{"session_id", "one"},
+             {"cursor", 1'000},
+             {"payload", QJsonObject{{"event_type", "conversation.context_changed"},
+                                     {"data", QJsonObject{{"context_revision", 2}}}}}});
+        return QTest::qWaitFor([this] { return saysWhy(); });
+    }
     [[nodiscard]] QVariantMap image() const {
         return view().machineImage(mcp_media::machineImageSource(QString(app) + "/shot.png"));
     }
@@ -234,15 +255,40 @@ class MachineWindowTest final : public QObject {
         const auto first = asked.questions();
         QTRY_VERIFY(asked.questions() >= first + 2);
         QVERIFY(asked.saysWhy());
-        asked.daemon.answers["session.worktrees"] = {{"ok", true},
-                                                     {"context_revision", 1},
-                                                     {"worktree_path", AskedWindow::app},
-                                                     {"current_branch", "main"}};
+        asked.answerWith(AskedWindow::app, 1);
         QTRY_VERIFY(asked.view().executionCheckoutKnown());
         QVERIFY(!asked.saysWhy());
         const auto answered = asked.questions();
         QTest::qWait(AskedWindow::nextQuestion);
         QCOMPARE(asked.questions(), answered);
+    }
+
+    // The same while the conversation stays open and its agent moves to another worktree.
+    void theWorktreeIsAskedForAfterAMove() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        QVERIFY(asked.moveAgent("worktree_unavailable"));
+        const auto moved = asked.questions();
+        QTRY_VERIFY(asked.questions() >= moved + 2);
+        QVERIFY(asked.saysWhy());
+        const QString target = QStringLiteral("/home/dev/app-fix");
+        asked.answerWith(target, 2);
+        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+        QCOMPARE(asked.view().executionPath(), target);
+        QVERIFY(!asked.saysWhy());
+        const auto answered = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), answered);
+    }
+
+    void anotherErrorAfterAMoveIsNotAskedAgain() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        QVERIFY(asked.moveAgent("session_not_found"));
+        const auto refused = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), refused);
+        QVERIFY(asked.saysWhy());
     }
 
     // Any other refusal would be the same the next time.
@@ -259,16 +305,21 @@ class MachineWindowTest final : public QObject {
     void anotherConversationEndsTheQuestions_data() {
         QTest::addColumn<QString>("session");
         QTest::addColumn<QString>("path");
-        QTest::newRow("same worktree") << "two" << AskedWindow::app;
-        QTest::newRow("another worktree") << "elsewhere" << "/home/dev/other";
+        QTest::addColumn<bool>("moved");
+        QTest::newRow("same worktree") << "two" << AskedWindow::app << false;
+        QTest::newRow("another worktree") << "elsewhere" << "/home/dev/other" << false;
+        QTest::newRow("same worktree, after a move") << "two" << AskedWindow::app << true;
+        QTest::newRow("another worktree, after a move") << "elsewhere" << "/home/dev/other" << true;
     }
 
     // The conversation opened next is refused for good, so any later question is the first one's.
     void anotherConversationEndsTheQuestions() {
         QFETCH(QString, session);
         QFETCH(QString, path);
+        QFETCH(bool, moved);
         AskedWindow asked("worktree_unavailable");
         QVERIFY(asked.start());
+        QVERIFY(!moved || asked.moveAgent("worktree_unavailable"));
         const auto first = asked.questions();
         QTRY_VERIFY(asked.questions() > first);
         // The next question is now about two seconds away.
@@ -283,10 +334,18 @@ class MachineWindowTest final : public QObject {
         QCOMPARE(asked.questions(), opened);
     }
 
+    void theQuestionsEndWithTheWait_data() {
+        QTest::addColumn<bool>("moved");
+        QTest::newRow("opened") << false;
+        QTest::newRow("moved") << true;
+    }
+
     // The window waits 45 seconds for an answer, then leaves the reason in place.
     void theQuestionsEndWithTheWait() {
+        QFETCH(bool, moved);
         AskedWindow asked("worktree_unavailable");
         QVERIFY(asked.start());
+        QVERIFY(!moved || asked.moveAgent("worktree_unavailable"));
         QTest::qWait(40'000);
         const auto late = asked.questions();
         QTRY_VERIFY(asked.questions() > late);

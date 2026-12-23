@@ -148,42 +148,49 @@ void MainWindow::readExecutionCheckout(const QString& path) {
     const quint64 read = ++executionCheckoutRead_;
     if (machine_.isRemote())
         agentWorkspace_->setExecutionCheckoutPending();
-    const auto unanswered = [window = QPointer<MainWindow>(this), read] {
-        // An answer that names the checkout reaches the view as executionContextChanged.
-        if (window && window->machine_.isRemote() && window->executionCheckoutRead_ == read)
-            window->agentWorkspace_->setExecutionCheckoutUnavailable();
-    };
-    askExecutionCheckout(path, read, QDeadlineTimer(checkoutMilliseconds), unanswered);
+    askExecutionCheckout(path, read, QDeadlineTimer(checkoutMilliseconds));
     // The request waits for a lost connection without a limit of its own.
     if (machine_.isRemote())
-        QTimer::singleShot(checkoutMilliseconds, this, unanswered);
+        QTimer::singleShot(checkoutMilliseconds, this,
+                           [this, read] { executionCheckoutUnanswered(read); });
+}
+
+void MainWindow::executionCheckoutMoved(const QString& path, const QString& errorCode) {
+    executionCheckoutRefused(path, ++executionCheckoutRead_, QDeadlineTimer(checkoutMilliseconds),
+                             errorCode);
 }
 
 void MainWindow::askExecutionCheckout(const QString& path, const quint64 read,
-                                      const QDeadlineTimer deadline,
-                                      const std::function<void()>& unanswered) {
+                                      const QDeadlineTimer deadline) {
     agentManager_->executionWorktreeCommand(
         path, QStringLiteral("session.worktrees"), {{"limit", 1}},
-        [window = QPointer<MainWindow>(this), path, read, deadline,
-         unanswered](const QJsonObject& reply, const QString& error) {
-            if (error.isEmpty() || !window)
-                return;
-            unanswered();
-            // Git was too slow or busy there. Nothing reports when that is over, so ask again
-            // while an answer is still waited for; the reason stays shown until one comes.
-            const bool passing = reply.value(QStringLiteral("error_code")).toString() ==
-                                 QStringLiteral("worktree_unavailable");
-            if (!passing || !window->machine_.isRemote() ||
-                deadline.remainingTime() <= checkoutRetryMilliseconds)
-                return;
-            QTimer::singleShot(
-                checkoutRetryMilliseconds, window, [window, path, read, deadline, unanswered] {
-                    if (window && window->executionCheckoutRead_ == read &&
-                        window->agentWorkspace_->activePath() == path &&
-                        !window->agentWorkspace_->executionCheckoutKnown())
-                        window->askExecutionCheckout(path, read, deadline, unanswered);
-                });
+        [window = QPointer<MainWindow>(this), path, read, deadline](const QJsonObject& reply,
+                                                                    const QString& error) {
+            // An answer that names the checkout reaches the view as executionContextChanged.
+            if (window && !error.isEmpty())
+                window->executionCheckoutRefused(
+                    path, read, deadline, reply.value(QStringLiteral("error_code")).toString());
         });
+}
+
+void MainWindow::executionCheckoutRefused(const QString& path, const quint64 read,
+                                          const QDeadlineTimer deadline, const QString& errorCode) {
+    executionCheckoutUnanswered(read);
+    // Git was too slow or busy there. Nothing reports when that is over, so ask again while an
+    // answer is still waited for; the reason stays shown until one comes.
+    if (errorCode != QStringLiteral("worktree_unavailable") || !machine_.isRemote() ||
+        deadline.remainingTime() <= checkoutRetryMilliseconds)
+        return;
+    QTimer::singleShot(checkoutRetryMilliseconds, this, [this, path, read, deadline] {
+        if (executionCheckoutRead_ == read && agentWorkspace_->activePath() == path &&
+            !agentWorkspace_->executionCheckoutKnown())
+            askExecutionCheckout(path, read, deadline);
+    });
+}
+
+void MainWindow::executionCheckoutUnanswered(const quint64 read) {
+    if (machine_.isRemote() && executionCheckoutRead_ == read)
+        agentWorkspace_->setExecutionCheckoutUnavailable();
 }
 
 void MainWindow::retryExecutionCheckout() {

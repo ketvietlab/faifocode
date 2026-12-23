@@ -236,12 +236,12 @@ void MainWindow::ensureAgentWorkspace() {
                 }
             });
     connect(agentManager_, &AgentSessionManager::executionContextUnavailable, this,
-            [this](const QString& path, const QString& conversation) {
+            [this](const QString& path, const QString& conversation, const QString& errorCode) {
                 if (agentWorkspace_->activePath() != path ||
                     agentManager_->activeConversationId(path) != conversation)
                     return;
                 agentWorkspace_->setExecutionBranch({});
-                agentWorkspace_->setExecutionCheckoutUnavailable();
+                executionCheckoutMoved(path, errorCode);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });

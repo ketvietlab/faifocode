@@ -204,12 +204,14 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     if (type == "conversation.context_changed") {
         found->contextRevision = data.value("context_revision").toInteger(found->contextRevision);
         emit notificationReceived("daemon/decisionSettled", {{"threadId", sessionId}});
-        executionWorktreeCommand(sessionId, "session.worktrees", {{"limit", 1}},
-                                 [this, sessionId, revision = found->contextRevision](
-                                     const QJsonObject&, const QString& error) {
-                                     if (!error.isEmpty())
-                                         emit executionContextUnavailable(sessionId, revision);
-                                 });
+        executionWorktreeCommand(
+            sessionId, "session.worktrees", {{"limit", 1}},
+            [this, sessionId, revision = found->contextRevision](const QJsonObject& reply,
+                                                                 const QString& error) {
+                if (!error.isEmpty())
+                    emit executionContextUnavailable(sessionId, revision,
+                                                     reply.value("error_code").toString());
+            });
         return;
     }
     if (type == "conversation.checkout_blocked" || type == "conversation.checkout_ready")
