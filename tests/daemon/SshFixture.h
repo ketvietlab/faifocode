@@ -62,10 +62,15 @@ inline void capture(QtMsgType, const QMessageLogContext&, const QString& message
 // fixture's own directory (sshd, a daemon, ssh clients) and all their descendants, because sshd
 // gives each connection its own session, and remove the directory. Left running, they would hold
 // the test's stderr and ctest would wait for them until its timeout. The directory comes in the
-// environment, so this script never finds itself.
+// environment, so this script never finds itself, and anything but a fixture's directory is
+// refused.
 inline constexpr auto fixtureWatcher = R"sh(
 trap '' HUP INT TERM
 if read -r line; then exit 0; fi
+case "$FAIFOCODE_FIXTURE_DIRECTORY" in
+    /*/kp-ssh-??????) ;;
+    *) exit 1 ;;
+esac
 round=0
 while [ "$round" -lt 25 ]; do
     pids=$(ps -axww -o pid= -o ppid= -o command= | awk '
