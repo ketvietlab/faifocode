@@ -52,10 +52,15 @@ The usage popover of a team leader's or reviewer's Codex or Claude conversation 
 compaction with the team's limit ("Compacts after a turn that ends above 150K tokens", for a
 reviewer "after a review turn") instead of leaving it to the provider. With Native it does not.
 A developer's names the limit at which the team's next message starts a new context, on any
-provider that reports its context size. Under `context_reset: never` a developer's and a
-reviewer's limit take no effect, since the daemon then starts no new context and ties no context
-to a review task, so the popover leaves them out. For a daemon without the settings the desktop
-names the 150,000 it compacts leaders and reviewers at.
+provider that reports its context size. For a daemon without the settings the desktop names the
+150,000 it compacts leaders and reviewers at.
+
+Known limit: under `context_reset: never` a developer's and a reviewer's limit take no effect, so
+the popover leaves them out. The daemon then starts no new context for size, and it returns before
+it ties a reviewer's context to the task under review, so a review turn never qualifies for
+compaction. The exceptions are a context tied before the team changed to `never`, and one begun
+when the reviewer moved from a planning review to a task: `reviewer_compact_tokens` still applies
+to these until that task is done, and the popover does not say so.
 
 Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
 The `idle_compaction` setting controls only the timer based on prompt cache lifetime.
