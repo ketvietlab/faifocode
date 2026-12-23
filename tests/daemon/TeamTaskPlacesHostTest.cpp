@@ -208,7 +208,7 @@ class TeamTaskPlacesHostTest final : public QObject {
         const QString id = fixture.start("codex", "leave-helper", {}, inside);
         QVERIFY(!id.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(id, "turn.completed") > 0, 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.host->agentConversation(id)->idle, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.codex->isIdle(), 5000);
         const auto outcome = remove(fixture, made);
         QTRY_VERIFY_WITH_TIMEOUT(outcome->has_value(), 30000);
         QVERIFY2((*outcome)->first().removed, qPrintable((*outcome)->first().reason));
