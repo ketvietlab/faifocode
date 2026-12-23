@@ -38,7 +38,8 @@ ColumnLayout {
         Layout.bottomMargin: FaifoTheme.px(10, FaifoTheme.zoom)
         text: "Quick search"
         iconName: Kit.FaifoTheme.iconForLucide("search")
-        shortcut: "⌘ K"
+        // Elsewhere the hint is Spotlight's binding (MainWindowActions).
+        shortcut: Qt.platform.os === "osx" ? "⌘ K" : "Ctrl Shift Space"
         checkable: false
         onClicked: agentHost.requestProductNavigation("search")
     }

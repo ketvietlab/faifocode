@@ -15,6 +15,10 @@ if(WIN32)
         # faifocode_add_daemon_test.
         add_compile_definitions(FAIFOCODE_SCRIPT_LAUNCHER="$<TARGET_FILE:faifocode_script_launcher>")
     endif()
+    # The command that managed process jobs run in place of /bin/sh, sleep and printf (TaskCommands.h).
+    qt_add_executable(faifocode_task_command_fixture TaskCommandFixture.cpp)
+    set_target_properties(faifocode_task_command_fixture PROPERTIES WIN32_EXECUTABLE FALSE)
+    add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_context_harness_tests
@@ -114,6 +118,11 @@ function(faifocode_add_daemon_test target source)
     set_tests_properties(${target} PROPERTIES ENVIRONMENT
         "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
+
+faifocode_add_daemon_test(faifocode_sidebar_repository_junction_tests
+    SidebarRepositoryJunctionTest.cpp)
+target_include_directories(faifocode_sidebar_repository_junction_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
 
 qt_add_executable(faifocode_daemon_client_upgrade_policy_tests DaemonClientUpgradePolicyTest.cpp)
 target_link_libraries(faifocode_daemon_client_upgrade_policy_tests PRIVATE Qt6::Test faifocode_remote)
@@ -374,7 +383,7 @@ faifocode_add_daemon_test(faifocode_daemon_workspace_subfolder_tests DaemonWorks
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
 faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
@@ -394,6 +403,11 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(faifocode_managed_task_remote_jobs_tests PRIVATE
         faifocode_runner_pairing faifocode_control_crypto_primitives)
     add_dependencies(faifocode_managed_task_remote_jobs_tests faifocode_job_executor)
+    if(TARGET faifocode_task_command_fixture)
+        foreach(suite IN ITEMS host fork ipc remote_host remote_jobs)
+            add_dependencies(faifocode_managed_task_${suite}_tests faifocode_task_command_fixture)
+        endforeach()
+    endif()
 endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.

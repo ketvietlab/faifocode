@@ -168,13 +168,21 @@ A green `pro-windows` run does not cover what the macOS job covers. CMake leaves
 these out of a Windows tree, so they are not in the exclude list:
 
 - tests of platform code Windows does not have: the runner app, peer, pairing and
-  run suites, macOS packaging, signing, keychain and autorelease tests;
-- the managed task host, continuation, fork, IPC, origin and remote tests and the
-  managed background end-to-end test (macOS and Linux only), and the managed task
-  runtime and native job executor tests (macOS only). Windows managed process jobs
-  are covered by `faifocode_native_job_windows_tests`;
-- the daemon runner link and Linux probe wait tests, and the journal query audit,
-  which is added only where CMake finds a system SQLite.
+  run suites, macOS packaging, signing, keychain and autorelease tests. The
+  libraries in `modules/runner` are covered: the pairing, protocol and snapshot
+  store tests run there, and `faifocode_credential_dpapi_tests` covers the store
+  that takes the Keychain's place;
+- the native job executor tests (POSIX executor; `faifocode_native_job_windows_tests`
+  covers the Windows one), and in `faifocode_managed_task_ipc_tests` the GitHub
+  wait rows, whose fake `gh` is a `/bin/sh` script. The other managed task tests
+  and the managed background end-to-end test run there, with
+  `faifocode_task_command_fixture` as the job's command (`tests/daemon/TaskCommands.h`);
+- the daemon runner link and peer session runner tests: the daemon's side builds
+  on Windows, but the other end of each test is code from `apps/runner`, which
+  does not;
+- the journal query audit, which is added only where CMake finds a system SQLite;
+  the Windows CI image has no SQLite development files;
+- the Linux probe wait test (cgroup).
 
 Two registered tests do not run there either:
 `faifocode_claude_sidecar_posix_tests` is disabled on Windows in
@@ -214,6 +222,17 @@ python3 tests/ci/test_shard_tests.py
 
 The public-tree workflow runs `tests/ci/test_shard_tests.py` on every pull
 request.
+
+`linux-daemon` runs three shards, and each one compiles only what its own tests
+need: `shard_tests.py targets` prints every default Ninja target except the
+executables named after tests of other shards that no CTest entry of this shard
+names, so each shard builds the product and about a third of the test
+executables. A test that runs another test's executable without naming it in its
+CTest entry therefore needs `add_dependencies`, or it fails in the shard that
+lacks it. Only shard 1 stages,
+checks and uploads the daemon package. The limit is 35 minutes per shard; a
+single runner needed 33 to 46 minutes of building and testing in its slower
+runs.
 
 The FetchContent cache (`.cache/fetchcontent`, sources only, without the
 `*-build` directories) is keyed on the suite, OS, architecture, compiler
@@ -1216,6 +1235,25 @@ separate source receipts for new fork turns.
   measurements required by #126 or the app/mock comparison required by #136.
 - Performance-sensitive behavior: Release build and the matching script under
   `benchmarks/`; record hardware and raw results.
+
+### Terminal CPU gate (#599)
+
+A change to the terminal (`core/src/terminal`, `core/src/terminal_app`) made for epic #599 is
+compared with the committed baseline before it merges, on the baseline's machine with nothing
+else running:
+
+```sh
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
+```
+
+It runs offscreen without a provider, takes about eight minutes and prints the change in CPU
+time, wall time and wakeups of each workload: throughput, full scrollback, resizing, Find, and
+one and ten idle shells. On a machine that other work shares, use
+`benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
+ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
+marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
+stop and ask the owner; do not merge or start dependent work. Workloads, columns and options
+are in `benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 
@@ -2809,8 +2847,8 @@ job directory and control pipe, breakaway refused to ordinary children while the
 the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
 process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
 and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
-ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
-`faifocode_managed_task_runtime_tests` remain POSIX.
+ledger, output, spec and managed task runtime suites run on Windows as well;
+`faifocode_native_job_executor_tests` remains POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
@@ -2819,7 +2857,9 @@ configured `python.exe` on `<name>.exe.py` with the same arguments and stdio, se
 `PYTHONUTF8=1`, and ends the interpreter when the launcher is killed (Job Object). A fixture name
 therefore goes through `fixtureName()`, and a test that needs an absolute path that does not exist
 uses `absoluteTestPath()` (`"/repo"` is not absolute on Windows). Fixture logs written by Python
-carry `\r\n` on Windows; a test that matches a whole line normalises it first.
+carry `\r\n` on Windows; a test that matches a whole line normalises it first. Where CMake finds no
+Python 3 interpreter, these tests and `faifocode_managed_background_e2e_tests` are registered as
+disabled.
 
 The tests that use these fixtures carry the label `windows-script-fixture`, so
 `ctest --preset daemon-dev -L windows-script-fixture` runs them. They were disabled on Windows
@@ -3023,8 +3063,9 @@ and `faifocode_claude_sidecar_posix_tests` is disabled.
 Fixed for Windows: a path containment check compared a canonical path with `QDir::separator()`
 (a backslash) instead of `/`; `~CodexAppServer` called pending replies back into an
 `AgentSessionManager` that was already destroyed (covered by
-`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); an image name with a drive path
-(`C:/dir/a.png`) was read by `QUrl` as scheme `c`, so it is now turned into a file URL first.
+`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); a drive path (`C:/dir/a.png`) was
+read by `QUrl` as scheme `c`, so inline images, screenshot thumbnails and Atlas manifest links now
+turn it into a local path first.
 
 Skipped on Windows (the `QSKIP` or comment in the test gives the reason; the assertion-level
 ones are not visible in the test output): computer use (macOS app bundle only), symbolic-link
@@ -3032,8 +3073,8 @@ fixtures (`QFile::link` makes a `.lnk`; also the escape.txt checks of
 `AgentWorkspaceInteractionTest`), the nvm install layout, file-mode assertions, the Unix-shell CLI
 fixtures of the Atlas tests, `AgentWorkspaceMissingWorktreeTest::missingWorktreeKeepsHistoryAndCanStop`
 (a running provider's working directory cannot be removed), `AgentWorkspaceViewTest::
-streamingResponseStaysAnchoredAboveRunStatus` and `inlineImageIsResolvedAndPainted` (offscreen:
-`messageImageAt()` is empty and the inline image paints nothing, cause not found, follow-up task),
+streamingResponseStaysAnchoredAboveRunStatus` (the scrollable distance depends on text metrics, not
+diagnosed),
 the `"/C:/…"` file-link expectation in `linksFileReferencesInInlineCode`, the accessible-name
 check of `SettingsStoragePageTest`, and layout checks that depend on text metrics
 (`SettingsStoragePageTest` narrow width, `SidebarTeamsTest` list width at 180 px,

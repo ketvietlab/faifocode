@@ -52,7 +52,8 @@ Flickable {
             horizontalAlignment: Text.AlignHCenter
             text: agentHost.agentAvailable ? "What will you create today?"
                   : agentHost.hostName.length > 0 ? "FaifoEngine is not reachable on " + agentHost.hostName + "."
-                  : "Codex is not available on this Mac."
+                  : "Codex is not available on this "
+                    + (Qt.platform.os === "osx" ? "Mac" : Qt.platform.os === "windows" ? "PC" : "computer") + "."
             color: FaifoTheme.t.textMain
             wrapMode: Text.Wrap
             font.family: FaifoTheme.fontFamily

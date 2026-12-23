@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "ThisMachine.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
@@ -2086,9 +2087,10 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         // is recorded replays this instead of steering a second time.
         journal_->replaceCommandResult(
             commandId, error(QStringLiteral("steer_outcome_unknown"),
-                             QStringLiteral("The Mac did not learn whether the agent took this "
+                             QStringLiteral("The %1 did not learn whether the agent took this "
                                             "message. Check the conversation before sending it "
-                                            "again.")));
+                                            "again.")
+                                 .arg(faifocode::remote::machineNoun())));
         QTimer::singleShot(steerOutcomeTimeoutMs, this, [this, commandId, answered, outcome] {
             if (std::exchange(*answered, true))
                 return;

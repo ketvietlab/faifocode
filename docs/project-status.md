@@ -1170,10 +1170,21 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `faifoengine.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
-  Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,
-  Atlas WebView, computer use hidden in the UI); this is a separate check that needs an interactive
-  Windows session. The `pro-windows` job runs the Pro tests that CMake registers on Windows,
-  which are fewer than on macOS (see [testing](testing.md)).
+  Checked in a real window on 2026-12-23, on a GitHub `windows-2022` runner (Windows Server 2022,
+  `windows` platform plugin), at 100% and at a 150% simulated with `QT_SCALE_FACTOR`, in light,
+  dark and follow system: the main window and its native title bar, editor, terminal
+  (PowerShell 7), an empty Agent Workspace conversation, Settings (no computer use section),
+  Connections and phone pairing with synthetic data, the Atlas list and Spotlight. The Attention
+  and team pages were checked from their test captures. The title bar follows the app theme;
+  Windows 10 and Server only repaint it on an activation change, which the app replays.
+  Not checked, and needing an interactive session on a real Windows machine: the Windows 11
+  frame, changing the display scale while running, several monitors, moving, snapping and
+  maximising, switching the Windows light/dark setting while running, typing through an input
+  method, an Agent Workspace turn with a provider, and an opened Atlas in its WebView.
+  Known display fault left open: the signed-out Connections illustration still shows the former
+  product name. Off macOS the app repaints its machine name and quick search keys.
+  The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
+  on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
   CPU/frame-time/RSS evidence for the bounded transcript renderer. Giant bodies
   already use block rows and the active presentation window is capped at 300
@@ -1212,8 +1223,9 @@ future directory without first defining and testing its contract.
   scenario groups when adding coverage, while preserving readable test intent.
 - Unsigned developer packages are implemented, but signing, notarization, and
   compliance automation remain release blockers; see `licensing.md`.
-- The daemon now owns active Codex processes, but terminal process ownership is
-  still in the public CM runtime and has not moved to a persistent SessionHost.
+- The daemon owns active Codex processes. Desktop terminal processes stay in the public CM
+  runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
+  a paired phone is designed there and not implemented.
 
 ## Supported verification
 

@@ -1498,14 +1498,8 @@ void AgentWorkspaceViewTest::composerFormattingSettles() {
     QCOMPARE(textChanges.count(), 0);
 }
 
-// Split from formatsStreamingText: on Windows (offscreen) messageImageAt() returns an empty URL and
-// the inline image paints no pixels, cause not found yet (follow-up task). Everything else about
-// the inline image is checked in formatsStreamingText.
+// On Windows the image name is a drive path, which must still be resolved and painted.
 void AgentWorkspaceViewTest::inlineImageIsResolvedAndPainted() {
-#if defined(Q_OS_WIN)
-    QSKIP("Windows offscreen: messageImageAt() is empty and the inline image paints nothing; not "
-          "diagnosed yet");
-#endif
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(924, 640);

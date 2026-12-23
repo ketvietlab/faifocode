@@ -2,6 +2,7 @@
 #include "FaifoButton.h"
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
+#include "ThisMachine.h"
 #include "app/SettingsRows.h"
 #include <QAbstractButton>
 #include <QComboBox>
@@ -30,8 +31,9 @@ SettingsClaudeCredentials::SettingsClaudeCredentials(Requester requester, QWidge
     };
     column->addWidget(label(tr("Claude API access"), "settingsWorkspaceSubheading"));
     column->addWidget(
-        label(tr("Use your own Anthropic API key on this Mac. Paired phones use the same "
-                 "configuration. Changes apply to new queries after current work finishes."),
+        label(tr("Use your own Anthropic API key on this %1. Paired phones use the same "
+                 "configuration. Changes apply to new queries after current work finishes.")
+                  .arg(faifocode::remote::machineNoun()),
               "settingsWorkspaceHelp"));
     mode_ = new faifo::Select(this);
     mode_->setObjectName("claudeAuthenticationMode");
@@ -56,9 +58,15 @@ SettingsClaudeCredentials::SettingsClaudeCredentials(Requester requester, QWidge
     field(tr("Authentication"), mode_);
     field(tr("API key"), key_);
     field(tr("Query budget"), budget_);
-    column->addWidget(label(tr("Stored in macOS Keychain. Usage is billed to the key's Anthropic "
-                               "account. The query budget uses an estimate and can be exceeded; "
-                               "check Anthropic Console for actual charges."),
+    // Only macOS stores the key; elsewhere the status line says it cannot be saved.
+#if defined(Q_OS_MACOS)
+    const QString storage = tr("Stored in macOS Keychain.") + QLatin1Char(' ');
+#else
+    const QString storage;
+#endif
+    column->addWidget(label(storage + tr("Usage is billed to the key's Anthropic account. The "
+                                         "query budget uses an estimate and can be exceeded; "
+                                         "check Anthropic Console for actual charges."),
                             "settingsWorkspaceHelp"));
     auto* actions = new QWidget(this);
     auto* buttons = new QHBoxLayout(actions);
