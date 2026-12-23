@@ -401,6 +401,8 @@ class MainWindow final : public QMainWindow {
     void offerTerminalText(TerminalPanel* terminal);
     void pickConversationForTerminalText(const terminal_attachment::Content& content);
     void attachTerminalText(const QString& number, const terminal_attachment::Content& content);
+    // A machine window whose connection is not up. Never true for This Mac.
+    [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();

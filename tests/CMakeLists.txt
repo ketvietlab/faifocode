@@ -66,6 +66,9 @@ faifocode_add_gui_test(faifocode_terminal_attachment_tests TerminalAttachmentTes
 target_link_libraries(faifocode_terminal_attachment_tests PRIVATE Qt6::Test faifocode_ai FaifoCodeCM::terminal_core)
 faifocode_add_gui_test(faifocode_terminal_send_tests TerminalSendTest.cpp)
 target_link_libraries(faifocode_terminal_send_tests PRIVATE Qt6::Test Qt6::Quick faifocode_desktop_shell)
+# The same in the window of a Linux machine whose connection is lost, with a stand-in daemon.
+faifocode_add_gui_test(faifocode_machine_terminal_send_tests MachineTerminalSendTest.cpp)
+target_link_libraries(faifocode_machine_terminal_send_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
 faifocode_add_gui_test(faifocode_repository_metadata_tests RepositoryMetadataTest.cpp)
 target_link_libraries(faifocode_repository_metadata_tests PRIVATE Qt6::Test faifocode_desktop_support)
