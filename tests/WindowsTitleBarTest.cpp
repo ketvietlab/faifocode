@@ -28,6 +28,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <memory>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -335,6 +337,23 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(surface() != plain);
         delete dialog;
         QTRY_COMPARE(surface(), plain);
+    }
+
+    // A screen keeps its dialog after closing it and deletes it in its own destructor, while the
+    // window is deleting its children (as Connections does).
+    void closingAWindowThatShowedADialogIsSafe() {
+        ThemeManager theme(*qApp);
+        auto window = std::make_unique<MainWindow>(theme);
+        window->openFolder(repository_.path());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        auto* screen = new QWidget(window->centralWidget());
+        QPointer<faifo::Dialog> dialog(new faifo::Dialog(QStringLiteral("Probe"), window.get()));
+        connect(screen, &QObject::destroyed, window.get(), [dialog] { delete dialog.data(); });
+        dialog->open();
+        dialog->reject();
+        window.reset();
+        QVERIFY(dialog.isNull());
     }
 
     // The window buttons are outside the client area, so their clicks are queued window messages,

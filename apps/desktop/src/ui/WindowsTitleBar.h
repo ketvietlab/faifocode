@@ -1,6 +1,9 @@
 #pragma once
 
+#include "ui/CaptionButtons.h"
+
 #include <QAbstractNativeEventFilter>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 
@@ -9,7 +12,6 @@ class QWidget;
 
 namespace faifocode {
 
-class CaptionButtons;
 class OneBandHeader;
 
 // The Windows frame of the one-band header (OneBandHeader): Qt keeps the frame (resize
@@ -40,7 +42,11 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     QMainWindow* window_;
     // Says which points of the band are empty; deleted before this.
     QPointer<OneBandHeader> header_;
-    CaptionButtons* buttons_;
+    // Both go with the window's children, in an order this cannot count on.
+    QPointer<CaptionButtons> buttons_;
+    // The dialogs shown in this window. Looked up here because the window's child tree cannot be
+    // searched while the window is deleting it, which is when a screen deletes its dialog.
+    QList<QPointer<QWidget>> dialogs_;
 };
 
 } // namespace faifocode

@@ -74,19 +74,28 @@ bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
     // A dialog drawn inside this window covers the band; the buttons stack above it.
     if (auto* dialog = qobject_cast<faifo::Dialog*>(watched);
         dialog && dialog->window() == window_) {
-        connect(dialog, &QObject::destroyed, this, &WindowsTitleBar::dimUnderDialogs,
-                Qt::UniqueConnection);
+        if (!dialogs_.contains(dialog)) {
+            dialogs_.append(dialog);
+            connect(dialog, &QObject::destroyed, this, &WindowsTitleBar::dimUnderDialogs);
+        }
         dimUnderDialogs();
     }
     return false;
 }
 
 void WindowsTitleBar::dimUnderDialogs() {
-    const auto dialogs = window_->findChildren<faifo::Dialog*>();
-    buttons_->setDimmed(std::ranges::any_of(dialogs, &QWidget::isVisible));
+    // A destroyed dialog's pointer is already null here.
+    dialogs_.removeIf([](const auto& dialog) { return dialog.isNull(); });
+    if (buttons_ == nullptr)
+        return;
+    buttons_->setDimmed(std::ranges::any_of(dialogs_, [this](const auto& dialog) {
+        return dialog->isVisible() && dialog->window() == window_;
+    }));
 }
 
 void WindowsTitleBar::place() {
+    if (buttons_ == nullptr)
+        return;
     const qreal zoom = faifo::Appearance::instance().zoom();
     const int width = CaptionButtons::widthFor(zoom);
     buttons_->setMaximized(window_->isMaximized());
@@ -128,7 +137,7 @@ bool overMaximize(const HWND buttons, const POINT& point) {
 bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintptr* result) {
 #ifdef Q_OS_WIN
     const auto* msg = static_cast<MSG*>(message);
-    if (!buttons_->testAttribute(Qt::WA_WState_Created))
+    if (buttons_ == nullptr || !buttons_->testAttribute(Qt::WA_WState_Created))
         return false;
     const auto top = reinterpret_cast<HWND>(window_->winId());
     const auto buttons = reinterpret_cast<HWND>(buttons_->winId());
