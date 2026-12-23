@@ -1,5 +1,6 @@
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/TerminalLinkOpener.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -188,6 +189,10 @@ TerminalTab* TerminalWindow::createPane(const TerminalPaneSpec& spec, const QStr
             updateTabTitle(index);
     });
     connect(pane, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
+    connect(pane, &TerminalTab::fileLinkActivated, this, [this](const QString& path) {
+        if (const QString problem = openTerminalFile(path); !problem.isEmpty())
+            showStatus(problem);
+    });
     // Queued: the pane is still reporting its shell's exit, and closing it deletes it.
     connect(
         pane, &TerminalTab::exited, this,

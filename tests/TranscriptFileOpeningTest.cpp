@@ -10,6 +10,7 @@
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
+#include "terminal/TerminalView.h"
 #include "ui/Theme.h"
 
 #include "daemon/FakeCodex.h"
@@ -79,6 +80,48 @@ class TranscriptFileOpeningTest final : public QObject {
         QDesktopServices::unsetUrlHandler("smb");
         QDesktopServices::unsetUrlHandler("zoommtg");
         faifocode::file_reveal::setHandler({});
+    }
+    void opensTerminalLinksInTheEditor() {
+        QTemporaryDir directory;
+        const QString path =
+            QFileInfo(directory.path()).canonicalFilePath() + QStringLiteral("/báo cáo.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("one\ntwo\nthree\nfour\n") > 0);
+        file.close();
+        opened_.clear();
+        QDesktopServices::setUrlHandler("file", this, "recordOpen");
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(directory.path());
+        window.show();
+        const auto currentLine = [&window, &path] {
+            for (const auto* editor : window.findChildren<faifocode::EditorWidget*>())
+                if (editor->document().filePath() == path)
+                    return editor->currentLine();
+            return 0;
+        };
+        QAction* toggle = nullptr;
+        for (auto* action : window.findChildren<QAction*>())
+            if (action->isCheckable() && action->text().remove('&') == "Terminal")
+                toggle = action;
+        QVERIFY(toggle);
+        toggle->setChecked(true);
+        auto* view = window.findChild<faifocode::TerminalView*>();
+        QVERIFY(view);
+        emit view->fileLinkActivated(path, 3, 1);
+        QTRY_COMPARE(currentLine(), 3);
+
+        // The Agent Workspace has terminals of its own.
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        toggle->setChecked(false);
+        toggle->setChecked(true);
+        auto views = window.findChildren<faifocode::TerminalView*>();
+        views.removeOne(view);
+        QVERIFY(!views.isEmpty());
+        emit views.constLast()->fileLinkActivated(path, 2, 0);
+        QTRY_COMPARE(currentLine(), 2);
+        QVERIFY(opened_.isEmpty());
     }
     void choosesLinkActions() {
         using faifocode::TranscriptFileAction;

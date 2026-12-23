@@ -34,14 +34,20 @@ int TerminalSession::rowOfLine(const qint64 line) const {
 
 int TerminalSession::oscCallback(const int command, const VTermStringFragment fragment,
                                  void* user) {
-    if (command != 7 && command != 133)
+    if (command != 7 && command != 8 && command != 133)
         return 0;
     auto* session = static_cast<TerminalSession*>(user);
-    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
-    if (!session->osc_.append(fragment) || session->alternateScreen_)
+    if (!session->osc_.append(fragment))
         return 1;
     const QByteArray& text = session->osc_.text();
     const bool truncated = session->osc_.truncated();
+    if (command == 8) {
+        session->readHyperlink(text, truncated);
+        return 1;
+    }
+    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
+    if (session->alternateScreen_)
+        return 1;
     if (command == 7) {
         static const QString localHostName = QSysInfo::machineHostName();
         if (auto directory = parseWorkingDirectory(text, truncated, localHostName))
@@ -149,6 +155,8 @@ void TerminalSession::resizeScreen() {
     const TerminalLineMap map =
         TerminalLineMap::resized(firstLine, before, pushedRows_, poppedRows_, primaryScreen());
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
+    alternateHyperlinks_.clear(); // Full-screen programs draw again.
     movedLines_.append(map);
     emitMarkChanges();
 }
@@ -170,6 +178,7 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
     }
     const TerminalLineMap map = TerminalLineMap::erased(firstScreenLine());
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
     // Clearing again before anything scrolled says nothing new.
     if (movedLines_.isEmpty() || movedLines_.constLast().firstMovedLine() != map.firstMovedLine())
         movedLines_.append(map);
@@ -178,6 +187,8 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
 void TerminalSession::resetMarks() {
     firstLine_ += rows_;
     commands_.clear();
+    hyperlinks_.clear();
+    alternateHyperlinks_.clear();
     movedLines_.clear();
     reportedDirectory_.reset();
     emitMarkChanges();
@@ -190,6 +201,7 @@ void TerminalSession::closeRunningCommand() {
 
 void TerminalSession::emitMarkChanges() {
     commands_.dropBefore(firstLine_);
+    hyperlinks_.dropBefore(firstLine_);
     const QVector<TerminalLineMap> maps = std::exchange(movedLines_, {});
     const QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
     const bool changed = commands_.takeChanged();

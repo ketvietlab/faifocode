@@ -65,6 +65,7 @@ decision, retain the old record and link both documents.
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
 - [Attention: one list of what waits for the user](2026-12-22-desktop-attention.md)
 - [Terminal shell integration: marks from the shell, as untrusted annotations](2026-12-22-terminal-shell-integration.md)
+- [Terminal links: found under the pointer, opened by one rule](2026-12-23-terminal-links.md)
 - [Watch a terminal session from the phone](2026-12-22-terminal-phone-watch.md)
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
 - [Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md)

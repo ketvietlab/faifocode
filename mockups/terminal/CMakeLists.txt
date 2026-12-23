@@ -79,7 +79,7 @@ qt_add_resources(faifocode_terminal_mock terminal_mock_assets
 )
 qt_add_resources(faifocode_terminal_mock terminal_mock_demo
     PREFIX "/"
-    FILES demo/demo.sh demo/server.sh demo/log.sh
+    FILES demo/demo.sh demo/server.sh demo/log.sh demo/links.sh
 )
 
 target_compile_definitions(faifocode_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")

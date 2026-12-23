@@ -114,6 +114,10 @@ TerminalPanel* MainWindow::ensureTerminal() {
     connect(terminal_, &TerminalPanel::closeRequested, this, [this] { setTerminalVisible(false); });
     connect(terminal_, &TerminalPanel::statusMessageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 5000); });
+    connect(terminal_, &TerminalPanel::fileLinkActivated, this,
+            [this](const QString& path, const int line) {
+                openResolvedTranscriptFile(path, line, false);
+            });
     return terminal_;
 }
 
@@ -191,6 +195,10 @@ TerminalPanel* MainWindow::openAgentTerminalTab() {
     });
     connect(terminal, &TerminalPanel::statusMessageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 5000); });
+    connect(terminal, &TerminalPanel::fileLinkActivated, this,
+            [this](const QString& path, const int line) {
+                openResolvedTranscriptFile(path, line, false);
+            });
 
     const int index =
         detailTabs->addTab(terminal, QStringLiteral("Terminal %1").arg(++agentTerminalSerial_));

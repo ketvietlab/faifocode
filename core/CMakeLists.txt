@@ -212,8 +212,16 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/ShellIntegration.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
+    src/terminal/TerminalHyperlinks.cpp
+    src/terminal/TerminalHyperlinks.h
     src/terminal/TerminalLineMap.cpp
     src/terminal/TerminalLineMap.h
+    src/terminal/TerminalLinkFinder.cpp
+    src/terminal/TerminalLinkFinder.h
+    src/terminal/TerminalLinkPolicy.cpp
+    src/terminal/TerminalLinkPolicy.h
+    src/terminal/TerminalLinkText.cpp
+    src/terminal/TerminalLinkText.h
     src/terminal/TerminalOsc.cpp
     src/terminal/TerminalOsc.h
     src/terminal/TerminalLaunch.h
@@ -223,6 +231,7 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionLinks.cpp
     src/terminal/TerminalSessionMarks.cpp
 )
 qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
@@ -254,6 +263,10 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
     src/terminal/PasteSettingsForm.h
+    src/terminal/TerminalLinkOpener.cpp
+    src/terminal/TerminalLinkOpener.h
+    src/terminal/TerminalLinkPointer.cpp
+    src/terminal/TerminalLinkPointer.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -993,6 +1006,15 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_terminal_marks_tests)
     faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    add_executable(faifocode_terminal_links_tests tests/TerminalLinksTest.cpp)
+    add_executable(faifocode_terminal_link_pointer_tests tests/TerminalLinkPointerTest.cpp)
+    foreach(target faifocode_terminal_links_tests faifocode_terminal_link_pointer_tests)
+        target_link_libraries(${target} PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
+        faifocode_enable_warnings(${target})
+        faifocode_cm_add_test(${target} ${target})
+        set_tests_properties(${target} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
 
     if(NOT WIN32)
         add_executable(faifocode_shell_integration_tests tests/ShellIntegrationTest.cpp)

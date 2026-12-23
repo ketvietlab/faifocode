@@ -11,6 +11,8 @@
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
 //   --paste-question=<case>         ask before a paste: lines, control or long
+//   --links=<text>                  print sample links and hold Cmd over <text>
+//   --link-menu                     right-click that link
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
@@ -23,6 +25,8 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QContextMenuEvent>
+#include <QCursor>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -31,13 +35,16 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <algorithm>
 #include <cstdio>
+#include <iterator>
 
 namespace {
 
@@ -95,6 +102,32 @@ void askSamplePaste(TerminalMockWindow* window, const QString& sample) {
     faifocode::askBeforePaste(window, text, review, [](faifocode::PasteChoice) {});
 }
 
+// Moves the pointer over `text` in the terminal with Cmd held, as the user would.
+void pointAtLink(const TerminalMockWindow* window, const QString& text, const bool menu) {
+    faifocode::TerminalView* view = window->currentTab()->view();
+    const QStringList lines = view->visibleText().split(QLatin1Char('\n'));
+    const QWidget* input = view;
+    const QRect cursor = input->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+    const auto found = std::find_if(lines.cbegin(), lines.cend(),
+                                    [&text](const QString& line) { return line.contains(text); });
+    if (found == lines.cend())
+        return;
+    // The sample ends with the cursor at the start of the line after the last one.
+    const auto row = static_cast<int>(std::distance(lines.cbegin(), found));
+    const QPoint origin = view->viewport()->rect().topLeft() + QPoint(cursor.left(), 8);
+    const QPoint at = origin + QPoint((static_cast<int>(found->indexOf(text)) + 1) * cursor.width(),
+                                      row * cursor.height() + cursor.height() / 2);
+    const QPoint global = view->viewport()->mapToGlobal(at);
+    QCursor::setPos(global);
+    QMouseEvent move(QEvent::MouseMove, at, global, Qt::NoButton, Qt::NoButton,
+                     Qt::ControlModifier);
+    QApplication::sendEvent(view->viewport(), &move);
+    if (menu) {
+        QContextMenuEvent open(QContextMenuEvent::Mouse, at, global, Qt::ControlModifier);
+        QApplication::sendEvent(view->viewport(), &open);
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -138,8 +171,13 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
+    const QCommandLineOption links(QStringLiteral("links"),
+                                   QStringLiteral("Print links and hold Cmd over <text>."),
+                                   QStringLiteral("text"));
+    const QCommandLineOption linkMenu(QStringLiteral("link-menu"),
+                                      QStringLiteral("Right-click the link of --links."));
     parser.addOptions({dark, light, zoom, cwd, demo, find, panes, zoomed, profile, menu, settings,
-                       scroll, pasteQuestion, screenshot});
+                       scroll, pasteQuestion, links, linkMenu, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -170,6 +208,8 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(demo)) {
         window->addTab(QDir::homePath());
         window->addTab(first, extractDemoScript(), parser.value(profile));
+    } else if (parser.isSet(links)) {
+        window->addTab(first, extractDemoScript(QStringLiteral("links")), parser.value(profile));
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
@@ -204,6 +244,10 @@ int main(int argc, char* argv[]) {
     }
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
+    if (const QString text = parser.value(links); !text.isEmpty())
+        QTimer::singleShot(3000, window, [window, text, menu = parser.isSet(linkMenu)] {
+            pointAtLink(window, text, menu);
+        });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
             QWidget* shown = window;

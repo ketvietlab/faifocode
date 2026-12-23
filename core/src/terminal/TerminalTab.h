@@ -46,6 +46,7 @@ class TerminalTab final : public QWidget {
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    void fileLinkActivated(const QString& path, int line, int column);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
 

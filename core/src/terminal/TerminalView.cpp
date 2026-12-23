@@ -46,6 +46,7 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     setFont(terminalFont);
 
     setUpSearch();
+    setUpLinks();
 
     cursorTimer_->setInterval(530);
     connect(cursorTimer_, &QTimer::timeout, this, [this] {

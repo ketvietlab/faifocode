@@ -39,6 +39,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
     connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setTitle);
     connect(terminal_, &TerminalView::statusMessageRequested, this,
             &TerminalTab::statusMessageRequested);
+    connect(terminal_, &TerminalView::fileLinkActivated, this, &TerminalTab::fileLinkActivated);
     connect(&session_, &TerminalSession::started, this, [this] {
         setTitle({});
         if (!pendingCommandPath_.isEmpty()) {

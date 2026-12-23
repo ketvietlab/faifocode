@@ -373,7 +373,9 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
     if (property == VTERM_PROP_ALTSCREEN) {
         const bool enabled = value->boolean != 0;
         if (session->alternateScreen_ != enabled) {
+            session->endHyperlink();
             session->alternateScreen_ = enabled;
+            session->alternateHyperlinks_.clear();
             emit session->alternateScreenChanged(enabled);
         }
     } else if (property == VTERM_PROP_CURSORVISIBLE) {

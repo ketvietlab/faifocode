@@ -44,7 +44,10 @@ Qt application shell
   and panel actions. `TerminalView` keeps each behaviour in its own file:
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
   `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`
-  and `TerminalViewContextMenu`; `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
+  and `TerminalViewContextMenu`. Links are outside the view: `TerminalLinkFinder` reads one line of
+  the session, `TerminalLinkText` finds the names in it, `TerminalLinkPolicy` decides what may open
+  (all in `terminal_core`), `TerminalLinkPointer` handles the pointer, underline, card and click, and
+  `TerminalLinkOpener` hands a target to the system. `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
   the complete UI. `PtyProcess` isolates platform process creation so a ConPTY
   backend can be added without changing the session or UI contracts. Its PTY
   master is marked close-on-exec right after `forkpty`, so shells and child

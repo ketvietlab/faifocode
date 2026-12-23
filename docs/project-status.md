@@ -1277,6 +1277,11 @@ The terminal records commands, their output and exit codes, and the shell's dire
 bash and fish (#602, [ADR](decisions/2026-12-22-terminal-shell-integration.md)). Nothing shows them
 yet; the features of #599 build on them. PowerShell and cmd have no script.
 
+With Cmd (Ctrl outside macOS) held, the terminal underlines the file, web address or OSC 8 hyperlink
+under the pointer, and a click opens it (#607, [ADR](decisions/2026-12-23-terminal-links.md)): a file
+at its line in the desktop's editor, or in its default application from FaifoTerm. Folders are not
+links, and the editor goes to the line but not the column.
+
 Desktop consumes the CM terminal with search, selection, clear scrollback and restart controls. Markdown opens in an embedded Preview by default; the floating Preview/Source control is centered horizontally, 100 logical pixels above the document bottom. Source Control keeps Diff as the default and adds Preview/Source for the right-hand Git revision. Content width is capped at 960 px; switching retains the rendered preview and source undo/cursor state.
 
 ### Desktop transcript Atlas alignment

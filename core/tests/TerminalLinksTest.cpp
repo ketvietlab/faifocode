@@ -1,0 +1,567 @@
+#include "terminal/TerminalLinkFinder.h"
+#include "terminal/TerminalLinkOpener.h"
+#include "terminal/TerminalLinkText.h"
+#include "terminal/TerminalOsc.h"
+#include "terminal/TerminalSession.h"
+
+#include <QDir>
+#include <QFile>
+#include <QSysInfo>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace faifocode;
+
+namespace {
+
+QByteArray osc(const QByteArray& text) { return "\x1b]" + text + "\x1b\\"; }
+QByteArray link(const QByteArray& target, const QByteArray& text) {
+    return osc("8;;" + target) + text + osc("8;;");
+}
+
+QByteArray inDirectory(const QString& path) {
+    return osc("7;" + QUrl::fromLocalFile(path).toEncoded());
+}
+
+} // namespace
+
+// Finding links in a session, and the rule for what opens. TerminalLinkPointerTest has the widget.
+class TerminalLinksTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase();
+    void findsWebAddresses_data();
+    void findsWebAddresses();
+    void findsFiles_data();
+    void findsFiles();
+    void findsNoFile_data();
+    void findsNoFile();
+    void joinsWrappedLines();
+    void joinsWrappedLinesInTheHistory();
+    void doesNotJoinSeparateLines();
+    void limitsPathCandidates();
+    void decidesUrls_data();
+    void decidesUrls();
+    void refusesFilesOfAnotherComputer();
+    void refusesNetworkPathsWithoutLooking();
+    void refusesFoldersAndMissingFiles();
+    void showsWhatASymbolicLinkLeadsTo();
+    void decidesAgainAtTheClick();
+    void parsesHyperlinks_data();
+    void parsesHyperlinks();
+    void followsHyperlinks();
+    void forgetsOverwrittenHyperlinks();
+    void hyperlinksOnTheAlternateScreen();
+    void remembersALimitedNumberOfHyperlinks();
+    void remembersWhereAHyperlinkWasPrinted();
+    void neverRunsPrograms_data();
+    void neverRunsPrograms();
+    void showsTheWholeTarget();
+
+  private:
+    [[nodiscard]] QString path(const QString& name) const {
+        return root_ + QLatin1Char('/') + name;
+    }
+    [[nodiscard]] QByteArray here() const { return inDirectory(root_); }
+
+    QTemporaryDir directory_;
+    QString root_;
+};
+
+void TerminalLinksTest::initTestCase() {
+    QVERIFY(directory_.isValid());
+    root_ = QFileInfo(directory_.path()).canonicalFilePath();
+    QVERIFY(QDir(root_).mkpath(QStringLiteral("src")));
+    for (const QString& name :
+         {QStringLiteral("notes"), QStringLiteral("src/main.cpp"), QStringLiteral("my notes.txt"),
+          QStringLiteral("notes.txt"), QStringLiteral("báo cáo tháng 5.md"),
+          QStringLiteral("report (1).pdf"), QStringLiteral("日本.txt")}) {
+        QFile file(path(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+}
+
+void TerminalLinksTest::findsWebAddresses_data() {
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QString>("address"); // The pointer is on its first and its last character.
+    const auto row = [](const char* name, const char* text, const char* address) {
+        QTest::newRow(name) << QString::fromUtf8(text) << QString::fromUtf8(address);
+    };
+    row("plain", "see https://example.com/a?b=c#d now", "https://example.com/a?b=c#d");
+    row("http and port", "http://localhost:8080/", "http://localhost:8080/");
+    row("end of a sentence", "at https://example.com/a.", "https://example.com/a");
+    row("in brackets", "(https://example.com/a)", "https://example.com/a");
+    row("own brackets", "https://example.com/a_(b) x", "https://example.com/a_(b)");
+    row("Markdown", "[a](https://example.com/a), x", "https://example.com/a");
+    row("quoted", "\"https://example.com/a\"", "https://example.com/a");
+    row("table border", "│https://example.com/a│", "https://example.com/a");
+    row("Vietnamese path", "https://example.com/tệp x", "https://example.com/tệp");
+    row("second on the line", "https://a.example https://b.example", "https://b.example");
+}
+
+void TerminalLinksTest::findsWebAddresses() {
+    QFETCH(QString, text);
+    QFETCH(QString, address);
+    const qsizetype start = text.lastIndexOf(address);
+    for (const qsizetype index : {start, start + address.size() - 1}) {
+        const auto span = webAddressAt(text, index);
+        QVERIFY(span);
+        QCOMPARE(text.sliced(span->start, span->end - span->start), address);
+    }
+    const qsizetype after = start + address.size();
+    QVERIFY(after == text.size() || !webAddressAt(text, after));
+}
+
+void TerminalLinksTest::findsFiles_data() {
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QString>("pointed"); // The pointer is on the middle of this.
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("line");
+    QTest::addColumn<int>("column");
+    QTest::addColumn<QString>("underlined");
+    const auto row = [](const char* title, const char* text, const char* pointed, const char* name,
+                        const int line, const int column, const char* underlined) {
+        QTest::newRow(title) << QString::fromUtf8(text) << QString::fromUtf8(pointed)
+                             << QString::fromUtf8(name) << line << column
+                             << QString::fromUtf8(underlined);
+    };
+    row("bare name", "notes", "notes", "notes", 0, 0, "notes");
+    row("line and column", "src/main.cpp:12:5: error: no", "main", "src/main.cpp", 12, 5,
+        "src/main.cpp:12:5");
+    row("pointer on the line number", "src/main.cpp:1234: error", "23", "src/main.cpp", 1234, 0,
+        "src/main.cpp:1234");
+    row("dot folder", "./src/main.cpp", "src", "src/main.cpp", 0, 0, "./src/main.cpp");
+    row("spaces", "open my notes.txt:3 please", "notes", "my notes.txt", 3, 0, "my notes.txt:3");
+    row("longest wins", "my notes.txt", "notes", "my notes.txt", 0, 0, "my notes.txt");
+    row("Vietnamese", "tệp báo cáo tháng 5.md:7 ở đây", "cáo", "báo cáo tháng 5.md", 7, 0,
+        "báo cáo tháng 5.md:7");
+    row("wide characters", "見 日本.txt:2", "日本", "日本.txt", 2, 0, "日本.txt:2");
+    row("quoted", "In \"src/main.cpp\", line", "main", "src/main.cpp", 0, 0, "src/main.cpp");
+    row("in brackets", "at main (src/main.cpp:9:1)", "main.", "src/main.cpp", 9, 1,
+        "src/main.cpp:9:1");
+    row("own brackets", "saved report (1).pdf.", "(1)", "report (1).pdf", 0, 0, "report (1).pdf");
+    row("end of a sentence", "See src/main.cpp.", "main", "src/main.cpp", 0, 0, "src/main.cpp");
+    row("option", "--input=src/main.cpp", "main", "src/main.cpp", 0, 0, "src/main.cpp");
+    row("ls columns", "notes.txt   src", "notes", "notes.txt", 0, 0, "notes.txt");
+}
+
+void TerminalLinksTest::findsFiles() {
+    QFETCH(QString, text);
+    QFETCH(QString, pointed);
+    QFETCH(QString, name);
+    QFETCH(int, line);
+    QFETCH(int, column);
+    QFETCH(QString, underlined);
+
+    TerminalSession session;
+    session.feedOutput(here() + text.toUtf8());
+    QVector<int> columns;
+    const QString shown = session.textInColumns(0, 0, session.columns() - 1, &columns);
+    const qsizetype index = shown.indexOf(pointed);
+    QVERIFY(index >= 0);
+    const auto found = findTerminalLink(session, 0, columns.at(index + pointed.size() / 2));
+    QVERIFY(found);
+    QVERIFY(!found->hiddenTarget);
+    QVERIFY(found->decision.opens());
+    QCOMPARE(found->decision.target.kind, TerminalLinkTarget::Kind::File);
+    QCOMPARE(found->decision.target.path, path(name));
+    QCOMPARE(found->decision.target.line, line);
+    QCOMPARE(found->decision.target.column, column);
+    QCOMPARE(found->text, underlined);
+    QVERIFY(terminalLinkIsCurrent(session, *found));
+}
+
+void TerminalLinksTest::findsNoFile_data() {
+    QTest::addColumn<QString>("text");
+    QTest::newRow("missing") << QStringLiteral("nothing.cpp:12");
+    QTest::newRow("folder") << QStringLiteral("src");
+    QTest::newRow("part of a word") << QStringLiteral("xnotesx");
+    QTest::newRow("blank") << QStringLiteral(" ");
+}
+
+void TerminalLinksTest::findsNoFile() {
+    QFETCH(QString, text);
+    TerminalSession session;
+    session.feedOutput(here() + text.toUtf8());
+    QVERIFY(!findTerminalLink(session, 0, 0));
+    QVERIFY(!findTerminalLink(session, 0, static_cast<int>(text.size()) / 2));
+    QVERIFY(!findTerminalLink(session, 5, 0));
+    QVERIFY(!findTerminalLink(session, 500, 0));
+}
+
+void TerminalLinksTest::joinsWrappedLines() {
+    TerminalSession session;
+    session.resizeTerminal(10, 12);
+    session.feedOutput(here() + "in src/main.cpp:12:5\r\n" + "https://example.com/long/address");
+    // "in src/main." and "cpp:12:5"
+    for (const QPoint cell : {QPoint(5, 0), QPoint(1, 1)}) {
+        const auto found = findTerminalLink(session, cell.y(), cell.x());
+        QVERIFY(found);
+        QCOMPARE(found->decision.target.path, path(QStringLiteral("src/main.cpp")));
+        QCOMPARE(found->decision.target.line, 12);
+        QCOMPARE(found->cells.size(), 2);
+        QVERIFY(found->covers(0, 3) && !found->covers(0, 2));
+        QVERIFY(found->covers(1, 7) && !found->covers(1, 8));
+    }
+    for (const int row : {2, 3, 4}) {
+        const auto found = findTerminalLink(session, row, 2);
+        QVERIFY(found);
+        QCOMPARE(found->target, QStringLiteral("https://example.com/long/address"));
+    }
+
+    // A double-width character that does not fit at the end of a row leaves a blank there.
+    session.feedOutput("\x1b[2J\x1b[H" + QByteArray("--input=./") +
+                       "\xE6\x97\xA5\xE6\x9C\xAC.txt:2");
+    const auto wide = findTerminalLink(session, 1, 0);
+    QVERIFY(wide);
+    QCOMPARE(wide->decision.target.path, path(QStringLiteral("日本.txt")));
+    session.feedOutput("\x1b[2J\x1b[H" + QByteArray("--output=./") +
+                       "\xE6\x97\xA5\xE6\x9C\xAC.txt:2");
+    const auto padded = findTerminalLink(session, 1, 0);
+    QVERIFY(padded);
+    QCOMPARE(padded->decision.target.path, path(QStringLiteral("日本.txt")));
+    QCOMPARE(padded->decision.target.line, 2);
+}
+
+void TerminalLinksTest::joinsWrappedLinesInTheHistory() {
+    TerminalSession session;
+    session.resizeTerminal(3, 12);
+    session.feedOutput(here() + "in src/main.cpp:12:5\r\n1\r\n2\r\n3\r\n4\r\n");
+    QCOMPARE(session.lineText(0), QStringLiteral("in src/main."));
+    QVERIFY(session.contentLineCount() >= 5);
+    for (const int row : {0, 1}) {
+        const auto found = findTerminalLink(session, row, 4);
+        QVERIFY(found);
+        QCOMPARE(found->decision.target.path, path(QStringLiteral("src/main.cpp")));
+        QCOMPARE(found->decision.target.line, 12);
+    }
+}
+
+void TerminalLinksTest::doesNotJoinSeparateLines() {
+    TerminalSession session;
+    session.resizeTerminal(5, 12);
+    session.feedOutput(here() + "src/main.cpp\r\nnotes\r\n");
+    const auto found = findTerminalLink(session, 0, 5);
+    QVERIFY(found);
+    QCOMPARE(found->text, QStringLiteral("src/main.cpp"));
+    QCOMPARE(findTerminalLink(session, 1, 0)->text, QStringLiteral("notes"));
+
+    // In the history a full row may or may not continue; the name that exists decides.
+    session.feedOutput("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n");
+    QCOMPARE(session.lineText(0), QStringLiteral("src/main.cpp"));
+    QCOMPARE(findTerminalLink(session, 0, 5)->text, QStringLiteral("src/main.cpp"));
+    QCOMPARE(findTerminalLink(session, 1, 0)->text, QStringLiteral("notes"));
+}
+
+void TerminalLinksTest::limitsPathCandidates() {
+    const QString text = QStringLiteral("a ").repeated(5000);
+    const auto candidates = pathCandidatesAt(text, 5000);
+    QVERIFY(!candidates.isEmpty());
+    QVERIFY(candidates.size() <= maximumPathCandidates);
+    for (qsizetype index = 1; index < candidates.size(); ++index)
+        QVERIFY(candidates.at(index - 1).path.size() >= candidates.at(index).path.size());
+}
+
+void TerminalLinksTest::decidesUrls_data() {
+    using Refusal = TerminalLinkRefusal;
+    QTest::addColumn<QString>("url");
+    QTest::addColumn<int>("refusal");
+    const auto row = [](const char* name, const QString& url, const Refusal refusal) {
+        QTest::newRow(name) << url << static_cast<int>(refusal);
+    };
+    row("http", QStringLiteral("http://example.com"), Refusal::None);
+    row("https", QStringLiteral("HTTPS://example.com/a?b#c"), Refusal::None);
+    row("mail", QStringLiteral("mailto:someone@example.com?subject=Hi"), Refusal::None);
+    row("no scheme", QStringLiteral("example.com"), Refusal::Scheme);
+    row("empty", QString(), Refusal::Scheme);
+    for (const char* scheme :
+         {"javascript:alert(1)", "data:text/html,x", "ssh://host", "ftp://host/a",
+          "smb://host/share", "vscode://file/a", "x-apple.systempreferences:", "tel:123",
+          "facetime:123", "ms-msdt:/id", "view-source:http://a"})
+        row(scheme, QString::fromLatin1(scheme), Refusal::Scheme);
+    row("user name", QStringLiteral("https://bank.example@evil.example/"), Refusal::Unsafe);
+    row("password", QStringLiteral("https://a:b@example.com/"), Refusal::Unsafe);
+    row("attachment", QStringLiteral("mailto:a@example.com?attach=/etc/hosts"), Refusal::Unsafe);
+    row("encoded attachment", QStringLiteral("mailto:a@example.com?%61ttachment=/etc/hosts"),
+        Refusal::Unsafe);
+    row("no host", QStringLiteral("https:///a"), Refusal::Unreadable);
+    row("line break", QStringLiteral("https://example.com/\na"), Refusal::Unreadable);
+    row("reversed text", QStringLiteral("https://example.com/\u202Egnp.exe"), Refusal::Unreadable);
+    row("file elsewhere", QStringLiteral("file://other.example/etc/hosts"), Refusal::OtherComputer);
+    row("network file", QStringLiteral("file:////server/share/a"), Refusal::OtherComputer);
+    row("missing file", QStringLiteral("file:///missing/file"), Refusal::NotAFile);
+}
+
+void TerminalLinksTest::decidesUrls() {
+    QFETCH(QString, url);
+    QFETCH(int, refusal);
+    const TerminalLinkDecision decision = decideTerminalUrl(url, true);
+    QCOMPARE(static_cast<int>(decision.refusal), refusal);
+    QCOMPARE(decision.opens(), refusal == 0);
+    QCOMPARE(decision.target.url.isEmpty(), refusal != 0);
+}
+
+void TerminalLinksTest::refusesFilesOfAnotherComputer() {
+    const QUrl notes = QUrl::fromLocalFile(path(QStringLiteral("báo cáo tháng 5.md")));
+    const QString url = QString::fromLatin1(notes.toEncoded());
+    TerminalLinkDecision decision = decideTerminalUrl(url + QStringLiteral("#L12"), true);
+    QVERIFY(decision.opens());
+    QCOMPARE(decision.target.path, path(QStringLiteral("báo cáo tháng 5.md")));
+    QCOMPARE(decision.target.line, 12);
+    QUrl named = notes;
+    named.setHost(QSysInfo::machineHostName());
+    if (named.isValid() && !named.host().isEmpty())
+        QVERIFY(decideTerminalUrl(QString::fromLatin1(named.toEncoded()), true).opens());
+
+    // The shell is on another computer: the same names are files there.
+    QCOMPARE(decideTerminalUrl(url, false).refusal, TerminalLinkRefusal::OtherComputer);
+    QCOMPARE(decideTerminalPath(path(QStringLiteral("notes")), {}).refusal,
+             TerminalLinkRefusal::OtherComputer);
+    QVERIFY(decideTerminalUrl(QStringLiteral("https://example.com"), false).opens());
+
+    TerminalSession session;
+    session.feedOutput(here() + "notes " + path(QStringLiteral("notes")).toUtf8());
+    QVERIFY(findTerminalLink(session, 0, 0));
+    session.feedOutput(osc("7;file://other.example/home"));
+    QVERIFY(session.currentDirectory().isEmpty());
+    QVERIFY(!findTerminalLink(session, 0, 0));
+    QVERIFY(!findTerminalLink(session, 0, 8));
+}
+
+void TerminalLinksTest::refusesNetworkPathsWithoutLooking() {
+    for (const QString& name :
+         {QStringLiteral("//server/share/a"), QStringLiteral("\\\\server\\share\\a"),
+          QStringLiteral("/\\server/a"), QStringLiteral("/net/server/a"),
+          QStringLiteral("/tmp/../net/server/a"), QStringLiteral("/Network/Servers/a")})
+        QCOMPARE(decideTerminalPath(name, root_).refusal, TerminalLinkRefusal::OtherComputer);
+    QCOMPARE(decideTerminalPath(QStringLiteral("a"), QStringLiteral("//server/share")).refusal,
+             TerminalLinkRefusal::OtherComputer);
+}
+
+void TerminalLinksTest::refusesFoldersAndMissingFiles() {
+    QCOMPARE(decideTerminalPath(QStringLiteral("src"), root_).refusal,
+             TerminalLinkRefusal::NotAFile);
+    QCOMPARE(decideTerminalPath(QStringLiteral("missing"), root_).refusal,
+             TerminalLinkRefusal::NotAFile);
+    QCOMPARE(decideTerminalPath(QString(), root_).refusal, TerminalLinkRefusal::Unreadable);
+    QCOMPARE(decideTerminalPath(QStringLiteral("notes\u202E"), root_).refusal,
+             TerminalLinkRefusal::Unreadable);
+}
+
+void TerminalLinksTest::showsWhatASymbolicLinkLeadsTo() {
+#ifdef Q_OS_WIN
+    QSKIP("Symbolic links need a privilege on Windows.");
+#endif
+    const QString name = path(QStringLiteral("alias.txt"));
+    QVERIFY(QFile::link(path(QStringLiteral("src/main.cpp")), name));
+    QCOMPARE(decideTerminalPath(name, root_).target.path, path(QStringLiteral("src/main.cpp")));
+    QVERIFY(QFile::remove(name));
+}
+
+void TerminalLinksTest::decidesAgainAtTheClick() {
+    const QString name = path(QStringLiteral("short lived"));
+    QFile file(name);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    TerminalSession session;
+    session.feedOutput(here() + "short lived:4");
+    const auto found = findTerminalLink(session, 0, 0);
+    QVERIFY(found);
+    // The directory changed, but the user still sees the same link.
+    session.feedOutput(inDirectory(path(QStringLiteral("src"))));
+    QCOMPARE(decideAgain(session, *found).target.path, name);
+    QCOMPARE(decideAgain(session, *found).target.line, 4);
+    session.feedOutput(osc("7;file://other.example/home"));
+    QCOMPARE(decideAgain(session, *found).refusal, TerminalLinkRefusal::OtherComputer);
+    session.feedOutput(here());
+    QVERIFY(decideAgain(session, *found).opens());
+    QVERIFY(file.remove());
+    QCOMPARE(decideAgain(session, *found).refusal, TerminalLinkRefusal::NotAFile);
+}
+
+void TerminalLinksTest::parsesHyperlinks_data() {
+    QTest::addColumn<QByteArray>("text");
+    QTest::addColumn<bool>("usable");
+    QTest::addColumn<QString>("target");
+    const auto row = [](const char* name, const QByteArray& text, const bool usable,
+                        const QString& target) { QTest::newRow(name) << text << usable << target; };
+    row("plain", ";https://example.com", true, QStringLiteral("https://example.com"));
+    row("id", "id=a:b=c;https://example.com/;x", true, QStringLiteral("https://example.com/;x"));
+    row("end", ";", true, QString());
+    row("no separator", "https://example.com", false, {});
+    row("control character", ";https://example.com/\x01", false, {});
+    row("not UTF-8", ";https://example.com/\xff", false, {});
+    row("longest", ";" + QByteArray(maximumHyperlinkBytes, 'a'), true,
+        QString(maximumHyperlinkBytes, QLatin1Char('a')));
+    row("too long", ";" + QByteArray(maximumHyperlinkBytes + 1, 'a'), false, {});
+}
+
+void TerminalLinksTest::parsesHyperlinks() {
+    QFETCH(QByteArray, text);
+    QFETCH(bool, usable);
+    QFETCH(QString, target);
+    const auto parsed = parseHyperlink(text, false);
+    QCOMPARE(parsed.has_value(), usable);
+    if (usable)
+        QCOMPARE(*parsed, target);
+    QVERIFY(!parseHyperlink(text, true));
+}
+
+void TerminalLinksTest::followsHyperlinks() {
+    TerminalSession session;
+    session.resizeTerminal(4, 10);
+    session.feedOutput("ab " + link("https://example.com/1", "click") + " c\r\n");
+    const auto first = session.hyperlinkAt(0, 3);
+    QVERIFY(first);
+    QCOMPARE(first->target, QStringLiteral("https://example.com/1"));
+    QVERIFY(session.hyperlinkAt(0, 7));
+    QVERIFY(!session.hyperlinkAt(0, 2));
+    QVERIFY(!session.hyperlinkAt(0, 8));
+
+    // Up to the last column, over a wrap, and one link right after another.
+    session.feedOutput(link("https://example.com/2", "0123456789") + "\r\n" +
+                       link("https://example.com/3", "0123456789ab") +
+                       osc("8;;https://example.com/4") + "cd" + osc("8;;https://example.com/5") +
+                       "ef" + osc("8;;"));
+    const auto targetAt = [&session](const int row, const int column) {
+        const auto found = session.hyperlinkAt(row, column);
+        return found ? found->target.right(1) : QString();
+    };
+    QCOMPARE(targetAt(1, 0), QStringLiteral("2"));
+    QCOMPARE(targetAt(1, 9), QStringLiteral("2"));
+    QCOMPARE(targetAt(2, 0), QStringLiteral("3"));
+    QCOMPARE(targetAt(3, 1), QStringLiteral("3"));
+    QCOMPARE(targetAt(3, 2), QStringLiteral("4"));
+    QCOMPARE(targetAt(3, 5), QStringLiteral("5"));
+    QCOMPARE(targetAt(3, 6), QString());
+    QCOMPARE(session.hyperlinkAt(3, 0)->cells.size(), 2);
+
+    // Into the history, and through a resize.
+    session.feedOutput("\r\n1\r\n2\r\n3\r\n4\r\n");
+    QCOMPARE(targetAt(0, 3), QStringLiteral("1"));
+    QCOMPARE(targetAt(3, 2), QStringLiteral("4"));
+    session.feedOutput(link("https://example.com/6", "wide link") + "\r\n");
+    session.resizeTerminal(6, 5);
+    int rowsWithLink = 0;
+    for (int row = 0; row < session.contentLineCount(); ++row)
+        rowsWithLink += targetAt(row, 0) == QLatin1String("6") ? 1 : 0;
+    QCOMPARE(rowsWithLink, 2);
+
+    session.feedOutput("\x1b"
+                       "c");
+    for (int row = 0; row < session.contentLineCount(); ++row)
+        QVERIFY(!session.hyperlinkAt(row, 0));
+}
+
+void TerminalLinksTest::forgetsOverwrittenHyperlinks() {
+    TerminalSession session;
+    session.feedOutput(link("https://example.com/1", "click") + "\rother");
+    QVERIFY(!session.hyperlinkAt(0, 0));
+    // Drawn again with another target.
+    session.feedOutput("\r" + link("https://example.com/2", "click"));
+    QCOMPARE(session.hyperlinkAt(0, 0)->target, QStringLiteral("https://example.com/2"));
+    session.feedOutput("\x1b[2J");
+    QVERIFY(!session.hyperlinkAt(0, 0));
+    // Nothing printed, or the cursor moved back: there is no text to click.
+    session.feedOutput("\x1b[H" + link("https://example.com/3", "") + "abc" +
+                       osc("8;;https://example.com/4") + "\r" + osc("8;;"));
+    QVERIFY(!session.hyperlinkAt(0, 0));
+}
+
+void TerminalLinksTest::hyperlinksOnTheAlternateScreen() {
+    TerminalSession session;
+    session.feedOutput("x\r\n" + link("https://example.com/1", "main") + "\x1b[?1049h\x1b[H" +
+                       link("https://example.com/2", "full") + "\x1b[?1000h");
+    QVERIFY(session.alternateScreen());
+    QCOMPARE(session.hyperlinkAt(0, 1)->target, QStringLiteral("https://example.com/2"));
+    QVERIFY(!session.hyperlinkAt(1, 0));
+    session.feedOutput("\x1b[?1049l");
+    QVERIFY(!session.hyperlinkAt(0, 1));
+    QCOMPARE(session.hyperlinkAt(1, 0)->target, QStringLiteral("https://example.com/1"));
+}
+
+void TerminalLinksTest::remembersALimitedNumberOfHyperlinks() {
+    TerminalSession session;
+    QByteArray output;
+    const int count = TerminalHyperlinkLog::maximumRecords + 1;
+    for (int index = 0; index < count; ++index)
+        output += link("https://example.com/" + QByteArray::number(index), "link") + "\r\n";
+    session.feedOutput(output);
+    QVERIFY(!session.hyperlinkAt(0, 0));
+    QVERIFY(session.hyperlinkAt(1, 0));
+    QVERIFY(session.hyperlinkAt(count - 1, 0));
+}
+
+void TerminalLinksTest::remembersWhereAHyperlinkWasPrinted() {
+    const QByteArray url = QUrl::fromLocalFile(path(QStringLiteral("notes"))).toEncoded();
+    TerminalSession session;
+    session.feedOutput(here() + link(url, "local") + "\r\n" + osc("7;file://other.example/home") +
+                       link(url, "remote") + "\r\n");
+    QCOMPARE(findTerminalLink(session, 0, 0)->decision.refusal, TerminalLinkRefusal::OtherComputer);
+    session.feedOutput(here());
+    QVERIFY(findTerminalLink(session, 0, 0)->decision.opens());
+    QVERIFY(findTerminalLink(session, 0, 0)->hiddenTarget);
+    QCOMPARE(findTerminalLink(session, 1, 0)->decision.refusal, TerminalLinkRefusal::OtherComputer);
+}
+
+void TerminalLinksTest::neverRunsPrograms_data() {
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QByteArray>("contents");
+    QTest::addColumn<bool>("executable");
+    QTest::addColumn<int>("opening");
+    const auto row = [](const char* name, const QByteArray& contents, const bool executable,
+                        const TerminalFileOpening opening) {
+        QTest::newRow(name) << QString::fromLatin1(name) << contents << executable
+                            << static_cast<int>(opening);
+    };
+#ifdef Q_OS_MACOS
+    const auto script = TerminalFileOpening::TextEditor;
+#else
+    const auto script = TerminalFileOpening::Refused;
+#endif
+    row("a.txt", "text", false, TerminalFileOpening::DefaultApplication);
+    row("a.pdf", "%PDF-1.7\n", false, TerminalFileOpening::DefaultApplication);
+    row("a.jar", QByteArray::fromHex("504b0304000000"), false, TerminalFileOpening::Refused);
+    row("a.EXE", QByteArray::fromHex("4d5a00000001"), false, TerminalFileOpening::Refused);
+    row("a.pkg", QByteArray::fromHex("7861722100"), false, TerminalFileOpening::Refused);
+    row("a.command", "#!/bin/sh\necho a\n", false, script);
+#ifndef Q_OS_WIN
+    row("binary", QByteArray::fromHex("cffaedfe0700000100"), true, TerminalFileOpening::Refused);
+    row("script", "#!/bin/sh\necho a\n", true, script);
+#endif
+}
+
+void TerminalLinksTest::neverRunsPrograms() {
+    QFETCH(QString, name);
+    QFETCH(QByteArray, contents);
+    QFETCH(bool, executable);
+    QFETCH(int, opening);
+    QTemporaryDir directory;
+    QFile file(directory.filePath(name));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(contents), contents.size());
+    file.close();
+    if (executable)
+        QVERIFY(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+    QCOMPARE(static_cast<int>(openingForTerminalFile(file.fileName())), opening);
+    if (opening == static_cast<int>(TerminalFileOpening::Refused))
+        QVERIFY(openTerminalFile(file.fileName()).contains(name));
+}
+
+void TerminalLinksTest::showsTheWholeTarget() {
+    TerminalSession session;
+    session.feedOutput(here() + link("https://ex\xD0\xB0mple.com/t\xE1\xBB\x87p", "one") + "\r\n" +
+                       link("javascript:alert(\xE2\x80\xAE)", "two") + "\r\nsrc/main.cpp:3:4");
+    // A Cyrillic letter in the host shows.
+    QCOMPARE(readableTarget(*findTerminalLink(session, 0, 0)),
+             QStringLiteral("https://xn--exmple-4nf.com/t%E1%BB%87p"));
+    QCOMPARE(readableTarget(*findTerminalLink(session, 1, 0)),
+             QStringLiteral("javascript:alert(%E2%80%AE)"));
+    QCOMPARE(readableTarget(*findTerminalLink(session, 2, 0)),
+             QDir::toNativeSeparators(path(QStringLiteral("src/main.cpp"))) +
+                 QStringLiteral(":3:4"));
+}
+
+QTEST_GUILESS_MAIN(TerminalLinksTest)
+#include "TerminalLinksTest.moc"
