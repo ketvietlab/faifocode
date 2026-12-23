@@ -8,6 +8,7 @@
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
+#include "GroupMenu.h"
 #include "InspectorWindow.h"
 #include "MockProfiles.h"
 #include "ProfilePreview.h"
@@ -311,6 +312,7 @@ void TerminalMockWindow::createMenus() {
                 [mode] { faifo::Appearance::instance().setMode(mode); });
     }
 
+    addGroupMenu(menuBar(), this);
     QMenu* help = menuBar()->addMenu(QStringLiteral("&Help"));
     QAction* secureHelp = help->addAction(QStringLiteral("About Secure Keyboard Entry"));
     secureHelp->setMenuRole(QAction::NoRole);
