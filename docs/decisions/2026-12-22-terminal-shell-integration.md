@@ -77,7 +77,7 @@ answers for the visible screen, so `VtermLineInfo.c` reads them for the primary 
   exact.
 - A program that rewrites lines above it without the alternate screen, or scrolls part of the
   screen, can leave a record pointing at other text until the next prompt.
-- Updating libvterm means checking the three resize fixes in `core/cmake/Dependencies.cmake`.
+- Updating libvterm means checking the five resize fixes in `core/cmake/Dependencies.cmake`.
 
 ## Alternatives considered
 

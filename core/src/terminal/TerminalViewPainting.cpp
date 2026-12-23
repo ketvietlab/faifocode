@@ -75,6 +75,8 @@ void TerminalView::paintEvent(QPaintEvent* event) {
     }
     links_->paint(painter, foreground_);
 
+    paintMarks(painter);
+
     const VTermPos cursor = session_.cursorPosition();
     const int cursorRow = cursorDisplayRow();
     int preeditCursorOffset = 0;

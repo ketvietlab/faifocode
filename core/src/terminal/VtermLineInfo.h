@@ -14,6 +14,9 @@ int faifocode_vterm_primary_row_continues(const VTermState* state, int row);
 // goes to the next row.
 int faifocode_vterm_cursor_after_last_column(const VTermState* state);
 
+// Whether the parser is between two sequences, so bytes written now are not read as part of one.
+int faifocode_vterm_between_sequences(const VTerm* vt);
+
 #ifdef __cplusplus
 }
 #endif

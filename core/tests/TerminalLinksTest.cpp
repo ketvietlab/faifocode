@@ -51,6 +51,7 @@ class TerminalLinksTest final : public QObject {
     void parsesHyperlinks_data();
     void parsesHyperlinks();
     void followsHyperlinks();
+    void followsHyperlinksOnMovedLines();
     void forgetsOverwrittenHyperlinks();
     void hyperlinksOnTheAlternateScreen();
     void remembersALimitedNumberOfHyperlinks();
@@ -452,6 +453,29 @@ void TerminalLinksTest::followsHyperlinks() {
                        "c");
     for (int row = 0; row < session.contentLineCount(); ++row)
         QVERIFY(!session.hyperlinkAt(row, 0));
+}
+
+void TerminalLinksTest::followsHyperlinksOnMovedLines() {
+    TerminalSession session;
+    session.resize(20, 6);
+    session.feedOutput("one\r\n" + link("https://example.com/1", "click") + "\r\nend");
+    QVERIFY(session.hyperlinkAt(1, 0));
+
+    // Two lines inserted above the link, then the cursor back on the last line.
+    session.feedOutput("\x1b[2;1H\x1b[2L\x1b[5;4H");
+    QVERIFY(!session.hyperlinkAt(1, 0));
+    const auto moved = session.hyperlinkAt(3, 0);
+    QVERIFY(moved);
+    QCOMPARE(moved->target, QStringLiteral("https://example.com/1"));
+
+    // "Clear to Previous Mark" deletes the lines above the link, and then the link's own.
+    QVERIFY(!session.removeLinesBeforeCursor(session.lineAt(4)));
+    session.feedOutput("\x1b[4;1H");
+    QVERIFY(session.removeLinesBeforeCursor(session.lineAt(0)));
+    QVERIFY(session.hyperlinkAt(0, 0));
+    session.feedOutput("\x1b[2;4H");
+    QVERIFY(session.removeLinesBeforeCursor(session.lineAt(0)));
+    QVERIFY(!session.hyperlinkAt(0, 0));
 }
 
 void TerminalLinksTest::forgetsOverwrittenHyperlinks() {
