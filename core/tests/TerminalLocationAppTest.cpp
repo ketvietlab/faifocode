@@ -2,6 +2,7 @@
 #include "terminal/TerminalView.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/WorktreeMenu.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoProfile.h"
@@ -186,6 +187,39 @@ class TerminalLocationAppTest final : public QObject {
         emit menu->aboutToShow();
         QVERIFY(!actionNamed(menu, QStringLiteral("Copy Path"))->isEnabled());
         QVERIFY(!actionNamed(menu, revealActionText())->isEnabled());
+    }
+
+    void theTabFollowsItsFocusedPane() {
+        TerminalWindow window(root_);
+        window.resize(1000, 600);
+        window.show();
+        const auto* tabs = window.findChild<QTabWidget*>();
+        const QString inMain = QStringLiteral("harbor · main");
+        const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
+        QTRY_COMPARE(tabs->tabText(0), inMain);
+        TerminalPaneArea* panes = window.currentPanes();
+        TerminalTab* left = window.currentTab();
+        TerminalTab* right = panes->split(Qt::Horizontal);
+        QVERIFY(right != nullptr);
+        QTRY_VERIFY(right->isRunning());
+        run(window,
+            QStringLiteral("cd '%1'; printf '\\033]7;file://%s\\007' \"$PWD\"").arg(linked_));
+        QTRY_COMPARE(tabs->tabText(0), inLinked);
+
+        // What each pane showed is kept, so the tab changes with the focus at once.
+        panes->focusPane(left);
+        QCOMPARE(tabs->tabText(0), inMain);
+        QCOMPARE(window.windowTitle(), QStringLiteral("harbor · main — FaifoTerm"));
+        panes->focusPane(right);
+        QCOMPARE(tabs->tabText(0), inLinked);
+
+        // The tab's menu acts on the focused pane's folder.
+        actionNamed(window.findChild<QMenu*>(QStringLiteral("tabMenu")),
+                    QStringLiteral("Copy Path"))
+            ->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), linked_);
+        QVERIFY(panes->closePane(right));
+        QCOMPARE(tabs->tabText(0), inMain);
     }
 
     void typingWorksWhileGitHangs() {

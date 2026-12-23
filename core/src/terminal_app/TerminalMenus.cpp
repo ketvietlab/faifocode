@@ -1,5 +1,6 @@
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/PasteSettingsForm.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -7,6 +8,7 @@
 #include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/WorktreeMenu.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/settings/ProfilesWindow.h"
 #include "ui/MessageDialog.h"
 #include "ui/Theme.h"
@@ -25,6 +27,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 
+#include <tuple>
 #include <utility>
 
 namespace faifocode {
@@ -97,7 +100,12 @@ void TerminalWindow::createMenus() {
             }
         });
     fileMenu->addSeparator();
-    add(fileMenu, QStringLiteral("Close Tab"), QKeySequence::Close, [this] {
+    // Closing the last pane closes its tab, so Command+W still closes a tab that is not split.
+    add(fileMenu, QStringLiteral("Close Pane"), QKeySequence::Close, [this] {
+        if (!closeOtherActiveWindow(this))
+            closePane(currentTab());
+    });
+    add(fileMenu, QStringLiteral("Close Tab"), QKeySequence(QStringLiteral("Ctrl+Alt+W")), [this] {
         if (!closeOtherActiveWindow(this))
             closeTab(tabs_->currentIndex());
     });
@@ -118,6 +126,7 @@ void TerminalWindow::createMenus() {
     add(editMenu, QStringLiteral("Copy"), QKeySequence::Copy, onView(&TerminalView::copySelection));
     add(editMenu, QStringLiteral("Paste"), QKeySequence::Paste,
         onView(&TerminalView::pasteClipboard));
+    add(editMenu, QStringLiteral("Paste Settings…"), {}, [this] { showPasteSettings(this); });
     add(editMenu, QStringLiteral("Select All"), QKeySequence::SelectAll,
         onView(&TerminalView::selectAll));
     editMenu->addSeparator();
@@ -142,6 +151,8 @@ void TerminalWindow::createMenus() {
     });
 
     QMenu* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+    createPaneMenu(viewMenu);
+    viewMenu->addSeparator();
     QAction* nextTabAction = add(viewMenu, QStringLiteral("Next Tab"), QKeySequence(),
                                  [this] { activateAdjacentTab(1); });
     nextTabAction->setShortcuts(
@@ -264,6 +275,35 @@ void TerminalWindow::createTabMenu() {
             return;
         tabs_->setCurrentIndex(index);
         menu->popup(bar->mapToGlobal(at));
+    });
+}
+
+void TerminalWindow::createPaneMenu(QMenu* viewMenu) {
+    const auto add = [this](QMenu* menu, const QString& text, const QString& shortcut,
+                            auto&& slot) {
+        QAction* action = menu->addAction(text);
+        action->setShortcut(QKeySequence(shortcut));
+        connect(action, &QAction::triggered, this, std::forward<decltype(slot)>(slot));
+    };
+    add(viewMenu, QStringLiteral("Split Right"), QStringLiteral("Ctrl+D"),
+        [this] { splitPane(Qt::Horizontal); });
+    add(viewMenu, QStringLiteral("Split Down"), QStringLiteral("Ctrl+Shift+D"),
+        [this] { splitPane(Qt::Vertical); });
+    QMenu* selectMenu = viewMenu->addMenu(QStringLiteral("Select Pane"));
+    using Direction = TerminalPaneTree::Direction;
+    for (const auto& [text, shortcut, direction] :
+         {std::tuple{QStringLiteral("Left"), QStringLiteral("Ctrl+Alt+Left"), Direction::Left},
+          std::tuple{QStringLiteral("Right"), QStringLiteral("Ctrl+Alt+Right"), Direction::Right},
+          std::tuple{QStringLiteral("Above"), QStringLiteral("Ctrl+Alt+Up"), Direction::Up},
+          std::tuple{QStringLiteral("Below"), QStringLiteral("Ctrl+Alt+Down"), Direction::Down}}) {
+        add(selectMenu, text, shortcut, [this, to = direction] {
+            if (TerminalPaneArea* panes = currentPanes())
+                panes->focusNeighbour(to);
+        });
+    }
+    add(viewMenu, QStringLiteral("Zoom Pane"), QStringLiteral("Ctrl+Shift+Return"), [this] {
+        if (TerminalPaneArea* panes = currentPanes())
+            panes->setZoomed(!panes->isZoomed());
     });
 }
 

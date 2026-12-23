@@ -13,7 +13,8 @@ class GitLocationReader;
 
 // Labels a window's tabs with where they are (TabLabel). It asks Git only when told that a tab's
 // folder changed or that a command finished in it, never on a timer, and it never waits: a tab
-// keeps a usable label while the answer is on its way.
+// keeps a usable label while the answer is on its way. A tab's page can hold several panes; what is
+// known is kept for each, so showing another one asks nothing.
 class TabLocations final : public QObject {
     Q_OBJECT
 
@@ -23,10 +24,13 @@ class TabLocations final : public QObject {
 
     // Later calls with the same folder do nothing. An empty path means the folder is not on this
     // computer, or not known: the tab then shows its shell's title.
-    void setDirectory(QWidget* page, const QString& directory);
-    void commandFinished(QWidget* page);
-    void setShellTitle(QWidget* page, const QString& title, bool ended = false);
-    // An empty title returns the tab to its own label.
+    void setDirectory(QWidget* pane, const QString& directory);
+    void commandFinished(QWidget* pane);
+    void setShellTitle(QWidget* pane, const QString& title, bool ended = false);
+    // The tab of `page` is labelled after `pane` from now on. It has no label before the first
+    // call.
+    void showPane(QWidget* page, QWidget* pane);
+    // The tab's own title, whichever pane it shows. An empty one returns it to its label.
     void setCustomTitle(QWidget* page, const QString& title);
 
     [[nodiscard]] QString directory(const QWidget* page) const;
@@ -39,19 +43,26 @@ class TabLocations final : public QObject {
     void labelChanged(QWidget* page);
 
   private:
-    struct Tab {
+    struct Pane {
         quint64 key{0};
-        TabFacts facts;
+        TabFacts facts; // Without a custom title, which belongs to the tab.
+    };
+    struct Tab {
+        const QWidget* pane{nullptr}; // Only a key into panes_: it may be gone already.
+        QString customTitle;
         TabLabel label;
     };
 
+    Pane& paneFor(QWidget* pane);
     Tab& tabFor(QWidget* page);
     void showLocation(quint64 key, const GitLocation& location);
-    void update(QWidget* page);
+    void updateTabOf(const QWidget* pane);
+    void update(int index);
     [[nodiscard]] bool fits(const QString& text) const;
 
     QTabWidget* tabs_;
     GitLocationReader* reader_;
+    QHash<const QWidget*, Pane> panes_;
     QHash<const QWidget*, Tab> known_;
 };
 

@@ -23,6 +23,8 @@ class MockController final : public QObject {
     Q_PROPERTY(int windowFlags MEMBER windowFlags CONSTANT)
     Q_PROPERTY(qreal titleBand MEMBER titleBand CONSTANT)
     Q_PROPERTY(qreal windowButtonsRight MEMBER windowButtonsRight CONSTANT)
+    Q_PROPERTY(bool drawsMacWindow MEMBER drawsMacWindow CONSTANT)
+    Q_PROPERTY(bool productShot MEMBER productShot CONSTANT)
 
   public:
     explicit MockController(QObject* parent = nullptr);
@@ -60,6 +62,12 @@ class MockController final : public QObject {
     qreal titleBand = 0;
     // Where the window buttons in that band end, in points from the left; 0 without the band.
     qreal windowButtonsRight = 0;
+    // An offscreen picture of the Pro window on macOS: the mock draws the window buttons, which
+    // the system draws otherwise, and leaves out the menus, which are in the system's menu bar.
+    bool drawsMacWindow = false;
+    // A picture of the product for others to show (--product-shot): without the mock's own Brand
+    // destination and drawn window buttons.
+    bool productShot = false;
 
   signals:
     void appearanceChanged();

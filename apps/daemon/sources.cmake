@@ -13,13 +13,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
     src/platform/ProcessTree.cpp
     src/providers/WindowsScriptLaunch.cpp
     src/providers/WindowsScriptLaunch.h
-    src/runtime/executor/NativeJobUnsupported.cpp
     src/runtime/SessionHostWorktrees.cpp
     src/storage/LocalJournalContexts.cpp
     src/storage/LocalJournalTurnStart.cpp
@@ -50,6 +50,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeJobRecovery.cpp
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
+    src/runtime/executor/NativeJobLease.cpp
+    src/runtime/executor/NativeJobWindows.cpp
+    src/runtime/executor/NativeProcessIdentityWindows.cpp
     src/runtime/ManagedTaskRuntime.cpp
     src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
@@ -338,6 +341,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostIdleCompaction.cpp
+    src/runtime/SessionHostReadMarker.cpp
     src/runtime/SessionHostManualCompaction.cpp
     src/storage/LocalJournalAgentRelease.cpp
     src/runtime/SessionHostUsage.cpp
@@ -359,11 +363,27 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostQuestions.cpp
     src/runtime/SessionHostTurns.cpp
     src/runtime/SessionHostTranscriptWindow.cpp
+    src/workspace/DirectoryWatcher.cpp
+    src/workspace/DirectoryWatcher.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
+    src/workspace/OwnerTrash.cpp
+    src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceWatch.cpp
+    src/workspace/OwnerWorkspaceWatch.h
+    src/workspace/PathSteps.cpp
+    src/workspace/PathSteps.h
+    src/workspace/WorktreeDirectories.cpp
+    src/workspace/WorktreeDirectories.h
+    src/workspace/OwnerWorkspaceSearch.cpp
+    src/workspace/OwnerWorkspaceSearch.h
+    src/workspace/PinnedWorktree.cpp
+    src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
+    src/workspace/ReadOnlyWorkspaceDiff.cpp
+    src/workspace/ReadOnlyWorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFileAccess.h
@@ -405,7 +425,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/JournalSpace.cpp
     src/storage/JournalFormat.h
     src/storage/JournalSpace.h
+    src/storage/LocalJournalReadMarker.cpp
     src/storage/LocalJournalTranscriptWindow.cpp
+    src/storage/ReadMarker.h
     src/storage/LocalJournal.h
     src/storage/McpMediaPreview.cpp
     src/storage/McpMediaReferences.cpp
@@ -421,4 +443,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/schedule/JournalScheduleStore.h
     src/schedule/TeamStartRuntime.cpp
     src/schedule/TeamStartRuntime.h
+    src/schedule/WakeWatch.cpp
+    src/schedule/WakeWatch.h
 )

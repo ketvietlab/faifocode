@@ -24,7 +24,7 @@ void CodexAppServer::daemonCompact(const QJsonObject& params, ResponseCallback c
     if (const auto provider = params.value("provider").toString(); !provider.isEmpty())
         payload.insert("provider", provider);
     found->turnStartInFlight = true;
-    daemon_->call(
+    requestDaemon(
         QStringLiteral("session.compact"), payload, sessionId, found->generation,
         [this, sessionId, callback = std::move(callback)](const QJsonObject& result,
                                                           const QString& error) {
@@ -41,7 +41,7 @@ void CodexAppServer::daemonCompact(const QJsonObject& params, ResponseCallback c
                 return;
             }
             if (stop)
-                daemon_->call(QStringLiteral("session.interrupt"), {}, sessionId, found->generation,
+                requestDaemon(QStringLiteral("session.interrupt"), {}, sessionId, found->generation,
                               [](const QJsonObject&, const QString&) {});
             found->cursor =
                 qMax(found->cursor, result.value(QStringLiteral("last_event_cursor")).toInteger());

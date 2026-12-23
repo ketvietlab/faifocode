@@ -94,6 +94,13 @@ void TeamDirectory::setPlanPullRequestSupported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setContextLimitsSupported(const bool supported) {
+    if (contextLimitsSupported_ == supported)
+        return;
+    contextLimitsSupported_ = supported;
+    emit contextLimitsSupportChanged();
+}
+
 void TeamDirectory::setPlanDocumentSupported(bool supported) {
     if (planDocumentSupported_ == supported)
         return;
@@ -286,7 +293,8 @@ QString TeamDirectory::normalizedRepository(const QString& path) {
         return {};
     const QFileInfo file(path);
     const QString canonical = file.canonicalFilePath();
-    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
+    return followJunctions(
+        QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical));
 }
 
 QJsonObject TeamDirectory::member(const QJsonObject& team, const QString& sessionId) {

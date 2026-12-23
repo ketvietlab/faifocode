@@ -230,6 +230,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the leader immediately.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
+  Each role has its own context limit (ADR 0114 §11, ADR 0139): `leader_compact_tokens`,
+  `context_reset_tokens` (developers) and `reviewer_compact_tokens`, 0 for Native. A new team
+  gives its leader 150,000 tokens and the others Native; a team saved before the settings keeps
+  150,000 for every role. `team.create` and `team.update` take them.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
   left is moved on: an idle developer with a task in progress (or the reviewer with a
   task in review) is nudged once, an idle team wakes the leader with the open tasks at
@@ -331,7 +335,21 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a folder of the same repository joins as a developer.
   `DaemonClient::teamEventReceived` carries `team.changed` and `team.removed` to the
   desktop's `TeamDirectory`.
-  Dialogs (#465): New team sends one `team.create` with the name, goal, integration
+  Dialogs (#465): New team opens with a notice that is always shown and stops nothing: teams
+  are for enterprise-scale work, they can use a lot of time and tokens, and one conversation
+  suits a small or quick task (`TeamEnterpriseNotice`, 2026-12-23). It offers the same review
+  settings as Review…, with "Developers fix p2 findings without another pass" on by default
+  (`developer_fixes_minor`). Its short fields sit in a grid of four, two or one columns, as many as
+  the window and the zoom leave room for (`NewTeamForm`, `TeamFieldGrid`), and its Members table
+  has a row for each role with the number, the agent and the context limit. The limits
+  (`leader_compact_tokens`, `reviewer_compact_tokens`, `context_reset_tokens` for the developers;
+  0 is Native, no limit of the team's own) start at 150,000 for the leader and Native for the
+  others. Team actions › Context… changes them later with the developers' turns and rest, and can
+  restore the defaults; it says when the team's `context_reset` rule leaves the developers' limits
+  without effect (`never`) or a change of task without a new context (`threshold`). An engine
+  that does not advertise `teams.context_limits/1` still creates and edits teams; both places then
+  say that limits are unavailable and send none of the new ones.
+  New team sends one `team.create` with the name, goal, integration
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
@@ -424,9 +442,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). A Linux daemon can run terminals
-  (`pty/1`), but the window does not show them yet. Search, Quick Open, file watching
-  and the window's terminal are later phases.
+  daemon over the same owner socket (`git/1`). Both follow changes made on the
+  machine without Refresh (`fs.watch/1`). Discard Changes (`git.discard/1`),
+  choosing and creating worktrees (`git.worktrees/1`) and removing a repository
+  from the machine's list work there too. Search, Replace All and Quick Open
+  run on the machine through its daemon (`search/1`). A Linux daemon can run
+  terminals (`pty/1`), but the window does not show them yet. The window's
+  terminal is a later phase.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -1149,25 +1171,57 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Codex (per-conversation MCP binding), before/after thumbnails in the
   transcript, minimized windows and other Spaces, shortcuts
   that need a key window in background apps, and Windows.
-- Windows daemon/desktop CI once required Qt WebView packages are available. The daemon is
+- Windows Pro CI: the `pro-windows` job of the build workflow builds and tests the Pro tree
+  on pull requests into `develop` and `main`, like the other native jobs, leaving out the tests
+  named in `tests/ci-excluded-windows.txt`, none at present (see [testing](testing.md)). The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
-  MSVC and covered by the Windows tests listed in [testing](testing.md). Known limits: managed
-  background `process` tasks are unavailable on Windows (`ManagedTaskRuntime` answers
-  `containment_unavailable`; the POSIX job executor is not built), provider script fixtures and
-  the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
-  `codex.js` refuses arguments containing quotes or percent signs.
+  MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
+  `process` tasks run through the job executor in Job Objects
+  ([Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md)); they are not a
+  sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
+  script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
+  without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
-  `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
-  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
+  `FaifoCode.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
+  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCode.exe` stays up, auto-starts
   `faifoengine.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
-  Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,
-  Atlas WebView, computer use hidden in the UI); this is a separate check that needs an interactive
-  Windows session. Not passing yet: about 28 Pro tests on Windows (fake shell-script provider
-  fixtures, macOS bundle layouts, POSIX path assumptions), tracked as a separate follow-up; the Codex browser
-  tools and chat Mermaid suites already pass there.
+  Checked in a real window on 2026-12-23, on a GitHub `windows-2022` runner (Windows Server 2022,
+  `windows` platform plugin), at 100% and at a 150% simulated with `QT_SCALE_FACTOR`, in light,
+  dark and follow system: the main window and its native title bar, editor, terminal
+  (PowerShell 7), an empty Agent Workspace conversation, Settings (no computer use section),
+  Connections and phone pairing with synthetic data, the Atlas list and Spotlight. The Attention
+  and team pages were checked from their test captures. The title bar follows the app theme;
+  Windows 10 and Server only repaint it on an activation change, which the app replays.
+  Checked the same day on a Windows 10 22H2 machine over Remote Desktop (one monitor, 100%):
+  moving, resizing down to the minimum size, maximising, minimising and snapping by dragging and
+  with the Windows key and arrows; switching the Windows light/dark setting while the app runs;
+  typing Vietnamese with UniKey (VNI) in the editor, the message composer and a page inside the
+  Atlas WebView; installing KetAtlas from the app and using an opened Atlas in WebView2. Three
+  faults found there are fixed: opening an Atlas left the app's frame drawn inactive, after a
+  Windows theme change tooltips drew the system's text colour on the kit's panel, and the path
+  hints of the sidebar, explorer, source control and worktree menus used `/` instead of the
+  system's separators (another machine's paths are shown as that machine gives them).
+  Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
+  while running and several monitors (not possible in the Remote Desktop session), and an Agent
+  Workspace turn with a provider.
+  Known display fault left open: the signed-out Connections illustration still shows the former
+  product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  Off macOS the app repaints its machine name and quick search keys.
+  Since that check the Pro main window draws one 44-point band in place of the native title bar
+  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
+  Hide Sidebar is Ctrl+Alt+B on Windows and Linux (⌃⌘S stays on macOS). The
+  frame checks above were made on the native title bar. The band was checked on the same
+  Windows 10 machine over Remote Desktop: moving, double-click maximise and restore, resizing
+  from the four edges, snapping by dragging and with the Windows key and arrows, the minimise
+  and close buttons, opening menus with Alt and F10, interface zoom 90%, 100% and 125%, full
+  screen, distraction-free and the compact window, and switching the app to dark while Windows
+  stayed light. The menu and header tooltip no longer have black corners.
+  Not checked: the Snap Layouts flyout and the Windows 11 frame.
+  The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
+  on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
   CPU/frame-time/RSS evidence for the bounded transcript renderer. Giant bodies
   already use block rows and the active presentation window is capped at 300
@@ -1206,8 +1260,9 @@ future directory without first defining and testing its contract.
   scenario groups when adding coverage, while preserving readable test intent.
 - Unsigned developer packages are implemented, but signing, notarization, and
   compliance automation remain release blockers; see `licensing.md`.
-- The daemon now owns active Codex processes, but terminal process ownership is
-  still in the public CM runtime and has not moved to a persistent SessionHost.
+- The daemon owns active Codex processes. Desktop terminal processes stay in the public CM
+  runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
+  a paired phone is designed there and not implemented.
 
 ## Supported verification
 
@@ -1318,7 +1373,9 @@ backend over SSH and the encrypted hosted service outbox. Uploads advance only a
 begin/chunk/commit result is confirmed; hosted service `queued` receipts wait for
 `commandCompleted`. Ready attachment IDs accompany start/steer, and failures remain
 visible in the draft. Per-file limits match the local workspace; daemon draft quotas
-remain authoritative. Attachments require an existing conversation/session. See ADR
+remain authoritative. A first message prepares its
+conversation before staging (ADR 0122). The Agent Workspace of a machine window
+(ADR 0144) stages a message's images when it is sent; see `docs/agent-workspace.md`. See ADR
 0119 for lifecycle and protocol details and ADR 0007 for staging limits.
 
 ## Team routing and host evidence (pending review)

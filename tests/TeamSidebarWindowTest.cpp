@@ -1,6 +1,8 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "TitleBandTestSupport.h"
+
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
@@ -13,6 +15,7 @@
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
 #include "teams/TeamPage.h"
+#include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarRepositoryList.h"
 
@@ -423,6 +426,33 @@ class TeamSidebarWindowTest final : public QObject {
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
     }
 
+    // The team page has no row of its own: in the one-band layout it starts below the band,
+    // clear of the window buttons.
+    void theTeamPageSitsBelowTheOneBand() {
+        faifocode::OneBandHeader::setStyle(faifocode::HeaderStyle::MenuBand);
+        const auto reset = qScopeGuard([] {
+            faifocode::OneBandHeader::setStyle(std::nullopt);
+            faifocode::TitleBand::setMenuLayout(false);
+        });
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+            auto& board = faifocode::attention::Board::instance();
+            QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+            window.findChild<QAbstractButton*>("sidebarAttention")->click();
+            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
+            window.findChild<QAbstractButton*>("attentionFact")->click();
+            QTRY_VERIFY(window.findChild<faifocode::TeamPage*>() &&
+                        window.findChild<faifocode::TeamPage*>()->isVisible());
+            auto* team = window.findChild<faifocode::TeamPage*>();
+            window.resize(window.minimumWidth(), 600);
+            auto* band = title_band_test::productBand(window);
+            QVERIFY(band && title_band_test::captions(window));
+            QTRY_VERIFY(band->isVisible());
+            QTRY_VERIFY(title_band_test::inWindow(team).top() >
+                        title_band_test::inWindow(band).bottom());
+            QTRY_COMPARE(title_band_test::underButtons(window), QString());
+        });
+    }
+
     // A failed job of a conversation that is not open: its fact opens the conversation and keeps
     // that job's log open. Another job's later success leaves it, its own replacement clears it.
     void attentionOpensAFailedJobsLog() {
@@ -521,7 +551,8 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.pullRequests["team:7"] = {merged};
                 QVERIFY(openPullRequestFact(window));
                 QTRY_COMPARE(pullRequestDetail(), QString{});
-                QVERIFY(listsPullRequest(window, 4));
+                // A row the All filter just added is shown on the next turn of the event loop.
+                QTRY_VERIFY(listsPullRequest(window, 4));
             },
             true,
             [](ScriptedDaemon& daemon, const QString&) {
@@ -606,12 +637,14 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
                 using faifocode::attention::Board;
                 const auto results = [] { return Board::instance().total().results; };
-                const auto openSolo = [&window] {
+                const auto soloRows = [&window] {
+                    QList<QAbstractButton*> rows;
                     for (auto* row : window.findChildren<QAbstractButton*>(
                              QStringLiteral("productConversationButton")))
                         if (row->property("conversationId").toString() ==
                             window.property("soloId").toString())
-                            row->click();
+                            rows.append(row);
+                    return rows;
                 };
                 faifocode::AgentSessionManager* manager = nullptr;
                 QTRY_VERIFY_WITH_TIMEOUT(
@@ -629,7 +662,9 @@ class TeamSidebarWindowTest final : public QObject {
                     const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
                     return agent != nullptr && agent->isVisible();
                 };
-                openSolo();
+                // The manager knows the conversation before the sidebar has its row.
+                QTRY_COMPARE(soloRows().size(), 1);
+                soloRows().constFirst()->click();
                 QTRY_VERIFY(shown());
                 QTest::qWait(300);
                 daemon.finishTurn("s-solo");
@@ -657,7 +692,8 @@ class TeamSidebarWindowTest final : public QObject {
                     QVERIFY(!solo().value("seen").toBool());
                     QVERIFY(!daemon.commands.contains("session.mark_seen"));
 
-                    openSolo();
+                    QTRY_COMPARE(soloRows().size(), 1);
+                    soloRows().constFirst()->click();
                     QTRY_VERIFY(shown());
                     QTRY_COMPARE(results(), 0);
                     QTRY_VERIFY(daemon.commands.contains("session.mark_seen"));

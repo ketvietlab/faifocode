@@ -57,9 +57,11 @@ struct BackgroundTaskChange final {
     // internal diagnostics table and the daemon log; never in the record clients read.
     QString cleanupDiagnostic;
     bool fullScopeVerified{false};
-    // Native: the job process group was verified empty by the OS. Weaker than kernel
-    // verification (fullScopeVerified) and recorded as such.
+    // Native: the job process group (or, on Windows, job object) was verified empty by the OS.
+    // Weaker than kernel verification (fullScopeVerified) and recorded as such.
     bool groupVerified{false};
+    // What the OS reported empty: "process_group_empty" or "job_object_empty".
+    QString groupEvidence{QStringLiteral("process_group_empty")};
     std::optional<qint64> outputSize;
     std::optional<bool> outputTruncated;
     QJsonObject result;
@@ -67,15 +69,18 @@ struct BackgroundTaskChange final {
     std::optional<bool> cacheColdAtStart;
 };
 
-// The cleanup evidence an executor result carries. Native process-group evidence is a weaker
-// kind than kernel (cgroup_v2) verification and never sets fullScopeVerified.
+// The cleanup evidence an executor result carries. Native process-group and job-object evidence
+// is a weaker kind than kernel (cgroup_v2) verification and never sets fullScopeVerified.
 inline void applyExecutorCleanupEvidence(BackgroundTaskChange& change, const QJsonObject& event) {
     change.cleanupStatus = event.value("cleanup_status").toString();
     const bool verified = change.cleanupStatus == "verified";
     const bool kernel = event.value("containment_mode") == "cgroup_v2";
     change.fullScopeVerified = kernel && verified;
-    change.groupVerified =
-        !kernel && verified && event.value("cleanup_verification") == "process_group_empty";
+    const auto evidence = event.value("cleanup_verification").toString();
+    change.groupVerified = !kernel && verified &&
+                           (evidence == "process_group_empty" || evidence == "job_object_empty");
+    if (change.groupVerified)
+        change.groupEvidence = evidence;
 }
 
 // What a transition's effects need besides the change: given by the caller, never read from the

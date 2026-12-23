@@ -61,6 +61,9 @@ namespace faifocode {
 
 class DocumentFormatControls;
 class MachineFileSystem;
+class MachineWatch;
+class MachineSearch;
+class MachineSearchMatcher;
 
 class QuickOpenPopup;
 class SearchPanel;
@@ -74,6 +77,7 @@ class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
 class TitleBand;
+class OneBandHeader;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -172,6 +176,9 @@ class MainWindow final : public QMainWindow {
     // How long a collected file list is reused before the tree is walked again.
     static constexpr qint64 workspaceFileListMaxAgeMs = 30 * 1000;
     [[nodiscard]] int workspaceFileLimit(const QString& root) const;
+    [[nodiscard]] int fullWorkspaceFileLimit() const;
+    // How `root` is remembered among the folders scanned in full.
+    [[nodiscard]] QString fullScanKey(const QString& root) const;
     // The cached file list for `root`, empty when it is missing or too old to trust.
     [[nodiscard]] WorkspaceFileList cachedWorkspaceFiles(const QString& root) const;
     void askAboutFullWorkspaceScan(const QString& root);
@@ -266,6 +273,9 @@ class MainWindow final : public QMainWindow {
     // Shows or hides the sidebar, the band over the screens and the header's room for the
     // window buttons from the sidebar toggle, the compact window and distraction-free mode.
     void applySidebarVisibility();
+    // The Windows layout: what reaches the top right makes room for the window buttons, and a
+    // screen with no row of its own gets a band.
+    void updateTopBand();
     [[nodiscard]] bool sidebarShown() const;
     void titleBandRequested(const QString& action);
     // MainWindowConversationViews.cpp: each conversation's Chat, Editor or Git view, from the
@@ -439,6 +449,10 @@ class MainWindow final : public QMainWindow {
     void scheduleSidebarRefresh(bool repositoriesChanged = false);
     void refreshSidebarRepositories();
     void setupRepositoryRemoval();
+    void setupMachineRepositoryRemoval();
+    // The daemon whose repositories the sidebar lists: the machine's in a machine window. Null
+    // when that machine is gone.
+    [[nodiscard]] remote::DaemonClient* repositoryDaemon();
     void removeSidebarRepository(const QString& path);
     void restoreSidebarRepository(const QString& path);
     void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
@@ -603,16 +617,39 @@ class MainWindow final : public QMainWindow {
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
     void selectMachineGitWorktree(const QString& path);
+    // MainWindowMachineWorktrees.cpp: branches and new worktrees of the machine's repositories,
+    // all answered by its daemon (`git.worktrees/1`).
+    void setupMachineWorktrees();
+    [[nodiscard]] QString machineWorktreesUnavailableReason() const;
+    [[nodiscard]] std::function<void(const QString& root,
+                                     std::function<void(const QByteArray&, bool)>)>
+    machineBranchSource();
+    [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
+    void withMachineWorktree(const QString& path, const QString& repository,
+                             std::function<void(const QString& path)> then);
     [[nodiscard]] QString machineGitUnavailableReason() const;
+    // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
+    // reason they are unavailable now, empty when they work and in a This Mac window.
+    [[nodiscard]] QString machineSearchUnavailableReason() const;
+    void startMachineSearch(const QString& root, const WorkspaceSearchOptions& options,
+                            const QRegularExpression& expression,
+                            const QHash<QString, QString>& openBuffers);
+    void listMachineFiles(const QString& root);
+    // The window shows another folder: what was found or is still arriving belongs to the last.
+    void resetMachineSearch();
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
     QHash<QString, QString> machineRepositoryByWorktree_;
+    // The same for repositories taken off the machine's list, which names their worktrees no more.
+    QHash<QString, QString> removedMachineWorktrees_;
+    [[nodiscard]] bool machineFolderRemoved(const QString& folder) const;
     // The repository just added on the machine, opened once the list has it.
     QString pendingMachineRepository_;
     void refreshMachineRepositories();
+    void closeMachineRepository();
     void refreshMachineSidebar();
     // MainWindowAttention.cpp: the window reports its rows to the app's Attention board and
     // shows the board's page as a utility workspace.
@@ -639,6 +676,21 @@ class MainWindow final : public QMainWindow {
     // ADR 0144 phase 3: the machine's files, for the Explorer and every editor of this window;
     // null in a This Mac window.
     MachineFileSystem* machineFiles_{nullptr};
+    // MainWindowMachineWatch.cpp: what this window shows, watched on the machine, and the open
+    // files still to be read again.
+    MachineWatch* machineWatch_{nullptr};
+    QTimer* machineWatchTimer_{nullptr};
+    QTimer* machineFileTimer_{nullptr};
+    QSet<QString> machineChangedFiles_;
+    bool readingMachineFile_{false};
+    void setupMachineWatch();
+    void updateMachineWatch();
+    void refreshNextMachineFile();
+    [[nodiscard]] QList<EditorWidget*> machineEditors() const;
+    MachineSearch* machineTextSearch_{nullptr};
+    MachineSearchMatcher* machineMatcher_{nullptr};
+    MachineSearch* machineFileList_{nullptr};
+    quint64 machineFileGeneration_{0};
     // Asks for the absolute path on the machine to save a file at; empty when cancelled.
     [[nodiscard]] QString askMachineSavePath(const QString& suggested);
     MachineComposition* machines_{nullptr};
@@ -695,6 +747,9 @@ class MainWindow final : public QMainWindow {
     // With the sidebar hidden, the band over every screen but the conversation, whose header
     // stands in for the title bar.
     TitleBand* productBand_{nullptr};
+    // Both null outside the Windows layout.
+    // Set in the menu layout only.
+    OneBandHeader* header_{nullptr};
     // Each conversation's view other than Chat, by conversationViewKey(), for this session.
     QHash<QString, conversation_view::View> conversationViews_;
     QString conversationViewKey_;

@@ -81,6 +81,8 @@ class ActivityBar final : public QWidget {
     void setPendingUpdate(const QString& version, bool downloaded = false);
     // The signed-in account from remote.status (ADR 0109); empty shows the product name.
     void setAccount(const QString& name);
+    // The keys the user menu shows next to Settings.
+    void setSettingsShortcut(const QKeySequence& keys);
     // Lays the sidebar out at the interface zoom. Colours come from faifo::Tokens and follow
     // faifo::Appearance's theme on their own.
     void applyZoom(int zoomPercent = 100);

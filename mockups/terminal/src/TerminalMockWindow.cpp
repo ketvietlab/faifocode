@@ -26,6 +26,9 @@
 #include <QTabBar>
 #include <QTabWidget>
 
+#include <tuple>
+#include <utility>
+
 namespace {
 
 // The tab strip's trailing area: the strip background and its bottom edge, so the actions sit
@@ -82,6 +85,13 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     for (QWidget* button : {static_cast<QWidget*>(newTab), static_cast<QWidget*>(find),
                             static_cast<QWidget*>(clear), static_cast<QWidget*>(restart)})
         actionsLayout->addWidget(button);
+    // Only while a pane is zoomed: it says that others are hidden and brings them back.
+    showAllPanes_ = new faifo::Button({}, faifo::ButtonVariant::Secondary, actions);
+    showAllPanes_->setControlSize(faifo::ControlSize::Small);
+    showAllPanes_->hide();
+    actionsLayout->insertWidget(0, showAllPanes_);
+    connect(showAllPanes_, &QAbstractButton::clicked, this,
+            [this] { currentPanes()->setZoomed(false); });
     tabs_->setCornerWidget(actions, Qt::TopRightCorner);
     connect(newTab, &QAbstractButton::clicked, this, [this] { addTab(workingDirectory_); });
     connect(find, &QAbstractButton::clicked, this, [this] {
@@ -119,7 +129,7 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
             workingDirectory_ = tab->workingDirectory();
             tab->view()->setFocus(Qt::ShortcutFocusReason);
         }
-        updateWindowTitle();
+        showTitles();
     });
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](int index) {
         if (index < 0)
@@ -176,7 +186,9 @@ void TerminalMockWindow::createMenus() {
                 addTab(path);
         });
     file->addSeparator();
-    add(file, QStringLiteral("Close Tab"), QKeySequence::Close,
+    // Closing the last pane closes its tab.
+    add(file, QStringLiteral("Close Pane"), QKeySequence::Close, [this] { closePane(); });
+    add(file, QStringLiteral("Close Tab"), QKeySequence(QStringLiteral("Ctrl+Alt+W")),
         [this] { closeTab(tabs_->currentIndex()); });
     add(file, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] { close(); });
@@ -223,6 +235,22 @@ void TerminalMockWindow::createMenus() {
     });
 
     QMenu* view = menuBar()->addMenu(QStringLiteral("&View"));
+    add(view, QStringLiteral("Split Right"), QKeySequence(QStringLiteral("Ctrl+D")),
+        [this] { splitPane(Qt::Horizontal); });
+    add(view, QStringLiteral("Split Down"), QKeySequence(QStringLiteral("Ctrl+Shift+D")),
+        [this] { splitPane(Qt::Vertical); });
+    QMenu* panes = view->addMenu(QStringLiteral("Select Pane"));
+    using Direction = faifocode::TerminalPaneTree::Direction;
+    for (const auto& [label, key, direction] :
+         {std::tuple{QStringLiteral("Left"), Qt::Key_Left, Direction::Left},
+          std::tuple{QStringLiteral("Right"), Qt::Key_Right, Direction::Right},
+          std::tuple{QStringLiteral("Above"), Qt::Key_Up, Direction::Up},
+          std::tuple{QStringLiteral("Below"), Qt::Key_Down, Direction::Down}})
+        add(panes, label, QKeySequence(Qt::CTRL | Qt::ALT | key),
+            [this, to = direction] { currentPanes()->focusNeighbour(to); });
+    add(view, QStringLiteral("Zoom Pane"), QKeySequence(QStringLiteral("Ctrl+Shift+Return")),
+        [this] { currentPanes()->setZoomed(!currentPanes()->isZoomed()); });
+    view->addSeparator();
     QAction* next =
         add(view, QStringLiteral("Next Tab"), QKeySequence(QStringLiteral("Ctrl+Shift+]")),
             [this] { activateAdjacentTab(1); });
@@ -344,33 +372,60 @@ void TerminalMockWindow::showLocation(const MockLocation& location) {
                                  : QIcon());
 }
 
+faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::TerminalPaneSpec& spec,
+                                                       QWidget* parent) {
+    auto* pane =
+        new faifocode::TerminalTab(spec.directory, std::exchange(nextCommand_, {}), parent);
+    // The id, not the name or position: renaming or reordering keeps the pane's profile.
+    const MockProfile profile = MockProfiles::instance().profile(spec.profileId);
+    pane->setProperty("profileId", profile.id);
+    pane->applyColorScheme(profileScheme(profile));
+    applyTypography(pane);
+    connect(pane, &faifocode::TerminalTab::titleChanged, this, &TerminalMockWindow::showTitles);
+    connect(pane, &faifocode::TerminalTab::statusMessageRequested, this,
+            &TerminalMockWindow::showStatus);
+    return pane;
+}
+
 void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath,
                                 const QString& profileId) {
-    auto* tab = new faifocode::TerminalTab(workingDirectory, commandPath, tabs_);
-    // The id, not the name or position: renaming or reordering keeps the tab's profile.
-    tab->setProperty("profileId", MockProfiles::instance().profile(profileId).id);
-    tab->applyColorScheme(profileScheme(MockProfiles::instance().profile(profileId)));
-    applyTypography(tab);
-    const int index = tabs_->addTab(tab, tab->title());
-    tabs_->setCurrentIndex(index);
-    workingDirectory_ = tab->workingDirectory();
-    connect(tab, &faifocode::TerminalTab::titleChanged, this, [this, tab](const QString& title) {
-        const int tabIndex = tabs_->indexOf(tab);
-        if (tabIndex >= 0 && !tab->property("locationPath").isValid()) {
-            tabs_->setTabText(tabIndex, title.left(32));
-            tabs_->setTabToolTip(tabIndex, title);
-        }
-        if (tab == currentTab())
-            updateWindowTitle();
-    });
-    connect(tab, &faifocode::TerminalTab::statusMessageRequested, this,
-            &TerminalMockWindow::showStatus);
-    tab->start();
-    updateWindowTitle();
+    nextCommand_ = commandPath;
+    auto* panes = new faifocode::TerminalPaneArea(
+        {[this](const auto& spec, QWidget* parent) { return createPane(spec, parent); },
+         [](const faifocode::TerminalTab& pane) {
+             return faifocode::TerminalPaneSpec{pane.workingDirectory(),
+                                                pane.property("profileId").toString()};
+         }},
+        faifocode::TerminalPaneSpec{workingDirectory, profileId}, tabs_);
+    connect(panes, &faifocode::TerminalPaneArea::focusedPaneChanged, this,
+            &TerminalMockWindow::showTitles);
+    connect(panes, &faifocode::TerminalPaneArea::arrangementChanged, this,
+            &TerminalMockWindow::showTitles);
+    tabs_->setCurrentIndex(tabs_->addTab(panes, panes->focusedPane()->title()));
+    workingDirectory_ = panes->focusedPane()->workingDirectory();
+    panes->start();
+    showTitles();
+}
+
+void TerminalMockWindow::splitPane(const Qt::Orientation orientation, const QString& commandPath) {
+    nextCommand_ = commandPath;
+    if (currentPanes() != nullptr && currentPanes()->split(orientation) == nullptr)
+        showStatus(QStringLiteral("There is no room for another pane."));
+    nextCommand_.clear();
+}
+
+faifocode::TerminalPaneArea* TerminalMockWindow::currentPanes() const {
+    return qobject_cast<faifocode::TerminalPaneArea*>(tabs_->currentWidget());
 }
 
 faifocode::TerminalTab* TerminalMockWindow::currentTab() const {
-    return qobject_cast<faifocode::TerminalTab*>(tabs_->currentWidget());
+    const auto* panes = currentPanes();
+    return panes == nullptr ? nullptr : panes->focusedPane();
+}
+
+void TerminalMockWindow::closePane() {
+    if (auto* panes = currentPanes(); panes != nullptr && !panes->closePane(panes->focusedPane()))
+        closeTab(tabs_->currentIndex());
 }
 
 void TerminalMockWindow::closeTab(int index) {
@@ -397,10 +452,11 @@ void TerminalMockWindow::changeFontSize(int delta) {
 
 void TerminalMockWindow::applyTheme() {
     for (int index = 0; index < tabs_->count(); ++index) {
-        if (auto* tab = qobject_cast<faifocode::TerminalTab*>(tabs_->widget(index))) {
-            tab->applyColorScheme(profileScheme(
-                MockProfiles::instance().profile(tab->property("profileId").toString())));
-            applyTypography(tab);
+        const auto* panes = qobject_cast<faifocode::TerminalPaneArea*>(tabs_->widget(index));
+        for (faifocode::TerminalTab* pane : panes->panes()) {
+            pane->applyColorScheme(profileScheme(
+                MockProfiles::instance().profile(pane->property("profileId").toString())));
+            applyTypography(pane);
         }
     }
 }
@@ -420,7 +476,20 @@ void TerminalMockWindow::showStatus(const QString& message) {
     faifo::Toast::showMessage(this, message);
 }
 
-void TerminalMockWindow::updateWindowTitle() {
+// A tab and its window are named after the focused pane.
+void TerminalMockWindow::showTitles() {
+    for (int index = 0; index < tabs_->count(); ++index) {
+        const auto* panes = qobject_cast<faifocode::TerminalPaneArea*>(tabs_->widget(index));
+        if (panes->property("locationPath").isValid())
+            continue;
+        const QString title = panes->focusedPane()->title();
+        tabs_->setTabText(index, title.left(32));
+        tabs_->setTabToolTip(index, title);
+    }
+    const auto* panes = currentPanes();
+    showAllPanes_->setVisible(panes != nullptr && panes->isZoomed());
+    if (panes != nullptr)
+        showAllPanes_->setText(QStringLiteral("Show all %1 panes").arg(panes->panes().size()));
     const faifocode::TerminalTab* tab = currentTab();
     setWindowTitle(tab ? QStringLiteral("%1 — FaifoTerm").arg(tab->title())
                        : QStringLiteral("FaifoTerm"));

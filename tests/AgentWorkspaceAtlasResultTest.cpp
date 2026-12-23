@@ -1,5 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
 #include "FaifoAppearance.h"
+#include "agent/AgentMessageFormatter.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/TranscriptAtlasLinks.h"
@@ -7,6 +8,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonObject>
 #include <QQuickView>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -129,4 +131,82 @@ void AgentWorkspaceViewTest::atlasResultCardFencesChangedWorktrees() {
     QCOMPARE(errors.size(), 2);
     view.resetMessages({}, "conversation-b");
     QTRY_VERIFY(!findVisualItem(root, "atlasResultCard"));
+}
+
+// QUrl reads the letter of "C:/dir" as a scheme; a drive path is still a path on this computer.
+void AgentWorkspaceViewTest::atlasResultsAcceptDrivePaths() {
+    const QString notLocal = "This is not a local Atlas manifest.";
+    for (const QString& href : {QStringLiteral("C:/work/a.ketatlas/atlas.json"),
+                                QStringLiteral("d:\\work\\a.ketatlas\\atlas.json"),
+                                QStringLiteral("C:/My%20Work/a.ketatlas/atlas.json")}) {
+        const auto links = faifocode::transcriptAtlasLinks("[Preview](" + href + ")");
+        QVERIFY2(links.size() == 1, qPrintable(href));
+        faifocode::AgentWorkspaceView view;
+        QVERIFY2(view.inspectAtlasResult(links.first()).value("error").toString() != notLocal,
+                 qPrintable(href));
+    }
+    for (const QString& href : {QStringLiteral("x://host/a.ketatlas/atlas.json"),
+                                QStringLiteral("C://host/a.ketatlas/atlas.json"),
+                                QStringLiteral("https://example.test/a.ketatlas/atlas.json"),
+                                QStringLiteral("x:a.ketatlas/atlas.json"),
+                                QStringLiteral("C:/work/a.ketatlas/atlas.json?v=1"),
+                                QStringLiteral("C:/work/a.ketatlas/atlas.json#v"),
+                                QStringLiteral("//host.invalid/share/a.ketatlas/atlas.json"),
+                                QStringLiteral("\\\\host.invalid\\share\\a.ketatlas/atlas.json")}) {
+        faifocode::AgentWorkspaceView view;
+        QVERIFY2(view.inspectAtlasResult(href).value("error").toString() == notLocal,
+                 qPrintable(href));
+    }
+
+    // A real manifest inside the worktree, named by its absolute path: a drive path on Windows.
+    QTemporaryDir workspace;
+    QVERIFY(QDir(workspace.path()).mkpath("sample.ketatlas"));
+    QFile file(workspace.filePath("sample.ketatlas/atlas.json"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("{}");
+    file.close();
+    const QString canonical = QFileInfo(file.fileName()).canonicalFilePath();
+    faifocode::AgentWorkspaceView view;
+    view.setActivePath(workspace.path());
+    view.setAtlasResultInspector(
+        [](const QString&, const QString&) { return QVariantMap{{"available", true}}; });
+    QStringList forms{canonical, QDir::toNativeSeparators(canonical)};
+#if defined(Q_OS_WIN)
+    forms << canonical.at(0).toLower() + canonical.mid(1);
+#endif
+    for (const QString& form : forms) {
+        const auto links = faifocode::transcriptAtlasLinks("[Preview](<" + form + ">)");
+        QVERIFY2(links.size() == 1, qPrintable(form));
+        const auto result = view.inspectAtlasResult(links.first());
+        QVERIFY2(result.value("available").toBool(),
+                 qPrintable(form + ": " + result.value("error").toString()));
+        QCOMPARE(result.value("path").toString().compare(canonical, Qt::CaseInsensitive), 0);
+    }
+}
+
+// A screenshot step names its file in the tool arguments; a drive path there gets a thumbnail too.
+void AgentWorkspaceViewTest::screenshotPathsWithDriveLettersKeepThumbnails() {
+    const auto images = [](const QString& path) {
+        return faifocode::agent_message::activityMessage(
+                   {{"id", "shot"},
+                    {"type", "mcpToolCall"},
+                    {"server", "browser"},
+                    {"tool", "screenshot"},
+                    {"arguments", QJsonObject{{"path", path}}}},
+                   true)
+            .value("images")
+            .toList();
+    };
+    const QVariantList expected{QUrl::fromLocalFile("C:/shots/a b.png").toString()};
+    QCOMPARE(images("C:/shots/a b.png"), expected);
+    // A backslash is a separator only on Windows.
+    QCOMPARE(images("C:\\shots\\a b.png"),
+             QVariantList{QUrl::fromLocalFile("C:\\shots\\a b.png").toString()});
+    for (const QString& path :
+         {QStringLiteral("x://host/a.png"), QStringLiteral("https://example.test/a.png"),
+          QStringLiteral("x:a.png"), QStringLiteral("data:image/png;base64,AAAA"),
+          QStringLiteral("//host.invalid/share/a.png"),
+          QStringLiteral("\\\\host.invalid\\share\\a.png"),
+          QStringLiteral("file://host.invalid/share/a.png")})
+        QVERIFY2(images(path).isEmpty(), qPrintable(path));
 }

@@ -1,3 +1,4 @@
+#include "SidebarRepository.h"
 #include "storage/LocalJournal.h"
 #include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
@@ -148,6 +149,31 @@ LocalJournal::conversationSidebarRepository(const StoredSession& session) const 
     if (!q.exec() || !q.next() || q.value(0).isNull())
         return std::nullopt;
     return q.value(0).toString();
+}
+
+bool LocalJournal::rememberWorktreeRepository(const QString& worktreePath,
+                                              const QString& repositoryPath) {
+    QSqlQuery saved(database_);
+    saved.prepare(QStringLiteral("SELECT repository_path FROM worktree_catalog WHERE path=?"));
+    saved.addBindValue(worktreePath);
+    if (saved.exec() && saved.next()) {
+        // A path saved before the repository moved reaches it through a junction. It is followed
+        // where it is read and is never rewritten.
+        const auto written = saved.value(0).toString();
+        const auto followed = followJunctions(written);
+        if (followed != written &&
+            followed.compare(followJunctions(repositoryPath), Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("UPDATE worktree_catalog SET repository_path=? WHERE path=?"));
+    query.addBindValue(repositoryPath);
+    query.addBindValue(worktreePath);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return true;
 }
 
 bool LocalJournal::rememberWorktree(const QString& path) {

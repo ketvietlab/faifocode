@@ -86,14 +86,7 @@ QString TerminalSession::typedCommand(const TerminalCommandLog::Position end) co
     for (qint64 line = start->line; line <= end.line; ++line) {
         const int row = static_cast<int>(line - firstLine_);
         const int last = line == end.line ? std::min(end.column, columns_) : columns_;
-        QString rowText;
-        for (int column = line == start->line ? start->column : 0; column < last; ++column) {
-            const VTermScreenCell cell = cellAt(row, column);
-            if (cell.chars[0] == static_cast<uint32_t>(-1))
-                continue; // Second half of a wide character
-            const QString cellText = textForCell(cell);
-            rowText.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
-        }
+        QString rowText = textInColumns(row, line == start->line ? start->column : 0, last - 1);
         // A row that is written to its end continues on the next one.
         const bool wraps = cellAt(row, columns_ - 1).chars[0] != 0U;
         while (!wraps && rowText.endsWith(QLatin1Char(' ')))
@@ -161,8 +154,8 @@ void TerminalSession::resizeScreen() {
 }
 
 // Clearing the screen erases every line on it without a scroll, so ids that pointed there would
-// now name what is printed next. Every way to clear it (ED 2, or ED 0) starts with the cursor in
-// the corner.
+// now name what is printed next. Shells and clear(1) move the cursor to the corner first, and only
+// that order is seen here; after ED 2 from elsewhere the records mend at the next prompt.
 void TerminalSession::noteErasedScreen(const VTermRect& damage) {
     if (cursor_.row != 0 || cursor_.col != 0 || damage.start_row > 1 || damage.end_row != rows_ ||
         damage.start_col != 0 || damage.end_col != columns_ || alternateScreen_ || resizing_)

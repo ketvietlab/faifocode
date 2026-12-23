@@ -7,9 +7,12 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QPainter>
+#include <QScrollBar>
 #include <QTextBoundaryFinder>
 #include <QTimer>
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace faifocode {
@@ -30,14 +33,19 @@ void TerminalView::paintEvent(QPaintEvent* event) {
             break;
         }
         const int absoluteRow = offset + row;
-        for (int column = 0; column < session_.columns(); ++column) {
+        int span = 1;
+        for (int column = 0; column < session_.columns(); column += span) {
             VTermScreenCell cell = cellAtVisiblePosition(row, column);
+            // A double-width character is filled and drawn as one piece: filling its right cell
+            // afterwards would cover half of it.
+            span = TerminalSession::isWide(cell) ? 2 : 1;
             QColor foreground = colorFor(cell.fg, true);
             QColor background = colorFor(cell.bg, false);
             if (cell.attrs.reverse != 0U) {
                 std::swap(foreground, background);
             }
-            const QRect cellRect(leftPadding_ + column * cellWidth_, y, cellWidth_, cellHeight_);
+            const QRect cellRect(leftPadding_ + column * cellWidth_, y, span * cellWidth_,
+                                 cellHeight_);
             if (background != background_) {
                 painter.fillRect(cellRect, background);
             }
@@ -46,7 +54,8 @@ void TerminalView::paintEvent(QPaintEvent* event) {
                 painter.fillRect(cellRect, matchIndex == currentSearchMatch_ ? currentSearchColor_
                                                                              : searchColor_);
             }
-            if (cellIsSelected(absoluteRow, column)) {
+            if (cellIsSelected(absoluteRow, column) ||
+                (span == 2 && cellIsSelected(absoluteRow, column + 1))) {
                 painter.fillRect(cellRect, selectionColor_);
             }
 
@@ -174,6 +183,41 @@ QColor TerminalView::colorFor(VTermColor color, const bool foreground) const {
 
 VTermScreenCell TerminalView::cellAtVisiblePosition(const int displayRow, const int column) const {
     return session_.cellAt(historyOffset() + displayRow, column);
+}
+
+// paintEvent calls the functions below for every cell. They stay in this file so that the compiler
+// can inline them; calls into another file show up as idle CPU on each cursor blink.
+int TerminalView::historyOffset() const {
+    return session_.alternateScreen() ? 0 : verticalScrollBar()->value();
+}
+
+bool TerminalView::cellIsSelected(const int absoluteRow, const int column) const {
+    if (!selectionActive_) {
+        return false;
+    }
+    CellPosition first = selectionAnchor_;
+    CellPosition last = selectionHead_;
+    if (positionLess(last, first)) {
+        std::swap(first, last);
+    }
+    const CellPosition cell{absoluteRow, column};
+    return !positionLess(cell, first) && !positionLess(last, cell);
+}
+
+int TerminalView::searchMatchAt(const int absoluteRow, const int column) const {
+    auto match = std::lower_bound(
+        searchMatches_.cbegin(), searchMatches_.cend(), absoluteRow,
+        [](const SearchMatch& candidate, const int row) { return candidate.row < row; });
+    for (; match != searchMatches_.cend() && match->row == absoluteRow; ++match) {
+        if (column >= match->firstColumn && column <= match->lastColumn) {
+            return static_cast<int>(std::distance(searchMatches_.cbegin(), match));
+        }
+    }
+    return -1;
+}
+
+bool TerminalView::positionLess(const CellPosition left, const CellPosition right) noexcept {
+    return left.row < right.row || (left.row == right.row && left.column < right.column);
 }
 
 } // namespace faifocode

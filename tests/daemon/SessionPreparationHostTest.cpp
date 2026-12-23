@@ -119,6 +119,23 @@ class SessionPreparationHostTest final : public QObject {
                  "preparation_consumed");
         QCOMPARE(f.journal.sessions().size(), 1);
     }
+    void everyProviderCanBePrepared() {
+        Fixture f;
+        for (const QString& provider : {QStringLiteral("claude"), QStringLiteral("cursor"),
+                                        QStringLiteral("copilot"), QStringLiteral("antigravity")}) {
+            const auto result =
+                f.run("session.prepare", {{"client_request_id", provider},
+                                          {"worktree_path", f.root.path()},
+                                          {"options", QJsonObject{{"provider", provider}}}});
+            QVERIFY2(result.value("ok").toBool(), qPrintable(provider));
+        }
+        QCOMPARE(f.run("session.prepare", {{"client_request_id", "unknown"},
+                                           {"worktree_path", f.root.path()},
+                                           {"options", QJsonObject{{"provider", "other"}}}})
+                     .value("error_code")
+                     .toString(),
+                 "provider_unavailable");
+    }
     void cancellationIsIdempotentAndErasesTheStagedFile() {
         Fixture f;
         const auto id = f.prepare().value("session_id").toString();

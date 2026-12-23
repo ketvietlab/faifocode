@@ -220,6 +220,25 @@ class PtyBackendTest final : public QObject {
         QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 4);
     }
 
+#if !defined(Q_OS_WIN)
+    void passesAccentedLettersUnchanged() {
+        PtyProcess process;
+        QByteArray output;
+        connect(&process, &PtyProcess::outputReceived, this,
+                [&output](const QByteArray& bytes) { output.append(bytes); });
+        QSignalSpy exitSpy(&process, &PtyProcess::exited);
+        // One code point for the letter with its accent (NFC), as a keyboard types it.
+        const QString text = QStringLiteral("ch\u00e0o");
+        process.setLaunch({QStringLiteral("printf '<%s>[%s]' '%1' \"$KP_VALUE\"").arg(text),
+                           { QStringLiteral("KP_VALUE=") + text }});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 0);
+        QVERIFY2(output.contains("<ch\xc3\xa0o>"), output.toHex(' ').constData());
+        QVERIFY2(output.contains("[ch\xc3\xa0o]"), output.toHex(' ').constData());
+    }
+#endif
+
 #if defined(Q_OS_WIN)
     void keepsQuotesAndBackslashesInTheLaunchCommand_data() {
         QTest::addColumn<QString>("shell");

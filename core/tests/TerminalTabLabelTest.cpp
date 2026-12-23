@@ -39,6 +39,7 @@ class TerminalTabLabelTest final : public QObject {
     void followsTheFolderAndCommands();
     void staysUsableWhileGitHangs();
     void forgetsAClosedTab();
+    void showingAnotherPaneAsksNothing();
     void anUnknownFolderShowsTheShellTitle();
     void keepsLabelsWithinTheWidestTab();
     void listsWorktreesInTheMenu();
@@ -224,6 +225,7 @@ void TerminalTabLabelTest::followsTheFolderAndCommands() {
     TabLocations locations(&tabs, &reader);
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
     locations.setShellTitle(page, QStringLiteral("harbor"));
     locations.setDirectory(page, root_);
     QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
@@ -271,6 +273,7 @@ void TerminalTabLabelTest::staysUsableWhileGitHangs() {
     TabLocations locations(&tabs, &reader);
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
 
     // The longest pause of this thread's event loop, which also handles typing.
     qint64 longest = 0;
@@ -305,7 +308,9 @@ void TerminalTabLabelTest::forgetsAClosedTab() {
     auto* page = new QWidget;
     auto* other = new QWidget;
     tabs.addTab(page, QStringLiteral("one"));
+    locations.showPane(page, page);
     tabs.addTab(other, QStringLiteral("two"));
+    locations.showPane(other, other);
     locations.setDirectory(page, root_);
     locations.setDirectory(other, linked_);
     delete page;
@@ -314,12 +319,55 @@ void TerminalTabLabelTest::forgetsAClosedTab() {
     QCOMPARE(locations.directory(page), QString());
 }
 
+void TerminalTabLabelTest::showingAnotherPaneAsksNothing() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    auto* left = new QWidget(page);
+    auto* right = new QWidget(page);
+    tabs.addTab(page, QStringLiteral("zsh"));
+    for (QWidget* pane : {left, right})
+        locations.setShellTitle(pane, QStringLiteral("zsh"));
+    locations.setDirectory(left, root_);
+    locations.setDirectory(right, linked_);
+    const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
+    locations.showPane(page, right);
+    QTRY_COMPARE(tabs.tabText(0), inLinked);
+    locations.showPane(page, left);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+    QCOMPARE(locations.directory(page), root_);
+
+    // Both answers are known, so the label changes at once and Git is not asked.
+    const qsizetype calls = callCount();
+    locations.showPane(page, right);
+    QCOMPARE(tabs.tabText(0), inLinked);
+    QCOMPARE(locations.directory(page), linked_);
+
+    // A pane behind the shown one changes nothing on the tab, and the user's title fits them all.
+    locations.setShellTitle(left, QStringLiteral("editor"));
+    QCOMPARE(tabs.tabText(0), inLinked);
+    locations.setCustomTitle(page, QStringLiteral("Dev server"));
+    locations.showPane(page, left);
+    QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
+    locations.setCustomTitle(page, {});
+    QCOMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+    QTest::qWait(300);
+    QCOMPARE(callCount(), calls);
+
+    // Closing the shown pane leaves the tab to the next one.
+    delete left;
+    locations.showPane(page, right);
+    QCOMPARE(tabs.tabText(0), inLinked);
+}
+
 void TerminalTabLabelTest::anUnknownFolderShowsTheShellTitle() {
     GitLocationReader reader(nullptr, scriptedGit());
     QTabWidget tabs;
     TabLocations locations(&tabs, &reader);
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
     locations.setShellTitle(page, QStringLiteral("user on elsewhere"));
     locations.setDirectory(page, root_);
     QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
@@ -344,7 +392,9 @@ void TerminalTabLabelTest::keepsLabelsWithinTheWidestTab() {
     TabLocations locations(&tabs, &reader);
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
     const QString wide(30, QLatin1Char('W'));
+    locations.setShellTitle(page, QStringLiteral("zsh"));
     locations.setCustomTitle(page, wide);
     const QString text = tabs.tabText(0);
     QVERIFY2(text.size() < wide.size() && text.contains(QChar(0x2026)), qPrintable(text));

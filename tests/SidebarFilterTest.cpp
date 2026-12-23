@@ -479,6 +479,23 @@ class SidebarFilterTest final : public QObject {
         QTest::newRow("en-dark-wide") << QString("en_US") << true << 360 << 1.1;
         QTest::newRow("vi-light-narrow-zoom") << QString("vi_VN") << false << 180 << 1.25;
     }
+    void shortcutHintYieldsToThePlaceholderWhenNarrow() {
+        ThemeManager theme(*qApp);
+        SidebarFilterField wrapper;
+        wrapper.resize(320, wrapper.sizeHint().height());
+        wrapper.show();
+        auto* field = wrapper.findChild<QLineEdit*>("sidebarRepositoryFilter");
+        QVERIFY(field);
+        auto* hint = field->findChild<QLabel*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(hint);
+        QTRY_VERIFY(hint->isVisible());
+        wrapper.resize(100, wrapper.height());
+        QTRY_VERIFY(!hint->isVisible());
+        QVERIFY(field->toolTip().contains(
+            SidebarFilterField::shortcut().toString(QKeySequence::NativeText)));
+        wrapper.resize(320, wrapper.height());
+        QTRY_VERIFY(hint->isVisible());
+    }
     void liveAppearanceAndClearKeepTheFilterUsable() {
         QLocale::setDefault(QLocale("vi_VN"));
         ThemeManager theme(*qApp);

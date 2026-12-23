@@ -2,11 +2,16 @@
 #pragma once
 
 #include "MockLocations.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 
 #include <QMainWindow>
 
 class QMenu;
 class QTabWidget;
+
+namespace faifo {
+class Button;
+}
 
 namespace faifocode {
 class TerminalTab;
@@ -26,13 +31,20 @@ class TerminalMockWindow final : public QMainWindow {
                 const QString& profileId = {});
     // Labels the newest tab with a made-up location instead of its shell's title.
     void showLocation(const MockLocation& location);
+    // Splits the focused pane; the new one runs `commandPath`.
+    void splitPane(Qt::Orientation orientation, const QString& commandPath = {});
+    // The focused pane of the current tab: what the menus act on.
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
+    [[nodiscard]] faifocode::TerminalPaneArea* currentPanes() const;
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
 
   private:
     void createMenus();
+    faifocode::TerminalTab* createPane(const faifocode::TerminalPaneSpec& spec, QWidget* parent);
+    void showTitles();
+    void closePane();
     // Lists the profiles after the menu's own entries, again whenever they change.
     template <typename Chosen> void listProfiles(QMenu* menu, bool markCurrent, Chosen chosen);
     void listWorktrees(QMenu* menu);
@@ -43,9 +55,10 @@ class TerminalMockWindow final : public QMainWindow {
     void applyTheme();
     void applyTypography(faifocode::TerminalTab* tab) const;
     void showStatus(const QString& message);
-    void updateWindowTitle();
 
     QTabWidget* tabs_;
+    faifo::Button* showAllPanes_;
+    QString nextCommand_; // For the pane being created.
     QString workingDirectory_;
     int zoomPixels_ = 0; // Added by Bigger Text to every tab's own size.
 };

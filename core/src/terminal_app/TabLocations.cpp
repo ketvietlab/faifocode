@@ -34,14 +34,13 @@ TabLocations::TabLocations(QTabWidget* tabs, GitLocationReader* reader, QObject*
     connect(reader_, &GitLocationReader::located, this, &TabLocations::showLocation);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, [this] {
         for (int index = 0; index < tabs_->count(); ++index)
-            if (known_.contains(tabs_->widget(index)))
-                update(tabs_->widget(index));
+            update(index);
     });
 }
 
 TabLocations::~TabLocations() {
-    for (const Tab& tab : std::as_const(known_))
-        reader_->forget(tab.key);
+    for (const Pane& pane : std::as_const(panes_))
+        reader_->forget(pane.key);
 }
 
 GitLocationReader* TabLocations::sharedReader() {
@@ -54,71 +53,80 @@ GitLocationReader* TabLocations::sharedReader() {
     return reader;
 }
 
+TabLocations::Pane& TabLocations::paneFor(QWidget* pane) {
+    const auto known = panes_.find(pane);
+    if (known != panes_.end())
+        return *known;
+    connect(pane, &QObject::destroyed, this, [this, pane] {
+        const auto closed = panes_.constFind(pane);
+        if (closed != panes_.cend()) {
+            reader_->forget(closed->key);
+            panes_.erase(closed);
+        }
+    });
+    Pane added;
+    added.key = reader_->newKey();
+    return *panes_.insert(pane, added);
+}
+
 TabLocations::Tab& TabLocations::tabFor(QWidget* page) {
     const auto known = known_.find(page);
     if (known != known_.end())
         return *known;
-    connect(page, &QObject::destroyed, this, [this, page] {
-        const auto closed = known_.constFind(page);
-        if (closed != known_.cend()) {
-            reader_->forget(closed->key);
-            known_.erase(closed);
-        }
-    });
-    Tab tab;
-    tab.key = reader_->newKey();
-    return *known_.insert(page, tab);
+    connect(page, &QObject::destroyed, this, [this, page] { known_.remove(page); });
+    return *known_.insert(page, {});
 }
 
-void TabLocations::setDirectory(QWidget* page, const QString& directory) {
-    Tab& tab = tabFor(page);
+void TabLocations::setDirectory(QWidget* pane, const QString& directory) {
+    Pane& known = paneFor(pane);
     const QString path = QDir::cleanPath(directory);
-    if (tab.facts.directory == path)
+    if (known.facts.directory == path)
         return;
-    tab.facts.directory = path;
+    known.facts.directory = path;
     // Moving inside a checkout keeps its label until Git answers; leaving it does not.
-    if (!isWithin(path, tab.facts.location.root))
-        tab.facts.location = {};
-    reader_->locate(tab.key, path);
-    update(page);
+    if (!isWithin(path, known.facts.location.root))
+        known.facts.location = {};
+    reader_->locate(known.key, path);
+    updateTabOf(pane);
 }
 
-void TabLocations::commandFinished(QWidget* page) {
-    const auto tab = known_.constFind(page);
-    if (tab != known_.cend() && !tab->facts.directory.isEmpty())
-        reader_->locate(tab->key, tab->facts.directory);
+void TabLocations::commandFinished(QWidget* pane) {
+    const auto known = panes_.constFind(pane);
+    if (known != panes_.cend() && !known->facts.directory.isEmpty())
+        reader_->locate(known->key, known->facts.directory);
 }
 
-void TabLocations::setShellTitle(QWidget* page, const QString& title, const bool ended) {
-    Tab& tab = tabFor(page);
-    tab.facts.shellTitle = title;
-    tab.facts.ended = ended;
-    update(page);
+void TabLocations::setShellTitle(QWidget* pane, const QString& title, const bool ended) {
+    Pane& known = paneFor(pane);
+    known.facts.shellTitle = title;
+    known.facts.ended = ended;
+    updateTabOf(pane);
+}
+
+void TabLocations::showPane(QWidget* page, QWidget* pane) {
+    tabFor(page).pane = pane;
+    update(tabs_->indexOf(page));
 }
 
 void TabLocations::setCustomTitle(QWidget* page, const QString& title) {
-    tabFor(page).facts.customTitle = title.simplified();
-    update(page);
+    tabFor(page).customTitle = title.simplified();
+    update(tabs_->indexOf(page));
 }
 
 QString TabLocations::directory(const QWidget* page) const {
-    const auto tab = known_.constFind(page);
-    return tab == known_.cend() ? QString() : tab->facts.directory;
+    return panes_.value(known_.value(page).pane).facts.directory;
 }
 
-TabLabel TabLocations::label(const QWidget* page) const {
-    const auto tab = known_.constFind(page);
-    return tab == known_.cend() ? TabLabel{} : tab->label;
-}
+TabLabel TabLocations::label(const QWidget* page) const { return known_.value(page).label; }
 
 void TabLocations::showLocation(const quint64 key, const GitLocation& location) {
-    for (auto tab = known_.begin(); tab != known_.end(); ++tab) {
-        if (tab->key != key)
+    for (auto pane = panes_.begin(); pane != panes_.end(); ++pane) {
+        if (pane->key != key)
             continue;
         // An answer for a folder the shell has left was already on its way.
-        if (tab->facts.directory == location.path && !(tab->facts.location == location)) {
-            tab->facts.location = location;
-            update(const_cast<QWidget*>(tab.key()));
+        if (pane->facts.directory == location.path && !(pane->facts.location == location)) {
+            pane->facts.location = location;
+            updateTabOf(pane.key());
         }
         return;
     }
@@ -133,11 +141,27 @@ bool TabLocations::fits(const QString& text) const {
     return QFontMetricsF(font).horizontalAdvance(text) <= appearance.scaled(widestText);
 }
 
-void TabLocations::update(QWidget* page) {
+void TabLocations::updateTabOf(const QWidget* pane) {
+    for (int index = 0; index < tabs_->count(); ++index) {
+        if (known_.value(tabs_->widget(index)).pane == pane) {
+            update(index);
+            return;
+        }
+    }
+}
+
+void TabLocations::update(const int index) {
+    QWidget* page = tabs_->widget(index);
     const auto tab = known_.find(page);
-    const int index = tabs_->indexOf(page);
-    const TabLabel label = tabLabel(tab->facts, [this](const QString& text) { return fits(text); });
-    if (index < 0 || label == tab->label)
+    if (tab == known_.end())
+        return;
+    const auto pane = panes_.constFind(tab->pane);
+    if (pane == panes_.cend())
+        return;
+    TabFacts facts = pane->facts;
+    facts.customTitle = tab->customTitle;
+    const TabLabel label = tabLabel(facts, [this](const QString& text) { return fits(text); });
+    if (label == tab->label)
         return;
     tab->label = label;
     tabs_->setTabText(index, label.text);

@@ -30,6 +30,8 @@
 #include <QTimer>
 #include <QtTest>
 
+#include <algorithm>
+
 namespace faifocode {
 
 class TerminalAppTest final : public QObject {
@@ -40,6 +42,7 @@ class TerminalAppTest final : public QObject {
     void cleanup();
     void createsAndClosesTabs();
     void newTabsInheritAnUnsavedSchemePreview();
+    void editMenuOpensThePasteSettings();
     void drawsTheTabStripActions();
     void followsTheKitAppearance();
     void savesAndRestoresTheAppearance();
@@ -97,13 +100,32 @@ void TerminalAppTest::createsAndClosesTabs() {
     QCOMPARE(tabs->currentIndex(), 0);
 }
 
+void TerminalAppTest::editMenuOpensThePasteSettings() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    const auto actions = window.findChildren<QAction*>();
+    const auto found = std::find_if(actions.begin(), actions.end(), [](const QAction* action) {
+        return action->text() == QStringLiteral("Paste Settings…");
+    });
+    QVERIFY(found != actions.end());
+
+    (*found)->trigger();
+    auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("pasteSettings"));
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("askBeforeRiskyPaste")) != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("pasteLineLimit")) != nullptr);
+    dialog->accept();
+}
+
 void TerminalAppTest::drawsTheTabStripActions() {
     TerminalWindow window(QDir::tempPath());
     auto* actions = window.findChild<QWidget*>(QStringLiteral("terminalTabActions"));
     QVERIFY(actions != nullptr);
     QStringList labels;
     for (const QAbstractButton* button : actions->findChildren<QAbstractButton*>()) {
-        labels.append(button->toolTip());
+        // Show All Panes appears only while a pane is zoomed.
+        if (!button->isHidden())
+            labels.append(button->toolTip());
     }
     QCOMPARE(labels, QStringList({QStringLiteral("New tab"), QStringLiteral("Find in terminal"),
                                   QStringLiteral("Clear terminal scrollback"),
