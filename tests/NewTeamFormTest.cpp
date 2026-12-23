@@ -84,7 +84,13 @@ QString misfit(const faifo::Dialog* dialog) {
                 .arg(form->width());
         const auto* label = qobject_cast<const QLabel*>(child);
         if (label && label->wordWrap() && label->height() < label->heightForWidth(label->width()))
-            return QStringLiteral("cut off: %1").arg(label->text());
+            return QStringLiteral("cut off (%1 of %2 high, %3 wide, form %4 of %5): %6")
+                .arg(label->height())
+                .arg(label->heightForWidth(label->width()))
+                .arg(label->width())
+                .arg(form->height())
+                .arg(form->heightForWidth(form->width()))
+                .arg(label->text());
         if (label && !label->wordWrap() && !label->text().isEmpty() &&
             label->width() < label->sizeHint().width())
             return QStringLiteral("cut short: %1").arg(label->text());

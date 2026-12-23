@@ -113,7 +113,12 @@ void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* 
         const int room = dialog->parentWidget()->height() -
                          2 * qRound(appearance.scaled(recipe.margin)) - above -
                          qRound(appearance.scaled(recipe.bodyPadding)) - footer - below;
-        scroll->setFixedHeight(qMax(team_page::px(120), qMin(content, room)));
+        const int height = qMax(team_page::px(120), qMin(content, room));
+        // Not left to the scroll area: a bar that is there narrows the text, which then takes
+        // more lines and keeps the bar, although without it everything has room.
+        scroll->setVerticalScrollBarPolicy(content > height ? Qt::ScrollBarAlwaysOn
+                                                            : Qt::ScrollBarAlwaysOff);
+        scroll->setFixedHeight(height);
         // Each layout above would pass the new height on in an event of its own, with the
         // card cutting the body or the parts of the body over each other in between.
         for (QWidget* around = scroll->parentWidget(); around; around = around->parentWidget()) {
