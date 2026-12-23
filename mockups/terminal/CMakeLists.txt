@@ -43,6 +43,8 @@ qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
     src/InspectorWindow.h
     src/MockGroups.cpp
     src/MockGroups.h
+    src/MockLocations.cpp
+    src/MockLocations.h
     src/MockProfiles.cpp
     src/MockProfiles.h
     src/ProfileColors.cpp

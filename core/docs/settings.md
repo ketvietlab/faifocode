@@ -135,7 +135,9 @@ say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` h
 tab its focused pane. Nothing in it is saved yet.
 
 A title typed for a tab stays when a program sets its own; clearing the field gives the title back
-to the program. The title and its parts belong to the tab: they stay whichever pane has the focus,
+to the program, or in a Git repository to the
+[repository and branch](../../docs/git.md#faifoterm-tabs), which name the tab while the title is
+empty and only the program's title is picked. The title and its parts belong to the tab: they stay whichever pane has the focus,
 while the program's title, folder, command and size shown are the focused pane's. A title typed
 for the window does the same against the active tab's title. **Show in
 the tab title** picks the parts beside it: the program's title (on by default), the working folder,

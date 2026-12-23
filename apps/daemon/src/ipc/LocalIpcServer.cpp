@@ -490,6 +490,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     // These requests can answer later, including a leader turn waiting for its checkout.
     if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
+        type.startsWith(QStringLiteral("session.setup.")) ||
         type == QStringLiteral("pull_requests.get") || type.startsWith(QStringLiteral("git.")) ||
         type.startsWith(QStringLiteral("search.")) ||
         type == QStringLiteral("workspace.repository.preview") ||
@@ -541,7 +542,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         watchWorkspace(socket, request);
         return;
     }
-    const bool read = OwnerWorkspaceWatch::reads(type) && host_->isLocalClient(it->clientId);
+    const bool read = OwnerWorkspaceWatch::reads(type, request.value("payload").toObject()) &&
+                      host_->isLocalClient(it->clientId);
     const QString readPath =
         read ? request.value("payload").toObject().value("path").toString() : QString{};
     const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};

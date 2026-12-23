@@ -276,7 +276,10 @@ void ManagedTaskBridge::dispatchWakes() {
                 continue;
             }
             const auto id = turn.value("task_id").toString();
-            const auto prompt = wakePrompt(records);
+            QJsonArray described;
+            for (const auto& record : std::as_const(records))
+                described.append(withSetupLog(record.toObject()));
+            const auto prompt = wakePrompt(described);
             QJsonArray messages;
             QJsonArray presentation;
             for (qsizetype i = 0; i < records.size(); ++i) {

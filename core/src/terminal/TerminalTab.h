@@ -28,8 +28,8 @@ class TerminalTab final : public QWidget {
     // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
     [[nodiscard]] const TerminalTitleSettings& titleSettings() const { return titleSettings_; }
     void setTitleSettings(const TerminalTitleSettings& settings);
-    // The title without the custom text, for a field that offers to replace it.
-    [[nodiscard]] QString automaticTitle() const;
+    // The shell ended and was not started again: title() then says how.
+    [[nodiscard]] bool hasExited() const { return titleSource_.exitCode.has_value(); }
     [[nodiscard]] const TerminalSession& session() const { return session_; }
     [[nodiscard]] TerminalView* view() const noexcept;
 
@@ -56,6 +56,10 @@ class TerminalTab final : public QWidget {
     void statusMessageRequested(const QString& message);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
+    // What the shell says about itself (TerminalSession): the folder it is in now, empty while it
+    // is on another computer, and the end of a command. Shells without the marks say neither.
+    void directoryChanged(const QString& directory);
+    void commandFinished();
 
   private:
     void setProgramTitle(const QString& title);

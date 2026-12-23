@@ -8,9 +8,14 @@
 //   --app-menu                      draw the application menu into the screenshot
 //   --panes=<2|3>                   split the demo tab
 //   --zoomed                        zoom the focused pane
+//   --narrow                        shrink the window to its smallest size
 //   --marks                         mark the demo's commands and bookmark two of them
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
-//   --menu=<name>                   open that menu, such as terminalBookmarksMenu or newTabMenu
+//   --menu=<name>                   open that menu, such as terminalBookmarksMenu, newTabMenu,
+//                                   newWorktreeTabMenu or tabWorktreeMenu (the tab's own menu)
+//   --worktrees                     label five tabs with made-up repositories and folders
+//   --tab=<n>                       select tab <n>, from 0
+//   --tooltip                       show the selected tab's tooltip
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
 //   --inspector                     open the Inspector and capture it beside the window
@@ -30,6 +35,7 @@
 #include "GroupsWindow.h"
 #include "InspectorWindow.h"
 #include "MockGroups.h"
+#include "MockLocations.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
 #include "SaveGroupDialog.h"
@@ -53,7 +59,10 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTimer>
+#include <QToolTip>
 
 #include <cstdio>
 
@@ -98,19 +107,25 @@ void openMenu(const QWidget* window, const QString& name) {
     auto* bar = window->findChild<QMenuBar*>();
     if (parent == nullptr || bar == nullptr)
         return;
-    const QRect title = bar->actionGeometry(parent->menuAction());
-    parent->popup(bar->mapToGlobal(title.bottomLeft()));
+    if (parent->objectName() == QStringLiteral("tabMenu")) {
+        const auto* tabs = window->findChild<QTabWidget*>()->tabBar();
+        parent->popup(tabs->mapToGlobal(tabs->tabRect(tabs->currentIndex()).center()));
+    } else {
+        const QRect title = bar->actionGeometry(parent->menuAction());
+        parent->popup(bar->mapToGlobal(title.bottomLeft()));
+    }
     parent->setActiveAction(menu->menuAction());
     const QRect row = parent->actionGeometry(menu->menuAction());
     menu->popup(parent->mapToGlobal(row.topRight()));
 }
 
-// The window with the menus open above it.
+// The window with the menus and the tooltip open above it.
 QPixmap capture(QWidget* window) {
     QPixmap image = window->grab();
     QPainter painter(&image);
     for (QWidget* popup : QApplication::topLevelWidgets())
-        if (qobject_cast<QMenu*>(popup) != nullptr && popup->isVisible())
+        if (popup->isVisible() &&
+            (qobject_cast<QMenu*>(popup) != nullptr || popup->windowType() == Qt::ToolTip))
             painter.drawPixmap(popup->pos() - window->pos(), popup->grab());
     return image;
 }
@@ -215,6 +230,12 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("id"));
     const QCommandLineOption scroll(QStringLiteral("scroll"),
                                     QStringLiteral("Scroll Settings to its end."));
+    const QCommandLineOption worktrees(QStringLiteral("worktrees"),
+                                       QStringLiteral("Open tabs in made-up worktrees."));
+    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("Select tab <n>, from 0."),
+                                 QStringLiteral("n"));
+    const QCommandLineOption tooltip(QStringLiteral("tooltip"),
+                                     QStringLiteral("Show the selected tab's tooltip."));
     const QCommandLineOption inspector(QStringLiteral("inspector"),
                                        QStringLiteral("Open the Inspector."));
     const QCommandLineOption signalName(QStringLiteral("signal"),
@@ -226,6 +247,8 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
+    const QCommandLineOption narrow(QStringLiteral("narrow"),
+                                    QStringLiteral("Shrink the window to its smallest size."));
     const QCommandLineOption saveGroup(QStringLiteral("save-group"),
                                        QStringLiteral("Save the windows as group <name>."),
                                        QStringLiteral("name"));
@@ -243,7 +266,8 @@ int main(int argc, char* argv[]) {
     parser.addOptions({dark,       light,         zoom,      cwd,       demo,       find,
                        marks,      secure,        appMenu,   panes,     zoomed,     profile,
                        menu,       settings,      scroll,    inspector, signalName, tabTitle,
-                       noTerminal, pasteQuestion, saveGroup, groups,    lostFolder, screenshot});
+                       noTerminal, pasteQuestion, saveGroup, groups,    lostFolder, narrow,
+                       worktrees,  tab,           tooltip,   screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -271,7 +295,13 @@ int main(int argc, char* argv[]) {
     };
     TerminalMockWindow* window = openWindow(parser.value(cwd));
     const QString first = parser.value(cwd).isEmpty() ? QDir::homePath() : parser.value(cwd);
-    if (parser.isSet(demo)) {
+    if (parser.isSet(worktrees)) {
+        window->resize(1180, 420);
+        for (const MockLocation& location : mock_locations::tabs()) {
+            window->addTab(first);
+            window->showLocation(location);
+        }
+    } else if (parser.isSet(demo)) {
         window->addTab(QDir::homePath());
         window->addTab(first, extractDemoScript(), parser.value(profile));
     } else {
@@ -279,14 +309,30 @@ int main(int argc, char* argv[]) {
     }
     window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
+    auto* tabs = window->findChild<QTabWidget*>();
+    if (parser.isSet(tab))
+        tabs->setCurrentIndex(parser.value(tab).toInt());
+    if (parser.isSet(worktrees))
+        QTimer::singleShot(1000, window, [window] { window->currentTab()->view()->setFocus(); });
+    if (parser.isSet(tooltip)) {
+        QTimer::singleShot(3500, tabs, [tabs] {
+            const int index = tabs->currentIndex();
+            const QPoint corner = tabs->tabBar()->tabRect(index).bottomLeft();
+            QToolTip::showText(tabs->tabBar()->mapToGlobal(corner), tabs->tabToolTip(index), tabs);
+        });
+    }
     // After the window is laid out: a split needs the size of the pane it halves.
     QTimer::singleShot(
-        500, window, [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed)] {
+        500, window,
+        [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed),
+         small = parser.isSet(narrow)] {
             if (count > 1)
                 window->splitPane(Qt::Horizontal, extractDemoScript(QStringLiteral("server")));
             if (count > 2)
                 window->splitPane(Qt::Vertical, extractDemoScript(QStringLiteral("log")));
             window->currentPanes()->setZoomed(zoom);
+            if (small)
+                window->resize(window->minimumSize());
         });
     if (parser.isSet(settings))
         ProfilesWindow::showWindow(parser.value(settings));

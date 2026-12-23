@@ -467,6 +467,10 @@ SessionHost::WorktreeListing SessionHost::readWorktreeListing(const QString& ses
         requested.isEmpty() ? listing.sessionCatalogCommon : commonDirectory(listing.catalogRoot);
     if (!listing.catalogRoot.isEmpty() && (requested.isEmpty() || !listing.catalogCommon.isEmpty()))
         listing.entries = worktrees(listing.catalogRoot);
+    // The folder may have been replaced since it was identified, and these are then another
+    // repository's worktrees. Recorded under this one, they could never be listed again.
+    if (!listing.entries.isEmpty() && commonDirectory(listing.catalogRoot) != listing.catalogCommon)
+        listing.entries = {};
     return listing;
 }
 

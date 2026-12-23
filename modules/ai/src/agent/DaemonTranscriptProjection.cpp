@@ -280,6 +280,8 @@ QString agentMessageStateText(const QJsonObject& data) {
     }
     if (kind == "background_wake_failed")
         return QStringLiteral("The job ended, but its follow-up turn could not start.");
+    if (kind == "worktree_setup")
+        return data.value("body").toString();
 
     const QString peer = QStringLiteral("@agent/") + data.value("peer_number").toString();
     const QString state = data.value("state").toString();
@@ -413,8 +415,9 @@ QVariantMap agentMessageNotice(const QJsonObject& data, const QString& itemId) {
             agentMessageStateText(data), itemId,
             backgroundTaskResultHeading(data.value("background_task_result").toObject()));
     auto entry = providerNoticeMessage(agentMessageStateText(data), itemId,
-                                       kind == "review" ? QStringLiteral("Review")
-                                                        : agentMessageNoticeTitle());
+                                       kind == "review"           ? QStringLiteral("Review")
+                                       : kind == "worktree_setup" ? QStringLiteral("Worktree setup")
+                                                                  : agentMessageNoticeTitle());
     if (data.value("direction").toString() == "incoming" &&
         !data.value("message_id").toString().isEmpty()) {
         entry.insert("subtype", "heldAgentMessage");
@@ -460,7 +463,8 @@ QString claudeSnapshotTwin(const QHash<QString, QStringList>& claudeTextRows,
 
 } // namespace
 
-QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
+QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn,
+                                       const mcp_media::Machine machine) {
     const auto id = data.value("item_id").toString();
     auto row = message("tool", {}, "Agent", {}, id);
     // Worded as the local groups (TranscriptActivityGroups), from the daemon's family counts.
@@ -529,7 +533,7 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
     } else {
         const auto phase = latest.value("completed").toBool() ? TranscriptPhase::Completed
                                                               : TranscriptPhase::Started;
-        const auto step = ActivityNormalizer::normalize(latestItem, phase);
+        const auto step = ActivityNormalizer::normalize(latestItem, phase, {.machine = machine});
         row.insert("groupLatest", activityGroupLatest(step.toVariantMap()));
     }
     row.insert("groupSize", data.value("count").toInt());
@@ -542,7 +546,7 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn) {
     return row;
 }
 
-QVariantList daemonWindowMessages(const QJsonObject& page) {
+QVariantList daemonWindowMessages(const QJsonObject& page, const mcp_media::Machine machine) {
     QVariantList result;
     QHash<QString, int> indexes;
     QHash<QString, QString> settledQuestions;
@@ -716,7 +720,7 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
         if (!notice.isEmpty()) {
             entry = notice;
         } else if (type == "activity.group.summary") {
-            entry = daemonActivityGroupMessage(data, sequence);
+            entry = daemonActivityGroupMessage(data, sequence, machine);
         } else if (approvalRequest || approvalReceipt) {
             entry = message("tool", approvalRequest ? data.value("reason").toString() : QString{},
                             "Agent · approval", {}, itemId);
@@ -794,7 +798,8 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
         } else if (type == "user.message" || type == "turn.steered") {
             // A steer carries its images the way the turn's first message does.
             entry = message("user", data.value("text").toString(), "You", {}, itemId);
-            entry.insert("images", mcp_media::messageImages(data.value("images").toArray()));
+            entry.insert("images",
+                         mcp_media::messageImages(data.value("images").toArray(), machine));
             if (type == "turn.steered") {
                 entry.insert("eventType", "turn.steered");
                 entry.insert("provider", data.value("provider").toString());
@@ -843,7 +848,8 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
                 // completed projection has the same visibility.
                 const auto activity = ActivityNormalizer::normalize(
                     item,
-                    type == "item.started" ? TranscriptPhase::Started : TranscriptPhase::Completed);
+                    type == "item.started" ? TranscriptPhase::Started : TranscriptPhase::Completed,
+                    {.machine = machine});
                 if (!activity.visible)
                     continue;
                 entry = activity.toVariantMap();
