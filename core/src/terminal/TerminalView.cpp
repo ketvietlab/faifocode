@@ -1,5 +1,6 @@
 #include "terminal/TerminalView.h"
 
+#include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
 
 #include "FaifoAppearance.h"
@@ -24,10 +25,10 @@
 namespace faifocode {
 
 TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
-    : QAbstractScrollArea(parent), session_(session), cursorTimer_(new QTimer(this)),
-      renderTimer_(new QTimer(this)), searchTimer_(new QTimer(this)),
-      searchBar_(new QWidget(viewport())), searchEdit_(new faifo::TextField(searchBar_)),
-      searchStatus_(new QLabel(searchBar_)) {
+    : QAbstractScrollArea(parent), session_(session), cursorShape_(TerminalCursorShape::Block),
+      cursorTimer_(new QTimer(this)), renderTimer_(new QTimer(this)),
+      searchTimer_(new QTimer(this)), searchBar_(new QWidget(viewport())),
+      searchEdit_(new faifo::TextField(searchBar_)), searchStatus_(new QLabel(searchBar_)) {
     setProperty("kvRole", QStringLiteral("terminalView"));
     setAccessibleName(QStringLiteral("Terminal"));
     setAccessibleDescription(QStringLiteral("Interactive embedded terminal"));
@@ -54,7 +55,6 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
         cursorBlinkOn_ = !cursorBlinkOn_;
         viewport()->update();
     });
-    cursorTimer_->start();
 
     renderTimer_->setInterval(16);
     renderTimer_->setTimerType(Qt::PreciseTimer);
@@ -78,6 +78,13 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     });
     connect(&session_, &TerminalSession::historyTrimmed, this,
             &TerminalView::adjustSelectionForTrimmedHistory);
+    connect(&session_.marks(), &TerminalMarks::changed, this, &TerminalView::requestRender);
+    connect(&session_, &TerminalSession::linesMoved, this, [this](const TerminalLineMap& map) {
+        if (jumpedLine_)
+            jumpedLine_ = map.map(*jumpedLine_);
+        if (contextLine_)
+            contextLine_ = map.map(*contextLine_);
+    });
     connect(&session_, &TerminalSession::alternateScreenChanged, this, [this] {
         clearSelection();
         updateScrollBar(true);
@@ -86,7 +93,10 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     connect(&session_, &TerminalSession::statusMessageRequested, this,
             &TerminalView::statusMessageRequested);
     connect(&session_, &TerminalSession::bellRequested, this, [] { QApplication::beep(); });
-    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { requestRender(); });
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        updateCursorBlink();
+        requestRender();
+    });
 
     applyTheme(currentThemePalette());
     setTypography(14, 22);
@@ -214,6 +224,7 @@ void TerminalView::updateScrollBar(const bool preserveBottom) {
     if (preserveBottom) {
         bar->setValue(maximum);
     }
+    updateCursorBlink();
 }
 
 } // namespace faifocode

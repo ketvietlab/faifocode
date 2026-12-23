@@ -28,8 +28,36 @@ set(FAIFOCODE_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(FAIFOCODE_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${faifocode_root}/core" core EXCLUDE_FROM_ALL)
 
-qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE src/main.cpp src/TerminalMockWindow.cpp
-                  src/TerminalMockWindow.h)
+# The panes of a tab are the app's own (core/src/terminal_app/panes); the rest of the app's window
+# is what this mock replaces.
+set(faifoterm_panes "${faifocode_root}/core/src/terminal_app/panes")
+qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
+    src/main.cpp
+    src/InspectorProcessList.cpp
+    src/InspectorProcessList.h
+    src/InspectorWindow.cpp
+    src/InspectorWindow.h
+    src/MockLocations.cpp
+    src/MockLocations.h
+    src/MockProfiles.cpp
+    src/MockProfiles.h
+    src/ProfileColors.cpp
+    src/ProfileColors.h
+    src/ProfileForm.cpp
+    src/ProfileForm.h
+    src/ProfileListView.cpp
+    src/ProfileListView.h
+    src/ProfilePreview.cpp
+    src/ProfilePreview.h
+    src/ProfilesWindow.cpp
+    src/ProfilesWindow.h
+    src/TerminalMockWindow.cpp
+    src/TerminalMockWindow.h
+    "${faifoterm_panes}/TerminalPaneArea.cpp"
+    "${faifoterm_panes}/TerminalPaneArea.h"
+    "${faifoterm_panes}/TerminalPaneTree.cpp"
+    "${faifoterm_panes}/TerminalPaneTree.h"
+)
 set_target_properties(faifocode_terminal_mock PROPERTIES OUTPUT_NAME "FaifoTermMock")
 
 # Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
@@ -57,7 +85,7 @@ qt_add_resources(faifocode_terminal_mock terminal_mock_assets
 )
 qt_add_resources(faifocode_terminal_mock terminal_mock_demo
     PREFIX "/"
-    FILES demo/demo.sh
+    FILES demo/demo.sh demo/server.sh demo/log.sh
 )
 
 target_compile_definitions(faifocode_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")

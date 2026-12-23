@@ -14,6 +14,23 @@
 using faifocode::agent_message::reasoningHeading;
 using faifocode::agent_message::workingLine;
 
+namespace {
+
+// Starts the fake app server ahead of the prompt. macOS checks a newly written script on its
+// first launch, which takes seconds on a loaded runner and is not what these tests time.
+bool startFake(faifocode::CodexAppServer& server) {
+    server.call(QStringLiteral("test/start"), {}, [](const QJsonObject&, const QString&) {});
+    return QTest::qWaitFor([&server] { return server.isReady(); }, 60000);
+}
+
+// The fake ends a turn only when asked, so the running state lasts as long as a test needs it.
+void finishTurn(faifocode::CodexAppServer& server, const QString& threadId) {
+    server.call(QStringLiteral("test/finishTurn"), {{QStringLiteral("threadId"), threadId}},
+                [](const QJsonObject&, const QString&) {});
+}
+
+} // namespace
+
 // #385: the running line names the latest reasoning heading, "Working · profiling …".
 class WorkingLineTest final : public QObject {
     Q_OBJECT
@@ -64,7 +81,6 @@ class WorkingLineTest final : public QObject {
         const QByteArray source = R"PY(#!/usr/bin/python3
 import json
 import sys
-import time
 
 def send(value):
     print(json.dumps(value, separators=(",", ":")), flush=True)
@@ -85,7 +101,7 @@ for line in sys.stdin:
         send({"method": "item/started", "params": {"threadId": "thread-1", "turnId": "turn-1", "item": thought}})
         thought["summary"] = ["**Profiling the provider handshake**\n\nsecret plan"]
         send({"method": "item/completed", "params": {"threadId": "thread-1", "turnId": "turn-1", "item": thought}})
-        time.sleep(0.3)
+    elif method == "test/finishTurn":
         send({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {"id": "turn-1", "status": "completed", "items": []}}})
 )PY";
         QCOMPARE(server.write(source), source.size());
@@ -95,10 +111,12 @@ for line in sys.stdin:
         faifocode::CodexAppServer appServer(serverPath);
         faifocode::AgentSessionManager manager(&appServer);
         QSignalSpy details(&manager, &faifocode::AgentSessionManager::workingDetailChanged);
+        QVERIFY(startFake(appServer));
         manager.submitPrompt(worktree, QStringLiteral("Profile it"));
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
                                   QStringLiteral("profiling the provider handshake"), 3000);
         QVERIFY(manager.isRunning(worktree));
+        finishTurn(appServer, QStringLiteral("thread-1"));
         QTRY_VERIFY_WITH_TIMEOUT(!manager.isRunning(worktree), 3000);
         // The turn's end clears it, and the thought's body never reached the line.
         QVERIFY(manager.workingDetail(worktree).isEmpty());
@@ -120,6 +138,7 @@ for line in sys.stdin:
         QVERIFY(server.open(QIODevice::WriteOnly));
         const QByteArray source = R"PY(#!/usr/bin/python3
 import json
+import os
 import sys
 import time
 
@@ -135,6 +154,7 @@ for line in sys.stdin:
     elif method == "thread/start":
         send({"id": request_id, "result": {"thread": {"id": "thread-1", "turns": []}}})
     elif method == "turn/start":
+        open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "turn-requested"), "w").close()
         time.sleep(60)  # the reply never comes while the test runs
 )PY";
         QCOMPARE(server.write(source), source.size());
@@ -145,8 +165,10 @@ for line in sys.stdin:
         {
             faifocode::AgentSessionManager manager(&appServer);
             manager.submitPrompt(worktree, QStringLiteral("Wait forever"));
-            QTRY_VERIFY_WITH_TIMEOUT(manager.isRunning(worktree), 3000);
-            QTest::qWait(500); // thread/start answered, turn/start is the pending request
+            QVERIFY(manager.isRunning(worktree));
+            // thread/start is answered and turn/start is the pending request. The wait covers
+            // the fake's startup.
+            QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(directory.filePath("turn-requested")), 60000);
         }
         // appServer is destroyed here with the request still pending, and no stop() before it.
     }
@@ -163,22 +185,11 @@ for line in sys.stdin:
         const QByteArray source = R"PY(#!/usr/bin/python3
 import json
 import sys
-import threading
-import time
 
-lock = threading.Lock()
 threads = 0
 
 def send(value):
-    with lock:
-        print(json.dumps(value, separators=(",", ":")), flush=True)
-
-def run(thread, turn, heading, seconds):
-    send({"method": "turn/started", "params": {"threadId": thread, "turn": {"id": turn, "status": "inProgress", "items": []}}})
-    thought = {"id": turn + "-thought", "type": "reasoning", "summary": ["**" + heading + "**"], "content": []}
-    send({"method": "item/completed", "params": {"threadId": thread, "turnId": turn, "item": thought}})
-    time.sleep(seconds)
-    send({"method": "turn/completed", "params": {"threadId": thread, "turn": {"id": turn, "status": "completed", "items": []}}})
+    print(json.dumps(value, separators=(",", ":")), flush=True)
 
 for line in sys.stdin:
     message = json.loads(line)
@@ -195,7 +206,14 @@ for line in sys.stdin:
         first = thread == "thread-1"
         turn = "turn-1" if first else "turn-2"
         send({"id": request_id, "result": {"turn": {"id": turn, "status": "inProgress", "items": []}}})
-        threading.Thread(target=run, args=(thread, turn, "Profiling the first" if first else "Drafting the second", 1.0 if first else 2.5)).start()
+        send({"method": "turn/started", "params": {"threadId": thread, "turn": {"id": turn, "status": "inProgress", "items": []}}})
+        heading = "Profiling the first" if first else "Drafting the second"
+        thought = {"id": turn + "-thought", "type": "reasoning", "summary": ["**" + heading + "**"], "content": []}
+        send({"method": "item/completed", "params": {"threadId": thread, "turnId": turn, "item": thought}})
+    elif method == "test/finishTurn":
+        thread = params.get("threadId")
+        turn = "turn-1" if thread == "thread-1" else "turn-2"
+        send({"method": "turn/completed", "params": {"threadId": thread, "turn": {"id": turn, "status": "completed", "items": []}}})
 )PY";
         QCOMPARE(server.write(source), source.size());
         server.close();
@@ -203,6 +221,7 @@ for line in sys.stdin:
 
         faifocode::CodexAppServer appServer(serverPath);
         faifocode::AgentSessionManager manager(&appServer);
+        QVERIFY(startFake(appServer));
         manager.submitPrompt(worktree, QStringLiteral("First"));
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
                                   QStringLiteral("profiling the first"), 3000);
@@ -226,6 +245,7 @@ for line in sys.stdin:
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
                                   QStringLiteral("drafting the second"), 3000);
         QVERIFY(firstRunning());
+        finishTurn(appServer, QStringLiteral("thread-1"));
         QTRY_VERIFY_WITH_TIMEOUT(!firstRunning(), 3000);
         // The first conversation's end did not reach the second's line.
         QVERIFY(manager.isRunning(worktree));
@@ -240,8 +260,9 @@ for line in sys.stdin:
         QVERIFY(!states.isEmpty());
         QVERIFY(manager.workingDetail(worktree).isEmpty());
         // Let the second turn end before the server stops.
+        finishTurn(appServer, QStringLiteral("thread-2"));
         QTRY_VERIFY_WITH_TIMEOUT(
-            !manager.runningPaths().contains(QFileInfo(worktree).canonicalFilePath()), 4000);
+            !manager.runningPaths().contains(QFileInfo(worktree).canonicalFilePath()), 3000);
     }
 };
 

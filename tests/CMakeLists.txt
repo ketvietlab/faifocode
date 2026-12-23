@@ -90,6 +90,20 @@ faifocode_add_gui_test(faifocode_desktop_zoom_tests DesktopZoomTest.cpp)
 target_link_libraries(faifocode_desktop_zoom_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_window_chrome_tests WindowChromeTest.cpp)
 target_link_libraries(faifocode_window_chrome_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_windows_title_bar_tests WindowsTitleBarTest.cpp)
+target_link_libraries(faifocode_windows_title_bar_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_one_band_header_tests OneBandHeaderTest.cpp)
+target_link_libraries(faifocode_one_band_header_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+if(WIN32)
+    # Window messages need the Windows platform plugin; -platform outranks the offscreen
+    # override.
+    add_test(NAME faifocode_windows_title_bar_native_tests
+        COMMAND faifocode_windows_title_bar_tests -platform windows
+            queuedFrameMessagesAreHandledWithoutAResult frameGivesWayToControlsAndFullScreen)
+    get_test_property(faifocode_windows_title_bar_tests ENVIRONMENT native_environment)
+    set_tests_properties(faifocode_windows_title_bar_native_tests
+        PROPERTIES ENVIRONMENT "${native_environment}")
+endif()
 faifocode_add_gui_test(faifocode_settings_storage_page_tests SettingsStoragePageTest.cpp)
 target_link_libraries(faifocode_settings_storage_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_settings_teams_page_tests SettingsTeamsPageTest.cpp)
@@ -285,6 +299,23 @@ faifocode_add_gui_test(faifocode_team_storage_page_tests TeamStoragePageTest.cpp
 target_link_libraries(faifocode_team_storage_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_review_settings_tests TeamReviewSettingsTest.cpp)
 target_link_libraries(faifocode_team_review_settings_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# ADR 0114: each role's context limit, in the team's Context… settings.
+faifocode_add_gui_test(faifocode_team_context_settings_tests TeamContextSettingsTest.cpp)
+target_link_libraries(faifocode_team_context_settings_tests PRIVATE Qt6::Test
+                      faifocode_desktop_shell)
+# The parts of New team's form: its columns, fields and members table.
+faifocode_add_gui_test(faifocode_team_form_fields_tests TeamFormFieldsTest.cpp)
+target_link_libraries(faifocode_team_form_fields_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# New team's whole form: its columns, keyboard order and the context limits it sends.
+faifocode_add_gui_test(faifocode_new_team_form_tests NewTeamFormTest.cpp)
+target_link_libraries(faifocode_new_team_form_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# Both dialogs against a real faifoengine process with fake providers.
+faifocode_add_gui_test(faifocode_team_context_engine_tests TeamContextEngineTest.cpp)
+target_link_libraries(faifocode_team_context_engine_tests PRIVATE
+    Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
+target_compile_definitions(faifocode_team_context_engine_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_team_context_engine_tests faifocode_fixture_daemon)
 # T-90 (ADR 0123): the team's Repository settings.
 faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySettingsTest.cpp)
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test
@@ -552,6 +583,8 @@ endif()
 
 faifocode_add_gui_test(faifocode_execution_worktree_ui_tests ExecutionWorktreeDialogTest.cpp)
 target_link_libraries(faifocode_execution_worktree_ui_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_worktree_setup_dialog_tests WorktreeSetupDialogTest.cpp)
+target_link_libraries(faifocode_worktree_setup_dialog_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
 faifocode_add_gui_test(faifocode_desktop_document_modes_tests DesktopDocumentModesTest.cpp)
 target_link_libraries(faifocode_desktop_document_modes_tests PRIVATE Qt6::Test faifocode_desktop_shell)

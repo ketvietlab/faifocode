@@ -1,6 +1,7 @@
 #include "teams/TeamEnterpriseNotice.h"
 
 #include "FaifoBanner.h"
+#include "teams/TeamDialogBody.h"
 
 #include <QCoreApplication>
 
@@ -12,7 +13,7 @@ QString tr(const char* text) { return QCoreApplication::translate("TeamEnterpris
 } // namespace
 
 QWidget* teamEnterpriseNotice(QWidget* parent) {
-    auto* notice = new faifo::Banner(
+    auto* notice = team_dialogs::banner(
         faifo::BannerTone::Warning, tr("Teams are for enterprise-scale work"),
         tr("Planning, several agents and reviews can use a lot of your time and tokens. For a "
            "small or quick task, use one conversation instead."),

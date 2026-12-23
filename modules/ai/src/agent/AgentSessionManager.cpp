@@ -148,8 +148,13 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                                                  revision);
                 }
             });
-    connect(server_, &CodexAppServer::executionContextUnavailable, this,
+    connect(server_, &CodexAppServer::executionContextMoved, this,
             [this](const QString& id, const qint64 revision) {
+                if (const auto session = sessionForThread(id); remoteHost_ && session)
+                    emit executionContextMoved(session->path, session->id, revision);
+            });
+    connect(server_, &CodexAppServer::executionContextUnavailable, this,
+            [this](const QString& id, const qint64 revision, const QString& errorCode) {
                 const auto session = sessionForThread(id);
                 // Only another machine's window reads by this path (ADR 0144). A reply that did
                 // arrive for this move or a later one stands.
@@ -157,7 +162,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                     return;
                 session->executionPath.clear();
                 session->executionBranch.clear();
-                emit executionContextUnavailable(session->path, session->id);
+                emit executionContextUnavailable(session->path, session->id, revision, errorCode);
             });
     connect(server_, &CodexAppServer::daemonSessionDiscovered, this,
             [this](const QJsonObject& stored) {

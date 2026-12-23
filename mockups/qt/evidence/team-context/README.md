@@ -1,10 +1,10 @@
 # New team, and a team's context limits
 
-A proposal for review. The app has no control for the context limits yet and gives the leader,
-the developers and the reviewers 150,000 tokens each. **Native as the default of developers and
-reviewers is a proposed default, not what the app does today.** The leader stays at 150,000, and the
-developers' turns (12) and rest (60 minutes, when the context holds at least 50,000 tokens) stay as
-they are; both also count with Native.
+The approved design. The app has it in New team and in Team actions › Context…: a new team starts
+with the leader at 150,000 tokens and the developers and reviewers on Native, and a team made before
+the limits keeps 150,000 for each role until someone changes it. The developers' turns (12) and rest
+(60 minutes, when the context holds at least 50,000 tokens) stay as they are; both also count with
+Native.
 
 Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
 are 1440 × 900 at zoom 1 unless a height is given.
@@ -48,6 +48,24 @@ end, and `new-team-small-zoom150` is New team as it opens at 1024 × 640 and zoo
 `review-narrow` (dark) are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 2400 and zoom 1.5. In
 these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow`, `settings-vi` and `review-vi` add
 `--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form before these columns.
+
+## The app
+
+Files starting with `app-` are the app's own dialogs, from `captureForReview` in
+`faifocode_new_team_form_tests` and `faifocode_team_context_settings_tests`, offscreen and with a
+fake engine. The rest of the name is the mock capture it goes with; `older-engine` and `reset-*`
+have none, as the mock always has an engine that keeps the limits and a team with the default rule.
+
+The app differs from the mock in these:
+
+- No Start or Repeat: the app's New team has no schedule, so its two planning choices share a row.
+- Integration branch is typed, not chosen from a list, and its field fills its column.
+- The model button centres its text: `faifo::Button` has no other alignment.
+- An engine without the limits shows Not available in their place and says so under the table.
+- A model name cut by its button opens its tooltip on keyboard focus as well.
+- Context… says what the team's `context_reset` rule makes of the developers' limits: `never`
+  ignores them (`app-settings-reset-never-light.png`) and `threshold` leaves out a change of task
+  (`app-settings-reset-threshold-dark.png`). The mock's teams all have the default rule.
 
 ## What the kit lacks
 

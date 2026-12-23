@@ -1,6 +1,8 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "TitleBandTestSupport.h"
+
 #include "DaemonClient.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -15,6 +17,7 @@
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
 #include "teams/TeamPage.h"
+#include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
@@ -448,6 +451,33 @@ class TeamSidebarWindowTest final : public QObject {
         });
         // The window that reported them is gone.
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
+    }
+
+    // The team page has no row of its own: in the one-band layout it starts below the band,
+    // clear of the window buttons.
+    void theTeamPageSitsBelowTheOneBand() {
+        faifocode::OneBandHeader::setStyle(faifocode::HeaderStyle::MenuBand);
+        const auto reset = qScopeGuard([] {
+            faifocode::OneBandHeader::setStyle(std::nullopt);
+            faifocode::TitleBand::setMenuLayout(false);
+        });
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+            auto& board = faifocode::attention::Board::instance();
+            QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+            window.findChild<QAbstractButton*>("sidebarAttention")->click();
+            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
+            window.findChild<QAbstractButton*>("attentionFact")->click();
+            QTRY_VERIFY(window.findChild<faifocode::TeamPage*>() &&
+                        window.findChild<faifocode::TeamPage*>()->isVisible());
+            auto* team = window.findChild<faifocode::TeamPage*>();
+            window.resize(window.minimumWidth(), 600);
+            auto* band = title_band_test::productBand(window);
+            QVERIFY(band && title_band_test::captions(window));
+            QTRY_VERIFY(band->isVisible());
+            QTRY_VERIFY(title_band_test::inWindow(team).top() >
+                        title_band_test::inWindow(band).bottom());
+            QTRY_COMPARE(title_band_test::underButtons(window), QString());
+        });
     }
 
     // A failed job of a conversation that is not open: its fact opens the conversation and keeps

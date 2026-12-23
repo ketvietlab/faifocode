@@ -235,13 +235,20 @@ void MainWindow::ensureAgentWorkspace() {
                     agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
                 }
             });
+    connect(agentManager_, &AgentSessionManager::executionContextMoved, this,
+            [this](const QString& path, const QString& conversation, const qint64 revision) {
+                if (agentWorkspace_->activePath() == path &&
+                    agentManager_->activeConversationId(path) == conversation)
+                    executionCheckoutMoving(revision);
+            });
     connect(agentManager_, &AgentSessionManager::executionContextUnavailable, this,
-            [this](const QString& path, const QString& conversation) {
+            [this](const QString& path, const QString& conversation, const qint64 revision,
+                   const QString& errorCode) {
                 if (agentWorkspace_->activePath() != path ||
                     agentManager_->activeConversationId(path) != conversation)
                     return;
                 agentWorkspace_->setExecutionBranch({});
-                agentWorkspace_->setExecutionCheckoutUnavailable();
+                executionCheckoutMoved(path, revision, errorCode);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
@@ -298,8 +305,11 @@ void MainWindow::ensureAgentWorkspace() {
                             [window = QPointer(this)](const QString& worktree) {
                                 return window ? window->machineRepositoryOf(worktree) : QString{};
                             })
-                      : std::function<QString(const QString&)>{});
+                      : std::function<QString(const QString&)>{},
+            [this] { showWorktreeSetup(); });
     });
+    connect(agentWorkspace_, &AgentWorkspaceView::worktreeSetupRequested, this,
+            &MainWindow::showWorktreeSetup);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
             [this] { agentWorkspace_->setExecutionBranch({}); });
 

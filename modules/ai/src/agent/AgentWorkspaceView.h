@@ -288,6 +288,9 @@ class AgentWorkspaceView final : public QWidget {
         return executionPath_.isEmpty() ? activePath() : executionPath_;
     }
     Q_INVOKABLE void requestExecutionWorktree() { emit executionWorktreeRequested(); }
+    Q_INVOKABLE void requestWorktreeSetup(const QString& taskId) {
+        emit worktreeSetupRequested(taskId);
+    }
     Q_INVOKABLE void requestConversationWorktree(const QString& id) {
         if (!id.isEmpty())
             emit conversationWorktreeRequested(id);
@@ -546,6 +549,9 @@ class AgentWorkspaceView final : public QWidget {
     [[nodiscard]] QString conversationProvider() const;
     [[nodiscard]] QString conversationPermission() const;
     [[nodiscard]] QQuickView* quickView() const;
+    // True when `position` (window coordinates) is on a conversation header but on none of its
+    // controls.
+    [[nodiscard]] bool headerDragAreaAt(const QPoint& position) const;
 
     void prepareBenchmarkMessages(int count);
     void setBenchmarkScrollProgress(double progress);
@@ -756,6 +762,7 @@ class AgentWorkspaceView final : public QWidget {
     void modelsChanged();
     void skillsChanged();
     void executionWorktreeRequested();
+    void worktreeSetupRequested(const QString& taskId);
     void conversationWorktreeRequested(const QString& conversationId);
     void executionBranchChanged();
     void modelsRequested();

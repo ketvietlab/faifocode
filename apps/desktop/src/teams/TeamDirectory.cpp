@@ -123,6 +123,13 @@ void TeamDirectory::setPlanPullRequestSupported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setContextLimitsSupported(const bool supported) {
+    if (contextLimitsSupported_ == supported)
+        return;
+    contextLimitsSupported_ = supported;
+    emit contextLimitsSupportChanged();
+}
+
 void TeamDirectory::setPlanDocumentSupported(bool supported) {
     if (planDocumentSupported_ == supported)
         return;

@@ -200,6 +200,9 @@ can be checked with `FAIFOCODE_NATIVE_ATLAS_TEST=1 build/dev/faifocode_atlas_tes
 - Open or focus the embedded terminal with Ctrl/Cmd+Backtick and
   Ctrl/Cmd+Shift+Backtick
 
+See [docs/worktree-setup.md](docs/worktree-setup.md) to describe how a repository's worktrees
+are set up, built and tested on request.
+
 See [docs/architecture.md](docs/architecture.md) for project boundaries and the
 next milestones. See [docs/design-system.md](docs/design-system.md) for the
 desktop adaptation of the KetJS visual language.

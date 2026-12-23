@@ -79,6 +79,7 @@ class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
 class TitleBand;
+class OneBandHeader;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -274,6 +275,9 @@ class MainWindow final : public QMainWindow {
     // Shows or hides the sidebar, the band over the screens and the header's room for the
     // window buttons from the sidebar toggle, the compact window and distraction-free mode.
     void applySidebarVisibility();
+    // The Windows layout: what reaches the top right makes room for the window buttons, and a
+    // screen with no row of its own gets a band.
+    void updateTopBand();
     [[nodiscard]] bool sidebarShown() const;
     void titleBandRequested(const QString& action);
     // MainWindowConversationViews.cpp: each conversation's Chat, Editor or Git view, from the
@@ -436,6 +440,9 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString primaryWorktreePath() const;
     void showAgentWorktreeContextMenu(const QString& path);
     void showWorktreeMenu(const QString& path, const QPoint& globalPosition);
+    // Set up or test… the worktree the open conversation works in, or that of its setup job
+    // `taskId`, which it may have left since.
+    void showWorktreeSetup(const QString& taskId = {});
     void showAgentConversationContextMenu(const QString& worktreePath,
                                           const QString& conversationId);
     void changeAgentConversationWorktree(const QString& worktreePath,
@@ -657,10 +664,21 @@ class MainWindow final : public QMainWindow {
     // Asks where the shown conversation's agent runs. A machine's window says so when no answer
     // comes, and asks again when the machine is back.
     void readExecutionCheckout(const QString& path);
-    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline,
-                              const std::function<void()>& unanswered);
+    // The shown conversation moved: the questions about where it was before end here.
+    void executionCheckoutMoving(qint64 revision);
+    // The shown conversation moved and the machine refused, with this code, to say where to. Only
+    // the refusal of the newest question decides whether to ask again; answers come in any order.
+    void executionCheckoutMoved(const QString& path, qint64 revision, const QString& errorCode);
+    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline);
+    void executionCheckoutRefused(const QString& path, quint64 read, QDeadlineTimer deadline,
+                                  const QString& errorCode);
+    void executionCheckoutUnanswered(quint64 read);
+    void limitExecutionCheckoutWait(quint64 read);
     void retryExecutionCheckout();
     quint64 executionCheckoutRead_{0};
+    // The last move of a shown conversation, and the read its question belongs to.
+    qint64 executionCheckoutMoveRevision_{0};
+    quint64 executionCheckoutMoveRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
@@ -771,6 +789,9 @@ class MainWindow final : public QMainWindow {
     // With the sidebar hidden, the band over every screen but the conversation, whose header
     // stands in for the title bar.
     TitleBand* productBand_{nullptr};
+    // Both null outside the Windows layout.
+    // Set in the menu layout only.
+    OneBandHeader* header_{nullptr};
     // Each conversation's view other than Chat, by conversationViewKey(), for this session.
     QHash<QString, conversation_view::View> conversationViews_;
     QString conversationViewKey_;

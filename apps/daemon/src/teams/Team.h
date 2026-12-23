@@ -124,8 +124,18 @@ namespace context_reset {
 inline const QString taskAndThreshold = QStringLiteral("task_and_threshold");
 inline const QString threshold = QStringLiteral("threshold");
 inline const QString never = QStringLiteral("never");
-inline constexpr int defaultContextTokens = 150000;
-inline constexpr int maximumContextTokens = 10000000;
+// How much context each role carries on with: the leader and a reviewer compact after a turn
+// that ends above it (ADR 0139), a developer starts fresh at it. 0 is Native: the team sets no
+// limit, and only the conversation's own auto-compaction bounds the context.
+inline constexpr int defaultLeaderTokens = 150000;
+inline constexpr int defaultDeveloperTokens = 0;
+inline constexpr int defaultReviewerTokens = 0;
+// What a document without the value had: every role was held to it before it was a setting.
+inline constexpr int storedContextTokens = 150000;
+inline constexpr int minimumContextTokens = 100000;
+inline constexpr int maximumContextTokens = 1000000;
+// context_reset_tokens took any number up to this one; a value saved then still counts.
+inline constexpr int maximumStoredTokens = 10000000;
 inline constexpr int defaultTurns = 12;
 inline constexpr int minimumTurns = 4;
 inline constexpr int maximumTurns = 100;
@@ -380,6 +390,26 @@ struct Relocation final {
     bool operator==(const Relocation&) const = default;
 };
 
+// A verdict that was given and is not on the task yet (ADR 0132): its reviewer is asked once
+// for the severities the daemon could not read, or its comment is being posted on the pull
+// request. The task stays In review, in the same round, meanwhile. `text` may be cut, so what
+// decides whether the verdict blocks was read from the whole reply and is kept beside it.
+struct KeptVerdict final {
+    QString text;
+    // The findings of the whole reply; none for a clean verdict without a block.
+    std::optional<review_policy::Record> record;
+    // How many p0, p1 or unknown findings, and mandatory rules, the whole reply names.
+    int serious{0};
+    int mandatory{0};
+    bool noFindings{false};
+    // The commit it was given for.
+    QString head;
+    // The comment it left on the pull request, when it was reviewed there.
+    bool posted{false};
+    QString commentUrl;
+    QString commentError;
+};
+
 // T-23: one reviewer's share of the reviews (ADR 0114 §2): the task it reviews, the request
 // that review is bound to, and the tasks waiting for it, first in first out. A team keeps
 // one per reviewer, in the order the reviewers joined.
@@ -391,6 +421,10 @@ struct ReviewSlot final {
     // journal written before reviews were bound to their request.
     QString message;
     QStringList queue;
+    // Set while `message` asks for the severities of this verdict, not for a review.
+    std::optional<KeptVerdict> ungraded;
+    // Set while the answer to `message` is posted on the pull request.
+    std::optional<KeptVerdict> posting;
 };
 
 struct Team final {
@@ -502,8 +536,16 @@ struct Team final {
     int automaticTurns{0};
     QString contextReset{context_reset::taskAndThreshold};
     int contextResetTurns{context_reset::defaultTurns};
-    int contextResetTokens{context_reset::defaultContextTokens};
+    int contextResetTokens{context_reset::defaultDeveloperTokens};
     int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
+    int leaderCompactTokens{context_reset::defaultLeaderTokens};
+    int reviewerCompactTokens{context_reset::defaultReviewerTokens};
+    // The size above which the role compacts after its turn (ADR 0139); 0 for never.
+    [[nodiscard]] int compactTokens(const QString& role) const {
+        return role == role::leader     ? leaderCompactTokens
+               : role == role::reviewer ? reviewerCompactTokens
+                                        : 0;
+    }
     // T-1: each member's current context, by session id. Bookkeeping, not a setting.
     QHash<QString, ContextMark> contexts;
     bool planApproved{false};

@@ -31,16 +31,22 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)),
       pendingCommandPath_(commandPath), title_(displayNameForDirectory(workingDirectory_)) {
+    titleSource_.folderName = title_;
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(terminal_);
 
-    connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setTitle);
+    connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setProgramTitle);
     connect(terminal_, &TerminalView::statusMessageRequested, this,
             &TerminalTab::statusMessageRequested);
+    connect(&session_, &TerminalSession::currentDirectoryChanged, this,
+            &TerminalTab::directoryChanged);
+    connect(&session_, &TerminalSession::commandFinished, this, [this] { emit commandFinished(); });
     connect(&session_, &TerminalSession::started, this, [this] {
-        setTitle({});
+        titleSource_.exitCode.reset();
+        titleSource_.runningCommand.clear();
+        setProgramTitle({});
         if (!pendingCommandPath_.isEmpty()) {
             if (const QByteArray command = commandForPath(std::exchange(pendingCommandPath_, {}));
                 !command.isEmpty()) {
@@ -101,11 +107,35 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         if (!pendingTypedText_.isEmpty())
             session_.sendPaste(std::exchange(pendingTypedText_, {}));
     });
-    connect(&session_, &TerminalSession::exited, this,
-            [this](const int exitCode) { setTitle(QStringLiteral("Exited (%1)").arg(exitCode)); });
+    connect(&session_, &TerminalSession::exited, this, [this](const int exitCode) {
+        titleSource_.exitCode = exitCode;
+        titleSource_.runningCommand.clear();
+        refreshTitle();
+        emit exited(exitCode);
+    });
+    connect(&session_, &TerminalSession::commandsChanged, this, [this] {
+        readRunningCommand();
+        refreshTitle();
+    });
+    connect(&session_, &TerminalSession::currentDirectoryChanged, this,
+            [this](const QString& directory) {
+                // Empty on another computer, whose own title usually says so: keep the last one.
+                if (directory.isEmpty())
+                    return;
+                titleSource_.folderName = displayNameForDirectory(directory);
+                refreshTitle();
+            });
+    connect(&session_, &TerminalSession::sizeChanged, this, [this] {
+        if (titleSettings_.parts.testFlag(TerminalTitlePart::Dimensions))
+            refreshTitle();
+    });
 }
 
-TerminalTab::~TerminalTab() { stop(); }
+TerminalTab::~TerminalTab() {
+    stop();
+    // The view uses the session until it is gone: a focused one still reports losing the focus.
+    delete terminal_;
+}
 
 bool TerminalTab::powerShellPromptVisible() const {
     // The screen ends with a prompt such as `PS C:\Users\me>`. A long prompt wraps, so the
@@ -126,7 +156,8 @@ void TerminalTab::setDirectoryBeforeStart(const QString& path) {
     if (started_)
         return;
     workingDirectory_ = QDir::cleanPath(path.isEmpty() ? QDir::homePath() : path);
-    setTitle({});
+    titleSource_.folderName = displayNameForDirectory(workingDirectory_);
+    setProgramTitle({});
 }
 
 void TerminalTab::start() {
@@ -135,7 +166,21 @@ void TerminalTab::start() {
         return;
     }
     started_ = true;
-    QTimer::singleShot(0, this, [this] { terminal_->start(workingDirectory_); });
+    QTimer::singleShot(0, this, [this] {
+        TerminalLaunch launch = launch_;
+        // A file to run is typed at a shell's prompt, not into the profile's own command.
+        if (!pendingCommandPath_.isEmpty())
+            launch.command.clear();
+        session_.setLaunch(launch);
+        terminal_->start(workingDirectory_);
+    });
+}
+
+void TerminalTab::setProfile(const TerminalProfile& profile) {
+    profileId_ = profile.id;
+    launch_ = profile.launch;
+    session_.setScrollbackLimit(profile.scrollbackLines);
+    terminal_->setCursorStyle(profile.cursorShape, profile.cursorBlink);
 }
 
 bool TerminalTab::restart() {
@@ -143,6 +188,7 @@ bool TerminalTab::restart() {
     pendingRun_.clear();
     runQuiet_.stop();
     runDeadline_.stop();
+    session_.setLaunch(launch_);
     return terminal_->restart();
 }
 
@@ -189,15 +235,38 @@ void TerminalTab::setTypography(const int fontSizePixels, const int lineHeightPi
     terminal_->setTypography(fontSizePixels, lineHeightPixels, fontFamily);
 }
 
-void TerminalTab::setTitle(const QString& title) {
-    QString normalized = title.simplified().left(120);
-    if (normalized.isEmpty()) {
-        normalized = displayNameForDirectory(workingDirectory_);
-    }
-    if (title_ == normalized) {
+void TerminalTab::setTitleSettings(const TerminalTitleSettings& settings) {
+    if (titleSettings_ == settings)
         return;
+    titleSettings_ = settings;
+    readRunningCommand();
+    refreshTitle();
+}
+
+// From the shell's marks, so it needs shell integration and never asks the system. The text is
+// program output and may hold a secret: it is only read for a title that shows it, and not kept.
+void TerminalTab::readRunningCommand() {
+    titleSource_.runningCommand.clear();
+    if (titleSettings_.parts.testFlag(TerminalTitlePart::ActiveProcess) ||
+        titleSettings_.parts.testFlag(TerminalTitlePart::Arguments)) {
+        const QVector<TerminalCommand> commands = session_.commands();
+        if (!commands.isEmpty() && commands.constLast().isRunning())
+            titleSource_.runningCommand = commands.constLast().command;
     }
-    title_ = normalized;
+}
+
+void TerminalTab::setProgramTitle(const QString& title) {
+    titleSource_.programTitle = title;
+    refreshTitle();
+}
+
+void TerminalTab::refreshTitle() {
+    titleSource_.rows = session_.rows();
+    titleSource_.columns = session_.columns();
+    const QString title = terminalTitle(titleSettings_, titleSource_);
+    if (title_ == title)
+        return;
+    title_ = title;
     emit titleChanged(title_);
 }
 

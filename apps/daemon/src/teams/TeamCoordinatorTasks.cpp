@@ -499,11 +499,13 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
     // T-19: a task handed to review again starts its replies without a verdict from zero.
     if (to == state::inReview)
         task.missingVerdicts = 0;
-    if (to == state::inReview && blockAtLoweredLimit(team, task, updates))
-        return;
-    // ADR 0114 §2: a reviewer takes its tasks first in, first out; commit() sends the next.
-    if (to == state::inReview && !closeMinorFixes(team, task, actor, updates))
+    // Minor findings the developer fixed need no pass, so the limit does not stop them.
+    if (to == state::inReview && !closeMinorFixes(team, task, actor, updates)) {
+        if (blockAtLoweredLimit(team, task, updates))
+            return;
+        // ADR 0114 §2: a reviewer takes its tasks first in, first out; commit() sends the next.
         queueReview(team, task);
+    }
     // A developer whose work all left its hands needs the leader (ADR 0114 §7).
     if (!task.owner.isEmpty() && (to == state::inReview || to == state::done)) {
         bool busy = false;
@@ -634,6 +636,33 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
                             .arg(task->branch, taskId))};
         if (auto refused = attributeHead(*team, *task, read.head, reportedHead))
             return {.error = refused};
+        // This handback would make the task Ready by itself. Nobody else checks the fix then, so
+        // the developer's record of its checks and every criterion met are asked for now.
+        if (owner && developerCloses(*team, *task) &&
+            task->headCommit != task->reviewFindings->revision) {
+            if (!std::all_of(task->criteria.cbegin(), task->criteria.cend(),
+                             [](const Criterion& criterion) { return criterion.met; })) {
+                *team = before;
+                return {.error = refusal(
+                            QStringLiteral("acceptance_incomplete"),
+                            QStringLiteral("The findings of %1 are all p2 or nit, so handing back "
+                                           "the fix makes it Ready without another review. Mark "
+                                           "each acceptance criterion met first, or block the task "
+                                           "and say which one is not.")
+                                .arg(taskId))};
+            }
+            if (!fixVerified(*team, *task)) {
+                const QString head = task->headCommit.left(9);
+                *team = before;
+                return {.error = refusal(
+                            QStringLiteral("verification_missing"),
+                            QStringLiteral("The findings of %1 are all p2 or nit, so handing back "
+                                           "the fix makes it Ready without another review. Hand "
+                                           "it back with a note that names the commit %2, the "
+                                           "checks you ran on it and their results.")
+                                .arg(taskId, head))};
+            }
+        }
     } else if (to == state::blocked) {
         if (!owner && !daemon && !leaderOrUser(role))
             return {.error =

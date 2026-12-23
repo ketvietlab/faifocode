@@ -144,6 +144,11 @@ evidence such as a pull request review's URL, and reason) makes a task in review
 blocked by its review, `ready` and drops a queued or running review of it. Both leave
 history (`verdict_voided`, `review_accepted`) and need no new commit.
 
+A verdict whose findings carry no readable `faifocode-findings-v1` block is kept, and the
+same reviewer is asked once, in the same round, for the block alone
+([ADR 0132](0132-bounded-review-arbitration.md), *Asking once for the severities*). Without
+a usable answer every finding blocks, and the verdict's line says so.
+
 A busy reviewer **queues** requests first in, first out, instead of skipping them.
 **Sharing requests (T-23).** Each reviewer has its own review in flight and its own
 queue, so several reviewers review several tasks at the same time. A task entering
@@ -218,13 +223,22 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
 - `review_place` is `board` (default) or `pull_request`; anything else is refused in
   words.
 - `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
-  is on) lets the developer close a pass whose findings are all minor (p2 or nit, behavior
-  or preference): the developer fixes them on a new commit, checks again and hands the
-  task back to In review with the results in its note. The host then marks those
+  is on) lets the developer close a pass whose findings are all p2 or nit, of any known
+  impact and without a mandatory rule: the developer fixes them on a new commit, checks
+  again, marks every criterion met and hands the task back to In review with a note that
+  names the new commit, the checks and their results. The host then marks those
   findings `fixed_by_developer` at the new head, logs `findings_resolved` with the route
   `developer_verified_fix`, and the task becomes Ready without another pass. A handback
-  on the reviewed commit, any p0/p1 finding or a finding of unknown severity or impact
-  still goes to the reviewer. The acceptance holds only while the setting is on and the
+  on the reviewed commit, any p0/p1 finding, a mandatory rule, or a finding of unknown
+  severity or impact still goes to the reviewer. Such a fix takes no pass, so the limit
+  does not stop it (2026-12-23): when the last pass ends with p2 findings that are not kept
+  on the task (a requirement or required check), they go back to the developer instead of
+  blocking the task, and a limit lowered meanwhile does not block the handback. A handback
+  with an unmet criterion is refused with `acceptance_incomplete`, because Ready without a
+  reviewer's verdict needs every criterion met, and one without a note on the task by the
+  developer, since the verdict, that names the commit handed back is refused with
+  `verification_missing`: nobody else checks the fix. A `question` sent along is not a note. The host reads that the record is there
+  and which commit it is about, not whether the checks were enough. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
   `invalid_payload`, by `team.create` before any member's conversation starts; a change is
   logged in Updates. New team shows the same checkbox as the Review settings, on by default.
@@ -396,6 +410,7 @@ logged. Merging the integration branch onward always stays with the user.
 | assignment or handover | the new owner (`assignment` message) |
 | task enters `in_review` | the reviewer (`review`) |
 | review with findings | the owner (`review` reply) |
+| a verdict kept while its severities are asked for | the reviewer (`review`), once |
 | a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
 | decision answered | the leader and the blocked owner (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
@@ -452,8 +467,13 @@ it adds the count by severity:
   task's scope.`
 - `… round 2 of 2 by Reviewer: no findings. Ready to merge.`
 - `… findings (1 High, …). The round limit is reached: you decide.`
+- `… findings (2 Low). All are p2 or nit: back to its developer, whose fix on a new commit
+  makes it ready without another review.`
+- `… findings (2 Low). The reviewer gave no usable severities, also when asked again, so
+  every finding blocks, minor ones too, and the fix needs another review. …`
 
-The severities come from the review reply. A finding is a line that starts with its id
+These counts come from the words of the review reply and decide nothing; what blocks is
+read from the findings block only. A finding is a line that starts with its id
 and severity, in the forms the team's reviewers write (`- **H1, High.** …`,
 `- **L1 (Low), file:4:** …`, `**M1 — Medium — …**`), or with its severity alone
 (``- **Low**, `file:4`: …``). An id is counted once, so a finding mentioned again in the
@@ -683,7 +703,7 @@ The goal is the leader's main input, so it is written like a brief, not a title.
   - A mention starts at the start of the goal, after a space, or after an opening
     bracket or quote, so an e-mail address is not one.
 - **The field.** New team uses the kit's multi-line field (`faifo::TextArea`). It shows
-  six lines, grows to fourteen, then scrolls. Return starts a new line, and
+  three lines (six until 2026-12-23), grows to fourteen, then scrolls. Return starts a new line, and
   Cmd/Ctrl+Return creates the team. Typing `@` opens the composer's conversation picker
   and inserts the mention as one token. A number no conversation has is marked, and the
   form names it before the team can start.
@@ -797,8 +817,10 @@ conversation never reaches that point.
   (below): 60 by default, 5 to 1440, or 0 for none. All three are in the team's document
   (and so in `team_get`), change through `team.update`, are validated there
   (`invalid_payload`) and read as the defaults from a document that holds anything else
-  or lacks them. The desktop has no control for `context_reset_turns`, so none was added
-  for the idle either.
+  or lacks them. The desktop sets the turns and the rest in Team actions › Context…, with the
+  context limits (amended 2026-12-23; until then it had a control for neither). It has none for
+  `context_reset` itself: that dialog says what the team's rule makes of the developers' limits,
+  which `never` leaves without effect.
 - A developer or reviewer starts fresh when the turn is about another task than its
   context's (`task_changed`): the task the team's message named, else the developer's task
   in progress or the task the reviewer reviews now. Amended by [ADR 0142](0142-team-member-resumes-task-context.md):
@@ -824,9 +846,11 @@ conversation never reaches that point.
   minutes) to 48.2% (over an hour). The reasons are tried in the order `task_changed`,
   `threshold`, `context_size`, `cache_cold`, and the first that holds is journaled.
   The size reason uses the last reported request's context size. Set
-  `context_reset_tokens` to a whole number from 0 to 10,000,000 through `team.update`.
-  The default is 150,000, which gives room before the observed 250,000-token tail,
-  and 0 disables the size reason. Both threshold modes support it.
+  `context_reset_tokens` to 0 or a whole number from 100,000 to 1,000,000 through
+  `team.create` or `team.update`. 0 is Native: it disables the size reason, here and for a
+  parked context (ADR 0142), and leaves the turns, the rest and the change of task. Both
+  threshold modes support it. Until 2026-12-23 every team had 150,000, which gives room
+  before the observed 250,000-token tail; see the limits by role below.
   The rule runs at team-initiated turn boundaries, so a single long turn can
   exceed the threshold. Ordinary conversations keep their native threads because
   this reset depends on team policy and a team briefing to restore working context.
@@ -860,6 +884,23 @@ conversation never reaches that point.
   backlog is summarised as "N older updates on tasks …, read them with `team_tasks`". Settings
   and wire (`context_reset*`) are unchanged and still govern the other roles. See
   [the batched delivery decision](2026-11-25-team-batched-delivery-and-leader-interrupt.md).
+- **Amended 2026-12-23 (T-14): each role has its own context limit.** Three team settings, all
+  in tokens and all 0 (Native, no team limit) or a whole number from 100,000 to 1,000,000:
+
+  | Setting | Role | At the limit | New team |
+  | --- | --- | --- | --- |
+  | `leader_compact_tokens` | leader | compacts after a turn that ends above it (ADR 0139) | 150,000 |
+  | `context_reset_tokens` | developers | starts fresh on a later wake (`context_size`) | 0 |
+  | `reviewer_compact_tokens` | reviewers | compacts after a turn that ends above it, while the task it reviews is unfinished | 0 |
+
+  A new team gets these defaults also from a client that sends none of them. A team saved
+  without a field reads it as 150,000, the limit every role had, never as Native.
+  `context_reset_tokens` once took any number up to 10,000,000: a saved value outside today's
+  range still counts and may be sent back unchanged. A change applies from the next check (the
+  end of a turn, or the next wake), never stops a running turn, and is one Update of kind
+  `context_reset` whose text and `data` give the old and the new values (`leader_tokens_*`,
+  `tokens_*` for the developers, `reviewer_tokens_*`, `turns_*`, `idle_minutes_*`, each `from`
+  and `to`).
 - The leader interrupts a member with `team_member_interrupt {member, text, reason}` (T-11,
   decision 3 of that document). The daemon refuses every other role, the leader itself, a
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
@@ -1165,11 +1206,15 @@ with; `team.create` sets it when every member runs on one provider. Updates
 `provider_set` and `provider_switched` record the change and each member's move.
 The phone sends the same request (ADR 0116 §4) and reads the results.
 
-`team.update` takes `context_reset` (`task_and_threshold`, `threshold` or `never`),
-`context_reset_turns` (0 or 4 to 100), `context_reset_idle_minutes` (0 or 5 to 1440),
-and `context_reset_tokens` (0 to 10,000,000). The team's document returns all four (§11).
-These settings can be changed through the local command. The phone's `team.update`
-is unchanged.
+`team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
+`context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,
+`context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);
+`team.update` also takes `context_reset` (`task_and_threshold`, `threshold` or `never`).
+Anything else is refused with `invalid_payload` and changes nothing. The team's document
+returns all six (§11). A daemon that takes the limits by role advertises
+`teams.context_limits/1`, so a client knows before it creates the first team. These are local
+commands. The phone's `team.create` and `team.update` are
+unchanged, so a phone creates a team with the defaults.
 
 `team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent),
 `review_place` (`board` or `pull_request`; `board` when absent) and `developer_fixes_minor`

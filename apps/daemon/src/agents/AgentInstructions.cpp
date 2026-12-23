@@ -155,7 +155,8 @@ QString teamInstructions(const QString& role) {
                    "user's limit: beyond it request_review asks the user and the task stays "
                    "blocked until the answer, so never look for another way to another round. "
                    "At the last allowed pass, p2/nit findings that break no requirement, required "
-                   "check or mandatory rule stay on the task and it becomes ready. "
+                   "check or mandatory rule stay on the task and it becomes ready; other p2/nit "
+                   "findings go back to the developer when the team lets it close them. "
                    "Read current team/task revisions and review_findings first. "
                    "Never accept a URL/freeform assertion, cancel active review, waive P0/P1 or "
                    "mandatory risks, or use targeted checks instead of the required full matrix.")
@@ -237,7 +238,8 @@ QString teamInstructions(const QString& role) {
             "their results, and any checks you skipped or could not run and why. If you ran "
             "no checks, say so and explain why. When a review comes back with only p2 or nit "
             "findings and the team lets developers fix them, fix them on a new commit, run the "
-            "task's checks again and hand it back to review with the results in the note: it "
+            "task's checks again, mark every criterion met and hand it back to review with a "
+            "note that names the new commit, the checks you ran on it and their results: it "
             "becomes Ready without another review pass. If "
             "you worked in another worktree or repository, hand it to review with "
             "its pull_request and head_commit, and name that worktree in the note. "
@@ -250,7 +252,9 @@ QString teamInstructions(const QString& role) {
         lines << QStringLiteral(
             "When a task enters review you receive its criteria and its diff. Review it "
             "read-only against the criteria: you cannot edit, push, merge or approve. For each "
-            "finding give the file, line, severity and a one-line summary. End with exactly "
+            "finding give the file, line, severity and a one-line summary. With findings, add "
+            "the faifocode-findings-v1 block the review message describes: the team reads "
+            "severities only from it. End with exactly "
             "one line: \"Verdict: findings\" or \"Verdict: no findings\". FaifoCode points "
             "you at the task's worktree for the review: read the branch there and leave the "
             "worktree in place; never remove it.");

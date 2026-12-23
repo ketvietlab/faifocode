@@ -15,11 +15,11 @@
 #include "FaifoTextArea.h"
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
-#include "TeamLanguage.h"
 #include "app/AgentWorktreeDialog.h"
 #include "teams/TeamAgentDialog.h"
 #include "teams/TeamDeveloperRows.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamFieldGrid.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamTurnBudget.h"
 #include "ui/Theme.h"
@@ -33,7 +33,6 @@
 #include <QScrollBar>
 #include <QStandardItemModel>
 #include <QStandardPaths>
-#include <QTextEdit>
 #include <QtTest>
 
 using namespace faifocode;
@@ -122,9 +121,9 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(form.agent("developer").provider, QStringLiteral("codex"));
         QCOMPARE(form.agent("reviewer").provider, QStringLiteral("claude"));
         QCOMPARE(form.memberCount(), 4);
-        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium"));
+        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium  ▾"));
         QVERIFY(form.hint().isEmpty());
-        QVERIFY(form.findChild<faifo::Radio*>("teamLeaderMerges")->isChecked());
+        QCOMPARE(form.findChild<faifo::SegmentedControl*>("teamMerges")->currentIndex(), 0);
         QVERIFY(form.findChild<faifo::Checkbox*>("teamLeaderWritesRequirements")->isChecked());
         QVERIFY(!form.findChild<faifo::Checkbox*>("teamPlanningFirst")->isChecked());
         QVERIFY(!form.payload().value("planning").toBool(true));
@@ -162,7 +161,7 @@ class TeamDialogsTest final : public QObject {
         form.nameField()->setText(" Shop ");
         form.goalField()->setText("Checkout in one page");
         form.findChild<faifo::TextField*>("teamIntegrationBranchField")->setText("team/shop");
-        form.findChild<faifo::Radio*>("teamUserMerges")->setChecked(true);
+        form.findChild<faifo::SegmentedControl*>("teamMerges")->setCurrentIndex(1);
         form.findChild<faifo::Checkbox*>("teamPlanningFirst")->setChecked(true);
         // Workspace unless chosen; the help says what the choice means.
         auto* permissions = form.findChild<faifo::Select*>("teamPermissions");
@@ -219,7 +218,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(form.payload().value("planning_mode").toString(), "document");
         teams_->setPlanPullRequestSupported(true);
         QCOMPARE(form.payload().value("planning_mode").toString(), "pull_request");
-        QVERIFY(planning->text().contains("pull request"));
+        QVERIFY(planning->accessibleDescription().contains("pull request"));
     }
 
     // ADR 0114, open point 2: the form starts from Settings → Teams, sends the team's own
@@ -428,7 +427,7 @@ class TeamDialogsTest final : public QObject {
         dialog->reject();
     }
 
-    // In a narrow window the card is narrower than its 560 px: the form follows it instead of
+    // In a narrow window the card is narrower than its 900 px: the form follows it instead of
     // keeping its width behind the card's edge, where the labels were cut off.
     void theFormFollowsANarrowCard() {
         QWidget window;
@@ -451,10 +450,9 @@ class TeamDialogsTest final : public QObject {
                                     .arg(scroll->viewport()->width())
                                     .arg(widest.join(QLatin1Char(' ')))));
         QVERIFY(dialog->card()->geometry().right() <= window.width());
-        // The count sits above the developers' agent, and both end inside the form.
+        // The count and the developers' agent both end inside the form.
         const QWidget* count = form->developerCount();
         const QWidget* agent = form->agentButton("developer");
-        QVERIFY(count->geometry().bottom() < agent->geometry().top());
         QVERIFY(count->mapTo(form, count->rect().bottomRight()).x() < form->width());
         QVERIFY(agent->mapTo(form, agent->rect().bottomRight()).x() < form->width());
         if (qEnvironmentVariableIsSet("FAIFOCODE_TEST_GRAB"))
@@ -505,8 +503,8 @@ class TeamDialogsTest final : public QObject {
                     .arg(form->minimumSizeHint().width())
                     .arg(scroll->width())
                     .arg(dialog->card()->width());
-            for (const faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>()) {
-                const QWidget* control = row->control();
+            for (const TeamField* field : form->findChildren<TeamField*>()) {
+                const QWidget* control = field->control();
                 if (control->mapTo(form, control->rect().bottomRight()).x() >= form->width())
                     return QStringLiteral("%1: a control ends outside the form").arg(when);
             }
@@ -577,9 +575,6 @@ class TeamDialogsTest final : public QObject {
         auto* form = dialog->findChild<NewTeamForm*>();
         QTRY_VERIFY(form->developerCount()->geometry().right() <
                     form->agentButton("developer")->geometry().left());
-        // Labels stay above their controls in both columns.
-        for (const faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>())
-            QVERIFY(row->isStacked());
         dialog->reject();
         problems.removeAll(QString{});
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
@@ -602,8 +597,7 @@ class TeamDialogsTest final : public QObject {
         for (const char* said : {"time and tokens", "small or quick task", "one conversation"})
             QVERIFY2(notice->message().contains(QLatin1String(said)), said);
         QTRY_VERIFY(notice->isVisible());
-        QTRY_VERIFY(notice->geometry().bottom() <
-                    form->findChild<QWidget*>("teamContextColumn")->y());
+        QTRY_VERIFY(notice->geometry().bottom() < form->nameField()->mapTo(form, QPoint{}).y());
         // Seen on opening, before any scrolling, and there is nothing to close it with.
         auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
         QTRY_VERIFY(scroll->viewport()->rect().contains(
@@ -621,110 +615,6 @@ class TeamDialogsTest final : public QObject {
         create->click();
         QCOMPARE(daemon_.sent.size(), 1);
         QCOMPARE(daemon_.sent.first().first, QStringLiteral("team.create"));
-    }
-
-    void columnsReflowAndKeepTheFooterReachable_data() {
-        QTest::addColumn<QSize>("windowSize");
-        QTest::addColumn<QString>("language");
-        QTest::addColumn<bool>("twoColumns");
-        for (const QString& language : {QStringLiteral("en"), QStringLiteral("vi")}) {
-            QTest::newRow(qPrintable("desktop-" + language))
-                << QSize(1280, 900) << language << true;
-            QTest::newRow(qPrintable("narrow-" + language)) << QSize(480, 640) << language << false;
-            QTest::newRow(qPrintable("short-" + language)) << QSize(1024, 420) << language << true;
-        }
-    }
-
-    void columnsReflowAndKeepTheFooterReachable() {
-        QFETCH(QSize, windowSize);
-        QFETCH(QString, language);
-        QFETCH(bool, twoColumns);
-        remote::team_language::Scope languageScope(language);
-        QWidget window;
-        window.resize(windowSize);
-        window.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
-        auto* form = dialog->findChild<NewTeamForm*>();
-        form->nameField()->setText("Checkout");
-        form->goalField()->setText(
-            language == "vi"
-                ? QStringLiteral("Hoàn tất trang thanh toán, giữ nội dung tiếng Việt và kiểm tra "
-                                 "bố cục khi mục tiêu dài. ")
-                      .repeated(16)
-                : QStringLiteral("Complete the checkout page."));
-        auto* context = form->findChild<QWidget*>("teamContextColumn");
-        auto* settings = form->findChild<QWidget*>("teamSettingsColumn");
-        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
-        auto* create = dialog->findChild<faifo::Button*>("teamCreateButton");
-        QTRY_COMPARE(settings->x() > context->x(), twoColumns);
-        QTRY_VERIFY(form->width() <= scroll->viewport()->width());
-        QTRY_VERIFY(window.rect().contains(dialog->card()->geometry()));
-        const auto insideWindow = [&window](QWidget* widget) {
-            return window.rect().contains(QRect(widget->mapTo(&window, QPoint{}), widget->size()));
-        };
-        QVERIFY(insideWindow(create));
-        QVERIFY(!scroll->isAncestorOf(create));
-        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
-        for (faifo::FieldRow* row : form->findChildren<faifo::FieldRow*>()) {
-            QTRY_VERIFY2(row->control()->mapTo(form, row->control()->rect().bottomRight()).x() <
-                             form->width(),
-                         qPrintable(row->control()->objectName()));
-            QVERIFY(row->isStacked());
-            for (QLabel* label : row->findChildren<QLabel*>(Qt::FindDirectChildrenOnly)) {
-                if (label->wordWrap() && !label->isHidden()) {
-                    const int natural = label->fontMetrics()
-                                            .boundingRect(QRect(0, 0, label->width(), 10000),
-                                                          Qt::TextWordWrap, label->text())
-                                            .height();
-                    QTRY_VERIFY2(label->height() <= natural + 4,
-                                 qPrintable(QStringLiteral("%1: height %2, natural %3, min %4")
-                                                .arg(label->text())
-                                                .arg(label->height())
-                                                .arg(natural)
-                                                .arg(label->minimumHeight())));
-                }
-            }
-        }
-        // The left column stays top aligned: spare settings height is not spread below Goal.
-        auto* leaderRow = form->agentButton("leader")->parentWidget();
-        const int gap = leaderRow->mapTo(form, QPoint{}).y() -
-                        form->goalField()->parentWidget()->mapTo(form, QPoint{}).y() -
-                        form->goalField()->parentWidget()->height();
-        QVERIFY2(gap >= 0 && gap < 40, qPrintable(QString::number(gap)));
-        if (!twoColumns)
-            QTRY_VERIFY(settings->y() - context->geometry().bottom() <= 25);
-        // Tab follows the left column before entering settings, and auto-scroll reveals it.
-        form->nameField()->setFocus();
-        QTest::keyClick(form->nameField(), Qt::Key_Tab);
-        QTRY_VERIFY(form->goalField()->editor()->hasFocus());
-        auto* requirements = form->findChild<faifo::Checkbox*>("teamLeaderWritesRequirements");
-        requirements->setFocus();
-        QTest::keyClick(requirements, Qt::Key_Tab);
-        auto* planning = form->findChild<faifo::Checkbox*>("teamPlanningFirst");
-        QTRY_VERIFY(planning->hasFocus());
-        QTest::keyClick(planning, Qt::Key_Tab);
-        auto* branch = form->findChild<faifo::TextField*>("teamIntegrationBranchField");
-        QTRY_VERIFY(branch->hasFocus());
-        auto* permissions = form->findChild<faifo::Select*>("teamPermissions");
-        for (int stop = 0; stop < 16 && !permissions->hasFocus(); ++stop)
-            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
-        QTRY_VERIFY(permissions->hasFocus());
-        QTRY_VERIFY(scroll->viewport()->rect().contains(
-            QRect(permissions->mapTo(scroll->viewport(), QPoint{}), permissions->size())));
-        QVERIFY(insideWindow(create));
-        if (const QString path = qEnvironmentVariable("FAIFOCODE_T15_CAPTURE"); !path.isEmpty()) {
-            QDir().mkpath(path);
-            scroll->verticalScrollBar()->setValue(0);
-            QApplication::processEvents();
-            QVERIFY(window.grab().save(path + '/' + QTest::currentDataTag() + ".png"));
-            qInfo() << QTest::currentDataTag() << "window" << window.size() << "card"
-                    << dialog->card()->geometry() << "context" << context->geometry() << "settings"
-                    << settings->geometry() << "scroll" << scroll->size() << "create"
-                    << QRect(create->mapTo(&window, QPoint{}), create->size());
-        }
-        QVERIFY(daemon_.sent.isEmpty());
-        dialog->reject();
     }
 
     // A long model name elides inside its button instead of widening the form past the card.
@@ -757,7 +647,7 @@ class TeamDialogsTest final : public QObject {
     // T-23: two or three reviewers go as "reviewers", all on the reviewer's agent.
     void aTeamIsCreatedWithSeveralReviewers() {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
-        auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
+        auto* count = form.findChild<faifo::Select*>("teamReviewerCount");
         QVERIFY(count);
         QCOMPARE(count->currentIndex(), 1);
         const int members = form.memberCount();
@@ -770,7 +660,8 @@ class TeamDialogsTest final : public QObject {
         for (const auto& value : reviewers)
             QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("claude"));
         // Three is the most.
-        QCOMPARE(count->options(), (QStringList{"0", "1", "2", "3"}));
+        QCOMPARE(count->count(), 4);
+        QCOMPARE(count->itemText(3), QStringLiteral("3"));
         count->setCurrentIndex(3);
         QCOMPARE(form.memberCount(), members + 2);
         QCOMPARE(form.payload().value("plan").toObject().value("reviewers").toArray().size(), 3);
@@ -782,7 +673,7 @@ class TeamDialogsTest final : public QObject {
     // chosen, and a leader that could not review is refused on its row before asking.
     void aTeamIsCreatedWithoutAReviewer() {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
-        auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
+        auto* count = form.findChild<faifo::Select*>("teamReviewerCount");
         QVERIFY(count);
         const int members = form.memberCount();
         count->setCurrentIndex(0);

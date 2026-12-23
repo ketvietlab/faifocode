@@ -314,7 +314,9 @@ hold a different file at the same path, so nothing resolves such a path here.
   45 seconds, the slot says that the worktree is not known. The window asks again
   when the connection returns or the machine's repositories change, and every two
   seconds within those 45 when Git could not list the worktrees there. A move
-  whose new worktree cannot be read also drops the old one.
+  whose new worktree cannot be read also drops the old one, and the window asks
+  for the new one in the same way. Answers may come in any order: only the
+  refusal of the newest question decides whether the window asks again.
 - **Markdown.** Images are rewritten to those cached files before the text is
   parsed. The parsed document is then checked, and a message that still names
   another image shows links instead.

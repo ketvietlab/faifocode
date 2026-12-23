@@ -4,6 +4,8 @@
 #include "FaifoStyle.h"
 #include "TeamLanguage.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamContextLimits.h"
+#include "teams/TeamContextSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamRepositorySettings.h"
@@ -41,6 +43,8 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
                    "teamPagePause");
     budget_ = entry(menu, tr("Automatic turns…"), u"clock", "teamPageTurnBudget");
     review_ = entry(menu, tr("Review…"), u"eye", "teamPageReview");
+    context_ = entry(menu, tr("Context…"), u"layers", "teamPageContext");
+    faifo::Style::setDescription(context_, team_context::summary(team));
     // T-90: where the team works; started tasks keep theirs.
     repository_ = entry(menu, tr("Repository…"), u"folder", "teamPageRepositorySettings");
     // T-3: every member, or the ones left checked, moves to another provider.
@@ -77,6 +81,7 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     commands->bind(pause_, key("paused"));
     commands->bind(budget_, key("turn_budget"));
     commands->bind(review_, key("review"));
+    commands->bind(context_, key("context"));
     commands->bind(repository_, key("repository"));
     commands->bind(provider_, key("provider"));
     commands->bind(remove_, key("delete"));
@@ -127,6 +132,8 @@ bool TeamSettingsMenu::run(QAction* chosen, QWidget* context, const Requests& re
         later([context, teams, team] { TeamTurnBudgetForm::present(context, teams, team); });
     } else if (chosen == review_) {
         later([context, teams, team] { (void)teamReviewSettings(context, teams, team); });
+    } else if (chosen == context_) {
+        later([context, teams, team] { (void)teamContextSettings(context, teams, team); });
     } else if (chosen == repository_) {
         later([context, teams, team] { (void)teamRepositorySettings(context, teams, team); });
     } else if (chosen == provider_) {

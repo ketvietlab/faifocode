@@ -70,6 +70,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // Git that follows an answer, such as the read of a new worktree's setup, has ended.
+    [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
     void runDueIdleCompactions();
     // ADR 0110: the provider's credential changed, so its reported failures no longer apply.
@@ -186,6 +188,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
                             std::optional<AgentMutationGrant> origin = std::nullopt);
+    void setupCommand(const QJsonObject& request, CommandCallback done);
     bool managedTaskPermission(const QJsonValue& requestId, const QJsonObject& result);
     void holdManagedTaskWake(const QString& sessionId, qint64 generation, const QString& reason);
     void resumeManagedTaskWake(const QString& sessionId, qint64 generation);
@@ -280,6 +283,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 turnContextTokens{-1};
         bool nativeCompactedThisTurn{false};
         qint64 postTurnCompactionCursor{0};
+        // The context size of the turn that cursor is for.
+        qint64 postTurnContextTokens{-1};
         bool lastTurnCompacted{false};
         // The last session.compact_support this daemon announced for the conversation.
         bool announcedCompactSupport{false};
@@ -624,6 +629,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamRequestFinished(const QString& sessionId, const AgentMessageRecord& request,
                              const QString& text, const QString& failure) override;
     void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) override;
+    void prepareAssignment(const teams::TeamMessage& message,
+                           std::function<void(const QString&)> done) override;
     QString postTeamMessage(const teams::TeamMessage& message) override;
     [[nodiscard]] bool teamMessagePosted(const QString& id) const override;
     [[nodiscard]] bool teamMessagePending(const QString& id) const override;

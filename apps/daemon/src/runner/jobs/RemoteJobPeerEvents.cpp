@@ -67,6 +67,14 @@ JobDecision RemoteJobCoordinator::dispatch(const QString& jobId, const QString& 
         !found->runner || found->runner->runnerId != runnerId)
         return {jobMismatch};
     RemoteJobRecord next = *found;
+    if (const QString problem = launchCheck_ ? launchCheck_(next.taskId) : QString();
+        !problem.isEmpty()) {
+        // Nothing left for the runner: the slot it gave goes back through the Relay.
+        if (!commit(endUndispatched(next, state::failed, problem)))
+            return {QStringLiteral("storage_error")};
+        cancelOnRelay(next.taskId, problem);
+        return {problem};
+    }
     const QDateTime now = clock_.now();
     next.dispatchedTo = runnerId;
     next.dispatchedAt = now;

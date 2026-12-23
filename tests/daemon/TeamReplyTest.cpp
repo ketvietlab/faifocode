@@ -298,6 +298,9 @@ class TeamReplyTest final : public QObject {
         assignByTheLeader("T-2", developers_.at(1));
         QCOMPARE(count("assignment"), 0);
         QVERIFY(!openDecision("first_plan").isEmpty());
+        // Each worktree's setup is read after its assignment is answered. A slow git put on
+        // PATH by a test would else be met by that read, before the command under test.
+        QVERIFY(fixture_->host->waitForTeamGitForTest(30000));
     }
 
     void cleanup() { fixture_.reset(); }
@@ -595,6 +598,7 @@ class TeamReplyTest final : public QObject {
                     .toBool());
         assignByTheLeader("T-3", developers_.at(0));
         QCOMPARE(count("assignment"), 2);
+        QVERIFY(fixture_->host->waitForTeamGitForTest(30000));
         const QString gitStarted = fixture_->directory.filePath("resume-git-started");
         const SlowGit slow(fixture_->directory.filePath("bin"), "2", gitStarted);
         QVERIFY(slow.installed);

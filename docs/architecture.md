@@ -155,6 +155,22 @@ Qt application shell
   process transport. `PtyProcess` keeps one public API and delegates to a
   `PtyBackend`: `PtyBackendPosix.cpp` (forkpty) or `PtyBackendWindows.cpp` (ConPTY, chosen by
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
+  `TerminalSession` also reports what the shell says about itself (OSC 133 and OSC 7;
+  [ADR](decisions/2026-12-22-terminal-shell-integration.md)):
+  - `currentDirectory()` and `currentDirectoryChanged`: the shell's directory, empty while it is on
+    another computer. The path is not checked.
+  - `commands()`, `commandsChanged` and `commandFinished`: each command with its prompt row, output
+    rows, text, exit code and times. Rows change with scrolling; `id` does not. Rows are -1 when they
+    are not kept and while the alternate screen shows. A command has its record, with its text, from
+    the moment it starts: `commandsChanged` tells so, and `isRunning()` holds until `commandFinished`,
+    which also comes when the next prompt or the end of the shell is all that says it ended.
+  - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
+    An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
+
+  These come from program output, so they are annotations: nothing may be run, opened or sent only
+  because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
+  records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
+  `core/resources/shell-integration`.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a
@@ -331,6 +347,14 @@ sidecar excludes redundant native tools by role. The Claude developer launch
 includes frequently used tools in the initial context through role-specific
 loading metadata. The MCP list shows Team tools allowed for the member's role
 and planning mode. Calls continue through the daemon authorization checks.
+
+A worktree's setup (`apps/daemon/src/setup`) is one managed job
+([decision](decisions/2026-12-22-worktree-setup-on-demand.md)). The daemon reads the configuration
+from the base branch and runs it only while the user's approval for that repository, computer,
+place and content is in its journal database. The user starts one from the local desktop; for a
+team's task the session host queues it as the assignment is sent
+(`runtime/ManagedTaskSetupJobs.cpp`), and the member's own permission decides once the worktree is
+no longer what its base commit holds. `session.setup.*` is not offered to agents or remote devices.
 
 Managed background tools use the daemon registry (ADR 0127). The injected agent
 MCP read credential does not authorize start/stop: those operations require a
@@ -582,7 +606,7 @@ The desktop composes the native credential form in Settings → Providers.
 
 Explorer and Source Control render Két row recipes through Qt item delegates, retaining lazy filesystem loading, stable selection and inline rename. Explorer creates entries through an inline Két field and only writes after confirmation. Git mutations live in `GitService`: paths use the same canonical-entry normalization as diff requests, use literal Git pathspecs, serialize operations and suppress stale completion notifications after a workspace switch. Commit acts on the existing index only; it never stages files implicitly.
 
-`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
+`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. A FaifoTerm tab can be split into panes, each with a `TerminalTab` of its own; the embedded panel has no panes (`core/docs/architecture.md`). The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
 
 ### Pro sidebar presentation
 
@@ -643,6 +667,45 @@ after the window buttons (at the top left elsewhere, and in full screen, where m
 the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar and ⌃⌘S do the same (`MainWindowChrome.cpp`, remembered
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
+
+On Windows the Pro main window is one 44-point band of the same kind, with no title bar and no
+menu row. One runtime value chooses how the window draws its top (`HeaderStyle` in
+`ui/OneBandHeader`): the system's title bar and menu bar, the macOS band above, or the menu
+layout, which is the default on Windows. The menu layout does not depend on the platform and is
+split in two:
+
+- `OneBandHeader` holds what any platform can share. The same `TitleBand` is led by a ☰ button
+  and the sidebar toggle; the screen's own row (the conversation header, the content tabs beside
+  Chat, or the Atlas tabs) sits in the band. The window buttons may take room at either end
+  (`setButtonsRoom`, changeable while the window is open), and each row that reaches them keeps it
+  clear (`updateTopBand`, `reserveTabRow`). `isDragArea` says whether a point of the band is
+  empty, which moves the window, or a control; a modal's backdrop over the band moves it too
+  (`addDragSurface`), and a tall dialog stops below the band. A narrow conversation header keeps
+  clear of the window buttons by showing its view switch as icons and dropping pane actions from
+  the right, which the menus still have. The menu bar stays on the window with no height, so
+  shortcuts, Alt mnemonics, the command palette and schedules keep one source; ☰, a lone Alt and
+  F10 open the same menus in a popup (`ui/AppMenu`). The band's buttons hold the keyboard only
+  when Tab or a shortcut takes it there.
+- `WindowsTitleBar` is the Windows frame: Qt's window flags keep the borders and shadow, and it
+  draws Minimize, Maximize and Close at the top right and answers the native hit tests, for the
+  top resize edge and for Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The top edge
+  resizes over empty band and at the corners; a control, a window button among them, takes its
+  whole area. In full screen no resize border is kept off the content. The buttons are
+  the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's overlay buttons
+  sit under native child views, act on press and do not repaint with the app theme. They take
+  the surface of the row they end, which is a tab row's or the page's, and go under its
+  backdrop while a kit dialog is open inside the window. Qt 6.11 counts such a window's side
+  borders 2 px (times the rounded scale) each thinner than the client area it makes, so the
+  window's width runs past the screen edge; `WindowsTitleBar` measures the difference and keeps
+  it as a right contents margin, which is zero once Qt agrees with Windows.
+
+Full screen hides the window buttons and takes their room back. The compact window and
+distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app, terminal
+windows and dialogs keep their own title bars.
+
+Off macOS, View > Hide Sidebar is Ctrl+Alt+B: the macOS chord would read as Win+Ctrl+S, which
+Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in the menu layout
+and under the system's title bar; the macOS band's names none.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while

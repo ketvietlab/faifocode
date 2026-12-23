@@ -10,6 +10,8 @@
 #include <QTest>
 #include <QTimeZone>
 
+#include <optional>
+
 using namespace faifocode::daemon;
 
 namespace {
@@ -77,18 +79,21 @@ class IdleCompactionTest final : public QObject {
             5000);
     }
 
-    static QString createTeam(Run& run, const QString& provider, const QString& role = "leader") {
-        const auto created = run.command(
-            "team.create",
-            {{"repository", run.fixture.directory.path()},
-             {"name", "Post-turn compact"},
-             {"goal", "Exercise the completion boundary"},
-             {"integration_branch", "integration"},
-             {"execution_policy", "full"},
-             {"risk_acknowledged", true},
-             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
-                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
-                                  {"reviewer", QJsonObject{{"provider", provider}}}}}});
+    static QString createTeam(Run& run, const QString& provider, const QString& role = "leader",
+                              const std::optional<int> leaderLimit = std::nullopt) {
+        QJsonObject payload{
+            {"repository", run.fixture.directory.path()},
+            {"name", "Post-turn compact"},
+            {"goal", "Exercise the completion boundary"},
+            {"integration_branch", "integration"},
+            {"execution_policy", "full"},
+            {"risk_acknowledged", true},
+            {"plan", QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
+                                 {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                 {"reviewer", QJsonObject{{"provider", provider}}}}}};
+        if (leaderLimit)
+            payload.insert("leader_compact_tokens", *leaderLimit);
+        const auto created = run.command("team.create", payload);
         for (const auto& value : created.value("team").toObject().value("members").toArray()) {
             const auto member = value.toObject();
             if (member.value("role") == role)
@@ -333,6 +338,82 @@ class IdleCompactionTest final : public QObject {
         QCOMPARE(run.compactions(leader), 0);
     }
 
+    // T-14: the team's own limit of the leader, in place of the 150,000 of a new team.
+    void aLeaderCompactsAboveItsTeamsLimit_data() {
+        QTest::addColumn<int>("limit");
+        QTest::addColumn<int>("tokens");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("below") << 200000 << 199999 << false;
+        QTest::newRow("at") << 200000 << 200000 << false;
+        QTest::newRow("above") << 200000 << 200001 << true;
+        QTest::newRow("lower than a new team's") << 100000 << 120000 << true;
+        QTest::newRow("native") << 0 << 900000 << false;
+    }
+
+    void aLeaderCompactsAboveItsTeamsLimit() {
+        QFETCH(int, limit);
+        QFETCH(int, tokens);
+        QFETCH(bool, expected);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex", "leader", limit);
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QVERIFY(turn(run, "codex", QString("post-turn %1 normal").arg(tokens), leader));
+        if (expected)
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "post_turn"), expected ? 1 : 0);
+    }
+
+    // A limit changed while the leader works, or as its turn ends, counts for that turn's end
+    // and does not stop the turn.
+    void aLimitChangedDuringATurnCountsAtItsEnd_data() {
+        QTest::addColumn<QString>("when");
+        QTest::addColumn<int>("before");
+        QTest::addColumn<int>("after");
+        QTest::addColumn<bool>("expected");
+        QTest::newRow("raised") << "turn.started" << 150000 << 300000 << false;
+        QTest::newRow("native") << "turn.started" << 150000 << 0 << false;
+        QTest::newRow("lowered") << "turn.started" << 300000 << 200000 << true;
+        QTest::newRow("native at the end") << "turn.completed" << 150000 << 0 << false;
+    }
+
+    void aLimitChangedDuringATurnCountsAtItsEnd() {
+        QFETCH(QString, when);
+        QFETCH(int, before);
+        QFETCH(int, after);
+        QFETCH(bool, expected);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex", "leader", before);
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const auto teamId = run.fixture.journal->teamDocuments().first().value("id");
+        bool sent = false;
+        QJsonObject changed;
+        connect(run.fixture.host.get(), &SessionHost::eventReady, this,
+                [&](const QJsonObject& event) {
+                    if (sent || event.value("session_id") != leader ||
+                        event.value("event_type") != when)
+                        return;
+                    sent = true;
+                    changed = run.command("team.update",
+                                          {{"team_id", teamId}, {"leader_compact_tokens", after}});
+                });
+        const int turns = run.fixture.count(leader, "turn.completed");
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QVERIFY2(changed.value("ok").toBool(), qPrintable(agent_test::text(changed)));
+        const auto ended = run.fixture.payloads(leader, "turn.completed").at(turns);
+        QVERIFY(ended.value("reason").toString().isEmpty());
+        if (expected)
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "post_turn"), expected ? 1 : 0);
+    }
+
     void anAgentMessageAtCompletionHasPriority() {
         Run run;
         QVERIFY(run.open(true));
@@ -562,18 +643,25 @@ class IdleCompactionTest final : public QObject {
         QTest::addColumn<QString>("state");
         QTest::addColumn<bool>("switchBeforeDue");
         QTest::addColumn<bool>("postTurn");
-        QTest::newRow("current task in review") << QString("in_review") << false << false;
-        QTest::newRow("current task already done") << QString("done") << false << false;
-        QTest::newRow("context replaced before due") << QString("in_review") << true << false;
-        QTest::newRow("post-turn current") << QString("in_review") << false << true;
-        QTest::newRow("post-turn done") << QString("done") << false << true;
-        QTest::newRow("post-turn switched") << QString("in_review") << true << true;
+        // The reviewers' limit in the saved team; -1 for a team saved before the setting.
+        QTest::addColumn<int>("limit");
+        QTest::newRow("current task in review") << QString("in_review") << false << false << 150000;
+        QTest::newRow("current task already done") << QString("done") << false << false << 150000;
+        QTest::newRow("context replaced before due")
+            << QString("in_review") << true << false << 150000;
+        QTest::newRow("post-turn current") << QString("in_review") << false << true << 150000;
+        QTest::newRow("post-turn done") << QString("done") << false << true << 150000;
+        QTest::newRow("post-turn older team") << QString("in_review") << false << true << -1;
+        QTest::newRow("post-turn native") << QString("in_review") << false << true << 0;
+        QTest::newRow("post-turn below") << QString("in_review") << false << true << 300000;
+        QTest::newRow("post-turn switched") << QString("in_review") << true << true << 150000;
     }
 
     void aReviewerOnlyCompactsItsCurrentUnfinishedTask() {
         QFETCH(QString, state);
         QFETCH(bool, switchBeforeDue);
         QFETCH(bool, postTurn);
+        QFETCH(int, limit);
         Run run;
         QVERIFY(run.open());
         const auto created = run.command(
@@ -604,6 +692,9 @@ class IdleCompactionTest final : public QObject {
         const auto revision = document.value("revision").toInteger();
         document.insert("revision", revision + 1);
         document.insert("tasks", QJsonArray{QJsonObject{{"id", "T-1"}, {"state", state}}});
+        document.remove("reviewer_compact_tokens");
+        if (limit >= 0)
+            document.insert("reviewer_compact_tokens", limit);
         document.insert("contexts",
                         QJsonObject{{reviewer, QJsonObject{{"task", "T-1"}, {"thread", thread}}}});
         QVERIFY(run.fixture.journal->saveTeam(teamId, revision, document, ids));
@@ -629,7 +720,8 @@ class IdleCompactionTest final : public QObject {
         const QString source = postTurn ? "post_turn" : "idle";
         if (!postTurn)
             run.restUntil(54);
-        if (state != "done" && !switchBeforeDue) {
+        const bool within = postTurn && (limit == 0 || limit > 250000);
+        if (state != "done" && !switchBeforeDue && !within) {
             QTRY_COMPARE_WITH_TIMEOUT(run.compactions(reviewer, source), 1, 5000);
         } else {
             QTest::qWait(50);

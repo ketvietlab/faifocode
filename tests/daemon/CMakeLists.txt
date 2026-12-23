@@ -25,6 +25,8 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_idle_compaction_tests
     faifocode_read_marker_tests
     faifocode_leader_context_budget_tests
+    faifocode_worktree_setup_host_tests
+    faifocode_worktree_setup_team_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
     faifocode_daemon_context_relay_tests
@@ -410,6 +412,28 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endforeach()
     endif()
 endif()
+# On-demand worktree setup: the plan and its script, then the host with real processes here
+# and a Runner the test plays, and a team whose worktrees are set up by themselves. Windows runs
+# what reads and refuses a setup; the cases that run one need /bin/sh.
+faifocode_add_daemon_test(faifocode_worktree_setup_plan_tests WorktreeSetupPlanTest.cpp)
+target_sources(faifocode_worktree_setup_plan_tests PRIVATE WorktreeSetupFixture.h)
+faifocode_add_daemon_test(faifocode_worktree_setup_host_tests WorktreeSetupHostTest.cpp)
+target_sources(faifocode_worktree_setup_host_tests PRIVATE
+    WorktreeSetupFixture.h ManagedTaskRemoteJoined.h RemoteJobsRunnerEnd.cpp
+    RemoteJobsRunnerEnd.h)
+target_link_libraries(faifocode_worktree_setup_host_tests PRIVATE
+    faifocode_runner_pairing faifocode_control_crypto_primitives)
+add_dependencies(faifocode_worktree_setup_host_tests faifocode_job_executor)
+faifocode_add_daemon_test(faifocode_worktree_setup_team_tests WorktreeSetupTeamTest.cpp)
+target_sources(faifocode_worktree_setup_team_tests PRIVATE WorktreeSetupFixture.h)
+add_dependencies(faifocode_worktree_setup_team_tests faifocode_job_executor)
+if(WIN32)
+    # The MCP server against a pipe that reports its reply before the request's write.
+    faifocode_add_daemon_test(faifocode_agent_mcp_pipe_tests AgentMcpPipeTest.cpp)
+    add_dependencies(faifocode_agent_mcp_pipe_tests faifoengine)
+    target_compile_definitions(faifocode_agent_mcp_pipe_tests PRIVATE
+        FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
+endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
     faifocode_add_daemon_test(faifocode_linux_probe_wait_tests LinuxProbeWaitTest.cpp)
@@ -485,6 +509,8 @@ faifocode_add_daemon_test(faifocode_team_risk_policy_tests TeamRiskPolicyTest.cp
 faifocode_add_daemon_test(faifocode_team_routing_tools_tests TeamRoutingToolsTest.cpp)
 faifocode_add_daemon_test(faifocode_team_review_policy_tests TeamReviewPolicyTest.cpp)
 faifocode_add_daemon_test(faifocode_team_finding_resolution_tests TeamFindingResolutionTest.cpp)
+# T-13: the one question for the severities of a verdict without a readable block.
+faifocode_add_daemon_test(faifocode_team_severities_tests TeamSeveritiesTest.cpp)
 faifocode_add_daemon_test(faifocode_team_finding_routing_tests TeamFindingRoutingTest.cpp)
 faifocode_add_daemon_test(faifocode_team_protocol_tests TeamProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckoutTest.cpp)
