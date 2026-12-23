@@ -1,11 +1,16 @@
 #pragma once
 
 #include "terminal/PtyProcess.h"
+#include "terminal/TerminalCommandLog.h"
+#include "terminal/TerminalLineMap.h"
+#include "terminal/TerminalOsc.h"
 
 #include <QByteArray>
 #include <QObject>
 #include <QString>
 #include <QVector>
+
+#include <optional>
 
 #include <vterm.h>
 
@@ -72,6 +77,22 @@ class TerminalSession final : public QObject {
     [[nodiscard]] QString textInColumns(int absoluteRow, int firstColumn, int lastColumn,
                                         QVector<int>* columns = nullptr) const;
     [[nodiscard]] QString lineText(int absoluteRow, bool trimTrailing = true) const;
+
+    // What the shell's marks (OSC 133 and OSC 7) say; see docs/architecture.md. They are program
+    // output: show them, but never run, open or send something only because of them.
+    //
+    // The shell's directory: the one it was started in until it names one, and empty while it is
+    // on another computer. The path is not checked.
+    [[nodiscard]] QString currentDirectory() const;
+    // The commands still in the scrollback, oldest first. Empty when the shell prints no marks.
+    [[nodiscard]] QVector<TerminalCommand> commands() const;
+
+    // A line keeps its id while output scrolls it, until linesMoved says otherwise. Remember ids
+    // instead of rows, and apply the map of every linesMoved to them. Both return -1 for a line
+    // that is not kept, and for every line while the alternate screen shows.
+    [[nodiscard]] qint64 lineAt(int absoluteRow) const;
+    [[nodiscard]] int rowOfLine(qint64 line) const;
+
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);
     // One of the 16 ANSI colours (0-15). Cells keep the index, so the next paint of existing
@@ -90,6 +111,11 @@ class TerminalSession final : public QObject {
     void statusMessageRequested(const QString& message);
     void started();
     void exited(int exitCode);
+    // These four come after a whole piece of output was read, so slots may use the session.
+    void currentDirectoryChanged(const QString& directory);
+    void commandsChanged();
+    void commandFinished(const faifocode::TerminalCommand& command);
+    void linesMoved(const faifocode::TerminalLineMap& map);
 
   private:
     static void outputCallback(const char* bytes, size_t length, void* user);
@@ -101,10 +127,25 @@ class TerminalSession final : public QObject {
     static int scrollbackPushCallback(int columns, const VTermScreenCell* cells, void* user);
     static int scrollbackPopCallback(int columns, VTermScreenCell* cells, void* user);
     static int scrollbackClearCallback(void* user);
+    static int oscCallback(int command, VTermStringFragment fragment, void* user);
 
     void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
+
+    // TerminalSessionMarks.cpp
+    void forgetHistory();
+    void readPromptMark(const TerminalPromptMark& mark);
+    void noteErasedScreen(const VTermRect& damage);
+    void resizeScreen();
+    void resetMarks();
+    void closeRunningCommand();
+    void emitMarkChanges();
+    [[nodiscard]] qint64 firstScreenLine() const { return firstLine_ + history_.size(); }
+    [[nodiscard]] TerminalCommandLog::Position cursorLine() const;
+    [[nodiscard]] TerminalLineMap::Screen primaryScreen() const;
+    [[nodiscard]] QString typedCommand(TerminalCommandLog::Position end) const;
+    [[nodiscard]] TerminalCommand describe(const TerminalCommandLog::Record& record) const;
 
     PtyProcess process_;
     VTerm* terminal_{nullptr};
@@ -123,6 +164,17 @@ class TerminalSession final : public QObject {
     bool synchronizedOutput_{false};
     bool contentChangePending_{false};
     QByteArray synchronizedOutputScan_;
+
+    qint64 firstLine_{0}; // Id of row 0
+    TerminalOscReader osc_;
+    TerminalCommandLog commands_;
+    std::optional<QString> reportedDirectory_;
+    QString announcedDirectory_;
+    QVector<TerminalLineMap> movedLines_;
+    bool resizing_{false};
+    int pushedRows_{0};
+    int poppedRows_{0};
+
     // While set, what libvterm would send is stored here instead.
     QByteArray* capturedOutput_{nullptr};
 };

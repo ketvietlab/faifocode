@@ -24,6 +24,15 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+## Shell integration
+
+`terminal/shellIntegration` (boolean, `true` by default) starts zsh, bash and fish with a script that
+tells the terminal where each prompt, command and output is and which directory the shell is in. No
+startup file of the user's is changed. Set it to `false` to start the plain login shell. It applies
+to terminals started afterwards, has no control in Settings yet, and does not change how the
+terminal reads the marks a shell prints by itself. A FaifoTerm profile's command gets the script only
+when it is just zsh, bash or fish, with no options besides `-l` and `-i`.
+
 ## FaifoTerm profiles
 
 FaifoTerm keeps its settings in its own `QSettings` domain, apart from the editor's. A profile

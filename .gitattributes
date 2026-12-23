@@ -5,3 +5,6 @@
 # cmd.exe reads batch files unreliably with LF line endings.
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Raw terminal output, replayed byte for byte.
+/core/tests/fixtures/shell-sessions/*.session -text -whitespace
