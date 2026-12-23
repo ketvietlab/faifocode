@@ -1,4 +1,5 @@
 #include "AgentTestFixture.h"
+#include "LocalJobSupport.h"
 #include "TestPaths.h"
 #include "WorktreeSetupFixture.h"
 #include "storage/BackgroundTaskLedger.h"
@@ -217,6 +218,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // while the members already have their assignments.
     void oneApprovalSetsUpTheWorktreeOfEveryTask() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r({}, "ask", 3);
         QVERIFY(r.approve());
         QStringList trees;
@@ -255,6 +257,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // Without an approval the task goes on and the user is told once for each content.
     void anUnapprovedSetupIsLeftOutAndSaidOnce() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r({}, "ask", 4);
         const auto notices = [&] {
             QStringList all;
@@ -323,6 +326,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // The configuration is the one of the commit the task started at.
     void theBaseBranchMayMoveOn() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r;
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.first());
@@ -350,6 +354,7 @@ class WorktreeSetupTeamTest final : public QObject {
     }
     void aChangedWorktreeNeedsTheMembersPermission() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         QFETCH(QString, policy);
         QFETCH(QString, change);
         QFETCH(QString, decision);
@@ -391,6 +396,7 @@ class WorktreeSetupTeamTest final : public QObject {
 
     void aFailedSetupWakesTheMemberWithItsLog() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r(
             "version: 1\nsetup:\n  steps:\n    - name: Install\n"
             "      run: if [ -e .git ] && [ ! -e fine ]; then echo no-such-package; exit 7; fi\n");
@@ -413,6 +419,7 @@ class WorktreeSetupTeamTest final : public QObject {
 
     void aStoppedSetupWakesNobody() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r;
         const auto member = r.developer.first();
         QVERIFY(r.approve());
@@ -435,6 +442,7 @@ class WorktreeSetupTeamTest final : public QObject {
     }
     void aRemovedWorktreeEndsItsSetup() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         QFETCH(QString, at);
         Rig r;
         const auto member = r.developer.first();
@@ -475,6 +483,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // is told, and the user's approval is still there.
     void aRestartEndsAWaitingSetup() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r;
         const auto member = r.developer.first();
         QVERIFY(r.approve(false)); // holds the machine's turn
@@ -503,6 +512,7 @@ class WorktreeSetupTeamTest final : public QObject {
     }
     void anAssignmentAfterARestartSaysWhetherTheSetupRuns() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         QFETCH(QByteArray, config);
         QFETCH(bool, approved);
         Rig r(config == "-" ? QByteArray() : config, "ask", 2);
@@ -542,6 +552,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // A restart ended the setup before it was done, so the task's next owner gets one.
     void aRestartedSetupGoesToTheNextOwner() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r({}, "ask", 2);
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.at(0));
@@ -567,6 +578,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // they had approved. The branch going back to it sets nothing up.
     void aWithdrawnEarlierVersionSetsUpNoTask() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r;
         const auto member = r.developer.first();
         QVERIFY(r.approve());
@@ -589,6 +601,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // The new owner's job takes the place of the previous one's, which wakes nobody.
     void aHandoverGivesTheSetupToTheNewOwner() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        REQUIRE_LOCAL_JOBS();
         Rig r({}, "ask", 2);
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.at(0));
