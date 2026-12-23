@@ -18,6 +18,14 @@ class TerminalLineMap final {
         int columns{0};
     };
 
+    // The lines from `from` up to the next block went to `to` and on, or are gone when it is -1.
+    struct Block final {
+        qint64 from{0};
+        qint64 to{0};
+    };
+
+    // Whole lines moved without a reflow; the last block goes to the end.
+    [[nodiscard]] static TerminalLineMap moved(const QVector<Block>& blocks);
     // The lines from `firstLine` on were erased.
     [[nodiscard]] static TerminalLineMap erased(qint64 firstLine);
     // A resize moved the first `pushed` rows of `before`, whose top line was `firstLine`, to the
@@ -29,6 +37,8 @@ class TerminalLineMap final {
     [[nodiscard]] qint64 map(qint64 line, int* column = nullptr) const;
     // The line after the one that now holds the end of `line`.
     [[nodiscard]] qint64 end(qint64 line) const;
+    // Whether every line from firstMovedLine() on is gone.
+    [[nodiscard]] bool isErased() const noexcept { return lines_.isEmpty(); }
     // Lines above this one stayed where they were.
     [[nodiscard]] qint64 firstMovedLine() const noexcept { return firstMoved_; }
 

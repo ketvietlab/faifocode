@@ -16,7 +16,9 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPointer>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTabWidget>
@@ -339,6 +341,50 @@ class TerminalPaneWindowTest final : public QObject {
         showAll->click();
         QVERIFY(!window.currentPanes()->isZoomed());
         QVERIFY(!showAll->isVisible());
+    }
+
+    void marksBelongToTheFocusedPane() {
+        TerminalWindow window(folder_.path());
+        QVERIFY(show(window));
+        TerminalTab* left = window.currentTab();
+        TerminalTab* right = split(window, QStringLiteral("Split Right"));
+        QVERIFY(right != nullptr);
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("terminalBookmarksMenu"));
+        QVERIFY(menu != nullptr);
+        const auto listed = [menu] {
+            emit menu->aboutToShow();
+            QStringList names;
+            for (const QAction* action : menu->actions())
+                if (action->property("terminalBookmark").isValid())
+                    names.append(action->text());
+            return names;
+        };
+
+        trigger(window, QStringLiteral("Insert Bookmark"));
+        QCOMPARE(right->view()->bookmarks().size(), 1);
+        QVERIFY(left->view()->bookmarks().isEmpty());
+        trigger(window, QStringLiteral("Left"));
+        QCOMPARE(window.currentTab(), left);
+        QCOMPARE(listed(), QStringList{QStringLiteral("No Bookmarks")});
+        left->view()->insertBookmark(QStringLiteral("left run"));
+        QCOMPARE(listed(), QStringList{QStringLiteral("left run")});
+        QCOMPARE(right->view()->bookmarks().size(), 1);
+
+        // Both panes have scrolled past their bookmark; the jump moves the focused one only.
+        for (const TerminalTab* pane : {left, right})
+            sessionOf(pane)->feedOutput(QByteArray("line\r\n").repeated(200));
+        const auto* leftBar = left->view()->verticalScrollBar();
+        const auto* rightBar = right->view()->verticalScrollBar();
+        QTRY_VERIFY(leftBar->maximum() > 100 && rightBar->maximum() > 100);
+        trigger(window, QStringLiteral("Jump to Previous Bookmark"));
+        QVERIFY(leftBar->value() < leftBar->maximum());
+        QCOMPARE(rightBar->value(), rightBar->maximum());
+
+        trigger(window, QStringLiteral("Right"));
+        QCOMPARE(window.currentTab(), right);
+        QVERIFY(!listed().contains(QStringLiteral("left run")));
+        trigger(window, QStringLiteral("Jump to Previous Bookmark"));
+        QVERIFY(rightBar->value() < rightBar->maximum());
     }
 
     void shortcutsDoNotCollide() {

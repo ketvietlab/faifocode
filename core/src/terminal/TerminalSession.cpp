@@ -24,7 +24,7 @@ TerminalSession::TerminalSession(QObject* parent)
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
-        nullptr,
+        &TerminalSession::moveRectCallback,
         &TerminalSession::cursorCallback,
         &TerminalSession::propertyCallback,
         &TerminalSession::bellCallback,
@@ -407,6 +407,9 @@ int TerminalSession::resizeCallback(int, int, void*) { return 1; }
 int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
                                             void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (!session->keepScrolledRows_) {
+        return 1;
+    }
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));

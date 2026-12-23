@@ -62,6 +62,7 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --demo --light --marks --menu=terminalBookmarksMenu --screenshot=bookmarks.png
 FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
 FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
@@ -78,8 +79,9 @@ capture shows where the menus open.
 (`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
-the first tab. `--app-menu` draws the application menu into the capture with the
-kit, because macOS draws the real one outside the window. The prompt and tab titles
+the first tab. `--marks` adds a mark and two bookmarks to its commands; `--menu` then also takes
+`terminalMarksMenu` and `terminalBookmarksMenu`. `--app-menu` draws the application menu into the
+capture with the kit, because macOS draws the real one outside the window. The prompt and tab titles
 come from your own shell, so captures show your user and host name: do not commit them. For a capture that can be shared, run with
 `SHELL=/bin/sh` and a `HOME` whose `.profile` sets `PS1='$ '`.
 

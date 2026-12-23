@@ -21,9 +21,12 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QHash>
 #include <QInputMethodEvent>
 #include <QInputMethodQueryEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
@@ -51,6 +54,8 @@ class TerminalAppTest final : public QObject {
     void interfaceZoomPersistsWithoutChangingTerminalText();
     void showsTheFaifoTermName();
     void aboutUsesTheKitDialog();
+    void markMenusHaveKeysOfTheirOwn();
+    void namesABookmark();
     void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
     void inputMethodsRewriteTheWordBeingTyped_data();
@@ -275,6 +280,48 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     about->trigger();
     QCOMPARE(title, QStringLiteral("About FaifoTerm"));
     QVERIFY2(body.contains(QStringLiteral("Porto Faifo Symbols")), qPrintable(body));
+}
+
+void TerminalAppTest::markMenusHaveKeysOfTheirOwn() {
+    TerminalWindow window(QDir::tempPath());
+    for (const char* name : {"terminalMarksMenu", "terminalBookmarksMenu"})
+        QVERIFY(window.findChild<QMenu*>(QLatin1StringView(name)) != nullptr);
+    QHash<QKeySequence, QString> owners;
+    for (const QAction* action : window.findChildren<QAction*>()) {
+        for (const QKeySequence& keys : action->shortcuts()) {
+            QVERIFY2(!owners.contains(keys),
+                     qPrintable(QStringLiteral("%1: %2 and %3")
+                                    .arg(keys.toString(), owners.value(keys), action->text())));
+            owners.insert(keys, action->text());
+        }
+    }
+    QCOMPARE(owners.value(QKeySequence(QStringLiteral("Ctrl+U"))), QStringLiteral("Mark"));
+}
+
+void TerminalAppTest::namesABookmark() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    // The dialog submits through a shortcut, which only an active window gets.
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    TerminalView* view = window.currentTab()->view();
+    bool submitted = false;
+    QTimer::singleShot(0, &window, [&window, &submitted] {
+        auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("textDialog"));
+        auto* field = window.findChild<QLineEdit*>(QStringLiteral("textField"));
+        if (dialog == nullptr || field == nullptr)
+            return;
+        QTest::keyClicks(field, "Green run");
+        QTest::keyClick(field, Qt::Key_Return);
+        submitted = !dialog->isOpen();
+        // A dialog that ignored Return would wait forever; Escape ends the case.
+        if (!submitted)
+            QTest::keyClick(dialog, Qt::Key_Escape);
+    });
+    view->insertNamedBookmark();
+    QVERIFY(submitted);
+    QCOMPARE(view->bookmarks().size(), 1);
+    QCOMPARE(view->bookmarks().constFirst().name, QStringLiteral("Green run"));
 }
 
 void TerminalAppTest::drawsTheTerminalInPortoFaifoMono() {
