@@ -9,6 +9,7 @@
 #include "FaifoAppearance.h"
 
 #include <QApplication>
+#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QMainWindow>
 #include <QMouseEvent>
@@ -139,6 +140,13 @@ bool OneBandHeader::isDragArea(const QPoint& position) const {
     return false;
 }
 
+void OneBandHeader::setEndsInTabRow(const bool tabRow) {
+    if (tabRow == endsInTabRow_)
+        return;
+    endsInTabRow_ = tabRow;
+    emit endSurfaceChanged(tabRow);
+}
+
 void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
     if (tabs == nullptr)
         return;
@@ -153,12 +161,12 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
         auto* layout = new QHBoxLayout(holder);
         layout->setSpacing(0);
         layout->setContentsMargins(0, 0, 0, 0);
-        if (corner != nullptr) {
+        if (corner != nullptr)
             layout->addWidget(corner, 0, Qt::AlignVCenter);
-            corner->show();
-        }
         tabs->setCornerWidget(holder, Qt::TopRightCorner);
-        holder->show();
+        // setCornerWidget hides the widget it replaces, here the corner now inside the holder.
+        if (corner != nullptr)
+            corner->show();
         tabs->setProperty("captionReserve", QVariant::fromValue(holder));
         auto* drag = new TabRowDrag(this, holder);
         holder->installEventFilter(drag);
@@ -173,8 +181,10 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
     holder->layout()->setContentsMargins(margins);
     holder->setMinimumHeight(height);
     tabs->tabBar()->setMinimumHeight(height);
-    // QTabWidget lays out its corner and tab bar again only when told its hints changed.
+    // QTabWidget lays out its corner and tab bar again only when told its hints changed. It
+    // hides the corner it replaces even when that is the holder itself.
     tabs->setCornerWidget(holder, Qt::TopRightCorner);
+    holder->show();
 }
 
 void OneBandHeader::schedule() {
@@ -189,6 +199,28 @@ void OneBandHeader::schedule() {
 
 bool OneBandHeader::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
+    // A window that holds the keyboard nowhere (at start, and after a menu closes) has Qt give
+    // it to the first control, which is in the band: nobody asked for that ring.
+    case QEvent::FocusIn:
+    case QEvent::FocusOut: {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget == nullptr || widget->window() != window_ ||
+            (widget->objectName() != QStringLiteral("appMenuButton") &&
+             widget->objectName() != QStringLiteral("sidebarToggle")))
+            break;
+        const auto reason = static_cast<QFocusEvent*>(event)->reason();
+        const bool passing =
+            reason == Qt::ActiveWindowFocusReason || reason == Qt::PopupFocusReason;
+        if (event->type() == QEvent::FocusOut) {
+            if (!passing)
+                keyboardFocus_ = nullptr;
+        } else if (!passing) {
+            keyboardFocus_ = widget;
+        } else if (keyboardFocus_ != widget) {
+            widget->clearFocus();
+        }
+        break;
+    }
     case QEvent::Show:
     case QEvent::Hide:
     case QEvent::Resize:

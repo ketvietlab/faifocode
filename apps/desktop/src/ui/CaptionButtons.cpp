@@ -114,11 +114,20 @@ CaptionButtons::CaptionButtons(QWidget* parent)
 
 void CaptionButtons::setMaximized(const bool maximized) { maximize_->setRestores(maximized); }
 
+void CaptionButtons::setOnTabRow(const bool onTabRow) {
+    if (onTabRow == onTabRow_)
+        return;
+    onTabRow_ = onTabRow;
+    update();
+    for (auto* each : {minimize_, maximize_, close_})
+        each->update();
+}
+
 void CaptionButtons::paintEvent(QPaintEvent*) {
-    // The page surface and the rule beneath it, as every row this sits at the end of.
+    // The surface of the row this sits at the end of, and the rule beneath it.
     const auto theme = faifo::Appearance::instance().theme();
     QPainter painter(this);
-    painter.fillRect(rect(), faifo::Tokens::color(u"page-bg", theme));
+    painter.fillRect(rect(), faifo::Tokens::color(onTabRow_ ? u"panel-bg" : u"page-bg", theme));
     painter.fillRect(QRect(0, height() - 1, width(), 1),
                      faifo::Tokens::color(u"panel-border", theme));
 }

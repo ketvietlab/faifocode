@@ -81,6 +81,8 @@ TitleBand::TitleBand(const Surface surface, QWidget* parent)
       menu_(new faifo::IconButton(appMenuIcon(), tr("Menu"), this)) {
     setObjectName(QStringLiteral("titleBand"));
     toggle_->setObjectName(QStringLiteral("sidebarToggle"));
+    // As on macOS: a click leaves the keyboard where it was.
+    toggle_->setFocusPolicy(Qt::TabFocus);
     connect(toggle_, &QAbstractButton::clicked, this, &TitleBand::sidebarToggleClicked);
     menu_->setObjectName(QStringLiteral("appMenuButton"));
     // Reached with Tab; a click leaves the keyboard where it was, so Esc returns there.

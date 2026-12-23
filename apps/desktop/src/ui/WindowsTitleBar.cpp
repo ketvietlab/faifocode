@@ -57,6 +57,7 @@ WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
     };
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, takeRoom);
     connect(header, &OneBandHeader::changed, this, [this] { place(); });
+    connect(header, &OneBandHeader::endSurfaceChanged, buttons_, &CaptionButtons::setOnTabRow);
     takeRoom();
     place();
 }

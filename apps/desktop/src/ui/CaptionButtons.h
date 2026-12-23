@@ -48,6 +48,8 @@ class CaptionButtons final : public QWidget {
     [[nodiscard]] CaptionButton* maximizeButton() const { return maximize_; }
     [[nodiscard]] CaptionButton* closeButton() const { return close_; }
     void setMaximized(bool maximized);
+    // Over a tab widget's row the buttons take its panel surface instead of the page's.
+    void setOnTabRow(bool onTabRow);
 
   protected:
     void paintEvent(QPaintEvent* event) override;
@@ -57,6 +59,7 @@ class CaptionButtons final : public QWidget {
     CaptionButton* minimize_;
     CaptionButton* maximize_;
     CaptionButton* close_;
+    bool onTabRow_{false};
 };
 
 // Three lines (☰): the kit has no menu glyph yet. The kit's buttons tint it like their own.

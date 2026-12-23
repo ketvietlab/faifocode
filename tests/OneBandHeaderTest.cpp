@@ -9,6 +9,8 @@
 #include "FaifoButton.h"
 
 #include <QAction>
+#include <QFile>
+#include <QFocusEvent>
 #include <QMenu>
 #include <QMenuBar>
 #include <QScopeGuard>
@@ -16,6 +18,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace faifocode;
 using namespace title_band_test;
@@ -297,6 +300,134 @@ class OneBandHeaderTest final : public QObject {
             if (toggle == nullptr || !toggle->isEnabled())
                 break;
             toggle->trigger();
+        }
+    }
+
+    // The room for the window buttons goes into the tab rows' corners, which have buttons of
+    // their own: they stay shown and take clicks, with many tabs at the narrowest window.
+    void tabRowsKeepTheirButtons() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(window.minimumWidth(), 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(openScreen(window, QStringLiteral("atlas")));
+        auto* header = window.findChild<OneBandHeader*>();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
+        auto* add = window.findChild<QAbstractButton*>(QStringLiteral("atlasNewTabButton"));
+        QAction* toggle = action(window, "toggleSidebarAction");
+        QVERIFY(header && tabs && add && toggle);
+        // With the sidebar, without it, and with it again: the row takes and gives back room.
+        for (int round = 0; round < 3; ++round) {
+            settle();
+            QTRY_VERIFY(add->isVisible());
+            QTRY_COMPARE(window.childAt(inWindow(add).center()), add);
+            QVERIFY(inWindow(add).bottom() >= bandHeight() ||
+                    inWindow(add).right() < window.width() - header->rightRoom());
+            const int count = tabs->count();
+            QTest::mouseClick(add, Qt::LeftButton);
+            QCOMPARE(tabs->count(), count + 1);
+            for (int more = 0; more < 4; ++more)
+                QTest::mouseClick(add, Qt::LeftButton);
+            toggle->trigger();
+        }
+
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<AgentWorkspaceView*>();
+        QVERIFY(agent);
+        QFile file(repository_.filePath(QStringLiteral("notes.txt")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        window.resize(1200, 700);
+        emit agent->fileOpenRequested(QUrl::fromLocalFile(file.fileName()).toString());
+        for (const char* name :
+             {"agentDetailOpenContent", "agentDetailOpenTabs", "agentDetailHidePane"}) {
+            auto* each = window.findChild<QAbstractButton*>(QLatin1String(name));
+            QVERIFY2(each, name);
+            QTRY_VERIFY2(each->isVisible(), name);
+            QTRY_COMPARE(window.childAt(inWindow(each).center()), each);
+            QTRY_VERIFY2(inWindow(each).right() < window.width() - header->rightRoom(), name);
+        }
+    }
+
+    // The window buttons take the surface of the row they end, so the band reads as one.
+    void windowButtonsMatchTheRowTheyEnd_data() {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+    void windowButtonsMatchTheRowTheyEnd() {
+        QFETCH(bool, dark);
+        ThemeManager theme(*qApp);
+        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+        const auto reset = qScopeGuard([&theme] { theme.setMode(ThemeManager::Mode::Light); });
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1200, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* header = window.findChild<OneBandHeader*>();
+        QVERIFY(header);
+        // One pixel of the row just before the buttons, and one of the buttons' own corner.
+        const auto difference = [&window, header] {
+            const QImage drawn = window.grab().toImage();
+            const qreal ratio = drawn.devicePixelRatio();
+            const auto at = [&drawn, ratio](const int x) {
+                return drawn.pixelColor(qRound(x * ratio), qRound(2 * ratio)).name();
+            };
+            const QString row = at(window.width() - header->rightRoom() - 2);
+            const QString buttons = at(window.width() - 2);
+            return row == buttons ? QString() : row + u' ' + buttons;
+        };
+        settle();
+        QTRY_COMPARE(difference(), QString());
+        QVERIFY(openScreen(window, QStringLiteral("atlas")));
+        settle();
+        QTRY_COMPARE(difference(), QString());
+        // A conversation with its content pane: the header is a view of its own, so compare
+        // with the pane's tab row.
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<AgentWorkspaceView*>();
+        QVERIFY(agent);
+        QFile file(repository_.filePath(QStringLiteral("surface.txt")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        emit agent->fileOpenRequested(QUrl::fromLocalFile(file.fileName()).toString());
+        QTRY_VERIFY(window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"))->isVisible());
+        settle();
+        QTRY_COMPARE(difference(), QString());
+    }
+
+    // Nobody takes the keyboard into the band by opening the window or a menu.
+    void bandButtonsTakeTheKeyboardOnlyWhenAskedTo() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        TitleBand* band = window.findChild<ActivityBar*>()->titleBand();
+        const auto inBand = [band] {
+            const QWidget* focused = QApplication::focusWidget();
+            return focused != nullptr &&
+                   (focused == band->menuButton() || focused == band->sidebarToggle());
+        };
+        settle();
+        QVERIFY(!inBand());
+        for (QAbstractButton* button : {band->menuButton(), band->sidebarToggle()}) {
+            if (QWidget* focused = QApplication::focusWidget())
+                focused->clearFocus();
+            button->setFocus(Qt::ActiveWindowFocusReason);
+            QVERIFY(!button->hasFocus());
+            // Tab takes it there, and leaving the window and coming back keeps it.
+            button->setFocus(Qt::TabFocusReason);
+            QVERIFY(button->hasFocus());
+            QFocusEvent out(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+            QApplication::sendEvent(button, &out);
+            QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+            QApplication::sendEvent(button, &in);
+            QVERIFY(button->hasFocus());
         }
     }
 

@@ -644,19 +644,30 @@ the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar an
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
 
-On Windows the Pro main window is one 44-point band of the same kind (`ui/WindowsTitleBar`),
-with no title bar and no menu row. The same `TitleBand` is led by a ☰ button and the sidebar
-toggle; the screen's own row (the conversation header, the content tabs beside Chat, or the Atlas
-tabs) sits in the band, and Minimize, Maximize and Close are at the top right. Each row that
-reaches that corner keeps their width clear (`updateTopBand`, `reserveTabRow`).
-The buttons are the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's
-overlay buttons sit under native child views, act on press and do not repaint with the app theme.
-`WindowsTitleBar` keeps Qt's window flags for the frame and answers the hit tests itself, for the
-top resize edge, the empty band and Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The menu
-bar stays on the window with no height, so shortcuts, Alt mnemonics, the command palette and
-schedules keep one source; ☰, a lone Alt and F10 open the same menus in a popup (`ui/AppMenu`).
-Full screen hides the window buttons. Other platforms, the Lite app, terminal windows and dialogs
-keep their own title bars.
+On Windows the Pro main window is one 44-point band of the same kind, with no title bar and no
+menu row. One runtime value chooses how the window draws its top (`HeaderStyle` in
+`ui/OneBandHeader`): the system's title bar and menu bar, the macOS band above, or the menu
+layout, which is the default on Windows. The menu layout does not depend on the platform and is
+split in two:
+
+- `OneBandHeader` holds what any platform can share. The same `TitleBand` is led by a ☰ button
+  and the sidebar toggle; the screen's own row (the conversation header, the content tabs beside
+  Chat, or the Atlas tabs) sits in the band. The window buttons may take room at either end
+  (`setButtonsRoom`, changeable while the window is open), and each row that reaches them keeps
+  it clear (`updateTopBand`, `reserveTabRow`). `isDragArea` says whether a point of the band is
+  empty, which moves the window, or a control. The menu bar stays on the window with no height,
+  so shortcuts, Alt mnemonics, the command palette and schedules keep one source; ☰, a lone Alt
+  and F10 open the same menus in a popup (`ui/AppMenu`). The band's buttons hold the keyboard
+  only when Tab or a shortcut takes it there.
+- `WindowsTitleBar` is the Windows frame: Qt's window flags keep the borders and shadow, and it
+  draws Minimize, Maximize and Close at the top right and answers the native hit tests, for the
+  top resize edge and for Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The buttons are
+  the app's own (`ui/CaptionButtons`, kit tokens, 46 points wide each): Qt's overlay buttons
+  sit under native child views, act on press and do not repaint with the app theme. They take
+  the surface of the row they end, which is a tab row's or the page's.
+
+Full screen hides the window buttons and takes their room back. Linux, the Lite app, terminal
+windows and dialogs keep their own title bars.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while

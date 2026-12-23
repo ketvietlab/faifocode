@@ -1182,6 +1182,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   method, an Agent Workspace turn with a provider, and an opened Atlas in its WebView.
   Known display fault left open: the signed-out Connections illustration still shows the former
   product name. Off macOS the app repaints its machine name and quick search keys.
+  Since that check the Pro main window draws one 44-point band in place of the native title bar
+  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)).
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device

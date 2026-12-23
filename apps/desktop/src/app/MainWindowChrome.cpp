@@ -73,6 +73,7 @@ void MainWindow::updateTopBand() {
                          agentDetailPane_ != nullptr && agentDetailPane_->isVisibleTo(this);
     header_->reserveTabRow(agentDetailTabs_, content ? reserved : 0);
     header_->reserveTabRow(atlasTabs_, atlas && shown ? reserved : 0);
+    header_->setEndsInTabRow(content || (atlas && shown));
     if (agentWorkspace_ != nullptr) {
         agentWorkspace_->setTitleBand(
             {{QStringLiteral("leading"), !shown},

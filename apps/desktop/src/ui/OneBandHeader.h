@@ -56,8 +56,12 @@ class OneBandHeader final : public QObject {
     // Keeps the right of a tab widget's tab row clear and makes the row as tall as the band;
     // 0 gives the row back. Its empty space then moves the window.
     void reserveTabRow(QTabWidget* tabs, int room);
+    // Says the row under the right end of the band is a tab widget's, which has the panel
+    // surface where the other rows have the page's; the window buttons there match it.
+    void setEndsInTabRow(bool tabRow);
 
   signals:
+    void endSurfaceChanged(bool tabRow);
     // Something was shown, hidden or resized: the shell decides again what reaches the top.
     void changed();
     // The room at either end is not what it was.
@@ -72,6 +76,9 @@ class OneBandHeader final : public QObject {
     QMainWindow* window_;
     AppMenu* appMenu_;
     QPointer<QWidget> buttons_;
+    // The band button the keyboard was taken to on purpose.
+    QPointer<QWidget> keyboardFocus_;
+    bool endsInTabRow_{false};
     int leftRoom_{0};
     int rightRoom_{0};
     bool scheduled_{false};
