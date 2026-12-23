@@ -21,6 +21,7 @@ MachineWatch::MachineWatch(remote::DaemonClient* daemon, QObject* parent)
         return;
     connect(daemon, &remote::DaemonClient::readyChanged, this, [this](const bool ready) {
         sent_ = {};
+        held_ = false;
         reported_ = false;
         // Whatever happened while the connection was down was not reported. Reading waits until
         // the machine watches again, so a change made meanwhile is not missed or read twice.
@@ -36,7 +37,7 @@ MachineWatch::MachineWatch(remote::DaemonClient* daemon, QObject* parent)
 }
 
 MachineWatch::~MachineWatch() {
-    if (!sent_.isEmpty() && daemon_ && daemon_->isReady())
+    if (held_ && daemon_ && daemon_->isReady())
         daemon_->call(QStringLiteral("fs.unwatch"), {}, {}, -1, {});
 }
 
@@ -74,6 +75,7 @@ void MachineWatch::send() {
     if (wanted == sent_)
         return;
     sent_ = wanted;
+    held_ = true;
     const bool reread = std::exchange(reread_, false);
     auto type = QStringLiteral("fs.watch");
     auto request = wanted;

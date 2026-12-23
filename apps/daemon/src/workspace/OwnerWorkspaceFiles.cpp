@@ -57,6 +57,8 @@ QJsonObject outsideWorkspace() {
 
 OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
     for (const auto& root : roots) {
+        if (!rootInPlace(root))
+            continue;
         const QString canonical = path_links::resolvedPath(root);
         if (!canonical.isEmpty() && !roots_.contains(canonical))
             roots_.append(canonical);
@@ -76,6 +78,12 @@ bool OwnerWorkspaceFiles::openRegular(const QString& target, QFile* file) const 
     return !outermost.isEmpty() &&
            workspace_file_access::openBeneath(outermost, target.mid(outermost.size()), file,
                                               &size) == workspace_file_access::OpenResult::Opened;
+}
+
+bool OwnerWorkspaceFiles::rootInPlace(const QString& root) {
+    // Qt does not resolve a Windows junction, so the folder itself is looked at as well.
+    return !root.isEmpty() && QFileInfo(root).canonicalFilePath() == root &&
+           !path_links::isLink(root);
 }
 
 bool OwnerWorkspaceFiles::handles(const QString& type) {

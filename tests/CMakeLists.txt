@@ -10,6 +10,8 @@ if(WIN32)
     else()
         add_compile_definitions(FAIFOCODE_SCRIPT_LAUNCHER="") # no interpreter: those tests are disabled
     endif()
+    # Built by tests/daemon (TaskCommands.h).
+    add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 
 if(APPLE)
@@ -109,7 +111,7 @@ target_link_libraries(faifocode_interface_font_tests PRIVATE
 faifocode_add_gui_test(faifocode_background_task_transport_tests AgentBackgroundTaskTransportTest.cpp)
 target_link_libraries(faifocode_background_task_transport_tests PRIVATE Qt6::Test faifocode_ai)
 
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_gui_test(faifocode_managed_background_e2e_tests ManagedBackgroundEndToEndTest.cpp)
     target_link_libraries(faifocode_managed_background_e2e_tests PRIVATE
         Qt6::Test faifocode_ai faifocode_daemon_core)
@@ -234,6 +236,8 @@ target_link_libraries(faifocode_sidebar_filter_tests PRIVATE Qt6::Test faifocode
 faifocode_add_gui_test(faifocode_sidebar_repository_order_tests SidebarRepositoryOrderTest.cpp)
 target_link_libraries(faifocode_sidebar_repository_order_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
+target_include_directories(faifocode_sidebar_repository_order_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_gui_test(faifocode_sidebar_scale_tests SidebarScaleTest.cpp)
 target_link_libraries(faifocode_sidebar_scale_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
@@ -444,6 +448,20 @@ target_compile_definitions(faifocode_machine_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_end_to_end_tests faifocode_fixture_daemon)
 
+# Images from the composer to the same loopback daemon, and to a fake older one.
+faifocode_add_gui_test(faifocode_machine_image_send_tests MachineImageSendTest.cpp
+    FakeMachineBackend.h)
+target_include_directories(faifocode_machine_image_send_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_image_send_tests PRIVATE
+    Qt6::Test
+    faifocode_ai
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_image_send_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_image_send_tests faifocode_fixture_daemon)
+
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
 faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
 target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE
@@ -492,6 +510,32 @@ faifocode_add_gui_test(faifocode_schedule_window_tests ScheduleWindowTest.cpp)
 target_link_libraries(faifocode_schedule_window_tests PRIVATE Qt6::Test faifocode_desktop_support)
 
 add_subdirectory(daemon)
+
+# The GUI tests above that write script fixtures need the launcher too when only they are built.
+if(TARGET faifocode_script_launcher)
+    foreach(target IN ITEMS
+            faifocode_agent_shell_tests
+            faifocode_agent_tests
+            faifocode_conversation_attention_tests
+            faifocode_machine_end_to_end_tests
+            faifocode_managed_background_e2e_tests
+            faifocode_rate_limits_tests
+            faifocode_transcript_file_opening_tests
+            faifocode_working_line_tests)
+        if(TARGET ${target})
+            add_dependencies(${target} faifocode_script_launcher)
+        endif()
+    endforeach()
+endif()
+
+if(TARGET faifocode_task_command_fixture)
+    add_dependencies(faifocode_managed_background_e2e_tests faifocode_task_command_fixture)
+endif()
+
+# Its provider is a script fixture: like those in tests/daemon, it cannot run without the launcher.
+if(WIN32 AND NOT TARGET faifocode_script_launcher)
+    set_tests_properties(faifocode_managed_background_e2e_tests PROPERTIES DISABLED TRUE)
+endif()
 
 if(APPLE)
     add_test(

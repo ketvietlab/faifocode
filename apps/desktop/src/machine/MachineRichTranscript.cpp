@@ -1,5 +1,6 @@
 #include "machine/MachineRichTranscript.h"
 
+#include "ThisMachine.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -47,8 +48,9 @@ MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) 
     view_ = new AgentWorkspaceView(parent);
     view_->setObjectName(QStringLiteral("machineRichTranscript"));
     view_->setTranscriptOnly(
-        tr("This file is on the other machine. Open it there; this Mac cannot open, diff or "
-           "reveal it."));
+        tr("This file is on the other machine. Open it there; this %1 cannot open, diff or "
+           "reveal it.")
+            .arg(faifocode::remote::machineNoun()));
     view_->setMachineImageReader([this](const QJsonObject& request, const auto& reply) {
         if (session_ == nullptr)
             reply({}, tr("The other computer is not connected."));

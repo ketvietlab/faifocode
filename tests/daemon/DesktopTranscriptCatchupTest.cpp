@@ -492,6 +492,105 @@ class DesktopTranscriptCatchupTest final : public QObject {
         QVERIFY(desktop.historyState(path).value("error").toString().isEmpty());
     }
 
+    // A turn that starts or ends while the first page is read is newer than that page. Guidance
+    // goes to the turn that runs once it is installed, and an ended turn leaves nothing behind.
+    void turnChangedDuringTheFirstReadIsKept_data() {
+        QTest::addColumn<QString>("pageTurn");
+        QTest::addColumn<bool>("approval");
+        QTest::addColumn<QStringList>("changes");
+        QTest::addColumn<QString>("runningTurn");
+        QTest::newRow("started") << QString() << false << QStringList{"start"} << "turn-2";
+        QTest::newRow("ended") << "turn-1" << false << QStringList{"end"} << QString();
+        QTest::newRow("replaced") << "turn-1" << false << QStringList{"end", "start"} << "turn-2";
+        // Neither changes the turn, but the approval changes the state after the page.
+        QTest::newRow("unchanged") << "turn-1" << false << QStringList{} << "turn-1";
+        QTest::newRow("waiting for approval") << "turn-1" << true << QStringList{} << "turn-1";
+    }
+    void turnChangedDuringTheFirstReadIsKept() {
+        QFETCH(QString, pageTurn);
+        QFETCH(bool, approval);
+        QFETCH(QStringList, changes);
+        QFETCH(QString, runningTurn);
+        Environment env;
+        QVERIFY(writeToken(env.directory));
+        const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
+        rememberConversation(path, "a");
+        const QString state = pageTurn.isEmpty() ? "ready" : "running";
+        const QJsonObject request{{"approval_id", "a1"},
+                                  {"kind", "approval"},
+                                  {"request_type", "command"},
+                                  {"command", "make"},
+                                  {"revision", 1}};
+        qint64 cursor = 1;
+        bool read = false;
+        FakeDaemon* fake = nullptr;
+        FakeDaemon daemon(
+            env.directory.filePath("daemon.sock"),
+            [&](const QString& type, const QJsonObject&) -> QJsonObject {
+                if (type == "session.list")
+                    return {{"transcript_window_version", 1},
+                            {"sessions", QJsonArray{QJsonObject{{"session_id", "a"},
+                                                                {"worktree_path", path},
+                                                                {"session_generation", 1},
+                                                                {"state", state},
+                                                                {"last_event_cursor", 1}}}}};
+                if (type != "session.transcript_window")
+                    return {};
+                // Sent ahead of the page, which was read before them.
+                if (!std::exchange(read, true))
+                    for (const QString& change : std::as_const(changes)) {
+                        ++cursor;
+                        fake->push(
+                            change == "start"
+                                ? liveEvent("a", "turn.started", {{"turn_id", "turn-2"}}, cursor, 2)
+                                : liveEvent("a", "turn.completed", {{"status", "completed"}},
+                                            cursor, 1));
+                    }
+                return {{"transcript_window_version", 1},
+                        {"session_id", "a"},
+                        {"session_generation", 1},
+                        {"events",
+                         QJsonArray{windowEvent("a", "user.message", {{"text", "earlier"}}, 1, 1)}},
+                        {"before_cursor", 1},
+                        {"has_more_before", false},
+                        {"snapshot_cursor", 1},
+                        {"projection_revision", 1},
+                        {"current_turn_sequence", 1},
+                        {"active_turn_id", pageTurn},
+                        {"state", state},
+                        {"pending_approvals", approval ? QJsonArray{request} : QJsonArray{}}};
+            });
+        fake = &daemon;
+        QVERIFY(daemon.listening);
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        desktop.activate(path);
+        QTRY_VERIFY(!desktop.messages(path).isEmpty());
+        QTRY_VERIFY(!desktop.historyState(path).value("loading").toBool());
+        QCOMPARE(desktop.isRunning(path), !runningTurn.isEmpty());
+
+        if (runningTurn.isEmpty()) {
+            // Once settled, a card returns the conversation to the turn it has: none.
+            daemon.push(liveEvent("a", "approval.requested", request, ++cursor, 1));
+            QTRY_COMPARE(desktop.status(path), QStringLiteral("Waiting for your answer…"));
+            daemon.push(
+                liveEvent("a", "approval.resolved",
+                          {{"approval_id", "a1"}, {"answers", QJsonObject{{"decision", "accept"}}}},
+                          ++cursor, 1));
+            QTRY_COMPARE(desktop.status(path), QStringLiteral("Ready"));
+            QVERIFY(!desktop.isRunning(path));
+            return;
+        }
+        QSignalSpy errors(&desktop, &AgentSessionManager::errorOccurred);
+        desktop.steerPrompt(path, "mind the tests", {}, {});
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).toString()));
+        QTRY_VERIFY(daemon.received.contains("session.steer"));
+        const auto sent = daemon.envelopes.at(daemon.received.indexOf("session.steer"))
+                              .value("payload")
+                              .toObject();
+        QCOMPARE(sent.value("expected_turn_id").toString(), runningTurn);
+    }
+
     // A turn end delivered late reads as the journal timed it, not as the desktop received it.
     void lateTurnEndUsesTheJournalTimes() {
         Environment env;

@@ -2,9 +2,11 @@
 
 #include "core/PathLinks.h"
 #include "workspace/DirectoryWatcher.h"
+#include "workspace/PathSteps.h"
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFuture>
 #include <QJsonArray>
@@ -13,6 +15,10 @@
 
 #include <algorithm>
 #include <utility>
+
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
 
 namespace faifocode::daemon {
 namespace {
@@ -33,10 +39,34 @@ QJsonObject failed(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
+// Tells an entry from another one put in its place; empty where the system has no such number.
+QByteArray inode(const QString& path) {
+#ifdef Q_OS_UNIX
+    struct stat status{};
+    if (::stat(QFile::encodeName(path).constData(), &status) == 0)
+        return QByteArray::number(quint64(status.st_dev)) + ':' +
+               QByteArray::number(quint64(status.st_ino));
+#else
+    Q_UNUSED(path)
+#endif
+    return {};
+}
+
 QString parentOf(const QString& path) { return path.left(qMax(1, path.lastIndexOf('/'))); }
 
 bool inside(const QString& path, const QString& root) {
     return path == root || path.startsWith(root.endsWith('/') ? root : root + '/');
+}
+
+// The entries that lead elsewhere in `now` than in `before`, or in only one of them anywhere.
+QSet<QString> movedEntries(const QHash<QString, QSet<QString>>& before,
+                           const QHash<QString, QSet<QString>>& now) {
+    QSet<QString> moved;
+    for (auto it = before.cbegin(); it != before.cend(); ++it)
+        moved.unite(it.value() - now.value(it.key()));
+    for (auto it = now.cbegin(); it != now.cend(); ++it)
+        moved.unite(it.value() - before.value(it.key()));
+    return moved;
 }
 
 } // namespace
@@ -64,7 +94,9 @@ QByteArray OwnerWorkspaceWatch::entryState(const QString& path) {
     const auto changed = entry.fileTime(QFileDevice::FileMetadataChangeTime);
     if (!QDir::isAbsolutePath(path) || !entry.exists() || !changed.isValid())
         return {};
-    return QByteArray::number(entry.size()) + '-' +
+    // Another entry at the same path may have the same size and times.
+    return path_links::resolvedPath(path).toUtf8() + '-' + inode(path) + '-' +
+           QByteArray::number(entry.size()) + '-' +
            QByteArray::number(entry.lastModified().toMSecsSinceEpoch()) + '-' +
            QByteArray::number(changed.toMSecsSinceEpoch());
 }
@@ -104,33 +136,50 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
     }
     access_ = OwnerWorkspaceFiles(roots);
     // An entry outside the checkouts, or one that is gone, is left out: the rest still counts.
-    const auto previousShown = std::exchange(shown_, {});
-    const auto previousFiles = std::exchange(files_, {});
-    fileDirectories_.clear();
+    const auto previousShown = shown_;
+    const auto previousFiles = files_;
+    const auto previousDirectoryRequest = std::exchange(requestedDirectories_, {});
+    const auto previousFileRequest = std::exchange(requestedFiles_, {});
+    for (const auto& value : directories)
+        requestedDirectories_.append(value.toString());
+    for (const auto& value : files)
+        requestedFiles_.append(value.toString());
+    resolveShown();
+    // A window that reads everything after this reply needs no second reason to.
+    const bool reread = payload.value("reread").toBool();
     // Entries this request adds. Their folder may be watched already for something else.
     QSet<QString> fresh;
-    for (const auto& value : directories)
-        if (const auto path = access_.resolvedInside(value.toString()); !path.isEmpty()) {
-            shown_[path].insert(value.toString());
-            if (!previousShown.value(path).contains(value.toString()))
-                fresh.insert(value.toString());
-        }
-    for (const auto& value : files)
-        // A file is watched through its folder, which has to be inside as well.
-        if (const auto path = access_.resolvedInside(value.toString());
-            !path.isEmpty() && !access_.resolvedInside(parentOf(path)).isEmpty()) {
-            files_[path].insert(value.toString());
-            fileDirectories_.insert(parentOf(path));
-            if (!previousFiles.value(path).contains(value.toString()))
-                fresh.insert(value.toString());
-        }
+    // One it keeps may lead elsewhere since, which followPaths() can no longer tell after this.
+    const auto compare = [&fresh, reread](const auto& before, const auto& now,
+                                          const QStringList& requestedBefore,
+                                          const QStringList& requested, QSet<QString>& changed) {
+        const QSet<QString> known(requestedBefore.cbegin(), requestedBefore.cend());
+        const QSet<QString> wanted(requested.cbegin(), requested.cend());
+        for (const auto& entry : movedEntries(before, now))
+            if (wanted.contains(entry))
+                (known.contains(entry) && !reread ? changed : fresh).insert(entry);
+        if (reread)
+            return;
+        // One it adds that leads nowhere inside may have done so when the window read it.
+        QSet<QString> leadingInside;
+        for (const auto& entries : now)
+            leadingInside.unite(entries);
+        changed.unite(wanted - known - leadingInside);
+    };
+    compare(previousShown, shown_, previousDirectoryRequest, requestedDirectories_,
+            changedDirectories_);
+    compare(previousFiles, files_, previousFileRequest, requestedFiles_, changedFiles_);
+
+    if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
+        schedule();
 
     QString root;
     if (payload.value("git").toBool()) {
         const QString supplied = payload.value("path").toString();
         const QString canonical = QFileInfo(supplied).canonicalFilePath();
         // As git.run: only a registered checkout, by its own path.
-        if (roots.contains(canonical) && QDir::cleanPath(supplied) == canonical)
+        if (roots.contains(canonical) && QDir::cleanPath(supplied) == canonical &&
+            OwnerWorkspaceFiles::rootInPlace(canonical))
             root = canonical;
     }
     if (root != root_) {
@@ -138,7 +187,7 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         root_ = root;
     }
     if (!watcher_) {
-        if (shown_.isEmpty() && files_.isEmpty() && root_.isEmpty())
+        if (shown_.isEmpty() && files_.isEmpty() && stepDirectories_.isEmpty() && root_.isEmpty())
             return {{"ok", true}, {"directories", 0}, {"files", 0}, {"git", false}};
         watcher_ = DirectoryWatcher::create();
         connect(watcher_.get(), &DirectoryWatcher::changed, this, &OwnerWorkspaceWatch::changed);
@@ -150,8 +199,7 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         clear();
         return failed("watch_limit", limitMessage());
     }
-    // A window that reads everything after this reply needs no second reason to.
-    if (!payload.value("reread").toBool())
+    if (!reread)
         reportChangedSinceRead(fresh);
     for (const auto& path : std::as_const(fresh))
         readStates_.remove(path);
@@ -163,12 +211,82 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
             {"git", !root_.isEmpty()}};
 }
 
-void OwnerWorkspaceWatch::clear() {
-    clearGit();
-    root_.clear();
+void OwnerWorkspaceWatch::resolveShown() {
     shown_.clear();
     files_.clear();
     fileDirectories_.clear();
+    ways_.clear();
+    steps_.clear();
+    stepDirectories_.clear();
+    touchedSteps_.clear();
+    resolveAgain_ = false;
+    // Entries share most of their folders.
+    QHash<QString, bool> insideCheckout;
+    const auto resolve = [&](const QString& entry) {
+        const Way way{access_.resolvedInside(entry), pathSteps(entry)};
+        for (const auto& step : way.steps) {
+            // What is above the checkouts is not watched.
+            const auto directory = parentOf(step);
+            auto known = insideCheckout.find(directory);
+            if (known == insideCheckout.end())
+                known =
+                    insideCheckout.insert(directory, !access_.resolvedInside(directory).isEmpty());
+            if (!*known)
+                continue;
+            steps_.insert(step);
+            stepDirectories_.insert(directory);
+        }
+        ways_.insert(entry, way);
+        return way.target;
+    };
+    for (const auto& entry : std::as_const(requestedDirectories_))
+        if (const auto path = resolve(entry); !path.isEmpty())
+            shown_[path].insert(entry);
+    for (const auto& entry : std::as_const(requestedFiles_))
+        // A file is watched through its folder, which has to be inside as well.
+        if (const auto path = resolve(entry);
+            !path.isEmpty() && !access_.resolvedInside(parentOf(path)).isEmpty()) {
+            files_[path].insert(entry);
+            fileDirectories_.insert(parentOf(path));
+        }
+}
+
+bool OwnerWorkspaceWatch::moved(const QString& entry) const {
+    const auto way = ways_.value(entry);
+    return access_.resolvedInside(entry) != way.target || pathSteps(entry) != way.steps;
+}
+
+bool OwnerWorkspaceWatch::pathsMoved() const {
+    return std::any_of(ways_.keyBegin(), ways_.keyEnd(),
+                       [this](const auto& entry) { return moved(entry); });
+}
+
+bool OwnerWorkspaceWatch::pathsMoved(const QSet<QString>& steps) const {
+    if (steps.isEmpty())
+        return false;
+    for (auto it = ways_.cbegin(); it != ways_.cend(); ++it)
+        if (std::any_of(it->steps.cbegin(), it->steps.cend(),
+                        [&steps](const auto& step) { return steps.contains(step); }) &&
+            moved(it.key()))
+            return true;
+    return false;
+}
+
+void OwnerWorkspaceWatch::followPaths() {
+    const auto previousShown = shown_;
+    const auto previousFiles = files_;
+    resolveShown();
+    // One that leads out of the checkouts now is reported too: the window shows what was there.
+    changedDirectories_.unite(movedEntries(previousShown, shown_));
+    changedFiles_.unite(movedEntries(previousFiles, files_));
+}
+
+void OwnerWorkspaceWatch::clear() {
+    clearGit();
+    root_.clear();
+    requestedDirectories_.clear();
+    requestedFiles_.clear();
+    resolveShown();
     changedDirectories_.clear();
     changedFiles_.clear();
     flushTimer_.stop();
@@ -193,13 +311,24 @@ void OwnerWorkspaceWatch::clearGit() {
 }
 
 bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
-    QSet<QString> needed = fileDirectories_;
+    if (beforeArm_)
+        beforeArm_();
+    QSet<QString> needed = fileDirectories_ + stepDirectories_;
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         needed.insert(it.key());
     QSet<QString> added;
     const auto addAll = [this, &added](const QSet<QString>& directories) {
-        for (const auto& directory : directories) {
-            if (watcher_->contains(directory) || !leadsInside(directory))
+        QStringList missing;
+        for (const auto& directory : directories)
+            if (!watcher_->contains(directory))
+                missing.append(directory);
+        // A folder before those in it: one that is moved meanwhile is then reported by the folder
+        // that holds it, instead of being watched at its new place under the old path.
+        missing.sort();
+        for (const auto& directory : std::as_const(missing)) {
+            if (beforeAdd_)
+                beforeAdd_();
+            if (!leadsInside(directory))
                 continue;
             const auto outcome = watcher_->add(directory);
             if (outcome == DirectoryWatcher::Added::Limit)
@@ -244,7 +373,9 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
             for (const auto& path : it.value())
                 if (!fresh.contains(path))
                     changedFiles_.insert(path);
-    if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
+    // Something on the way may have been replaced before its folder was watched.
+    resolveAgain_ = resolveAgain_ || (!added.isEmpty() && pathsMoved());
+    if (resolveAgain_ || !changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
         schedule();
     return true;
 }
@@ -309,7 +440,8 @@ void OwnerWorkspaceWatch::scan() {
 void OwnerWorkspaceWatch::scanned(const WorktreeDirectories& result) {
     scanning_ = false;
     // A later scan that fails, for example while Git rewrites the checkout, keeps what is known.
-    if (!result.ok && gitState_ == GitState::Watching && QFileInfo(root_).isDir())
+    // A link in the checkout's place is no checkout to keep.
+    if (!result.ok && gitState_ == GitState::Watching && OwnerWorkspaceFiles::rootInPlace(root_))
         return;
     gitDirectory_ = result.gitDirectory;
     const auto previous = std::exchange(worktree_, {});
@@ -340,6 +472,8 @@ void OwnerWorkspaceWatch::scanned(const WorktreeDirectories& result) {
         gitChanged_ = true;
         schedule();
     }
+    // So may folders inside them. The scan that finds none ends this.
+    rescan_ = rescan_ || (grew && gitState_ == GitState::Watching);
     if (rescan_)
         schedule();
 }
@@ -348,6 +482,16 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
                                   const bool isDirectory) {
     const QString path = directory + '/' + name;
     bool relevant = false;
+    if (listing && !name.isEmpty() && steps_.contains(path)) {
+        touchedSteps_.insert(path);
+        relevant = true;
+    }
+    if (listing && name.isEmpty() && stepDirectories_.contains(directory)) {
+        for (const auto& step : std::as_const(steps_))
+            if (parentOf(step) == directory)
+                touchedSteps_.insert(step);
+        relevant = true;
+    }
     if (listing) {
         if (const auto found = shown_.constFind(directory); found != shown_.cend()) {
             changedDirectories_.unite(*found);
@@ -388,6 +532,9 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
 }
 
 void OwnerWorkspaceWatch::lost(const QString& directory) {
+    for (const auto& step : std::as_const(steps_))
+        if (inside(step, directory))
+            touchedSteps_.insert(step);
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         if (inside(it.key(), directory))
             changedDirectories_.unite(it.value());
@@ -407,6 +554,7 @@ void OwnerWorkspaceWatch::everythingChanged() {
     for (const auto& paths : std::as_const(files_))
         changedFiles_.unite(paths);
     gitChanged_ = !root_.isEmpty();
+    resolveAgain_ = !steps_.isEmpty();
     // Also while a scan runs: it may have passed a folder before the change that was missed.
     rescan_ = gitState_ == GitState::Watching || gitState_ == GitState::Scanning;
     schedule();
@@ -425,6 +573,9 @@ void OwnerWorkspaceWatch::flush() {
         schedule();
         return;
     }
+    if (resolveAgain_ || pathsMoved(touchedSteps_))
+        followPaths();
+    touchedSteps_.clear();
     // Folders that were removed and made again, as a branch switch does.
     if (watcher_ && !arm()) {
         const QString root = root_;
@@ -439,6 +590,8 @@ void OwnerWorkspaceWatch::flush() {
     // arm() may have scheduled what this flush now sends.
     flushTimer_.stop();
     waiting_.invalidate();
+    if (resolveAgain_)
+        schedule();
     // One scan at a time; scanned() comes back here when more changed meanwhile.
     if (rescan_ && !scanning_ && gitState_ == GitState::Watching)
         scan();

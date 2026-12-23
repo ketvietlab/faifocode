@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceWatch.h"
 #include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -7,6 +8,7 @@
 #include "storage/LocalJournal.h"
 #include "workspace/DirectoryWatcher.h"
 #include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/PathSteps.h"
 #include "workspace/WorktreeDirectories.h"
 
 #include <QDateTime>
@@ -19,11 +21,17 @@
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QUuid>
 #include <QtEndian>
 #include <QtTest>
 
+#include <algorithm>
+#include <cstdio>
 #include <ctime>
+#include <memory>
+#include <utility>
+#include <vector>
 
 using namespace faifocode::daemon;
 
@@ -31,12 +39,19 @@ namespace {
 
 constexpr int patience = 20'000;
 
-// QFileSystemWatcher on macOS may report a folder it starts to watch for a write made seconds
-// before. That costs the window one more read, so only inotify is held to reporting nothing.
-#if defined(Q_OS_LINUX)
+// Windows may update a folder's times late, which reads as a change. That costs the window one more
+// read, so only the others are held to reporting nothing.
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
 constexpr bool reportsOnlyLaterChanges = true;
+constexpr bool followsLinksBeforeParent = true;
 #else
 constexpr bool reportsOnlyLaterChanges = false;
+constexpr bool followsLinksBeforeParent = false;
+#endif
+#if defined(Q_OS_LINUX)
+constexpr bool usesInotify = true;
+#else
+constexpr bool usesInotify = false;
 #endif
 
 bool writeFile(const QString& path, const QByteArray& bytes) {
@@ -128,6 +143,182 @@ QJsonObject shown(const QString& root, const QStringList& directories, const QSt
             {"git", git}};
 }
 
+// Gives the folder link `link` another target. At once where the system can, as `ln -sfn` and
+// release scripts do.
+bool relink(const QString& target, const QString& link) {
+#ifdef Q_OS_WIN
+    return faifocode::path_links::removeRecursively(link) &&
+           faifocode::test::createFolderLink(target, link).isEmpty();
+#else
+    const QString next = link + ".next";
+    return faifocode::test::createFolderLink(target, next).isEmpty() &&
+           ::rename(QFile::encodeName(next).constData(), QFile::encodeName(link).constData()) == 0;
+#endif
+}
+
+// Every way an entry's path can come to lead elsewhere.
+enum class Change {
+    BecomesLink,
+    BecomesLinkOutside,
+    LinkBecomesPlain,
+    LinkRetargeted,
+    LinkLeaves,
+    AncestorMoved,
+    AncestorReplaced,
+    AncestorBecomesLink,
+    AncestorBecomesLinkOutside,
+};
+// When it happens: before the window reads the entry, between that and its request, or later.
+enum class Moment { BeforeRead, BeforeWatch, Watched };
+
+// One open file or shown folder, in a checkout of its own, whose path is changed once.
+class PathCase final {
+  public:
+    PathCase(const QString& base, const bool folder, const Change change, const Moment moment)
+        : folder_(folder), change_(change), moment_(moment), outside_(base + "/outside"),
+          root(base + "/repo"), entry(root + "/deep/way/entry"), reports(&watch) {
+        static const QStringList changes{"becomes a link",
+                                         "becomes a link out of the checkout",
+                                         "link becomes plain",
+                                         "link gets another target",
+                                         "link leaves the checkout",
+                                         "ancestor moved",
+                                         "ancestor replaced",
+                                         "ancestor becomes a link",
+                                         "ancestor becomes a link out of the checkout"};
+        static const QStringList moments{"before the read", "before the watch", "while watched"};
+        name =
+            QStringLiteral("%1, %2, %3")
+                .arg(folder ? "folder" : "file", changes.at(int(change)), moments.at(int(moment)));
+    }
+
+    [[nodiscard]] bool happens(const Moment moment) const { return moment_ == moment; }
+    [[nodiscard]] bool leaves() const {
+        return change_ == Change::BecomesLinkOutside || change_ == Change::LinkLeaves ||
+               change_ == Change::AncestorBecomesLinkOutside;
+    }
+    [[nodiscard]] bool gone() const { return change_ == Change::AncestorMoved; }
+
+    // Empty on success, else why the fixture cannot exist here.
+    [[nodiscard]] QString create() {
+        for (const QString& place :
+             {root + "/first", root + "/second", root + "/spare/way", outside_ + "/way"})
+            if (!make(place + "/entry"))
+                return QStringLiteral("no fixture");
+        if (!QDir().mkpath(root + "/deep/way"))
+            return QStringLiteral("no fixture");
+        const bool startsAsLink = change_ == Change::LinkBecomesPlain ||
+                                  change_ == Change::LinkRetargeted ||
+                                  change_ == Change::LinkLeaves;
+        old_ = startsAsLink ? root + "/first/entry" : entry;
+        if (startsAsLink)
+            return link(old_, entry);
+        return make(entry) ? QString{} : QStringLiteral("no fixture");
+    }
+    // As LocalIpcServer does around fs.read and fs.list.
+    void read() {
+        if (OwnerWorkspaceFiles({root}).resolvedInside(entry).isEmpty() ||
+            !QFileInfo::exists(entry))
+            return;
+        watch.rememberRead(entry, OwnerWorkspaceWatch::entryState(entry));
+    }
+    [[nodiscard]] bool ask() {
+        return watch
+            .handle("fs.watch",
+                    shown(root, folder_ ? QStringList{entry} : QStringList{},
+                          folder_ ? QStringList{} : QStringList{entry}, false),
+                    {root})
+            .value("ok")
+            .toBool();
+    }
+    [[nodiscard]] bool apply() {
+        const QString ancestor = root + "/deep";
+        const QString moved = root + "/moved";
+        switch (change_) {
+        case Change::BecomesLink:
+        case Change::LinkRetargeted:
+            now_ = root + "/second/entry";
+            return drop(entry) && link(now_, entry).isEmpty();
+        case Change::BecomesLinkOutside:
+        case Change::LinkLeaves:
+            now_ = outside_ + "/way/entry";
+            return drop(entry) && link(now_, entry).isEmpty();
+        case Change::LinkBecomesPlain:
+            now_ = entry;
+            return drop(entry) && make(entry);
+        case Change::AncestorMoved:
+            old_ = moved + "/way/entry";
+            now_.clear();
+            return QDir().rename(ancestor, moved);
+        case Change::AncestorReplaced:
+            old_ = moved + "/way/entry";
+            now_ = entry;
+            return QDir().rename(ancestor, moved) && QDir().mkpath(ancestor + "/way") &&
+                   make(entry);
+        case Change::AncestorBecomesLink:
+        case Change::AncestorBecomesLinkOutside: {
+            old_ = moved + "/way/entry";
+            const QString target = leaves() ? outside_ : root + "/spare";
+            now_ = target + "/way/entry";
+            return QDir().rename(ancestor, moved) &&
+                   faifocode::test::createFolderLink(target, ancestor).isEmpty();
+        }
+        }
+        return false;
+    }
+    // Puts a plain entry back where the path led out of the checkout or to nothing.
+    [[nodiscard]] bool restore() {
+        if (change_ == Change::AncestorBecomesLinkOutside &&
+            !faifocode::path_links::removeRecursively(root + "/deep"))
+            return false;
+        if (faifocode::path_links::isLink(entry) && !drop(entry))
+            return false;
+        now_ = entry;
+        return QDir().mkpath(root + "/deep/way") && make(entry);
+    }
+    // Changes what the path leads to now, or led to before.
+    [[nodiscard]] bool writeNow() { return now_.isEmpty() || touch(now_); }
+    [[nodiscard]] bool writeOld() { return old_ == entry || touch(old_); }
+    [[nodiscard]] bool reported() const {
+        return (folder_ ? reports.directories : reports.files).contains(entry);
+    }
+
+  private:
+    [[nodiscard]] bool make(const QString& path) const {
+        const auto parent = path.left(path.lastIndexOf('/'));
+        return QDir().mkpath(folder_ ? path : parent) &&
+               writeFile(folder_ ? path + "/main.cpp" : path, "1\n");
+    }
+    [[nodiscard]] bool touch(const QString& path) {
+        ++writes_;
+        return folder_ ? writeFile(QStringLiteral("%1/new%2.txt").arg(path).arg(writes_), "\n")
+                       : writeFile(path, QByteArray(writes_ + 1, '2') + '\n');
+    }
+    [[nodiscard]] bool drop(const QString& path) const {
+        return folder_ ? faifocode::path_links::removeRecursively(path) : QFile::remove(path);
+    }
+    [[nodiscard]] QString link(const QString& target, const QString& path) const {
+        return folder_ ? faifocode::test::createFolderLink(target, path)
+                       : faifocode::test::createSymlink(target, path);
+    }
+
+    bool folder_;
+    Change change_;
+    Moment moment_;
+    QString outside_;
+    // Where the path leads now and where it led before the change.
+    QString now_;
+    QString old_;
+    int writes_{0};
+
+  public:
+    QString name;
+    QString root;
+    QString entry;
+    OwnerWorkspaceWatch watch;
+    Reports reports;
+};
+
 // Waits until nothing is on its way any more.
 void settle(Reports& reports) {
     for (int before = -1; before != reports.count;) {
@@ -190,6 +381,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
   private slots:
     void cleanup() {
         DirectoryWatcher::setBudgetForTest(0);
+        DirectoryWatcher::setRenewHooksForTest({});
         QCOMPARE(DirectoryWatcher::total(), 0);
     }
 
@@ -409,9 +601,14 @@ class OwnerWorkspaceWatchTest final : public QObject {
         const std::clock_t cpu = std::clock();
         QTest::qWait(3'000);
         QCOMPARE(reports.count, 0);
-        // Nothing polls: an idle watch costs next to no processor time.
+        // Nothing polls: an idle watch costs next to no processor time. On Windows clock() counts
+        // the time that passed instead.
         const double used = double(std::clock() - cpu) / CLOCKS_PER_SEC;
+#ifndef Q_OS_WIN
         QVERIFY2(used < 0.1, qPrintable(QString::number(used)));
+#else
+        Q_UNUSED(used)
+#endif
         // Its own commit is one change.
         QCOMPARE(run({"add", "--", ":(literal)src/main.cpp"}), 0);
         QCOMPARE(run({"commit", "-m", "From the window"}), 0);
@@ -538,6 +735,35 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
+    // A checkout or a branch switch goes on making folders while the daemon looks for them.
+    void aFolderMadeDuringAScanIsWatched() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString folder = root + "/made";
+        const QString inner = folder + "/during/the-scan";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        // The scan for the new folder starts right before this notice. It ends during the sleep,
+        // and its result waits for this thread: nothing watches the new folder yet.
+        bool made = false;
+        connect(&watch, &OwnerWorkspaceWatch::notice, &reports, [&] {
+            if (made || !QFileInfo(folder).isDir())
+                return;
+            QThread::msleep(1'500);
+            made = QDir().mkpath(inner);
+        });
+        QVERIFY(QDir().mkdir(folder));
+        QTRY_VERIFY_WITH_TIMEOUT(made, patience);
+        settle(reports);
+        QVERIFY(writeFile(inner + "/new.txt", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+    }
+
     // The request to watch may arrive long after the read: over a slow connection, or behind
     // other requests.
     void aChangeLongBeforeAnEntryIsWatchedIsReported() {
@@ -582,6 +808,80 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QCOMPARE(reports.files, QSet<QString>{changed});
             QVERIFY(reports.directories.isEmpty());
         }
+    }
+
+    // The dropped events include a folder that was replaced, so nothing watches the new one. While
+    // the folders are watched again, one inside it is replaced too: those below that one must not
+    // stay tied to what moved away.
+    void aFolderReplacedWhileWatchesAreRenewedIsFollowed_data() {
+        QTest::addColumn<int>("renewed");
+        for (int renewed = 1; renewed <= 5; ++renewed)
+            QTest::addRow("after %d of 6 folders", renewed) << renewed;
+    }
+    void aFolderReplacedWhileWatchesAreRenewedIsFollowed() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only inotify has an event queue that overflows");
+#else
+        QFETCH(int, renewed);
+        const int queued = inotifyQueueLength();
+        QVERIFY(queued > 0);
+        if (queued > longestQueue)
+            QSKIP("This machine's inotify queue is too long to fill");
+        QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        const QString way = root + "/a/b/c/d/e";
+        const QString file = way + "/main.cpp";
+        const QStringList levels{root + "/a", root + "/a/b", root + "/a/b/c", root + "/a/b/c/d",
+                                 way};
+        const QSet<QString> all(levels.cbegin(), levels.cend());
+        QVERIFY(QDir().mkpath(way) && writeFile(file, "1\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, levels, {file}, false), {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+        QCOMPARE(before, 6);
+
+        int added = 0;
+        bool replaced = false;
+        DirectoryWatcher::setRenewHooksForTest(
+            {// The worst order, so the result does not depend on how a hash happens to list them.
+             [](QStringList& paths) {
+                 paths.sort();
+                 std::reverse(paths.begin(), paths.end());
+             },
+             [&] {
+                 if (added++ == renewed)
+                     replaced = QDir().rename(root + "/a/b", root + "/moved") &&
+                                QDir().mkpath(way) && writeFile(file, "2\n");
+             }});
+        QVERIFY(overflowQueue(way, queued));
+        QVERIFY(QDir().rename(root + "/a", root + "/dropped") && QDir().mkpath(way) &&
+                writeFile(file, "1\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(replaced, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before);
+
+        QVERIFY(writeFile(file, "a longer line\n"));
+        for (const auto& level : levels)
+            QVERIFY(writeFile(level + "/new.txt", "\n"));
+        (void)QTest::qWaitFor(
+            [&] { return reports.files.contains(file) && reports.directories == all; },
+            patience / 4);
+        QCOMPARE(reports.directories, all);
+        QCOMPARE(reports.files, QSet<QString>{file});
+        settle(reports);
+
+        for (const auto* const old :
+             {"/dropped", "/dropped/b", "/dropped/b/c", "/dropped/b/c/d", "/dropped/b/c/d/e",
+              "/moved", "/moved/c", "/moved/c/d", "/moved/c/d/e"})
+            QVERIFY(writeFile(root + old + "/old.txt", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 0);
+#endif
     }
 
     // The queue overflows, and what it drops includes a folder replaced by another one.
@@ -664,12 +964,18 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(reply.value("ok").toBool());
         QCOMPARE(reply.value("directories").toInt(-1), 0);
         QCOMPARE(reply.value("files").toInt(-1), 0);
-        QCOMPARE(DirectoryWatcher::total(), 0);
+        // Only the checkout itself, which holds the links and would show them get another target.
+        QCOMPARE(DirectoryWatcher::total(), 1);
+        settle(reports);
+        QVERIFY(writeFile(outside + "/secret.txt", "1\n2\n"));
+        QVERIFY(writeFile(outside + "/new.txt", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
 
         // One that stays in the checkout is watched, and reported by the window's own path.
         reply = watch.handle("fs.watch", shown(root, {root + "/staying"}, {}, false), {root});
         QCOMPARE(reply.value("directories").toInt(-1), 1);
-        QCOMPARE(DirectoryWatcher::total(), 1);
+        QCOMPARE(DirectoryWatcher::total(), 2);
         settle(reports);
         QVERIFY(writeFile(root + "/src/new.txt", "\n"));
         QTRY_COMPARE_WITH_TIMEOUT(reports.directories, QSet<QString>{root + "/staying"}, patience);
@@ -718,12 +1024,647 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(!reports.directories.contains(root + "/src"));
 
         // A real folder in its place is watched again, without a new request.
-        QVERIFY(QFile::remove(root + "/src"));
+        QVERIFY(faifocode::path_links::removeRecursively(root + "/src")); // Only the link.
+        QVERIFY(QFileInfo::exists(outside + "/main.cpp"));
         QVERIFY(QDir().mkpath(root + "/src"));
         QTRY_COMPARE_WITH_TIMEOUT(DirectoryWatcher::total(), before, patience);
         settle(reports);
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        // The file is watched again as well: this changes nothing in the folder's listing.
+        settle(reports);
+        QVERIFY(writeFile(file, "int main() { return 2; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+    }
+
+    // The link leads to another checkout: neither its files nor its Git state are the window's.
+    void aCheckoutReplacedByALinkIsNotWatched() {
+        Checkout checkout;
+        Checkout other;
+        QVERIFY(checkout.create());
+        QVERIFY(other.create());
+        const QString root = checkout.root;
+        QVERIFY(QDir().rename(root, checkout.directory.filePath("replaced")));
+        QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        const auto reply = watch.handle(
+            "fs.watch", shown(root, {root, root + "/src"}, {root + "/src/main.cpp"}), {root});
+        QVERIFY(reply.value("ok").toBool());
+        QCOMPARE(reply.value("directories").toInt(-1), 0);
+        QCOMPARE(reply.value("files").toInt(-1), 0);
+        QCOMPARE(reply.value("git").toBool(true), false);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+        QVERIFY(faifocode::path_links::removeRecursively(root)); // Only the link.
+        QVERIFY(QFileInfo::exists(other.root + "/src/main.cpp"));
+    }
+
+    void aWatchedCheckoutReplacedByALinkIsLetGo() {
+#ifdef Q_OS_WIN
+        QSKIP("Windows does not rename a folder while one below it is watched");
+#endif
+        Checkout checkout;
+        Checkout other;
+        QVERIFY(checkout.create());
+        QVERIFY(other.create());
+        const QString root = checkout.root;
+        const QString moved = checkout.directory.filePath("replaced");
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch
+                    .handle("fs.watch",
+                            shown(root, {root, root + "/src"}, {root + "/src/main.cpp"}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        QVERIFY(QFile::rename(root, moved));
+        QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
+        // The window is told that this checkout is no longer covered. Without inotify nothing
+        // says so: only the folder above the checkout changed, and that one is not watched.
+        if (usesInotify) {
+            QTRY_COMPARE_WITH_TIMEOUT(reports.states, (QStringList{"watching", "unavailable"}),
+                                      patience);
+            QCOMPARE(DirectoryWatcher::total(), 0);
+        }
+        settle(reports);
+        for (const auto& folder : {other.root, moved}) {
+            QVERIFY(writeFile(folder + "/src/main.cpp", "2\n"));
+            QVERIFY(writeFile(folder + "/new.txt", "\n"));
+        }
+        QVERIFY(other.git({"add", "."}));
+        QVERIFY(other.git({"commit", "-qm", "Outside"}));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
+    }
+
+    // inotify has one watch for a folder, however many names lead to it.
+    void aFolderWatchedUnderTwoNamesIsReportedUnderBoth() {
+        if (!usesInotify)
+            QSKIP("Only inotify reports a folder under each of its names");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString kept = root + "/lib";
+        const QString replaced = root + "/src";
+        QVERIFY(QDir().mkpath(kept));
+        QVERIFY(writeFile(kept + "/main.cpp", "1\n"));
+        const QSet<QString> files{kept + "/main.cpp", replaced + "/main.cpp"};
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch
+                    .handle("fs.watch",
+                            shown(root, {root, kept, replaced}, QStringList(files.values()), false),
+                            {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+
+        QVERIFY(QFile::rename(replaced, checkout.directory.filePath("replaced")));
+        QCOMPARE(faifocode::test::createFolderLink(kept, replaced), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        // Each write is reported under both names, whichever of them it went through. They lead to
+        // one folder now, which is watched once.
+        for (const auto& name : {kept, replaced, kept}) {
+            settle(reports);
+            QCOMPARE(DirectoryWatcher::total(), before - 1);
+            QVERIFY(writeFile(name + "/main.cpp", "2\n"));
+            QTRY_COMPARE_WITH_TIMEOUT(reports.files, files, patience);
+        }
+
+        // Another link in its place leads elsewhere; the folder it led to before stays watched.
+        const QString other = root + "/other";
+        QVERIFY(QDir().mkpath(other));
+        QVERIFY(writeFile(other + "/main.cpp", "1\n"));
+        settle(reports);
+        QCOMPARE(faifocode::test::createFolderLink(other, root + "/next"), QString());
+        QVERIFY(::rename(QFile::encodeName(root + "/next").constData(),
+                         QFile::encodeName(replaced).constData()) == 0);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before);
+        QVERIFY(writeFile(other + "/main.cpp", "2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{replaced + "/main.cpp"}, patience);
+        settle(reports);
+        QVERIFY(writeFile(kept + "/main.cpp", "3\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{kept + "/main.cpp"}, patience);
+
+        // Letting go of one name keeps the other.
+        QVERIFY(QFile::remove(replaced));
+        QCOMPARE(faifocode::test::createFolderLink(kept, replaced), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(replaced), patience);
+        settle(reports);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {root, kept}, {kept + "/main.cpp"}, false), {root})
+                .value("ok")
+                .toBool());
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before - 1);
+        QVERIFY(writeFile(kept + "/main.cpp", "4\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{kept + "/main.cpp"}, patience);
+    }
+
+    // The window names the path through the link and asks again only when it shows something else.
+    void aLinkGivenAnotherTargetIsFollowed_data() {
+        QTest::addColumn<bool>("folderShown");
+        QTest::newRow("open file only") << false;
+        QTest::newRow("folder in the Explorer") << true;
+    }
+    void aLinkGivenAnotherTargetIsFollowed() {
+        QFETCH(bool, folderShown);
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString first = root + "/lib";
+        const QString second = root + "/other";
+        const QString outside = QFileInfo(root).path() + "/outside";
+        const QString link = root + "/deep/current";
+        for (const auto& folder : {first, second, outside}) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(writeFile(folder + "/main.cpp", "1\n"));
+        }
+        QVERIFY(QDir().mkpath(root + "/deep"));
+        QCOMPARE(faifocode::test::createFolderLink(first, link), QString());
+        const QString file = link + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        // Nothing else has the link's own folder watched.
+        QVERIFY(
+            watch
+                .handle("fs.watch",
+                        shown(root, folderShown ? QStringList{link} : QStringList{}, {file}, false),
+                        {root})
+                .value("ok")
+                .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+        QByteArray content = "1\n";
+        const auto follows = [&](const QString& target) {
+            settle(reports);
+            content += "2\n";
+            if (!writeFile(target + "/main.cpp", content) ||
+                !QTest::qWaitFor([&] { return reports.files.contains(file); }, patience))
+                return false;
+            settle(reports);
+            return true;
+        };
+        const auto ignores = [&](const QString& target) {
+            settle(reports);
+            content += "3\n";
+            if (!writeFile(target + "/main.cpp", content))
+                return false;
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            return reports.count == 0;
+        };
+        const auto reported = [&] {
+            return reports.files.contains(file) &&
+                   (!folderShown || reports.directories.contains(link));
+        };
+        QVERIFY(follows(first));
+
+        QVERIFY(relink(second, link));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(second));
+        QVERIFY(ignores(first));
+        QCOMPARE(DirectoryWatcher::total(), before);
+
+        // Out of the checkout: said once, and nothing is watched there.
+        QVERIFY(relink(outside, link));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(ignores(outside));
+        QVERIFY(ignores(second));
+
+        // Removed, and made again later.
+        QVERIFY(faifocode::path_links::removeRecursively(link));
+        settle(reports);
+        QCOMPARE(faifocode::test::createFolderLink(first, link), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(first));
+        QVERIFY(ignores(second));
+
+        // A real folder in the link's place.
+        QVERIFY(faifocode::path_links::removeRecursively(link));
+        QVERIFY(QDir().mkpath(link));
+        QVERIFY(writeFile(file, "1\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(link));
+        QVERIFY(ignores(first));
+    }
+
+    // The link on the way changes after the entry was resolved and before anything is watched, and
+    // the entry still leads to the same file.
+    void anotherWayToTheSameFileIsFollowed() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (const QString folder : {"/lib", "/other", "/first", "/second", "/deep"})
+            QVERIFY(QDir().mkpath(root + folder));
+        QVERIFY(writeFile(root + "/lib/main.cpp", "1\n"));
+        QVERIFY(writeFile(root + "/other/main.cpp", "1\n"));
+        const QString current = root + "/deep/current";
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", root + "/first/way"), QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", root + "/second/way"), QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/first/way", current), QString());
+        const QString file = current + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        bool replaced = false;
+        watch.setBeforeArmForTest([&] {
+            if (!std::exchange(replaced, true))
+                QVERIFY(relink(root + "/second/way", current));
+        });
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        QVERIFY(replaced);
+        settle(reports);
+        // The folders of the file, of `current` and of the second way, and the checkout that holds
+        // them; not the folder of the first.
+        QCOMPARE(DirectoryWatcher::total(), 4);
+        QVERIFY(relink(root + "/other", root + "/second/way"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/other/main.cpp", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+    }
+
+    // The window sends its next request between the change of a link and the notice about it.
+    void aLinkChangedJustBeforeARequestIsReported_data() {
+        QTest::addColumn<bool>("leaves");
+        QTest::addColumn<bool>("seen");
+        QTest::newRow("out of the checkout, not seen yet") << true << false;
+        QTest::newRow("out of the checkout, notice held back") << true << true;
+        QTest::newRow("inside the checkout, not seen yet") << false << false;
+        QTest::newRow("inside the checkout, notice held back") << false << true;
+    }
+    void aLinkChangedJustBeforeARequestIsReported() {
+        QFETCH(bool, leaves);
+        QFETCH(bool, seen);
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString target = leaves ? QFileInfo(root).path() + "/outside" : root + "/other";
+        const QString link = root + "/deep/current";
+        for (const auto& folder : {root + "/lib", target}) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(writeFile(folder + "/main.cpp", "1\n"));
+        }
+        QVERIFY(QDir().mkpath(root + "/deep"));
+        QCOMPARE(faifocode::test::createFolderLink(root + "/lib", link), QString());
+        const QString file = link + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        bool ready = true;
+        watch.setReady([&] { return ready; });
+        QVERIFY(watch.handle("fs.watch", shown(root, {link}, {file}, false), {root})
+                    .value("ok")
+                    .toBool());
+        settle(reports);
+
+        ready = false;
+        QVERIFY(relink(target, link));
+        // Without this no event loop runs before the request, so the watch has not seen the change.
+        if (seen)
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
+        QVERIFY(
+            watch
+                .handle("fs.watch",
+                        shown(root, {link, root + "/src"}, {file, root + "/src/main.cpp"}, false),
+                        {root})
+                .value("ok")
+                .toBool());
+        ready = true;
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file) && reports.directories.contains(link),
+                                 patience);
+        settle(reports);
+        // Said once, and what it leads to now is followed only inside the checkout.
+        QVERIFY(writeFile(target + "/main.cpp", "1\n2\n"));
+        if (leaves) {
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            QCOMPARE(reports.count, 0);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        }
+    }
+
+    // `..` in a link's target starts from where the link before it leads, not from its own folder.
+    void aLinkBeforeAParentFolderIsFollowed() {
+        if (!followsLinksBeforeParent)
+            QSKIP("Covers how Linux and macOS follow `..` in a link's target");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (const QString folder : {"/bridge", "/deep", "/one/inner", "/two/inner"})
+            QVERIFY(QDir().mkpath(root + folder));
+        QVERIFY(writeFile(root + "/one/main.cpp", "1\n"));
+        QVERIFY(writeFile(root + "/two/main.cpp", "1\n"));
+        const QString middle = root + "/bridge/switch";
+        const QString file = root + "/deep/active.cpp";
+        QCOMPARE(faifocode::test::createSymlink("../one/inner", middle, true), QString());
+        QCOMPARE(faifocode::test::createSymlink("../bridge/switch/../main.cpp", file), QString());
+        QCOMPARE(QFileInfo(file).canonicalFilePath(), root + "/one/main.cpp");
+        auto steps = pathSteps(file);
+        steps.removeIf([](const auto& step) { return !faifocode::path_links::isLink(step); });
+        QCOMPARE(steps, QStringList({file, middle}));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        settle(reports);
+        QVERIFY(relink("../two/inner", middle));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/two/main.cpp", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/one/main.cpp", "1\n2\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
+    }
+
+    // Every kind of entry, change of its path and moment. All at once, so they share the waits.
+    void everyChangeOfAPathIsFollowed() {
+        QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        std::vector<std::unique_ptr<PathCase>> cases;
+        QStringList skipped;
+        for (const bool folder : {false, true})
+            for (int change = 0; change <= int(Change::AncestorBecomesLinkOutside); ++change)
+                for (const auto moment :
+                     {Moment::BeforeRead, Moment::BeforeWatch, Moment::Watched}) {
+                    auto next = std::make_unique<PathCase>(
+                        QStringLiteral("%1/%2").arg(base).arg(cases.size() + skipped.size()),
+                        folder, Change(change), moment);
+#ifdef Q_OS_WIN
+                    // Windows does not rename a folder while one below it is watched.
+                    if (moment == Moment::Watched && change >= int(Change::AncestorMoved)) {
+                        skipped.append(next->name);
+                        continue;
+                    }
+#endif
+                    if (const auto reason = next->create(); !reason.isEmpty()) {
+                        skipped.append(next->name + ": " + reason);
+                        continue;
+                    }
+                    cases.push_back(std::move(next));
+                }
+        if (!skipped.isEmpty())
+            qInfo().noquote() << "not covered here:" << skipped.join("; ");
+        QStringList failures;
+        const auto expect = [&failures](const PathCase& one, const bool ok, const char* what) {
+            if (!ok)
+                failures.append(one.name + ": " + what);
+        };
+        const auto waitFor = [&](const auto& done) {
+            (void)QTest::qWaitFor([&] { return std::all_of(cases.begin(), cases.end(), done); },
+                                  patience / 2);
+        };
+        const auto settleAll = [&] {
+            for (int before = -1, now = 0; before != now;) {
+                before = now;
+                QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+                now = 0;
+                for (const auto& one : cases)
+                    now += one->reports.count;
+            }
+        };
+        const auto clearAll = [&] {
+            for (const auto& one : cases)
+                one->reports.clear();
+        };
+
+        for (const auto& one : cases)
+            if (one->happens(Moment::BeforeRead))
+                expect(*one, one->apply(), "could not be changed");
+        // Older than the coarsest file time, so the states that were read are trusted.
+        QTest::qWait(2'500);
+        for (const auto& one : cases)
+            one->read();
+        for (const auto& one : cases)
+            if (one->happens(Moment::BeforeWatch))
+                expect(*one, one->apply(), "could not be changed");
+        for (const auto& one : cases)
+            expect(*one, one->ask(), "was refused");
+        waitFor(
+            [](const auto& one) { return !one->happens(Moment::BeforeWatch) || one->reported(); });
+        settleAll();
+        for (const auto& one : cases) {
+            if (one->happens(Moment::BeforeWatch))
+                expect(*one, one->reported() && one->reports.count == 1,
+                       "is not reported once after the request");
+            else if (reportsOnlyLaterChanges &&
+                     !(one->happens(Moment::BeforeRead) && (one->leaves() || one->gone())))
+                expect(*one, one->reports.count == 0, "is reported without a change");
+        }
+
+        clearAll();
+        for (const auto& one : cases)
+            if (one->happens(Moment::Watched))
+                expect(*one, one->apply(), "could not be changed");
+        waitFor([](const auto& one) { return !one->happens(Moment::Watched) || one->reported(); });
+        settleAll();
+        for (const auto& one : cases)
+            if (one->happens(Moment::Watched))
+                expect(*one, one->reported(), "is not reported when it changes");
+
+        // What the path leads to now is followed, unless that is outside.
+        clearAll();
+        for (const auto& one : cases)
+            expect(*one, one->writeNow(), "could not be written");
+        waitFor([](const auto& one) { return one->leaves() || one->gone() || one->reported(); });
+        settleAll();
+        for (const auto& one : cases) {
+            if (one->leaves())
+                expect(*one, one->reports.count == 0, "is followed out of the checkout");
+            else if (!one->gone())
+                expect(*one, one->reported(), "does not follow what it leads to now");
+        }
+
+        // What it led to before is not.
+        clearAll();
+        for (const auto& one : cases)
+            expect(*one, one->writeOld(), "could not be written at its old place");
+        settleAll();
+        for (const auto& one : cases)
+            expect(*one, !one->reported(), "still follows what it led to before");
+
+        // A plain entry at the path again is found without a new request.
+        clearAll();
+        const auto returns = [](const auto& one) { return one->leaves() || one->gone(); };
+        for (const auto& one : cases)
+            if (returns(one))
+                expect(*one, one->restore(), "could not be put back");
+        waitFor([&](const auto& one) { return !returns(one) || one->reported(); });
+        settleAll();
+        for (const auto& one : cases)
+            if (returns(one))
+                expect(*one, one->reported(), "is not reported when it is back");
+        clearAll();
+        for (const auto& one : cases)
+            if (returns(one))
+                expect(*one, one->writeNow(), "could not be written once back");
+        waitFor([&](const auto& one) { return !returns(one) || one->reported(); });
+        for (const auto& one : cases)
+            if (returns(one))
+                expect(*one, one->reported(), "is not followed once back");
+        if (!failures.isEmpty())
+            QFAIL(qPrintable(QStringLiteral("%1 failures:\n").arg(failures.size()) +
+                             failures.join('\n')));
+    }
+
+    // A folder on the way is replaced after some of them are watched and before the others are.
+    // Watched in any other order than from the checkout down, one below it may stay tied to the
+    // folder that moved away. Several checkouts for each moment, as such an order may vary.
+    void aFolderReplacedBetweenTwoWatchesIsFollowed() {
+#ifdef Q_OS_WIN
+        QSKIP("Windows does not rename a folder while one below it is watched.");
+#endif
+        struct Case {
+            QString root;
+            QString file;
+            QStringList shown;
+            int added{0};
+            bool replaced{false};
+            OwnerWorkspaceWatch watch;
+            Reports reports{&watch};
+        };
+        // The checkout and the five folders below it.
+        constexpr int folders = 6;
+        constexpr int checkouts = 4;
+        const QString way = QStringLiteral("/a/b/c/d/e");
+        // All of them are shown, so a watch left on any folder that moved away is noticed.
+        const QStringList levels{"/a", "/a/b", "/a/b/c", "/a/b/c/d", way};
+        QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        std::vector<std::unique_ptr<Case>> cases;
+        for (int before = 1; before < folders; ++before)
+            for (int checkout = 0; checkout < checkouts; ++checkout) {
+                auto next = std::make_unique<Case>();
+                auto* const one = next.get();
+                one->root = QStringLiteral("%1/%2-%3").arg(base).arg(before).arg(checkout);
+                one->file = one->root + way + "/main.cpp";
+                for (const auto& level : levels)
+                    one->shown.append(one->root + level);
+                QVERIFY(QDir().mkpath(one->root + way) && writeFile(one->file, "1\n"));
+                one->watch.setBeforeAddForTest([one, before, way] {
+                    if (one->added++ != before)
+                        return;
+                    one->replaced = QDir().rename(one->root + "/a", one->root + "/moved") &&
+                                    QDir().mkpath(one->root + way) && writeFile(one->file, "2\n");
+                });
+                cases.push_back(std::move(next));
+            }
+        for (const auto& one : cases) {
+            QVERIFY(one->watch
+                        .handle("fs.watch", shown(one->root, one->shown, {one->file}, false),
+                                {one->root})
+                        .value("ok")
+                        .toBool());
+            QVERIFY(one->replaced);
+        }
+        const auto allReported = [&cases] {
+            return std::all_of(cases.begin(), cases.end(), [](const auto& one) {
+                return one->reports.files.contains(one->file) &&
+                       one->reports.directories.size() == one->shown.size();
+            });
+        };
+        const auto settleAll = [&cases] {
+            for (int before = -1, now = 0; before != now;) {
+                before = now;
+                QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+                now = 0;
+                for (const auto& one : cases)
+                    now += one->reports.count;
+            }
+            for (const auto& one : cases)
+                one->reports.clear();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(allReported(), patience);
+        settleAll();
+
+        for (const auto& one : cases) {
+            QVERIFY(writeFile(one->file, "a longer line\n"));
+            for (const auto& level : one->shown)
+                QVERIFY(writeFile(level + "/new.txt", "\n"));
+        }
+        (void)QTest::qWaitFor(allReported, patience / 2);
+        QStringList lost;
+        for (const auto& one : cases)
+            if (!one->reports.files.contains(one->file) ||
+                one->reports.directories.size() != one->shown.size())
+                lost.append(QFileInfo(one->root).fileName());
+        QVERIFY2(lost.isEmpty(), qPrintable("not followed (folders watched before the change - "
+                                            "checkout): " +
+                                            lost.join(' ')));
+        settleAll();
+        for (const auto& one : cases) {
+            QVERIFY(writeFile(one->root + "/moved/b/c/d/e/main.cpp", "an old line\n"));
+            for (const auto* const old : {"", "/b", "/b/c", "/b/c/d", "/b/c/d/e"})
+                QVERIFY(writeFile(one->root + "/moved" + old + "/old.txt", "\n"));
+        }
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        for (const auto& one : cases) {
+            QCOMPARE(one->reports.files, QSet<QString>{});
+            QCOMPARE(one->reports.directories, QSet<QString>{});
+        }
+    }
+
+    // The folders on the way count against the limit, and none above the checkout is watched.
+    void theFoldersOnTheWayCountAgainstTheLimit() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        QVERIFY(QDir().mkpath(root + "/a/b/c"));
+        const QString file = root + "/a/b/c/main.cpp";
+        QVERIFY(writeFile(file, "1\n"));
+        OwnerWorkspaceWatch watch;
+        const auto request = shown(root, {}, {file}, false);
+        QVERIFY(watch.handle("fs.watch", request, {root}).value("ok").toBool());
+        QCOMPARE(DirectoryWatcher::total(), 4);
+        QVERIFY(watch.handle("fs.unwatch", {}, {root}).value("ok").toBool());
+        DirectoryWatcher::setBudgetForTest(3);
+        QCOMPARE(watch.handle("fs.watch", request, {root}).value("error_code").toString(),
+                 QString("watch_limit"));
+        QCOMPARE(DirectoryWatcher::total(), 0);
+    }
+
+    // The same for a link that is the open file itself, reached through a second link.
+    void anOpenFileThatIsALinkIsFollowed() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        // In two folders: without inotify a change is reported for every open file in its folder.
+        QVERIFY(QDir().mkpath(root + "/config"));
+        QVERIFY(QDir().mkpath(root + "/other"));
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n"));
+        QVERIFY(writeFile(root + "/other/two.txt", "1\n"));
+        const QString middle = root + "/build/active.txt";
+        const QString file = root + "/src/active.txt";
+        if (const auto reason = faifocode::test::createSymlink(root + "/config/one.txt", middle);
+            !reason.isEmpty())
+            QSKIP(qPrintable("Unable to create a symbolic link: " + reason));
+        QCOMPARE(faifocode::test::createSymlink("../build/active.txt", file), QString());
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        settle(reports);
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+
+        QVERIFY(QFile::remove(middle));
+        QCOMPARE(faifocode::test::createSymlink(root + "/other/two.txt", middle), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/other/two.txt", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n2\n3\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
     }
 
     void aConnectionOwnsItsWatch() {

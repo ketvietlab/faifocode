@@ -208,10 +208,23 @@ again, never the content.
 - **Reconnect.** The window sends its set again, then reads everything it shows
   once, since notices sent meanwhile are lost. Watching first leaves no gap between
   the two. A request that gets no answer is sent again, and the read still follows it.
+  macOS also reports changes made shortly before a folder was watched; a daemon there
+  leaves those out, so they do not cause a second read.
 - **Read, then watched.** A tab or folder opened later is read first. The daemon keeps
   what the entry looked like at that read and compares it when the watch arrives, so
   no delay between the two hides a change. This covers a file read in parts; a part
   read only to tell the file's type does not count.
+- **The way to an entry.** The window names a path and does not ask again when something
+  on that path is replaced. The daemon therefore keeps every folder and link on the way,
+  and watches the folders that hold them from the checkout down. When one becomes a
+  link, gets another target, or is moved, removed or made again, the entry is resolved
+  again, followed to where it leads now and reported if that changed. What it led to
+  before is let go. A target outside the checkouts is reported once and not watched;
+  that also goes for an entry that left between its read and the first request for it.
+- **Not followed.** Nothing above a checkout is watched, nor are folders outside it that
+  a link passes through on its way back in: a change there shows after Refresh or the
+  next request. Windows does not rename a folder while one below it is watched, so an
+  open file there holds the folders above it in place.
 - **No loop.** Reading does not write: `git status` runs with optional locks
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.

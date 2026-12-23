@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/faifocode-pro-lockup-dark.png">
-    <img src="assets/brand/faifocode-pro-lockup-light.png" alt="FaifoCode" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="core/assets/brand/faifocode-logo-dark.svg">
+    <img src="core/assets/brand/faifocode-logo-light.svg" alt="FaifoCode" height="72">
   </picture>
 </p>
 
@@ -72,7 +72,8 @@ ctest --preset lite-dev
 ```
 
 `FAIFOCODE_EDITION` selects the edition. It defaults to `pro` on macOS and to
-`lite` elsewhere, where Pro is not built yet.
+`lite` elsewhere. The `dev` preset sets `pro`, which also builds on Linux and
+Windows; the [project status](docs/project-status.md) lists what works on each.
 
 Build work is cached in stages locally and in CI:
 

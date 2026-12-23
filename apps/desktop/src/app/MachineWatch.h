@@ -57,6 +57,8 @@ class MachineWatch final : public QObject {
     QString checkout_;
     // What this connection was last asked to watch.
     QJsonObject sent_;
+    // The daemon may hold a watch for this connection, also when its reply was lost.
+    bool held_{false};
     // The full read a new connection needs has not started; the next reply starts it.
     bool reread_{false};
     bool reported_{false};

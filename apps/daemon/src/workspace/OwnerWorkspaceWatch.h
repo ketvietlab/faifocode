@@ -63,6 +63,10 @@ class OwnerWorkspaceWatch final : public QObject {
     // Whether the connection can take a change notice now. Until it can, changes are merged into
     // the next one, so a client that stopped reading never has them pile up.
     void setReady(std::function<bool()> ready) { ready_ = std::move(ready); }
+    // Runs after the entries were resolved and before their folders are watched; tests only.
+    void setBeforeArmForTest(std::function<void()> hook) { beforeArm_ = std::move(hook); }
+    // Runs before each folder is watched; tests only.
+    void setBeforeAddForTest(std::function<void()> hook) { beforeAdd_ = std::move(hook); }
 
   signals:
     void notice(const QString& type, const QJsonObject& payload);
@@ -73,6 +77,15 @@ class OwnerWorkspaceWatch final : public QObject {
     [[nodiscard]] QJsonObject watch(const QJsonObject& payload, const QStringList& roots);
     void clear();
     void clearGit();
+    // Finds what the entries of the last request lead to now.
+    void resolveShown();
+    // Whether an entry leads elsewhere than resolveShown() found, or gets there another way.
+    [[nodiscard]] bool pathsMoved() const;
+    // The same for the entries that pass through one of `steps`.
+    [[nodiscard]] bool pathsMoved(const QSet<QString>& steps) const;
+    [[nodiscard]] bool moved(const QString& entry) const;
+    // Resolves the entries again and reports those that lead elsewhere since.
+    void followPaths();
     // Watches the wanted directories that are not watched yet and drops the others. What they
     // hold is reported as changed, except the `fresh` entries of a request. False when the limit
     // was reached for what the window shows.
@@ -91,7 +104,15 @@ class OwnerWorkspaceWatch final : public QObject {
     void schedule();
     void flush();
 
+    // What an entry led to, empty when that is outside, and every entry on the way.
+    struct Way {
+        QString target;
+        QStringList steps;
+    };
+
     std::function<bool()> ready_;
+    std::function<void()> beforeArm_;
+    std::function<void()> beforeAdd_;
     std::unique_ptr<DirectoryWatcher> watcher_;
     // The checkouts as the last request found them.
     OwnerWorkspaceFiles access_{QStringList{}};
@@ -100,6 +121,19 @@ class OwnerWorkspaceWatch final : public QObject {
     QHash<QString, QSet<QString>> shown_;
     QHash<QString, QSet<QString>> files_;
     QSet<QString> fileDirectories_;
+    // The entries of the last request, as the window named them.
+    QStringList requestedDirectories_;
+    QStringList requestedFiles_;
+    // Replacing a folder or link on the way to an entry says nothing in the folder the entry was
+    // in, so every folder on the way is watched, from the checkout down.
+    QHash<QString, Way> ways_;
+    QSet<QString> steps_;
+    QSet<QString> stepDirectories_;
+    // The steps something happened to since. Most are files saved by a rename, which lead where
+    // they did: only the entries that pass through them are looked at, not everything that is
+    // shown.
+    QSet<QString> touchedSteps_;
+    bool resolveAgain_{false};
     // State of the entries read and not watched yet, by the path the window used.
     QHash<QString, QByteArray> readStates_;
 

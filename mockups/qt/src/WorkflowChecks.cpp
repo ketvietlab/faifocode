@@ -8,6 +8,8 @@
 #include <QQuickWindow>
 #include <QTest>
 
+#include <algorithm>
+
 QQuickItem* findVisibleItem(QQuickItem* root, const QString& name) {
     if (!root->isVisible())
         return nullptr;
@@ -786,6 +788,228 @@ void checkRewind(Driver& d) {
     d.require(!d.find("rewindOpen") && !d.find("rewindResult"), "nothing to go back to");
 }
 
+// Every visible text under the item is whole and inside it, and so is every control.
+bool textFits(const QQuickItem* root, const QQuickItem* item) {
+    if (!item->isVisible())
+        return true;
+    if (item->property("truncated").toBool() || item->property("lineCount").toInt() > 0) {
+        const qreal left = item->mapToItem(root, QPointF(0, 0)).x();
+        const qreal needed = qMin(item->width(), item->property("contentWidth").toReal());
+        if (item->property("truncated").toBool() || left < -1 ||
+            left + needed > root->width() + 1) {
+            qWarning("Text does not fit: %s", qPrintable(item->property("text").toString()));
+            return false;
+        }
+    }
+    const auto children = item->childItems();
+    return std::all_of(children.begin(), children.end(),
+                       [root](const QQuickItem* child) { return textFits(root, child); });
+}
+
+// The team's Context… dialog by keyboard: Save follows the draft, a wrong number says why, a
+// failed save keeps the draft, and the retry closes the dialog and changes the team.
+void checkTeamContext(Driver& d) {
+    auto* page = d.window()->findChild<QQuickItem*>(QStringLiteral("teamsScreen"));
+    auto* dialog = d.window()->findChild<QObject*>(QStringLiteral("teamContextDialog"));
+    d.require(page && dialog, "the team page and its dialog");
+    d.waitFor("teamContextSave");
+    if (!d.passed())
+        return;
+    const auto fits = [&d](const char* step) {
+        const auto* body = d.find("teamContextBody");
+        d.require(body && textFits(body, body), step);
+    };
+    const auto leader = [page] {
+        return page->property("contextLimits").toMap().value(QStringLiteral("leader")).toInt();
+    };
+    const auto open = [page](const char* state) {
+        // A dialog that has just closed settles its result in the next event loop pass.
+        QTest::qWait(30);
+        QMetaObject::invokeMethod(page, "openContext", Q_ARG(QVariant, QString::fromLatin1(state)));
+        QTest::qWait(80);
+    };
+    const auto close = [dialog] {
+        QMetaObject::invokeMethod(dialog, "reject");
+        QTest::qWait(60);
+    };
+    d.require(!d.enabled("teamContextSave") && !d.enabled("teamContextDefaults"),
+              "nothing to save at the defaults");
+    fits("the defaults fit");
+    d.require(dialog->property("title").toString() ==
+                      QLatin1String("Context for Cinder Trail 1.4") &&
+                  d.text("teamContextSave") == QLatin1String("Save"),
+              "the dialog has its wording");
+    d.require(d.find("teamContext-leaderChoice")->property("displayText").toString() ==
+                  QLatin1String("150,000 tokens (default)"),
+              "the default is marked");
+
+    // A usual value with the arrow keys, then Restore defaults.
+    d.focus("teamContext-leaderChoice");
+    d.key(Qt::Key_Down);
+    d.require(d.enabled("teamContextSave") && d.enabled("teamContextDefaults"),
+              "a chosen value can be saved");
+    d.focus("teamContextDefaults");
+    d.key(Qt::Key_Space);
+    d.require(!d.enabled("teamContextSave"), "Restore defaults takes the choice back");
+
+    // A typed 0 is out of range in every field; only the Off choice above Custom… is off.
+    for (const char* name : {"teamContext-leader", "teamContext-reviewer", "teamContext-developer",
+                             "teamContext-turns", "teamContext-idle"}) {
+        const QByteArray choice = QByteArray(name) + "Choice";
+        const QByteArray field = QByteArray(name) + "Field";
+        d.focus(choice.constData());
+        d.key(Qt::Key_End);
+        d.focus(field.constData());
+        d.key(Qt::Key_A, Qt::ControlModifier);
+        d.type("0");
+        d.require(!d.enabled("teamContextSave"), "a typed 0 cannot be saved");
+        d.waitUntil(
+            [&d, &field] {
+                const auto* item = d.find(field.constData());
+                return item && item->property("invalid").toBool();
+            },
+            "a typed 0 says why");
+        d.focus(choice.constData());
+        d.key(Qt::Key_Up);
+        d.require(d.enabled("teamContextSave"), "Off can be saved");
+        d.focus("teamContextDefaults");
+        d.key(Qt::Key_Space);
+        if (!d.passed())
+            return;
+    }
+
+    // Custom… is the last choice; opened as a list, it goes on to the number.
+    d.focus("teamContext-leaderChoice");
+    d.key(Qt::Key_Space);
+    d.key(Qt::Key_End);
+    d.key(Qt::Key_Return);
+    d.waitUntil(
+        [&d] {
+            const auto* field = d.find("teamContext-leaderField");
+            return field && field->hasActiveFocus();
+        },
+        "Custom… focuses the number");
+    d.type("90000");
+    d.require(!d.enabled("teamContextSave"), "90,000 cannot be saved");
+    d.waitUntil(
+        [&d] {
+            const auto* field = d.find("teamContext-leaderField");
+            return field && field->property("invalid").toBool();
+        },
+        "a wrong number says why");
+    fits("a wrong number fits");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("250000");
+    d.require(d.enabled("teamContextSave"), "250,000 can be saved");
+
+    // The first save fails and keeps the draft; Enter in the field tries again.
+    page->setProperty("contextSaveOutcome", QStringLiteral("fail"));
+    d.key(Qt::Key_Return);
+    d.require(dialog->property("saving").toBool() && !d.enabled("teamContextSave") &&
+                  !d.enabled("teamContext-leaderField"),
+              "saving locks the form");
+    d.waitFor("teamContextFailure");
+    d.require(leader() == 150000 && d.text("teamContext-leaderField") == QLatin1String("250,000") &&
+                  d.enabled("teamContextSave"),
+              "a failed save keeps the draft and the team");
+    d.focus("teamContext-leaderField");
+    d.key(Qt::Key_Return);
+    d.waitFor("teamContextSave", false);
+    d.require(leader() == 250000, "the retry changes the team");
+
+    // Tab reaches every control in order and scrolls it into view.
+    open("");
+    d.focus("teamContext-leaderChoice");
+    for (const char* next :
+         {"teamContext-leaderField", "teamContext-reviewerChoice", "teamContext-developerChoice",
+          "teamContext-turnsChoice", "teamContext-idleChoice"}) {
+        d.key(Qt::Key_Tab);
+        QTest::qWait(40);
+        const auto* item = d.find(next);
+        const auto* body = d.find("teamContextBody");
+        d.require(item && item->hasActiveFocus(), next);
+        if (!d.passed())
+            return;
+        const qreal top = item->mapToItem(body, QPointF(0, 0)).y();
+        d.require(top >= 0 && top + item->height() <= body->height() + 1, "Tab scrolls to it");
+    }
+    d.key(Qt::Key_Escape);
+    d.waitFor("teamContextSave", false);
+
+    for (const char* state : {"preset", "custom", "invalid", "off", "saving", "error"}) {
+        open(state);
+        fits(state);
+        if (qstrcmp(state, "error") == 0) {
+            d.waitFor("teamContextFailure");
+            fits("the failure fits");
+        }
+        close();
+        page->setProperty("contextSave", QVariant::fromValue(nullptr));
+        page->setProperty("contextSaveOutcome", QString());
+    }
+    open("no-reviewer");
+    d.require(!d.enabled("teamContext-reviewerChoice"), "no reviewer, no reviewer limit");
+    fits("no reviewer fits");
+    close();
+}
+
+// New team's context limits: a wrong number stops Create, a team without a reviewer has no
+// reviewer limit, and the created team keeps what was chosen.
+void checkNewTeamContext(Driver& d) {
+    auto* page = d.window()->findChild<QQuickItem*>(QStringLiteral("teamsScreen"));
+    d.require(page, "the team page");
+    d.waitFor("newTeamContext");
+    if (!d.passed())
+        return;
+    const auto fits = [&d](const char* step) {
+        const auto* fields = d.find("newTeamContext");
+        d.require(fields && textFits(fields, fields), step);
+    };
+    fits("the defaults fit");
+    d.require(d.find("newTeamContext-leaderChoice")->property("displayText").toString() ==
+                  QLatin1String("150,000 tokens (default)"),
+              "the default is marked");
+    d.focus("newTeamContext-leaderChoice");
+    d.key(Qt::Key_Space);
+    d.key(Qt::Key_End);
+    d.key(Qt::Key_Return);
+    d.waitUntil(
+        [&d] {
+            const auto* field = d.find("newTeamContext-leaderField");
+            return field && field->hasActiveFocus();
+        },
+        "Custom… focuses the number");
+    d.type("2000000");
+    d.click("newTeamCreate");
+    d.require(d.find("newTeamContext-leaderField") &&
+                  d.find("newTeamContext-leaderField")->property("invalid").toBool(),
+              "Create stops at a wrong limit");
+    fits("a wrong number fits");
+    d.focus("newTeamContext-leaderField");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("0");
+    d.click("newTeamCreate");
+    d.require(d.find("newTeamContext-leaderField") &&
+                  d.find("newTeamContext-leaderField")->property("invalid").toBool(),
+              "Create stops at a typed 0");
+    d.focus("newTeamContext-leaderField");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("300000");
+    d.focus("newTeamContext-developerChoice");
+    d.key(Qt::Key_End);
+    d.key(Qt::Key_Up);
+    d.focus("newTeamReviewers");
+    d.key(Qt::Key_Up);
+    d.require(!d.enabled("newTeamContext-reviewerChoice"), "no reviewer, no reviewer limit");
+    fits("no reviewer fits");
+    d.click("newTeamCreate");
+    d.waitFor("newTeamCreate", false);
+    const QVariantMap limits = page->property("contextLimits").toMap();
+    d.require(limits.value(QStringLiteral("leader")).toInt() == 300000,
+              "the leader's limit is kept");
+    d.require(limits.value(QStringLiteral("developer")).toInt() == 0, "Off is kept");
+}
+
 } // namespace
 
 bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& state) {
@@ -800,6 +1024,8 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/build"), checkBuild},
         {QStringLiteral("worktrees/"), checkWorktrees},
         {QStringLiteral("workspace/rewind"), checkRewind},
+        {QStringLiteral("teams/team-context"), checkTeamContext},
+        {QStringLiteral("teams/new-team-context"), checkNewTeamContext},
     };
     const Check check = checks.value(screen + QLatin1Char('/') + state);
     if (!check)

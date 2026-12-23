@@ -6,10 +6,13 @@
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "SidebarDestinations.h"
+#include "SidebarRepository.h"
+#include "TestSymlink.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "app/MainWindow.h"
+#include "core/PathLinks.h"
 #include "teams/TeamDirectory.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
@@ -111,6 +114,48 @@ class SidebarRepositoryOrderTest final : public QObject {
     }
 
   private slots:
+    void aPinOfAMovedRepositoryIsStillOnePin() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const QString first = folder(QStringLiteral("first"));
+        const QString real = folder(QStringLiteral("real"));
+        const QString moved = QDir(folders_->path()).filePath(QStringLiteral("moved"));
+        QCOMPARE(faifocode::test::createFolderLink(real, moved), QString{});
+        // Pinned before the folder moved and left a junction, then again at its new place.
+        QSettings().setValue(QStringLiteral("sidebar/pinnedRepositories"),
+                             QStringList({moved, first, real}));
+        faifocode::SidebarRepositoryPins pins;
+        pins.load();
+        const QString pinned = faifocode::followJunctions(real);
+        QCOMPARE(pins.order(pinned), 0);
+        QCOMPARE(pins.order(moved), 0);
+        QCOMPARE(pins.order(first), 1);
+        QCOMPARE(QSettings().value(QStringLiteral("sidebar/pinnedRepositories")).toStringList(),
+                 QStringList({pinned, faifocode::followJunctions(first)}));
+        QVERIFY(faifocode::path_links::removeRecursively(moved));
+    }
+
+    void aPinSavedInAnotherCaseIsStillOnePin() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const QString parent = folder(QStringLiteral("parent"));
+        const QString real = folder(QStringLiteral("parent/real"));
+        const QString moved = QDir(folders_->path()).filePath(QStringLiteral("moved"));
+        QCOMPARE(faifocode::test::createFolderLink(parent, moved), QString{});
+        // Pinned under the old parent, in a case the folder no longer has.
+        QSettings().setValue(QStringLiteral("sidebar/pinnedRepositories"),
+                             QStringList({moved + QStringLiteral("/REAL"), real}));
+        faifocode::SidebarRepositoryPins pins;
+        pins.load();
+        const QString pinned = faifocode::followJunctions(real);
+        QCOMPARE(pins.order(pinned), 0);
+        QCOMPARE(QSettings().value(QStringLiteral("sidebar/pinnedRepositories")).toStringList(),
+                 QStringList({pinned}));
+        QVERIFY(faifocode::path_links::removeRecursively(moved));
+    }
+
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
         faifo::Style::install(*qApp);
@@ -245,6 +290,20 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(shownOrder(list), (QStringList{zed, alpha, beta}));
         list.setRepositoryPinned(zed, false);
         QCOMPARE(shownOrder(list), expected);
+    }
+
+    // This computer's repository shows the path as the system writes it; another machine's
+    // path keeps its own. The key behind the group stays as given in both.
+    void repositoryPathHintsUseThisComputersSeparatorsOnly() {
+        const QString local = folder("local");
+        const QString remote = QStringLiteral("/srv/remote");
+        faifocode::SidebarRepositoryList list;
+        list.setRepositories({{.path = local, .name = "local", .pinnable = true},
+                              {.path = remote, .name = "remote"}});
+        QVERIFY(headerOf(list, local));
+        QVERIFY(headerOf(list, remote));
+        QCOMPARE(headerOf(list, local)->toolTip(), QDir::toNativeSeparators(local));
+        QCOMPARE(headerOf(list, remote)->toolTip(), remote);
     }
 
     // Pinned repositories lead in pin order, then name; unpinning returns one to its place.
@@ -614,8 +673,8 @@ class SidebarRepositoryOrderTest final : public QObject {
 
         QTRY_VERIFY(headerOf(*list, origin) && headerOf(*list, execution));
         QVERIFY(!shownOrder(*list).contains(linkedPath));
-        QCOMPARE(headerOf(*list, origin)->toolTip(), origin);
-        QCOMPARE(headerOf(*list, execution)->toolTip(), execution);
+        QCOMPARE(headerOf(*list, origin)->toolTip(), QDir::toNativeSeparators(origin));
+        QCOMPARE(headerOf(*list, execution)->toolTip(), QDir::toNativeSeparators(execution));
         const auto soloGroup = [&](const QString& id) -> QString {
             for (auto* row : window.findChildren<QWidget*>("productConversationButton"))
                 if (row->property("conversationId").toString() == id)

@@ -15,10 +15,15 @@ if(WIN32)
         # faifocode_add_daemon_test.
         add_compile_definitions(FAIFOCODE_SCRIPT_LAUNCHER="$<TARGET_FILE:faifocode_script_launcher>")
     endif()
+    # The command that managed process jobs run in place of /bin/sh, sleep and printf (TaskCommands.h).
+    qt_add_executable(faifocode_task_command_fixture TaskCommandFixture.cpp)
+    set_target_properties(faifocode_task_command_fixture PROPERTIES WIN32_EXECUTABLE FALSE)
+    add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_context_harness_tests
     faifocode_idle_compaction_tests
+    faifocode_read_marker_tests
     faifocode_leader_context_budget_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
@@ -62,7 +67,41 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
-    faifocode_codex_session_isolation_tests)
+    faifocode_codex_session_isolation_tests
+    faifocode_headless_daemon_tests
+    faifocode_managed_task_host_tests
+    faifocode_managed_task_continue_tests
+    faifocode_managed_task_fork_tests
+    faifocode_managed_task_ipc_tests
+    faifocode_managed_task_origin_host_tests
+    faifocode_managed_task_remote_host_tests
+    faifocode_managed_task_remote_jobs_tests
+    faifocode_browser_provider_integration_tests
+    faifocode_daemon_copilot_adapter_tests
+    faifocode_daemon_antigravity_adapter_tests
+    faifocode_daemon_copilot_tools_tests
+    faifocode_codex_executable_update_tests
+    faifocode_team_protocol_tests
+    faifocode_team_leader_checkout_tests
+    faifocode_team_provider_switch_tests
+    faifocode_team_agent_tasks_tests
+    faifocode_team_review_place_tests
+    faifocode_team_decision_tests
+    faifocode_team_context_reset_tests
+    faifocode_manual_compaction_tests
+    faifocode_team_language_tests
+    faifocode_team_repository_tests
+    faifocode_team_branch_name_tests
+    faifocode_team_attribution_tests
+    faifocode_team_remote_tests
+    faifocode_team_remote_cloud_tests
+    faifocode_tag_catalog_tests
+    faifocode_desktop_daemon_client_tests
+    faifocode_desktop_transcript_window_tests
+    faifocode_conversation_attention_daemon_tests
+    faifocode_desktop_session_discovery_tests
+    faifocode_provider_transcript_tests
+    faifocode_team_transcript_contract_tests)
 
 function(faifocode_add_daemon_test target source)
     qt_add_executable(${target} ${source})
@@ -80,6 +119,11 @@ function(faifocode_add_daemon_test target source)
     set_tests_properties(${target} PROPERTIES ENVIRONMENT
         "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
+
+faifocode_add_daemon_test(faifocode_sidebar_repository_junction_tests
+    SidebarRepositoryJunctionTest.cpp)
+target_include_directories(faifocode_sidebar_repository_junction_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
 
 qt_add_executable(faifocode_daemon_client_upgrade_policy_tests DaemonClientUpgradePolicyTest.cpp)
 target_link_libraries(faifocode_daemon_client_upgrade_policy_tests PRIVATE Qt6::Test faifocode_remote)
@@ -210,6 +254,7 @@ endif()
 faifocode_add_daemon_test(faifocode_schedule_rule_tests ScheduleRuleTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_protocol_tests ScheduleProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_runner_tests ScheduleRunnerTest.cpp)
+faifocode_add_daemon_test(faifocode_schedule_wake_tests ScheduleWakeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTest.cpp)
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
@@ -333,10 +378,13 @@ faifocode_add_daemon_test(faifocode_daemon_activity_groups_tests DaemonActivityG
 faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscriptWindowTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
 target_include_directories(faifocode_daemon_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_daemon_workspace_file_names_tests DaemonWorkspaceFileNamesTest.cpp)
+target_include_directories(faifocode_daemon_workspace_file_names_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_daemon_workspace_subfolder_tests DaemonWorkspaceSubfolderTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
 faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_host_tests ManagedTaskHostTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
@@ -356,6 +404,11 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(faifocode_managed_task_remote_jobs_tests PRIVATE
         faifocode_runner_pairing faifocode_control_crypto_primitives)
     add_dependencies(faifocode_managed_task_remote_jobs_tests faifocode_job_executor)
+    if(TARGET faifocode_task_command_fixture)
+        foreach(suite IN ITEMS host fork ipc remote_host remote_jobs)
+            add_dependencies(faifocode_managed_task_${suite}_tests faifocode_task_command_fixture)
+        endforeach()
+    endif()
 endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
@@ -467,6 +520,8 @@ faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
 faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp)
+# T-23: a read conversation stays read past the daemon's own bookkeeping events, and only those.
+faifocode_add_daemon_test(faifocode_read_marker_tests ReadMarkerTest.cpp)
 # ADR 2026-12-21-manual-compaction: /compact, for each provider and against the automatic ones.
 faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
@@ -696,6 +751,11 @@ qt_add_executable(faifocode_relay_probe_tests RelayProbeTest.cpp)
 faifocode_enable_warnings(faifocode_relay_probe_tests)
 target_link_libraries(faifocode_relay_probe_tests PRIVATE
     Qt6::Test faifocode_relay_probe OpenSSL::Crypto)
+if(APPLE)
+    # Its HTTP/2 server speaks TLS with OpenSSL: Secure Transport cannot select h2 as a server.
+    find_package(OpenSSL 3.0 REQUIRED COMPONENTS SSL)
+    target_link_libraries(faifocode_relay_probe_tests PRIVATE OpenSSL::SSL)
+endif()
 add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
 set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
 

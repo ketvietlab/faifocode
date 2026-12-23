@@ -24,7 +24,13 @@ class OwnerWorkspaceFiles final {
     static constexpr qsizetype maximumFileBytes = 16 * 1024 * 1024;
     static constexpr int maximumEntries = 5'000;
 
+    // Leaves out the roots that are not in place.
     explicit OwnerWorkspaceFiles(const QStringList& roots);
+
+    // Roots are registered resolved. One that now is a link, or on Unix passes through one, was
+    // replaced since and may lead anywhere. A checkout that moved and left a link behind cannot be
+    // told from that, so it has to be added again where it is now.
+    [[nodiscard]] static bool rootInPlace(const QString& root);
 
     [[nodiscard]] static bool handles(const QString& type);
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;

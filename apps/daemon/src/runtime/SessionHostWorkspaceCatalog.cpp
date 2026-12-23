@@ -11,11 +11,18 @@ bool SessionHost::restoreRemovedWorkspace(const QString& repository, const QStri
     const auto removed = journal_->removedWorkspaceRepositories();
     if (!removed)
         return false;
-    if (!removed->contains(repository))
+    // Entries stored under a junction name the same repository.
+    const auto wanted = followJunctions(repository);
+    QStringList entries = *removed;
+    entries.removeIf([&](const QString& entry) { return followJunctions(entry) != wanted; });
+    if (entries.isEmpty())
         return true;
-    if (!journal_->rememberWorktree(worktree) || !journal_->restoreWorkspaceRepository(repository))
+    if (!journal_->rememberWorktree(worktree))
         return false;
-    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", false}});
+    for (const auto& entry : std::as_const(entries))
+        if (!journal_->restoreWorkspaceRepository(entry))
+            return false;
+    emit noticeReady("workspace.repository.changed", {{"path", wanted}, {"removed", false}});
     return true;
 }
 
@@ -37,6 +44,7 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         if (!removed)
             return fail("storage_error", "Removed repositories could not be read.");
         const auto catalog = journal_->worktreeRepositories();
+        const auto removedIdentities = followJunctions(*removed);
         QJsonArray entries;
         for (const auto& path : journal_->worktreePaths()) {
             const auto placement = discoverSidebarRepository(path);
@@ -48,8 +56,9 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
                     repository = file.canonicalFilePath();
                 if (repository.isEmpty())
                     repository = path;
+                repository = followJunctions(repository);
             }
-            if (removed->contains(repository))
+            if (removedIdentities.contains(repository))
                 continue;
             QJsonObject entry{
                 {"path", path}, {"available", file.isDir()}, {"repository_path", repository}};
@@ -59,16 +68,17 @@ QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject
         }
         return {{"ok", true},
                 {"workspaces", entries},
-                {"removed_repositories", QJsonArray::fromStringList(*removed)}};
+                {"removed_repositories", QJsonArray::fromStringList(removedIdentities)}};
     }
     if (type == "workspace.repository.preview" || type == "workspace.repository.remove")
         return fail("async_required", "Repository removal needs deferred dispatch.");
     if (type == "workspace.repository.restore") {
-        const auto path = QFileInfo(payload.value("path").toString()).canonicalFilePath();
+        const auto path =
+            followJunctions(QFileInfo(payload.value("path").toString()).canonicalFilePath());
         const auto removed = journal_->removedWorkspaceRepositories();
         if (!removed)
             return fail("storage_error", "Removed repositories could not be read.");
-        if (!removed->contains(path))
+        if (!followJunctions(*removed).contains(path))
             return {{"ok", true}, {"path", path}};
         if (discoverSidebarRepository(path) != path)
             return fail("invalid_repository", "Select the repository's main checkout.");

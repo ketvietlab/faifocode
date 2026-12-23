@@ -869,7 +869,8 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed,
             const auto imagePath = firstStringForKeys(
                 safePayload, {QStringLiteral("path"), QStringLiteral("image_path")});
             if (!imagePath.isEmpty()) {
-                const QUrl imageUrl(imagePath);
+                const QUrl imageUrl =
+                    isDrivePath(imagePath) ? QUrl::fromLocalFile(imagePath) : QUrl(imagePath);
                 if (!namesAnotherMachine(imagePath) && !namesAnotherMachine(imageUrl) &&
                     (imageUrl.scheme().isEmpty() || imageUrl.isLocalFile()))
                     entry.insert(

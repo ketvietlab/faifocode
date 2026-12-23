@@ -4,7 +4,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 namespace faifocode::daemon {
 
@@ -32,6 +34,13 @@ class DirectoryWatcher : public QObject {
     [[nodiscard]] static std::unique_ptr<DirectoryWatcher> create();
     // Lowers the shared budget; tests only. Zero restores maximumDirectories.
     static void setBudgetForTest(int directories);
+    // After dropped events: `order` gets the folders before they are put in order to be watched
+    // again, `beforeAdd` runs before each of them. Tests only.
+    struct RenewHooks {
+        std::function<void(QStringList&)> order;
+        std::function<void()> beforeAdd;
+    };
+    static void setRenewHooksForTest(RenewHooks hooks) { renewHooks_ = std::move(hooks); }
     // Directories watched by every instance together.
     [[nodiscard]] static int total();
 
@@ -55,6 +64,7 @@ class DirectoryWatcher : public QObject {
     DirectoryWatcher() = default;
     [[nodiscard]] static bool takeBudget();
     static void returnBudget(int directories);
+    static inline RenewHooks renewHooks_;
 };
 
 } // namespace faifocode::daemon

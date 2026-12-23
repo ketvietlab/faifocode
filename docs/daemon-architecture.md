@@ -18,13 +18,17 @@ depending on Widgets or QML.
 
 The target daemon owns:
 
-- PTY processes and their lifecycle;
 - worktree/session association and resumable session metadata;
 - local capability enforcement for filesystem, terminal, and process actions;
 - device identity and secure credential storage integration;
 - authenticated local IPC with FaifoCode Desktop;
 - an outbound authenticated connection to the hosted service;
 - bounded buffering, reconnect, heartbeats, and session cleanup.
+
+Desktop terminals and their PTYs stay with the app. A paired phone will watch one through frames
+that the app encodes and the daemon only forwards
+([decision](decisions/2026-12-22-terminal-phone-watch.md); not implemented). The terminals of a
+Linux machine run in its daemon instead ("Terminals of a Linux machine" below).
 
 It does not own editor UI, AI presentation, organization membership, billing,
 model routing, or cloud authorization policy. KétRouter remains a cloud service;
@@ -114,7 +118,14 @@ core target. The local slice includes:
   Codex `thread/name/set` synchronization and normalized title-update replay;
 - durable sidebar read markers through `session.mark_seen` (`last_seen_cursor` in
   the journal; `session.list` exposes both `last_event_cursor` and
-  `last_seen_cursor` so Desktop can restore unread completed conversations);
+  `last_seen_cursor` so Desktop can restore unread completed conversations).
+  The marker never moves back and never passes something the user has not seen.
+  It does run on over the daemon's own bookkeeping (`storage/ReadMarker.h`: a
+  rename, usage rows, a work report, background job state): events of these types
+  that directly follow the cursor a client marks, and those recorded while the
+  conversation is read. Every other type, including one added later, leaves the
+  conversation unread. Marking seeks the `events` primary key from the marker and
+  reads at most 512 rows;
 - the "Waiting for you" flag (`awaiting_reply` in the journal, `session.list`
   and `turn.completed`, cleared by a new message, a new turn or
   `session.mark_done`; set by the `request_user_decision` MCP tool or a final
@@ -667,6 +678,22 @@ and what the system opens must also resolve inside the root, which covers Win32
 spellings of the same folder. Checking and opening are separate steps there, so
 Windows does not have the Unix guarantee against a component swapped in between.
 
+A file system can accept several spellings for one stored name: APFS does not tell names apart
+by case or Unicode normalisation. On macOS the secret, `.git` and ignore rules are therefore
+applied twice: to the requested path, and to the stored name the system reports for the handle
+that was opened (tree entries the same way). Git is asked about both the stored and the composed
+(NFC) form, and either being ignored withholds the file. A file the system cannot name is not
+read. The paths returned to the device are unchanged.
+A diff is made against a private copy of the bytes read from that checked handle, so Git does
+not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
+ignore rules before a file's matches count toward the limit.
+
+Windows applies the same two passes. A request segment that holds `:` or ends in a dot or a space
+is refused, because Win32 would open something else than it says. The stored name then comes
+from the handle that reads (`GetFinalPathNameByHandle`, on-disk names only, never the spelling
+used to open it), which expands 8.3 names and restores the on-disk case even when Git is set to
+compare case. Tree entries are judged the same way and a junction names itself.
+
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
 (`.env` and `.env.*` except `.example`/`.sample`/`.template`, `*.pem`, `*.key`,
@@ -681,6 +708,12 @@ search requests fail as `unavailable`. Only a folder outside any repository is
 walked without the ignore check. A diff covers exactly the requested file: the
 pathspec is literal, and the request fails as `invalid_path` when the path is a
 directory on disk, in the index or in `HEAD`.
+
+A workspace may be a folder below the top of its repository. A device then reads
+that folder alone and every path is relative to it: the modified list asks Git
+for that folder only, so a rename across its edge reads as an addition or a
+deletion, and patch headers omit the folders above it. The revision still follows
+the status of the whole repository, and hashes content below the folder only.
 
 Every git command on the read path runs with the hardened arguments and
 environment: no optional locks, fsmonitor and the untracked cache off, no pager,
@@ -801,16 +834,24 @@ paths are listed and writes are allowed.
   link that leads nowhere is refused too, since a write would land at its target.
   `fs.remove` and `fs.rename` also require the folder holding the named entry to
   resolve inside, since an entry outside may itself be a link leading back in.
-  A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
-  no path that goes through a junction or ends at one, since Git walks into it.
-  On Windows `git add` and a working-tree `git diff` of a folder are refused
-  (`outside_workspace`) when a file Git would reach there lies behind a junction.
-  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
-  the file the shortcut names. A file is read through descriptors opened folder by
-  folder from the checkout's root without following a link, so a link swapped in
-  after the check is refused; Windows checks each folder just before opening the
-  file. A save goes to the resolved path. `QSaveFile` opens it by name, so a folder
-  swapped for a link in that last moment is still followed.
+  A worktree's root cannot be renamed or removed (`forbidden`).
+- **Opening and saving.** A file is read through descriptors opened folder by folder
+  from the checkout's root without following a link, so a link swapped in after the
+  check is refused; Windows checks each folder just before opening the file. A save
+  goes to the resolved path. `QSaveFile` opens it by name, so a folder swapped for a
+  link in that last moment is still followed.
+- **Replaced roots.** Worktrees are registered by their resolved path. One that no
+  longer resolves to itself, or is a link itself, is left out of the scope: files,
+  watches and new terminals there answer `outside_workspace`, as search already did.
+  A checkout that moved and left a link behind looks the same on disk, so it has to
+  be added again where it is now; its conversations keep working meanwhile. On
+  Windows a root that is a junction is refused too, but a folder *above* the root
+  that is replaced by a junction after registration is not detected.
+- **Git paths.** Git commands take no path that goes through a junction or ends at
+  one, since Git walks into it. On Windows `git add` and a working-tree `git diff`
+  of a folder are refused (`outside_workspace`) when a file Git would reach there
+  lies behind a junction. A Windows `.lnk` shortcut cannot be saved (`unwritable`):
+  saving would replace the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`). With the hello feature `fs.parts/1`, `fs.read_part` and
   `fs.write_begin`, `fs.write_part`, `fs.write_commit` and `fs.write_abort`
@@ -850,13 +891,13 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
 - **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
   end of the connection clears it.
 - **Added entries.** The window reads an entry before it asks to watch it. The daemon
-  remembers the size and times each entry had when this connection read it with
-  `fs.read`, `fs.list` or `fs.read_part` without a `length` (a part with one is a sample
-  of the file's type). An entry the request adds is reported once when they differ,
-  however late the request arrives and also when its folder was watched already. So is
-  one that was not read on this connection, or was written within two seconds of being
-  read, since file times can be that coarse. `reread` leaves that out: the window
-  reads everything after the reply, as it does on a new connection.
+  remembers where each entry led and its file number, size and times when this
+  connection read it with `fs.read`, `fs.list` or `fs.read_part` without a `length` (a
+  part with one is a sample of the file's type). An entry the request adds is reported
+  once when they differ, however late the request arrives and also when its folder was
+  watched already. So is one that was not read on this connection, or was written within
+  two seconds of being read, since file times can be that coarse. `reread` leaves that
+  out: the window reads everything after the reply, as it does on a new connection.
 - **No answer.** The window sends a request again five seconds after it went unanswered
   on a live connection. One that does not fit a frame is not sent, since that would end
   the connection: the window sends `fs.unwatch` and falls back to Refresh.
@@ -874,6 +915,15 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
   refuses them, the request fails with `watch_limit` and nothing stays watched.
   Otherwise the state is `limited`: the checkout's other folders give way first, then
   its Git directory.
+- **The way to an entry.** Every folder inside the checkouts that holds a step of an
+  entry's path is watched too, a link's target included. When a step is replaced, the
+  entry is resolved and watched again, and reported when it leads elsewhere. These
+  folders count as shown ones for the limits. An added entry that leads nowhere inside
+  is reported once, since it may have been inside when it was read.
+- **Replaced checkout.** On Linux a checkout whose root is moved away or replaced by a
+  link is let go at once and its state becomes `unavailable`. Without inotify (a daemon
+  on macOS) nothing reports that, so the state stays `watching` until the next request;
+  changes made where the link leads are not reported on either.
 - **Overflow.** When inotify drops events, every watched path is registered again, since
   its folder may have been replaced, and everything in the set is reported.
 - **Elsewhere.** Off Linux the daemon uses `QFileSystemWatcher`, which does not
@@ -976,7 +1026,7 @@ mobile app
      -> the hosted service
         -> outbound daemon connection
            -> local capability check
-              -> PTY, process, or workspace operation
+              -> process or workspace operation
 ```
 
 - Expose no unauthenticated public listening port.
@@ -1160,7 +1210,7 @@ sessions according to explicit policy, and persist only resumable metadata.
 
 ## Migration from the desktop
 
-Codex ownership migration is complete; terminal and cloud work remain incremental:
+Codex ownership migration is complete and desktop terminals stay in the app; cloud work remains incremental:
 
 1. Define versioned private protocol types and local IPC tests. (complete)
 2. Move Codex session/process ownership without changing UI. (complete)
@@ -1412,7 +1462,9 @@ aliases, five digits once half are held, 30-day quarantine after deletion) and
 generation, answers `agents.whoami/list/send/inbox`, delivers queued messages
 when a receiver becomes idle (or steers an `urgent` one), turns a final answer
 into the reply and applies the hop, chain and hourly limits, the per-sender
-backlog and the per-turn delivery budget. `SessionHost`
+backlog and the per-turn delivery budget. An `urgent` message to a turn that is being
+stopped waits for its end; once the provider refused every interrupt of that stop, the
+turn takes the message as a steer again. `SessionHost`
 implements its narrow `AgentHostPort` in `SessionHostAgents.cpp`: an agent turn
 journals `user.message` with `origin: "agent"`, and `agent_message.state`
 reports a message the conversation sent (`sent`, with its delivery) or answered

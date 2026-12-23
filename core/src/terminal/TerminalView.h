@@ -90,6 +90,7 @@ class TerminalView final : public QAbstractScrollArea {
         int lastColumn{0};
     };
 
+    void setUpSearch();
     void requestRender();
     void updateGeometryFromViewport();
     void updateScrollBar(bool preserveBottom);

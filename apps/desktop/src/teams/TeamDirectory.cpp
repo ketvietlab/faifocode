@@ -286,7 +286,8 @@ QString TeamDirectory::normalizedRepository(const QString& path) {
         return {};
     const QFileInfo file(path);
     const QString canonical = file.canonicalFilePath();
-    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
+    return followJunctions(
+        QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical));
 }
 
 QJsonObject TeamDirectory::member(const QJsonObject& team, const QString& sessionId) {

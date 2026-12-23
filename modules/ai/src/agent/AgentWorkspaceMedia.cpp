@@ -523,9 +523,7 @@ namespace {
 // An image name is a URL, a "~/" path or a plain path. QUrl reads "C:/dir/a.png" as scheme "c",
 // so a drive path is turned into a file URL first.
 QUrl imageNameUrl(const QString& name) {
-    const bool drivePath = name.size() >= 3 && name.at(0).isLetter() && name.at(1) == u':' &&
-                           (name.at(2) == u'/' || name.at(2) == u'\\');
-    return drivePath ? QUrl::fromLocalFile(name) : QUrl(name);
+    return isDrivePath(name) ? QUrl::fromLocalFile(name) : QUrl(name);
 }
 } // namespace
 
@@ -638,7 +636,7 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
             containsImage = true;
             auto imageFormat = fragment.charFormat().toImageFormat();
             const QUrl source(imageFormat.name());
-            QUrl resolved = messageBaseUrl().resolved(source);
+            QUrl resolved = messageBaseUrl().resolved(imageNameUrl(imageFormat.name()));
             // A diagram, or what stands in for one, is drawn inside its own frame.
             const qreal diagramWidth = qMax(1.0, availableWidth - 2 * codePadding - 2);
             if (source.toString() == QStringLiteral("qrc:/agent/mermaid-placeholder.svg") ||
@@ -994,17 +992,26 @@ QSize AgentWorkspaceView::messageImageSize(const QUrl& source) const {
 
 void AgentWorkspaceView::removeAttachment(int index) {
     if (index >= 0 && index < attachments_.size()) {
+        const QString path =
+            attachments_.at(index).toMap().value(QStringLiteral("path")).toString();
+        // The message left with it; the chip goes or stays with the machine's answer.
+        if (imageSendSubmitting(path))
+            return;
         attachments_.removeAt(index);
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);
+        settleImageSendAfterRemoval(path);
     }
 }
 
 void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVariantMap& options) {
-    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() ||
+    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() || imageSendActive() ||
         (prompt.trimmed().isEmpty() && attachments_.isEmpty()))
         return;
     QVariantMap submittedOptions = options;
+    // What the composer shows for this prompt, when a command wrote it differently.
+    const QString draft = submittedOptions.take(QStringLiteral("draft")).toString();
+    submittedDrafts_.insert(composerScope_, draft.isEmpty() ? prompt.trimmed() : draft);
     QVariantList referencedPaths;
     if (!referencedPathsForPrompt(prompt, referencedPaths))
         return;

@@ -271,8 +271,8 @@
             <translation>Một team có tối đa </translation>
         </message>
         <message>
-            <source>A team has one leader and one or two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.</source>
-            <translation>Một team có một leader và một hoặc hai reviewer. Khi tạo team, mỗi thành viên bắt đầu bằng cuộc hội thoại mới; leader giao lane cho từng developer.</translation>
+            <source>A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.</source>
+            <translation>Một team có một leader và tối đa hai reviewer. Khi tạo team, mỗi thành viên bắt đầu bằng cuộc hội thoại mới; leader giao lane cho từng developer.</translation>
         </message>
         <message>
             <source>A team keeps at least one developer</source>
@@ -1005,6 +1005,186 @@
         <message>
             <source>The reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.</source>
             <translation>Reviewer này chạy trên Claude, vốn chỉ đọc khi review. Codex chỉ review được khi có Full access.</translation>
+        </message>
+        <message>
+            <source> (default)</source>
+            <translation> (mặc định)</translation>
+        </message>
+        <message>
+            <source> as the reviewer</source>
+            <translation> làm reviewer</translation>
+        </message>
+        <message>
+            <source> · Reviewers %1</source>
+            <translation> · Reviewer %1</translation>
+        </message>
+        <message>
+            <source>%1 minutes</source>
+            <translation>%1 phút</translation>
+        </message>
+        <message>
+            <source>%1 tokens</source>
+            <translation>%1 token</translation>
+        </message>
+        <message>
+            <source>%1 tokens for every role</source>
+            <translation>%1 token cho mọi vai trò</translation>
+        </message>
+        <message>
+            <source>%1 turns</source>
+            <translation>%1 lượt</translation>
+        </message>
+        <message>
+            <source>%1, custom value</source>
+            <translation>%1, số tự nhập</translation>
+        </message>
+        <message>
+            <source>Auto-compact in Model &amp; context is a separate limit. Each conversation has its own, and it can run during a turn.</source>
+            <translation>Auto-compact trong Model &amp; context là giới hạn khác. Mỗi hội thoại có mức riêng và có thể chạy giữa lượt.</translation>
+        </message>
+        <message>
+            <source>Context for %1</source>
+            <translation>Context của %1</translation>
+        </message>
+        <message>
+            <source>Context limit: %1</source>
+            <translation>Giới hạn context: %1</translation>
+        </message>
+        <message>
+            <source>Model and effort</source>
+            <translation>Model và effort</translation>
+        </message>
+        <message>
+            <source>Context limit</source>
+            <translation>Giới hạn context</translation>
+        </message>
+        <message>
+            <source>Context limits: </source>
+            <translation>Giới hạn context: </translation>
+        </message>
+        <message>
+            <source>Context size</source>
+            <translation>Kích thước context</translation>
+        </message>
+        <message>
+            <source>Context…</source>
+            <translation>Context…</translation>
+        </message>
+        <message>
+            <source>Custom…</source>
+            <translation>Tự nhập…</translation>
+        </message>
+        <message>
+            <source>Developer rest</source>
+            <translation>Thời gian nghỉ của developer</translation>
+        </message>
+        <message>
+            <source>Developer turns</source>
+            <translation>Số lượt của developer</translation>
+        </message>
+        <message>
+            <source>Enter a whole number from %1 to %2.</source>
+            <translation>Nhập số nguyên từ %1 đến %2.</translation>
+        </message>
+        <message>
+            <source>FaifoEngine did not answer. Your changes are still here; save again.</source>
+            <translation>FaifoEngine không trả lời. Thay đổi của bạn vẫn còn ở đây; hãy lưu lại.</translation>
+        </message>
+        <message>
+            <source>From %1 to %2.</source>
+            <translation>Từ %1 đến %2.</translation>
+        </message>
+        <message>
+            <source>Leader %1 · Developers %2</source>
+            <translation>Leader %1 · Developer %2</translation>
+        </message>
+        <message>
+            <source>Leader and reviewers</source>
+            <translation>Leader và reviewer</translation>
+        </message>
+        <message>
+            <source>Leader and reviewers: from the next turn that ends. Developers: from the next time the team wakes them. A running turn is not interrupted.</source>
+            <translation>Leader và reviewer: từ lượt kế tiếp kết thúc. Developer: từ lần kế tiếp team đánh thức. Lượt đang chạy không bị ngắt.</translation>
+        </message>
+        <message>
+            <source>No limit for any role</source>
+            <translation>Không giới hạn vai trò nào</translation>
+        </message>
+        <message>
+            <source>No reviewer: the leader reviews</source>
+            <translation>Không có reviewer: leader review</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>Tắt</translation>
+        </message>
+        <message>
+            <source>Off: no compaction after a turn. Auto-compact still applies.</source>
+            <translation>Tắt: không compact sau lượt. Auto-compact vẫn áp dụng.</translation>
+        </message>
+        <message>
+            <source>Only while the task it reviews is unfinished. Each task keeps its own context.</source>
+            <translation>Chỉ khi task đang review chưa xong. Mỗi task giữ một context riêng.</translation>
+        </message>
+        <message>
+            <source>Rest</source>
+            <translation>Nghỉ</translation>
+        </message>
+        <message>
+            <source>Restore defaults</source>
+            <translation>Về mặc định</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>Đang lưu…</translation>
+        </message>
+        <message>
+            <source>They compact: the conversation goes on from a summary. It runs after a successful turn that ends above the limit, on Codex and Claude.</source>
+            <translation>Các vai trò này compact: hội thoại chạy tiếp từ một bản tóm tắt. Việc này chạy sau một lượt thành công kết thúc trên giới hạn, với Codex và Claude.</translation>
+        </message>
+        <message>
+            <source>They do not compact. The next time the team wakes a developer, it starts a new context from a summary of its task if any of these is reached. Work on another task always has its own context.</source>
+            <translation>Developer không compact. Lần kế tiếp team đánh thức, developer mở context mới từ bản tóm tắt task nếu chạm một trong các mức này. Việc của task khác luôn có context riêng.</translation>
+        </message>
+        <message>
+            <source>This team has no reviewer, so its leader reviews under the leader's limit. Add a reviewer to change this one.</source>
+            <translation>Team này không có reviewer nên leader tự review theo giới hạn của leader. Thêm reviewer để đổi mức này.</translation>
+        </message>
+        <message>
+            <source>Time since its last turn ended. Counts only when the context holds at least 50,000 tokens.</source>
+            <translation>Thời gian từ khi lượt gần nhất kết thúc. Chỉ tính khi context có ít nhất 50,000 token.</translation>
+        </message>
+        <message>
+            <source>Turns</source>
+            <translation>Số lượt</translation>
+        </message>
+        <message>
+            <source>Off: its turns and rest still count.</source>
+            <translation>Tắt: vẫn tính số lượt và thời gian nghỉ.</translation>
+        </message>
+        <message>
+            <source>Turns taken in the same context.</source>
+            <translation>Số lượt đã chạy trong cùng context.</translation>
+        </message>
+        <message>
+            <source>The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.</source>
+            <translation>Leader và reviewer compact sau lượt kết thúc trên giới hạn context: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt giới hạn sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
+        </message>
+        <message>
+            <source>When it applies</source>
+            <translation>Khi nào có hiệu lực</translation>
+        </message>
+        <message>
+            <source>context limits saved</source>
+            <translation>đã lưu giới hạn context</translation>
+        </message>
+        <message>
+            <source>context limits were not saved</source>
+            <translation>chưa lưu được giới hạn context</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>tắt</translation>
         </message>
     </context>
 </TS>
