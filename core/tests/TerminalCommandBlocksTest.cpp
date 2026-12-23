@@ -70,7 +70,8 @@ struct RunningPrompt final {
     TerminalView* view{new TerminalView(session, &window)};
     QByteArray sent;
 
-    RunningPrompt() {
+    // `restored` is what Resume prints before the program starts.
+    explicit RunningPrompt(const TerminalText& restored = {}) {
         QObject::connect(&session, &TerminalSession::inputGenerated, &window,
                          [this](const QByteArray& bytes) { sent += bytes; });
         window.resize(700, 420);
@@ -78,6 +79,7 @@ struct RunningPrompt final {
         window.show();
         const QByteArray shell = qgetenv("SHELL");
         qputenv("SHELL", "/bin/cat");
+        session.restoreText(restored, QStringLiteral("---- Session restored ----"));
         session.start(QDir::tempPath());
         qputenv("SHELL", shell);
     }
@@ -154,6 +156,8 @@ class TerminalCommandBlocksTest final : public QObject {
     void doesNotTrustAPasteModeAProgramLeftOn();
     void doesNotPlaceWhileACommandRuns();
     void doesNotPlaceAnInexactCommand();
+    void restoredTextIsNotABlock();
+    void restoredTextRunsNothing();
 };
 
 void TerminalCommandBlocksTest::initTestCase() {
@@ -782,6 +786,63 @@ void TerminalCommandBlocksTest::doesNotPlaceAnInexactCommand() {
     QCOMPARE(terminal.takeSent(), QByteArray());
     terminal.view->copyCommand(command.id);
     QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("ls | suggestion"));
+}
+
+// Resume (#613) saves text and marks, but not the records of commands.
+void TerminalCommandBlocksTest::restoredTextIsNotABlock() {
+    TerminalSession old;
+    old.feedOutput(block("make old", "built\r\n") + block("false", {}, 1) + prompt);
+    QCOMPARE(old.commands().size(), 2);
+    const TerminalText saved = old.savedText(1024 * 1024);
+    QCOMPARE(saved.lines.constFirst(), QStringLiteral("$ make old"));
+
+    TerminalSession session;
+    TerminalView view(session);
+    view.resize(700, 420);
+    const QSignalSpy changed(&session, &TerminalSession::commandsChanged);
+    const QSignalSpy finished(&session, &TerminalSession::commandFinished);
+    session.restoreText(saved, QStringLiteral("---- Session restored ----"));
+    QCOMPARE(session.lineText(0), QStringLiteral("$ make old"));
+    QCOMPARE(changed.size() + finished.size(), 0);
+    QVERIFY(session.commands().isEmpty());
+    QVERIFY(session.commandsInRows(0, session.contentLineCount()).isEmpty());
+    QVERIFY(!session.commandAtLine(session.lineAt(0)));
+    QVERIFY(!view.currentCommand());
+    // The jumps still stop at the old commands.
+    QCOMPARE(session.marks().all().size(), 2);
+
+    // The new shell's first command is a block of its own, below the old text.
+    const int below = session.rowOfLine(session.currentLine().value());
+    session.feedOutput(block("make new", "built again\r\n") + prompt);
+    QCOMPARE(finished.size(), 1);
+    QCOMPARE(session.commands().size(), 1);
+    QCOMPARE(session.commands().constFirst().command, QStringLiteral("make new"));
+    QCOMPARE(session.commands().constFirst().promptRow, below);
+    QCOMPARE(outputOf(session, 0), QStringLiteral("built again"));
+    QCOMPARE(session.marks().all().size(), 3);
+    for (int row = 0; row < below; ++row)
+        QVERIFY(!session.commandAtLine(session.lineAt(row)));
+}
+
+void TerminalCommandBlocksTest::restoredTextRunsNothing() {
+    NEEDS_CAT();
+    TerminalSession old;
+    old.feedOutput(block("make old", "built\r\n") + prompt);
+    const quint64 oldId = old.commands().constFirst().id;
+
+    RunningPrompt terminal(old.savedText(1024 * 1024));
+    QVERIFY(terminal.session.isRunning());
+    QCOMPARE(terminal.session.lineText(0), QStringLiteral("$ make old"));
+    terminal.view->rerunCommand(oldId);
+    terminal.session.feedOutput(prompt);
+    terminal.view->rerunCommand(oldId);
+    QTest::qWait(100);
+    QCOMPARE(terminal.takeSent(), QByteArray());
+    QVERIFY(terminal.question() == nullptr);
+
+    // Re-run places the new shell's commands only, still without Return.
+    terminal.rerun("make new");
+    QCOMPARE(terminal.takeSent(), QByteArray("make new"));
 }
 
 } // namespace faifocode

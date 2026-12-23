@@ -383,6 +383,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerFileParts.cpp
+    src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
     src/workspace/OwnerTrash.cpp

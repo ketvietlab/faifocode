@@ -48,6 +48,8 @@ bool TerminalSession::removeLinesBeforeCursor(const qint64 line) {
     }
     if (start <= top && !history_.isEmpty())
         history_.last().wraps = false;
+    ++textRevision_;
+    scrollbackCleared_ = true;
     emitMarkChanges();
     emit contentChanged();
     return true;

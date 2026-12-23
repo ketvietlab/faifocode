@@ -8,24 +8,42 @@
 //   --app-menu                      draw the application menu into the screenshot
 //   --panes=<2|3>                   split the demo tab
 //   --zoomed                        zoom the focused pane
+//   --narrow                        shrink the window to its smallest size
 //   --marks                         mark the demo's commands and bookmark two of them
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
 //   --commands=<case>               run sample commands as blocks: overview, long, menu, tooltip,
 //                                   inexact or select
-//   --menu=<name>                   open that menu, such as terminalBookmarksMenu or newTabMenu
+//   --menu=<name>                   open that menu, such as terminalBookmarksMenu, newTabMenu,
+//                                   newWorktreeTabMenu or tabWorktreeMenu (the tab's own menu)
+//   --worktrees                     label five tabs with made-up repositories and folders
+//   --tab=<n>                       select tab <n>, from 0
+//   --tooltip                       show the selected tab's tooltip
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
 //   --inspector                     open the Inspector and capture it beside the window
 //   --signal=<name>                 ask before Interrupt, Terminate or Kill in the Inspector
 //   --tab-title=<text>              name the tab in the Inspector
 //   --no-terminal                   the Inspector of a session without a terminal here
+//   --save-group=<name>             ask for a group name; a taken one asks to replace it
+//   --groups=<view>                 the window groups: list, rename, delete or empty
+//   --lost-folder=<path>            say in the pane that its saved folder is gone
+//   --resumed                       the demo tab as Resume opens it, above a new prompt
+//   --resume-notice=<reason>        why the windows did not come back: crashed or damaged
 //   --paste-question=<case>         ask before a paste: lines, control, long or command
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoStyle.h"
+#include "GroupMenu.h"
+#include "GroupsWindow.h"
 #include "InspectorWindow.h"
+#include "MockGroups.h"
+#include "MockLocations.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
+#include "ResumeNotice.h"
+#include "SaveGroupDialog.h"
 #include "TerminalMockWindow.h"
 #include "terminal/PasteQuestion.h"
 #include "terminal/TerminalSession.h"
@@ -48,7 +66,10 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTimer>
+#include <QToolTip>
 
 #include <cstdio>
 
@@ -93,20 +114,25 @@ void openMenu(const QWidget* window, const QString& name) {
     auto* bar = window->findChild<QMenuBar*>();
     if (parent == nullptr || bar == nullptr)
         return;
-    const QRect title = bar->actionGeometry(parent->menuAction());
-    parent->popup(bar->mapToGlobal(title.bottomLeft()));
+    if (parent->objectName() == QStringLiteral("tabMenu")) {
+        const auto* tabs = window->findChild<QTabWidget*>()->tabBar();
+        parent->popup(tabs->mapToGlobal(tabs->tabRect(tabs->currentIndex()).center()));
+    } else {
+        const QRect title = bar->actionGeometry(parent->menuAction());
+        parent->popup(bar->mapToGlobal(title.bottomLeft()));
+    }
     parent->setActiveAction(menu->menuAction());
     const QRect row = parent->actionGeometry(menu->menuAction());
     menu->popup(parent->mapToGlobal(row.topRight()));
 }
 
-// The window with the menus open above it.
+// The window with the menus and the tooltip open above it.
 QPixmap capture(QWidget* window) {
     QPixmap image = window->grab();
     QPainter painter(&image);
     for (QWidget* popup : QApplication::topLevelWidgets())
         if (popup->isVisible() &&
-            (qobject_cast<QMenu*>(popup) != nullptr || popup->inherits("QTipLabel")))
+            (qobject_cast<QMenu*>(popup) != nullptr || popup->windowType() == Qt::ToolTip))
             painter.drawPixmap(popup->pos() - window->pos(), popup->grab());
     return image;
 }
@@ -183,6 +209,24 @@ void showCommands(const faifocode::TerminalTab& tab, const QString& name) {
     }
 }
 
+// The save dialog with `name` typed and, when that group exists, its question.
+void askToSaveGroup(TerminalMockWindow* window, const QString& name) {
+    faifo::Dialog* dialog = askForGroupName(window, 3, 5);
+    dialog->findChild<QLineEdit*>(QStringLiteral("groupName"))->setText(name);
+    if (!MockGroups::instance().idForName(name).isEmpty())
+        dialog->findChild<faifo::Button*>(QStringLiteral("saveGroup"))->click();
+}
+
+void showGroups(const QString& view) {
+    if (view == QLatin1String("empty"))
+        MockGroups::instance().clear();
+    GroupsWindow* groups = GroupsWindow::showWindow();
+    if (view == QLatin1String("rename"))
+        groups->startRename(QStringLiteral("servers"));
+    else if (view == QLatin1String("delete"))
+        groups->confirmRemoval(QStringLiteral("servers"));
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -233,6 +277,12 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("id"));
     const QCommandLineOption scroll(QStringLiteral("scroll"),
                                     QStringLiteral("Scroll Settings to its end."));
+    const QCommandLineOption worktrees(QStringLiteral("worktrees"),
+                                       QStringLiteral("Open tabs in made-up worktrees."));
+    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("Select tab <n>, from 0."),
+                                 QStringLiteral("n"));
+    const QCommandLineOption tooltip(QStringLiteral("tooltip"),
+                                     QStringLiteral("Show the selected tab's tooltip."));
     const QCommandLineOption inspector(QStringLiteral("inspector"),
                                        QStringLiteral("Open the Inspector."));
     const QCommandLineOption signalName(QStringLiteral("signal"),
@@ -244,13 +294,35 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control, long or command."),
         QStringLiteral("case"));
+    const QCommandLineOption narrow(QStringLiteral("narrow"),
+                                    QStringLiteral("Shrink the window to its smallest size."));
+    const QCommandLineOption saveGroup(QStringLiteral("save-group"),
+                                       QStringLiteral("Save the windows as group <name>."),
+                                       QStringLiteral("name"));
+    const QCommandLineOption groups(
+        QStringLiteral("groups"),
+        QStringLiteral("Open the window groups: list, rename, delete or empty."),
+        QStringLiteral("view"));
+    const QCommandLineOption lostFolder(
+        QStringLiteral("lost-folder"),
+        QStringLiteral("Say in the pane that its saved folder <path> is gone."),
+        QStringLiteral("path"));
+    const QCommandLineOption resumed(
+        QStringLiteral("resumed"),
+        QStringLiteral("Show the demo tab as Resume opens it, above a new prompt."));
+    const QCommandLineOption resumeNotice(
+        QStringLiteral("resume-notice"),
+        QStringLiteral("Say why the windows did not come back: crashed or damaged."),
+        QStringLiteral("reason"));
     const QCommandLineOption noTerminal(
         QStringLiteral("no-terminal"),
         QStringLiteral("Show the Inspector of a session without a terminal here."));
-    parser.addOptions({dark,     light,      zoom,          cwd,       demo,      find,
-                       marks,    commands,   secure,        appMenu,   panes,     zoomed,
-                       profile,  menu,       settings,      scroll,    inspector, signalName,
-                       tabTitle, noTerminal, pasteQuestion, screenshot});
+    parser.addOptions({dark,      light,      zoom,          cwd,       demo,      find,
+                       marks,     commands,   secure,        appMenu,   panes,     zoomed,
+                       profile,   menu,       settings,      scroll,    inspector, signalName,
+                       tabTitle,  noTerminal, pasteQuestion, saveGroup, groups,    lostFolder,
+                       narrow,    worktrees,  tab,           tooltip,   resumed,   resumeNotice,
+                       screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -278,25 +350,50 @@ int main(int argc, char* argv[]) {
     };
     TerminalMockWindow* window = openWindow(parser.value(cwd));
     const QString first = parser.value(cwd).isEmpty() ? QDir::homePath() : parser.value(cwd);
-    if (parser.isSet(commands)) {
+    if (parser.isSet(worktrees)) {
+        window->resize(1180, 420);
+        for (const MockLocation& location : mock_locations::tabs()) {
+            window->addTab(first);
+            window->showLocation(location);
+        }
+    } else if (parser.isSet(commands)) {
         qputenv("FAIFOTERM_MOCK_COMMANDS", parser.value(commands).toUtf8());
         window->addTab(first, extractDemoScript(QStringLiteral("commands")), parser.value(profile));
     } else if (parser.isSet(demo)) {
         window->addTab(QDir::homePath());
-        window->addTab(first, extractDemoScript(), parser.value(profile));
+        window->addTab(first,
+                       extractDemoScript(parser.isSet(resumed) ? QStringLiteral("resumed")
+                                                               : QStringLiteral("demo")),
+                       parser.value(profile));
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
     window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
+    auto* tabs = window->findChild<QTabWidget*>();
+    if (parser.isSet(tab))
+        tabs->setCurrentIndex(parser.value(tab).toInt());
+    if (parser.isSet(worktrees))
+        QTimer::singleShot(1000, window, [window] { window->currentTab()->view()->setFocus(); });
+    if (parser.isSet(tooltip)) {
+        QTimer::singleShot(3500, tabs, [tabs] {
+            const int index = tabs->currentIndex();
+            const QPoint corner = tabs->tabBar()->tabRect(index).bottomLeft();
+            QToolTip::showText(tabs->tabBar()->mapToGlobal(corner), tabs->tabToolTip(index), tabs);
+        });
+    }
     // After the window is laid out: a split needs the size of the pane it halves.
     QTimer::singleShot(
-        500, window, [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed)] {
+        500, window,
+        [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed),
+         small = parser.isSet(narrow)] {
             if (count > 1)
                 window->splitPane(Qt::Horizontal, extractDemoScript(QStringLiteral("server")));
             if (count > 2)
                 window->splitPane(Qt::Vertical, extractDemoScript(QStringLiteral("log")));
             window->currentPanes()->setZoomed(zoom);
+            if (small)
+                window->resize(window->minimumSize());
         });
     if (parser.isSet(settings))
         ProfilesWindow::showWindow(parser.value(settings));
@@ -339,13 +436,24 @@ int main(int argc, char* argv[]) {
     }
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
+    if (const QString name = parser.value(saveGroup); !name.isEmpty())
+        QTimer::singleShot(3000, window, [window, name] { askToSaveGroup(window, name); });
+    if (const QString view = parser.value(groups); !view.isEmpty())
+        QTimer::singleShot(3000, window, [view] { showGroups(view); });
+    if (const QString folder = parser.value(lostFolder); !folder.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, folder] { showLostFolder(window->currentTab(), folder); });
+    if (const QString reason = parser.value(resumeNotice); !reason.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, reason] { showResumeNotice(window->currentTab(), reason); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(
             parser.isSet(commands) ? 6000 : 4000, window,
             [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
                 QWidget* shown = window;
                 for (QWidget* top : QApplication::topLevelWidgets())
-                    if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                    if (qobject_cast<ProfilesWindow*>(top) != nullptr ||
+                        qobject_cast<GroupsWindow*>(top) != nullptr)
                         shown = top;
                 if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
                     area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());

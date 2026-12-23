@@ -20,6 +20,10 @@ int faifocode_vterm_cursor_after_last_column(const VTermState* state);
 // Whether the parser is between two sequences, so bytes written now are not read as part of one.
 int faifocode_vterm_between_sequences(const VTerm* vt);
 
+// vterm_screen_get_cell for the primary screen, also while the alternate one shows. It is part of
+// the patched screen.c (core/cmake/Dependencies.cmake).
+int faifocode_vterm_primary_cell(VTermScreen* screen, VTermPos pos, VTermScreenCell* cell);
+
 #ifdef __cplusplus
 }
 #endif

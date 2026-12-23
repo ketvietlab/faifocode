@@ -73,6 +73,7 @@ TerminalProfile TerminalProfile::fromJson(const QJsonObject& json) {
     profile.cursorShape = valueFor(cursorNames, value("cursorShape"), profile.cursorShape);
     profile.cursorBlink = value("cursorBlink").toBool(profile.cursorBlink);
     profile.scrollbackLines = value("scrollbackLines").toInt(profile.scrollbackLines);
+    profile.restoreScrollback = value("restoreScrollback").toBool(profile.restoreScrollback);
     profile.launch.command = value("command").toString();
     for (const QJsonValue& entry : value("environment").toArray())
         profile.launch.environment.append(entry.toString());
@@ -97,6 +98,7 @@ QJsonObject TerminalProfile::toJson() const {
         {QStringLiteral("cursorShape"), nameFor(cursorNames, cursorShape)},
         {QStringLiteral("cursorBlink"), cursorBlink},
         {QStringLiteral("scrollbackLines"), scrollbackLines},
+        {QStringLiteral("restoreScrollback"), restoreScrollback},
         {QStringLiteral("command"), launch.command},
         {QStringLiteral("environment"), QJsonArray::fromStringList(launch.environment)},
         {QStringLiteral("startFolder"), nameFor(folderNames, startFolder)},

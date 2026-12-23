@@ -3,6 +3,7 @@
 #include "terminal_app/inspector/TerminalInspector.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
+#include "terminal/TerminalView.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/inspector/ProcessListView.h"
 #include "terminal_app/inspector/TerminalProcesses.h"
@@ -145,8 +146,9 @@ class TerminalInspectorTest final : public QObject {
         type(title, QStringLiteral("API server"));
         QCOMPARE(tabs->tabText(0), QStringLiteral("API server"));
         QCOMPARE(window.windowTitle(), QStringLiteral("API server — FaifoTerm"));
+        QSignalSpy changed(tab->view(), &TerminalView::titleChanged);
         setByProgram("second");
-        QTRY_COMPARE(tab->automaticTitle(), QStringLiteral("second"));
+        QTRY_COMPARE(changed.size(), 1);
         QCOMPARE(tabs->tabText(0), QStringLiteral("API server"));
 
         auto* windowTitle = named<faifo::TextField>(inspector, "inspectorWindowTitle");

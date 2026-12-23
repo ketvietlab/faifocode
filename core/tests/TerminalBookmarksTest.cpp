@@ -5,12 +5,15 @@
 #include "terminal/TerminalView.h"
 
 #include <QDir>
+#include <QFile>
 #include <QJsonObject>
 #include <QMenu>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 namespace faifocode {
@@ -49,6 +52,21 @@ QAction* actionNamed(const QMenu& menu, const QString& text) {
     return nullptr;
 }
 
+#if !defined(Q_OS_WIN)
+// Writes a shell for SHELL that shows `prompt` on every machine. It drops the terminal's -l and
+// the environment, so neither the user's startup files nor /etc/bashrc, which puts the host name
+// in the prompt on macOS, get a say.
+bool writeShell(const QString& path, const QString& home, const QString& prompt) {
+    QFile file(path);
+    const QString script = QStringLiteral("#!/bin/sh\n"
+                                          "exec /usr/bin/env -i HOME='%1' PATH=/usr/bin:/bin "
+                                          "TERM=\"$TERM\" PS1='%2' /bin/sh -i\n")
+                               .arg(home, prompt);
+    return file.open(QIODevice::WriteOnly) && file.write(script.toUtf8()) > 0 &&
+           file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+#endif
+
 } // namespace
 
 class TerminalBookmarksTest final : public QObject {
@@ -75,6 +93,7 @@ class TerminalBookmarksTest final : public QObject {
     void actsOnTheSelectedOrJumpedLine();
     void listsBookmarksInTheMenu();
     void drawsMarksInTheGutter();
+    void returnMarksThePromptLine_data();
     void returnMarksThePromptLine();
     void restartingStartsWithoutMarks();
 };
@@ -499,34 +518,58 @@ void TerminalBookmarksTest::drawsMarksInTheGutter() {
     QCOMPARE(view.viewport()->grab().toImage(), plain);
 }
 
+void TerminalBookmarksTest::returnMarksThePromptLine_data() {
+    QTest::addColumn<bool>("wraps");
+    QTest::newRow("one row") << false;
+    QTest::newRow("prompt longer than a row") << true;
+}
+
 void TerminalBookmarksTest::returnMarksThePromptLine() {
 #if defined(Q_OS_WIN)
     QSKIP("The prompt of this test is a POSIX shell's.");
 #else
-    const QByteArray oldShell = qgetenv("SHELL");
-    const QByteArray oldPrompt = qgetenv("PS1");
-    qputenv("SHELL", "/bin/sh");
-    qputenv("PS1", "ready> ");
-    TerminalTab tab(QDir::tempPath());
+    QFETCH(bool, wraps);
+    const QTemporaryDir home;
+    QVERIFY(home.isValid());
+    TerminalTab tab(home.path());
     tab.resize(500, 260);
     tab.show();
-    tab.start();
     TerminalView* view = tab.view();
     auto* session = tab.findChild<TerminalSession*>();
-    const auto screen = [view] { return view->visibleText(); };
     QVERIFY(session != nullptr);
-    // The tab starts its shell from the event loop. This one does not report its commands.
+    const auto screen = [view] { return view->visibleText(); };
+    const int columns = session->columns();
+    const QString prompt =
+        (wraps ? QString(columns + 10, QLatin1Char('p')) : QStringLiteral("ready")) +
+        QStringLiteral("> ");
+    const QString shell = home.filePath(QStringLiteral("sh"));
+    QVERIFY(writeShell(shell, home.path(), prompt));
+    // The tab reads SHELL when the event loop runs, after start() has returned.
+    const QByteArray oldShell = qgetenv("SHELL");
+    const auto restoreShell = qScopeGuard([&oldShell] {
+        if (oldShell.isNull())
+            qunsetenv("SHELL");
+        else
+            qputenv("SHELL", oldShell);
+    });
+    qputenv("SHELL", QFile::encodeName(shell));
+    tab.start();
     QTRY_VERIFY_WITH_TIMEOUT(session->isRunning(), 5000);
-    qputenv("SHELL", oldShell);
-    QTRY_VERIFY_WITH_TIMEOUT(!screen().trimmed().isEmpty(), 5000);
-    qputenv("PS1", oldPrompt);
-    QTest::keyClicks(view, QStringLiteral("echo a$((1+1))b"));
+    QTRY_VERIFY_WITH_TIMEOUT(screen().contains(QLatin1Char('>')), 5000);
+    const QString command = QStringLiteral("echo a$((1+1))b");
+    QTest::keyClicks(view, command);
     QTRY_VERIFY(screen().contains(QStringLiteral("1+1))b")));
     QTest::keyClick(view, Qt::Key_Return);
     QTRY_VERIFY(screen().contains(QStringLiteral("a2b")));
     QCOMPARE(session->marks().all().size(), 1);
     QCOMPARE(session->marks().all().constFirst().origin, TerminalMarkOrigin::Prompt);
-    QVERIFY(markedTexts(*session).constFirst().contains(QStringLiteral("echo a$((1+1))b")));
+    // The mark is on the first row of the line, also when the cursor was on a later one.
+    const QString typed = prompt + command;
+    QCOMPARE(markedTexts(*session), QStringList({typed.left(columns)}));
+    if (wraps) {
+        const int row = session->rowOfLine(session->marks().all().constFirst().line);
+        QCOMPARE(session->lineText(row + 1), typed.mid(columns));
+    }
 
     TerminalView::setAutomaticallyMarksPromptLines(false);
     QTest::keyClicks(view, QStringLiteral("echo c$((1+2))d"));

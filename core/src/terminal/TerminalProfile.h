@@ -35,6 +35,7 @@ struct TerminalProfile final {
     TerminalCursorShape cursorShape{TerminalCursorShape::Block};
     bool cursorBlink{true};
     int scrollbackLines{5000};
+    bool restoreScrollback{true}; // Resume (#613) saves the text of its tabs and shows it again.
 
     TerminalLaunch launch;
     TerminalStartFolder startFolder{TerminalStartFolder::CurrentTab};

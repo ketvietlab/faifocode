@@ -6,6 +6,7 @@
 #include "terminal/TerminalLineMap.h"
 #include "terminal/TerminalMarks.h"
 #include "terminal/TerminalOsc.h"
+#include "terminal/TerminalText.h"
 
 #include <QByteArray>
 #include <QObject>
@@ -124,6 +125,16 @@ class TerminalSession final : public QObject {
     // The user's marks and bookmarks. The session keeps their lines up to date.
     [[nodiscard]] TerminalMarks& marks() noexcept;
 
+    // The scrollback and the primary screen, also while a full-screen program shows the other one.
+    // The oldest lines are left out so that it takes at most about `maximumBytes` as JSON.
+    [[nodiscard]] TerminalText savedText(qsizetype maximumBytes) const;
+    // Prints saved text and `divider` below it on a new terminal, before start(). It is only text:
+    // control characters are dropped and no command is recorded. A line wider than the terminal
+    // wraps, and its marks follow it.
+    void restoreText(const TerminalText& saved, const QString& divider);
+    // Another number whenever savedText() may have changed. Output only counts it up.
+    [[nodiscard]] quint64 textRevision() const noexcept { return textRevision_; }
+
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);
     // One of the 16 ANSI colours (0-15). Cells keep the index, so the next paint of existing
@@ -148,6 +159,9 @@ class TerminalSession final : public QObject {
     void commandsChanged();
     void commandFinished(const faifocode::TerminalCommand& command);
     void linesMoved(const faifocode::TerminalLineMap& map);
+    // The user or a program (ED 3, as clear(1) sends it) deleted lines, so no copy may keep them.
+    // Also sent when there was no scrollback to delete.
+    void scrollbackCleared();
 
   private:
     static void outputCallback(const char* bytes, size_t length, void* user);
@@ -229,6 +243,8 @@ class TerminalSession final : public QObject {
     QVector<TerminalLineMap> movedLines_;
     bool resizing_{false};
     QVector<bool> continuationBeforeResize_; // Of each row, during a resize
+    bool scrollbackCleared_{false};          // Not announced yet.
+    quint64 textRevision_{0};
     // Rows libvterm moved to and from the history since they were last read, by a resize or by
     // the move it reports next.
     int pushedRows_{0};

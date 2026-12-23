@@ -835,6 +835,11 @@ paths are listed and writes are allowed.
   `fs.remove` and `fs.rename` also require the folder holding the named entry to
   resolve inside, since an entry outside may itself be a link leading back in.
   A worktree's root cannot be renamed or removed (`forbidden`).
+- **Opening and saving.** A file is read through descriptors opened folder by folder
+  from the checkout's root without following a link, so a link swapped in after the
+  check is refused; Windows checks each folder just before opening the file. A save
+  goes to the resolved path. `QSaveFile` opens it by name, so a folder swapped for a
+  link in that last moment is still followed.
 - **Replaced roots.** Worktrees are registered by their resolved path. One that no
   longer resolves to itself, or is a link itself, is left out of the scope: files,
   watches and new terminals there answer `outside_workspace`, as search already did.
@@ -848,11 +853,19 @@ paths are listed and writes are allowed.
   lies behind a junction. A Windows `.lnk` shortcut cannot be saved (`unwritable`):
   saving would replace the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
-  frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
+  frame (`too_large`). With the hello feature `fs.parts/1`, `fs.read_part` and
+  `fs.write_begin`, `fs.write_part`, `fs.write_commit` and `fs.write_abort`
+  (`OwnerFileParts`) move files up to 16 MiB in parts of that size, with the
+  same scope, revision check and atomic replacement. A path that leads to another
+  file by the commit is a `conflict`. `fs.list` returns at most 5,000 entries with
+  `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
+- **Regular files only.** A file is opened without waiting and checked on the open
+  descriptor, so a pipe or a device that takes its place, even before
+  `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
   on Linux). When the item is on another disk whose top folder the account
   cannot write, the daemon copies it to the trash in the account's home and then
@@ -879,7 +892,8 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
   end of the connection clears it.
 - **Added entries.** The window reads an entry before it asks to watch it. The daemon
   remembers where each entry led and its file number, size and times when this
-  connection read it with `fs.read` or `fs.list`. An entry the request adds is reported
+  connection read it with `fs.read`, `fs.list` or `fs.read_part` without a `length` (a
+  part with one is a sample of the file's type). An entry the request adds is reported
   once when they differ, however late the request arrives and also when its folder was
   watched already. So is one that was not read on this connection, or was written within
   two seconds of being read, since file times can be that coarse. `reread` leaves that

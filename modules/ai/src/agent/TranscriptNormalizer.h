@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include "agent/TranscriptEvent.h"
 #include "agent/TranscriptSanitizer.h"
 
@@ -29,6 +31,7 @@ class ActivityNormalizer final {
         QString turnId;
         qint64 sequence{0};
         int attempt{1};
+        mcp_media::Machine machine{mcp_media::Machine::This};
     };
 
     [[nodiscard]] static TranscriptEvent

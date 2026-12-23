@@ -133,6 +133,10 @@ class FakeMachineBackend final : public remote::MachineBackend {
         record("resolveApproval", sessionId, generation,
                {{"approval_id", approvalId}, {"resolution", resolution}}, std::move(callback));
     }
+    void readMedia(const QString& sessionId, qint64 generation, const QJsonObject& request,
+                   Callback callback) override {
+        record("readMedia", sessionId, generation, request, std::move(callback));
+    }
     void answerQuestion(const QString& sessionId, qint64 generation, const QString& questionId,
                         const QJsonObject& resolution, Callback callback) override {
         record("answerQuestion", sessionId, generation,
