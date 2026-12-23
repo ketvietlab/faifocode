@@ -2183,15 +2183,15 @@ class MachineEndToEndTest final : public QObject {
         // A new conversation asks where, on the worktree on screen as in a This Mac window, and
         // the machine says which worktrees the repository has.
         emit bar->newConversationRequested(repository);
-        QPointer<AgentWorktreeDialog> form;
-        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
+        QPointer<AgentWorktreeDialog> place;
+        QTRY_VERIFY_WITH_TIMEOUT((place = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
                                  patience);
-        QTRY_COMPARE_WITH_TIMEOUT(form->selectedWorktreePath(), worktree, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(place->selectedWorktreePath(), worktree, patience);
         auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
         QVERIFY(start != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
         start->click();
-        QTRY_VERIFY_WITH_TIMEOUT(form == nullptr, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(place == nullptr, patience);
         QCOMPARE(agent->activePath(), worktree);
 
         // Delete was opened while connected and confirmed while away: nothing is deleted, then or
