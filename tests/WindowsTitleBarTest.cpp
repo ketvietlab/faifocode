@@ -15,6 +15,7 @@
 #include <QAbstractEventDispatcher>
 #include <QAccessible>
 #include <QAction>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QQuickItem>
@@ -200,7 +201,13 @@ class WindowsTitleBarTest final : public QObject {
         QCOMPARE(named->text(QAccessible::Name), QStringLiteral("Menu"));
 
         // A click opens the menu without taking the keyboard, so Esc leaves it where it was.
-        QWidget* before = QApplication::focusWidget();
+        // A widget of the test's own holds it: the screen's native view hands widget focus on
+        // to its own window.
+        QLineEdit probe(&window);
+        probe.show();
+        probe.setFocus();
+        QTRY_COMPARE(QApplication::focusWidget(), &probe);
+        QWidget* before = &probe;
         QTest::mouseClick(button, Qt::LeftButton);
         QTRY_VERIFY(appMenu->menu() && appMenu->menu()->isVisible());
         QStringList titles;

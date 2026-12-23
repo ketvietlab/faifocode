@@ -13,7 +13,9 @@ bool takesPresses(QQuickItem* item, const QPointF& point) {
     for (QQuickItem* child : item->childItems()) {
         if (!child->isVisible())
             continue;
+        // The header's own drag item covers it all and is not a control.
         if (child->acceptedMouseButtons() != Qt::NoButton &&
+            child->objectName() != QStringLiteral("headerDragArea") &&
             child->contains(child->mapFromScene(point)))
             return true;
         if (takesPresses(child, point))

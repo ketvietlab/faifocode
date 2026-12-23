@@ -53,6 +53,10 @@ class OneBandHeader final : public QObject {
     // on a control, under the window buttons and below the band.
     [[nodiscard]] bool isDragArea(const QPoint& position) const;
 
+    // Makes a widget's own empty area in the band move the window, as a title bar does. A
+    // modal's backdrop becomes one by itself.
+    void addDragSurface(QWidget* surface);
+
     // Keeps the right of a tab widget's tab row clear and makes the row as tall as the band;
     // 0 gives the row back. Its empty space then moves the window.
     void reserveTabRow(QTabWidget* tabs, int room);
@@ -72,10 +76,12 @@ class OneBandHeader final : public QObject {
 
   private:
     void schedule();
+    void watchForDrag(QObject* widget);
 
     QMainWindow* window_;
     AppMenu* appMenu_;
     QPointer<QWidget> buttons_;
+    QObject* drag_;
     // The band button the keyboard was taken to on purpose.
     QPointer<QWidget> keyboardFocus_;
     bool endsInTabRow_{false};

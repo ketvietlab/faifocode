@@ -9,6 +9,7 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 
 #include <QAction>
 #include <QSettings>
@@ -24,7 +25,6 @@ const auto kSidebarOpenSetting = QStringLiteral("sidebar/open");
 void MainWindow::setupWindowChrome() {
     const HeaderStyle style = OneBandHeader::style();
     TitleBand::setMenuLayout(style == HeaderStyle::MenuBand);
-    TitleBand::setWindowButtonsRight(0);
     if (style == HeaderStyle::MenuBand) {
         // One band, as on macOS: no title bar and no menu bar row.
         header_ = new OneBandHeader(this);
@@ -33,6 +33,7 @@ void MainWindow::setupWindowChrome() {
             activityBar_->titleBand()->refresh();
             productBand_->refresh();
         });
+        header_->addDragSurface(activityBar_);
         // The only frame with window buttons of its own so far.
         new WindowsTitleBar(this, header_);
     } else if (style == HeaderStyle::MacBand) {
@@ -74,6 +75,12 @@ void MainWindow::updateTopBand() {
     header_->reserveTabRow(agentDetailTabs_, content ? reserved : 0);
     header_->reserveTabRow(atlasTabs_, atlas && shown ? reserved : 0);
     header_->setEndsInTabRow(content || (atlas && shown));
+    // The window buttons stay over the band, so a tall dialog has to fit below it.
+    if (settingsModal_ != nullptr) {
+        const qreal zoom = faifo::Appearance::instance().zoom();
+        settingsModal_->setCardHeight(
+            qMin<qreal>(780, (height() - 2 * TitleBand::bandHeight(zoom)) / zoom));
+    }
     if (agentWorkspace_ != nullptr) {
         agentWorkspace_->setTitleBand(
             {{QStringLiteral("leading"), !shown},

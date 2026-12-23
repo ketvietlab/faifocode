@@ -7,12 +7,15 @@
 #include "ui/WindowsTitleBar.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoDialog.h"
+#include "FaifoRecipes.h"
 
 #include <QApplication>
 #include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QMainWindow>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -29,10 +32,36 @@ HeaderStyle platformStyle() {
     return mac_title_bar::supported() ? HeaderStyle::MacBand : HeaderStyle::System;
 }
 
-// The empty space of a tab row moves the window, as the rest of the band does.
-class TabRowDrag final : public QObject {
+const auto kDragSurface = "bandDragSurface";
+
+// The end of a tab row: the corner's own actions, then the room the window buttons take. It
+// has the row's surface and rule, so the row reads as one up to the buttons.
+class TabRowEnd final : public QWidget {
   public:
-    TabRowDrag(const OneBandHeader* header, QObject* parent) : QObject(parent), header_(header) {}
+    explicit TabRowEnd(QWidget* parent) : QWidget(parent) {
+        QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
+                         [this] { update(); });
+    }
+    // The tab widget places its corner by this hint: as tall as the row, so what the corner
+    // holds sits in the row's middle.
+    [[nodiscard]] QSize sizeHint() const override {
+        const QSize hint = QWidget::sizeHint();
+        return {hint.width(), qMax(hint.height(), minimumHeight())};
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override {
+        const auto row = faifo::tabBarRecipe(faifo::Appearance::instance().theme());
+        QPainter painter(this);
+        painter.fillRect(rect(), row.background);
+        painter.fillRect(QRect(0, height() - 1, width(), 1), row.border);
+    }
+};
+
+// Empty space of the band moves the window and its double-click maximizes it.
+class SurfaceDrag final : public QObject {
+  public:
+    explicit SurfaceDrag(OneBandHeader* header) : QObject(header), header_(header) {}
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
@@ -53,7 +82,8 @@ class TabRowDrag final : public QObject {
             }
             pressed_ = mouse->position().toPoint();
             pressing_ = true;
-            return false;
+            // Taken here: a modal's backdrop would close on it.
+            return true;
         }
         case QEvent::MouseMove: {
             auto* mouse = static_cast<QMouseEvent*>(event);
@@ -97,7 +127,10 @@ void OneBandHeader::toggleMaximized(QWindow* window) {
 }
 
 OneBandHeader::OneBandHeader(QMainWindow* window)
-    : QObject(window), window_(window), appMenu_(new AppMenu(window)) {
+    : QObject(window), window_(window), appMenu_(new AppMenu(window)),
+      drag_(new SurfaceDrag(this)) {
+    // Until whoever draws the window buttons says what they take.
+    TitleBand::setWindowButtonsRight(0);
     qApp->installEventFilter(this);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             [this] { schedule(); });
@@ -125,7 +158,7 @@ bool OneBandHeader::isDragArea(const QPoint& position) const {
         return false;
     const QWidget* hit = window_->childAt(position);
     if (hit == nullptr || qobject_cast<const TitleBand*>(hit) != nullptr ||
-        hit->objectName() == QStringLiteral("captionReserve"))
+        hit->property(kDragSurface).toBool())
         return true;
     if (const auto* bar = qobject_cast<const QTabBar*>(hit))
         return bar->tabAt(bar->mapFrom(window_, position)) < 0;
@@ -138,6 +171,15 @@ bool OneBandHeader::isDragArea(const QPoint& position) const {
             return true;
     }
     return false;
+}
+
+void OneBandHeader::watchForDrag(QObject* widget) { widget->installEventFilter(drag_); }
+
+void OneBandHeader::addDragSurface(QWidget* surface) {
+    if (surface == nullptr || surface->property(kDragSurface).toBool())
+        return;
+    surface->setProperty(kDragSurface, true);
+    watchForDrag(surface);
 }
 
 void OneBandHeader::setEndsInTabRow(const bool tabRow) {
@@ -156,7 +198,7 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
             return;
         // The corner keeps its own actions; the holder adds the room after them.
         QWidget* corner = tabs->cornerWidget(Qt::TopRightCorner);
-        holder = new QWidget(tabs);
+        holder = new TabRowEnd(tabs);
         holder->setObjectName(QStringLiteral("captionReserve"));
         auto* layout = new QHBoxLayout(holder);
         layout->setSpacing(0);
@@ -168,10 +210,9 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
         if (corner != nullptr)
             corner->show();
         tabs->setProperty("captionReserve", QVariant::fromValue(holder));
-        auto* drag = new TabRowDrag(this, holder);
-        holder->installEventFilter(drag);
-        tabs->tabBar()->installEventFilter(drag);
-        tabs->installEventFilter(drag);
+        addDragSurface(holder);
+        watchForDrag(tabs->tabBar());
+        watchForDrag(tabs);
     }
     const int height = room > 0 ? TitleBand::bandHeight(faifo::Appearance::instance().zoom()) : 0;
     const QMargins margins(0, 0, room, 0);
@@ -222,6 +263,10 @@ bool OneBandHeader::eventFilter(QObject* watched, QEvent* event) {
         break;
     }
     case QEvent::Show:
+        if (auto* dialog = qobject_cast<faifo::Dialog*>(watched);
+            dialog != nullptr && dialog->window() == window_)
+            addDragSurface(dialog);
+        [[fallthrough]];
     case QEvent::Hide:
     case QEvent::Resize:
     case QEvent::WindowStateChange: {

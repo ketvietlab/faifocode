@@ -19,6 +19,7 @@ Item {
     // The menu layout: the menu button (☰) leads the header when the sidebar is hidden, and the
     // window buttons take `buttonsRight` pixels at its left and `trailing` at its right.
     readonly property real trailing: titleBand.trailing || 0
+    readonly property bool menuLayout: !!titleBand.menu
     readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : menuButton.visible ? menuButton.x + menuButton.width : buttonsRight
     readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
     // Set in the header bar (AgentWorkspaceHeaderBar.qml), whose window is only as tall as the
@@ -48,6 +49,7 @@ Item {
     // Without a title bar, dragging the header's empty space moves the window and a
     // double-click does what a title bar's does. The controls above keep their own clicks.
     Item {
+        objectName: "headerDragArea"
         anchors.fill: parent
         enabled: !!header.titleBand.movable
         DragHandler {
@@ -132,7 +134,24 @@ Item {
     readonly property bool fullWorktree: titleRow.width >= minimumTitle + gap + scopeChip.labelWidth + slack
     readonly property int actionCount: (agentHost.compactMode ? 0 : 1) + (agentHost.compactWindow ? 0 : 1) + (agentHost.compactMode || agentHost.compactWindow ? 0 : 4)
     readonly property real fullActionsWidth: actionCount * atlasButton.implicitWidth + Math.max(0, actionCount - 1) * headerActions.spacing
-    readonly property bool globalActions: agentHost.compactWindow || width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + gap
+    // In the menu layout the window buttons take the right end too, so a narrow header gives up
+    // more than the title: the view switch keeps its icons, then the pane actions leave from the
+    // right (the menus have them), then the title and worktree. Widths are computed, not read
+    // from what is shown, so none of this feeds back into its own test.
+    readonly property var segmentStyle: FaifoTheme.segmentRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
+    readonly property real iconSwitchWidth: 2 * viewSwitch.recipe.padding + 2 * viewSwitch.recipe.spacing + 3 * (segmentStyle.iconSize + 2 * segmentStyle.paddingInline)
+    readonly property real textSwitchWidth: iconSwitchWidth + 3 * segmentStyle.iconGap + switchLabels.advanceWidth
+    readonly property real room: width - contentStart - trailing - FaifoTheme.px(18, FaifoTheme.zoom)
+    readonly property int paneActions: agentHost.compactWindow ? 0 : agentHost.compactMode ? 1 : 4
+    readonly property bool iconOnlySwitch: menuLayout && viewSwitch.visible && room < textSwitchWidth + FaifoTheme.px(12, FaifoTheme.zoom) + paneActions * (atlasButton.implicitWidth + headerActions.spacing) + (scopeChip.visible ? scopeChip.iconWidth + gap : 0)
+    readonly property int fittingActions: !menuLayout ? paneActions : Math.floor((room - (viewSwitch.visible ? (iconOnlySwitch ? iconSwitchWidth : textSwitchWidth) + FaifoTheme.px(12, FaifoTheme.zoom) : 0)) / (atlasButton.implicitWidth + headerActions.spacing))
+    TextMetrics {
+        id: switchLabels
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: header.segmentStyle.fontPixels
+        text: viewSwitch.options.join("")
+    }
+    readonly property bool globalActions: agentHost.compactWindow || !iconOnlySwitch && width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + gap
     readonly property string scopeLabel: scopeLocked
             ? (leaderBranch.length > 0
                ? "The team leader works on " + leaderBranch + ", its own copy of " + integrationBranch
@@ -151,6 +170,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         options: ["Git", "Editor", "Chat"]
         icons: ["branch", "code", "chat"]
+        iconOnly: header.iconOnlySwitch
         currentIndex: header.conversationViewIndex
         // The shell decides (a compact window keeps the chat); select() replaced the binding.
         onActivated: index => {
@@ -174,6 +194,7 @@ Item {
         anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+        visible: !header.menuLayout || width >= (scopeChip.visible ? scopeChip.iconWidth + 2 * spacing : 0)
 
         Text {
             id: conversationTitle
@@ -307,7 +328,7 @@ Item {
             id: atlasButton
             objectName: "headerAtlasButton"
             windowPopups: header.windowPopups
-            visible: !agentHost.compactWindow
+            visible: !agentHost.compactWindow && header.fittingActions >= 1
             iconName: "layers"
             text: agentHost.atlasRunningCount > 0 ? "Atlases, " + agentHost.atlasRunningCount + " running across worktrees" : "Atlases"
             onClicked: agentHost.requestProductNavigation("atlas")
@@ -324,7 +345,7 @@ Item {
         HeaderIconButton {
             objectName: "headerChangesButton"
             windowPopups: header.windowPopups
-            visible: !agentHost.compactMode && !agentHost.compactWindow
+            visible: !agentHost.compactMode && !agentHost.compactWindow && header.fittingActions >= 2
             iconName: "compare"
             text: "Changes"
             onClicked: agentHost.requestChanges()
@@ -332,7 +353,7 @@ Item {
         HeaderIconButton {
             objectName: "headerTerminalButton"
             windowPopups: header.windowPopups
-            visible: !agentHost.compactMode && !agentHost.compactWindow
+            visible: !agentHost.compactMode && !agentHost.compactWindow && header.fittingActions >= 3
             iconName: "terminal"
             text: "Open terminal"
             onClicked: agentHost.requestTerminal()
@@ -340,7 +361,7 @@ Item {
         HeaderIconButton {
             objectName: "headerPullRequestsButton"
             windowPopups: header.windowPopups
-            visible: !agentHost.compactMode && !agentHost.compactWindow
+            visible: !agentHost.compactMode && !agentHost.compactWindow && header.fittingActions >= 4
             iconName: "pull-request"
             text: "Pull requests"
             Accessible.name: agentHost.openPullRequests ? "Pull requests, has open pull requests" : text

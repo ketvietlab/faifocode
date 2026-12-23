@@ -60,7 +60,7 @@ inline void collectPressable(QQuickItem* item, const QPoint& viewOrigin, QList<C
         if (!child->isVisible())
             continue;
         if (child->acceptedMouseButtons() != Qt::NoButton && child->width() > 0 &&
-            child->height() > 0) {
+            child->height() > 0 && child->objectName() != QStringLiteral("headerDragArea")) {
             const QRect rect =
                 child->mapRectToScene(child->boundingRect()).toAlignedRect().translated(viewOrigin);
             found.append({child->objectName().isEmpty()
@@ -113,7 +113,8 @@ inline QList<Control> controls(const faifocode::MainWindow& window) {
             qobject_cast<const QAbstractSlider*>(widget) == nullptr &&
             qobject_cast<const QComboBox*>(widget) == nullptr &&
             qobject_cast<const QLineEdit*>(widget) == nullptr &&
-            qobject_cast<const faifo::SegmentedControl*>(widget) == nullptr)
+            qobject_cast<const faifo::SegmentedControl*>(widget) == nullptr &&
+            name != QStringLiteral("productSidebarResizeHandle"))
             continue;
         const QRect rect = shownInWindow(widget);
         if (!rect.isEmpty())

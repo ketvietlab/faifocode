@@ -7,12 +7,14 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 
 #include <QAction>
 #include <QFile>
 #include <QFocusEvent>
 #include <QMenu>
 #include <QMenuBar>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTabWidget>
@@ -38,9 +40,26 @@ QRect itemRect(const MainWindow& window, const char* name) {
 
 int bandHeight() { return TitleBand::bandHeight(faifo::Appearance::instance().zoom()); }
 
+bool modalShown(const MainWindow& window) {
+    for (const auto* dialog : window.findChildren<faifo::Dialog*>()) {
+        if (dialog->isVisible())
+            return true;
+    }
+    return false;
+}
+
+bool inModal(const QWidget* widget) {
+    for (; widget != nullptr; widget = widget->parentWidget()) {
+        if (qobject_cast<const faifo::Dialog*>(widget) != nullptr)
+            return true;
+    }
+    return false;
+}
+
 // The points of the band's middle line where isDragArea() is not what the controls say.
 QString dragMismatches(const MainWindow& window, const OneBandHeader& header) {
-    const QList<Control> found = controls(window);
+    // A modal's backdrop covers the controls behind it: the whole band moves the window.
+    const QList<Control> found = modalShown(window) ? QList<Control>() : controls(window);
     const int y = bandHeight() / 2;
     QStringList wrong;
     for (int x = 1; x < window.width(); x += 4) {
@@ -58,11 +77,43 @@ QString dragMismatches(const MainWindow& window, const OneBandHeader& header) {
     return wrong.join(QStringLiteral(", "));
 }
 
+// Header controls that lie on one another, and header texts that reach under the window
+// buttons; empty when the conversation header is clear.
+QString headerOverlaps(const MainWindow& window) {
+    QStringList found;
+    const QList<Control> controls = headerControls(window);
+    for (qsizetype i = 0; i < controls.size(); ++i) {
+        for (qsizetype j = i + 1; j < controls.size(); ++j) {
+            const Control &a = controls[i], &b = controls[j];
+            const QRect shared = a.rect & b.rect;
+            // Rounding lets neighbours share a pixel; a control inside another is its own part.
+            if (shared.width() > 1 && shared.height() > 1 && !a.rect.contains(b.rect) &&
+                !b.rect.contains(a.rect))
+                found.append(a.name + u'/' + b.name);
+        }
+    }
+    const int limit = window.width() - captions(window)->width();
+    for (const char* name : {"conversationTitle", "workspaceScopeChip"}) {
+        const QQuickItem* item = headerItem(window, name);
+        if (item == nullptr || !item->isVisible() || item->width() <= 1)
+            continue;
+        const QPoint right =
+            item->window()->mapToGlobal(item->mapToScene(QPointF(item->width(), 0)).toPoint());
+        const QPoint left = item->window()->mapToGlobal(item->mapToScene({}).toPoint());
+        if (right.x() - window.mapToGlobal(QPoint()).x() > limit &&
+            left.y() - window.mapToGlobal(QPoint()).y() < bandHeight())
+            found.append(QString::fromLatin1(name) + QStringLiteral(" under the buttons"));
+    }
+    return found.join(QStringLiteral(", "));
+}
+
 // Controls of the band whose clicks land elsewhere somewhere on their area.
 QString coveredControls(const MainWindow& window) {
     QStringList covered;
     for (const auto* button : window.findChildren<QAbstractButton*>()) {
-        if (!button->isVisible() || !button->isEnabled() || button->window() != &window)
+        // What lies behind a modal is covered on purpose.
+        if (!button->isVisible() || !button->isEnabled() || button->window() != &window ||
+            (modalShown(window) && !inModal(button)))
             continue;
         const QRect rect = inWindow(button);
         if (rect.bottom() >= bandHeight() || shownInWindow(button) != rect)
@@ -93,7 +144,8 @@ class OneBandHeaderTest final : public QObject {
     static bool openScreen(MainWindow& window, const QString& screen) {
         const auto trigger = [&window](const char* name) {
             QAction* each = action(window, name);
-            if (each == nullptr || !each->isEnabled())
+            // The Git actions are enabled once the repository has been read.
+            if (each == nullptr || !QTest::qWaitFor([each] { return each->isEnabled(); }, 5000))
                 return false;
             each->trigger();
             return true;
@@ -135,6 +187,11 @@ class OneBandHeaderTest final : public QObject {
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid() && repository_.isValid());
+        // Source Control opens in a repository only.
+        QCOMPARE(QProcess::execute(QStringLiteral("git"),
+                                   {QStringLiteral("-C"), repository_.path(),
+                                    QStringLiteral("init"), QStringLiteral("-q")}),
+                 0);
         QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeOneBandHeaderTests"));
         QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -159,8 +216,9 @@ class OneBandHeaderTest final : public QObject {
         window.openFolder(repository_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        QVERIFY(!window.windowFlags().testAnyFlags(Qt::ExpandedClientAreaHint |
-                                                   Qt::NoTitleBarBackgroundHint));
+        QVERIFY2(!window.windowFlags().testAnyFlags(Qt::ExpandedClientAreaHint |
+                                                    Qt::NoTitleBarBackgroundHint),
+                 QByteArray::number(window.windowFlags().toInt(), 16).constData());
         QTRY_VERIFY(window.menuBar()->isNativeMenuBar() || window.menuBar()->height() > 0);
         QVERIFY(window.menuBar()->styleSheet().isEmpty());
         QVERIFY(window.findChild<OneBandHeader*>() == nullptr);
@@ -211,17 +269,13 @@ class OneBandHeaderTest final : public QObject {
 
     void dragAreaIsTheEmptyBand_data() {
         QTest::addColumn<QString>("screen");
-        QTest::addColumn<bool>("sidebar");
         for (const char* screen : {"explorer", "conversation", "editor view", "git view", "atlas",
-                                   "connections", "attention", "settings"}) {
-            QTest::newRow(screen) << QString::fromLatin1(screen) << true;
-            QTest::addRow("%s, sidebar hidden", screen) << QString::fromLatin1(screen) << false;
-        }
+                                   "connections", "attention", "settings"})
+            QTest::newRow(screen) << QString::fromLatin1(screen);
     }
 
     void dragAreaIsTheEmptyBand() {
         QFETCH(QString, screen);
-        QFETCH(bool, sidebar);
         ThemeManager theme(*qApp);
         MainWindow window(theme);
         window.openFolder(repository_.path());
@@ -229,14 +283,16 @@ class OneBandHeaderTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QVERIFY(openScreen(window, screen));
-        if (!sidebar)
-            action(window, "toggleSidebarAction")->trigger();
-        settle();
         auto* header = window.findChild<OneBandHeader*>();
         QVERIFY(header);
-        QTRY_COMPARE(dragMismatches(window, *header), QString());
-        QVERIFY(!header->isDragArea({window.width() / 2, bandHeight() + 4}));
-        QVERIFY(!header->isDragArea({window.width() - 5, bandHeight() / 2}));
+        // With the sidebar shown and then hidden.
+        for (int round = 0; round < 2; ++round) {
+            settle();
+            QTRY_COMPARE(dragMismatches(window, *header), QString());
+            QVERIFY(!header->isDragArea({window.width() / 2, bandHeight() + 4}));
+            QVERIFY(!header->isDragArea({window.width() - 5, bandHeight() / 2}));
+            action(window, "toggleSidebarAction")->trigger();
+        }
     }
 
     void doubleClickOnEmptyBandMaximizesAndRestores() {
@@ -270,21 +326,16 @@ class OneBandHeaderTest final : public QObject {
 
     void noControlSitsUnderTheWindowButtons_data() {
         QTest::addColumn<QString>("screen");
-        QTest::addColumn<int>("zoom");
         for (const char* screen :
              {"explorer", "conversation", "editor view", "git view", "atlas", "connections",
-              "attention", "settings", "source control", "compact", "distraction-free"}) {
-            for (const int zoom : {90, 100, 110, 125})
-                QTest::addRow("%s at %d%%", screen, zoom) << QString::fromLatin1(screen) << zoom;
-        }
+              "attention", "settings", "source control", "compact", "distraction-free"})
+            QTest::newRow(screen) << QString::fromLatin1(screen);
     }
 
-    // At the narrowest window, with the sidebar shown and then hidden.
+    // At the narrowest window and every zoom level, with the sidebar shown and then hidden.
     void noControlSitsUnderTheWindowButtons() {
         QFETCH(QString, screen);
-        QFETCH(int, zoom);
         ThemeManager theme(*qApp);
-        theme.setInterfaceScale(14, zoom);
         const auto reset = qScopeGuard([&theme] { theme.setInterfaceScale(14, 100); });
         MainWindow window(theme);
         window.openFolder(repository_.path());
@@ -292,14 +343,22 @@ class OneBandHeaderTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QVERIFY(openScreen(window, screen));
-        for (int round = 0; round < 2; ++round) {
-            settle();
-            QTRY_COMPARE(underButtons(window), QString());
-            QTRY_COMPARE(coveredControls(window), QString());
-            QAction* toggle = action(window, "toggleSidebarAction");
-            if (toggle == nullptr || !toggle->isEnabled())
-                break;
-            toggle->trigger();
+        for (const int zoom : {90, 100, 110, 125}) {
+            theme.setInterfaceScale(14, zoom);
+            const QByteArray at = QByteArray::number(zoom) + "%";
+            for (int round = 0; round < 2; ++round) {
+                settle();
+                QTRY_VERIFY2(underButtons(window).isEmpty(),
+                             at + ' ' + underButtons(window).toUtf8());
+                QTRY_VERIFY2(coveredControls(window).isEmpty(),
+                             at + ' ' + coveredControls(window).toUtf8());
+                QTRY_VERIFY2(headerOverlaps(window).isEmpty(),
+                             at + ' ' + headerOverlaps(window).toUtf8());
+                QAction* toggle = action(window, "toggleSidebarAction");
+                if (toggle == nullptr || !toggle->isEnabled())
+                    break;
+                toggle->trigger();
+            }
         }
     }
 
@@ -323,8 +382,18 @@ class OneBandHeaderTest final : public QObject {
             settle();
             QTRY_VERIFY(add->isVisible());
             QTRY_COMPARE(window.childAt(inWindow(add).center()), add);
-            QVERIFY(inWindow(add).bottom() >= bandHeight() ||
-                    inWindow(add).right() < window.width() - header->rightRoom());
+            // In the middle of its row. With the sidebar shown the row is the band, so it is
+            // clear of the window buttons; without it the row is under the band.
+            const QRect row = inWindow(tabs->tabBar());
+            QVERIFY(row.contains(inWindow(add).center()));
+            QVERIFY(qAbs(inWindow(add).center().y() - row.center().y()) <= 2);
+            QVERIFY(inWindow(add).bottom() <= row.bottom());
+            if (toggle->text() == QStringLiteral("Hide Sidebar")) {
+                QCOMPARE(row.top(), 0);
+                QVERIFY(inWindow(add).right() < window.width() - header->rightRoom());
+            } else {
+                QVERIFY(row.top() >= bandHeight());
+            }
             const int count = tabs->count();
             QTest::mouseClick(add, Qt::LeftButton);
             QCOMPARE(tabs->count(), count + 1);
@@ -385,6 +454,16 @@ class OneBandHeaderTest final : public QObject {
         QVERIFY(openScreen(window, QStringLiteral("atlas")));
         settle();
         QTRY_COMPARE(difference(), QString());
+        // The empty tab bar itself, past the last tab, not only what follows it.
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
+        QVERIFY(tabs);
+        QTabBar* bar = tabs->tabBar();
+        const QPoint empty =
+            bar->mapTo(&window, QPoint(bar->tabRect(bar->count() - 1).right() + 12, 2));
+        const QImage drawn = window.grab().toImage();
+        const qreal ratio = drawn.devicePixelRatio();
+        QCOMPARE(drawn.pixelColor(empty * ratio).name(),
+                 drawn.pixelColor(QPoint(window.width() - 2, 2) * ratio).name());
         // A conversation with its content pane: the header is a view of its own, so compare
         // with the pane's tab row.
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));

@@ -78,6 +78,19 @@ bool AppMenu::eventFilter(QObject* watched, QEvent* event) {
             open();
         return true;
     }
+    case QEvent::Show: {
+        // A mnemonic opens its menu under the menu bar, which is flat at the window's top:
+        // move it below the band.
+        auto* menu = qobject_cast<QMenu*>(watched);
+        if (menu == nullptr || menu_ != nullptr ||
+            !window_->menuBar()->actions().contains(menu->menuAction()))
+            break;
+        const qreal zoom = faifo::Appearance::instance().zoom();
+        const int below = window_->mapToGlobal(QPoint(0, TitleBand::bandHeight(zoom))).y();
+        if (menu->y() < below)
+            menu->move(menu->x(), below);
+        break;
+    }
     case QEvent::MouseButtonPress:
     case QEvent::Wheel:
     case QEvent::WindowDeactivate:

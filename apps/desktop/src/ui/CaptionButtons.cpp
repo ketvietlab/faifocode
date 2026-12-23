@@ -1,6 +1,7 @@
 #include "ui/CaptionButtons.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
 #include "FaifoTokens.h"
 
 #include <QHBoxLayout>
@@ -127,9 +128,15 @@ void CaptionButtons::paintEvent(QPaintEvent*) {
     // The surface of the row this sits at the end of, and the rule beneath it.
     const auto theme = faifo::Appearance::instance().theme();
     QPainter painter(this);
-    painter.fillRect(rect(), faifo::Tokens::color(onTabRow_ ? u"panel-bg" : u"page-bg", theme));
-    painter.fillRect(QRect(0, height() - 1, width(), 1),
-                     faifo::Tokens::color(u"panel-border", theme));
+    QColor surface = faifo::Tokens::color(u"page-bg", theme);
+    QColor rule = faifo::Tokens::color(u"panel-border", theme);
+    if (onTabRow_) {
+        const auto row = faifo::tabBarRecipe(theme);
+        surface = row.background;
+        rule = row.border;
+    }
+    painter.fillRect(rect(), surface);
+    painter.fillRect(QRect(0, height() - 1, width(), 1), rule);
 }
 
 void CaptionButtons::resizeEvent(QResizeEvent* event) {
