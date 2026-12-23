@@ -54,7 +54,8 @@ endif()
 FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
 # libvterm's upstream is archived, so compile copies of screen.c with seven resize fixes and of
-# state.c with a text fix. The pinned upstream files stay untouched in the shared dependency cache.
+# state.c with a text fix and a scroll fix. The pinned upstream files stay untouched in the shared
+# dependency cache.
 file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
 file(READ "${libvterm_SOURCE_DIR}/src/state.c" libvterm_state)
 function(faifocode_fix_libvterm name upstream fixed)
@@ -124,6 +125,22 @@ faifocode_fix_libvterm(state
     "    /* FaifoCode: one decoder for all UTF-8 (core/cmake/Dependencies.cmake) */
     state->vt->mode.utf8 && state->encoding[state->gl_set].enc == state->encoding_utf8.enc ? &state->encoding_utf8 :
     !(bytes[eaten] & 0x80) ? &state->encoding[state->gl_set] :")
+# A scroll moves the flags that say which rows continue a line before it hands the rows that leave the
+# screen to the scrollback, so of rows that leave together all but the last have lost theirs, and
+# copied text joins or splits their lines. Hand over the rows first.
+faifocode_fix_libvterm(state
+    "  // Update lineinfo if full line"
+    "  /* FaifoCode: before the flags move (core/cmake/Dependencies.cmake) */
+  int scrolled = state->callbacks && state->callbacks->scrollrect &&
+    (*state->callbacks->scrollrect)(rect, downward, rightward, state->cbdata);
+
+  // Update lineinfo if full line")
+faifocode_fix_libvterm(state
+    "  if(state->callbacks && state->callbacks->scrollrect)
+    if((*state->callbacks->scrollrect)(rect, downward, rightward, state->cbdata))
+      return;"
+    "  if(scrolled)
+    return;")
 foreach(name IN ITEMS screen state)
     set(copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/${name}.c")
     set(written "")

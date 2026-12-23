@@ -125,6 +125,8 @@ class TerminalCommandBlocksTest final : public QObject {
     void readsTheWholeOutput();
     void readsOutputThatScrolledAway();
     void readsWrappedLinesAsPrinted();
+    void readsRowsThatScrollTogether_data();
+    void readsRowsThatScrollTogether();
     void readsOutputAfterResizes_data();
     void readsOutputAfterResizes();
     void readsOutputWithoutAFinalLineBreak();
@@ -207,6 +209,42 @@ void TerminalCommandBlocksTest::readsWrappedLinesAsPrinted() {
         session.feedOutput(ended(0) + prompt + "\r\n");
         QCOMPARE(outputOf(session, static_cast<int>(session.commands().size()) - 1), copied(lines));
     }
+}
+
+void TerminalCommandBlocksTest::readsRowsThatScrollTogether_data() {
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QByteArray>("scroll");
+    const QByteArray fullRows = "0123456789\r\nabcdefghij\r\nKLMNOPQRST\r\nend\r\n";
+    const QByteArray wrapped = "0123456789abcdefghijKLM\r\nend\r\n";
+    // The first wide character does not fit in the last column, which stays blank.
+    const QByteArray wide =
+        QByteArray("abcdefghi\xE6\xBC\xA2\xE5\xAD\x97") + "xy\r\n0123456789\r\nend\r\n";
+    const QByteArray lines = "\x1b[4S";
+    const QByteArray region = "\x1b[1;5r\x1b[3S\x1b[r";
+    const QByteArray deleted = "\x1b[H\x1b[3M";
+    QTest::newRow("full rows") << fullRows << lines;
+    QTest::newRow("full rows, one by one") << fullRows << QByteArray("\x1b[S\x1b[S\x1b[S\x1b[S");
+    QTest::newRow("full rows, region") << fullRows << region;
+    QTest::newRow("full rows, deleted lines") << fullRows << deleted;
+    QTest::newRow("wrapped line") << wrapped << lines;
+    QTest::newRow("wrapped line cut by the scroll") << wrapped << QByteArray("\x1b[2S");
+    QTest::newRow("wide characters") << wide << lines;
+    QTest::newRow("wide characters, region") << wide << region;
+}
+
+void TerminalCommandBlocksTest::readsRowsThatScrollTogether() {
+    QFETCH(QByteArray, output);
+    QFETCH(QByteArray, scroll);
+    TerminalSession session;
+    session.resizeTerminal(6, 10);
+    session.feedOutput(block("show", output));
+    QCOMPARE(outputOf(session, 0), copied(output));
+    session.feedOutput(scroll);
+    // A region leaves blank rows between its text and the end of the output.
+    QString scrolled = outputOf(session, 0);
+    while (scrolled.endsWith(QLatin1Char('\n')))
+        scrolled.chop(1);
+    QCOMPARE(scrolled, copied(output));
 }
 
 void TerminalCommandBlocksTest::readsOutputAfterResizes_data() {

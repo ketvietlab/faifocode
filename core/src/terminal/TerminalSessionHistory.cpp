@@ -24,12 +24,12 @@ int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreen
     }
     HistoryRow row{QVector<VTermScreenCell>(columns)};
     std::memcpy(row.cells.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    // A scroll moves the flags before it hands over the row, so the next row's is at the top. A
-    // resize has not changed them yet.
-    row.wraps =
-        session->resizing_
-            ? session->continuationBeforeResize_.value(session->pushedRows_ + 1, false)
-            : faifocode_vterm_primary_row_continues(vterm_obtain_state(session->terminal_), 0) != 0;
+    // Rows leave from the top, and neither a resize nor a scroll (core/cmake/Dependencies.cmake)
+    // has moved the flags yet. A resize already has the new number of rows.
+    const int next = session->pushedRows_ + 1;
+    row.wraps = session->resizing_ ? session->continuationBeforeResize_.value(next, false)
+                                   : faifocode_vterm_primary_row_continues(
+                                         vterm_obtain_state(session->terminal_), next) != 0;
     session->history_.append(std::move(row));
     ++session->pushedRows_;
     session->trimHistory();
