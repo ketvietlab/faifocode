@@ -53,6 +53,8 @@ QList<qint64> withDescendants(qint64 root) {
 
 // The test that ends early: a daemon, an sshd and one open connection.
 int endEarly(const QByteArray& ending) {
+    // Declared first, so the connection is still open when the fixture ends by itself.
+    QProcess client;
     SshFixture fixture;
     // sshd keeps the first value it reads, so this one wins over the fixture's own level.
     fixture.extraServerEnvironment = "\nLogLevel VERBOSE";
@@ -62,7 +64,6 @@ int endEarly(const QByteArray& ending) {
     LoopbackDaemon daemon(fixture);
     if (!daemon.start())
         return 91;
-    QProcess client;
     client.start("ssh", {"-F", fixture.path("ssh_config"), "-o", "BatchMode=yes", "-o",
                          "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o",
                          "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o",
