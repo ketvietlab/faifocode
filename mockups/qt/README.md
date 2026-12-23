@@ -572,7 +572,7 @@ or in the source); the email address and the times are made up.
 
 The signed-out Connections introduction shows this mock and the FaifoCode App mock answering a
 question (`assets/connections/{desktop,mobile}-question-{light,dark}.png`). Capture them again
-when either screen changes:
+when either screen changes. Run the commands from the repository root:
 
 - Desktop: offscreen on macOS, rendered at 2× and scaled to 1440 × 900. `--product-shot` leaves
   out the mock's Brand destination and drawn window buttons (the introduction draws its own title
@@ -580,10 +580,13 @@ when either screen changes:
 
   ```sh
   echo '{"screens":[{"name":"capture","x":0,"y":0,"width":3840,"height":2400,"logicalDpi":72,"logicalBaseDpi":72}]}' > offscreen.json
-  QT_SCALE_FACTOR=2 QT_QPA_PLATFORM=offscreen:configfile=offscreen.json \
-    build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --screen=workspace --state=question \
-    --size=1440x900 --product-shot --light --screenshot=desktop@2x.png   # and --dark
-  sips -z 900 1440 desktop@2x.png --out assets/connections/desktop-question-light.png
+  for theme in light dark; do
+    QT_SCALE_FACTOR=2 QT_QPA_PLATFORM=offscreen:configfile=offscreen.json \
+      build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock --screen=workspace --state=question \
+      --size=1440x900 --product-shot --$theme --screenshot=desktop-$theme@2x.png
+    sips -z 900 1440 desktop-$theme@2x.png \
+      --out mockups/qt/assets/connections/desktop-question-$theme.png
+  done
   ```
 
 - Mobile: a private mobile mock, at 393 × 852 CSS pixels and 2×,
