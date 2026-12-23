@@ -14,5 +14,10 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  const QString& currentRepository = {},
                                  // Create worktree… for this conversation: the repository the
                                  // picker lists and the context revision it last read.
-                                 std::function<void(const QString&, qint64)> createWorktree = {});
+                                 std::function<void(const QString&, qint64)> createWorktree = {},
+                                 // In a machine window, the repository of a worktree there, or
+                                 // empty. Without it paths are looked up on this computer.
+                                 std::function<QString(const QString&)> machineRepositoryOf = {},
+                                 // Set up or test… the conversation's current worktree.
+                                 std::function<void()> setUpWorktree = {});
 } // namespace faifocode

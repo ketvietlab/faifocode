@@ -52,6 +52,8 @@ add_library(faifocode_ai STATIC
     src/agent/AgentBackgroundTasks.cpp
     src/agent/AgentSessionState.cpp
     src/agent/AgentSessionState.h
+    src/agent/AgentImageSend.h
+    src/agent/AgentSessionImageSends.cpp
     src/agent/AgentSessionTurns.cpp
     src/agent/AgentSessionWorktrees.cpp
     src/agent/AgentSessionFork.cpp
@@ -70,6 +72,9 @@ add_library(faifocode_ai STATIC
     src/agent/MermaidLabelContrast.cpp
     src/agent/MermaidLabelContrast.h
     src/agent/TranscriptFileLinks.cpp
+    src/agent/MachineImages.cpp
+    src/agent/MachineImages.h
+    src/agent/AgentWorkspaceMachineImages.cpp
     src/agent/TranscriptFileLinks.h
     src/agent/QmlViewLoader.cpp
     src/agent/QmlViewLoader.h
@@ -88,6 +93,7 @@ add_library(faifocode_ai STATIC
     src/agent/AgentWorkspaceMedia.cpp
     src/agent/AgentWorkspaceWorkingChanges.cpp
     src/agent/AgentWorkspaceImages.cpp
+    src/agent/AgentWorkspaceImageSends.cpp
     src/agent/AgentWorkspaceMentions.cpp
     src/agent/AgentWorkspaceRenderCache.cpp
     src/agent/AgentWorkspaceSkills.cpp
@@ -143,10 +149,13 @@ target_link_libraries(faifocode_ai
         faifocode_remote
         faifocode_tool_locations
         faifocode_typography
+        FaifoCodeCM::core
         FaifoCodeCM::git
         FaifoCodeCM::preview
         FaifoCodeCM::settings_ui
         FaifoCodeCM::ui
+    PRIVATE
+        Qt6::Concurrent
 )
 target_include_directories(faifocode_ai PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -280,12 +289,11 @@ set_source_files_properties(
     src/agent/mermaid-pending.svg
     PROPERTIES QT_RESOURCE_ALIAS "mermaid-pending.svg"
 )
-# The approved FaifoCode mark (assets/brand, from mockups/qt): BrandLockup.qml, the welcome and
-# the Settings appearance preview load it under :/agent/icons.
-foreach(variant "" "-64" "-128")
+# The FaifoCode logo, drawn for light and for dark grounds: BrandLockup.qml loads it.
+foreach(theme light dark)
     set_source_files_properties(
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark${variant}.png"
-        PROPERTIES QT_RESOURCE_ALIAS "icons/faifocode-mark${variant}.png"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-${theme}.svg"
+        PROPERTIES QT_RESOURCE_ALIAS "brand/faifocode-logo-${theme}.svg"
     )
 endforeach()
 set_source_files_properties(
@@ -383,5 +391,6 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
 
 
 
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-128.png"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-dark.svg"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-light.svg"
 )

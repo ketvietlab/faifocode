@@ -6,6 +6,7 @@
 #include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
 #include "terminal/TerminalHost.h"
+#include "workspace/OwnerWorkspaceWatch.h"
 
 #include "FaifoCodeProductVersion.h"
 
@@ -50,6 +51,13 @@ constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maxim
 // Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
 // sent in crumbs.
 constexpr qint64 terminalSpareBytes = 64 * 1024;
+
+QJsonObject noticeEnvelope(const QString& type, const QJsonObject& payload) {
+    return {{QStringLiteral("protocol_version"), protocol::currentVersion},
+            {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {QStringLiteral("message_type"), type},
+            {QStringLiteral("payload"), payload}};
+}
 
 } // namespace
 
@@ -484,7 +492,9 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     // These requests can answer later, including a leader turn waiting for its checkout.
     if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
-        type == QStringLiteral("pull_requests.get") || type == QStringLiteral("git.run") ||
+        type.startsWith(QStringLiteral("session.setup.")) ||
+        type == QStringLiteral("pull_requests.get") || type.startsWith(QStringLiteral("git.")) ||
+        type.startsWith(QStringLiteral("search.")) ||
         type == QStringLiteral("workspace.repository.preview") ||
         type == QStringLiteral("workspace.repository.remove") ||
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
@@ -531,7 +541,18 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             it->clientId);
         return;
     }
+    if (OwnerWorkspaceWatch::handles(type) && host_->isLocalClient(it->clientId)) {
+        watchWorkspace(socket, request);
+        return;
+    }
+    const bool read = OwnerWorkspaceWatch::reads(type, request.value("payload").toObject()) &&
+                      host_->isLocalClient(it->clientId);
+    const QString readPath =
+        read ? request.value("payload").toObject().value("path").toString() : QString{};
+    const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};
     auto result = host_->handleCommand(request, it->clientId);
+    if (read && result.value("ok").toBool())
+        workspaceWatch(socket)->rememberRead(readPath, stateBefore);
     if (it->activityGroups &&
         !request.value("payload").toObject().value("raw_activity_details").toBool() &&
         (type == "session.transcript_window" || type == "session.attach" ||
@@ -630,13 +651,34 @@ void LocalIpcServer::broadcastEvent(const QJsonObject& event) {
     }
 }
 
+// The watch belongs to this connection: its notices go nowhere else and it ends with the socket.
+OwnerWorkspaceWatch* LocalIpcServer::workspaceWatch(QLocalSocket* socket) {
+    OwnerWorkspaceWatch* watch = connections_[socket].watch;
+    if (watch == nullptr) {
+        watch = new OwnerWorkspaceWatch(socket);
+        connections_[socket].watch = watch;
+        // Terminal output shares this queue and stays below the same mark (terminalSpareBytes).
+        // A notice is at most a frame, so one sent below it never overruns the queue.
+        watch->setReady([socket] { return socket->bytesToWrite() <= readPauseBytes; });
+        connect(watch, &OwnerWorkspaceWatch::notice, this,
+                [this, socket](const QString& type, const QJsonObject& payload) {
+                    if (connections_.contains(socket))
+                        send(socket, noticeEnvelope(type, payload));
+                });
+    }
+    return watch;
+}
+
+void LocalIpcServer::watchWorkspace(QLocalSocket* socket, const QJsonObject& request) {
+    const auto result = workspaceWatch(socket)->handle(
+        request.value(QStringLiteral("message_type")).toString(),
+        request.value(QStringLiteral("payload")).toObject(), host_->ownerWorkspaceRoots());
+    send(socket, protocol::response(request, result));
+}
+
 // Not journaled and not replayed: a client that misses one reads the state again on connect.
 void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& payload) {
-    const QJsonObject envelope{
-        {QStringLiteral("protocol_version"), protocol::currentVersion},
-        {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {QStringLiteral("message_type"), type},
-        {QStringLiteral("payload"), payload}};
+    const QJsonObject envelope = noticeEnvelope(type, payload);
     const QList<QLocalSocket*> sockets = connections_.keys();
     for (QLocalSocket* socket : sockets) {
         const auto it = connections_.constFind(socket);

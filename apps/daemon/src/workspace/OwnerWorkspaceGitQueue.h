@@ -1,7 +1,10 @@
 #pragma once
 
+#include "workspace/OwnerWorkspaceGit.h"
+
 #include <QDeadlineTimer>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -13,12 +16,12 @@
 
 namespace faifocode::daemon {
 
-// Runs the owner's `git.run` commands off the event loop, a few at a time. A command that finds
+// Runs the owner's `git.*` commands off the event loop, a few at a time. A command that finds
 // every slot taken waits its turn, for as long as its client still listens for the answer.
 //
-// Commands start in the order they arrived. A change (stage, unstage, commit) runs alone among
-// the changes of its checkout, and commands sent after it wait until it is done. A command that
-// is refused, or whose client left while it waited, has not run and never will.
+// Commands start in the order they arrived. A change (stage, unstage, commit, discard) runs alone
+// among the changes of its checkout, and commands sent after it wait until it is done. A command
+// that is refused, or whose client left while it waited, has not run and never will.
 class OwnerWorkspaceGitQueue final : public QObject {
     Q_OBJECT
 
@@ -28,6 +31,21 @@ class OwnerWorkspaceGitQueue final : public QObject {
     using Execute =
         std::function<QJsonObject(const QStringList&, const QJsonObject&, QDeadlineTimer)>;
     using Reply = std::function<void(const QJsonObject&)>;
+    // Runs on a worker thread. The deadline is as for Execute.
+    using Work = std::function<QJsonObject(QDeadlineTimer)>;
+
+    struct Operation final {
+        // The checkout it reads or changes. Reads wait for earlier changes there, but hold nothing.
+        QString path;
+        bool change{false};
+        // Called on the event loop when its turn comes, so it sees the state of that moment.
+        std::function<Work()> prepare;
+        // Kept free of waiting: the time it may take once it runs.
+        int runMs{ownerWorkspaceGitTimeoutMs};
+        // How long a client listens that does not say so. Those from before `timeout_ms` stop
+        // after 20 seconds.
+        int unstatedTimeoutMs{20'000};
+    };
 
     static constexpr int maximumRunning = 4;
     static constexpr int maximumWaiting = 64;
@@ -42,11 +60,15 @@ class OwnerWorkspaceGitQueue final : public QObject {
     // `connection` is the socket the request came on, not the client's own id: a client keeps its
     // id when it reconnects, and the old socket can close after the new one is in use.
     void run(quint64 connection, const QJsonObject& request, Reply reply);
+    // The same for another operation; `timeout` is the request's `timeout_ms`.
+    void run(quint64 connection, Operation operation, const QJsonValue& timeout, Reply reply);
     void connectionClosed(quint64 connection);
 
     // How long a request may wait: what its client's `timeout_ms` leaves once the command's own
     // time budget is set aside, so the answer arrives before the client gives up.
     [[nodiscard]] static int waitMilliseconds(const QJsonObject& request);
+    [[nodiscard]] static int waitMilliseconds(const Operation& operation,
+                                              const QJsonValue& timeout);
 
   signals:
     // A command changed the index or the history of the checkout at `path`.
@@ -58,7 +80,7 @@ class OwnerWorkspaceGitQueue final : public QObject {
         quint64 connection{0};
         QString path;
         bool change{false};
-        QJsonObject request;
+        std::function<Work()> prepare;
         Reply reply;
         QDeadlineTimer startBy;
         QDeadlineTimer answerBy;

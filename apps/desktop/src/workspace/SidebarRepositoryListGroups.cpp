@@ -9,6 +9,7 @@
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
+#include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -68,7 +69,9 @@ void appendAgentChildren(QStringList& structure, const QVariantMap& owner) {
 QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repository) const {
     // The active repository is state, not structure: switching repositories must not rebuild.
     QStringList structure{repository.path, repository.name,
-                          repository.pinnable ? QStringLiteral("pinnable") : QString(),
+                          repository.pinnable    ? QStringLiteral("pinnable")
+                          : repository.removable ? QStringLiteral("removable")
+                                                 : QString(),
                           QString::number(repository.pinOrder),
                           teamsAvailable_ || teamsReconnecting_ ? QStringLiteral("teams")
                                                                 : QString()};
@@ -113,7 +116,9 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     // The repository is the root: its chevron folds it, + offers what it can start.
     auto* header = new faifo::SidebarRepositoryHeader(repository.name, group);
     header->setObjectName(QStringLiteral("productRepositoryGroupButton"));
-    header->setToolTip(repository.path);
+    // Only a repository of this computer has this computer's separators.
+    header->setToolTip(repository.pinnable ? QDir::toNativeSeparators(repository.path)
+                                           : repository.path);
     connect(header, &QAbstractButton::clicked, this,
             [this, path = repository.path] { onRepositoryHeaderClicked(path); });
     auto* create = header->action();
@@ -125,7 +130,7 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     create->setLabel(createText);
     connect(header, &faifo::SidebarRepositoryHeader::actionTriggered, this,
             [this, path = repository.path, create] { onRepositoryAction(path, create); });
-    if (repository.pinnable) {
+    if (repository.pinnable || repository.removable) {
         header->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(header, &QWidget::customContextMenuRequested, this,
                 [this, path = repository.path, header](const QPoint& at) {

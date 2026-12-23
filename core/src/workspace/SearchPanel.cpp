@@ -125,6 +125,7 @@ SearchPanel::SearchPanel(QWidget* parent)
     queryEdit_->setPlaceholderText(QStringLiteral("Search in files"));
     queryEdit_->setClearButtonEnabled(true);
     queryEdit_->setAccessibleName(QStringLiteral("Search in files"));
+    replaceEdit_->setObjectName(QStringLiteral("searchReplaceEdit"));
     replaceEdit_->setPlaceholderText(QStringLiteral("Replace with"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->setAccessibleName(QStringLiteral("Replace in files with"));

@@ -312,9 +312,38 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     };
     capture("job-waiting");
 
+    // A worktree setup a person started wakes no one, and says what it waits for.
+    auto setup = running;
+    setup.insert("revision", 21);
+    setup.insert("on_completion", "notify");
+    setup.insert("execution", QVariantMap{{"worktree_setup",
+                                           QVariantMap{{"runs_on", QVariantList{"os:linux"}}}}});
+    view.setBackgroundTasks({setup});
+    QTRY_COMPARE(facts->property("rows").toList().last().toList().value(1).toString(),
+                 QStringLiteral("Its result is shown here; the agent is not woken"));
+    setup.insert("state", "queued");
+    setup.insert("revision", 22);
+    view.setBackgroundTasks({setup});
+    QQuickItem* card = nullptr;
+    QTRY_VERIFY((card = findVisualItem(root, "backgroundTaskCard_job")) &&
+                card->property("meta").toString() == "Waiting for a Runner with os:linux");
+    setup.insert("state", "failed");
+    setup.insert("reason", "approval_withdrawn");
+    setup.insert("ended_at", QDateTime::currentMSecsSinceEpoch());
+    setup.insert("revision", 23);
+    view.setBackgroundTasks({setup});
+    QQuickItem* again = nullptr;
+    QTRY_VERIFY((again = findVisualItem(root, "setupAgain_job")) && again->isVisible());
+    capture("setup-withdrawn");
+    QSignalSpy setupRequested(&view, &faifocode::AgentWorkspaceView::worktreeSetupRequested);
+    QVERIFY(QMetaObject::invokeMethod(again, "clicked"));
+    QCOMPARE(setupRequested.size(), 1);
+    // It names its job: the conversation may work in another worktree by now.
+    QCOMPARE(setupRequested.first().first().toString(), QStringLiteral("job"));
+
     // A job stopping toward cancellation wakes no one (ADR 0127): the pane says so.
     auto cancelling = task("job", "stopping");
-    cancelling.insert("revision", 22);
+    cancelling.insert("revision", 24);
     cancelling.insert("terminal_target", "cancelled");
     view.setBackgroundTasks({cancelling});
     QTRY_COMPARE(facts->property("rows").toList().last().toList().value(1).toString(),

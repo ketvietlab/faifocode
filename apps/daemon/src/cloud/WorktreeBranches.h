@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QString>
 #include <QStringList>
 
@@ -31,10 +32,13 @@ bool validNewBranchName(const QString& name);
 /// <repository>-<branch> with slashes turned into dashes.
 QString newWorktreePath(const QString& repository, const QString& branch);
 
+/// What `git worktree add` may take: 30 s, and the time to start and stop it.
+inline constexpr int worktreeAdditionMs = 34'000;
+
 struct AddedWorktree {
     QString path;
     /// Empty on success; otherwise `branch_exists`, `worktree_exists`, `invalid_branch_name`,
-    /// `base_branch_not_found` or `worktree_create_failed`.
+    /// `base_branch_not_found`, `worktree_create_failed` or `git_expired`.
     QString errorCode;
     QString message;
 };
@@ -43,5 +47,13 @@ struct AddedWorktree {
 /// `newWorktreePath`, as the desktop's New conversation dialog does. Blocks for up to 30 s,
 /// so it runs off the main thread.
 AddedWorktree addWorktree(const QString& repository, const QString& branch, const QString& base);
+
+/// The same for the machine's owner, who also picks a base by its full name: a listed
+/// `refs/heads/...` or `refs/remotes/...`, or `HEAD` for the commit `checkout` has out.
+/// Git starts only while `worktreeAdditionMs` is left before `answerBy`, so it is never still
+/// running after that. Otherwise nothing is created and the error is `git_expired`.
+AddedWorktree addWorktreeFromRef(const QString& repository, const QString& checkout,
+                                 const QString& branch, const QString& ref,
+                                 QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever));
 
 } // namespace faifocode::daemon

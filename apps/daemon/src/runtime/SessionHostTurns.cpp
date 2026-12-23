@@ -173,9 +173,9 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         }
         adapter_->call(
             QStringLiteral("thread/start"), params,
-            [this, sessionId, generation, input, options, compactWindow, decisionTurn, retry,
-             epoch = params.value("managedTransportEpoch").toString()](
-                const QJsonObject& result, const QString& providerError) {
+            whileAlive([this, sessionId, generation, input, options, compactWindow, decisionTurn,
+                        retry, epoch = params.value("managedTransportEpoch").toString()](
+                           const QJsonObject& result, const QString& providerError) {
                 auto current = sessions_.find(sessionId);
                 if (current == sessions_.end() || current->stored.generation != generation) {
                     return;
@@ -207,7 +207,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                 journal_->upsertSession(current->stored);
                 syncProviderTitle(*current);
                 beginTurn(sessionId, generation, input, options, retry);
-            },
+            }),
             retry ? retry->check : ProviderAdapter::DispatchGuard{});
         return;
     }
@@ -225,9 +225,9 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
     adapter_->call(
         QStringLiteral("thread/resume"), params,
-        [this, sessionId, generation, input, options, compactWindow, decisionTurn, retry,
-         epoch = params.value("managedTransportEpoch").toString()](const QJsonObject& result,
-                                                                   const QString& providerError) {
+        whileAlive([this, sessionId, generation, input, options, compactWindow, decisionTurn, retry,
+                    epoch = params.value("managedTransportEpoch").toString()](
+                       const QJsonObject& result, const QString& providerError) {
             auto current = sessions_.find(sessionId);
             if (current == sessions_.end() || current->stored.generation != generation) {
                 return;
@@ -249,7 +249,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
             current->providerCompactWindow = compactWindow;
             syncProviderTitle(*current);
             beginTurn(sessionId, generation, input, options, retry);
-        },
+        }),
         retry ? retry->check : ProviderAdapter::DispatchGuard{});
 }
 
@@ -319,50 +319,50 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     }
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
-    claude->call(
-        QStringLiteral("turn/start"), params,
-        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString(),
-         turn = it->stored.currentTurnSequence](const QJsonObject& result,
-                                                const QString& providerError) {
-            auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation ||
-                current->stored.currentTurnSequence != turn ||
-                current->stored.state == QStringLiteral("interrupted")) {
-                return;
-            }
-            if (!isManagedTaskEpoch(*current, epoch))
-                return;
-            current->startingTurn = false;
-            if (!providerError.isEmpty()) {
-                failTurnStart(*current, providerError);
-                return;
-            }
-            if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
-                return;
-            // The provider has the turn, and with it the handoff note.
-            current->handoffFrom.clear();
-            current->contextResetNote.clear();
-            const QString threadId = result.value(QStringLiteral("thread"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-            if (!threadId.isEmpty()) {
-                if (!current->stored.threadId.isEmpty())
-                    sessionsByThread_.remove(current->stored.threadId);
-                current->stored.threadId = threadId;
-                sessionsByThread_.insert(threadId, sessionId);
-            }
-            current->attachedToProvider = true;
-            if (current->stored.state != QStringLiteral("starting"))
-                return;
-            current->stored.turnId = result.value(QStringLiteral("turn"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-            current->stored.state = QStringLiteral("running");
-            journal_->upsertSession(current->stored);
-        },
-        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
+    claude->call(QStringLiteral("turn/start"), params,
+                 whileAlive([this, sessionId, generation,
+                             epoch = params.value("managedTransportEpoch").toString(),
+                             turn = it->stored.currentTurnSequence](const QJsonObject& result,
+                                                                    const QString& providerError) {
+                     auto current = sessions_.find(sessionId);
+                     if (current == sessions_.end() || current->stored.generation != generation ||
+                         current->stored.currentTurnSequence != turn ||
+                         current->stored.state == QStringLiteral("interrupted")) {
+                         return;
+                     }
+                     if (!isManagedTaskEpoch(*current, epoch))
+                         return;
+                     current->startingTurn = false;
+                     if (!providerError.isEmpty()) {
+                         failTurnStart(*current, providerError);
+                         return;
+                     }
+                     if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
+                         return;
+                     // The provider has the turn, and with it the handoff note.
+                     current->handoffFrom.clear();
+                     current->contextResetNote.clear();
+                     const QString threadId = result.value(QStringLiteral("thread"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("id"))
+                                                  .toString();
+                     if (!threadId.isEmpty()) {
+                         if (!current->stored.threadId.isEmpty())
+                             sessionsByThread_.remove(current->stored.threadId);
+                         current->stored.threadId = threadId;
+                         sessionsByThread_.insert(threadId, sessionId);
+                     }
+                     current->attachedToProvider = true;
+                     if (current->stored.state != QStringLiteral("starting"))
+                         return;
+                     current->stored.turnId = result.value(QStringLiteral("turn"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("id"))
+                                                  .toString();
+                     current->stored.state = QStringLiteral("running");
+                     journal_->upsertSession(current->stored);
+                 }),
+                 turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation,
@@ -410,49 +410,49 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
     const QString teamRole = teamMembership(sessionId).value(QStringLiteral("role")).toString();
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
-    target->call(
-        QStringLiteral("turn/start"), params,
-        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString(),
-         turn = it->stored.currentTurnSequence](const QJsonObject& result,
-                                                const QString& providerError) {
-            auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation ||
-                current->stored.currentTurnSequence != turn ||
-                current->stored.state == QStringLiteral("interrupted"))
-                return;
-            if (!isManagedTaskEpoch(*current, epoch))
-                return; // A late callback cannot acknowledge or fail a replacement turn.
-            current->startingTurn = false;
-            if (!providerError.isEmpty()) {
-                failTurnStart(*current, providerError);
-                return;
-            }
-            if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
-                return;
-            // The provider has the turn, and with it the handoff note.
-            current->handoffFrom.clear();
-            current->contextResetNote.clear();
-            const QString threadId = result.value(QStringLiteral("thread"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-            if (!threadId.isEmpty()) {
-                if (!current->stored.threadId.isEmpty())
-                    sessionsByThread_.remove(current->stored.threadId);
-                current->stored.threadId = threadId;
-                sessionsByThread_.insert(threadId, sessionId);
-            }
-            current->attachedToProvider = true;
-            if (current->stored.state != QStringLiteral("starting"))
-                return;
-            current->stored.turnId = result.value(QStringLiteral("turn"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-            current->stored.state = QStringLiteral("running");
-            journal_->upsertSession(current->stored);
-        },
-        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
+    target->call(QStringLiteral("turn/start"), params,
+                 whileAlive([this, sessionId, generation,
+                             epoch = params.value("managedTransportEpoch").toString(),
+                             turn = it->stored.currentTurnSequence](const QJsonObject& result,
+                                                                    const QString& providerError) {
+                     auto current = sessions_.find(sessionId);
+                     if (current == sessions_.end() || current->stored.generation != generation ||
+                         current->stored.currentTurnSequence != turn ||
+                         current->stored.state == QStringLiteral("interrupted"))
+                         return;
+                     if (!isManagedTaskEpoch(*current, epoch))
+                         return; // A late callback cannot acknowledge or fail a replacement turn.
+                     current->startingTurn = false;
+                     if (!providerError.isEmpty()) {
+                         failTurnStart(*current, providerError);
+                         return;
+                     }
+                     if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
+                         return;
+                     // The provider has the turn, and with it the handoff note.
+                     current->handoffFrom.clear();
+                     current->contextResetNote.clear();
+                     const QString threadId = result.value(QStringLiteral("thread"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("id"))
+                                                  .toString();
+                     if (!threadId.isEmpty()) {
+                         if (!current->stored.threadId.isEmpty())
+                             sessionsByThread_.remove(current->stored.threadId);
+                         current->stored.threadId = threadId;
+                         sessionsByThread_.insert(threadId, sessionId);
+                     }
+                     current->attachedToProvider = true;
+                     if (current->stored.state != QStringLiteral("starting"))
+                         return;
+                     current->stored.turnId = result.value(QStringLiteral("turn"))
+                                                  .toObject()
+                                                  .value(QStringLiteral("id"))
+                                                  .toString();
+                     current->stored.state = QStringLiteral("running");
+                     journal_->upsertSession(current->stored);
+                 }),
+                 turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
@@ -468,8 +468,8 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
         adapter_->call(
             QStringLiteral("thread/compact/start"),
             {{QStringLiteral("threadId"), it->stored.threadId}},
-            [this, sessionId, generation,
-             turn = it->stored.currentTurnSequence](const QJsonObject&, const QString& failure) {
+            whileAlive([this, sessionId, generation, turn = it->stored.currentTurnSequence](
+                           const QJsonObject&, const QString& failure) {
                 auto current = sessions_.find(sessionId);
                 if (current == sessions_.end() || current->stored.generation != generation ||
                     current->stored.currentTurnSequence != turn ||
@@ -477,7 +477,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                     return;
                 if (!failure.isEmpty())
                     failTurnStart(*current, failure);
-            },
+            }),
             turnDispatchGuard(*it, it->submittedExecutionDirectory, retry));
         return;
     }
@@ -495,36 +495,36 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             params.insert(key, value);
         }
     }
-    adapter_->call(
-        QStringLiteral("turn/start"), params,
-        [this, sessionId, generation, turn = it->stored.currentTurnSequence](
-            const QJsonObject& result, const QString& providerError) {
-            auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation ||
-                current->stored.currentTurnSequence != turn ||
-                current->stored.state == QStringLiteral("interrupted")) {
-                return;
-            }
-            current->startingTurn = false;
-            if (!providerError.isEmpty()) {
-                failTurnStart(*current, providerError);
-                return;
-            }
-            // The provider has the turn, and with it the handoff note.
-            current->handoffFrom.clear();
-            current->contextResetNote.clear();
-            // turn/completed or a provider exit can arrive before this reply. Only a turn that is
-            // still starting may become running; otherwise the session would stay busy forever.
-            if (current->stored.state != QStringLiteral("starting"))
-                return;
-            current->stored.turnId = result.value(QStringLiteral("turn"))
-                                         .toObject()
-                                         .value(QStringLiteral("id"))
-                                         .toString();
-            current->stored.state = QStringLiteral("running");
-            journal_->upsertSession(current->stored);
-        },
-        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
+    adapter_->call(QStringLiteral("turn/start"), params,
+                   whileAlive([this, sessionId, generation, turn = it->stored.currentTurnSequence](
+                                  const QJsonObject& result, const QString& providerError) {
+                       auto current = sessions_.find(sessionId);
+                       if (current == sessions_.end() || current->stored.generation != generation ||
+                           current->stored.currentTurnSequence != turn ||
+                           current->stored.state == QStringLiteral("interrupted")) {
+                           return;
+                       }
+                       current->startingTurn = false;
+                       if (!providerError.isEmpty()) {
+                           failTurnStart(*current, providerError);
+                           return;
+                       }
+                       // The provider has the turn, and with it the handoff note.
+                       current->handoffFrom.clear();
+                       current->contextResetNote.clear();
+                       // turn/completed or a provider exit can arrive before this reply. Only a
+                       // turn that is still starting may become running; otherwise the session
+                       // would stay busy forever.
+                       if (current->stored.state != QStringLiteral("starting"))
+                           return;
+                       current->stored.turnId = result.value(QStringLiteral("turn"))
+                                                    .toObject()
+                                                    .value(QStringLiteral("id"))
+                                                    .toString();
+                       current->stored.state = QStringLiteral("running");
+                       journal_->upsertSession(current->stored);
+                   }),
+                   turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::abandonTurnApprovals(const QString& sessionId) {
@@ -643,26 +643,63 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
     }
 }
 
+ProviderAdapter::Callback SessionHost::interruptReply(Session& session) {
+    ++session.openInterrupts;
+    return whileAlive([this, sessionId = session.stored.id, generation = session.stored.generation,
+                       stop = session.stopId](const QJsonObject&, const QString& providerError) {
+        const auto it = sessions_.find(sessionId);
+        if (providerError.isEmpty() || it == sessions_.end() || it->stored.generation != generation)
+            return;
+        // The turn keeps running when an interrupt fails, so it takes a steer again. Another
+        // interrupt may still end it, and a late answer says nothing about a later turn's Stop.
+        if (it->stopRequested && it->stopId == stop) {
+            --it->openInterrupts;
+            endRefusedStop(*it);
+        }
+        appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                    {{QStringLiteral("message"), providerError}});
+    });
+}
+
+void SessionHost::endRefusedStop(Session& session) {
+    // A Stop kept for turn.started has not been asked of the provider yet: it may still end it.
+    if (session.openInterrupts > 0 || session.interruptPending)
+        return;
+    session.stopRequested = false;
+    session.stoppedBy.clear();
+}
+
+void SessionHost::sendKeptStop(Session& session) {
+    if (!session.interruptPending)
+        return;
+    // Cursor emits turn.started immediately before it writes session/prompt. Queue the
+    // interrupt so ACP receives cancel after that prompt rather than before it exists.
+    QTimer::singleShot(
+        0, this,
+        [this, sessionId = session.stored.id, generation = session.stored.generation,
+         turn = session.stored.currentTurnSequence] {
+            const auto it = sessions_.find(sessionId);
+            // The end of the turn drops the Stop kept for it.
+            if (it == sessions_.end() || it->stored.generation != generation ||
+                it->stored.currentTurnSequence != turn ||
+                !std::exchange(it->interruptPending, false))
+                return;
+            const QJsonObject sent = interrupt({{QStringLiteral("session_id"), sessionId},
+                                                {QStringLiteral("session_generation"), generation},
+                                                {QStringLiteral("stopped_by"), it->stoppedBy}});
+            if (sent.value(QStringLiteral("ok")).toBool())
+                return;
+            endRefusedStop(*it);
+            appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                        {{QStringLiteral("message"), sent.value(QStringLiteral("error_message"))}});
+        });
+}
+
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
     if (managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
+    session.interruptPending = false;
     QJsonObject completed{{QStringLiteral("status"), status}};
-    // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
-    // the reply the conversation waits for, and its work report, as they were.
-    if (!session.compactionSource.isEmpty()) {
-        completed.insert(QStringLiteral("compaction"), session.compactionSource);
-        // The command ending is not proof that the context shrank; the provider's marker is.
-        if (session.compactionSource == QStringLiteral("manual"))
-            completed.insert(QStringLiteral("compacted"), session.nativeCompactedThisTurn);
-        if (std::exchange(session.stopRequested, false) &&
-            (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
-            completed.insert(QStringLiteral("reason"), QStringLiteral("user"));
-        session.stoppedBy.clear();
-        session.lastAnswerText.clear();
-        session.decisionRequested = false;
-        session.turnDecision = {};
-        return completed;
-    }
     // Only an interrupted end is the Stop's; a turn that finished first keeps its own status.
     const QString stoppedBy = std::exchange(session.stoppedBy, QString{});
     if (std::exchange(session.stopRequested, false) &&
@@ -673,6 +710,18 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
                          byLeader ? QStringLiteral("leader") : QStringLiteral("user"));
         if (byLeader)
             completed.insert(QStringLiteral("stopped_by"), QStringLiteral("leader"));
+    }
+    // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
+    // the reply the conversation waits for, and its work report, as they were.
+    if (!session.compactionSource.isEmpty()) {
+        completed.insert(QStringLiteral("compaction"), session.compactionSource);
+        // The command ending is not proof that the context shrank; the provider's marker is.
+        if (session.compactionSource == QStringLiteral("manual"))
+            completed.insert(QStringLiteral("compacted"), session.nativeCompactedThisTurn);
+        session.lastAnswerText.clear();
+        session.decisionRequested = false;
+        session.turnDecision = {};
+        return completed;
     }
     // Only the actual end row publishes pending data. A page containing this row is
     // self-contained, and an older turn's ledger can never become this turn's report.

@@ -43,6 +43,13 @@ class RemoteRelayBackendTest final : public QObject {
         backend.connectToRelay();
         QTRY_COMPARE(backend.connectionState(), ConnectionState::Connected);
     }
+    // A stopped backend starts no new request, but the read of a command that it had begun still
+    // goes on (session keys, host key, then the command). The synthetic host runs a queued command
+    // when it is read (a real host does not wait for that), so such a read lands before the host
+    // is back.
+    static void letBegunReadsLand(const FixtureTransport& network) {
+        QTRY_VERIFY(network.findChildren<QNetworkReply*>().isEmpty());
+    }
     static QJsonObject worktreeNamed(const QJsonObject& repositories, const QString& id) {
         for (const auto& group : repositories.value("repositories").toArray())
             for (const auto& item : group.toObject().value("worktrees").toArray())
@@ -453,7 +460,10 @@ class RemoteRelayBackendTest final : public QObject {
                                answer.callback());
         QTRY_VERIFY(answer.done);
         QVERIFY2(answer.error.isEmpty(), qPrintable(answer.error));
-        // pendingApprovals is a read: it has a result but no outbox completion.
+        backend.readMedia("opaque-session", 3, {{"path", "shots/a.png"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QVERIFY2(answer.error.isEmpty(), qPrintable(answer.error));
+        // pendingApprovals and readMedia are reads: a result but no outbox completion.
         QCOMPARE(completed.size(), 3);
 
         QSet<QString> kinds;
@@ -467,12 +477,15 @@ class RemoteRelayBackendTest final : public QObject {
                 QCOMPARE(it.value().value("approval_id").toString(), "approval-1");
             if (kind == "question.answer")
                 QCOMPARE(it.value().value("approval_id").toString(), "question-1");
+            if (kind == "session.media.read")
+                QCOMPARE(it.value(), (QJsonObject{{"path", "shots/a.png"}}));
             if (kind == "session.start_turn")
                 QCOMPARE(it.value().value("prompt").toString(), "private fixture prompt");
             QCOMPARE(relay.executions.value(it.key()), 1);
         }
-        QCOMPARE(kinds, (QSet<QString>{"session.start_turn", "session.pending_approvals",
-                                       "approval.resolve", "question.answer"}));
+        QCOMPARE(kinds,
+                 (QSet<QString>{"session.start_turn", "session.pending_approvals",
+                                "session.media.read", "approval.resolve", "question.answer"}));
         QVERIFY(backend.pendingCommands().isEmpty());
     }
 
@@ -2003,6 +2016,7 @@ class RemoteRelayBackendTest final : public QObject {
             QVERIFY(disk.load());
             QVERIFY(disk.isPending(id)); // the file alone would send it again
         }
+        letBegunReadsLand(network);
         relay.hostPaused = false;
         const auto recorded = [&] {
             CommandOutbox disk(path);
@@ -2054,6 +2068,7 @@ class RemoteRelayBackendTest final : public QObject {
         QVERIFY(turn.done);
         QVERIFY(!turn.error.isEmpty());
         QVERIFY(backend.pendingCommands().isEmpty());
+        letBegunReadsLand(network);
         relay.hostPaused = false;
         connectAndWait(backend);
         QTest::qWait(100);

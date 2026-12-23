@@ -42,11 +42,19 @@ Grid {
             id: imageFrame
             required property int index
             required property string modelData
+            // An image on another machine: {source, reason, loading}, read again as it arrives.
+            readonly property var machineImage: {
+                if (modelData.indexOf("faifocode-machine-image:") !== 0 || !root.host || !root.host.machineImage)
+                    return null;
+                void root.host.machineImageRevision;
+                return root.host.machineImage(modelData);
+            }
+            readonly property string note: !machineImage ? root.unavailableText : machineImage.loading ? "Loading image…" : machineImage.reason || root.unavailableText
             objectName: "messageAttachmentFrame"
             activeFocusOnTab: visible
             Accessible.role: Accessible.Button
             Accessible.name: "Open image " + (index + 1) + " of " + root.imageCount
-            Accessible.description: modelData.split("/").pop()
+            Accessible.description: machineImage ? (machineImage.reason || root.host.imageCaption(modelData)) : modelData.split("/").pop()
             Accessible.onPressAction: root.imageClicked(modelData)
             Keys.onReturnPressed: root.imageClicked(modelData)
             Keys.onSpacePressed: root.imageClicked(modelData)
@@ -66,7 +74,7 @@ Grid {
                 objectName: "messageAttachmentImage"
                 anchors.fill: parent
                 anchors.margins: 1
-                source: imageFrame.modelData
+                source: imageFrame.machineImage ? imageFrame.machineImage.source : imageFrame.modelData
                 fillMode: Image.PreserveAspectCrop
                 horizontalAlignment: Image.AlignHCenter
                 autoTransform: true
@@ -79,13 +87,15 @@ Grid {
             Text {
                 anchors.centerIn: parent
                 width: parent.width - FaifoTheme.px(8, FaifoTheme.zoom)
-                visible: root.showUnavailable && attachmentImage.status === Image.Error
+                height: Math.min(implicitHeight, parent.height - FaifoTheme.px(8, FaifoTheme.zoom))
+                visible: root.showUnavailable && (attachmentImage.status === Image.Error || (imageFrame.machineImage && attachmentImage.status === Image.Null))
                 objectName: "messageAttachmentUnavailable"
-                text: root.unavailableText
+                text: imageFrame.note
                 color: FaifoTheme.t.textMuted
                 font.family: FaifoTheme.fontFamily
                 font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                 wrapMode: Text.Wrap
+                elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
             }
 
@@ -95,8 +105,9 @@ Grid {
             }
             TapHandler {
                 onTapped: {
-                    if (attachmentImage.status !== Image.Error)
-                        root.imageClicked(attachmentImage.source);
+                    if (attachmentImage.status === Image.Error || (imageFrame.machineImage && !imageFrame.machineImage.source.toString()))
+                        return;
+                    root.imageClicked(imageFrame.modelData);
                 }
             }
         }

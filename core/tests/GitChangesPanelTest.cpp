@@ -6,6 +6,7 @@
 #include "FaifoControlRecipes.h"
 #include "FaifoSurfaceRecipes.h"
 #include <QAction>
+#include <QDir>
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
@@ -62,6 +63,7 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QVERIFY(tree);
     QCOMPARE(repository->text(), QStringLiteral("faifocode-desktop"));
     QCOMPARE(branch->text(), QStringLiteral("develop"));
+    QCOMPARE(branch->toolTip(), QDir::toNativeSeparators(snapshot.repositoryRoot));
     QCOMPARE(tree->topLevelItemCount(), 2);
 
     auto* changes = tree->topLevelItem(0);
@@ -78,6 +80,11 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QCOMPARE(staged->child(0)->text(0), QStringLiteral("apps / desktop / src / ui"));
     auto* changedFile = changedFolder->child(0);
     QCOMPARE(changedFile->text(0), QStringLiteral("NavigationRail.qml"));
+    QCOMPARE(changedFolder->toolTip(0),
+             QDir::toNativeSeparators(QStringLiteral("modules/ai/src/agent/qml")));
+    QCOMPARE(changedFile->toolTip(0),
+             QDir::toNativeSeparators(snapshot.repositoryRoot +
+                                      "/modules/ai/src/agent/qml/NavigationRail.qml"));
     QCOMPARE(changedFile->data(0, Qt::UserRole + 2).toString(),
              QStringLiteral("modules/ai/src/agent/qml"));
     QCOMPARE(changedFile->text(1), QStringLiteral("M"));

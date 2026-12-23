@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -13,6 +15,7 @@
 #include "agent/AgentTranscriptWindowBudget.h"
 #include "agent/CallbackGuard.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -25,6 +28,10 @@ class CodexAppServer;
 class CodexRateLimits;
 class ProviderRuntimeStatus;
 class ConversationWorktreeStore;
+namespace remote {
+class DaemonMachineBackend;
+class MachineImageStage;
+} // namespace remote
 
 class AgentSessionManager final : public QObject {
     Q_OBJECT
@@ -37,8 +44,11 @@ class AgentSessionManager final : public QObject {
     // ADR 0144: the conversations of a machine reached over SSH. Paths are that host's: they are
     // normalized lexically and never resolved or checked on this computer; whether a worktree
     // still exists is the host daemon's to say. Set before the first activation.
-    void setRemoteHost(bool remote) { remoteHost_ = remote; }
+    void setRemoteHost(bool remote);
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
+    // How long a message waits, once its images arrived, for what it still needs to know from the
+    // machine. Exposed for tests.
+    void setImageSendWait(std::chrono::milliseconds wait) { imageSendWait_ = wait; }
     // Whether a worktree folder exists where the conversations run. A remote host's folders are
     // assumed present: its daemon refuses work in one that is gone and the error is shown.
     [[nodiscard]] bool worktreeExists(const QString& path) const;
@@ -99,6 +109,9 @@ class AgentSessionManager final : public QObject {
     // wrapped what the user typed (skills, file references).
     void steerPrompt(const QString& worktreePath, const QString& prompt,
                      const QVariantList& attachments = {}, const QString& displayText = {});
+    // On a remote host a message's images go to the machine first and the message follows once
+    // all of them arrived. This stops that; the message stays a draft.
+    void cancelImageSend(const QString& worktreePath);
     void selectConversation(const QString& worktreePath, const QString& conversationId);
     void markConversationSeen(const QString& worktreePath, const QString& conversationId);
     // Names the worktree whose current conversation the user is looking at, empty for none. A
@@ -173,6 +186,11 @@ class AgentSessionManager final : public QObject {
     void executionContextChanged(const QString& path, const QString& conversation,
                                  const QString& branch, const QString& executionPath,
                                  qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine is asked where to.
+    void executionContextMoved(const QString& path, const QString& conversation, qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine could not say where to.
+    void executionContextUnavailable(const QString& path, const QString& conversation,
+                                     qint64 revision, const QString& errorCode);
     void modelsLoaded(const QVariantList& models);
     void messagesReset(const QString& worktreePath, const QVariantList& messages);
     void messagesPrepended(const QString& worktreePath, const QVariantList& messages);
@@ -216,10 +234,21 @@ class AgentSessionManager final : public QObject {
     void steeringFinished(const QString& worktreePath, const QString& conversationId,
                           const QString& prompt, bool accepted);
     void restoreStateChanged(bool restoring);
+    // Remote hosts only: a message whose images are being sent to the machine. While it is
+    // under way `state` is {active: true, phase: "uploading"|"submitting", progress: 0..1,
+    // images: {path: {progress}}}; after it failed, {active: false, error, images: {path:
+    // {error}}}; empty once it was sent or stopped.
+    void imageSendChanged(const QString& worktreePath, const QString& conversationId,
+                          const QVariantMap& state);
+    // The machine took the message with these attachments, so its draft can go.
+    void imageSendAccepted(const QString& worktreePath, const QString& conversationId,
+                           const QVariantList& attachments);
 
   private:
     struct Session;
     using SessionPtr = std::shared_ptr<Session>;
+    struct ImageSend;
+    using ImageSendPtr = std::shared_ptr<ImageSend>;
     void forgetDeletedConversation(const SessionPtr& target);
 
     [[nodiscard]] SessionPtr ensureSession(const QString& worktreePath);
@@ -228,6 +257,34 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QString attachmentInput(const QVariantList& attachments, const QString& text,
                                           QJsonArray& input, QStringList& imageSources,
                                           bool pinImages = false) const;
+    // Sends a message to one conversation. `staged` is set once its images are on the remote
+    // host. Returns why it was not sent, for the caller to show.
+    [[nodiscard]] QString submitTo(const SessionPtr& session, const QString& prompt,
+                                   const QVariantMap& options, const QVariantList& attachments,
+                                   const ImageSendPtr& staged);
+    void steerTo(const SessionPtr& session, const QString& worktreePath, const QString& prompt,
+                 const QVariantList& attachments, const QString& displayText,
+                 const ImageSendPtr& staged);
+    // AgentSessionImageSends.cpp.
+    void beginImageSend(const SessionPtr& session, const ImageSendPtr& send);
+    // Ends the send when the machine said that its provider takes no images.
+    bool refuseImages(const SessionPtr& session, const ImageSendPtr& send);
+    void stageImages(const SessionPtr& session, const ImageSendPtr& send);
+    void continueImageSend(const SessionPtr& session, const ImageSendPtr& send);
+    void acceptImageSend(const SessionPtr& session);
+    // Ends a message that was being submitted: its row leaves the transcript and the composer
+    // says why. False when there is none.
+    bool stopImageSend(const SessionPtr& session, const QString& error);
+    void failImageSend(const SessionPtr& session, const QString& error, const QString& image = {},
+                       bool unconfirmed = false);
+    void acceptUnconfirmedImageSend(const SessionPtr& session, const QString& clientMessageId);
+    void dropImageSend(const SessionPtr& session);
+    void withdrawStage(const SessionPtr& session, const ImageSendPtr& send);
+    void forgetThread(const SessionPtr& session);
+    void publishImageSend(const SessionPtr& session);
+    remote::DaemonMachineBackend* machineBackend();
+    remote::DaemonMachineBackend* machineBackend_{nullptr};
+    std::chrono::milliseconds imageSendWait_{std::chrono::seconds(30)};
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);
@@ -443,6 +500,9 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QString normalizedPath(const QString& path) const;
     // A path on This Mac, canonical; normalizedPath() for a remote host is lexical only.
     [[nodiscard]] static QString localPath(const QString& path);
+    [[nodiscard]] mcp_media::Machine rowMachine() const noexcept {
+        return remoteHost_ ? mcp_media::Machine::Other : mcp_media::Machine::This;
+    }
     bool remoteHost_{false};
 
     CodexAppServer* server_{nullptr};

@@ -126,7 +126,8 @@ class AgentHostPort {
         (void)request;
         (void)changes;
     }
-    // A message a conversation sent failed, expired or was never answered (`reason`).
+    // A message a conversation sent, or a team's review request (no sender), failed, expired or
+    // was never answered (`reason`).
     virtual void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) {
         (void)message;
         (void)reason;

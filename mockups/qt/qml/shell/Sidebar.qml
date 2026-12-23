@@ -173,7 +173,6 @@ Rectangle {
         BrandLockup {
             id: brand
             objectName: "sidebarBrand"
-            edition: "pro"
             size: sidebar.px(17)
             Layout.leftMargin: sidebar.px(11)
             Layout.topMargin: sidebar.px(4)
@@ -243,7 +242,7 @@ Rectangle {
                     { id: "attention", text: "Attention", icon: "view-list" },
                     // Approved brand reference specimens.
                     { id: "brand", text: "Brand", icon: "palette" }
-                ]
+                ].filter(entry => !Mock.productShot || entry.id !== "brand")
 
                 FaifoNavItem {
                     required property var modelData

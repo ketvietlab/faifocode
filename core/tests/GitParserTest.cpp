@@ -49,16 +49,22 @@ class GitParserTest final : public QObject {
   private slots:
     void parsesPorcelainV2Status();
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
+    void machineRefreshesDoNotOverlap();
+    void machineDiscardKeepsTheSamePathLocalFile();
     void machineDiscoveryCanRetryAfterBusy_data();
     void machineDiscoveryCanRetryAfterBusy();
     void theListCatchesUpWhenTheStatusAfterAStageFails_data();
     void theListCatchesUpWhenTheStatusAfterAStageFails();
+    void theListCatchesUpWhenTheStatusAfterAMachineDiscardFails_data();
+    void theListCatchesUpWhenTheStatusAfterAMachineDiscardFails();
     void theStatusAfterAStageIsNotRetriedForever_data();
     void theStatusAfterAStageIsNotRetriedForever();
     void changeNoticesDoNotUseUpTheTriesAfterAStage_data();
     void changeNoticesDoNotUseUpTheTriesAfterAStage();
     void noTryStartsOnceTheTimeAfterAStageIsUp();
     void theListSaysItIsOldWhenNoStatusAnswers();
+    void aStageDuringAWaitingStatusIsShown_data();
+    void aStageDuringAWaitingStatusIsShown();
     void aFailedRefreshWithoutAChangeIsNotRetried();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
@@ -657,6 +663,8 @@ void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
     QVERIFY(temp.isValid());
     const QDir root(QFileInfo(temp.path()).canonicalFilePath());
     QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    // Git for Windows converts line endings by default, and the bytes are compared below.
+    QVERIFY(runGit(git, root.path(), {"config", "core.autocrlf", "false"}));
     QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
     QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
     QVERIFY(commitGitFixture(git, root));
@@ -741,6 +749,113 @@ void GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched() {
     QCOMPARE(localFile.readAll(), QByteArray("local copy\n"));
 }
 
+void GitParserTest::machineRefreshesDoNotOverlap() {
+    const QString root = QStringLiteral("/srv/repo");
+    const QByteArray rootLine = root.toUtf8() + '\n';
+    faifocode::GitService service;
+    QList<faifocode::GitService::CommandCallback> statuses;
+    service.setRunner([&](const QStringList& args, const QString&,
+                          faifocode::GitService::CommandCallback done) {
+        if (args.first() == "rev-parse")
+            done(0, args.size() == 2 ? rootLine : rootLine + root.toUtf8() + "/.git\n", {}, true);
+        else if (args.at(4) == "status")
+            statuses.append(std::move(done));
+        else
+            done(0, nulSeparated({"worktree " + root.toUtf8()}), {}, true);
+    });
+    service.setWorkspacePath(root);
+    QCOMPARE(statuses.size(), 1);
+    // Changes keep arriving while a slow status runs: its answer still counts, and one more
+    // status follows for all of them.
+    for (int change = 0; change < 5; ++change)
+        service.refresh();
+    QCOMPARE(statuses.size(), 1);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head first"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("first"));
+    QTRY_COMPARE(statuses.size(), 1);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head second"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("second"));
+    QTest::qWait(50);
+    QVERIFY(statuses.isEmpty());
+    // A new folder does not wait for the previous one's status.
+    service.refresh();
+    QCOMPARE(statuses.size(), 1);
+    service.setWorkspacePath(root);
+    QCOMPARE(statuses.size(), 2);
+    statuses.takeFirst()(0, nulSeparated({"# branch.head stale"}), {}, true);
+    QVERIFY(service.snapshot().branch != QString("stale"));
+    statuses.takeFirst()(0, nulSeparated({"# branch.head third"}), {}, true);
+    QCOMPARE(service.snapshot().branch, QString("third"));
+}
+
+// Discard Changes on a machine names the file and the revision that was shown; the local file at
+// the same path is neither restored nor moved to this computer's Trash.
+void GitParserTest::machineDiscardKeepsTheSamePathLocalFile() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    QVERIFY(writeGitFixture(root.filePath("notes.md"), "committed\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "notes.md"}));
+    QVERIFY(commitGitFixture(git, root));
+    QVERIFY(writeGitFixture(root.filePath("notes.md"), "local edit\n"));
+
+    faifocode::GitService service;
+    service.setRunner([&](const QStringList& args, const QString&,
+                          faifocode::GitService::CommandCallback done) {
+        const QByteArray rootLine = root.path().toUtf8() + '\n';
+        if (args.contains("rev-parse"))
+            done(0, args.contains("--absolute-git-dir") ? rootLine + "/machine/.git\n" : rootLine,
+                 {}, true);
+        else if (args.contains("status"))
+            done(0,
+                 nulSeparated({"# branch.head main", "1 .M N... 100644 100644 100644 a a notes.md",
+                               "? new file.md", "? plain.md", "# faifocode.revision r-1 notes.md",
+                               "# faifocode.revision r-2 new file.md"}),
+                 {}, true);
+        else
+            done(0, {}, {}, true);
+    });
+    service.setWorkspacePath(root.path());
+    QHash<QString, QString> revisions;
+    for (const auto& file : service.snapshot().files)
+        revisions.insert(file.path, file.revision);
+    QCOMPARE(revisions.value("notes.md"), QString("r-1"));
+    QCOMPARE(revisions.value("new file.md"), QString("r-2"));
+    QCOMPARE(revisions.value("plain.md"), QString());
+
+    QSignalSpy finished(&service, &faifocode::GitService::mutationFinished);
+    // Without a machine that can discard, nothing falls back to this computer.
+    service.discardFile(root.filePath("notes.md"), "r-1");
+    QCOMPARE(finished.size(), 1);
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+
+    QStringList asked;
+    QString refusal;
+    service.setDiscarder(
+        [&](const QString& repository, const QString& file, const QString& revision, auto done) {
+            asked = {repository, file, revision};
+            done(refusal);
+        });
+    service.discardFile(root.filePath("notes.md"));
+    QVERIFY(asked.isEmpty());
+    QVERIFY(!finished.takeFirst().at(1).toBool());
+    service.discardFile(root.filePath("notes.md"), "r-1");
+    QCOMPARE(asked, (QStringList{root.path(), "notes.md", "r-1"}));
+    QVERIFY(finished.takeFirst().at(1).toBool());
+    refusal = "The file changed.";
+    service.discardFile(root.filePath("new file.md"), "r-2");
+    QCOMPARE(finished.first().at(2).toString(), refusal);
+    QVERIFY(!finished.first().at(1).toBool());
+
+    QFile local(root.filePath("notes.md"));
+    QVERIFY(local.open(QIODevice::ReadOnly));
+    QCOMPARE(local.readAll(), QByteArray("local edit\n"));
+}
+
 void GitParserTest::machineDiscoveryCanRetryAfterBusy_data() {
     QTest::addColumn<bool>("scheduled");
     QTest::newRow("refresh-after-root-discovery-fails") << false;
@@ -807,11 +922,17 @@ struct FailingStatusMachine {
                 done(0, {}, {}, true);
             } else if (args.at(4) == "status") {
                 ++statusCalls;
-                if (silent)
+                if (silent) {
+                    unanswered.append(std::move(done));
                     return;
+                }
                 if (failures > 0) {
                     --failures;
                     done(-1, {}, error, false);
+                    return;
+                }
+                if (discarded) {
+                    done(0, nulSeparated({"# branch.head work"}), {}, true);
                     return;
                 }
                 const QByteArray codes = staged ? "M." : ".M";
@@ -833,10 +954,12 @@ struct FailingStatusMachine {
 
     QString root_;
     bool staged{false};
+    bool discarded{false};
     int failures{0};
     int statusCalls{0};
-    // The status command never answers.
+    // Status commands wait in `unanswered` for the test to answer them.
     bool silent{false};
+    QList<faifocode::GitService::CommandCallback> unanswered;
     QByteArray error{"Git is busy on this machine. Refresh and try again."};
     faifocode::GitService service;
 };
@@ -882,6 +1005,34 @@ void GitParserTest::theListCatchesUpWhenTheStatusAfterAStageFails() {
     QCOMPARE(calls, 1 + failures + 1);
     QTest::qWait(1500);
     QCOMPARE(machine.statusCalls, calls);
+}
+
+void GitParserTest::theListCatchesUpWhenTheStatusAfterAMachineDiscardFails_data() {
+    QTest::addColumn<QString>("answer");
+    QTest::newRow("discarded") << QString();
+    // The machine can have discarded the file all the same.
+    QTest::newRow("no answer in time") << "Git did not answer in time. Refresh before retrying.";
+}
+
+void GitParserTest::theListCatchesUpWhenTheStatusAfterAMachineDiscardFails() {
+    QFETCH(QString, answer);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QCOMPARE(machine.service.snapshot().files.size(), 1);
+    machine.service.setDiscarder([&](const QString&, const QString&, const QString&, auto done) {
+        machine.discarded = true;
+        done(answer);
+    });
+    QSignalSpy mutations(&machine.service, &faifocode::GitService::mutationFinished);
+    machine.failures = 1;
+    machine.service.discardFile(directory.filePath("notes.md"), "r-1");
+    QCOMPARE(mutations.size(), 1);
+    QCOMPARE(mutations.first().at(1).toBool(), answer.isEmpty());
+    QCOMPARE(machine.service.snapshot().files.size(), 1);
+
+    QTRY_VERIFY_WITH_TIMEOUT(machine.service.snapshot().files.isEmpty(), 5000);
+    QCOMPARE(machine.statusCalls, 3);
 }
 
 void GitParserTest::theStatusAfterAStageIsNotRetriedForever_data() {
@@ -998,15 +1149,61 @@ void GitParserTest::theListSaysItIsOldWhenNoStatusAnswers() {
     machine.silent = true;
     machine.service.stageFile(directory.filePath("notes.md"));
     QVERIFY(!machine.service.statusOutdated());
-    // Refreshes that go on overtake each other's answers.
+    // Change notices do not start another status beside the one that has not answered.
     QTimer notices;
     connect(&notices, &QTimer::timeout, &machine.service,
             [&machine] { machine.service.scheduleRefresh(0); });
     notices.start(200);
     QTRY_VERIFY_WITH_TIMEOUT(machine.service.statusOutdated(), 3000);
+    notices.stop();
+    QCOMPARE(machine.unanswered.size(), 1);
+    // The client gives up on it in the end, and the refresh the notices asked for follows.
     machine.silent = false;
+    machine.unanswered.takeFirst()(-1, {}, machine.error, false);
     QTRY_VERIFY(machine.showsStaged());
     QVERIFY(!machine.service.statusOutdated());
+}
+
+void GitParserTest::aStageDuringAWaitingStatusIsShown_data() {
+    QTest::addColumn<bool>("answered");
+    QTest::addColumn<int>("failures");
+    QTest::newRow("the waiting status answers") << true << 0;
+    QTest::newRow("the waiting status fails") << false << 0;
+    QTest::newRow("the waiting status and the next one fail") << false << 1;
+}
+
+// A machine runs one refresh at a time, so the status after a stage may have to wait for one
+// that was sent before it. That one's answer or failure says nothing about the stage.
+void GitParserTest::aStageDuringAWaitingStatusIsShown() {
+    QFETCH(bool, answered);
+    QFETCH(int, failures);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
+    const int before = machine.statusCalls;
+    machine.silent = true;
+    machine.service.refresh();
+    QCOMPARE(machine.unanswered.size(), 1);
+    machine.service.stageFile(directory.filePath("notes.md"));
+    for (int notice = 0; notice < 3; ++notice)
+        machine.service.scheduleRefresh(0);
+    QTest::qWait(50);
+    QCOMPARE(machine.statusCalls - before, 1);
+
+    machine.silent = false;
+    machine.failures = failures;
+    if (answered)
+        machine.unanswered.takeFirst()(0, nulSeparated({"# branch.head work"}), {}, true);
+    else
+        machine.unanswered.takeFirst()(-1, {}, machine.error, false);
+    QVERIFY(!machine.showsStaged());
+    QTRY_VERIFY_WITH_TIMEOUT(machine.showsStaged(), 5000);
+    const int calls = machine.statusCalls - before;
+    QCOMPARE(calls, 2 + failures);
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls - before, calls);
+    QVERIFY(outdated.isEmpty());
 }
 
 void GitParserTest::aFailedRefreshWithoutAChangeIsNotRetried() {

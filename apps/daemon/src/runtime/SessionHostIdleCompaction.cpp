@@ -80,7 +80,8 @@ std::function<void()> SessionHost::postTurnCompaction(Session& session,
     const QString role = team->member(stored.id)->role;
     const QString task = unfinishedReviewTask(team, stored);
     if (!idle_compaction::shouldCompactAfterTurn(stored.adapter, role, !task.isEmpty(),
-                                                 session.turnContextTokens))
+                                                 session.turnContextTokens,
+                                                 team->compactTokens(role)))
         return {};
 
     const QString status = completion.value("status").toString();
@@ -101,6 +102,7 @@ std::function<void()> SessionHost::postTurnCompaction(Session& session,
     }
 
     session.postTurnCompactionCursor = stored.lastCursor;
+    session.postTurnContextTokens = session.turnContextTokens;
     return [this, completed = stored, teamId = team->id, role, task] {
         dispatchPostTurnCompaction(completed, teamId, role, task);
     };
@@ -139,6 +141,11 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
         unfinishedReviewTask(team, current) != task || teams_->pendingSwitch(current.id) ||
         !team->member(current.id)->pendingPolicy.isEmpty())
         return skip("team_scope_changed");
+    // The user may have raised the limit, or chosen Native, since the turn ended.
+    if (!idle_compaction::shouldCompactAfterTurn(current.adapter, role, !task.isEmpty(),
+                                                 it->postTurnContextTokens,
+                                                 team->compactTokens(role)))
+        return skip("limit_changed");
     const auto targetsSession = [&current](const QJsonValue& value) {
         return value.toObject().value("to") == current.id;
     };

@@ -79,6 +79,9 @@ struct Request final {
                                                  const QString& actor, const QString& at);
 // A task id such as T-3.
 [[nodiscard]] bool taskReference(const QString& value);
+// Findings the task's developer may close by fixing them (developer_fixes_minor): structured,
+// at least one open, and every one of them leaderAcceptable.
+[[nodiscard]] bool developerFixable(const Record& record);
 // A developer that fixed every open p2/nit finding of a review on a later commit: each becomes
 // `fixed_by_developer` at that commit. Nothing when the record is legacy, was given for that
 // same commit, or has a finding that is not leaderAcceptable (any p0, p1, unknown or
@@ -92,8 +95,11 @@ struct Request final {
 [[nodiscard]] std::optional<Record> acceptedAtLimit(const Record& record);
 [[nodiscard]] QJsonObject toJson(const Record& record);
 [[nodiscard]] std::optional<Record> fromJson(const QJsonValue& value);
-// Input has no resolution fields. The daemon supplies reviewer, round and revision.
-[[nodiscard]] std::optional<QList<Finding>> report(const QJsonObject& value);
+// Input has no resolution fields. The daemon supplies reviewer, round and revision. A finding's
+// `evidence` is optional: a digest is kept as it is, other text is stored only as its SHA-256,
+// and a finding without any refers to `review`, the reply it came in.
+[[nodiscard]] std::optional<QList<Finding>> report(const QJsonObject& value,
+                                                   const QString& review = {});
 // Missing/malformed structured findings remain a blocking legacy record.
 [[nodiscard]] std::optional<Record> reply(const QString& text, const QString& revision,
                                           const QString& reviewer, int round, bool findingsVerdict);

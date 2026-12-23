@@ -5,9 +5,11 @@
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "app/SettingsWorkspacePage.h"
+#include "app/WorktreeSetupDialog.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitService.h"
+#include "runners/RunnersDaemonLink.h"
 #include "teams/TeamPage.h"
 #include "terminal/TerminalPanel.h"
 #include "ui/Theme.h"
@@ -76,6 +78,9 @@ void MainWindow::showAgentWorktreeContextMenu(const QString& path) {
 }
 
 void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosition) {
+    // Its actions work on this computer's disk, where a machine's path can name another folder.
+    if (machine_.isRemote())
+        return;
     const QFileInfo candidate(path);
     if (!candidate.isAbsolute() || candidate.isSymLink())
         return;
@@ -106,6 +111,15 @@ void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosit
 #endif
     reveal->setObjectName("revealWorktreeAction");
     reveal->setToolTip(QDir::toNativeSeparators(target));
+    // A setup runs for a conversation, which then shows its state and output.
+    auto* setUp = menu.addAction(tr("Set up or test…"));
+    setUp->setObjectName("setUpWorktreeAction");
+    setUp->setEnabled(
+        agentManager_ != nullptr && agentWorkspace_ != nullptr &&
+        !agentManager_->activeConversationId(agentWorkspace_->activePath()).isEmpty() &&
+        QFileInfo(agentWorkspace_->executionPath()).canonicalFilePath() == target);
+    if (!setUp->isEnabled())
+        setUp->setToolTip(tr("Open a conversation that works in this worktree first."));
     menu.setToolTipsVisible(true);
     menu.addSeparator();
     auto* archive = menu.addAction(tr("Archive worktree"));
@@ -126,6 +140,10 @@ void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosit
         switchToWorktree(target);
         setAgentWorkspaceVisible(true);
         agentManager_->newSession(target);
+        return;
+    }
+    if (selected == setUp) {
+        showWorktreeSetup();
         return;
     }
     if (selected == openFiles) {
@@ -274,12 +292,14 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
     // The open folder's repository knows its main checkout; another repository from the
     // picker is listed by its main checkout already.
     const QString primary =
-        QFileInfo(sidebarRepositoryForPath(workspaceRoot_)).canonicalFilePath() ==
-                QFileInfo(repository).canonicalFilePath()
+        !machine_.isRemote() &&
+                QFileInfo(sidebarRepositoryForPath(workspaceRoot_)).canonicalFilePath() ==
+                    QFileInfo(repository).canonicalFilePath()
             ? primaryWorktreePath()
             : repository;
-    auto* form = new AgentWorktreeDialog(repository, nullptr,
-                                         AgentWorktreeDialog::Purpose::Worktree, primary);
+    auto* form =
+        new AgentWorktreeDialog(repository, nullptr, AgentWorktreeDialog::Purpose::Worktree,
+                                primary, {}, machineBranchSource());
     form->useForThisConversation();
     connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, agentPath, conversation, revision, primary] {
@@ -293,6 +313,25 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
                 agentWorktreeCreator_->create(primary, primary, form->branchName(),
                                               form->baseBranch());
             });
+}
+
+void MainWindow::showWorktreeSetup(const QString& taskId) {
+    if (agentManager_ == nullptr || agentWorkspace_ == nullptr ||
+        refuseOnMachine(tr("Setting up a worktree")))
+        return;
+    const auto path = agentWorkspace_->activePath();
+    const auto conversation = agentManager_->activeConversationId(path);
+    showWorktreeSetupDialog(
+        this,
+        [this, path, conversation](const QString& type, const QJsonObject& payload, auto callback) {
+            if (agentWorkspace_->activePath() != path ||
+                agentManager_->activeConversationId(path) != conversation) {
+                callback({}, tr("The conversation changed. Open its setup again."));
+                return;
+            }
+            agentManager_->executionWorktreeCommand(path, type, payload, std::move(callback));
+        },
+        runners::daemonRequester(accountDaemon()), taskId);
 }
 
 void MainWindow::moveConversationToCreatedWorktree(const QString& worktreePath,

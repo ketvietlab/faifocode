@@ -22,6 +22,9 @@ class RemoteJobPort {
         std::function<void(const QString& taskId, const QString& code)> failReserved;
         // A remote record was stored: the runtime reads the task again and publishes it.
         std::function<void(const QString& taskId)> changed;
+        // Why the job may no longer go to the runner that took it, asked once just before its
+        // spec leaves; empty when it may. A code ends the job, never launched.
+        std::function<QString(const QString& taskId)> launchCheck;
     };
 
     virtual ~RemoteJobPort() = default;

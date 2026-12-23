@@ -1,0 +1,10 @@
+]133;D;0]7;file:///private/tmp/faifocode-shell[?2004h]133;Atest> ]133;Becho 'xin chào; 100%'
+[?2004l]133;C;cmdline_url=echo 'xin chào%3B 100%25'xin chào; 100%
+]133;D;0]7;file:///private/tmp/faifocode-shell[?2004h]133;Atest> ]133;Bls /no-such-folder 2>/dev/null; sh -c 'exit 3'
+[?2004l]133;C;cmdline_url=ls /no-such-folder 2>/dev/null%3B sh -c 'exit 3']133;D;3]7;file:///private/tmp/faifocode-shell[?2004h]133;Atest> ]133;Bcd 'dự án'
+[?2004l]133;C;cmdline_url=cd 'dự án']133;D;0]7;file:///private/tmp/faifocode-shell/dự án[?2004h]133;Atest> ]133;Bprintf 'one\ntwo'
+[?2004l]133;C;cmdline_url=printf 'one\ntwo'one
+two]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[?2004h]133;Atest> ]133;Bprintf '\033[?1049h\033]133;A\007\033]133;C\007inner\033[?1049l'
+[?2004l]133;C;cmdline_url=printf '\033[?1049h\033]133%3BA\007\033]133%3BC\007inner\033[?1049l'[?1049h]133;A]133;Cinner[?1049l]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[?2004h]133;Atest> ]133;Becho last
+[?2004l]133;C;cmdline_url=echo lastlast
+]133;D;0]7;file:///private/tmp/faifocode-shell/dự án[?2004h]133;Atest> ]133;B

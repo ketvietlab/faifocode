@@ -31,8 +31,9 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 ## Trademarks
 
 The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
-mark (`mockups/qt/assets/faifocode-mark-v2.png` and every derivative: app icons, lockups,
-installer artwork) and the wordmark lockups are trademarks, all rights reserved.
+icon (`assets/brand/faifocode-icon*.svg` and every derivative: app icons, installer
+artwork), the drawn logo (`core/assets/brand/faifocode-logo-*.svg`) and the wordmark
+lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
 [TRADEMARKS.md](../TRADEMARKS.md) lists the covered files and the permitted uses. A
@@ -52,13 +53,13 @@ application.
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | Project Nayuki QR Code generator | v1.8.0, commit `720f62bddb7226106071d4728c292cb1df519ceb` | Vendored C++ encoder compiled statically into `faifoctl` and the Windows and Linux desktop; local QR generation | MIT | Ship `Nayuki-QR-Code-generator-MIT.txt` with `faifoctl` and with those desktop packages |
 | KetPlus Syntax | commit `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
-| FaifoQt | commit `c7a54d6118d1913a8a0d6246fd457fe884fb4d7b` (spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| FaifoQt | commit `a8c0eac0a6d9a9e709c310907311026e269b413d` (no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
 | tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
 | tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
-| FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `FAIFOCODE_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
@@ -261,8 +262,6 @@ The following gaps exist in the current tree and packaging configuration:
 
 - Exact Qt and deployed Qt third-party notices are not generated yet; these vary
   by operating system, plugins, and the Qt build used for packaging.
-- Pro Windows CI is deferred until the required Qt 6.11 WebView development
-  packages are available from Qt's public Windows repository.
 - CMake installs license files and shared About exposes build source revision,
   its public source and installed notices/licenses. Missing source identity or
   installed files are explicit unavailable states. Verify access in each final

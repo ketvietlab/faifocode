@@ -63,6 +63,40 @@ QJsonObject BackgroundTaskLedger::claimNext() {
     return {{"ok", true}, {"task", record}, {"resume", resume}};
 }
 
+QJsonObject BackgroundTaskLedger::releaseUnlaunched(const QString& id, qint64 expectedRevision) {
+    if (!database_.transaction())
+        return failure("storage_error", database_.lastError().text());
+    const auto fail = [&](const QString& code, const QString& message) {
+        database_.rollback();
+        return failure(code, message);
+    };
+    if (const auto refused = remote_job_rows::localExecutionRefusal(database_, id);
+        !refused.isEmpty())
+        return fail(refused, "A remote job never runs locally.");
+    auto record = task(id);
+    if (record.value("revision").toInteger() != expectedRevision)
+        return fail("revision_conflict", "The task revision changed.");
+    // The executor's address is stored before it is spawned: without one, nothing of it ran.
+    if (record.value("kind") != "process" || record.value("state") != "starting" ||
+        !record.value("execution_identity").toObject().isEmpty() ||
+        expectedRevision == std::numeric_limits<qint64>::max())
+        return fail("invalid_transition", "Only a job that never launched returns to the queue.");
+    record.insert("revision", expectedRevision + 1);
+    record.insert("updated_at", QDateTime::currentMSecsSinceEpoch());
+    record.insert("state", "queued");
+    record.insert("permission_approved", false);
+    record.insert("slot_held", false);
+    QSqlQuery query(database_);
+    query.prepare("UPDATE managed_jobs SET record=?,state='queued',holds_slot=0 WHERE task_id=?");
+    query.addBindValue(encoded(record));
+    query.addBindValue(id);
+    if (!query.exec())
+        return fail("storage_error", query.lastError().text());
+    if (!database_.commit())
+        return fail("storage_error", database_.lastError().text());
+    return {{"ok", true}, {"task", record}};
+}
+
 QJsonObject BackgroundTaskLedger::park(const QString& id, qint64 expectedRevision,
                                        bool noInferenceRunning) {
     if (!noInferenceRunning)

@@ -53,10 +53,16 @@ void SidebarFilterField::refresh() {
     hint_->setPalette(palette);
     const int padding = qRound(appearance.scaled(recipe.paddingInline));
     const int icon = qRound(appearance.scaled(recipe.iconSize + recipe.spacing));
-    hint_->setVisible(field_->text().isEmpty() && !field_->hasFocus());
     hint_->adjustSize();
     hint_->move(width() - padding - hint_->width(), (height() - hint_->height()) / 2);
-    field_->setTextMargins(padding - 2 + icon, 0,
+    const int leading = padding - 2 + icon;
+    // A long shortcut such as Ctrl+Alt+K gives way before it cuts into the first word of the
+    // placeholder; the tooltip keeps naming it.
+    const int firstWord = field_->fontMetrics().horizontalAdvance(
+        field_->placeholderText().section(QLatin1Char(' '), 0, 0) + QChar(0x2026));
+    const bool fits = width() - leading - (padding - 2 + hint_->width() + padding) >= firstWord;
+    hint_->setVisible(fits && field_->text().isEmpty() && !field_->hasFocus());
+    field_->setTextMargins(leading, 0,
                            padding - 2 + (hint_->isHidden() ? 0 : hint_->width() + padding), 0);
 }
 bool SidebarFilterField::eventFilter(QObject* watched, QEvent* event) {

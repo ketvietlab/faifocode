@@ -99,6 +99,7 @@ void MachineAttachmentUpload::accept(const QJsonObject& result, const QString& e
     if (done_)
         return;
     pending_ = false;
+    errorCode_ = result.value("error_code").toString();
     if (!error.isEmpty()) {
         fail(error);
         return;

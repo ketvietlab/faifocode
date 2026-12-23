@@ -36,6 +36,13 @@ QString normalizedPath(const QString& path) {
 } // namespace
 
 QString MainWindow::activeSidebarRepository() const {
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's paths are compared as text, never resolved on This Mac.
+        const bool shown = agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty();
+        const QString path =
+            gitPathForWindow(shown ? agentWorkspace_->executionPath() : workspaceRoot_);
+        return machineRepositoryByWorktree_.value(path, path);
+    }
     if (agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty()) {
         const auto execution = agentWorkspace_->executionPath();
         // A conversation outlives its checkout. Keep its acknowledged repository
@@ -71,13 +78,13 @@ QString MainWindow::sidebarRepositoryForPath(const QString& path) {
         // Attach it to the repository that contains it or that it was named after
         // ("<repo>/.claude/worktrees/x", "<repo>-feature"); otherwise leave it out.
         QString owner;
+        const QString missing = followJunctions(normalized);
         for (const QString& root : std::as_const(sidebarRepositoryRoots_)) {
-            const bool nested = normalized.startsWith(root + QLatin1Char('/'));
+            const bool nested = missing.startsWith(root + QLatin1Char('/'));
             const bool sibling =
-                QFileInfo(root).absolutePath() == QFileInfo(normalized).absolutePath() &&
-                QFileInfo(normalized)
-                    .fileName()
-                    .startsWith(QFileInfo(root).fileName() + QLatin1Char('-'));
+                QFileInfo(root).absolutePath() == QFileInfo(missing).absolutePath() &&
+                QFileInfo(missing).fileName().startsWith(QFileInfo(root).fileName() +
+                                                         QLatin1Char('-'));
             if ((nested || sibling) && root.size() > owner.size())
                 owner = root;
         }

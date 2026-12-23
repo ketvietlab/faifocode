@@ -1072,8 +1072,9 @@ void AgentBroker::notice(const AgentMessageRecord& message, const QString& state
     outgoing.insert(QStringLiteral("peer_number"), message.toNumber);
     host_->appendAgentNotice(message.fromSession, message.fromGeneration, outgoing);
     // The notice is for the reader of the transcript; the sending agent's turn has ended.
+    // A team has no conversation to tell; it hears of a review request nobody will answer.
     if ((state == QStringLiteral("failed") || state == QStringLiteral("expired")) &&
-        !message.fromSession.isEmpty())
+        (!message.fromSession.isEmpty() || teamReviewRequest(message)))
         host_->agentMessageFailed(message, reason);
     if (state != QStringLiteral("held") && state != QStringLiteral("released") &&
         !message.delivery.startsWith("user_authorized:"))

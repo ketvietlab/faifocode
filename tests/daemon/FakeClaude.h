@@ -15,7 +15,7 @@ inline bool writeFakeClaude(const QString& path, const QString& logPath) {
     escapedLog.replace('\'', "\\'");
     // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import hashlib, json, os, sys, threading
+import hashlib, json, os, sys, threading, time
 
 log_path = '%1'
 turns = 0
@@ -166,6 +166,21 @@ for line in sys.stdin:
         result={'turn': {'id': turn_id}, 'thread': {'id': thread_id}}
         if params.get('managedTransportEpoch'):
             result['managedTransportEpoch']=params['managedTransportEpoch']
+        if params.get('compact') and os.path.exists(log_path + '.held-start-compact'):
+            # The turn is answered and started once the test makes the file; it then runs until
+            # stopped.
+            log('compact:' + session_id)
+            def held_compact(message_id=message_id, result=result, session_id=session_id,
+                             turn_id=turn_id, thread_id=thread_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                hanging[session_id] = turn_id
+                emit({'id': message_id, 'result': result})
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'turn.started',
+                    'payload': {'turn_id': turn_id, 'thread_id': thread_id}}})
+            threading.Thread(target=held_compact, daemon=True).start()
+            continue
         emit({'id': message_id, 'result': result})
         params['prompt'] = params.get('prompt', '').split('\n\n<faifocode_response_preferences>')[0]
         if params.get('compact'):
@@ -198,6 +213,16 @@ for line in sys.stdin:
             emit({'method': 'event', 'params': {
                 'sessionId': session_id, 'type': 'turn.started',
                 'payload': {'turn_id': turn_id, 'thread_id': ''}}})
+        elif params.get('prompt') == 'held-start':
+            # turn.started follows once the test makes the file; the turn then runs until stopped.
+            def held_start(session_id=session_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                hanging[session_id] = turn_id
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'turn.started',
+                    'payload': {'turn_id': turn_id, 'thread_id': ''}}})
+            threading.Thread(target=held_start, daemon=True).start()
         elif params.get('prompt') == 'tool-hang':
             hanging[session_id] = turn_id
             emit({'method': 'event', 'params': {
@@ -234,6 +259,11 @@ for line in sys.stdin:
             finish(session_id, turn_id, thread_id,
                    'The PR is ready.\n\n| Task | Status |\n|---|---|\n| Tests | done |\n\n'
                    'Should I push and open the PR?')
+        elif 'Do not review again' in params.get('prompt', ''):
+            finish(session_id, turn_id, thread_id,
+                   '```faifocode-findings-v1\n' + json.dumps({'version': 1, 'findings': [
+                       {'id': 'f1', 'severity': 'p2', 'impact': 'behavior', 'scope': 'task',
+                        'close_when': 'regression_passes', 'mandatory_rule': False}]}) + '\n```')
         elif 'no-findings' in params.get('prompt', ''):
             finish(session_id, turn_id, thread_id, 'Looks fine.\nVerdict: no findings')
         elif 'with-findings' in params.get('prompt', ''):
@@ -270,6 +300,9 @@ for line in sys.stdin:
                                    'title': 'Sleep', 'status': 'stopped'}]}}})
     elif method == 'turn/interrupt':
         log('interrupt:' + str(params.get('sessionId')))
+        if os.path.exists(log_path + '.refuse-interrupt'):
+            emit({'id': message_id, 'error': {'message': 'The stop was refused.'}})
+            continue
         emit({'id': message_id, 'result': {}})
         if params.get('sessionId') in hanging:
             hanging.pop(params.get('sessionId'))

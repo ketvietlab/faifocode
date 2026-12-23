@@ -183,6 +183,7 @@ void MainWindow::ensureAgentWorkspace() {
             updateRepositoryName);
     updateRepositoryName();
     agentWorktreeCreator_ = new AgentWorktreeCreator(this);
+    setupMachineWorktrees();
     if (machine_.isRemote()) {
         // ADR 0144: the conversations of the machine's daemon, over the client its SSH backend
         // shares. The server never starts or upgrades a daemon there.
@@ -216,9 +217,14 @@ void MainWindow::ensureAgentWorkspace() {
                                             QDir::cleanPath(executionPath), executionPath)
                                       : sidebarRepositoryForPath(executionPath))
                             .fileName());
-                    if (gitPathForWindow(executionPath) !=
-                        gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
-                                                                    : fileContextRoot_))
+                    // A repository taken off the machine's list is not shown again until it is
+                    // back.
+                    const bool removed =
+                        machine_.isRemote() && machineFolderRemoved(QDir::cleanPath(executionPath));
+                    if (!removed &&
+                        gitPathForWindow(executionPath) !=
+                            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
+                                                                        : fileContextRoot_))
                         setFileContextWorktree(executionPath);
                     scheduleSidebarRefresh(true);
                     agentWorkspace_->setSessionState(agentManager_->title(path),
@@ -228,6 +234,21 @@ void MainWindow::ensureAgentWorkspace() {
                                                      agentManager_->isRunning(path));
                     agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
                 }
+            });
+    connect(agentManager_, &AgentSessionManager::executionContextMoved, this,
+            [this](const QString& path, const QString& conversation, const qint64 revision) {
+                if (agentWorkspace_->activePath() == path &&
+                    agentManager_->activeConversationId(path) == conversation)
+                    executionCheckoutMoving(revision);
+            });
+    connect(agentManager_, &AgentSessionManager::executionContextUnavailable, this,
+            [this](const QString& path, const QString& conversation, const qint64 revision,
+                   const QString& errorCode) {
+                if (agentWorkspace_->activePath() != path ||
+                    agentManager_->activeConversationId(path) != conversation)
+                    return;
+                agentWorkspace_->setExecutionBranch({});
+                executionCheckoutMoved(path, revision, errorCode);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
@@ -240,11 +261,17 @@ void MainWindow::ensureAgentWorkspace() {
             agentWorkspace_->teamRoles().value(conversationSessionId(path, conversation)).toMap();
         if (!role.value(QStringLiteral("integration_branch")).toString().isEmpty())
             return;
-        if (refuseOnMachine(tr("Choosing a worktree")))
+        const bool onMachine = machine_.isRemote();
+        const auto unavailable = machineWorktreesUnavailableReason();
+        if (!unavailable.isEmpty() && refuseOnMachine(tr("Choosing a worktree"), unavailable))
             return;
-        QStringList roots = RepositoryRouter::cachedRecentRepositories();
-        const auto currentRepository = sidebarRepositoryForPath(agentWorkspace_->executionPath());
-        if (!roots.contains(currentRepository))
+        // ADR 0144: a machine window offers the machine's repositories, never This Mac's.
+        QStringList roots =
+            onMachine ? machineRepositories_ : RepositoryRouter::cachedRecentRepositories();
+        const auto currentRepository =
+            onMachine ? machineRepositoryOf(agentWorkspace_->executionPath())
+                      : sidebarRepositoryForPath(agentWorkspace_->executionPath());
+        if (!currentRepository.isEmpty() && !roots.contains(currentRepository))
             roots.prepend(currentRepository);
         showExecutionWorktreeDialog(
             this,
@@ -261,15 +288,28 @@ void MainWindow::ensureAgentWorkspace() {
                 if (agentWorkspace_->activePath() != path ||
                     agentManager_->activeConversationId(path) != conversation)
                     return;
-                setFileContextWorktree(selectedPath);
+                if (machine_.isRemote()) {
+                    selectMachineGitWorktree(selectedPath);
+                    refreshMachineRepositories();
+                } else {
+                    setFileContextWorktree(selectedPath);
+                }
                 scheduleSidebarRefresh(true);
             },
             agentWorkspace_->executionPath(), roots, currentRepository,
             // Worktrees are made here, for the conversation; there is no Worktrees screen.
             [this](const QString& repository, qint64 revision) {
                 createConversationWorktree(repository, revision);
-            });
+            },
+            onMachine ? std::function<QString(const QString&)>(
+                            [window = QPointer(this)](const QString& worktree) {
+                                return window ? window->machineRepositoryOf(worktree) : QString{};
+                            })
+                      : std::function<QString(const QString&)>{},
+            [this] { showWorktreeSetup(); });
     });
+    connect(agentWorkspace_, &AgentWorkspaceView::worktreeSetupRequested, this,
+            &MainWindow::showWorktreeSetup);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
             [this] { agentWorkspace_->setExecutionBranch({}); });
 
@@ -285,8 +325,15 @@ void MainWindow::ensureAgentWorkspace() {
     workspaceSplit_->insertWidget(0, agentWorkspace_);
     agentWorkspace_->applyColorScheme(theme_.colorScheme(),
                                       appearanceSettings_.interfaceZoomPercent);
-    if (machine_.isRemote())
+    if (machine_.isRemote()) {
         agentWorkspace_->setHostName(machine_.name);
+        agentWorkspace_->setMachineImageReader(
+            [this](const QJsonObject& request, const auto& reply) {
+                agentManager_->executionWorktreeCommand(agentWorkspace_->activePath(),
+                                                        QStringLiteral("session.media.read"),
+                                                        request, reply);
+            });
+    }
     agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
     // ADR 0027: `#` completion lists every numbered conversation on this computer.
     agentWorkspace_->setConversationDirectory(
@@ -320,12 +367,12 @@ void MainWindow::ensureAgentWorkspace() {
     });
     connect(agentManager_, &AgentSessionManager::usageSnapshotChanged, this,
             [this](const QString& path, const QVariantMap& snapshot) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->setUsageSnapshot(snapshot);
             });
     connect(agentManager_, &AgentSessionManager::backgroundTasksChanged, this,
             [this](const QString& path, const QVariantList& tasks) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (showsWorktree(path)) {
                     agentWorkspace_->setBackgroundTaskState(
                         agentManager_->backgroundTaskState(path));
                     agentWorkspace_->setBackgroundTasks(tasks);
@@ -334,7 +381,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::backgroundTaskResult, this,
             [this](const QString& path, const QString& taskId, const QString& action,
                    const QVariantMap& result) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->acceptBackgroundTaskResult(taskId, action, result);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskFailed, this,
@@ -349,7 +396,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::heldMessageResult, this,
             [this](const QString& path, const QString&, const QString& messageId,
                    const QVariantMap& result) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->acceptHeldMessageState(messageId, result);
             });
     connect(agentWorkspace_, &AgentWorkspaceView::backgroundTaskStopRequested, this,
@@ -440,10 +487,16 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
+    connect(agentManager_, &AgentSessionManager::imageSendChanged, agentWorkspace_,
+            &AgentWorkspaceView::setImageSendState);
+    connect(agentManager_, &AgentSessionManager::imageSendAccepted, agentWorkspace_,
+            &AgentWorkspaceView::acceptImageSend);
+    connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
+            [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
         if (refuseOnMachine(tr("The terminal")))
             return;
-        if (!QFileInfo(agentWorkspace_->activePath()).isDir()) {
+        if (!agentManager_->worktreeExists(agentWorkspace_->activePath())) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to open a terminal."), 7000);
             return;
@@ -498,7 +551,9 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& path, const QString& branchName) {
                 statusBar()->showMessage(QStringLiteral("Created worktree for %1").arg(branchName),
                                          3000);
-                promotedWorktreePath_ = normalizedPath(path);
+                promotedWorktreePath_ = gitPathForWindow(path);
+                if (machine_.isRemote())
+                    refreshMachineRepositories();
                 if (!pickerWorktreeAgentPath_.isEmpty()) {
                     moveConversationToCreatedWorktree(path, branchName);
                     git_->scheduleRefresh(0);
@@ -543,7 +598,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::clearSessionRequested, this,
             [this] { agentManager_->newSession(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::currentFileDiffRequested, this, [this] {
-        if (!QFileInfo(agentWorkspace_->activePath()).isDir()) {
+        if (!agentManager_->worktreeExists(agentWorkspace_->activePath())) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to view file changes."), 7000);
             return;
@@ -580,13 +635,11 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::messagesReset, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (showsWorktree(path)) {
                     agentWorkspace_->setExecutionBranch({});
-                    agentManager_->executionWorktreeCommand(
-                        path, "session.worktrees", {{"limit", 1}},
-                        [](const QJsonObject&, const QString&) {});
+                    readExecutionCheckout(path);
                     agentWorkspace_->resetMessages(messages,
-                                                   normalizedPath(path) + ":" +
+                                                   gitPathForWindow(path) + ":" +
                                                        agentManager_->activeConversationId(path));
                 }
             });
@@ -618,23 +671,22 @@ void MainWindow::ensureAgentWorkspace() {
             [this] { agentManager_->cancelConversationCopy(agentWorkspace_->activePath()); });
     connect(agentManager_, &AgentSessionManager::messagesPrepended, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->prependMessages(messages);
             });
     connect(agentManager_, &AgentSessionManager::messagesWindowReset, this,
             [this](const QString& path, const QVariantList& messages) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->replaceMessageWindow(messages);
             });
     connect(agentManager_, &AgentSessionManager::historyStateChanged, this,
             [this](const QString& path, const QVariantMap& state) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->setHistoryState(state);
             });
     connect(agentManager_, &AgentSessionManager::conversationCopyReady, this,
             [this](const QString& path, const QString& id, const QString& text) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()) &&
-                    agentManager_->activeConversationId(path) == id)
+                if (showsWorktree(path) && agentManager_->activeConversationId(path) == id)
                     agentWorkspace_->copyText(text);
             });
     // Edits need not touch Git's index or reflog. A daemon can also publish an entire
@@ -642,7 +694,7 @@ void MainWindow::ensureAgentWorkspace() {
     const auto showsExecutionCheckout = [this] {
         const QString checkout = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
         return !checkout.isEmpty() &&
-               normalizedPath(checkout) == normalizedPath(agentWorkspace_->executionPath());
+               gitPathForWindow(checkout) == gitPathForWindow(agentWorkspace_->executionPath());
     };
     auto* liveGitRefresh = new QTimer(this);
     liveGitRefresh->setSingleShot(true);
@@ -662,7 +714,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(
         agentManager_, &AgentSessionManager::messageAppended, this,
         [this, queueLiveGitRefresh](const QString& path, const int, const QVariantMap& message) {
-            if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+            if (showsWorktree(path)) {
                 agentWorkspace_->appendMessage(message);
                 queueLiveGitRefresh(message);
             }
@@ -670,14 +722,14 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::messageUpdated, this,
             [this, queueLiveGitRefresh](const QString& path, const int index,
                                         const QVariantMap& message) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (showsWorktree(path)) {
                     agentWorkspace_->updateMessage(index, message);
                     queueLiveGitRefresh(message);
                 }
             });
     connect(agentManager_, &AgentSessionManager::workingDetailChanged, this,
             [this](const QString& path, const QString& detail) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->setWorkingDetail(detail);
             });
     connect(agentManager_, &AgentSessionManager::sessionStateChanged, this,
@@ -685,11 +737,11 @@ void MainWindow::ensureAgentWorkspace() {
                    const bool running) {
                 agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
                 scheduleSidebarRefresh();
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (showsWorktree(path)) {
                     agentWorkspace_->setUnsentTurn(agentManager_->unsentTurn(path));
                     agentWorkspace_->setSessionState(
                         title,
-                        QFileInfo(agentWorkspace_->executionPath()).isDir()
+                        agentManager_->worktreeExists(agentWorkspace_->executionPath())
                             ? status
                             : QStringLiteral("Worktree missing"),
                         running);
@@ -698,22 +750,22 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentManager_, &AgentSessionManager::conversationsChanged, this,
             [this](const QString& path, const QVariantList& conversations) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()))
+                if (showsWorktree(path))
                     agentWorkspace_->setConversations(conversations);
-                WaitingBadge::instance().report(this, normalizedPath(path),
+                WaitingBadge::instance().report(this, gitPathForWindow(path),
                                                 WaitingBadge::countWaiting(conversations));
                 // The sidebar lists every repository's conversations, not only this worktree's.
                 scheduleSidebarRefresh();
             });
     connect(agentManager_, &AgentSessionManager::conversationConfigurationApplyFinished, this,
             [this](const QString& path, const QString& conversationId, const QString& error) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath()) &&
+                if (showsWorktree(path) &&
                     agentManager_->activeConversationId(path) == conversationId)
                     agentWorkspace_->finishModelConfiguration(error);
             });
     connect(agentManager_, &AgentSessionManager::conversationConfigurationChanged, this,
             [this](const QString& path, const QVariantMap& configuration) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                if (showsWorktree(path)) {
                     agentWorkspace_->setConversationConfiguration(configuration);
                 }
             });
@@ -748,7 +800,7 @@ void MainWindow::ensureAgentWorkspace() {
                     return;
                 }
                 if (pendingDeleteConversationPath_.isEmpty() ||
-                    normalizedPath(pendingDeleteConversationPath_) != normalizedPath(path))
+                    gitPathForWindow(pendingDeleteConversationPath_) != gitPathForWindow(path))
                     return;
                 pendingDeleteConversationPath_.clear();
                 removeNextPendingLinkedWorktree();
@@ -765,8 +817,13 @@ void MainWindow::createAgentWorktree() {
     // A shortcut can ask again while the card is open.
     if (agentDialogOpen(this, QStringLiteral("agentWorktreeDialogCard")))
         return;
+    const auto unavailable = machineWorktreesUnavailableReason();
+    if (!unavailable.isEmpty() && refuseOnMachine(tr("Creating a worktree"), unavailable))
+        return;
     const QString repositoryPath = workspaceRoot_;
-    auto* form = new AgentWorktreeDialog(repositoryPath);
+    auto* form = new AgentWorktreeDialog(
+        repositoryPath, nullptr, AgentWorktreeDialog::Purpose::Worktree,
+        machine_.isRemote() ? primaryWorktreePath() : QString{}, {}, machineBranchSource());
     connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The folder can change while the card is open.
         if (workspaceRoot_ != repositoryPath)
@@ -791,8 +848,13 @@ void MainWindow::startNewAgentConversation() {
     if (agentManager_ == nullptr || agentWorkspace_ == nullptr)
         return;
     const QString activePath = agentWorkspace_->activePath();
-    if (workspaceRoot_.isEmpty() ||
-        !QFileInfo(QDir(workspaceRoot_).filePath(QStringLiteral(".git"))).exists()) {
+    // On a machine its daemon says what a repository is; an older one only starts conversations.
+    const bool onMachine = machine_.isRemote();
+    const bool repositoryOpen =
+        onMachine ? machineWorktreesUnavailableReason().isEmpty() &&
+                        machineRepositories_.contains(machineRepositoryOf(workspaceRoot_))
+                  : QFileInfo(QDir(workspaceRoot_).filePath(QStringLiteral(".git"))).exists();
+    if (workspaceRoot_.isEmpty() || !repositoryOpen) {
         agentManager_->newSession(activePath);
         return;
     }
@@ -803,18 +865,19 @@ void MainWindow::startNewAgentConversation() {
     // The sidebar selects by the conversation on screen, which can sit in another
     // worktree of this repository than the open folder; the dialog opens on the
     // same one, so it never starts somewhere the reader is not.
-    const QString anchorPath =
-        !activePath.isEmpty() && QFileInfo(activePath).isDir() ? activePath : repositoryPath;
+    const QString anchorPath = !activePath.isEmpty() && (onMachine || QFileInfo(activePath).isDir())
+                                   ? activePath
+                                   : repositoryPath;
     QVector<GitWorktree> choices;
     for (const GitWorktree& worktree : std::as_const(worktrees_)) {
         if (worktree.bare || worktree.prunable || worktree.path.isEmpty() ||
-            !QFileInfo(worktree.path).isDir())
+            (!onMachine && !QFileInfo(worktree.path).isDir()))
             continue;
         choices.append(worktree);
     }
     auto* form =
         new AgentWorktreeDialog(anchorPath, nullptr, AgentWorktreeDialog::Purpose::Conversation,
-                                primaryWorktreePath(), choices);
+                                primaryWorktreePath(), choices, machineBranchSource());
     // Worktrees made outside FaifoCode (another agent, a terminal) change nothing the
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
@@ -825,6 +888,14 @@ void MainWindow::startNewAgentConversation() {
             return;
         if (!form->createWorktree()) {
             const QString selected = form->selectedWorktreePath();
+            if (machine_.isRemote() && !selected.isEmpty()) {
+                withMachineWorktree(selected, machineRepositoryOf(repositoryPath),
+                                    [this](const QString& path) {
+                                        switchToWorktree(path);
+                                        agentManager_->newSession(path);
+                                    });
+                return;
+            }
             if (!selected.isEmpty())
                 switchToWorktree(selected);
             agentManager_->newSession(selected.isEmpty() ? agentWorkspace_->activePath()

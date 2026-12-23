@@ -179,6 +179,7 @@ void TeamCoordinator::withdrawForMissingWorktree(const qint64 teamId, const QJso
     if (!team)
         return;
     const Team before = *team;
+    outboxPrepared_.remove(message.id);
     for (qsizetype index = 0; index < team->outbox.size(); ++index)
         if (team->outbox.at(index).toObject().value(QStringLiteral("id")) ==
             entry.value(QStringLiteral("id"))) {

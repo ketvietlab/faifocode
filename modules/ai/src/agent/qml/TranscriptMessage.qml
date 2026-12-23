@@ -901,7 +901,7 @@ Item {
                 function rerenderHeldSource() {
                     if (!sourceInitialized)
                         return;
-                    renderedMermaidRevision = host.mermaidRevision;
+                    renderedMermaidRevision = imageRevision();
                     applyingRenderedSource = true;
                     try {
                         text = kind === "assistant" && !renderedPartialBody ? host.renderChatMarkdown(renderedSource, messageKey) : renderedSource;
@@ -921,6 +921,14 @@ Item {
                     else
                         refreshRenderedSource(true);
                 }
+                // Diagrams and another machine's images arrive after the text that shows them.
+                // Read when asked: a binding may still hold the old value inside the change signal.
+                function imageRevision() {
+                    return host.mermaidRevision + (host.machineImageRevision || 0);
+                }
+                function showsLateImages(source) {
+                    return source.toLowerCase().indexOf("mermaid") >= 0 || (host.onOtherMachine === true && source.indexOf("![") >= 0);
+                }
                 function refreshRenderedSource(force) {
                     // A newly created/reused row needs one initial measurement;
                     // deferring that would introduce zero-height blank rows.
@@ -938,7 +946,7 @@ Item {
                         return;
                     // A diagram finishing under a pinned reader redraws the text they are
                     // reading; the newest source waits for them as before.
-                    if (sourceInitialized && sameMessage && readerSourcePinned && selectionStart === selectionEnd && !prefixChanged && !force && renderedMermaidRevision !== host.mermaidRevision && renderedSource.toLowerCase().indexOf("mermaid") >= 0) {
+                    if (sourceInitialized && sameMessage && readerSourcePinned && selectionStart === selectionEnd && !prefixChanged && !force && renderedMermaidRevision !== imageRevision() && showsLateImages(renderedSource)) {
                         rerenderHeldSource();
                         return;
                     }
@@ -959,9 +967,9 @@ Item {
                         return;
                     }
                     const source = messageDelegate.displayBody;
-                    const revision = host.mermaidRevision;
+                    const revision = imageRevision();
                     const forceRender = force === true;
-                    const sourceChanged = !sourceInitialized || !sameMessage || renderedSource !== source || (renderedMermaidRevision !== revision && source.toLowerCase().indexOf("mermaid") >= 0) || forceRender || renderedPartialBody !== partialBody || renderedPrefixCharacters !== bodyPrefixCharacters;
+                    const sourceChanged = !sourceInitialized || !sameMessage || renderedSource !== source || (renderedMermaidRevision !== revision && showsLateImages(source)) || forceRender || renderedPartialBody !== partialBody || renderedPrefixCharacters !== bodyPrefixCharacters;
                     if (sourceInitialized && !sameMessage)
                         deselect();
                     renderedSource = source;
@@ -1105,6 +1113,9 @@ Item {
                         bodyText.updateParagraphFormat();
                     }
                     function onMermaidChanged() {
+                        bodyText.refreshRenderedSource();
+                    }
+                    function onMachineImagesChanged() {
                         bodyText.refreshRenderedSource();
                     }
                     function onSessionChanged() {

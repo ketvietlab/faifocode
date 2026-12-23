@@ -52,8 +52,8 @@ void AgentSessionManager::settleActivityGroups(const SessionPtr& session) {
 void AgentSessionManager::acceptActivityGroup(const SessionPtr& session,
                                               const QJsonObject& params) {
     const auto summary = params.value("summary").toObject();
-    auto row = agent_message::daemonActivityGroupMessage(summary,
-                                                         params.value("turnSequence").toInteger());
+    auto row = agent_message::daemonActivityGroupMessage(
+        summary, params.value("turnSequence").toInteger(), rowMachine());
     const auto group = summary.value("group_id").toString();
     row.insert("details", activityGroups_->details(session->threadId, group));
     const auto key = row.value("messageKey").toString();

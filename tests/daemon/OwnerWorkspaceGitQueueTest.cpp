@@ -1,4 +1,7 @@
 #include "workspace/OwnerWorkspaceGitQueue.h"
+#include "cloud/WorktreeBranches.h"
+#include "runtime/WorktreeAddition.h"
+#include "workspace/OwnerWorkspaceGit.h"
 
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
@@ -19,6 +22,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QUuid>
 #include <QtTest>
 
@@ -174,6 +178,35 @@ class SlowGit final {
     }
 
     void openGate() { writeFile(directory.filePath("gate"), "open"); }
+    void closeGate() { QFile::remove(directory.filePath("gate")); }
+
+    bool run(const QStringList& arguments) const {
+        return QProcess::execute("git", QStringList{"-C", root} + arguments) == 0;
+    }
+
+    // What a window sends back with a Discard, from the daemon's own status reply.
+    QString revision(const QString& file) {
+        openGate();
+        const auto reply = runOwnerWorkspaceGit(
+            {root},
+            command(root, {"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"}));
+        QFile::remove(directory.filePath("reads"));
+        const auto output =
+            QByteArray::fromBase64(reply.value("stdout_base64").toString().toLatin1());
+        for (const auto& record : output.split('\0')) {
+            const auto fields = QString::fromUtf8(record).split(' ');
+            if (fields.value(1) == "faifocode.revision" && fields.value(3) == file)
+                return fields.value(2);
+        }
+        return {};
+    }
+
+    QByteArray read(const QStringList& arguments) const {
+        QProcess git;
+        git.start("git", QStringList{"-C", root} + arguments);
+        git.waitForFinished();
+        return git.readAllStandardOutput().trimmed();
+    }
 
     bool delay(const QString& command, const int seconds) {
         return writeFile(directory.filePath("delay-" + command), QByteArray::number(seconds));
@@ -192,13 +225,6 @@ class SlowGit final {
     bool ready{false};
 
   private:
-    QByteArray read(const QStringList& arguments) const {
-        QProcess git;
-        git.start("git", QStringList{"-C", root} + arguments);
-        git.waitForFinished();
-        return git.readAllStandardOutput().trimmed();
-    }
-
     QByteArray path_;
 };
 
@@ -262,6 +288,94 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTRY_COMPARE(refreshed, 4);
         QCOMPARE(notices.size(), 1);
         QCOMPARE(notices.first().first().toString(), QString("workspace.git.changed"));
+    }
+
+    // Discard, the branch list and a new worktree share the slots, so they wait like a commit.
+    void theOwnersOtherGitActionsWaitWhileTwoWindowsRefresh() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        QVERIFY(writeFile(git.root + "/notes.md", "edited\n"));
+        const auto revision = git.revision("notes.md");
+        QVERIFY(!revision.isEmpty());
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        QHash<QString, QJsonObject> answers;
+        const auto ask = [&](const QString& type, QJsonObject payload) {
+            payload.insert("path", git.root);
+            host.handleCommandDeferred(
+                request(type, payload), "window-1",
+                [&answers, type](const QJsonObject& reply) { answers.insert(type, reply); });
+        };
+        git.closeGate();
+        for (const QString window : {"window-1", "window-2"}) {
+            for (const auto& arguments : refreshCommands)
+                host.handleCommandDeferred(request("git.run", command(git.root, arguments)), window,
+                                           [](const QJsonObject&) {});
+        }
+        QTRY_COMPARE(git.waitingReads(), 4);
+        ask("git.discard", {{"file", "notes.md"}, {"revision", revision}, {"timeout_ms", 30'000}});
+        ask("git.branches", {{"timeout_ms", 30'000}});
+        ask("git.worktree.add",
+            {{"branch", "topic/two"}, {"base", "HEAD"}, {"timeout_ms", 60'000}});
+        QTest::qWait(settleMs);
+        QVERIFY(answers.isEmpty());
+
+        git.openGate();
+        QTRY_COMPARE_WITH_TIMEOUT(answers.size(), 3, 20'000);
+        for (const auto& answer : std::as_const(answers))
+            QVERIFY2(answer.value("ok").toBool(),
+                     qPrintable(answer.value("error_message").toString()));
+        QFile notes(git.root + "/notes.md");
+        QVERIFY(notes.open(QIODevice::ReadOnly));
+        QCOMPARE(notes.readAll(), QByteArray("one\n"));
+        QVERIFY(journal.worktreePaths().contains(
+            answers.value("git.worktree.add").value("path").toString()));
+    }
+
+    // Writing a large checkout takes longer than any other command may.
+    void aNewWorktreeMayTakeLongerThanOtherCommands() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        QVERIFY(git.delay("add", ownerWorkspaceGitTimeoutMs / 1'000 + 1));
+        const auto added =
+            addWorktreeFromRef(git.root, git.root, "topic/slow", "HEAD", QDeadlineTimer(59'000));
+        QCOMPARE(added.errorCode, QString());
+        QVERIFY(QFileInfo(added.path + "/notes.md").isFile());
+    }
+
+    // It is never still being written when the client gives up.
+    void aNewWorktreeStartsOnlyWithItsWholeTimeLeft() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        const auto late = addWorktreeFromRef(git.root, git.root, "topic/late", "HEAD",
+                                             QDeadlineTimer(worktreeAdditionMs - 1));
+        QCOMPARE(late.errorCode, QString("git_expired"));
+        {
+            // Another worktree is being added to this repository.
+            const WorktreeAddition other(git.root);
+            QElapsedTimer waited;
+            waited.start();
+            QJsonObject answer;
+            const auto thread = std::unique_ptr<QThread>(QThread::create([&] {
+                const auto held = addWorktreeFromRef(git.root, git.root, "topic/held", "HEAD",
+                                                     QDeadlineTimer(worktreeAdditionMs + 1'000));
+                answer.insert("error_code", held.errorCode);
+            }));
+            thread->start();
+            QVERIFY(thread->wait(10'000));
+            QCOMPARE(answer.value("error_code").toString(), QString("git_expired"));
+            QVERIFY(waited.elapsed() < 5'000);
+        }
+        QVERIFY(git.read({"branch", "--list", "topic/*"}).isEmpty());
+        git.openGate();
+        QCOMPARE(git.read({"worktree", "list", "--porcelain"}).count("worktree "), 1);
     }
 
     void aClosedConnectionTakesItsWaitingCommitWithIt() {
@@ -459,6 +573,11 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QCOMPARE(wait({{"timeout_ms", 1e15}}), 15'000);
         QCOMPARE(wait({{"timeout_ms", std::numeric_limits<qint64>::min()}}), 0);
         QCOMPARE(wait({{"timeout_ms", std::numeric_limits<qint64>::max()}}), 15'000);
+        // A new worktree keeps its own, longer time free.
+        OwnerWorkspaceGitQueue::Operation worktree;
+        worktree.runMs = worktreeAdditionMs;
+        QCOMPARE(OwnerWorkspaceGitQueue::waitMilliseconds(worktree, 60'000), 15'000);
+        QCOMPARE(OwnerWorkspaceGitQueue::waitMilliseconds(worktree, 45'000), 10'000);
         // An app from before `timeout_ms` listens for 20 seconds.
         QCOMPARE(wait({}), 4'000);
         QCOMPARE(wait({{"timeout_ms", "30000"}}), 4'000);

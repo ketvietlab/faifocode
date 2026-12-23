@@ -269,6 +269,10 @@ void AgentSessionManager::readDaemonHistoryBatchPage(
         if (batch->pages == 0) {
             batch->firstPage = page;
             batch->stateSerial = session->stateSerial;
+            // Taken here, not when the rows are installed: the events held back while the page
+            // was read follow right after this, and a turn they start or end is newer.
+            if (batch->initial || session->historyCatchingUp)
+                session->turnId = page.value("active_turn_id").toString();
         }
         batch->lastPage = page;
         batch->next = next;
@@ -291,9 +295,9 @@ void AgentSessionManager::readDaemonHistoryBatchPage(
         ++batch->projecting;
         offThread(
             this,
-            [page] {
+            [page, machine = rowMachine()] {
                 ProjectedPage result;
-                result.projected = daemonWindowMessages(page);
+                result.projected = daemonWindowMessages(page, machine);
                 result.bytes = messageBytes(result.projected);
                 return result;
             },
@@ -501,9 +505,9 @@ void AgentSessionManager::prefetchDaemonHistoryPage(const SessionPtr& session, c
             }
             offThread(
                 this,
-                [page] {
+                [page, machine = rowMachine()] {
                     ProjectedPage result;
-                    result.projected = daemonWindowMessages(page);
+                    result.projected = daemonWindowMessages(page, machine);
                     result.bytes = messageBytes(result.projected);
                     return result;
                 },
@@ -903,7 +907,6 @@ void AgentSessionManager::applyDaemonHistoryBatch(const SessionPtr& session,
         // A fresh newest window closes any gap left by an expired replay cursor.
         session->historyResyncRequired = false;
         session->historyError.clear();
-        session->turnId = firstPage.value("active_turn_id").toString();
         // Later pages and their measurement take time; a live update that
         // arrived meanwhile is newer than the state this window was read with.
         if (session->stateSerial == batch.stateSerial) {
@@ -1315,7 +1318,7 @@ void AgentSessionManager::copyDaemonHistoryPage(const SessionPtr& session, int g
                 return;
             }
             session->copyMessages =
-                mergeDaemonHistory(daemonWindowMessages(page), session->copyMessages);
+                mergeDaemonHistory(daemonWindowMessages(page, rowMachine()), session->copyMessages);
             session->copyCursor = next;
             copyHistoryPage(session, generation);
         });

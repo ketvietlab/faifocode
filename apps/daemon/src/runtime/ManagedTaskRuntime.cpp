@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskRuntime.h"
+#include "core/PathLinks.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RemoteLiveTasks.h"
 #include "runtime/executor/LinuxJobContainment.h"
@@ -18,7 +19,7 @@
 
 namespace faifocode::daemon {
 namespace {
-// QFileInfo::ownerId() is -2 on Windows, where background jobs are not available anyway.
+// QFileInfo::ownerId() is -2 on Windows: job directories are restricted by their access list.
 uint effectiveUserId() {
 #if defined(Q_OS_WIN)
     return static_cast<uint>(-2);
@@ -91,7 +92,10 @@ void ManagedTaskRuntime::setRemoteJobs(runner::entry::RemoteJobPort* port) {
         if (changed_)
             changed_(task);
     };
-    remoteJobs_->setPorts({failReserved, remoteChanged});
+    const auto launchCheck = [this](const QString& id) {
+        return launchCheck_ ? launchCheck_(ledger_.runtimeTask(id)) : QString();
+    };
+    remoteJobs_->setPorts({failReserved, remoteChanged, launchCheck});
     runner::entry::readStartedAgain(live_, ledger_.database(), remoteChanged);
 }
 
@@ -174,11 +178,11 @@ void ManagedTaskRuntime::maintain() {
             continue;
         const auto path = directory_ + '/' + id;
         const QFileInfo file(path);
-        if (file.isSymLink())
+        if (path_links::isLink(path))
             continue;
         if (!file.exists() ||
             (file.isDir() && file.canonicalFilePath() == path &&
-             file.ownerId() == effectiveUserId() && QDir(path).removeRecursively()))
+             file.ownerId() == effectiveUserId() && path_links::removeRecursively(path)))
             if (ledger_.outputRemoved(id))
                 ++removed;
     }
@@ -205,9 +209,19 @@ void ManagedTaskRuntime::start(const BackgroundTaskIntent& intent, const QJsonOb
         return;
     }
     if (intent.kind == "process") {
-#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX)
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
         done(failure("containment_unavailable", "A verified process executor is required."));
         return;
+#endif
+#ifdef Q_OS_WIN
+        // cmd.exe would run the first line and silently drop the rest.
+        const auto shell = execution.value("shell_command").toString();
+        if (shell.contains('\n') || shell.contains('\r')) {
+            done(failure("invalid_execution",
+                         "explicit_shell_command runs with cmd.exe on Windows, which takes one "
+                         "line: join commands with && or &, or pass argv."));
+            return;
+        }
 #endif
         if (!QFileInfo(executor_).isExecutable()) {
             done(failure("executor_unavailable",
@@ -365,7 +379,9 @@ void ManagedTaskRuntime::pump() {
             pumpGitHub(id, now);
         // An approved job still queued well before its timeout: tell its owner once, and why,
         // instead of leaving it to guess (ADR 0127 §7a).
+        // Nobody waits for a worktree setup, so its owner is not woken about its place either.
         if (!live->queuedNoticed && live->record.value("state") == "queued" &&
+            !live->record.value("execution").toObject().contains("worktree_setup") &&
             live->record.value("permission_approved").toBool() &&
             now >= createdAt + BackgroundTaskLedger::queuedNoticeAfterMs(timeoutMs))
             live->queuedNoticed = ledger_.noticeQueued(id, now).value("queued").toBool();

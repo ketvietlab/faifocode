@@ -1,12 +1,15 @@
 #include "machine/MachineRichTranscript.h"
 
+#include "ThisMachine.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/DaemonTranscriptProjection.h"
 #include "machine/MachineConversationSession.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode {
@@ -25,14 +28,35 @@ bool sameKeys(const QVariantList& left, qsizetype leftStart, const QVariantList&
     return true;
 }
 
+// Whether the agent has moved to another worktree since the conversation began. Each prompt and
+// each move carries the revision of its worktree, so the loaded events tell.
+bool movedWorktree(const QJsonArray& events) {
+    return std::any_of(events.cbegin(), events.cend(), [](const QJsonValue& value) {
+        const QJsonObject event = value.toObject();
+        return event.value(QLatin1String("event_type")) ==
+                   QLatin1String("conversation.context_changed") ||
+               event.value(QLatin1String("payload"))
+                       .toObject()
+                       .value(QLatin1String("context_revision"))
+                       .toInteger() > 1;
+    });
+}
+
 } // namespace
 
 MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) {
     view_ = new AgentWorkspaceView(parent);
     view_->setObjectName(QStringLiteral("machineRichTranscript"));
     view_->setTranscriptOnly(
-        tr("This file is on the other machine. Open it there; this Mac cannot open, diff or "
-           "reveal it."));
+        tr("This file is on the other machine. Open it there; this %1 cannot open, diff or "
+           "reveal it.")
+            .arg(faifocode::remote::machineNoun()));
+    view_->setMachineImageReader([this](const QJsonObject& request, const auto& reply) {
+        if (session_ == nullptr)
+            reply({}, tr("The other computer is not connected."));
+        else
+            session_->readMedia(request, reply);
+    });
     view_->resetMessages({}, {});
     connect(view_, &AgentWorkspaceView::composerErrorOccurred, this,
             &MachineRichTranscript::actionRefused);
@@ -51,13 +75,22 @@ MachineRichTranscript::MachineRichTranscript(QWidget* parent) : QObject(parent) 
 }
 
 void MachineRichTranscript::show(MachineConversationSession* session) {
+    if (session_ != session) {
+        if (session_ != nullptr)
+            disconnect(session_, &MachineConversationSession::reconnected, this, nullptr);
+        if (session != nullptr)
+            connect(session, &MachineConversationSession::reconnected, this,
+                    [this] { view_->retryMachineImages(); });
+    }
     session_ = session;
     if (session == nullptr) {
         sync({}, {});
     } else {
+        view_->setExecutionContextSwitched(movedWorktree(session->transcript().events()));
         const QString scope = session->machineId() + QLatin1Char('\n') + session->sessionId();
         sync(scope, agent_message::daemonWindowMessages(
-                        {{QStringLiteral("events"), session->transcript().events()}}));
+                        {{QStringLiteral("events"), session->transcript().events()}},
+                        mcp_media::Machine::Other));
     }
     publishHistory();
 }

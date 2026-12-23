@@ -404,11 +404,18 @@ class DaemonConnection final {
         while (true) {
             while (buffer_.size() < 4 ||
                    buffer_.size() < 4 + static_cast<qsizetype>(frameSize(buffer_))) {
+                // Take what the socket already holds before waiting. On Windows,
+                // waitForBytesWritten() reads a reply that is reported before the write is,
+                // and waitForReadyRead() only answers for bytes that arrive after that.
+                const QByteArray held = socket_.readAll();
+                if (!held.isEmpty()) {
+                    buffer_.append(held);
+                    continue;
+                }
                 if (!socket_.waitForReadyRead(daemonTimeoutMs)) {
                     lastError_ = socket_.errorString();
                     return false;
                 }
-                buffer_.append(socket_.readAll());
             }
             const qsizetype size = static_cast<qsizetype>(frameSize(buffer_));
             const QJsonObject frame = QJsonDocument::fromJson(buffer_.mid(4, size)).object();

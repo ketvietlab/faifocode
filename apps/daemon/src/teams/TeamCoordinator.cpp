@@ -54,6 +54,8 @@ void stampChanges(Team& team, const Team& before) {
                           one.contextResetTurns,
                           one.contextResetIdleMinutes,
                           one.contextResetTokens,
+                          one.leaderCompactTokens,
+                          one.reviewerCompactTokens,
                           one.executionPolicy};
     };
     team.settingsRevision =
@@ -152,15 +154,28 @@ void TeamCoordinator::load() {
             if (slot.reviewing.isEmpty() || slot.message.isEmpty())
                 continue;
             auto request = journal_->agentMessage(slot.message);
-            if (!request || request->kind != QStringLiteral("review") ||
-                !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
-                request->state != QStringLiteral("delivered"))
+            if (slot.ungraded) {
+                // The verdict is known; only its severities were asked for. Unless that
+                // request can still be answered, the verdict is recorded without them.
+                if (severitiesStillComing(*this->team(id), slot,
+                                          request ? request->state : QString{}))
+                    continue;
+            } else if (slot.posting) {
+                // Its comment was being posted: the verdict is recorded from the slot.
+            } else if (!request || request->kind != QStringLiteral("review") ||
+                       !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
+                       (request->state != QStringLiteral("delivered") &&
+                        // Answered, and the answer never reached the board: it is gone.
+                        request->state != QStringLiteral("answered"))) {
                 continue;
+            }
             const QString reason = QStringLiteral("daemon_restart");
             reviewFinished(slot.reviewer, slot.message, {}, false, reason);
             const ReviewSlot* current = this->team(id)->reviewSlot(slot.reviewer);
             if (current && current->message == slot.message)
                 continue; // The journal refused the board change; retry on the next load.
+            if (!request || request->state != QStringLiteral("delivered"))
+                continue;
             request->state = QStringLiteral("failed");
             request->error = reason;
             if (!journal_->updateAgentMessage(*request))
@@ -316,6 +331,15 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
+    // A verdict that is not on its task yet is the daemon's working state.
+    QJsonArray reviews = json.value(QStringLiteral("reviews")).toArray();
+    for (QJsonValueRef value : reviews) {
+        QJsonObject slot = value.toObject();
+        slot.remove(QStringLiteral("ungraded"));
+        slot.remove(QStringLiteral("posting"));
+        value = slot;
+    }
+    json.insert(QStringLiteral("reviews"), reviews);
     QJsonArray decisions;
     qsizetype answered = 0;
     for (auto it = team.decisions.crbegin(); it != team.decisions.crend(); ++it) {
@@ -781,16 +805,16 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
         team->reviewPlace = place;
     }
     if (changes.contains(QStringLiteral("developer_fixes_minor"))) {
-        const QJsonValue value = changes.value(QStringLiteral("developer_fixes_minor"));
-        if (!value.isBool()) {
+        bool allowed = true;
+        if (auto invalid = rules::validDeveloperFixesMinor(
+                changes.value(QStringLiteral("developer_fixes_minor")), &allowed)) {
             *team = before;
-            return {.error = TeamError{QStringLiteral("invalid_payload"),
-                                       QStringLiteral("developer_fixes_minor is true or false.")}};
+            return {.error = invalid};
         }
-        if (value.toBool() != team->developerFixesMinor)
+        if (allowed != team->developerFixesMinor)
             updates.append(
                 {.kind = QStringLiteral("developer_fixes_minor"),
-                 .text = value.toBool()
+                 .text = allowed
                              ? say(team->language,
                                    QT_TRANSLATE_NOOP("Team", "A developer fixes p2 findings and "
                                                              "verifies them without another "
@@ -799,8 +823,8 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                                    QT_TRANSLATE_NOOP("Team", "Every fix of review findings goes "
                                                              "through another review pass.")),
                  .data = {{QStringLiteral("from"), team->developerFixesMinor},
-                          {QStringLiteral("to"), value.toBool()}}});
-        team->developerFixesMinor = value.toBool();
+                          {QStringLiteral("to"), allowed}}});
+        team->developerFixesMinor = allowed;
     }
     if (changes.contains(QStringLiteral("turn_budget"))) {
         if (auto invalid =

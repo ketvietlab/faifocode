@@ -14,6 +14,7 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRoutingEvidence.h"
+#include "workspace/OwnerFileParts.h"
 #include "workspace/OwnerWorkspaceGitQueue.h"
 
 #include <QDateTime>
@@ -23,6 +24,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QTemporaryDir>
@@ -45,6 +47,7 @@ class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
 class ManagedTaskBridge;
+class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
 }
@@ -68,6 +71,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // Git that follows an answer, such as the read of a new worktree's setup, has ended.
+    [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
     void runDueIdleCompactions();
     // ADR 0110: the provider's credential changed, so its reported failures no longer apply.
@@ -76,6 +81,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     using CommandCallback = std::function<void(const QJsonObject&)>;
 
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
+    // Whether `clientId` came over the owner's local socket, not the hosted service.
+    [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // The registered checkouts the owner's fs.* and git.run operations may reach.
+    [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
     // refused the text. A phone clears its draft on success, so "accepted" before the provider
     // answers lost the text whenever the provider then refused it. A steer whose provider never
@@ -183,6 +192,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
                             std::optional<AgentMutationGrant> origin = std::nullopt);
+    void setupCommand(const QJsonObject& request, CommandCallback done);
     bool managedTaskPermission(const QJsonValue& requestId, const QJsonObject& result);
     void holdManagedTaskWake(const QString& sessionId, qint64 generation, const QString& reason);
     void resumeManagedTaskWake(const QString& sessionId, qint64 generation);
@@ -205,10 +215,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
         // A Stop can arrive while an adapter is still creating its provider-native session.
-        // Keep it until that adapter has actually started the prompt.
+        // Keep it until that adapter has actually started the prompt and the Stop is sent.
         bool interruptPending{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
+        // Which Stop that is, and how many of its interrupts the provider has not refused.
+        quint64 stopId{0};
+        int openInterrupts{0};
         // Who asked for that Stop when it was not a client: "leader" (ADR 0114 §11).
         QString stoppedBy;
         // #125: this turn's last answer, and whether the agent asked the user to decide.
@@ -274,6 +287,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 turnContextTokens{-1};
         bool nativeCompactedThisTurn{false};
         qint64 postTurnCompactionCursor{0};
+        // The context size of the turn that cursor is for.
+        qint64 postTurnContextTokens{-1};
         bool lastTurnCompacted{false};
         // The last session.compact_support this daemon announced for the conversation.
         bool announcedCompactSupport{false};
@@ -326,6 +341,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QJsonObject workspaceCatalog(const QString& type, const QJsonObject& payload);
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
+    // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
+    [[nodiscard]] QString ownerRepository(const QString& checkout) const;
+    void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
+                         quint64 connection);
+    void ownerWorktreeCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
+                              quint64 connection);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
                                                const QString& confirmedPlan,
                                                QList<team_git::Checkout>& checkouts);
@@ -507,6 +528,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // ADR 0114 §11 (SessionHostTeamInterrupt.cpp): team_member_interrupt of the leader.
     [[nodiscard]] QJsonObject teamMemberInterrupt(const QString& leaderSession,
                                                   const QJsonObject& payload);
+    // The answer to one turn/interrupt of the session's Stop. Once the provider refused every
+    // interrupt of that Stop, the turn is running again.
+    [[nodiscard]] ProviderAdapter::Callback interruptReply(Session& session);
+    void endRefusedStop(Session& session);
+    // Sends the Stop that was kept while the turn was starting, for whoever asked for it.
+    void sendKeptStop(Session& session);
     // A turn.completed payload; it takes the session's pending Stop and carries the work report
     // the turn ended with (ADR 0106).
     [[nodiscard]] QJsonObject turnCompletion(Session& session, const QString& status);
@@ -608,6 +635,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamRequestFinished(const QString& sessionId, const AgentMessageRecord& request,
                              const QString& text, const QString& failure) override;
     void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) override;
+    void prepareAssignment(const teams::TeamMessage& message,
+                           std::function<void(const QString&)> done) override;
     QString postTeamMessage(const teams::TeamMessage& message) override;
     [[nodiscard]] bool teamMessagePosted(const QString& id) const override;
     [[nodiscard]] bool teamMessagePending(const QString& id) const override;
@@ -649,7 +678,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void startScheduleRunner();
     void stopScheduleRunner();
     void noteSchedulesChanged();
-    Q_INVOKABLE void noteScheduleClockChanged();
+    void noteScheduleClockChanged();
     void noteScheduleTurnEnded(const QString& sessionId, bool succeeded, const QString& errorCode,
                                const QString& errorMessage);
     [[nodiscard]] QJsonObject runScheduleNow(const QString& id);
@@ -744,6 +773,20 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         ProviderAdapter::DispatchGuard check;
     };
     using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    // Wraps a reply that uses this host. An adapter keeps it until the provider answers, which can
+    // be after this host is destroyed; the reply is then dropped. Every callback given to an
+    // adapter that captures `this` goes through here.
+    template <typename Reply> [[nodiscard]] auto whileAlive(Reply reply) {
+        return [host = QPointer<SessionHost>(this),
+                reply = std::move(reply)](const auto&... answer) mutable {
+            if (host)
+                reply(answer...);
+        };
+    }
+    // Asks each provider in turn for its models and appends them to `merged`; one that fails or is
+    // gone adds nothing. Once this host is destroyed, no further provider is asked.
+    void appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                          std::function<void(const QJsonArray&)> done);
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
@@ -967,6 +1010,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] std::optional<bool> sessionCompactSupport(const StoredSession& stored) const;
     void announceCompactSupport(const QString& sessionId);
     void markCompactionSeen(Session& session);
+    // SessionHostReadMarker.cpp: a read conversation stays read past the daemon's bookkeeping.
+    void keepReadPast(Session& session, const QString& type, qint64 cursor);
     [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
     QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.
@@ -993,6 +1038,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool reviewScratchSweepPending_{false};
     QTemporaryDir attachmentDirectory_;
     McpMediaStore mediaStore_;
+    OwnerFileParts ownerFileParts_;
     // Whether each provider can start a turn (#170); observed failures persist next to the journal.
     ProviderReadiness readiness_;
     AgentBroker* agents_{nullptr};
@@ -1062,6 +1108,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
+    // A child, made for the first search of a machine window.
+    OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

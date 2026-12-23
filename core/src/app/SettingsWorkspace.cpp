@@ -9,6 +9,7 @@
 #include "app/PixelSelect.h"
 #include "app/SettingsAppearancePreview.h"
 #include "app/SettingsDialog.h"
+#include "terminal/PasteSettingsForm.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
@@ -54,6 +55,7 @@ QString navigationIcon(const QString& id) {
         {QStringLiteral("storage"), QStringLiteral("layers")},
         {QStringLiteral("updates"), QStringLiteral("download")},
         {QStringLiteral("teams"), QStringLiteral("bot")},
+        {QStringLiteral("terminal"), QStringLiteral("terminal")},
     };
     return faifo::Icons::codeForLucide(names.value(id, QStringLiteral("archive")));
 }
@@ -182,6 +184,7 @@ SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shor
 
     addSection(tr("Appearance"), QStringLiteral("appearance"), createAppearance());
     addSection(tr("Typography"), QStringLiteral("typography"), createTypography(interfaceFont));
+    addSection(tr("Terminal"), QStringLiteral("terminal"), createTerminal());
 
     // The dialog's footer holds Restore defaults; every change applies as it is made.
     footer_ = dialog_->findChild<QWidget*>(QStringLiteral("settingsButtons"));
@@ -333,6 +336,20 @@ QWidget* SettingsWorkspace::createTypography(const QString& interfaceFont) {
     }
     layout->addStretch(1);
     return typography;
+}
+
+QWidget* SettingsWorkspace::createTerminal() {
+    auto* terminal = new QWidget(pages_);
+    terminal->setObjectName(QStringLiteral("settingsWorkspaceTerminal"));
+    auto* layout =
+        sectionLayout(terminal, tr("Terminal"), tr("Check a paste before it reaches the shell."));
+    chrome_geometry::addSpacing(layout, 25);
+    auto* paste = new PasteSettingsForm(terminal);
+    layout->addWidget(paste);
+    layout->addStretch(1);
+    if (auto* reset = dialog_->findChild<QAbstractButton*>(QStringLiteral("settingsResetButton")))
+        connect(reset, &QAbstractButton::clicked, paste, &PasteSettingsForm::resetToDefaults);
+    return terminal;
 }
 
 void SettingsWorkspace::addTypographyRow(const int row, const QString& title, const QString& help,

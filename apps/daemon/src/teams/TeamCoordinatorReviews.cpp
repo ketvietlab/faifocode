@@ -13,6 +13,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode::daemon::teams {
 namespace {
@@ -20,6 +21,9 @@ namespace {
 // Below the broker's 32 KiB message limit, leaving room for the criteria and the closing line.
 constexpr qsizetype diffBytes = 24 * 1024;
 constexpr qsizetype findingsBytes = 6 * 1024;
+// The text of a kept verdict; the request for its severities repeats it, so it leaves room for
+// the rest of that message.
+constexpr qsizetype keptVerdictBytes = 20 * 1024;
 // Below GitHub's 65,536 characters for one comment.
 constexpr qsizetype commentBytes = 60 * 1024;
 
@@ -32,6 +36,20 @@ QString utf8Prefix(const QString& text, const qsizetype maximumBytes) {
     while (prefix.endsWith(QChar::ReplacementCharacter))
         prefix.chop(1);
     return prefix;
+}
+
+// The verdict of a whole reply, to be recorded later. Its text may be cut, and a cut text can
+// read milder than the reply was, so everything that is decided from it is read here.
+KeptVerdict keep(const QString& reply, const bool noFindings, const Task& task,
+                 const QString& reviewer) {
+    const verdict_line::Grave grave = verdict_line::grave(reply);
+    return {.text = utf8Prefix(reply.trimmed(), keptVerdictBytes),
+            .record =
+                review_policy::reply(reply, task.headCommit, reviewer, task.round, !noFindings),
+            .serious = grave.serious,
+            .mandatory = grave.mandatory,
+            .noFindings = noFindings,
+            .head = task.headCommit};
 }
 
 // The first queued task that is still In review: the one the reviewer's next review is for.
@@ -171,24 +189,10 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
     lines << QString{}
           << QStringLiteral("Review read-only against the criteria: say for each one whether it "
                             "is met, then each finding with file, line, severity and a one-line "
-                            "summary. End with exactly one line: \"Verdict: findings\" or "
+                            "summary. With findings, add the faifocode-findings-v1 block described "
+                            "below. End with exactly one line: \"Verdict: findings\" or "
                             "\"Verdict: no findings\".");
-    lines << QStringLiteral(
-        "For findings, include one fenced faifocode-findings-v1 JSON object before the verdict: "
-        "{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p2\","
-        "\"impact\":\"behavior\",\"scope\":\"task\",\"evidence\":\"<64 lowercase hex evidence "
-        "digest>\","
-        "\"close_when\":\"regression_passes\",\"mandatory_rule\":false}]}. "
-        "Severity: p0/p1/p2/nit/unknown; impact: "
-        "requirement/required_check/behavior/preference/unknown; "
-        "scope: task/outside_task/unknown. Use bounded lowercase codes for id/close_when and a "
-        "digest "
-        "for evidence; explain the evidence and closure condition in the surrounding review. "
-        "Unstructured or unknown findings remain blocking. Do not supply resolution fields. "
-        "The only host-supported closure codes are prose_line_width_80 for a nonmandatory "
-        "task-scoped prose line-width finding, and owner_accepts_outside_preference for a "
-        "nonmandatory P2 outside-task preference. Use them only when the evidence actually "
-        "matches; other conditions require independent review after a fix.");
+    lines << QString{} << severityBlockGuide();
     // T-40: the place of this round, chosen when the task entered review.
     if (onPullRequest(task))
         lines << QString{}
@@ -358,14 +362,14 @@ void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QStri
     const ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     const Task* task = slot && !slot->reviewing.isEmpty() ? team->task(slot->reviewing) : nullptr;
     const bool verdict = noFindings || reviewVerdict(text) != ReviewVerdict::none;
-    if (!task || task->state != state::inReview || !onPullRequest(*task) || !failure.isEmpty() ||
-        !verdict || slot->message.isEmpty() || messageId != slot->message) {
+    // The severities of a verdict already posted are the board's, not a second comment.
+    if (!task || slot->ungraded || task->state != state::inReview || !onPullRequest(*task) ||
+        !failure.isEmpty() || !verdict || slot->message.isEmpty() || messageId != slot->message) {
         recordReview(reviewerSession, messageId, text, noFindings, failure, std::nullopt);
         return;
     }
     if (reviewComments_.contains(messageId))
         return;
-    reviewComments_.insert(messageId);
     // No member's name in it: the comment may be on a public repository.
     const QString body =
         QStringList{QStringLiteral("**Team review of %1, round %2 of %3**")
@@ -374,6 +378,25 @@ void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QStri
                         .arg(shownLimit(roundLimit(*team, *task), task->round)),
                     QString{}, utf8Prefix(publicText(text.trimmed(), *team, *task), commentBytes)}
             .join(QLatin1Char('\n'));
+    // The request is answered and the answer is nowhere else: it is stored before GitHub is
+    // asked, so a restart meanwhile records it (load()). Whether the comment was made is not
+    // known then, and it is not posted twice.
+    KeptVerdict posting = keep(text, noFindings, *task, reviewerSession);
+    posting.posted = true;
+    posting.commentError = QStringLiteral("daemon_restart");
+    Team* stored = mutableTeam(team->id);
+    const Team before = *stored;
+    stored->reviewSlot(reviewerSession)->posting = std::move(posting);
+    if (const auto failed = commit(*stored, before, QStringLiteral("daemon"), {}))
+        qWarning("Unable to store a review verdict before posting it: %s",
+                 qUtf8Printable(failed->message));
+    // commit() may have replaced what the pointers above refer into.
+    team = teamOf(reviewerSession);
+    slot = team ? team->reviewSlot(reviewerSession) : nullptr;
+    task = slot && slot->message == messageId ? team->task(slot->reviewing) : nullptr;
+    if (!task)
+        return;
+    reviewComments_.insert(messageId);
     host_->askPostReviewComment(*team, *task, body,
                                 [self = QPointer<TeamCoordinator>(this), reviewerSession, messageId,
                                  text, noFindings, failure](const ReviewComment& comment) {
@@ -386,9 +409,9 @@ void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QStri
 }
 
 void TeamCoordinator::recordReview(const QString& reviewerSession, const QString& messageId,
-                                   const QString& text, const bool noFindings,
-                                   const QString& failure,
-                                   const std::optional<ReviewComment>& comment) {
+                                   const QString& reply, const bool replyNoFindings,
+                                   const QString& replyFailure,
+                                   const std::optional<ReviewComment>& replyComment) {
     Team* team = mutableTeamOf(reviewerSession);
     const ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     if (!slot || slot->reviewing.isEmpty())
@@ -412,12 +435,28 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
     const QString taskId = answered->reviewing;
     answered->reviewing.clear();
     answered->message.clear();
+    // The answer to the request for a kept verdict's severities, or that request's failure,
+    // records the kept verdict: it is never a review of its own.
+    const std::optional<KeptVerdict> asked = std::exchange(answered->ungraded, std::nullopt);
+    // A verdict whose comment was still being posted when the daemon stopped stands as well.
+    const std::optional<KeptVerdict> posting = std::exchange(answered->posting, std::nullopt);
+    const KeptVerdict* kept = asked                                ? &*asked
+                              : posting && !replyFailure.isEmpty() ? &*posting
+                                                                   : nullptr;
+    const QString text = kept ? kept->text : reply;
+    const bool noFindings = kept ? kept->noFindings : replyNoFindings;
+    const QString failure = kept ? QString{} : replyFailure;
+    const std::optional<ReviewComment> comment =
+        !kept          ? replyComment
+        : kept->posted ? std::optional(ReviewComment{kept->commentUrl, kept->commentError})
+                       : std::nullopt;
     Task* task = team->task(taskId);
     QList<Update> updates;
     std::optional<TeamMessage> back;
     bool askAgain = false;
     // T-19: a reply without a verdict line is neither findings nor no findings.
-    const bool noVerdict = !noFindings && reviewVerdict(text) == ReviewVerdict::none;
+    // A kept verdict had one; its stored text may be cut before that line.
+    const bool noVerdict = !kept && !noFindings && reviewVerdict(text) == ReviewVerdict::none;
     if (task && task->state == state::inReview) {
         const QString findings = utf8Prefix(text.trimmed(), findingsBytes);
         const int round = task->round;
@@ -456,9 +495,48 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
         };
         bool cleanVerdict = noFindings;
         if (failure.isEmpty() && !noVerdict) {
+            const KeptVerdict verdict =
+                kept ? *kept : keep(text, noFindings, *task, reviewerSession);
+            auto record = verdict.record;
+            if (asked && replyFailure.isEmpty())
+                if (auto graded = severitiesOf(verdict, reply, *task, reviewerSession))
+                    record = std::move(graded);
+            // Findings nobody can grade all block, so a minor one would cost a whole pass: the
+            // same reviewer is asked once for the severities alone. The round goes on, and the
+            // leader has nothing to do. A verdict without a full commit cannot be graded.
+            if (!asked && record && record->legacy && review_policy::revision(task->headCommit)) {
+                answered->reviewing = taskId;
+                answered->message = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                answered->ungraded = verdict;
+                answered->ungraded->posted = comment.has_value();
+                answered->ungraded->commentUrl = comment ? comment->url : QString{};
+                answered->ungraded->commentError = comment ? comment->error : QString{};
+                addHistory(*task, QStringLiteral("daemon"), QStringLiteral("review"),
+                           say(team->language,
+                               QT_TRANSLATE_NOOP("Team", "Round %1: the verdict came without "
+                                                         "readable severities. %2 is asked for "
+                                                         "them once, in the same round."))
+                               .arg(round)
+                               .arg(reviewerName),
+                           {{QStringLiteral("round"), round},
+                            {QStringLiteral("reviewer"), reviewerName},
+                            {QStringLiteral("place"), task->reviewPlace},
+                            {QStringLiteral("asks"), QStringLiteral("severities")}});
+                const TeamMessage ask{.teamId = team->id,
+                                      .teamName = team->name,
+                                      .toSession = reviewerSession,
+                                      .kind = QStringLiteral("review"),
+                                      .taskId = taskId,
+                                      .body = severitiesText(*team, *task, *answered->ungraded),
+                                      .expectReply = true,
+                                      .id = answered->message,
+                                      .pointAt = byLeader ? QString{} : task->worktree};
+                if (!commit(*team, before, QStringLiteral("daemon"), {}))
+                    wake(*team, ask);
+                return;
+            }
             task->missingVerdicts = 0;
-            task->reviewFindings =
-                review_policy::reply(text, task->headCommit, reviewerSession, round, !noFindings);
+            task->reviewFindings = std::move(record);
             cleanVerdict =
                 task->reviewFindings ? !review_policy::blocks(*task->reviewFindings) : noFindings;
         }
@@ -472,6 +550,14 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                 task->reviewFindings = *accepted;
                 cleanVerdict = acceptedAtLimit = true;
             }
+        // Asked and still not readable: minor findings block too, and the team is told why.
+        const bool unstructured = task->reviewFindings && task->reviewFindings->legacy;
+        const bool ungraded = asked && unstructured;
+        const bool unknownCommit = unstructured && !review_policy::revision(task->headCommit);
+        // Findings the developer closes by fixing them need no further pass, so they go back to
+        // it at the limit too instead of waiting for the leader.
+        const bool byDeveloper =
+            !cleanVerdict && failure.isEmpty() && !noVerdict && developerCloses(*team, *task);
         // T-75 (ADR 0114 §7): every verdict is a line for the leader. At the round limit the
         // same line is the `round_limit` warning, so the leader reads it once. Findings below
         // the limit go straight back to the task's owner, who starts a turn for them: that
@@ -487,6 +573,9 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                              .findings = withFindings,
                                              .atLimit = atLimit,
                                              .ready = cleanVerdict,
+                                             .ungraded = ungraded,
+                                             .unknownCommit = unknownCommit,
+                                             .developerCloses = byDeveloper,
                                              .reply = text,
                                              .language = team->language}),
                  .taskId = taskId,
@@ -580,9 +669,14 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
             addHistory(
                 *task, reviewerSession, QStringLiteral("verdict"),
                 say(team->language, QT_TRANSLATE_NOOP("Team", "Round %1: findings.")).arg(round) +
+                    (ungraded
+                         ? say(team->language,
+                               QT_TRANSLATE_NOOP("Team", " No usable severities, also when asked "
+                                                         "again: every finding blocks."))
+                         : QString{}) +
                     where(),
                 verdictData(QStringLiteral("findings")));
-            if (round >= limit) {
+            if (round >= limit && !byDeveloper) {
                 // Past the limit the leader decides (ADR 0114 §2); with one round, after it.
                 task->resumeState = state::inProgress;
                 task->reviewBlock = QStringLiteral("round_limit");
@@ -621,8 +715,17 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                 : QStringLiteral("The findings are in the review comment %1:\n\n%2")
                                       .arg(link, findings),
                             QString{},
-                            QStringLiteral("Fix them, commit, and move the task to in_review again "
-                                           "with team_task_update.")}
+                            byDeveloper
+                                ? QStringLiteral(
+                                      "Every finding is p2 or nit, and this team lets you close "
+                                      "them. Fix all of them on a new commit, run the task's "
+                                      "checks "
+                                      "again, mark every criterion met, and move the task to "
+                                      "in_review with team_task_update and a note that names the "
+                                      "new commit with the checks you ran on it and their "
+                                      "results: it becomes Ready without another review.")
+                                : QStringLiteral("Fix them, commit, and move the task to in_review "
+                                                 "again with team_task_update.")}
                             .join(QLatin1Char('\n'))};
             }
         }

@@ -143,6 +143,8 @@ void GitService::setWorkspacePath(const QString& path) {
     const quint64 generation = ++workspaceGeneration_;
     ++diffGeneration_;
     ++refreshGeneration_;
+    refreshCommands_ = 0;
+    refreshAgain_ = false;
     changeStatusSettled(changeGeneration_);
     emit snapshotChanged(snapshot_);
     if (generation != workspaceGeneration_) {
@@ -228,6 +230,11 @@ void GitService::refresh() {
         return;
     }
 
+    if (runner_ && refreshCommands_ > 0) {
+        refreshAgain_ = true;
+        return;
+    }
+    refreshCommands_ = 2;
     const QString root = repositoryRoot_;
     const quint64 workspaceGeneration = workspaceGeneration_;
     const quint64 refreshGeneration = ++refreshGeneration_;
@@ -244,6 +251,7 @@ void GitService::refresh() {
                    refreshGeneration != refreshGeneration_) {
                    return;
                }
+               refreshCommandFinished();
                if (!completedNormally || exitCode != 0) {
                    changeStatusFailed(change);
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
@@ -264,6 +272,7 @@ void GitService::refresh() {
                    refreshGeneration != refreshGeneration_) {
                    return;
                }
+               refreshCommandFinished();
                if (!completedNormally || exitCode != 0) {
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
@@ -271,6 +280,11 @@ void GitService::refresh() {
                worktrees_ = git_parser::parseWorktrees(output, root, !runner_);
                emit worktreesChanged(worktrees_);
            });
+}
+
+void GitService::refreshCommandFinished() {
+    if (--refreshCommands_ == 0 && std::exchange(refreshAgain_, false))
+        scheduleRefresh(0);
 }
 
 void GitService::scheduleRefresh(const int delayMilliseconds) {
