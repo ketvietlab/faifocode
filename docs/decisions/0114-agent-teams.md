@@ -79,8 +79,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   branch the leader's branch does not follow yet, still wait for the fetch and the whole
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
-  The daemon's own Git commands that write refs, branches, worktrees or a checkout take one
-  lock per repository, so the pools never write one repository at the same time.
+  The daemon's own Git commands that write refs, branches, configuration, worktrees or a
+  checkout take one lock per repository, so the pools never write one repository at the same
+  time.
   *Rejected*: a shorter fetch limit, since every turn would still pay for the remote, and
   moving a running leader's checkout when the fetch ends, since its files would change
   under it.

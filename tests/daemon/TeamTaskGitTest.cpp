@@ -22,6 +22,9 @@
 #include <QTest>
 #include <QTimer>
 
+#include <chrono>
+#include <future>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -249,6 +252,26 @@ class TeamTaskGitTest final : public QObject {
         QCOMPARE(fetched, team_git::IntegrationFetch::fetched);
         QCOMPARE(meeting.lines("added"), 4);
         QCOMPARE(meeting.lines("met"), 0);
+
+        // A branch's upstream and a task's base are both written to the repository's config.
+        {
+            const std::vector<QStringList> writes{
+                {"config", "--local", "branch.main.faifocode-base", "refs/heads/main"},
+                {"branch", "--set-upstream-to=origin/main", "main"}};
+            std::vector<std::future<std::optional<QString>>> waiting;
+            {
+                const RepositoryWrite busy(repository);
+                for (const auto& arguments : writes)
+                    waiting.push_back(std::async(std::launch::async, [&repository, &arguments] {
+                        return team_git::output(repository, arguments);
+                    }));
+                for (const auto& write : waiting)
+                    QCOMPARE(write.wait_for(std::chrono::milliseconds(300)),
+                             std::future_status::timeout);
+            }
+            for (auto& write : waiting)
+                QVERIFY(write.get().has_value());
+        }
 
         const RepositoryWrite held(repository);
         const RepositoryWrite again(repository, 0);

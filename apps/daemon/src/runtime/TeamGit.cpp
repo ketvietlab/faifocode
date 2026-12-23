@@ -25,12 +25,13 @@ QProcessEnvironment gitEnvironment() {
     return environment;
 }
 
-// Whether the command changes the repository's refs, worktrees or a checkout.
+// Whether the command changes the repository's refs, configuration, worktrees or a checkout.
 bool writes(const QStringList& arguments) {
     const QString command = arguments.value(0);
     const QString action = arguments.value(1);
     return command == QStringLiteral("merge") || command == QStringLiteral("reset") ||
            (command == QStringLiteral("branch") && action != QStringLiteral("--show-current")) ||
+           (command == QStringLiteral("config") && action == QStringLiteral("--local")) ||
            (command == QStringLiteral("worktree") && action != QStringLiteral("list"));
 }
 
