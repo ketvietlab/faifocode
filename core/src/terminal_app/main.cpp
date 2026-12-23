@@ -4,6 +4,8 @@
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
 #include "terminal_app/resume/TerminalResume.h"
+#include "terminal_app/scripting/ScriptingBridge.h"
+#include "terminal_app/scripting/TerminalScripting.h"
 #include "ui/BundledFonts.h"
 
 #include "FaifoProfile.h"
@@ -51,6 +53,9 @@ int main(int argc, char* argv[]) {
     app.setQuitHandlers([&resume] { resume.saveBeforeQuit(); },
                         [&resume] { resume.quitCancelled(); });
 
+    faifocode::TerminalScripting scripting(windows, groups, [&app] { app.finishLaunch(); });
+    faifocode::setScriptingTarget(&scripting);
+
     const QStringList arguments = QCoreApplication::arguments();
     for (qsizetype index = 1; index < arguments.size(); ++index) {
         const QFileInfo info(arguments.at(index));
@@ -59,5 +64,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    return QApplication::exec();
+    const int result = QApplication::exec();
+    faifocode::setScriptingTarget(nullptr);
+    return result;
 }

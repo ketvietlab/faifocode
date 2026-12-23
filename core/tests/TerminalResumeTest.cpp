@@ -74,6 +74,17 @@ class KeepsOpen final : public QObject {
     }
 };
 
+// The app asks its windows to close in no fixed order. This one lets the terminals go first.
+class RefusesLast final : public QWidget {
+  protected:
+    void closeEvent(QCloseEvent* event) override {
+        for (QWidget* window : QApplication::topLevelWidgets())
+            if (qobject_cast<TerminalWindow*>(window) != nullptr)
+                window->close();
+        event->ignore();
+    }
+};
+
 } // namespace
 
 class TerminalResumeTest final : public QObject {
@@ -261,6 +272,11 @@ class TerminalResumeTest final : public QObject {
         snapshot();
         QCOMPARE(texts().size(), 1);
         QCOMPARE(savedWindows(), 1);
+        QVERIFY(QDir(folder_).removeRecursively());
+        quit();
+        QCOMPARE(texts().size(), 1);
+        launch();
+        QVERIFY(dividerRow(startedPane()) > 0);
     }
 
     void windowGroupsDoNotNameTheText() {
@@ -272,9 +288,19 @@ class TerminalResumeTest final : public QObject {
         const auto namesText = [](const QByteArray& json) { return json.contains("\"session\""); };
         QVERIFY(namesText(QJsonDocument(windows_->arrangement().toJson()).toJson()));
         QCOMPARE(groups_->save(QStringLiteral("Work"), windows_->arrangement(), false), QString());
-        const QByteArray saved = contentOf(QStringLiteral("../window-groups.json"));
+        const QString file = QStringLiteral("../window-groups.json");
+        const QByteArray saved = contentOf(file);
         QVERIFY(saved.contains("Work"));
         QVERIFY(!namesText(saved));
+        // An edited file is copied before the next change.
+        QJsonObject edited = QJsonDocument::fromJson(saved).object();
+        edited.insert(QStringLiteral("extra"), 1);
+        overwrite(file, QJsonDocument(edited).toJson());
+        QCOMPARE(groups_->save(QStringLiteral("Work"), windows_->arrangement(), false), QString());
+        const QByteArray copy = contentOf(file + QStringLiteral(".backup"));
+        QVERIFY(copy.contains("extra"));
+        QVERIFY(!namesText(copy));
+        QVERIFY(!namesText(contentOf(file)));
     }
 
     void aLastWindowThatIsClosedStaysClosed() {
@@ -435,19 +461,28 @@ class TerminalResumeTest final : public QObject {
     void aCancelledQuitKeepsWhatItSaved() {
         launch();
         print(startedPane(), "\r\ntext\r\n");
-        resume_->saveBeforeQuit();
-        closeAll();
-        resume_->quitCancelled();
+        auto* app = static_cast<TerminalApplication*>(qApp);
+        app->setQuitHandlers([this] { resume_->saveBeforeQuit(); },
+                             [this] { resume_->quitCancelled(); });
+        const auto reset = qScopeGuard([app] { app->setQuitHandlers({}, {}); });
+        const auto cancelQuit = [app] {
+            RefusesLast other;
+            other.show();
+            QEvent event(QEvent::Quit);
+            QCoreApplication::sendEvent(app, &event);
+            return !event.isAccepted();
+        };
+        QVERIFY(cancelQuit());
+        QVERIFY(windows_->windows().isEmpty());
         snapshot();
+        QCOMPARE(savedWindows(), 1);
         QCOMPARE(texts().size(), 1);
         quit();
         launch();
         QVERIFY(dividerRow(startedPane()) > 0);
 
         // Once the user opened another window, closing it is their choice again.
-        resume_->saveBeforeQuit();
-        closeAll();
-        resume_->quitCancelled();
+        QVERIFY(cancelQuit());
         windows_->open()->close();
         QVERIFY(!QDir(folder_).exists());
     }

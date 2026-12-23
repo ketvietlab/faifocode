@@ -9,6 +9,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoIcons.h"
+#include "FaifoToggle.h"
 #include "FaifoTokens.h"
 
 #include <QCloseEvent>

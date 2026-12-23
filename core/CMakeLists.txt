@@ -598,9 +598,14 @@ qt6_deploy_runtime_dependencies(
 endif()
 
 if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
+    enable_language(OBJCXX)
     set(faifocode_terminal_app_icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/FaifoTerm.icns")
+    set(faifocode_terminal_app_dictionary
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/terminal_app/scripting/FaifoTerm.sdef"
+    )
     set_source_files_properties(
         "${faifocode_terminal_app_icon}"
+        "${faifocode_terminal_app_dictionary}"
         PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
     )
 
@@ -659,7 +664,20 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/settings/ProfilePreview.h
         src/terminal_app/settings/ProfilesWindow.cpp
         src/terminal_app/settings/ProfilesWindow.h
+        src/terminal_app/scripting/ScriptingBridge.h
+        src/terminal_app/scripting/ScriptingCommands.mm
+        src/terminal_app/scripting/ScriptingObjects.h
+        src/terminal_app/scripting/ScriptingObjects.mm
+        src/terminal_app/scripting/TerminalScripting.cpp
+        src/terminal_app/scripting/TerminalScripting.h
     )
+    set_source_files_properties(
+        src/terminal_app/scripting/ScriptingCommands.mm
+        src/terminal_app/scripting/ScriptingObjects.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc"
+    )
+    # Cocoa finds the scripting classes by name, so the linker has to keep them.
+    target_link_options(faifocode_terminal_app_ui INTERFACE "-ObjC")
     target_link_libraries(faifocode_terminal_app_ui
         PUBLIC
             Qt6::Widgets
@@ -667,6 +685,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
             FaifoCodeCM::terminal_ui
             FaifoCodeCM::ui
         PRIVATE
+            "-framework AppKit" # Cocoa Scripting
             "-framework Carbon" # EnableSecureEventInput
     )
     faifocode_enable_warnings(faifocode_terminal_app_ui)
@@ -674,6 +693,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     qt_add_executable(faifocode_terminal_app MACOSX_BUNDLE
         src/terminal_app/main.cpp
         "${faifocode_terminal_app_icon}"
+        "${faifocode_terminal_app_dictionary}"
     )
     target_link_libraries(faifocode_terminal_app
         PRIVATE
@@ -1237,6 +1257,28 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_resume_tests
             faifocode_terminal_resume_tests)
         set_tests_properties(faifocode_terminal_resume_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        # A bundle, because AppleScript reads the dictionary of one.
+        add_executable(faifocode_terminal_scripting_tests MACOSX_BUNDLE
+            tests/TerminalScriptingTest.mm
+            "${faifocode_terminal_app_dictionary}"
+        )
+        set_source_files_properties(tests/TerminalScriptingTest.mm PROPERTIES
+            COMPILE_OPTIONS "-fobjc-arc"
+        )
+        set_target_properties(faifocode_terminal_scripting_tests PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/TerminalScripting-Info.plist.in"
+        )
+        target_link_libraries(faifocode_terminal_scripting_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_scripting_tests)
+        faifocode_cm_add_test(faifocode_terminal_scripting_tests
+            faifocode_terminal_scripting_tests)
+        set_tests_properties(faifocode_terminal_scripting_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 

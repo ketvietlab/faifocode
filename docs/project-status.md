@@ -1361,6 +1361,10 @@ FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
 
+FaifoTerm can be scripted with AppleScript on macOS (#616), and from Shortcuts through its Run
+AppleScript action: windows, tabs, panes, commands and window groups
+([guide](terminal-automation.md)). It has no actions of its own in Shortcuts (App Intents).
+
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace

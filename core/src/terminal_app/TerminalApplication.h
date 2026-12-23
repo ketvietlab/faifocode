@@ -24,6 +24,8 @@ class TerminalApplication final : public QApplication {
     // last window closing. `quitting` runs before the first window is asked to close, and
     // `cancelled` when one of them refused and the app goes on.
     void setQuitHandlers(std::function<void()> quitting, std::function<void()> cancelled);
+    // Runs that handler now if it has not run, for a script that comes before it.
+    void finishLaunch();
 
   protected:
     bool event(QEvent* event) override;

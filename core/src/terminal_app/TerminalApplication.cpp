@@ -47,13 +47,12 @@ void TerminalApplication::setQuitHandlers(std::function<void()> quitting,
 }
 
 void TerminalApplication::launched() {
-    QMetaObject::invokeMethod(
-        this,
-        [this] {
-            if (const auto handler = std::exchange(launchedHandler_, {}))
-                handler();
-        },
-        Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this] { finishLaunch(); }, Qt::QueuedConnection);
+}
+
+void TerminalApplication::finishLaunch() {
+    if (const auto handler = std::exchange(launchedHandler_, {}))
+        handler();
 }
 
 void TerminalApplication::setOpenPathHandler(OpenPathHandler handler) {
