@@ -242,6 +242,7 @@ class TerminalWindowLayoutTest final : public QObject {
         // The same name replaces the group and keeps its id, so it still opens at startup.
         TerminalArrangement smaller = sample();
         smaller.windows.removeLast();
+        smaller.front = 0;
         QCOMPARE(store.save(QStringLiteral("WORK"), smaller, false), QString());
         QCOMPARE(store.groups().size(), 2);
         QCOMPARE(store.group(work)->arrangement.windows.size(), 1);
@@ -267,6 +268,20 @@ class TerminalWindowLayoutTest final : public QObject {
         QCOMPARE(QFile::permissions(path_) & (QFile::ReadGroup | QFile::ReadOther),
                  QFile::Permissions());
         QCOMPARE(QDir(folder_->filePath(QStringLiteral("app"))).entryList(QDir::Files).size(), 1);
+    }
+
+    // A copy made without a reason would take the place of one that had a reason.
+    void doesNotCopyAFileItWroteItself() {
+        TerminalPaneTree panes({QStringLiteral("/tmp"), QStringLiteral("standard")});
+        for (int count = 0; count < 6; ++count)
+            panes.split(panes.focusedPane(), Qt::Horizontal);
+        TerminalArrangement arrangement = sample();
+        arrangement.windows[0].tabs[0].panes = panes;
+        WindowGroupStore store(path_);
+        for (int count = 0; count < 5; ++count)
+            QCOMPARE(store.save(QStringLiteral("Work"), arrangement, count % 2 == 0), QString());
+        QCOMPARE(store.setStartup({}), QString());
+        QVERIFY(!QFile::exists(store.backupPath()));
     }
 
     void refusesWhatItCouldNotReadAgain() {

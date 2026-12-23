@@ -10,6 +10,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace faifocode {
@@ -21,6 +22,32 @@ constexpr int maximumIdLength = 64;
 
 QString groupName(const QString& text) {
     return terminalTitleText(text, WindowGroupStore::maximumNameLength);
+}
+
+// Whether two values say the same. The shares of panes are divided again when they are read, which
+// can change their last digit.
+bool sameJson(const QJsonValue& left, const QJsonValue& right) {
+    if (left.type() != right.type())
+        return false;
+    if (left.isDouble())
+        return std::abs(left.toDouble() - right.toDouble()) < 1e-9;
+    if (left.isArray()) {
+        const QJsonArray a = left.toArray();
+        const QJsonArray b = right.toArray();
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                          [](const QJsonValue& x, const QJsonValue& y) { return sameJson(x, y); });
+    }
+    if (left.isObject()) {
+        const QJsonObject a = left.toObject();
+        const QJsonObject b = right.toObject();
+        if (a.size() != b.size())
+            return false;
+        for (auto item = a.begin(); item != a.end(); ++item)
+            if (!sameJson(item.value(), b.value(item.key())))
+                return false;
+        return true;
+    }
+    return left == right;
 }
 
 } // namespace
@@ -144,7 +171,7 @@ void WindowGroupStore::load() {
         readGroups(root);
     // Written again it would not be the same file, because of damage, an edit or something this
     // version does not know.
-    needsBackup_ = QJsonDocument::fromJson(QJsonDocument(toJson()).toJson()).object() != root;
+    needsBackup_ = !sameJson(toJson(), root);
     if (version < 1 || groups_.size() < root.value(QStringLiteral("groups")).toArray().size())
         notice_ = QStringLiteral("Some saved window groups are damaged and could not be read. The "
                                  "file is copied before the next change.");

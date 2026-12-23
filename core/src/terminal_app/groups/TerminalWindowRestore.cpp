@@ -15,6 +15,7 @@
 #include <QHash>
 #include <QScreen>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace faifocode {
@@ -75,6 +76,12 @@ TerminalWindow::TerminalWindow(const TerminalWindowLayout& saved, SecureKeyboard
     if (tabs_->count() == 0)
         addTab({});
     tabs_->setCurrentIndex(qBound(0, saved.currentTab, tabs_->count() - 1));
+    // Every session takes the focus when it starts, also one behind another tab, and they all
+    // start before this runs.
+    QTimer::singleShot(0, this, [this] {
+        if (TerminalTab* tab = currentTab())
+            tab->view()->setFocus(Qt::OtherFocusReason);
+    });
 }
 
 TerminalWindowLayout TerminalWindow::savedLayout() const {

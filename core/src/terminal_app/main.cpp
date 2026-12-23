@@ -30,7 +30,7 @@ struct LaunchTarget final {
 LaunchTarget targetForPath(const QString& path) {
     const QFileInfo info(path);
     if (info.isDir()) {
-        return {info.absoluteFilePath()};
+        return {info.absoluteFilePath(), {}};
     }
     if (info.isFile()) {
         return {info.absolutePath(), info.absoluteFilePath()};
