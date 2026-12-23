@@ -50,9 +50,9 @@ void WorktreeSetupHeld::add(const QJsonValue& place, const QString& machine) {
              : tr("You approved setup commands on Runners with %1")
                    .arg(labels.join(QStringLiteral(", "))),
         here ? tr("A version of the file you approved runs without asking, a team’s new tasks "
-                  "included. Withdrawing takes back every version. What runs now goes on.")
+                  "included. Withdrawing takes back every version. A running setup goes on.")
              : tr("A version of the file you approved can be sent there without asking. "
-                  "Withdrawing takes back every version. What runs now goes on."),
+                  "Withdrawing takes back every version. A running setup goes on."),
         this);
     row->setObjectName("worktreeSetupHeld");
     auto* action = row->setAction(tr("Withdraw approval"));

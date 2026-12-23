@@ -489,8 +489,7 @@ class SetupDialog final : public QObject {
                    : tr("There is no sandbox: the commands run with your account’s full access.");
         QStringList said{scope, access};
         if (other && !before)
-            said.append(tr("The version you approved before can still run if the branch goes back "
-                           "to it, until you withdraw it."));
+            said.append(tr("An earlier approved version can still run."));
         state_->setMessage(said.join(QLatin1Char(' ')));
     }
 

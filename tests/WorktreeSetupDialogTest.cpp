@@ -297,7 +297,7 @@ class WorktreeSetupDialogTest final : public QObject {
             button(place)->click();
             QCOMPARE(approval->title(),
                      QStringLiteral("The commands changed since you approved them"));
-            QVERIFY(approval->message().contains("approved before can still run"));
+            QVERIFY(approval->message().contains("earlier approved version can still run"));
             QVERIFY(shown("worktreeSetupRead") && shown("worktreeSetupWithdraw"));
             QVERIFY(button("worktreeSetupWithdraw")->isEnabled());
             QVERIFY(!button("worktreeSetupStart")->isEnabled());
