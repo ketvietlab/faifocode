@@ -1,8 +1,8 @@
 #include "runtime/SessionHost.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
-#include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerAtlasBundles.h"
+#include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
