@@ -7,9 +7,11 @@
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoProfile.h"
 #include "FaifoStyle.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -57,6 +59,24 @@ TerminalTab* split(TerminalWindow& window, const QString& entry) {
     const bool ready =
         QTest::qWaitFor([pane] { return pane->isRunning() && pane->view()->hasFocus(); });
     return ready ? pane : nullptr;
+}
+
+// Asks before it is pasted, whatever the shell: it holds a control character.
+const QString riskyText = QStringLiteral("asked\x1b-text");
+
+QByteArray received(const QSignalSpy& input) {
+    QByteArray bytes;
+    for (const QList<QVariant>& arguments : input)
+        bytes += arguments.constFirst().toByteArray();
+    return bytes;
+}
+
+// The open question; an answered one only waits for its deferred deletion.
+faifo::Dialog* pasteQuestion(const TerminalWindow& window) {
+    for (auto* dialog : window.findChildren<faifo::Dialog*>(QStringLiteral("pasteQuestion")))
+        if (dialog->isVisible())
+            return dialog;
+    return nullptr;
 }
 
 } // namespace
@@ -147,6 +167,93 @@ class TerminalPaneWindowTest final : public QObject {
         };
         QVERIFY(field(left) != nullptr && field(left)->isVisible());
         QVERIFY(field(right) == nullptr || !field(right)->isVisible());
+    }
+
+    void aPasteQuestionAnswersForItsOwnPane() {
+        TerminalWindow window(folder_.path());
+        QVERIFY(show(window));
+        TerminalTab* left = window.currentTab();
+        TerminalTab* right = split(window, QStringLiteral("Split Right"));
+        QVERIFY(right != nullptr);
+        trigger(window, QStringLiteral("Left"));
+        QSignalSpy leftInput(sessionOf(left), &TerminalSession::inputGenerated);
+        QSignalSpy rightInput(sessionOf(right), &TerminalSession::inputGenerated);
+
+        QApplication::clipboard()->setText(riskyText);
+        trigger(window, QStringLiteral("Paste"));
+        QVERIFY(pasteQuestion(window) != nullptr);
+        QCOMPARE(window.currentTab(), left);
+        // The menus still work under the question; moving on does not move the paste.
+        trigger(window, QStringLiteral("Right"));
+        QCOMPARE(window.currentTab(), right);
+        leftInput.clear();
+        rightInput.clear();
+        pasteQuestion(window)->findChild<QAbstractButton*>(QStringLiteral("pasteAccept"))->click();
+        QVERIFY(pasteQuestion(window) == nullptr);
+        QVERIFY(received(leftInput).contains("asked"));
+        QVERIFY(!received(rightInput).contains("asked"));
+        QCOMPARE(window.currentTab(), left);
+        QVERIFY(left->view()->hasFocus());
+    }
+
+    void aPasteQuestionClosesWithItsPaneOnly() {
+        auto& store = TerminalProfileStore::shared();
+        TerminalProfile once = store.profile(store.add());
+        once.exitBehavior = TerminalExitBehavior::Close;
+        store.update(once);
+        TerminalWindow window(folder_.path(), {}, once.id);
+        QVERIFY(show(window));
+        TerminalTab* left = window.currentTab();
+        const QPointer<TerminalTab> middle = split(window, QStringLiteral("Split Right"));
+        QVERIFY(middle != nullptr);
+        const QPointer<TerminalTab> last = split(window, QStringLiteral("Split Down"));
+        QVERIFY(last != nullptr);
+
+        window.currentPanes()->focusPane(middle);
+        QApplication::clipboard()->setText(riskyText);
+        trigger(window, QStringLiteral("Paste"));
+        const QPointer<faifo::Dialog> question = pasteQuestion(window);
+        QVERIFY(question != nullptr);
+
+        // Another pane's shell ends: the question stays open and keeps the focus.
+        sessionOf(last)->sendBytes("exit\r");
+        QTRY_VERIFY_WITH_TIMEOUT(last.isNull(), 10000);
+        QVERIFY(!question.isNull() && question->isVisible());
+        QVERIFY(question->isAncestorOf(QApplication::focusWidget()));
+
+        QSignalSpy leftInput(sessionOf(left), &TerminalSession::inputGenerated);
+        trigger(window, QStringLiteral("Close Pane"));
+        QVERIFY(middle.isNull());
+        QVERIFY(question.isNull());
+        QCOMPARE(window.currentTab(), left);
+        QVERIFY(left->view()->hasFocus());
+        QVERIFY(!received(leftInput).contains("asked"));
+    }
+
+    void pasteSettingsReturnToTheFocusedPane() {
+        TerminalWindow window(folder_.path());
+        QVERIFY(show(window));
+        TerminalTab* left = window.currentTab();
+        TerminalTab* right = split(window, QStringLiteral("Split Right"));
+        QVERIFY(right != nullptr);
+        trigger(window, QStringLiteral("Left"));
+        trigger(window, QStringLiteral("Paste Settings…"));
+        auto* settings = window.findChild<faifo::Dialog*>(QStringLiteral("pasteSettings"));
+        QVERIFY(settings != nullptr);
+        auto* ask = settings->findChild<QAbstractButton*>(QStringLiteral("askBeforeRiskyPaste"));
+        QVERIFY(ask != nullptr && ask->isChecked());
+        ask->click();
+        settings->accept();
+        QCOMPARE(window.currentTab(), left);
+        QVERIFY(left->view()->hasFocus());
+
+        QSignalSpy leftInput(sessionOf(left), &TerminalSession::inputGenerated);
+        QSignalSpy rightInput(sessionOf(right), &TerminalSession::inputGenerated);
+        QApplication::clipboard()->setText(riskyText);
+        trigger(window, QStringLiteral("Paste"));
+        QVERIFY(pasteQuestion(window) == nullptr);
+        QVERIFY(received(leftInput).contains("asked"));
+        QVERIFY(!received(rightInput).contains("asked"));
     }
 
     void closingTheLastPaneClosesTheTab() {
