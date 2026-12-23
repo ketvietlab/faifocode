@@ -20,6 +20,9 @@ Item {
     // window buttons take `buttonsRight` pixels at its left and `trailing` at its right.
     readonly property real trailing: titleBand.trailing || 0
     readonly property bool menuLayout: !!titleBand.menu
+    // Layouts test this, never scopeChip.visible: that reads false while the title row is
+    // hidden, which would feed the row's own visibility back into itself.
+    readonly property bool hasScopeChip: !agentHost.compactWindow
     readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : menuButton.visible ? menuButton.x + menuButton.width : buttonsRight
     readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
     // Set in the header bar (AgentWorkspaceHeaderBar.qml), whose window is only as tall as the
@@ -143,7 +146,7 @@ Item {
     readonly property real textSwitchWidth: iconSwitchWidth + 3 * segmentStyle.iconGap + switchLabels.advanceWidth
     readonly property real room: width - contentStart - trailing - FaifoTheme.px(18, FaifoTheme.zoom)
     readonly property int paneActions: agentHost.compactWindow ? 0 : agentHost.compactMode ? 1 : 4
-    readonly property bool iconOnlySwitch: menuLayout && viewSwitch.visible && room < textSwitchWidth + FaifoTheme.px(12, FaifoTheme.zoom) + paneActions * (atlasButton.implicitWidth + headerActions.spacing) + (scopeChip.visible ? scopeChip.iconWidth + gap : 0)
+    readonly property bool iconOnlySwitch: menuLayout && viewSwitch.visible && room < textSwitchWidth + FaifoTheme.px(12, FaifoTheme.zoom) + paneActions * (atlasButton.implicitWidth + headerActions.spacing) + (header.hasScopeChip ? scopeChip.iconWidth + gap : 0)
     readonly property int fittingActions: !menuLayout ? paneActions : Math.floor((room - (viewSwitch.visible ? (iconOnlySwitch ? iconSwitchWidth : textSwitchWidth) + FaifoTheme.px(12, FaifoTheme.zoom) : 0)) / (atlasButton.implicitWidth + headerActions.spacing))
     TextMetrics {
         id: switchLabels
@@ -151,7 +154,7 @@ Item {
         font.pixelSize: header.segmentStyle.fontPixels
         text: viewSwitch.options.join("")
     }
-    readonly property bool globalActions: agentHost.compactWindow || !iconOnlySwitch && width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (scopeChip.visible ? scopeChip.iconWidth + gap : 0) + minimumTitle + gap
+    readonly property bool globalActions: agentHost.compactWindow || !iconOnlySwitch && width - titleRow.anchors.leftMargin - fullActionsWidth - headerActions.anchors.rightMargin - titleRow.anchors.rightMargin >= (header.hasScopeChip ? scopeChip.iconWidth + gap : 0) + minimumTitle + gap
     readonly property string scopeLabel: scopeLocked
             ? (leaderBranch.length > 0
                ? "The team leader works on " + leaderBranch + ", its own copy of " + integrationBranch
@@ -194,13 +197,13 @@ Item {
         anchors.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(8, FaifoTheme.zoom)
-        visible: !header.menuLayout || width >= (scopeChip.visible ? scopeChip.iconWidth + 2 * spacing : 0)
+        visible: !header.menuLayout || width >= (header.hasScopeChip ? scopeChip.iconWidth + 2 * spacing : 0)
 
         Text {
             id: conversationTitle
             objectName: "conversationTitle"
             // Everything else at its narrowest, each with its spacing; the trailing filler adds one more.
-            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (scopeChip.visible ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - titleRow.spacing))
+            Layout.maximumWidth: Math.max(0, Math.min(header.maximumTitleWidth, titleRow.width - (header.hasScopeChip ? scopeChip.Layout.minimumWidth + titleRow.spacing : 0) - titleRow.spacing))
             text: agentHost.sessionTitle
             color: FaifoTheme.t.textMain
             elide: Text.ElideRight
@@ -217,7 +220,7 @@ Item {
             readonly property var recipe: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Small, scopeMouse.containsMouse, scopeMouse.pressed, true, activeFocus)
             readonly property real chevronWidth: header.scopeLocked ? 0 : recipe.spacing + scopeChevron.implicitWidth
             readonly property real chrome: 2 * recipe.paddingInline + recipe.iconSize + recipe.spacing + chevronWidth
-            visible: !agentHost.compactWindow
+            visible: header.hasScopeChip
             // Measure the unelided text independently of the allocated chip width.
             readonly property real fullWidth: scopeText.implicitWidth + chrome
             // As wide as the branch name, at most 200 points; a longer name elides in the middle.
