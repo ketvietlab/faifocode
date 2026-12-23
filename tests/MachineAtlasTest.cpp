@@ -195,7 +195,7 @@ class MachineAtlasTest final : public QObject {
         QTest::newRow("empty") << QStringList{""} << false << true;
         QTest::newRow("empty part") << QStringList{"a//b"} << false << true;
         QTest::newRow("hidden") << QStringList{"a/.git"} << false << true;
-        QTest::newRow("null") << QStringList{QString("a\0b", 3)} << false << true;
+        QTest::newRow("null") << QStringList{QString::fromLatin1("a\0b", 3)} << false << true;
         QTest::newRow("backslash") << QStringList{"a\\..\\b"} << true << true;
         QTest::newRow("backslash elsewhere") << QStringList{"a\\b"} << false << false;
         QTest::newRow("drive") << QStringList{"c:evil"} << true << true;

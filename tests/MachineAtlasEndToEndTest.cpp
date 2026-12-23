@@ -270,12 +270,12 @@ class MachineAtlasEndToEndTest final : public QObject {
         emit quickOpen->entryActivated("file:" + bundle + "/screens/home.html");
         const auto source = [&window]() -> EditorWidget* {
             for (auto* editor : window.findChildren<EditorWidget*>())
-                if (editor->document().path().endsWith("/screens/home.html"))
+                if (editor->document().filePath().endsWith("/screens/home.html"))
                     return editor;
             return nullptr;
         };
         QTRY_VERIFY_WITH_TIMEOUT(source() != nullptr, patience);
-        QCOMPARE(source()->document().path(), bundle + "/screens/home.html");
+        QCOMPARE(source()->document().filePath(), bundle + "/screens/home.html");
         QVERIFY(source()->document().fileSystem() != nullptr);
         QCOMPARE(source()->document().fileSystem()->machineName(), name);
         if (quickOpen)
