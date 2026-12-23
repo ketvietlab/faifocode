@@ -401,6 +401,11 @@ void SessionHost::teamReviewTampered(const QString& reviewerSession,
 // ADR 0114 §8: a member that asked a conversation outside its team would wait for an answer
 // that never comes. Messages inside the team are the team's own and are handled there.
 void SessionHost::agentMessageFailed(const AgentMessageRecord& message, const QString& reason) {
+    if (message.fromSession.isEmpty()) {
+        if (teams_)
+            teams_->severitiesRequestFailed(message.toSession, message.id, reason);
+        return;
+    }
     const teams::Team* team = teams_ ? teams_->teamOf(message.fromSession) : nullptr;
     if (!team || team->member(message.toSession))
         return;

@@ -390,6 +390,26 @@ struct Relocation final {
     bool operator==(const Relocation&) const = default;
 };
 
+// A verdict that was given and is not on the task yet (ADR 0132): its reviewer is asked once
+// for the severities the daemon could not read, or its comment is being posted on the pull
+// request. The task stays In review, in the same round, meanwhile. `text` may be cut, so what
+// decides whether the verdict blocks was read from the whole reply and is kept beside it.
+struct KeptVerdict final {
+    QString text;
+    // The findings of the whole reply; none for a clean verdict without a block.
+    std::optional<review_policy::Record> record;
+    // How many p0, p1 or unknown findings, and mandatory rules, the whole reply names.
+    int serious{0};
+    int mandatory{0};
+    bool noFindings{false};
+    // The commit it was given for.
+    QString head;
+    // The comment it left on the pull request, when it was reviewed there.
+    bool posted{false};
+    QString commentUrl;
+    QString commentError;
+};
+
 // T-23: one reviewer's share of the reviews (ADR 0114 §2): the task it reviews, the request
 // that review is bound to, and the tasks waiting for it, first in first out. A team keeps
 // one per reviewer, in the order the reviewers joined.
@@ -401,6 +421,10 @@ struct ReviewSlot final {
     // journal written before reviews were bound to their request.
     QString message;
     QStringList queue;
+    // Set while `message` asks for the severities of this verdict, not for a review.
+    std::optional<KeptVerdict> ungraded;
+    // Set while the answer to `message` is posted on the pull request.
+    std::optional<KeptVerdict> posting;
 };
 
 struct Team final {

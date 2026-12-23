@@ -248,11 +248,13 @@ class TeamFlowTest final : public QObject {
         const QString id = reviewed("Cart");
         QVERIFY(!id.isEmpty());
         QVERIFY(host_.of("digest").isEmpty());
+        QVERIFY(teams_->update(team_, {{"developer_fixes_minor", false}}, "user").ok());
         finishReview(*teams_, "rev",
-                     "## Findings\n- **L1 — Low — `web/cart.ts:4`:** no total.\n"
-                     "- **L2 — Low — `web/cart.ts:9`:** rounding.\n"
-                     "- **N1 — Nit — `web/cart.ts:2`:** a name.\nL1 again: see above.\n"
-                     "Verdict: findings",
+                     graded("## Findings\n- **L1 — Low — `web/cart.ts:4`:** no total.\n"
+                            "- **L2 — Low — `web/cart.ts:9`:** rounding.\n"
+                            "- **N1 — Nit — `web/cart.ts:2`:** a name.\nL1 again: see above.\n"
+                            "Verdict: findings",
+                            "p2"),
                      false);
         QCOMPARE(team().task(id)->state, state::inProgress);
         const QString line = verdictUpdate(id, false);
@@ -314,7 +316,8 @@ class TeamFlowTest final : public QObject {
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
         const QString id = reviewed("Cart");
         host_.messages.clear();
-        finishReview(*teams_, "rev", "web/cart.ts:4 high: no total.\nVerdict: findings", false);
+        finishReview(*teams_, "rev", graded("web/cart.ts:4 high: no total.\nVerdict: findings"),
+                     false);
         QCOMPARE(team().task(id)->state, state::blocked);
         const QString line = verdictUpdate(id);
         QVERIFY2(line.endsWith("round 1 of 1 by Reviewer: findings (1 High, 0 Medium, 0 Low, "

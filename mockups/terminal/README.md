@@ -33,6 +33,8 @@ What the mock owns:
   parentheses and a dot for uncommitted changes; its tooltip has the full path. A folder outside any
   repository keeps its name and a renamed tab shows only its own title. File > New Tab in Worktree
   lists the repository's worktrees; the tab's context menu adds Copy Path and Reveal in Finder;
+- the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
+  with made-up processes; its signals ask first and change only the made-up list;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -71,6 +73,7 @@ FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
+FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
 `--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the
