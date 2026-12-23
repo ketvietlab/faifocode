@@ -1245,6 +1245,9 @@ knows nothing about agents.
   was used.
 - Quoted output is limited to 64 KiB. A longer one keeps its first 16 KiB and last 48 KiB, and the
   attachment and its card say that the middle was left out.
+- It is sent as any other text file is, inside the quoted block described above, so output that
+  imitates a closing tag stays inside. This marks the text clearly as data; it cannot guarantee that a
+  model never follows it.
 - The card opens a preview with exactly the text the agent gets, so the user can look for secrets
   before sending. Output is never logged. The file is readable only by the user, and the settings that
   keep a draft hold its path but not the command.

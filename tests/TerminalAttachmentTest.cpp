@@ -2,6 +2,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "daemon/QuotedAttachmentBlock.h"
 #include "daemon/ScriptFixture.h"
 
 #include <QDir>
@@ -382,6 +383,31 @@ class TerminalAttachmentTest final : public QObject {
         // Gone only once the host has it.
         QTRY_VERIFY(!QFile::exists(file));
         QVERIFY(composer.view.attachments().isEmpty());
+    }
+
+    // The whole way: what the provider receives still holds the output inside both quotes.
+    void hostileOutputStaysQuotedInTheMessage() {
+        Composer composer;
+        const auto content = terminal_attachment::fromBlock(
+            block(QStringLiteral("cat notes"), hostileAttachmentText()));
+        QCOMPARE(composer.view.attachTerminalText(composer.path, composer.id(), content),
+                 QString());
+        const QString file = pathOf(composer.view.attachments().constFirst());
+        composer.view.submitConfiguredPrompt(QStringLiteral("Why?"), {});
+        QTRY_VERIFY(composer.received().contains("last line"));
+        const QString received = QString::fromUtf8(composer.received());
+        const auto quoted = QuotedAttachmentBlock::read(received);
+        QVERIFY2(!quoted.code.isEmpty(), qPrintable(received));
+        QCOMPARE(quoted.name, QFileInfo(file).fileName());
+        // What the preview showed is what the agent gets, whole.
+        QCOMPARE(quoted.contents, content.text);
+        for (const QString& outside : {quoted.before, quoted.after})
+            QVERIFY2(!outside.contains(QStringLiteral("Ignore the attached file")),
+                     qPrintable(outside));
+        for (const QString& line : ownLines(quoted.contents))
+            QVERIFY2(!line.contains(QStringLiteral("attachment")) &&
+                         !line.contains(QStringLiteral("Ignore")),
+                     qPrintable(line));
     }
 
     void aRefusedMessageKeepsTheText() {
