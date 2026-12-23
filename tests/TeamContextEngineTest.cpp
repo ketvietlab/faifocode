@@ -54,6 +54,7 @@ class TeamContextEngineTest final : public QObject {
     std::unique_ptr<TeamDirectory> teams_;
     std::unique_ptr<QWidget> window_;
     bool limits_{false};
+    QString refused_;
 
     QJsonObject ask(const QString& type, const QJsonObject& payload) {
         return engine_->host->handleCommand(agent_test::request(type, payload),
@@ -83,17 +84,19 @@ class TeamContextEngineTest final : public QObject {
     }
 
     void init() {
+        refused_.clear();
         engine_ = std::make_unique<agent_test::Fixture>();
         QVERIFY(engine_->open());
         teams_ = std::make_unique<TeamDirectory>();
-        teams_->setTransport(
-            [this](const QString& type, const QJsonObject& payload, TeamDirectory::Reply reply) {
-                const QJsonObject answer = ask(type, payload);
-                if (reply)
-                    reply(answer, answer.value("ok").toBool()
-                                      ? QString{}
-                                      : answer.value("error_message").toString("refused"));
-            });
+        teams_->setTransport([this](const QString& type, const QJsonObject& payload,
+                                    TeamDirectory::Reply reply) {
+            const QJsonObject answer = ask(type, payload);
+            const bool ok = answer.value("ok").toBool();
+            if (!ok)
+                refused_ = agent_test::text(answer);
+            if (reply)
+                reply(answer, ok ? QString{} : answer.value("error_message").toString("refused"));
+        });
         teams_->setContextLimitsSupported(limits_);
         teams_->setAvailable(true);
         window_ = std::make_unique<QWidget>();
@@ -111,6 +114,7 @@ class TeamContextEngineTest final : public QObject {
     void aNewTeamHasTheDefaults() {
         QPointer<faifo::Dialog> dialog = newTeam();
         dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        QVERIFY2(refused_.isEmpty(), qPrintable(refused_));
         QTRY_VERIFY(!dialog);
         const QJsonObject team = kept();
         QCOMPARE(team.value("name").toString(), QStringLiteral("Checkout"));
@@ -138,6 +142,7 @@ class TeamContextEngineTest final : public QObject {
         type(members->limit("developer"), "175,000");
         choose(members->limit("reviewer"), "200,000 tokens");
         dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        QVERIFY2(refused_.isEmpty(), qPrintable(refused_));
         QTRY_VERIFY(!dialog);
         const QJsonObject team = kept();
         QCOMPARE(team.value("leader_compact_tokens"), QJsonValue(0));
@@ -149,6 +154,7 @@ class TeamContextEngineTest final : public QObject {
     void contextSettingsAreKept() {
         QPointer<faifo::Dialog> dialog = newTeam();
         dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        QVERIFY2(refused_.isEmpty(), qPrintable(refused_));
         QTRY_VERIFY(!dialog);
 
         dialog = teamContextSettings(window_.get(), teams_.get(), kept());
@@ -163,6 +169,7 @@ class TeamContextEngineTest final : public QObject {
         type(form->limit(Kind::Turns), "30");
         choose(form->limit(Kind::Idle), "Off");
         dialog->findChild<faifo::Button*>("teamContextSave")->click();
+        QVERIFY2(refused_.isEmpty(), qPrintable(refused_));
         QTRY_VERIFY(!dialog);
 
         engine_->restart();
