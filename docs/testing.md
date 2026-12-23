@@ -1,5 +1,81 @@
 # Testing
 
+## When to run what
+
+These rules say when to run a check and how to read a failure. They remove no check: what
+a change must pass is still [Minimum verification](#minimum-verification) and `AGENTS.md`.
+Before you investigate a failure, look it up in [Known test failures](known-test-failures.md);
+rule 3 still applies to a failure listed there.
+
+1. **Run related tests while you edit, and the full matrix once, on the final commit.**
+   The matrix is everything the change must pass, including the Lite suite for `core/`. If a
+   later commit changes only tests or documentation, run what it changed and say in the pull
+   request which results you reuse and the commit they come from. A later commit that changes
+   anything else needs the affected checks again.
+2. **When the integration branch moves after that run, check the overlap.** If it merges
+   without conflicts and touches different code, make a trial merge, build it and run the
+   related tests. If there is a conflict, or both sides changed the same code, rerun the
+   checks for the affected part on the merged result.
+3. **Show that a regression test fails on the old code, and compare every remaining failure
+   with the base.** Run the failing test on the base commit under the same conditions
+   (machine or runner image, build type, environment, load, alone or in a suite) and give the
+   run counts for both sides, such as "5 of 17 on the base, 6 of 17 here". One pass does not
+   clear a failure, and one failure on the base does not explain an intermittent one. Repeat
+   the failing test, not the whole suite.
+4. **Code that reads text written by an agent must block when it does not understand it.**
+   Agents vary wording, Markdown, JSON layout and line breaks, so a few hand-picked examples
+   are not enough. Generate the test cases by combining those variations, and run at least one
+   test through the actual tool the agent calls. See `faifocode_team_severities_tests`
+   for wordings that must block a review, and its `theToolTakesOnlyANoteAsTheRecord` for a
+   test that goes through `team_task_update`.
+
+### Split the agent workspace test
+
+`faifocode_agent_tests` is one program with more than 200 test functions. Alone on macOS it
+takes 7 to 16 minutes, and on a busy machine it can pass 20. To finish sooner, build
+`dev` and run it in three parts from the repository root (tried on macOS, not yet on Linux):
+
+```sh
+AGENT_TESTS=${AGENT_TESTS:-build/dev/faifocode_agent_tests}
+OUT=$(mktemp -d)
+# compactCodeBlocks fails unless weeklyLimitFooter runs before it, so that pair goes first.
+{
+  printf '%s\n' weeklyLimitFooter compactCodeBlocks
+  QT_QPA_PLATFORM=offscreen "$AGENT_TESTS" -functions | sed 's/()$//' |
+    grep -vxE 'weeklyLimitFooter|compactCodeBlocks'
+} > "$OUT/functions"
+for PART in 1 2 3; do
+  (
+    export QT_QPA_PLATFORM=offscreen FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1
+    export FAIFOCODE_BROWSER_TOOLS_CONFIG="$OUT/browser-$PART.json"
+    export FAIFOCODE_COMPUTER_TOOLS_CONFIG="$OUT/computer-$PART.json"
+    export FAIFOCODE_COMPUTER_DIR="$OUT/computer-$PART"
+    "$AGENT_TESTS" $(awk -v part="$PART" '{ line[NR] = $0 }
+      END { for (i = 1; i <= NR; i++) if (int((i - 1) * 3 / NR) + 1 == part) print line[i] }' \
+      "$OUT/functions") > "$OUT/part-$PART.log" 2>&1
+    echo "part $PART: exit $?"
+  ) &
+done
+wait
+grep -hE '^(FAIL!|Totals)' "$OUT"/part-*.log
+echo "Logs: $OUT"
+```
+
+Tried on a busy Mac, the parts took 383, 161 and 130 seconds, so the whole program finished in
+under 7 minutes instead of about 11, with no false failure.
+
+The run passes when all three parts report `exit 0` and there are three `Totals` lines. A
+missing `Totals` line means that part crashed or was stopped.
+
+Four cases fail falsely in a split made another way:
+
+- `compactCodeBlocks`, rows `dark-wide`, `dark-narrow` and `light-wide`, when no earlier
+  function prepares it. The command above keeps it behind one that does.
+- `builtInBrowserSkillFollowsBrowserTools`, when `FAIFOCODE_BROWSER_TOOLS_CONFIG` is not set.
+  `ctest` sets it, and so does the command above.
+
+If any other case fails only in a split, treat it as a real failure until rule 3 says otherwise.
+
 ## Default suite
 
 The default suite is deterministic, headless, and must not consume model quota:
@@ -277,12 +353,18 @@ exceed their wait windows when it competes with the rest of the suite.
 
 macOS also runs `faifocode_terminal_app_tests`,
 `faifocode_terminal_profile_app_tests`,
-`faifocode_terminal_inspector_tests`, the split pane tests
-(`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
-`faifocode_terminal_pane_window_tests`) and
-`faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms.
-The last one counts fake secure input calls and never turns the real one on. Run
-the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+`faifocode_terminal_inspector_tests`, the tab label tests
+(`faifocode_terminal_tab_label_tests`, `faifocode_terminal_location_app_tests`), the split pane
+tests (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
+`faifocode_terminal_pane_window_tests`), the window group tests
+(`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`), the Resume
+tests (`faifocode_terminal_resume_files_tests`, `faifocode_terminal_resume_tests`),
+`faifocode_terminal_scripting_tests` and
+`faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms. The last one
+counts fake secure input calls and never turns the real one on. The scripting tests run real
+AppleScript that their process sends to itself, which needs no Automation permission; control
+from another app has to be checked by hand. Run the suite there with
+`QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and
@@ -408,6 +490,8 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Desktop job peer sessions | `faifocode_peer_output_tests`, `faifocode_peer_session_link_tests`, `faifocode_peer_session_job_tests`, `faifocode_peer_session_output_tests`, `faifocode_peer_session_runner_tests`, `faifocode_job_peer_clock_tests`, `faifocode_remote_output_spool_tests`, `faifocode_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
 | Editor hover | `faifocode_hover_content_tests`, `faifocode_declaration_index_tests`, `faifocode_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
 | Terminal marks and bookmarks | `faifocode_terminal_bookmarks_tests` (Lite), `faifocode_terminal_app_tests` (macOS) | Mark, unmark, prompt marks, bookmarks, jumps, select and clear between marks, save and restore; marks keep their text through trimming, resize and random output; FaifoTerm menu shortcuts and the name dialog |
+| Terminal window groups | `faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests` (macOS) | A version 1 file that must keep opening, damaged, oversized and newer files, the copy before a change, limits, and windows placed on other screens; saving, replacing, renaming, deleting and opening groups offscreen with real shells, a missing folder, a deleted profile and the startup group, in a temporary folder |
+| Terminal Resume | `faifocode_terminal_saved_text_tests`; `faifocode_terminal_resume_files_tests`, `faifocode_terminal_resume_tests` (macOS) | Text, wide characters, hidden text and marks saved and printed again, control characters in an edited file; file permissions, limits, damaged and newer files, names that are not UUIDs; windows restored offscreen, no write from output, a cancelled quit, a crash while restoring, a second process, and every action that deletes text |
 | Scheme consumer adapters | `faifocode_scheme_consumer_tests` (Lite) | Lexilla role/font style mapping, editor state parity and buffer/selection/undo preservation, terminal ANSI replacement and screen/selection preservation |
 | Image tabs | `faifocode_image_view_tests`, `faifocode_lite_window_tests` (Lite) | Only decodable images open as pictures (text and a broken `.png` stay text; SVG included); caption with pixel size, format and file size; an SVG reports its own size; a failed load keeps the previous picture; a large picture fits the tab and a small one is never enlarged; zoom, actual size and fit; reload when the file changes on disk; the theme switches live; the Lite window opens an image in one tab and focuses it when opened again |
 | Theme selection store | `faifocode_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
@@ -665,6 +749,19 @@ when the process exits immediately after readiness. Invalid-output repair starts
 a fresh owned runtime. These cases do not opt into a real CLI, renderer or
 provider. Header changes require the full Pro matrix; keep the existing real
 KetAtlas lane opt-in and report its skip separately.
+
+## Usage card and the team's context limits
+
+`knowsTheLimitTheEngineApplies` in `faifocode_team_context_settings_tests` lists the limit each role
+is held to for default, typed, Native and missing fields under every `context_reset` rule, and a
+reviewer's while its context belongs to an unfinished task. The daemon's side of that is
+`theReadModelNamesAReviewersUnfinishedTask` in `faifocode_team_context_reset_tests` and the `never`
+rows of `aReviewerOnlyCompactsItsCurrentUnfinishedTask` in `faifocode_idle_compaction_tests`.
+`usageNamesTheTeamMembersLimit` and `usageFollowsTheTeamsLimit` in `faifocode_agent_tests` cover
+the card's text by role, limit and provider, a change while the card is open, another conversation,
+and uncut text in light, dark and at 150% zoom. `theUsageCardFollowsTheTeamsContextLimits` in
+`faifocode_team_sidebar_window_tests` saves Context… in the real window and reads the card, also with
+an engine without the fields. Set `FAIFOCODE_USAGE_LIMIT_CAPTURE` to a local directory for PNGs.
 
 ## New team dialog layout
 
@@ -3108,7 +3205,8 @@ Fixtures follow the daemon rules above: Python provider scripts go through `fixt
 `finalizeScriptFixture()` (`tests/daemon/ScriptFixture.h`), and a fake executable is named `*.exe`.
 A Python fixture's log lines end in `\r\n`. `QSettings()` needs an organization name on Windows, so
 tests that read settings back call `isolateTestSettings()` (`tests/daemon/TestSettings.h`) or set one.
-`faifocode_agent_tests` needs more than 10 minutes on Windows (about 3 minutes elsewhere).
+`faifocode_agent_tests` needs more than 10 minutes on Windows (for macOS times, see
+[Split the agent workspace test](#split-the-agent-workspace-test)).
 
 Last full Windows run (`ctest --test-dir build/dev -j2 --timeout 1200`, 262 tests): 257 pass
 (before the Pro test fixes about 30 of 190 enabled tests failed). Not passing: `faifocode_team_storage_tests`

@@ -345,7 +345,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (`leader_compact_tokens`, `reviewer_compact_tokens`, `context_reset_tokens` for the developers;
   0 is Native, no limit of the team's own) start at 150,000 for the leader and Native for the
   others. Team actions › Context… changes them later with the developers' turns and rest, and can
-  restore the defaults; it says when the team's `context_reset` rule leaves the developers' limits
+  restore the defaults, and the usage card names the limit in effect for the open member; the
+  dialog says when the team's `context_reset` rule leaves the developers' limits
   without effect (`never`) or a change of task without a new context (`threshold`). An engine
   that does not advertise `teams.context_limits/1` still creates and edits teams; both places then
   say that limits are unavailable and send none of the new ones.
@@ -1337,20 +1338,33 @@ the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
 focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
-Titles are not saved yet (#613). Active process and Arguments in a title come from shell
-integration (#602).
+Titles are saved in window groups and across a restart. Active process and
+Arguments in a title come from shell integration (#602).
+
+FaifoTerm saves its open windows as a window group and opens them again (#612), from the Window
+menu or at startup: place, screen, tabs, panes, profiles, folders and titles, without output or
+running commands ([format](decisions/2026-12-23-terminal-window-layout-format.md)).
+
+FaifoTerm reopens its windows after it quits, is updated or crashes (#613), with each terminal's
+text, marks and bookmarks above a new shell in the same folder. Colors and running programs do not
+come back. Settings turns it off, for everything or for the text of one profile; the text stays
+on this computer ([storage](decisions/2026-12-23-terminal-resume-storage.md)).
 
 Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
 Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
 jump, select between marks and clear back to one, in the focused pane. FaifoTerm uses
 macOS Terminal's shortcuts, except for jumping between bookmarks: ⌥⌘↑ and ⌥⌘↓ select a
 pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor's menus hold
-the others. Marks last as long as the session; saving them with a tab's
-text is #613 and marking from shell integration is #603.
+the others. FaifoTerm saves marks with a terminal's text (#613); in the embedded panel they last as
+long as the session. Marking from shell integration is #603.
 
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
+
+FaifoTerm can be scripted with AppleScript on macOS (#616), and from Shortcuts through its Run
+AppleScript action: windows, tabs, panes, commands and window groups
+([guide](terminal-automation.md)). It has no actions of its own in Shortcuts (App Intents).
 
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI

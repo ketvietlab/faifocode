@@ -655,6 +655,9 @@ class IdleCompactionTest final : public QObject {
         QTest::newRow("post-turn native") << QString("in_review") << false << true << 0;
         QTest::newRow("post-turn below") << QString("in_review") << false << true << 300000;
         QTest::newRow("post-turn switched") << QString("in_review") << true << true << 150000;
+        // The context was tied to the task before the team changed to `never`.
+        QTest::newRow("post-turn never") << QString("in_review") << false << true << 150000;
+        QTest::newRow("post-turn never done") << QString("done") << false << true << 150000;
     }
 
     void aReviewerOnlyCompactsItsCurrentUnfinishedTask() {
@@ -692,6 +695,8 @@ class IdleCompactionTest final : public QObject {
         const auto revision = document.value("revision").toInteger();
         document.insert("revision", revision + 1);
         document.insert("tasks", QJsonArray{QJsonObject{{"id", "T-1"}, {"state", state}}});
+        if (QByteArray(QTest::currentDataTag()).contains("never"))
+            document.insert("context_reset", "never");
         document.remove("reviewer_compact_tokens");
         if (limit >= 0)
             document.insert("reviewer_compact_tokens", limit);
@@ -702,6 +707,12 @@ class IdleCompactionTest final : public QObject {
         run.fixture.host->setClockForTest([&run] { return base.addSecs(run.minutes * 60); });
         auto* coordinator = run.fixture.host->findChild<teams::TeamCoordinator*>();
         QVERIFY(coordinator);
+        // What the usage card reads agrees with what the daemon does below.
+        for (const auto& value :
+             coordinator->directoryJson(*coordinator->team(teamId)).value("members").toArray())
+            if (value.toObject().value("session_id") == reviewer)
+                QCOMPARE(value.toObject().value("unfinished_review_task").toString(),
+                         state == "done" ? QString{} : QStringLiteral("T-1"));
         const auto switchTask = [coordinator, reviewer, thread] {
             coordinator->noteContextReset(reviewer, {.next = {.task = "T-2", .thread = thread}});
         };

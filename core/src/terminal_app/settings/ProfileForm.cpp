@@ -79,7 +79,10 @@ ProfileForm::ProfileForm(QWidget* parent)
       cursor_(new faifo::SegmentedControl(
           {QStringLiteral("Block"), QStringLiteral("Bar"), QStringLiteral("Underline")}, this)),
       blink_(new faifo::Checkbox(QStringLiteral("Blink"), this)),
-      scrollback_(new faifo::Select(this)), command_(new faifo::TextField(this)),
+      scrollback_(new faifo::Select(this)),
+      restoreScrollback_(
+          new faifo::Checkbox(QStringLiteral("Bring the text back with the window"), this)),
+      command_(new faifo::TextField(this)),
       folder_(
           select({{QStringLiteral("Same as the current tab"), int(TerminalStartFolder::CurrentTab)},
                   {QStringLiteral("Home"), int(TerminalStartFolder::Home)},
@@ -128,6 +131,10 @@ ProfileForm::ProfileForm(QWidget* parent)
     for (const int lines : {1000, 5000, 10000, 20000, 50000})
         scrollback_->addItem(QStringLiteral("%1 lines").arg(QLocale().toString(lines)), lines);
     addRow(QStringLiteral("Scrollback"), scrollback_);
+    restoreScrollback_->setObjectName(QStringLiteral("restoreScrollbackCheckbox"));
+    addRow(QStringLiteral("Restore scrollback"), restoreScrollback_,
+           QStringLiteral("When FaifoTerm reopens its windows. Turning it off deletes the text "
+                          "saved for this profile."));
     command_->setPlaceholderText(QStringLiteral("Login shell"));
     addRow(QStringLiteral("Shell or command"), command_,
            QStringLiteral("Runs when a tab opens. A running tab uses it from the next restart."));
@@ -153,6 +160,7 @@ ProfileForm::ProfileForm(QWidget* parent)
         connect(box, &QComboBox::currentIndexChanged, this, &ProfileForm::save);
     connect(cursor_, &faifo::SegmentedControl::currentChanged, this, &ProfileForm::save);
     connect(blink_, &QAbstractButton::toggled, this, &ProfileForm::save);
+    connect(restoreScrollback_, &QAbstractButton::toggled, this, &ProfileForm::save);
     connect(environment_, &faifo::TextArea::textChanged, this, &ProfileForm::save);
     connect(isDefault_, &QAbstractButton::toggled, this, [this](const bool on) {
         if (on && !showing_)
@@ -241,6 +249,7 @@ void ProfileForm::display(const TerminalProfile& profile) {
     blink_->setChecked(profile.cursorBlink);
     selectValue(scrollback_, profile.scrollbackLines,
                 QStringLiteral("%1 lines").arg(QLocale().toString(profile.scrollbackLines)));
+    restoreScrollback_->setChecked(profile.restoreScrollback);
     if (command_->text() != profile.launch.command)
         command_->setText(profile.launch.command);
     selectValue(folder_, int(profile.startFolder), {});
@@ -293,6 +302,7 @@ void ProfileForm::save() {
     profile.cursorShape = TerminalCursorShape(cursor_->currentIndex());
     profile.cursorBlink = blink_->isChecked();
     profile.scrollbackLines = scrollback_->currentData().toInt();
+    profile.restoreScrollback = restoreScrollback_->isChecked();
     profile.launch.command = command_->text().trimmed();
     profile.startFolder = TerminalStartFolder(folder_->currentData().toInt());
     profile.customFolder = customFolder_->text().trimmed();

@@ -3,6 +3,7 @@
 
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
+#include "teams/TeamContextReset.h"
 #include "teams/TeamStart.h"
 
 #include <QTimer>
@@ -331,6 +332,11 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             entry.insert(QStringLiteral("model"), conversation->model);
             entry.insert(QStringLiteral("effort"), conversation->effort);
             entry.insert(QStringLiteral("idle"), conversation->idle);
+            // Whether the reviewers' limit applies under `never`, where not every review has it.
+            if (const QString task = context_reset::unfinishedReviewTask(team, member.sessionId,
+                                                                         conversation->thread);
+                !task.isEmpty())
+                entry.insert(QStringLiteral("unfinished_review_task"), task);
         }
         QString current;
         for (const Task& task : team.tasks)

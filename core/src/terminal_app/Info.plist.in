@@ -26,6 +26,10 @@
     <string>public.app-category.developer-tools</string>
     <key>LSHasLocalizedDisplayName</key>
     <true/>
+    <key>NSAppleScriptEnabled</key>
+    <true/>
+    <key>OSAScriptingDefinition</key>
+    <string>FaifoTerm.sdef</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>CFBundleDocumentTypes</key>

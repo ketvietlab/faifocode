@@ -43,6 +43,8 @@ enable without its disable leaves the whole session in secure input.
 - FaifoComputer already refuses `type` and `key` during secure input (ADR 0030). Its Esc
   event tap does not see keys either, so while FaifoTerm holds secure input and is in front,
   stop a computer use turn from FaifoCode instead of with Esc.
+- AppleScript is not keyboard input. An app that macOS lets control FaifoTerm can still read a tab
+  and run a command in it ([automation](2026-12-23-terminal-automation.md)). The help says so.
 - It protects the keyboard only. Text on screen, scrollback, the clipboard and the shell's own
   history are as visible as before, and so is input to a process that already controls the shell.
 - A crash or a kill runs no release, so this design covers only a normal exit. On macOS 27.2.1
