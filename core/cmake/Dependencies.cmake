@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG a8c0eac0a6d9a9e709c310907311026e269b413d # FaifoQt: no black corners around popups on Windows (PR #80)
+    GIT_TAG e2700f1ccaa3250ce971804e6f9adef83fbdd57a # FaifoQt: the bell icon (PR #81)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
