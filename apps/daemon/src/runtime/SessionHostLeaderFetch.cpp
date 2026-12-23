@@ -8,7 +8,27 @@
 #include <QFileInfo>
 #include <QPointer>
 
+#include <utility>
+
 namespace faifocode::daemon {
+namespace {
+
+// The checkouts `directory` is in: a job may work below the root of its checkout, or in a
+// repository inside another one.
+QSet<QString> checkoutsOf(const QString& directory) {
+    QSet<QString> paths;
+    const QString path = QFileInfo(directory).canonicalFilePath();
+    if (path.isEmpty())
+        return paths;
+    QDir folder(path);
+    do {
+        if (folder.exists(QStringLiteral(".git")))
+            paths.insert(folder.path());
+    } while (folder.cdUp());
+    return paths;
+}
+
+} // namespace
 
 QSet<QString> SessionHost::busyIntegrationCheckouts() const {
     QSet<QString> paths;
@@ -29,18 +49,39 @@ QSet<QString> SessionHost::checkoutsInUse() const {
             paths.insert(session.stored.worktreePath);
         return paths;
     }
-    for (const auto& directory : *directories) {
-        const QString path = QFileInfo(directory).canonicalFilePath();
-        if (path.isEmpty())
-            continue;
-        // A job may work below the root of its checkout, or in a repository inside another one.
-        QDir folder(path);
-        do {
-            if (folder.exists(QStringLiteral(".git")))
-                paths.insert(folder.path());
-        } while (folder.cdUp());
-    }
+    for (const auto& directory : *directories)
+        paths.unite(checkoutsOf(directory));
     return paths;
+}
+
+std::shared_ptr<const CheckoutUse> SessionHost::checkoutUse() {
+    checkoutUses_.removeIf([](const auto& use) { return use.expired(); });
+    auto use = std::make_shared<const CheckoutUse>(checkoutsInUse());
+    checkoutUses_.append(use);
+    return use;
+}
+
+bool SessionHost::waitForCheckoutMove(const QString& directory, std::function<void()> start) {
+    checkoutUses_.removeIf([](const auto& use) { return use.expired(); });
+    if (checkoutUses_.isEmpty())
+        return false;
+    const auto checkouts = checkoutsOf(directory);
+    const auto moved = [guard = QPointer<SessionHost>(this), directory, start = std::move(start)] {
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, directory, start] {
+                // Another checkout around it may be moving too.
+                if (!guard->waitForCheckoutMove(directory, start))
+                    start();
+            },
+            Qt::QueuedConnection);
+    };
+    // Every Git that may move them later leaves them alone; only the first one wakes the work.
+    bool waits = false;
+    for (const auto& known : std::as_const(checkoutUses_))
+        if (const auto use = known.lock())
+            waits = use->enter(checkouts, waits ? std::function<void()>([] {}) : moved) || waits;
+    return waits;
 }
 
 void SessionHost::fetchLeaderIntegration(const QString& sessionId, const bool again) {
@@ -82,13 +123,12 @@ void SessionHost::fetchLeaderIntegration(const QString& sessionId, const bool ag
                     return;
                 }
                 // Asked now: a turn or a job may have started while the remote answered.
-                guard->integrationFetches_.start(
-                    [guard, key, scope, busy = guard->checkoutsInUse()] {
-                        (void)team_git::syncLocalIntegration(scope, busy);
-                        QMetaObject::invokeMethod(
-                            guard, [guard, key, scope] { guard->finishLeaderFetch(key, scope); },
-                            Qt::QueuedConnection);
-                    });
+                guard->integrationFetches_.start([guard, key, scope, busy = guard->checkoutUse()] {
+                    (void)team_git::syncLocalIntegration(scope, *busy);
+                    QMetaObject::invokeMethod(
+                        guard, [guard, key, scope] { guard->finishLeaderFetch(key, scope); },
+                        Qt::QueuedConnection);
+                });
             },
             Qt::QueuedConnection);
     });

@@ -44,6 +44,7 @@ class ClaudeAccountUsage;
 class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
+class CheckoutUse;
 class ManagedTaskBridge;
 class OwnerWorkspaceSearch;
 namespace team_git {
@@ -479,6 +480,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Where a turn or a managed job runs: their files stay as they are. A job does not hold a
     // turn back, so it does not make a leader busy.
     [[nodiscard]] QSet<QString> checkoutsInUse() const;
+    // The same for Git that moves a checkout later, on another thread: turns and jobs that start
+    // while it is held are added to it.
+    [[nodiscard]] std::shared_ptr<const CheckoutUse> checkoutUse();
+    // Asked by a turn or job right before it starts in `directory`, whose checkout then stays as
+    // it is. True when Git is moving that checkout now: `start` is called once it is done.
+    [[nodiscard]] bool waitForCheckoutMove(const QString& directory, std::function<void()> start);
+    QList<std::weak_ptr<const CheckoutUse>> checkoutUses_;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
     void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);

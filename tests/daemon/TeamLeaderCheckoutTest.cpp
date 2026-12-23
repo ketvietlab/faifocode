@@ -24,6 +24,8 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <atomic>
+#include <thread>
 
 using namespace agent_test;
 using faifocode::daemon::team_git::output;
@@ -247,6 +249,53 @@ QJsonObject switchTo(Fixture& fixture, const QString& sessionId, const QString& 
         "desktop-test");
 }
 
+// A managed job of the leader's in `folder`, which works until the test lets it end.
+struct LeaderJob final {
+    Fixture& fixture;
+    QString leader;
+    QString gate = fixture.directory.filePath("job-may-end");
+    QString id;
+
+    LeaderJob(Fixture& host, const QString& leaderId) : fixture(host), leader(leaderId) {}
+    ~LeaderJob() { end(); }
+    LeaderJob(const LeaderJob&) = delete;
+    LeaderJob& operator=(const LeaderJob&) = delete;
+
+    QJsonObject command(const QString& type, const QJsonObject& payload) const {
+        const auto reply = std::make_shared<std::optional<QJsonObject>>();
+        fixture.host->handleCommandDeferred(
+            request(type, payload, leader, 1), "desktop-test",
+            [reply](const QJsonObject& result) { *reply = result; });
+        return QTest::qWaitFor([&] { return reply->has_value(); }, 20000) ? **reply : QJsonObject{};
+    }
+    void start(const QString& folder) {
+        const auto started = command(
+            "session.task.start",
+            {{"client_request_id", "build"},
+             {"kind", "process"},
+             {"title", "Build"},
+             {"timeout_ms", 120000},
+             {"execution_spec",
+              QJsonObject{{"argv", task_commands::script(
+                                       "while [ ! -e '" + gate + "' ]; do sleep 0.05; done", {})},
+                          {"cwd", folder},
+                          {"env_delta", QJsonObject{}}}}});
+        QVERIFY2(started.value("ok").toBool(), qPrintable(text(started)));
+        id = started.value("task").toObject().value("task_id").toString();
+    }
+    QString state() const {
+        return command("session.task.get", {{"task_id", id}})
+            .value("task")
+            .toObject()
+            .value("state")
+            .toString();
+    }
+    void end() const {
+        QFile file(gate);
+        (void)file.open(QIODevice::WriteOnly);
+    }
+};
+
 } // namespace
 
 class TeamLeaderCheckoutTest final : public QObject {
@@ -280,7 +329,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(second.error.isEmpty(), qPrintable(second.error));
         QVERIFY(second.worktree != initial.worktree);
         QVERIFY(!team_git::isPlanningCheckout(team, round, second.worktree));
-        QVERIFY(!team_git::preparePlanningCheckout(team, round, repository, {initial.worktree})
+        QVERIFY(!team_git::preparePlanningCheckout(team, round, repository,
+                                                   QSet<QString>{initial.worktree})
                      .error.isEmpty());
 
         commitFile(repository, "advance.txt", "integration");
@@ -1778,46 +1828,15 @@ class TeamLeaderCheckoutTest final : public QObject {
         // Below the root of the checkout, as a build is.
         const QString folder = QDir(checkout).filePath("build");
         QVERIFY(QDir().mkpath(folder));
-        const QString gate = fixture.directory.filePath("job-may-end");
-        const auto finish = qScopeGuard([&] {
-            QFile file(gate);
-            (void)file.open(QIODevice::WriteOnly);
-        });
-        const auto command = [&](const QString& type, const QJsonObject& payload) {
-            const auto reply = std::make_shared<std::optional<QJsonObject>>();
-            fixture.host->handleCommandDeferred(
-                request(type, payload, leader, 1), "desktop-test",
-                [reply](const QJsonObject& result) { *reply = result; });
-            return QTest::qWaitFor([&] { return reply->has_value(); }, 20000) ? **reply
-                                                                              : QJsonObject{};
-        };
+        LeaderJob job(fixture, leader);
         // The fetch is held first, so the job starts while the remote answers.
         commitFile(publisher, "merged", "merged");
         git(publisher, {"push", "-q", "origin", "release/team"});
         steered.hold("fetch");
         syncIntegration(fixture);
         QTRY_VERIFY(steered.started("fetch"));
-        const auto started = command(
-            "session.task.start",
-            {{"client_request_id", "build"},
-             {"kind", "process"},
-             {"title", "Build"},
-             {"timeout_ms", 120000},
-             {"execution_spec",
-              QJsonObject{{"argv", task_commands::script(
-                                       "while [ ! -e '" + gate + "' ]; do sleep 0.05; done", {})},
-                          {"cwd", folder},
-                          {"env_delta", QJsonObject{}}}}});
-        QVERIFY2(started.value("ok").toBool(), qPrintable(text(started)));
-        const QString job = started.value("task").toObject().value("task_id").toString();
-        const auto state = [&] {
-            return command("session.task.get", {{"task_id", job}})
-                .value("task")
-                .toObject()
-                .value("state")
-                .toString();
-        };
-        QTRY_COMPARE_WITH_TIMEOUT(state(), QStringLiteral("running"), 20000);
+        job.start(folder);
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("running"), 20000);
 
         steered.release("fetch");
         QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
@@ -1831,22 +1850,232 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 2, 20000);
         QVERIFY(logText(fixture.claudeLog).contains("a later turn updates it"));
-        QCOMPARE(state(), QStringLiteral("running"));
+        QCOMPARE(job.state(), QStringLiteral("running"));
         const auto fetches = steered.runs("fetch");
         QTRY_VERIFY((syncIntegration(fixture), steered.runs("fetch") > fetches));
         QTest::qWait(1000);
         QCOMPARE(ref(checkout, "HEAD"), before);
         QVERIFY(!QFileInfo::exists(QDir(checkout).filePath("merged")));
 
-        QFile file(gate);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QTRY_COMPARE_WITH_TIMEOUT(state(), QStringLiteral("completed"), 20000);
+        job.end();
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("completed"), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(
             (syncIntegration(fixture), ref(checkout, "HEAD") == ref(publisher, "HEAD")), 20000);
         QVERIFY(QFileInfo::exists(QDir(checkout).filePath("merged")));
         QTRY_COMPARE(fixture.count(leader, "conversation.checkout_ready"), 1);
         QVERIFY(!steered.overlapped());
 #endif
+    }
+
+    // The team chose another integration branch, and a job starts while the fetch for it is out:
+    // the leader's turn runs beside the job on the files the job started with.
+    void aJobStartedDuringAnIntegrationChangeKeepsTheCheckout() {
+#ifdef Q_OS_WIN
+        QSKIP("The fixture wraps Git with a POSIX shell script.");
+#else
+        REQUIRE_LOCAL_JOBS();
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo, "Ship the cart", false, "full");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+        const QString checkout = initial.worktreePath;
+        const QString before = ref(checkout, "HEAD");
+        commitFile(publisher, "merged", "merged");
+        git(publisher, {"push", "-q", "origin", "HEAD:refs/heads/release/next"});
+        const SteeredGit steered;
+        QVERIFY(steered.installed);
+
+        steered.hold("fetch");
+        const auto updated = fixture.host->handleCommand(
+            request("team.update",
+                    {{"team_id", teamIdOf(created)}, {"integration_branch", "release/next"}}),
+            "desktop-test");
+        QVERIFY2(updated.value("ok").toBool(), qPrintable(text(updated)));
+        const auto reply =
+            sendTurn(fixture, turnRequest(leader, "Check the checkout", initial.contextRevision));
+        QTRY_VERIFY(steered.started("fetch"));
+        QVERIFY(!reply->has_value());
+        LeaderJob job(fixture, leader);
+        job.start(checkout);
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("running"), 20000);
+
+        steered.release("fetch");
+        QTRY_VERIFY_WITH_TIMEOUT(reply->has_value(), 20000);
+        QVERIFY2((*reply)->value("ok").toBool(), qPrintable(text(**reply)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 2, 20000);
+        QCOMPARE(job.state(), QStringLiteral("running"));
+        QCOMPARE(ref(checkout, "HEAD"), before);
+        QVERIFY(!QFileInfo::exists(QDir(checkout).filePath("merged")));
+        QVERIFY(logText(fixture.claudeLog).contains("a later turn updates it"));
+
+        job.end();
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("completed"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (syncIntegration(fixture), ref(checkout, "HEAD") == ref(publisher, "HEAD")), 20000);
+        QVERIFY(QFileInfo::exists(QDir(checkout).filePath("merged")));
+        QVERIFY(!steered.overlapped());
+#endif
+    }
+
+    // Git is already moving the leader's checkout when a job and another conversation's turn are
+    // to start in it. Both are accepted at once and start only after the move, on its files.
+    void workWaitsForACheckoutThatIsMoving() {
+#ifdef Q_OS_WIN
+        QSKIP("The fixture wraps Git with a POSIX shell script.");
+#else
+        REQUIRE_LOCAL_JOBS();
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo, "Ship the cart", false, "full");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+        const QString checkout = initial.worktreePath;
+        const QString before = ref(checkout, "HEAD");
+        const QString other = fixture.start("claude", "Look around");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(other, "turn.completed"), 1, 20000);
+        const auto switched = switchTo(fixture, other, checkout);
+        QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
+        commitFile(publisher, "merged", "merged");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        git(repo, {"fetch", "-q", "origin", "+release/team:refs/remotes/origin/release/team"});
+        const SteeredGit steered;
+        QVERIFY(steered.installed);
+
+        steered.hold("write");
+        const auto reply =
+            sendTurn(fixture, turnRequest(leader, "Check the checkout", initial.contextRevision));
+        QTRY_VERIFY(steered.started("write"));
+        LeaderJob job(fixture, leader);
+        job.start(checkout);
+        const auto beside = sendTurn(
+            fixture, turnRequest(other, "Look again", executionOf(fixture, other).contextRevision));
+        QVERIFY(beside->has_value());
+        QVERIFY2((*beside)->value("ok").toBool(), qPrintable(text(**beside)));
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("starting"), 20000);
+        QTest::qWait(1000);
+        QCOMPARE(job.state(), QStringLiteral("starting"));
+        QCOMPARE(fixture.count(other, "turn.started"), 1);
+        QVERIFY(!reply->has_value());
+        QCOMPARE(ref(checkout, "HEAD"), before);
+
+        steered.release("write");
+        QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("running"), 20000);
+        const QString moved = ref(publisher, "HEAD");
+        QCOMPARE(ref(checkout, "HEAD"), moved);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(other, "turn.completed"), 2, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(reply->has_value(), 20000);
+        QVERIFY2((*reply)->value("ok").toBool(), qPrintable(text(**reply)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 2, 20000);
+
+        // The next integration waits for the job.
+        commitFile(publisher, "later", "later");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        QTRY_VERIFY((syncIntegration(fixture),
+                     ref(repo, "refs/remotes/origin/release/team") == ref(publisher, "HEAD")));
+        QTest::qWait(1000);
+        QCOMPARE(job.state(), QStringLiteral("running"));
+        QCOMPARE(ref(checkout, "HEAD"), moved);
+        QVERIFY(!steered.overlapped());
+#endif
+    }
+
+    // The Stop of a turn that waits for the move holds: the provider never keeps working on it.
+    void aStoppedTurnDoesNotOutliveTheMove() {
+#ifdef Q_OS_WIN
+        QSKIP("The fixture wraps Git with a POSIX shell script.");
+#else
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+        const QString other = fixture.start("claude", "Look around");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(other, "turn.completed"), 1, 20000);
+        const auto switched = switchTo(fixture, other, initial.worktreePath);
+        QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
+        commitFile(publisher, "merged", "merged");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        git(repo, {"fetch", "-q", "origin", "+release/team:refs/remotes/origin/release/team"});
+        const SteeredGit steered;
+        QVERIFY(steered.installed);
+
+        steered.hold("write");
+        const auto reply =
+            sendTurn(fixture, turnRequest(leader, "Check the checkout", initial.contextRevision));
+        QTRY_VERIFY(steered.started("write"));
+        const auto beside =
+            sendTurn(fixture, turnRequest(other, "please hang",
+                                          executionOf(fixture, other).contextRevision));
+        QVERIFY(beside->has_value());
+        QVERIFY2((*beside)->value("ok").toBool(), qPrintable(text(**beside)));
+        const auto stopped =
+            fixture.host->handleCommand(request("session.interrupt", {}, other, 1), "desktop-test");
+        QVERIFY2(stopped.value("ok").toBool(), qPrintable(text(stopped)));
+        QTest::qWait(500);
+        QCOMPARE(fixture.count(other, "turn.started"), 1);
+
+        steered.release("write");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(other, "turn.completed"), 2, 20000);
+        const auto ended = fixture.payloads(other, "turn.completed").last();
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("reason").toString(), QStringLiteral("user"));
+        QTRY_VERIFY_WITH_TIMEOUT(reply->has_value(), 20000);
+        QVERIFY2((*reply)->value("ok").toBool(), qPrintable(text(**reply)));
+#endif
+    }
+
+    // One lock decides between a move and the work that starts: whichever comes first holds the
+    // other back, also when many threads ask at once.
+    void aMoveAndTheWorkInACheckoutExcludeEachOther() {
+        using faifocode::daemon::CheckoutUse;
+        const CheckoutUse use(QSet<QString>{"/busy"});
+        QVERIFY(!CheckoutUse::Move(use, "/busy").held());
+        int woken = 0;
+        {
+            const CheckoutUse::Move move(use, "/idle");
+            QVERIFY(move.held());
+            QVERIFY(!use.enter({"/elsewhere"}, [&] { woken += 100; }));
+            QVERIFY(use.enter({"/idle", "/around"}, [&] { ++woken; }));
+            QCOMPARE(woken, 0);
+        }
+        QCOMPARE(woken, 1);
+        QVERIFY(!CheckoutUse::Move(use, "/idle").held());
+        QVERIFY(!CheckoutUse::Move(use, "/elsewhere").held());
+
+        for (int round = 0; round < 2000; ++round) {
+            const CheckoutUse shared;
+            std::atomic_bool working{false};
+            std::atomic_bool together{false};
+            std::thread mover([&] {
+                const CheckoutUse::Move move(shared, "/checkout");
+                if (move.held() && working)
+                    together = true;
+            });
+            if (!shared.enter({"/checkout"}, [&] { working = true; }))
+                working = true;
+            mover.join();
+            QVERIFY(!together);
+            QVERIFY(working);
+        }
     }
 
     // A finished task's worktree goes while the daemon fetches the same repository: the removal

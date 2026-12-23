@@ -173,16 +173,18 @@ void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
     (checkoutExists ? leaderCheckouts_ : teamGit_)
         .start([guard = QPointer<SessionHost>(this), preparation, checkoutExists,
                 // A job in a Planning checkout is in nobody's way: nothing updates that one.
-                busy = preparation.round ? busyIntegrationCheckouts() : checkoutsInUse()] {
+                busy = preparation.round
+                           ? std::make_shared<const CheckoutUse>(busyIntegrationCheckouts())
+                           : checkoutUse()] {
             const auto& [sessionId, team, round, branch, previous, generation, revision] =
                 preparation;
             std::optional<team_git::LeaderCheckout> ready;
             if (checkoutExists)
-                ready = round ? team_git::readyPlanningCheckout(team, *round, previous, busy)
-                              : team_git::updateLeaderCheckout(team, previous, busy);
+                ready = round ? team_git::readyPlanningCheckout(team, *round, previous, *busy)
+                              : team_git::updateLeaderCheckout(team, previous, *busy);
             else
-                ready = round ? team_git::preparePlanningCheckout(team, *round, previous, busy)
-                              : team_git::prepareLeaderCheckout(team, previous, busy);
+                ready = round ? team_git::preparePlanningCheckout(team, *round, previous, *busy)
+                              : team_git::prepareLeaderCheckout(team, previous, *busy);
             if (!ready) {
                 QMetaObject::invokeMethod(
                     guard,
@@ -326,12 +328,19 @@ void SessionHost::cleanUnusedLeaderCheckouts() {
         return;
     if (unusedLeaderCheckouts_.isEmpty())
         return;
-    const auto inUse = checkoutsInUse();
+    const auto inUse = checkoutUse();
     for (const auto& path : std::exchange(unusedLeaderCheckouts_, {})) {
-        if (inUse.contains(path)) // A job still works there: a later preparation looks again.
+        if (inUse->contains(path)) // A job still works there: a later preparation looks again.
             unusedLeaderCheckouts_.insert(path);
         else if (conversationsIn(path).isEmpty())
-            teamGit_.start([path] { team_git::removeUnusedLeaderCheckout(path); });
+            teamGit_.start([guard = QPointer<SessionHost>(this), path, inUse] {
+                if (const CheckoutUse::Move removing(*inUse, path); removing.held())
+                    team_git::removeUnusedLeaderCheckout(path);
+                else // Work started there meanwhile.
+                    QMetaObject::invokeMethod(
+                        guard, [guard, path] { guard->unusedLeaderCheckouts_.insert(path); },
+                        Qt::QueuedConnection);
+            });
     }
 }
 

@@ -2,10 +2,10 @@
 
 // What a team asks git (ADR 0114): free functions over copies of a team and its tasks, so a
 // thread other than the session runtime's can run them.
+#include "runtime/CheckoutUse.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QDateTime>
-#include <QSet>
 
 #include <optional>
 
@@ -40,7 +40,7 @@ struct LeaderCheckout {
 // integration branch is fast-forwarded too when that is safe, without holding the leader up.
 // The caller owns turn admission.
 [[nodiscard]] LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
-                                                   const QSet<QString>& busyCheckouts = {});
+                                                   const CheckoutUse& busyCheckouts = {});
 // The same checkout once it is on the leader's branch and follows the integration branch: brings
 // it to what was last fetched and never asks the remote, so a turn does not wait for it. A
 // repository another Git command writes to, a turn or job in `busyCheckouts`, or a failed last
@@ -48,18 +48,18 @@ struct LeaderCheckout {
 // prepareLeaderCheckout.
 [[nodiscard]] std::optional<LeaderCheckout>
 updateLeaderCheckout(const teams::Team& team, const QString& current,
-                     const QSet<QString>& busyCheckouts = {});
+                     const CheckoutUse& busyCheckouts = {});
 // A managed round follows its own ref, not the current integration tip. The expected path is
 // derived locally and verified against Git's linked-checkout metadata and the round marker.
 [[nodiscard]] LeaderCheckout preparePlanningCheckout(const teams::Team& team,
                                                      const teams::planning::Round& round,
                                                      const QString& current,
-                                                     const QSet<QString>& busyCheckouts = {});
+                                                     const CheckoutUse& busyCheckouts = {});
 // The round's registered checkout, without asking the remote for a hosted repository it does not
 // have yet. Nothing when it needs preparePlanningCheckout.
 [[nodiscard]] std::optional<LeaderCheckout>
 readyPlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
-                      const QString& current, const QSet<QString>& busyCheckouts = {});
+                      const QString& current, const CheckoutUse& busyCheckouts = {});
 [[nodiscard]] bool isPlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
                                       const QString& worktree);
 struct PlanningArtifact final {
@@ -82,7 +82,7 @@ void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning
 // Fast-forwards the local integration branch to the origin ref last fetched when that is safe. An
 // empty reason means it is current (or there is no origin).
 [[nodiscard]] QString syncLocalIntegration(const teams::Team& team,
-                                           const QSet<QString>& busyCheckouts = {});
+                                           const CheckoutUse& busyCheckouts = {});
 enum class IntegrationFetch { noOrigin, fetched, failed };
 [[nodiscard]] IntegrationFetch fetchIntegration(const teams::Team& team);
 // How long a checkout answer or a finished fetch counts as the turn's own: it covers an IPC

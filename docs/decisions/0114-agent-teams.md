@@ -70,7 +70,10 @@ and a digest instead of status messages — and leaves messaging as it is.
   fast-forwards it to the integration ref fetched last, on a pool that other teams'
   Git work does not use, and starts the turn. A fetch then runs behind the turn, after
   one that is already running. It moves refs only: a checkout where a turn or a managed job
-  works keeps its files, and gets the new integration before a later turn. A job never holds the
+  works keeps its files, and gets the new integration before a later turn. The move and the
+  start of a turn or job in that checkout exclude each other: work that starts first, even while
+  the remote answers, keeps the move out, and work that comes while Git writes the files is
+  accepted and starts once they are written. A job never holds the
   leader's turn back: that turn runs beside it on the same commits and is told so. The turn input
   names the age of the last fetch, however recent: one from before the user's message may
   miss the merge that message is about. After a

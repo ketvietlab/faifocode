@@ -223,7 +223,7 @@ QString inUse(const QString& branch) {
 // integration branch changed or was rewritten. With `keepLocalChanges`, uncommitted and untracked
 // files stay and move along unless the update would overwrite them, which Git refuses.
 QString fastForward(const QString& checkout, const QString& branch, const QString& commit,
-                    const QString& upstream, const QSet<QString>& busyCheckouts,
+                    const QString& upstream, const CheckoutUse& busyCheckouts,
                     const bool follow = false, const bool keepLocalChanges = false) {
     if (checkoutBranch(checkout) != branch)
         return QStringLiteral("The integration checkout changed branches. Try again.");
@@ -261,7 +261,9 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
                        "%1 has commits outside %2. Publish or reconcile them before syncing.")
                 .arg(branch, upstream);
     }
-    if (busyCheckouts.contains(checkout))
+    // From here to the end no turn or job starts in the checkout.
+    const CheckoutUse::Move moving(busyCheckouts, checkout);
+    if (!moving.held())
         return inUse(branch);
     const auto collision = [&] {
         return QStringLiteral("The uncommitted files%2 on %1 collide with %3. Commit them, move "
@@ -327,7 +329,7 @@ bool isPlanningCheckout(const teams::Team& team, const teams::planning::Round& r
 }
 
 LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
-                                       const QString& current, const QSet<QString>& busyCheckouts) {
+                                       const QString& current, const CheckoutUse& busyCheckouts) {
     const QString path = planningPath(team, round);
     const QString checkout = QFileInfo(current).canonicalFilePath();
     const auto blocked = [](const QString& reason) {
@@ -402,7 +404,7 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
 std::optional<LeaderCheckout> readyPlanningCheckout(const teams::Team& team,
                                                     const teams::planning::Round& round,
                                                     const QString& current,
-                                                    const QSet<QString>& busyCheckouts) {
+                                                    const CheckoutUse& busyCheckouts) {
     const QString path = planningPath(team, round);
     if (QFileInfo(current).canonicalFilePath() != path || busyCheckouts.contains(path) ||
         round.integrationBranch.isEmpty() || round.integrationBranch != team.integrationBranch)
@@ -416,7 +418,7 @@ std::optional<LeaderCheckout> readyPlanningCheckout(const teams::Team& team,
 }
 
 LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
-                                     const QSet<QString>& busyCheckouts) {
+                                     const CheckoutUse& busyCheckouts) {
     const QString& repository = team.repository;
     const QString& integration = team.integrationBranch;
     const auto fetched = fetchIntegration(team);
@@ -531,7 +533,7 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
 }
 
 std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, const QString& current,
-                                                   const QSet<QString>& busyCheckouts) {
+                                                   const CheckoutUse& busyCheckouts) {
     const QString& repository = team.repository;
     const bool planBranch = team.planningPullRequestOpen();
     const QString branch = planBranch ? team.planBranch() : leaderBranch(team.id);
@@ -595,7 +597,7 @@ std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, cons
     return ready;
 }
 
-QString syncLocalIntegration(const teams::Team& team, const QSet<QString>& busyCheckouts) {
+QString syncLocalIntegration(const teams::Team& team, const CheckoutUse& busyCheckouts) {
     const QString branch = team.integrationBranch;
     if (branch.isEmpty())
         return {};
