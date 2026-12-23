@@ -1180,8 +1180,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   frame, changing the display scale while running, several monitors, moving, snapping and
   maximising, switching the Windows light/dark setting while running, typing through an input
   method, an Agent Workspace turn with a provider, and an opened Atlas in its WebView.
-  Known display faults left open: the signed-out Connections illustration still shows "This Mac"
-  and the former product name, and a narrow sidebar clips the account footer without an ellipsis.
+  Known display fault left open: the signed-out Connections illustration still shows the former
+  product name. Off macOS the app repaints its machine name and quick search keys.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
