@@ -64,7 +64,7 @@ qt6_deploy_runtime_dependencies(
         \"$<TARGET_FILE:faifoengine>\" \"$<TARGET_FILE:faifoctl>\"
     ADDITIONAL_MODULES \${plugins_found}
     INCLUDE_PLUGIN_TYPES platforms webview imageformats iconengines sqldrivers tls
-    INCLUDE_PLUGINS qoffscreen qxcb qsqlite
+    INCLUDE_PLUGINS qoffscreen qwayland qxcb qsqlite
     EXCLUDE_PLUGINS ${faifocode_linux_excluded_runtime_plugins}
     GENERATE_QT_CONF NO_TRANSLATIONS)
 file(WRITE \"\${QT_DEPLOY_PREFIX}/bin/qt.conf\"

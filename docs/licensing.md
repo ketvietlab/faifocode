@@ -80,6 +80,9 @@ into the daemon; upstream source is unmodified. Media, SRTP, upstream
 WebSockets, examples and tests are disabled. Qt still owns the hosted service socket.
 OpenSSL Crypto and SSL are dynamic SDK dependencies (Apache-2.0 for supported
 OpenSSL 3+), and must be bundled/audited alongside Qt for a redistributable app.
+The Linux AppImage bundles both from the build distribution, with only the run path of
+`libssl.so.3` changed; its SBOM names the exact source package. The Linux deb bundles neither
+and depends on the distribution's OpenSSL 3 package.
 Source URLs and complete notices ship in `THIRD_PARTY_NOTICES.md` and
 `third_party/licenses`. Upstream development headers/libraries are excluded from
 the product install. This adds no code to `core/`.
@@ -87,7 +90,8 @@ the product install. This adds no code to `core/`.
 ### Qt modules
 
 Linux Pro engineering packages dynamically deploy the Qt 6.11.1 SDK, including
-WebView/WebEngine, and add the pinned AppImage type2 runtime. The runtime's full
+WebView/WebEngine and the Wayland platform plugin (part of qtbase, under the same terms
+as the Qt libraries beside it), and add the pinned AppImage type2 runtime. The runtime's full
 upstream license inventory is in `AppImage-runtime.txt`; its MIT license does not
 replace the licenses of statically linked musl, libfuse, squashfuse, zstd and zlib.
 The pinned runtime's build recipe also declares mimalloc and links fuse3; its
