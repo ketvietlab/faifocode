@@ -43,6 +43,8 @@ struct TeamConversation final {
     bool backgroundJobs{false};
     QString runState;
     QString lastTurnStartedAt;
+    // The native thread its provider resumes; empty before it names one.
+    QString thread;
 };
 
 // A task's own branch and worktree, cut from the integration branch (ADR 0114, point 1).

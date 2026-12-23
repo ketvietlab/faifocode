@@ -918,7 +918,9 @@ conversation never reaches that point.
   fails with `interrupt_limit`.
 - The team keeps each member's context mark (`contexts`: its task, its native thread, and
   the conversation's turn count when it began) in the team document. Clients and `team_get`
-  do not need it; `team_get` leaves it out. A thread the team has not seen, such as one a
+  do not need it; `team_get` leaves it out. A reviewer's member entry instead names the
+  unfinished task its current context belongs to, if any, in `unfinished_review_task`: the usage
+  card reads it (ADR 0139). A thread the team has not seen, such as one a
   provider handoff began, is adopted as a new context, never reset.
 - The reset takes the provider handoff's path (`SessionHost::startFreshContext`): the
   conversation's transcript is written to its handoff directory, the old thread is kept in

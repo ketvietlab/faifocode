@@ -55,12 +55,15 @@ A developer's names the limit at which the team's next message starts a new cont
 provider that reports its context size. For a daemon without the settings the desktop names the
 150,000 it compacts leaders and reviewers at.
 
-Known limit: under `context_reset: never` a developer's and a reviewer's limit take no effect, so
-the popover leaves them out. The daemon then starts no new context for size, and it returns before
-it ties a reviewer's context to the task under review, so a review turn never qualifies for
-compaction. The exceptions are a context tied before the team changed to `never`, and one begun
-when the reviewer moved from a planning review to a task: `reviewer_compact_tokens` still applies
-to these until that task is done, and the popover does not say so.
+Known limit: under `context_reset: never` a developer's limit takes no effect, and a reviewer's
+seldom does. The daemon then starts no new context for size, and it returns before it ties a
+reviewer's context to the task under review, so a review turn does not qualify for compaction.
+The exceptions are a context tied before the team changed to `never`, and one begun when the
+reviewer moved from a planning review to a task: `reviewer_compact_tokens` still applies to these
+until that task is done. The team's read model names that task in the reviewer's
+`unfinished_review_task`, by the rule the compaction itself uses, and under `never` the popover
+names the reviewer's limit only while the field is there. A daemon without the field leaves the
+desktop no way to tell, so the popover then leaves the limit out.
 
 Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
 The `idle_compaction` setting controls only the timer based on prompt cache lifetime.

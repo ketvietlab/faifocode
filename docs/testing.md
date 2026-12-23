@@ -664,7 +664,10 @@ KetAtlas lane opt-in and report its skip separately.
 ## Usage card and the team's context limits
 
 `knowsTheLimitTheEngineApplies` in `faifocode_team_context_settings_tests` lists the limit each role
-is held to for default, typed, Native and missing fields under every `context_reset` rule.
+is held to for default, typed, Native and missing fields under every `context_reset` rule, and a
+reviewer's while its context belongs to an unfinished task. The daemon's side of that is
+`theReadModelNamesAReviewersUnfinishedTask` in `faifocode_team_context_reset_tests` and the `never`
+rows of `aReviewerOnlyCompactsItsCurrentUnfinishedTask` in `faifocode_idle_compaction_tests`.
 `usageNamesTheTeamMembersLimit` and `usageFollowsTheTeamsLimit` in `faifocode_agent_tests` cover
 the card's text by role, limit and provider, a change while the card is open, another conversation,
 and uncut text in light, dark and at 150% zoom. `theUsageCardFollowsTheTeamsContextLimits` in

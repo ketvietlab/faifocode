@@ -101,6 +101,15 @@ class ScriptedDaemon final : public QObject {
         teams.replace(0, team);
         teamList_.insert("teams", teams);
     }
+    // What the engine sends when a team changes by itself.
+    void changeTeam(QJsonObject fields) {
+        fields.insert("revision", ++revision_);
+        setTeam(fields);
+        for (auto* socket : buffers_.keys())
+            write(socket,
+                  {{"message_type", "team.changed"},
+                   {"payload", QJsonObject{{"team", teamList_.value("teams").toArray().first()}}}});
+    }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
     QString otherRepository;
@@ -539,7 +548,7 @@ class TeamSidebarWindowTest final : public QObject {
     void theUsageCardFollowsTheTeamsContextLimits() {
         QFETCH(bool, older);
         withSidebarWindow(
-            [older](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+            [older](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
                 const auto open = [&window](const QString& session) {
                     for (auto* row : window.findChildren<QAbstractButton*>(
                              QStringLiteral("productConversationButton")))
@@ -589,6 +598,33 @@ class TeamSidebarWindowTest final : public QObject {
                              QStringLiteral("Context compaction is managed by the provider. From "
                                             "300K tokens, the team's next message starts a new "
                                             "context"));
+
+                // Under `never` a reviewer's limit applies while its context is still that of an
+                // unfinished task, and no longer once the task is done.
+                const QString limited =
+                    QStringLiteral("Compacts after a review turn that ends above 200K tokens");
+                const QString provider =
+                    QStringLiteral("Context compaction is managed by the provider");
+                const auto reviewing = [&daemon](const QString& rule, const QString& task) {
+                    auto reviewer = member("s-rev", "reviewer", "Review");
+                    if (!task.isEmpty())
+                        reviewer.insert("unfinished_review_task", task);
+                    daemon.changeTeam(
+                        {{"context_reset", rule},
+                         {"reviewer_compact_tokens", 200000},
+                         {"members",
+                          QJsonArray{member("s-lead", "leader", "Lead"),
+                                     member("s-dev1", "developer", "Dev 1"), reviewer}}});
+                };
+                reviewing("task_and_threshold", "T-1");
+                QVERIFY(open("s-rev"));
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
+                reviewing("never", "T-1");
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
             },
             false,
             [older](ScriptedDaemon& daemon, const QString& repository) {
@@ -611,7 +647,8 @@ class TeamSidebarWindowTest final : public QObject {
                                        {"number", number}};
                 };
                 daemon.sessions = {session("s-lead", "Lead", "1234"),
-                                   session("s-dev1", "Dev 1", "1235")};
+                                   session("s-dev1", "Dev 1", "1235"),
+                                   session("s-rev", "Review", "1236")};
             });
     }
 

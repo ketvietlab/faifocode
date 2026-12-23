@@ -243,7 +243,7 @@ class TeamContextSettingsTest final : public QObject {
     // the usage card names.
     void knowsTheLimitTheEngineApplies_data() {
         QTest::addColumn<QJsonObject>("team");
-        QTest::addColumn<QString>("role");
+        QTest::addColumn<QJsonObject>("member");
         QTest::addColumn<int>("limit");
         const QJsonObject standard{{"leader_compact_tokens", 150000},
                                    {"context_reset_tokens", 0},
@@ -259,11 +259,16 @@ class TeamContextSettingsTest final : public QObject {
         for (const char* rule : {"task_and_threshold", "threshold", "never", "not sent"}) {
             const bool never = qstrcmp(rule, "never") == 0;
             const auto row = [&](const char* limits, const QJsonObject& kept, const char* role,
-                                 const int limit) {
+                                 const int limit, const QString& unfinished = {}) {
                 QJsonObject ruled = kept;
                 if (qstrcmp(rule, "not sent") != 0)
                     ruled.insert("context_reset", QLatin1String(rule));
-                QTest::addRow("%s, %s, %s", role, limits, rule) << ruled << role << limit;
+                QJsonObject member{{"role", QLatin1String(role)}};
+                if (!unfinished.isEmpty())
+                    member.insert("unfinished_review_task", unfinished);
+                QTest::addRow("%s%s, %s, %s", role, unfinished.isEmpty() ? "" : " on a task",
+                              limits, rule)
+                    << ruled << member << limit;
             };
             row("default", team(standard), "leader", 150000);
             row("default", team(standard), "developer", 0);
@@ -277,13 +282,17 @@ class TeamContextSettingsTest final : public QObject {
             row("older engine", old, "leader", 150000);
             row("older engine", old, "developer", 0);
             row("older engine", old, "reviewer", never ? 0 : 150000);
+            // The engine still compacts the context of an unfinished task, under `never` too.
+            row("default", team(standard), "reviewer", 0, "T-1");
+            row("typed", team(typed), "reviewer", 300000, "T-1");
+            row("native", team(native), "reviewer", 0, "T-1");
         }
     }
     void knowsTheLimitTheEngineApplies() {
         QFETCH(QJsonObject, team);
-        QFETCH(QString, role);
+        QFETCH(QJsonObject, member);
         QFETCH(int, limit);
-        QCOMPARE(team_context::applied(team, role), limit);
+        QCOMPARE(team_context::applied(team, member), limit);
     }
 
     void summarizesTheLimitsInTheMenu_data() {
