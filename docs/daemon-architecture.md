@@ -954,7 +954,7 @@ on another system answers `unsupported`.
 
 | Request | Payload | Reply |
 | --- | --- | --- |
-| `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
+| `pty.open` | `path`, `rows`, `columns`; optional `shell_integration` (off when absent) | The attach reply and `shell_integration`: `bash`, `zsh`, `fish` or `none`, what was loaded |
 | `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
 | `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
 | `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
@@ -974,6 +974,10 @@ on another system answers `unsupported`.
 - **Errors.** `not_found`, `not_attached`, `attached_elsewhere`, `session_limit`,
   `start_failed`, `terminal_exited`, `input_gap`, `input_full`, `input_too_large`,
   `invalid_grid`, `invalid_request`, and those of `fs.*` for `path`.
+- **Shell integration.** When asked, the daemon starts bash, zsh or fish with the
+  scripts of `faifocode_shell_integration`, the same as the app uses for its own
+  terminals. They print OSC 133 and OSC 7 marks as ordinary output. The user's
+  files are read as usual and never edited.
 - **Reconnecting.** A client sends the `offset` it has consumed and its previous
   attachment id. It gets the missing bytes, or a full replay when they are no
   longer kept.

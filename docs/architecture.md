@@ -160,7 +160,9 @@ Qt application shell
   it for Linux machines: `DaemonPtyBackend` (`modules/remote/src/terminal`, target
   `faifocode_remote_terminal`) speaks `pty/1` over the machine's `DaemonClient`, and
   `MachineTerminals` (`apps/desktop/src/app`) gives it to the window and offers the shells
-  that outlived one.
+  that outlived one. `TerminalSessionReplay.cpp` reads the output that a backend kept: the answers
+  the parser would type, the bell and `commandFinished` are held back, and old output is read in
+  the grid it was written for without resizing the program.
   `TerminalSession` also reports what the shell says about itself (OSC 133 and OSC 7;
   [ADR](decisions/2026-12-22-terminal-shell-integration.md)):
   - `currentDirectory()` and `currentDirectoryChanged`: the shell's directory, empty while it is on
@@ -176,7 +178,10 @@ Qt application shell
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
   records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
-  `core/resources/shell-integration`.
+  `core/resources/shell-integration`. It is its own Qt Core target, `faifocode_shell_integration`
+  (`core/cmake/ShellIntegration.cmake`), which the Linux daemon links for the shells of `pty/1`.
+  For a session with a `machineName()`, the directory is a path on that machine: do not open or
+  read it here.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "DaemonClient.h"
+#include "FaifoAppearance.h"
 #include "FaifoChoice.h"
 #include "LoopbackDaemon.h"
 #include "agent/AgentWorkspaceView.h"
@@ -41,8 +42,15 @@ void screenshot(QWidget* widget, const QString& name) {
     const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
     if (folder.isEmpty() || widget == nullptr)
         return;
-    QTest::qWait(300);
-    widget->grab().save(QDir(folder).filePath(name + ".png"));
+    auto& appearance = faifo::Appearance::instance();
+    const auto before = appearance.mode();
+    for (const auto mode : {faifo::Appearance::Mode::Dark, faifo::Appearance::Mode::Light}) {
+        appearance.setMode(mode);
+        QTest::qWait(300);
+        const QString theme = mode == faifo::Appearance::Mode::Dark ? "-dark.png" : "-light.png";
+        widget->grab().save(QDir(folder).filePath(name + theme));
+    }
+    appearance.setMode(before);
 }
 
 QAction* actionNamed(const QWidget& window, const QString& text) {
@@ -128,14 +136,7 @@ class MachineTerminalEndToEndTest final : public QObject {
     void theShellOutlivesTheConnectionAndTheWindow() {
         if (!remote_->windowMachine().daemon->hasFeature("pty/1"))
             QSKIP("The daemon runs terminals on Linux only.");
-        toggleTerminal();
-        // The daemon starts the account's own shell. Whatever that is and says, go on in a bash
-        // with a known prompt that writes no history.
-        QTRY_VERIFY_WITH_TIMEOUT(tab() != nullptr && tab()->isRunning() &&
-                                     !tab()->view()->visibleText().trimmed().isEmpty(),
-                                 patience);
-        run("exec env HISTFILE= PS1='rea''dy> ' bash --norc --noprofile");
-        QTRY_VERIFY_WITH_TIMEOUT(shows("ready>"), patience);
+        openShell();
         run("echo $((40+2)) in $PWD");
         QTRY_VERIFY_WITH_TIMEOUT(shows("42 in " + worktree_), patience);
 
@@ -168,8 +169,8 @@ class MachineTerminalEndToEndTest final : public QObject {
         QVERIFY(shows("400000"));
 
         // The network goes away while a program runs, and comes back.
-        run("clear; sleep 2; echo late-$((3+4))");
-        QTest::qWait(300);
+        run("clear; echo before-$((2+2)); sleep 2; echo late-$((3+4))");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("before-4"), patience);
         cutNetwork();
         auto* notice = tab()->findChild<QWidget*>("terminalNotice");
         QVERIFY(notice != nullptr);
@@ -178,28 +179,40 @@ class MachineTerminalEndToEndTest final : public QObject {
         // Typed at a terminal that cannot take it: it must not run later.
         run("echo wrong-$((5+5))");
         QTest::qWait(2'500);
-        QVERIFY(!shows("late-7"));
+        QVERIFY(shows("before-4") && !shows("late-7"));
         restoreNetwork();
-        QTRY_VERIFY_WITH_TIMEOUT(shows("late-7"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("late-7"), 2 * patience);
         QTRY_VERIFY(!notice->isVisible());
         run("echo again-$((4+4))");
         QTRY_VERIFY_WITH_TIMEOUT(shows("again-8"), patience);
         QVERIFY(!shows("wrong-10"));
 
+        // It goes away in the middle of more output than the machine keeps.
+        run("clear; seq 1 2000000; echo end-$((2+3))");
+        QTest::qWait(200);
+        cutNetwork();
+        QTRY_VERIFY_WITH_TIMEOUT(notice->isVisible(), patience);
+        QVERIFY(!shows("end-5"));
+        restoreNetwork();
+        QTRY_VERIFY_WITH_TIMEOUT(shows("end-5"), 60'000);
+        QVERIFY(shows("2000000"));
+
         // The window closes, the shell does not: the next window offers it.
-        run("clear; KEPT=still-here");
-        QTRY_VERIFY_WITH_TIMEOUT(!shows("again-8"), patience);
+        run("clear; KEPT=still-here; echo kept-$((9+9))");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("kept-18"), patience);
         delete remote_.data();
         openWindow();
         if (QTest::currentTestFailed())
             return;
         toggleTerminal();
         QTRY_VERIFY_WITH_TIMEOUT(choice() != nullptr, patience);
-        QCOMPARE(choice()->text(), worktree_);
+        QCOMPARE(choice()->accessibleName(), worktree_);
+        // All of it can be read without scrolling.
+        QTRY_COMPARE(choice()->visibleRegion().boundingRect(), choice()->rect());
+        QCOMPARE(choice()->height(), choice()->heightForWidth(choice()->width()));
         screenshot(remote_, "machine-terminals-left-running");
-        remote_->findChild<QAbstractButton*>("machineTerminalOpen")->click();
-        QTRY_VERIFY_WITH_TIMEOUT(tab() != nullptr && tab()->isRunning(), patience);
-        QTRY_VERIFY_WITH_TIMEOUT(shows("KEPT=still-here"), patience);
+        openLeftShell();
+        QTRY_VERIFY_WITH_TIMEOUT(shows("kept-18"), patience);
         run("echo $KEPT-$((6+7))");
         QTRY_VERIFY_WITH_TIMEOUT(shows("still-here-13"), patience);
 
@@ -208,7 +221,80 @@ class MachineTerminalEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(terminals(), 0, patience);
     }
 
+    // Set FAIFOCODE_E2E_VIM to a vim that is not on the machine's PATH.
+    void vimOutlivesTheConnectionAndTheWindow() {
+        if (!remote_->windowMachine().daemon->hasFeature("pty/1"))
+            QSKIP("The daemon runs terminals on Linux only.");
+        const QString vim =
+            qEnvironmentVariable("FAIFOCODE_E2E_VIM", QStandardPaths::findExecutable("vim"));
+        if (vim.isEmpty())
+            QSKIP("There is no vim.");
+        QFile notes(worktree_ + "/notes.txt");
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        for (int line = 1; line <= 200; ++line)
+            notes.write("note " + QByteArray::number(line) + '\n');
+        notes.close();
+        openShell();
+        if (QTest::currentTestFailed())
+            return;
+        run(vim + " -u NONE -i NONE -n notes.txt");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("note 1") && !shows("ready>"), patience);
+        type("G");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("note 200"), patience);
+        type("oone\x1b");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("note 200") && shows("one"), patience);
+
+        cutNetwork();
+        auto* notice = tab()->findChild<QWidget*>("terminalNotice");
+        QTRY_VERIFY_WITH_TIMEOUT(notice->isVisible(), patience);
+        restoreNetwork();
+        QTRY_VERIFY_WITH_TIMEOUT(!notice->isVisible(), 2 * patience);
+        type("otwo after the cut\x1b");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("two after the cut"), patience);
+
+        // Another window has nothing of the screen: vim draws it again, in that window's size.
+        delete remote_.data();
+        openWindow();
+        if (QTest::currentTestFailed())
+            return;
+        remote_->resize(1400, 860);
+        toggleTerminal();
+        openLeftShell();
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY_WITH_TIMEOUT(shows("note 200") && shows("two after the cut"), patience);
+        screenshot(remote_, "machine-terminal-vim");
+        type("othree in a new window\x1b");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("three in a new window"), patience);
+        type(":w\r");
+        const auto saved = [&notes] {
+            QFile file(notes.fileName());
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(
+            saved().endsWith("note 200\none\ntwo after the cut\nthree in a new window\n"),
+            patience);
+        // Leaving it brings back what was there before, without vim's text.
+        type(":q\r");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("ready>") && !shows("note 200"), patience);
+    }
+
   private:
+    void openShell() {
+        toggleTerminal();
+        // The daemon starts the account's own shell. Whatever that is and says, go on in a bash
+        // with a known prompt that writes no history.
+        QTRY_VERIFY_WITH_TIMEOUT(tab() != nullptr && tab()->isRunning() &&
+                                     !tab()->view()->visibleText().trimmed().isEmpty(),
+                                 patience);
+        run("exec env HISTFILE= PS1='rea''dy> ' bash --norc --noprofile");
+        QTRY_VERIFY_WITH_TIMEOUT(shows("ready>"), patience);
+    }
+    void openLeftShell() {
+        QTRY_VERIFY_WITH_TIMEOUT(choice() != nullptr, patience);
+        remote_->findChild<QAbstractButton*>("machineTerminalOpen")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(tab() != nullptr && tab()->isRunning(), patience);
+    }
     void openWindow() {
         QTRY_VERIFY_WITH_TIMEOUT(!listed_.isEmpty() && windows_->openMachine(listed_.first()),
                                  patience);
@@ -240,7 +326,11 @@ class MachineTerminalEndToEndTest final : public QObject {
         // Rows wrap where the window ends.
         return tab()->view()->visibleText().remove(u'\n').contains(text);
     }
-    void run(const QString& command) const { QTest::keyClicks(tab()->view(), command + '\r'); }
+    void run(const QString& command) const { type(command + '\r'); }
+    void type(const QString& keys) const {
+        for (const QChar key : keys)
+            QTest::keyClick(tab()->view(), key.toLatin1());
+    }
     [[nodiscard]] faifo::Choice* choice() const {
         return remote_->findChild<faifo::Choice*>("machineTerminalChoice");
     }

@@ -449,8 +449,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   run on the machine through its daemon (`search/1`). Terminals run there too
   (`pty/1`): a shell keeps running when the connection is lost or the window
   closes, and the next window offers it. Closing its tab ends it. Shell
-  integration is not loaded there yet, and "Type in Terminal" in Settings
-  stays off, because its commands set up This Mac.
+  integration is loaded there for bash, zsh and fish. "Type in Terminal" in
+  Settings stays off, because its commands set up This Mac.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

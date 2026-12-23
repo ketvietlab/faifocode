@@ -46,12 +46,17 @@ class LoopbackDaemon {
                         "--antigravity", fixture_.path("no-antigravity")});
         if (!process_.waitForStarted(5000))
             return false;
-        return QTest::qWaitFor(
+        const bool ready = QTest::qWaitFor(
             [this] {
                 return QFile::exists(fixture_.path("daemon.sock")) &&
                        !readToken(fixture_.path("local.token")).isEmpty();
             },
             patience);
+        if (!ready)
+            qWarning() << "The daemon is not ready:" << process_.state() << process_.exitStatus()
+                       << process_.exitCode() << "socket"
+                       << QFile::exists(fixture_.path("daemon.sock"));
+        return ready;
     }
 
     void stop() {

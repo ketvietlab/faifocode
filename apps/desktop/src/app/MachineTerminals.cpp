@@ -1,6 +1,7 @@
 #include "app/MachineTerminals.h"
 
 #include "DaemonClient.h"
+#include "teams/TeamDialogBody.h"
 #include "terminal/DaemonPtyBackend.h"
 
 #include "FaifoAppearance.h"
@@ -16,14 +17,10 @@
 #include <QScrollArea>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <utility>
 
 namespace faifocode {
 namespace {
-
-// The rows shown before the list scrolls.
-constexpr int visibleRows = 6;
 
 QString describe(const QJsonObject& terminal) {
     const auto started =
@@ -123,7 +120,6 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->viewport()->setAutoFillBackground(false);
     auto* rows = new QWidget;
-    rows->setAutoFillBackground(false);
     auto* column = new QVBoxLayout(rows);
     column->setContentsMargins(0, 0, 0, 0);
     const int gap = qRound(faifo::Appearance::instance().scaled(faifo::Tokens::px(u"space-2")));
@@ -131,24 +127,23 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
     auto* group = new QButtonGroup(dialog);
     for (const QJsonValue& value : left) {
         const QJsonObject terminal = value.toObject();
-        auto* row = new faifo::Choice(terminal.value("path").toString(), describe(terminal),
-                                      faifo::ToggleKind::Radio);
+        const QString path = terminal.value("path").toString();
+        // A long path may go on in the next line after each folder.
+        auto* row = new faifo::Choice(QString(path).replace(u'/', QStringLiteral("/\u200b")),
+                                      describe(terminal), faifo::ToggleKind::Radio);
         row->setObjectName(QStringLiteral("machineTerminalChoice"));
+        row->setAccessibleName(path);
+        row->setProperty("path", path);
         row->setProperty("terminalId", terminal.value("terminal_id").toString());
-        row->setCheckable(true);
+        // The kit's smallest size is as tall as the text in the narrowest row, far more than here.
+        row->setMinimumHeight(1);
         group->addButton(row);
         column->addWidget(row);
     }
-    const auto fit = [scroll, group, gap] {
-        const auto left = group->buttons();
-        int height = -gap;
-        for (const QAbstractButton* row : left.first(std::min<qsizetype>(left.size(), visibleRows)))
-            height += row->sizeHint().height() + gap;
-        scroll->setFixedHeight(height);
-    };
-    fit();
+    column->addStretch(1);
     group->buttons().constFirst()->setChecked(true);
     scroll->setWidget(rows);
+    rows->setAutoFillBackground(false); // setWidget() turns it on.
     dialog->setBody(scroll);
 
     auto* end = dialog->addButton(tr("End"), faifo::ButtonVariant::Danger);
@@ -162,7 +157,7 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
         const auto* row = qobject_cast<faifo::Choice*>(group->checkedButton());
         if (row == nullptr)
             return;
-        const QString directory = row->text();
+        const QString directory = row->property("path").toString();
         const QString id = row->property("terminalId").toString();
         dialog->accept();
         emit chosen(directory, id);
@@ -171,14 +166,14 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
         dialog->accept();
         openNew();
     });
-    connect(end, &QAbstractButton::clicked, dialog, [this, dialog, group, end, fit] {
+    connect(end, &QAbstractButton::clicked, dialog, [this, dialog, group, end] {
         const QPointer<QAbstractButton> row = group->checkedButton();
         if (row == nullptr || !daemon_)
             return;
         end->setEnabled(false);
         daemon_->call(QStringLiteral("pty.close"),
                       {{"terminal_id", row->property("terminalId").toString()}}, {}, -1,
-                      [self = QPointer(this), guard = QPointer(dialog), group, end, fit,
+                      [self = QPointer(this), guard = QPointer(dialog), group, end,
                        row](const QJsonObject& result, const QString& error) {
                           if (!self || !guard)
                               return;
@@ -198,10 +193,10 @@ void MachineTerminals::showDialog(const QJsonArray& left, Done openNew) {
                               return;
                           }
                           group->buttons().constFirst()->setChecked(true);
-                          fit();
                       });
     });
     dialog->open();
+    team_dialogs::keepFitted(dialog, scroll, rows);
     group->buttons().constFirst()->setFocus(Qt::OtherFocusReason);
 }
 
