@@ -1171,8 +1171,8 @@
             <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng.</translation>
         </message>
         <message>
-            <source>Native: no team limit. Each conversation's own Auto-compact applies, and Turns and Rest below still count.</source>
-            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng, còn Số lượt và Nghỉ bên dưới vẫn tính.</translation>
+            <source>Native: no team limit. Each conversation's own Auto-compact applies, and a limit on Turns or Rest below still counts.</source>
+            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng, còn giới hạn Số lượt và Nghỉ bên dưới, nếu đặt, vẫn tính.</translation>
         </message>
         <message>
             <source>Auto-compact is set for each conversation in Model &amp; context and run by its provider, also during a turn. With Native it is the only limit on context size.</source>

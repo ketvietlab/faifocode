@@ -119,7 +119,7 @@ FaifoDialog {
             width: parent.width
             label: dialog.copy("Context size")
             error: developerLimit.error
-            help: developerLimit.value === 0 ? dialog.copy("Native: no team limit. Each conversation's own Auto-compact applies, and Turns and Rest below still count.") : developerLimit.range
+            help: developerLimit.value === 0 ? dialog.copy("Native: no team limit. Each conversation's own Auto-compact applies, and a limit on Turns or Rest below still counts.") : developerLimit.range
             Limit { id: developerLimit; objectName: "teamContext-developer"; kind: "developer"; name: dialog.copy("Context limit: %1").arg(dialog.copy("Developers")) }
         }
         FaifoFieldRow {
