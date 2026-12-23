@@ -105,6 +105,8 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         setTitle(QStringLiteral("Exited (%1)").arg(exitCode));
         emit exited(exitCode);
     });
+    connect(&session_, &TerminalSession::commandFinished, this, &TerminalTab::commandFinished);
+    connect(&session_, &TerminalSession::bellRequested, this, &TerminalTab::bellRequested);
 }
 
 TerminalTab::~TerminalTab() { stop(); }

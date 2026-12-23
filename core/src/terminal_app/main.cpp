@@ -1,3 +1,4 @@
+#include "terminal_app/MacDesktopNotifier.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
@@ -58,6 +59,7 @@ int main(int argc, char* argv[]) {
     faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     faifocode::restoreTerminalAppearance();
     faifo::Style::install(app);
+    faifocode::DesktopNotifier::setShared(faifocode::MacDesktopNotifier::create(&app));
 
     QVector<QPointer<faifocode::TerminalWindow>> windows;
     bool openedWindow = false;

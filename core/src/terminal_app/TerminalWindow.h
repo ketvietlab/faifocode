@@ -15,6 +15,7 @@ class Button;
 
 namespace faifocode {
 
+class TerminalAttention;
 class TerminalPaneArea;
 class TerminalTab;
 struct TerminalPaneSpec;
@@ -49,6 +50,7 @@ class TerminalWindow final : public QMainWindow {
     void closeEvent(QCloseEvent* event) override;
 
   private:
+    void createAttention();
     void createMenus();
     void listProfiles(QMenu* menu, bool markCurrent,
                       const std::function<void(const QString&)>& chosen);
@@ -76,6 +78,7 @@ class TerminalWindow final : public QMainWindow {
     void updateZoomAction();
 
     QTabWidget* tabs_{nullptr};
+    TerminalAttention* attention_{nullptr};
     faifo::Button* showAllPanes_{nullptr};
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.

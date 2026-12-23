@@ -3,6 +3,7 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/TerminalAttention.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 #include "ui/theme/ThemeSchemeController.h"
@@ -106,6 +107,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
 
     static_cast<void>(terminalSchemes()); // Loads the saved scheme before the menus read it.
     createMenus();
+    createAttention();
 
     const QByteArray savedGeometry =
         QSettings().value(QStringLiteral("window/geometry")).toByteArray();
@@ -136,6 +138,30 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     });
 
     addTab(workingDirectory, commandPath, profileId);
+}
+
+// Badges and notifications for panes the user is not looking at.
+void TerminalWindow::createAttention() {
+    const auto panes = [](const QWidget* page) {
+        return qobject_cast<const TerminalPaneArea*>(page);
+    };
+    attention_ =
+        new TerminalAttention(tabs_,
+                              {[panes](const QWidget* page) { return panes(page)->panes(); },
+                               [panes](const QWidget* page) { return panes(page)->focusedPane(); },
+                               [this](TerminalTab* pane) {
+                                   const int index = indexOfPane(pane);
+                                   setWindowState(windowState() & ~Qt::WindowMinimized);
+                                   show();
+                                   raise();
+                                   activateWindow();
+                                   tabs_->setCurrentIndex(index);
+                                   panesAt(index)->focusPane(pane);
+                               }},
+                              this);
+    connect(this, &TerminalWindow::currentTabChanged, attention_, &TerminalAttention::refresh);
+    connect(attention_, &TerminalAttention::changed, this,
+            [this] { showAllPanes_->setIcon(attentionIcon(attention_->behindZoomedPane())); });
 }
 
 void TerminalWindow::closeEvent(QCloseEvent* event) {
@@ -172,6 +198,7 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
         emit currentTabChanged();
     });
     connect(panes, &TerminalPaneArea::arrangementChanged, this, &TerminalWindow::updateZoomAction);
+    connect(panes, &TerminalPaneArea::arrangementChanged, attention_, &TerminalAttention::refresh);
     tabs_->setCurrentIndex(tabs_->addTab(panes, panes->focusedPane()->title()));
     workingDirectory_ = panes->focusedPane()->workingDirectory();
     panes->start();
@@ -188,6 +215,7 @@ TerminalTab* TerminalWindow::createPane(const TerminalPaneSpec& spec, const QStr
             updateTabTitle(index);
     });
     connect(pane, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
+    attention_->watch(pane);
     // Queued: the pane is still reporting its shell's exit, and closing it deletes it.
     connect(
         pane, &TerminalTab::exited, this,

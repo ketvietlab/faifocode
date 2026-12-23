@@ -48,6 +48,9 @@ class TerminalTab final : public QWidget {
     void statusMessageRequested(const QString& message);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
+    // As in TerminalSession. Both are program output: they may be shown, never acted on.
+    void commandFinished(const faifocode::TerminalCommand& command);
+    void bellRequested();
 
   private:
     void setTitle(const QString& title);

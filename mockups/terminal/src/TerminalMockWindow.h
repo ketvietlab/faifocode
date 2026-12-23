@@ -13,8 +13,9 @@ class Button;
 }
 
 namespace faifocode {
+class TerminalAttention;
 class TerminalTab;
-}
+} // namespace faifocode
 
 // A FaifoTerm window drawn with the Két Qt kit around the shipped terminal tab: the
 // menus and shortcuts of core/src/terminal_app/TerminalWindow, document tabs with find, clear
@@ -34,6 +35,10 @@ class TerminalMockWindow final : public QMainWindow {
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
     [[nodiscard]] faifocode::TerminalPaneArea* currentPanes() const;
 
+    // What badges and pane marks look like: the other tabs and panes report a failed command, a
+    // successful one and the bell, in turn.
+    void showSampleAttention();
+
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
 
@@ -52,6 +57,7 @@ class TerminalMockWindow final : public QMainWindow {
     void showStatus(const QString& message);
 
     QTabWidget* tabs_;
+    faifocode::TerminalAttention* attention_;
     faifo::Button* showAllPanes_;
     QString nextCommand_; // For the pane being created.
     QString workingDirectory_;

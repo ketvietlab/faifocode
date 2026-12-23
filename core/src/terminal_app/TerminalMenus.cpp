@@ -4,6 +4,7 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/CommandNoticeForm.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/settings/ProfilesWindow.h"
@@ -145,6 +146,8 @@ void TerminalWindow::createMenus() {
         if (TerminalTab* tab = currentTab())
             setTabProfile(tab, profileId);
     });
+    add(shellMenu, QStringLiteral("Command Notifications…"), {},
+        [this] { showCommandNoticeSettings(this); });
 
     QMenu* viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
     createPaneMenu(viewMenu);

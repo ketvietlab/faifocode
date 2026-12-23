@@ -224,6 +224,10 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/notice/CommandNotice.cpp
+    src/terminal/notice/CommandNotice.h
+    src/terminal/notice/DesktopNotifier.cpp
+    src/terminal/notice/DesktopNotifier.h
 )
 qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
     PREFIX "/shell-integration"
@@ -266,6 +270,12 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalViewSearch.cpp
     src/terminal/TerminalViewSelection.cpp
     src/terminal/TerminalColorScheme.cpp
+    src/terminal/notice/AttentionBadge.cpp
+    src/terminal/notice/AttentionBadge.h
+    src/terminal/notice/CommandNoticeForm.cpp
+    src/terminal/notice/CommandNoticeForm.h
+    src/terminal/notice/TerminalAttention.cpp
+    src/terminal/notice/TerminalAttention.h
 )
 target_link_libraries(faifocode_terminal_ui
     PUBLIC Qt6::Widgets faifocode_terminal_core faifocode_ui
@@ -615,7 +625,12 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
     faifocode_enable_warnings(faifocode_terminal_app_ui)
 
+    enable_language(OBJCXX)
+    set_source_files_properties(src/terminal_app/MacDesktopNotifier.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     qt_add_executable(faifocode_terminal_app MACOSX_BUNDLE
+        src/terminal_app/MacDesktopNotifier.h
+        src/terminal_app/MacDesktopNotifier.mm
         src/terminal_app/TerminalApplication.cpp
         src/terminal_app/TerminalApplication.h
         src/terminal_app/main.cpp
@@ -626,6 +641,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
             Qt6::Widgets
             faifocode_terminal_app_ui
             faifocode_core
+            "-framework Foundation"
+            "-framework UserNotifications"
     )
     target_compile_definitions(faifocode_terminal_app PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"

@@ -11,6 +11,8 @@
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
 //   --paste-question=<case>         ask before a paste: lines, control or long
+//   --attention                     badges for a failed command, a successful one and the bell
+//   --command-notifications         open Shell > Command Notifications
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
@@ -20,6 +22,7 @@
 #include "terminal/PasteQuestion.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/CommandNoticeForm.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -138,8 +141,15 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
+    const QCommandLineOption attention(
+        QStringLiteral("attention"),
+        QStringLiteral("Badge other tabs and panes for a failed and a successful command and the "
+                       "bell."));
+    const QCommandLineOption commandNotifications(
+        QStringLiteral("command-notifications"),
+        QStringLiteral("Open Shell > Command Notifications."));
     parser.addOptions({dark, light, zoom, cwd, demo, find, panes, zoomed, profile, menu, settings,
-                       scroll, pasteQuestion, screenshot});
+                       scroll, pasteQuestion, attention, commandNotifications, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -168,6 +178,10 @@ int main(int argc, char* argv[]) {
     TerminalMockWindow* window = openWindow(parser.value(cwd));
     const QString first = parser.value(cwd).isEmpty() ? QDir::homePath() : parser.value(cwd);
     if (parser.isSet(demo)) {
+        if (parser.isSet(attention)) {
+            window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("log")));
+            window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("server")));
+        }
         window->addTab(QDir::homePath());
         window->addTab(first, extractDemoScript(), parser.value(profile));
     } else {
@@ -204,6 +218,14 @@ int main(int argc, char* argv[]) {
     }
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
+    if (parser.isSet(attention))
+        QTimer::singleShot(3000, window, [window] {
+            window->activateWindow();
+            window->showSampleAttention();
+        });
+    if (parser.isSet(commandNotifications))
+        QTimer::singleShot(3000, window,
+                           [window] { faifocode::showCommandNoticeSettings(window); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
             QWidget* shown = window;
