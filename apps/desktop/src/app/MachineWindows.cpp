@@ -85,6 +85,7 @@ bool MachineWindows::eventFilter(QObject* watched, QEvent* event) {
 void MachineWindows::followMachines() {
     // Called before a dropped backend is deleted: its machine's window closes first. A machine
     // whose id changed (its host key verified) keeps its window under the new id.
+    QHash<QString, QPointer<MainWindow>> renamed;
     for (auto it = windows_.begin(); it != windows_.end();) {
         const QPointer<MainWindow> window = it.value();
         if (window == nullptr) {
@@ -93,12 +94,21 @@ void MachineWindows::followMachines() {
         }
         auto* backend = machines_.sshBackend(it.key());
         if (backend != nullptr && backend->daemonClient() == window->windowMachine().daemon) {
-            ++it;
+            // Left under the old id, picking the machine again would open a second window on the
+            // same connection, and each would replace what the other one watches.
+            const QString id = backend->machineId();
+            if (id.isEmpty() || id == it.key()) {
+                ++it;
+                continue;
+            }
+            renamed.insert(id, window);
+            it = windows_.erase(it);
             continue;
         }
         it = windows_.erase(it);
         window->close();
     }
+    windows_.insert(renamed);
 }
 
 } // namespace faifocode

@@ -349,6 +349,38 @@ esac
         screenshot(&remote, "machine-pull-requests-disconnected");
     }
 
+    // A saved machine has no id of its own until its daemon answers. Its window, opened before
+    // that, stays its only one: two would replace each other's watches on the shared connection.
+    void aMachineKeepsItsWindowOnceItHasItsId() {
+        QTemporaryDir store;
+        const QString socket =
+            QStringLiteral("faifocode-machine-named-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(socket);
+        {
+            SshMachineStore saved(store.filePath("machines.json"));
+            QVERIFY(saved.add({"build-node-01", {}, 0}));
+        }
+        OpenedMachine opened(
+            store.filePath("machines.json"),
+            [socket](const SshTarget&) { return std::make_unique<FakeLink>(socket); },
+            workspace_.path());
+        QTRY_COMPARE(opened.listed.size(), 1);
+        const QString before = opened.listed.first();
+        QVERIFY(before.startsWith("ssh:"));
+        QVERIFY(opened.windows.openMachine(before));
+        const QPointer<MainWindow> window = opened.windows.machineWindow(before);
+        QVERIFY(window != nullptr);
+
+        opened.machines.model()->requestConnect(before);
+        QTRY_VERIFY(!opened.listed.first().startsWith("ssh:"));
+        const QString named = opened.listed.first();
+        QTRY_VERIFY(opened.open());
+        QCOMPARE(opened.remote.data(), window.data());
+        QCOMPARE(opened.windows.machineWindow(named), window.data());
+        QCOMPARE(opened.windows.machineWindow(before), nullptr);
+        QVERIFY(window->isVisible());
+    }
+
     // The machine's daemon has no gh: the window names that machine, never This Mac.
     void aMachineWithoutGhSaysWhereToInstallIt() {
         QTemporaryDir store;
