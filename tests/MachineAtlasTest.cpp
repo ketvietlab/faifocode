@@ -3,6 +3,7 @@
 #include "app/AtlasConversationPanel.h"
 #include "app/MachineAtlasResults.h"
 #include "atlas/AtlasTab.h"
+#include "atlas/AtlasText.h"
 #include "atlas/AtlasThumbnailCache.h"
 #include "atlas/ManagedAtlasViewers.h"
 #include "machine/MachineAtlasCopies.h"
@@ -20,11 +21,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QListWidget>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextDocumentFragment>
 #include <QTimer>
 #include <QWidget>
 #include <QtTest>
@@ -821,6 +824,91 @@ class MachineAtlasTest final : public QObject {
         QCOMPARE(text(library, "atlasCount"), "1 Atlases");
         QVERIFY(text(library, "atlasLibraryFootnote").startsWith("Bundles in this worktree"));
         QTRY_VERIFY(text(panel, "conversationAtlasPartial").isEmpty());
+    }
+
+    // Qt reads a label's or tooltip's text as HTML when it looks like it, and an <img> in it names
+    // a file of this computer.
+    void whatABundleSaysIsNotReadAsHtml() {
+        QTemporaryDir here;
+        QImage red(60, 60, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        const auto outside = here.filePath("outside.png");
+        QVERIFY(red.save(outside));
+        const auto hasRed = [](QWidget& widget) {
+            const auto image = widget.grab().toImage();
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == QColor(Qt::red))
+                        return true;
+            return false;
+        };
+        const auto drawsRed = [&hasRed](const QString& text) { // As a tooltip draws it.
+            QLabel tip(text);
+            tip.adjustSize();
+            return hasRed(tip);
+        };
+        const QString picture = QStringLiteral("<img src='%1'>").arg(outside);
+        QVERIFY(drawsRed(picture)); // Qt does so by itself.
+
+        AtlasDescriptor atlas = atlasOn("m", "/srv/repo/" + picture + ".ketatlas");
+        atlas.title = picture + " title";
+        atlas.relativePath = picture + ".ketatlas/atlas.json";
+        QVector<AtlasDescriptor> listed{atlas};
+        QString error;
+        AtlasIndex index;
+        index.setMachine(picture + " box", [&](const QString&, const AtlasIndex::Found& found) {
+            found(listed, error, error.isEmpty());
+        });
+        faifocode::AtlasTab library(&index);
+        faifocode::AtlasConversationPanel panel(&index);
+        for (QWidget* view : {static_cast<QWidget*>(&library), static_cast<QWidget*>(&panel)}) {
+            view->resize(700, 600);
+            view->show();
+        }
+        const auto labels = [&picture](const QWidget& in) { // How many show it; -1 for as HTML.
+            int count = 0;
+            for (const auto* label : in.findChildren<QLabel*>()) {
+                if (!label->text().contains(picture))
+                    continue;
+                if (label->textFormat() != Qt::PlainText)
+                    return -1;
+                ++count;
+            }
+            return count;
+        };
+        const QString root = "/srv/" + picture;
+        index.setRoot(root);
+        QTRY_COMPARE(labels(panel), 3); // The title, the path, and that some are missing.
+        QVERIFY(labels(library) > 0);
+        QVERIFY(!hasRed(panel));
+        QVERIFY(!hasRed(library));
+        const auto shown = [](const QString& tip) {
+            return QTextDocumentFragment::fromHtml(tip).toPlainText();
+        };
+        const auto* grid = library.findChild<QListWidget*>("atlasGrid");
+        QCOMPARE(grid->count(), 1);
+        QVERIFY(!drawsRed(grid->item(0)->toolTip()));
+        QCOMPARE(shown(grid->item(0)->toolTip()), atlas.title + u'\n' + atlas.path);
+        const auto scope = library.findChild<QLabel*>("atlasScope")->toolTip();
+        QVERIFY(!drawsRed(scope));
+        QCOMPARE(shown(scope), root);
+        QCOMPARE(faifocode::literalText("/srv/a & b"), "/srv/a & b");
+
+        // What the machine answers instead of the list of another worktree.
+        listed.clear();
+        error = picture + " failed";
+        index.setRoot("/srv/other");
+        QTRY_COMPARE(index.error(), error);
+        QTRY_COMPARE(labels(panel), 1);
+        QVERIFY(labels(library) > 0);
+        QVERIFY(!hasRed(panel));
+        QVERIFY(!hasRed(library));
+
+        // And the page of an Atlas that is being opened.
+        library.openAtlas(atlas);
+        auto* status = library.findChild<QLabel*>("atlasStatus");
+        QCOMPARE(status->textFormat(), Qt::PlainText);
+        QVERIFY(!hasRed(library));
     }
 
     void aResultCardIsDrawnAtOnceAndToldLater() {

@@ -24,6 +24,9 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -40,6 +43,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTextDocumentFragment>
 #include <QWebView>
 #include <QtTest>
 
@@ -611,6 +615,70 @@ class AtlasWorkspaceTest final : public QObject {
             qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
             qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
+    }
+
+    // A bundle's names are text, also where Qt would read them as HTML.
+    void theTabsShowABundlesNamesAsText() {
+        QTemporaryDir settings;
+        QTemporaryDir workspace;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
+        const auto restore = qScopeGuard([&] {
+            oldCli.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                            : qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
+        });
+        const QString bold = QStringLiteral("<b>bold");
+        const QJsonObject flow{{"id", "main"},
+                               {"title", bold + " flow"},
+                               {"nodes", QJsonArray{}},
+                               {"edges", QJsonArray{}}};
+        const QJsonObject manifest{{"version", 1},
+                                   {"title", bold + " title"},
+                                   {"screens", QJsonArray{}},
+                                   {"flows", QJsonArray{flow}}};
+        QVERIFY(QDir(workspace.path()).mkpath(bold + ".ketatlas"));
+        QFile file(workspace.filePath(bold + ".ketatlas/atlas.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
+        file.close();
+
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(workspace.path());
+        window.show();
+        auto* index = window.findChild<faifocode::AtlasIndex*>();
+        QVERIFY(index);
+        QTRY_COMPARE(index->atlases().size(), 1);
+        const auto atlas = index->atlases().constFirst();
+        const auto shown = [](const QString& text) {
+            return QTextDocumentFragment::fromHtml(text).toPlainText();
+        };
+        window.findChild<QAction*>("newAtlasTabAction")->trigger();
+        auto* tabs = window.findChild<QTabWidget*>("atlasWorkspaceTabs");
+        QVERIFY(tabs);
+        auto* tab = qobject_cast<faifocode::AtlasTab*>(tabs->currentWidget());
+        QVERIFY(tab);
+        tab->findChild<QAbstractButton*>("atlasCreateButton")->click();
+        auto* builder = qobject_cast<faifocode::AtlasBuilderTab*>(tabs->currentWidget());
+        QVERIFY(builder);
+        builder->openExistingAtlas(atlas);
+        QCOMPARE(shown(tabs->tabToolTip(tabs->indexOf(builder))), atlas.path);
+        const auto* title = builder->findChild<QLabel*>("atlasBuilderToolbarTitle");
+        QCOMPARE(title->text(), atlas.title);
+        QCOMPARE(title->textFormat(), Qt::PlainText);
+        const auto* subtitle = builder->findChild<QLabel*>("atlasBuilderToolbarSubtitle");
+        QCOMPARE(subtitle->text(), bold + " flow · 0 screens");
+        QCOMPARE(subtitle->textFormat(), Qt::PlainText);
+        QCOMPARE(shown(builder->chatView()->composerHint()),
+                 "Ask for a change to " + bold + " flow…");
+
+        window.findChild<QAction*>("newAtlasTabAction")->trigger();
+        tab = qobject_cast<faifocode::AtlasTab*>(tabs->currentWidget());
+        QVERIFY(tab);
+        tab->openAtlas(atlas);
+        QCOMPARE(shown(tabs->tabToolTip(tabs->indexOf(tab))), atlas.path);
     }
 
     void aiPanelTogglePreservesConversation() {

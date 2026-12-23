@@ -7,6 +7,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "atlas/AtlasTab.h"
+#include "atlas/AtlasText.h"
 #include "workspace/AtlasIndex.h"
 #include "workspace/SearchPanel.h"
 
@@ -211,7 +212,7 @@ AtlasTab* MainWindow::createAtlasTab() {
         const int index = host->indexOf(tab);
         if (index >= 0) {
             host->setTabText(index, title);
-            host->setTabToolTip(index, tab->atlasPath());
+            host->setTabToolTip(index, literalText(tab->atlasPath()));
         }
     });
     host->setCurrentWidget(tab);
@@ -304,7 +305,7 @@ void MainWindow::connectAtlasBuilder(AtlasBuilderTab* builder) {
         const int index = atlasTabs_ ? atlasTabs_->indexOf(builder) : -1;
         if (index >= 0) {
             atlasTabs_->setTabText(index, title);
-            atlasTabs_->setTabToolTip(index, builder->atlasPath());
+            atlasTabs_->setTabToolTip(index, literalText(builder->atlasPath()));
         }
     });
     connect(builder, &AtlasBuilderTab::conversationRequested, this,

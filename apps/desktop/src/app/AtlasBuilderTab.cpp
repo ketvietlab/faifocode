@@ -10,6 +10,7 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "atlas/AtlasTab.h"
+#include "atlas/AtlasText.h"
 #include "ui/TypeScale.h"
 
 #include <QApplication>
@@ -128,9 +129,11 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     chrome_geometry::spacing(toolbarCopy, 1);
     auto* toolbarTitle = new QLabel(tr("Atlas Builder"), toolbar_);
     toolbarTitle->setObjectName(QStringLiteral("atlasBuilderToolbarTitle"));
+    toolbarTitle->setTextFormat(Qt::PlainText);
     toolbarCopy->addWidget(toolbarTitle);
     auto* toolbarSubtitle = new QLabel(tr("Interactive screens and connected flows"), toolbar_);
     toolbarSubtitle->setObjectName(QStringLiteral("atlasBuilderToolbarSubtitle"));
+    toolbarSubtitle->setTextFormat(Qt::PlainText);
     toolbarCopy->addWidget(toolbarSubtitle);
     connect(this, &AtlasBuilderTab::titleChanged, toolbarTitle, &QLabel::setText);
     subtitle_ = toolbarSubtitle;
@@ -625,8 +628,9 @@ void AtlasBuilderTab::updateFlowContext() {
             tr("%1 flows · %2 screens").arg(atlas->flowCount).arg(atlas->screenCount));
     else
         subtitle_->setText(tr("Interactive screens and connected flows"));
-    chat_->setComposerHint(flowId_.isEmpty() ? tr("Ask for a change to this Atlas…")
-                                             : tr("Ask for a change to %1…").arg(flowTitle));
+    chat_->setComposerHint(flowId_.isEmpty()
+                               ? tr("Ask for a change to this Atlas…")
+                               : literalText(tr("Ask for a change to %1…").arg(flowTitle)));
 }
 
 } // namespace faifocode

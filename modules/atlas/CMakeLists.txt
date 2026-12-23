@@ -10,6 +10,7 @@ add_library(faifocode_atlas STATIC
     src/atlas/AtlasTab.cpp
     src/atlas/AtlasTab.h
     src/atlas/AtlasTabMachine.cpp
+    src/atlas/AtlasText.h
     src/machine/MachineAtlasCopies.cpp
     src/machine/MachineAtlasCopies.h
     src/machine/MachineAtlasCopy.cpp

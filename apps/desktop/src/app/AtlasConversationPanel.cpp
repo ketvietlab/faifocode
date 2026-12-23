@@ -26,6 +26,15 @@
 #include <QVBoxLayout>
 
 namespace faifocode {
+namespace {
+// For names, paths and errors that a bundle or its machine wrote: never read as HTML.
+QLabel* plainLabel(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setTextFormat(Qt::PlainText);
+    label->setText(text);
+    return label;
+}
+} // namespace
 
 AtlasConversationPanel::AtlasConversationPanel(AtlasIndex* index, QWidget* parent)
     : QWidget(parent), index_(index) {
@@ -108,7 +117,7 @@ void AtlasConversationPanel::render() {
         tr("%1 Atlas%2").arg(localCount).arg(localCount == 1 ? QString{} : QStringLiteral("es")));
     const bool partial = index_->error().isEmpty() && index_->isPartial();
     if (partial) {
-        auto* notAll = new QLabel(
+        auto* notAll = plainLabel(
             tr("Not all Atlases in this worktree on %1 are listed.").arg(index_->machineName()),
             rows_);
         notAll->setObjectName(QStringLiteral("conversationAtlasPartial"));
@@ -123,7 +132,7 @@ void AtlasConversationPanel::render() {
                              : search_->text().isEmpty()
                                  ? tr("No Atlases in this worktree. Ask your Agent to create one.")
                                  : tr("No Atlases match your search.");
-        auto* empty = new QLabel(text, rows_);
+        auto* empty = plainLabel(text, rows_);
         empty->setWordWrap(true);
         rowsLayout_->addWidget(empty);
     }
@@ -152,7 +161,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     auto* body = new QVBoxLayout(row);
     body->setContentsMargins(12, 10, 12, 10);
     body->setSpacing(6);
-    auto* title = new QLabel(atlas.title, row);
+    auto* title = plainLabel(atlas.title, row);
     title->setObjectName(QStringLiteral("conversationAtlasRowTitle"));
     title->setWordWrap(true);
     body->addWidget(title);
@@ -164,7 +173,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     const QString root = atlas.onMachine()
                              ? tr("%1 on %2").arg(atlas.workspaceRoot, atlas.machineName)
                              : atlas.workspaceRoot;
-    auto* meta = new QLabel(elsewhere ? root : atlas.relativePath, row);
+    auto* meta = plainLabel(elsewhere ? root : atlas.relativePath, row);
     meta->setProperty("atlasMeta", true);
     meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
     body->addWidget(meta);
@@ -185,7 +194,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
         status->setProperty("atlasMeta", true);
         actions->addWidget(status);
     } else if (!error.isEmpty()) {
-        auto* status = new QLabel(error, row);
+        auto* status = plainLabel(error, row);
         status->setProperty("atlasMeta", true);
         status->setWordWrap(true);
         body->addWidget(status);

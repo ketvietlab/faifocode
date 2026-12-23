@@ -132,6 +132,9 @@ On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on t
   passes `--renderer`. [ADR 0128](0128-atlas-renderer-per-launch-consent.md) is unchanged.
 - A card's picture is the first screen, read from this disk. The manifest names it, so it is read only
   when it is a file of the copy, and only in a format that cannot name other files (not SVG).
+- Titles, flow names, paths and errors are shown as plain text. Qt would read a name with an `<img>` in
+  it as HTML and load that file from this disk, so labels are set to plain text and tooltips and
+  placeholders, which have no such setting, are escaped (`atlas/AtlasText.h`).
 - A machine path is never looked up on this disk. An Atlas gets two separate values: its identity
   (machine and path there) and the folder to serve.
 

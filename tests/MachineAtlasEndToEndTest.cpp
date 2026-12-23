@@ -88,6 +88,11 @@ void screenshot(QWidget* widget, const QString& name) {
     shot.save(QDir(folder).filePath(name + ".png"));
 }
 
+// One word for a Unix shell, whatever the path has in it.
+QString quoted(QString path) {
+    return u'\'' + path.replace(u'\'', QStringLiteral("'\\''")) + u'\'';
+}
+
 // What the trial on a real host adds to a checkout that people use: a note in a bundle, and a
 // branch with its worktree. The names are this run's own, a name that is taken is left alone, and
 // only what was made here is removed again.
@@ -101,11 +106,11 @@ class HostTrial final {
           noteName_("trial-note-" + id + ".txt"), note_(bundle + u'/' + noteName_),
           other_(worktree_ + "-atlas-trial-" + id) {}
     ~HostTrial() {
-        if (noted_ && !run_(QStringLiteral("rm -f '%1'").arg(note_)))
+        if (noted_ && !run_(QStringLiteral("rm -f %1").arg(quoted(note_))))
             qWarning() << "Left behind:" << note_;
-        if (added_ && !run_(QStringLiteral("git -C '%1' worktree remove --force '%2' && "
-                                           "git -C '%1' branch -q -D '%3'")
-                                .arg(worktree_, other_, branch_)))
+        if (added_ && !run_(QStringLiteral("git -C %1 worktree remove --force %2 && "
+                                           "git -C %1 branch -q -D %3")
+                                .arg(quoted(worktree_), quoted(other_), quoted(branch_))))
             qWarning() << "Left behind:" << other_ << branch_;
     }
     Q_DISABLE_COPY_MOVE(HostTrial)
@@ -115,19 +120,19 @@ class HostTrial final {
 
     [[nodiscard]] bool note(const QByteArray& text) {
         // The first one must make the file: `set -C` does not write over one.
-        const bool wrote = run_(QStringLiteral("%1printf %2 > '%3'")
+        const bool wrote = run_(QStringLiteral("%1printf %2 > %3")
                                     .arg(noted_ ? QString{} : QStringLiteral("set -C; "),
-                                         QString::fromLatin1(text), note_));
+                                         QString::fromLatin1(text), quoted(note_)));
         noted_ = noted_ || wrote;
         return wrote;
     }
     [[nodiscard]] bool addWorktree() {
-        added_ = run_(QStringLiteral("mkdir '%2' || exit 1; "
-                                     "git -C '%1' branch '%3' || { rmdir '%2'; exit 1; }; "
-                                     "git -C '%1' worktree add -q '%2' '%3' && exit 0; "
-                                     "git -C '%1' worktree remove --force '%2'; "
-                                     "git -C '%1' branch -q -D '%3'; rmdir '%2'; exit 1")
-                          .arg(worktree_, other_, branch_));
+        added_ = run_(QStringLiteral("mkdir %2 || exit 1; "
+                                     "git -C %1 branch %3 || { rmdir %2; exit 1; }; "
+                                     "git -C %1 worktree add -q %2 %3 && exit 0; "
+                                     "git -C %1 worktree remove --force %2; "
+                                     "git -C %1 branch -q -D %3; rmdir %2; exit 1")
+                          .arg(quoted(worktree_), quoted(other_), quoted(branch_)));
         return added_;
     }
 
@@ -371,13 +376,21 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(opened.mac->findChild<AtlasIndex*>()->atlases().isEmpty());
     }
 
+    void theTrialRemovesOnlyWhatItMade_data() {
+        QTest::addColumn<QString>("checkout");
+        QTest::addColumn<QString>("atlas");
+        QTest::newRow("plain") << "repo" << "app.ketatlas";
+        QTest::newRow("shell characters") << "John's $(repo)" << "John's `app`.ketatlas";
+    }
     void theTrialRemovesOnlyWhatItMade() {
 #ifndef Q_OS_UNIX
         QSKIP("The trial's scripts are for a Unix shell.");
 #else
+        QFETCH(QString, checkout);
+        QFETCH(QString, atlas);
         QTemporaryDir base;
-        const QString worktree = base.filePath("repo");
-        const QString bundle = worktree + "/app.ketatlas";
+        const QString worktree = base.filePath(checkout);
+        const QString bundle = worktree + u'/' + atlas;
         const auto run = [](const QString& script) {
             return QProcess::execute("sh", {"-c", script}) == 0;
         };
@@ -514,9 +527,8 @@ class MachineAtlasEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Current, patience);
 
         QVERIFY(trial.addWorktree());
-        QVERIFY(onHost(QStringLiteral("mkdir '%1/trial.ketatlas' && "
-                                      "printf %2 > '%1/trial.ketatlas/atlas.json'")
-                           .arg(trial.otherWorktree(),
+        QVERIFY(onHost(QStringLiteral("mkdir %1 && printf %2 > %1/atlas.json")
+                           .arg(quoted(trial.otherWorktree() + "/trial.ketatlas"),
                                 R"('{"version":1,"title":"Trial","screens":[],"flows":[]}')")));
         openConversation(window, trial.otherWorktree(), "continue there");
         if (QTest::currentTestFailed())

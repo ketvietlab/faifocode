@@ -4,6 +4,7 @@
 #include "FaifoButton.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "atlas/AtlasText.h"
 #include "machine/MachineAtlasCopies.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
@@ -198,6 +199,9 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
       pages_(new QStackedWidget(this)), picker_(new QWidget(this)), messagePage_(new QWidget(this)),
       thumbnails_(this) {
     setObjectName("atlasTab");
+    // These show names, paths and errors that a bundle or its machine wrote.
+    for (auto* label : {count_, scope_, empty_, status_})
+        label->setTextFormat(Qt::PlainText);
     setAttribute(Qt::WA_StyledBackground, true);
     // A tab opened after the zoom changed starts at that zoom.
     applyPalette(QApplication::palette(), InterfaceZoomMetrics::current());
@@ -318,6 +322,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     emptyLayout->addWidget(emptyIcon);
     auto* emptyTitle = new QLabel(tr("Your first idea is waiting."), emptyPanel);
     emptyTitle->setObjectName(QStringLiteral("atlasEmptyTitle"));
+    emptyTitle->setTextFormat(Qt::PlainText);
     emptyTitle->setAlignment(Qt::AlignCenter);
     emptyLayout->addWidget(emptyTitle);
     empty_->setObjectName("atlasEmptyState");
@@ -336,6 +341,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     auto* footnote = new QLabel(
         tr("Bundles in this worktree · Updates automatically when files change"), picker_);
     footnote->setObjectName(QStringLiteral("atlasLibraryFootnote"));
+    footnote->setTextFormat(Qt::PlainText);
     pickerLayout->addWidget(footnote);
     auto* messageLayout = new QVBoxLayout(messagePage_);
     status_->setObjectName("atlasStatus");
@@ -501,7 +507,7 @@ AtlasTab::~AtlasTab() {
 void AtlasTab::populate() {
     const QString root = index_->workspaceRoot();
     scope_->setText(root.isEmpty() ? tr("No folder open") : QFileInfo(root).fileName());
-    scope_->setToolTip(root);
+    scope_->setToolTip(literalText(root));
     if (!atlas_.path.isEmpty())
         return;
     const auto atlases = index_->atlases();
@@ -540,7 +546,7 @@ void AtlasTab::populate() {
         item->setData(Qt::UserRole + 3,
                       file.description.isEmpty() ? file.relativePath : file.description);
         item->setData(Qt::UserRole + 4, AtlasThumbnailCache::cacheKey(thumbnailSource(file)));
-        item->setToolTip(file.title + "\n" + file.path);
+        item->setToolTip(literalText(file.title + "\n" + file.path));
         item->setSizeHint(grid_->gridSize());
         if (file.path == selected)
             grid_->setCurrentItem(item);
