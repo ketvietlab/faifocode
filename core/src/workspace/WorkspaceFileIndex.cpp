@@ -1,5 +1,7 @@
 #include "workspace/WorkspaceFileIndex.h"
 
+#include "core/PathLinks.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -28,7 +30,10 @@ bool isSkippedDirectory(const QString& name) {
 
 // Lists what Git would show under `root`: tracked files plus untracked ones that .gitignore
 // does not exclude. Nothing when `root` is not inside a working tree or Git fails.
-std::optional<QStringList> gitListedPaths(const QString& root, const std::atomic_bool* cancelled) {
+// A listing longer than `maximumBytes` (when positive) is cut at its last whole path, and `cut`
+// set.
+std::optional<QStringList> gitListedPaths(const QString& root, const std::atomic_bool* cancelled,
+                                          const qint64 maximumBytes, bool* cut) {
     QProcess git;
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
@@ -53,9 +58,19 @@ std::optional<QStringList> gitListedPaths(const QString& root, const std::atomic
             git.waitForFinished();
             return std::nullopt;
         }
+        if (maximumBytes > 0 && output.size() > maximumBytes) {
+            git.kill();
+            git.waitForFinished();
+            *cut = true;
+            break;
+        }
     }
     output += git.readAllStandardOutput();
-    if (git.exitStatus() != QProcess::NormalExit || git.exitCode() != 0) {
+    if (maximumBytes > 0 && output.size() > maximumBytes) {
+        *cut = true;
+        output.truncate(output.lastIndexOf('\0', maximumBytes - 1) + 1);
+    }
+    if (!*cut && (git.exitStatus() != QProcess::NormalExit || git.exitCode() != 0)) {
         return std::nullopt;
     }
     QStringList paths;
@@ -78,7 +93,7 @@ bool hasSymlinkedParent(const QDir& root, const QString& relative, QHash<QString
         const QString folder = relative.left(slash);
         auto known = folders->constFind(folder);
         if (known == folders->cend()) {
-            known = folders->insert(folder, QFileInfo(root.filePath(folder)).isSymLink());
+            known = folders->insert(folder, path_links::isLink(root.filePath(folder)));
         }
         if (*known) {
             return true;
@@ -101,6 +116,10 @@ bool walkFiles(const QDir& root, const QString& start, const int maximumFiles,
             QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::NoSymLinks,
             QDir::Name);
         for (const QFileInfo& entry : entries) {
+            // QDir::NoSymLinks still lists a junction.
+            if (path_links::isLink(entry.absoluteFilePath())) {
+                continue;
+            }
             if (entry.isDir()) {
                 if (!isSkippedDirectory(entry.fileName())) {
                     pendingDirectories.append(entry.absoluteFilePath());
@@ -161,7 +180,8 @@ bool hasBinaryFileSuffix(const QString& path) {
 }
 
 WorkspaceFileList collectWorkspaceFiles(const QString& rootPath, const int maximumFiles,
-                                        const std::atomic_bool* cancelled) {
+                                        const std::atomic_bool* cancelled,
+                                        const qint64 maximumListingBytes) {
     WorkspaceFileList result;
     const QDir root(rootPath);
     if (!root.exists()) {
@@ -170,7 +190,10 @@ WorkspaceFileList collectWorkspaceFiles(const QString& rootPath, const int maxim
 
     // In a repository, .gitignore decides: a committed vendor/ is listed and an ignored
     // cmake-build-debug/ is not. Elsewhere, a walk skips the usual dependency and build folders.
-    if (const auto listed = gitListedPaths(root.absolutePath(), cancelled)) {
+    bool cut = false;
+    if (const auto listed =
+            gitListedPaths(root.absolutePath(), cancelled, maximumListingBytes, &cut)) {
+        result.truncated = cut;
         QHash<QString, bool> symlinkedFolders;
         for (const QString& relative : *listed) {
             if (cancelled != nullptr && cancelled->load()) {
@@ -178,7 +201,8 @@ WorkspaceFileList collectWorkspaceFiles(const QString& rootPath, const int maxim
                 break;
             }
             const QFileInfo entry(root.filePath(relative));
-            if (entry.isSymLink() || hasSymlinkedParent(root, relative, &symlinkedFolders)) {
+            if (path_links::isLink(entry.absoluteFilePath()) ||
+                hasSymlinkedParent(root, relative, &symlinkedFolders)) {
                 continue;
             }
             if (entry.isDir()) {

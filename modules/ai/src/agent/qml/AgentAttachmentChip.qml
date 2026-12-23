@@ -13,7 +13,13 @@ FocusScope {
     required property int index
     readonly property var root: workspace
     readonly property bool image: !!modelData.image
-    readonly property bool hot: cardHover.hovered || activeFocus || removeAttachmentButton.hovered
+    // This image's part of a message on its way to a remote host: {progress} or {error}.
+    readonly property var sending: (agentHost.imageSend.images || {})[modelData.path] || ({})
+    readonly property bool uploading: !!agentHost.imageSend.active && sending.progress !== undefined
+    readonly property string sendError: sending.error || ""
+    // The host has the message and is answering; there is nothing left to take back.
+    readonly property bool locked: agentHost.imageSend.phase === "submitting"
+    readonly property bool hot: cardHover.hovered || activeFocus || removeAttachmentButton.hovered || uploading || sendError.length > 0
     // The extension as the card's type line ("PDF"); a name without one is a "File".
     readonly property string fileType: {
         const name = String(modelData.name || "");
@@ -34,12 +40,15 @@ FocusScope {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: image ? "Preview " + (modelData.name || "image") : (modelData.name || "Attachment") + ", " + fileType
-    Accessible.description: "Press Delete to remove"
+    Accessible.description: sendError.length > 0 ? sendError + " Press Delete to remove"
+                            : uploading ? "Sending, " + Math.round(sending.progress * 100) + "%. Press Delete to remove"
+                            : "Press Delete to remove"
     Accessible.onPressAction: attachmentChip.previewAttachment()
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
             event.accepted = true;
-            agentHost.removeAttachment(index);
+            if (!locked)
+                agentHost.removeAttachment(index);
         } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) && image) {
             event.accepted = true;
             previewAttachment();
@@ -59,8 +68,8 @@ FocusScope {
         anchors.fill: parent
         radius: FaifoTheme.px(10, FaifoTheme.zoom)
         color: attachmentChip.image ? FaifoTheme.t.panelBgSubtle : (cardHover.hovered ? FaifoTheme.t.surfaceHover : FaifoTheme.t.surfaceRaised)
-        border.width: attachmentChip.activeFocus ? 2 : 1
-        border.color: attachmentChip.activeFocus ? FaifoTheme.t.focusBorder : (cardHover.hovered ? FaifoTheme.t.borderStrong : FaifoTheme.t.panelBorder)
+        border.width: attachmentChip.activeFocus || attachmentChip.sendError.length > 0 ? 2 : 1
+        border.color: attachmentChip.sendError.length > 0 ? FaifoTheme.t.danger : attachmentChip.activeFocus ? FaifoTheme.t.focusBorder : (cardHover.hovered ? FaifoTheme.t.borderStrong : FaifoTheme.t.panelBorder)
         clip: true
 
         // An image: its thumbnail fills the card, cropped to the square.
@@ -127,6 +136,18 @@ FocusScope {
         }
     }
 
+    Kit.FaifoProgressBar {
+        objectName: "composerAttachmentProgress"
+        visible: attachmentChip.uploading
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: FaifoTheme.px(6, FaifoTheme.zoom)
+        from: 0
+        to: 1
+        value: attachmentChip.uploading ? attachmentChip.sending.progress : 0
+    }
+
     MouseArea {
         id: attachmentPreviewArea
         objectName: "composerAttachmentPreviewArea"
@@ -144,7 +165,7 @@ FocusScope {
         anchors.margins: FaifoTheme.px(4, FaifoTheme.zoom)
         width: FaifoTheme.px(20, FaifoTheme.zoom)
         height: width
-        opacity: attachmentChip.hot ? 1 : 0
+        opacity: attachmentChip.hot && !attachmentChip.locked ? 1 : 0
         enabled: opacity > 0
         focusPolicy: Qt.NoFocus
         Accessible.name: "Remove " + (modelData.name || "attachment")
@@ -169,6 +190,6 @@ FocusScope {
     FaifoToolTip {
         objectName: "ketToolTip"
         visible: cardHover.hovered && !removeAttachmentButton.hovered
-        text: attachmentChip.image ? "Click to preview" : (modelData.name || "")
+        text: attachmentChip.sendError.length > 0 ? attachmentChip.sendError : attachmentChip.image ? "Click to preview" : (modelData.name || "")
     }
 }

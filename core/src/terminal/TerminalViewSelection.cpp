@@ -245,21 +245,4 @@ TerminalView::CellPosition TerminalView::viewportPositionForPoint(const QPoint& 
     return CellPosition{displayRow, column};
 }
 
-bool TerminalView::cellIsSelected(const int absoluteRow, const int column) const {
-    if (!selectionActive_) {
-        return false;
-    }
-    CellPosition first = selectionAnchor_;
-    CellPosition last = selectionHead_;
-    if (positionLess(last, first)) {
-        std::swap(first, last);
-    }
-    const CellPosition cell{absoluteRow, column};
-    return !positionLess(cell, first) && !positionLess(last, cell);
-}
-
-bool TerminalView::positionLess(const CellPosition left, const CellPosition right) noexcept {
-    return left.row < right.row || (left.row == right.row && left.column < right.column);
-}
-
 } // namespace faifocode

@@ -8,10 +8,16 @@
 #include <QFile>
 #include <QMap>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <filesystem>
+#if defined(Q_OS_WIN)
+#include <qt_windows.h>
+#else
 #include <sys/time.h>
+#endif
 
 using namespace faifocode::runner::snapshot;
 
@@ -20,12 +26,26 @@ namespace {
 // Fixture git with a private HOME, so no developer configuration shapes the repositories.
 QByteArray git(const QString& home, const QString& directory, const QStringList& arguments,
                bool* ok = nullptr) {
+    // Only what git needs to start. An inherited GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE would
+    // point the fixture at a repository of the caller's.
+    const QProcessEnvironment system = QProcessEnvironment::systemEnvironment();
     QProcessEnvironment environment;
-    environment.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH"));
+    for (const auto* name : {"PATH", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "DEVELOPER_DIR"}) {
+        const auto variable = QString::fromLatin1(name);
+        if (system.contains(variable))
+            environment.insert(variable, system.value(variable));
+    }
     environment.insert(QStringLiteral("HOME"), home);
+    environment.insert(QStringLiteral("USERPROFILE"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), home + QStringLiteral("/.config"));
     environment.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+#if defined(Q_OS_WIN)
+    // Not QProcess::nullDevice(): git does not open its "\\.\NUL" spelling.
+    const auto noConfig = QStringLiteral("NUL");
+#else
+    const auto noConfig = QStringLiteral("/dev/null");
+#endif
+    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), noConfig);
     for (const auto* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"})
         environment.insert(QString::fromLatin1(name), QStringLiteral("Fixture"));
     for (const auto* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"})
@@ -50,9 +70,25 @@ void write(const QString& path, const QByteArray& content) {
 }
 
 void setMtime(const QString& path, const QDateTime& when) {
+#if defined(Q_OS_WIN)
+    // Git's loose objects are read-only, so ask for the right to change attributes alone.
+    const HANDLE file =
+        ::CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(path).utf16()),
+                      FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    QVERIFY(file != INVALID_HANDLE_VALUE);
+    // FILETIME counts 100 ns intervals from 1601.
+    const quint64 ticks =
+        (static_cast<quint64>(when.toSecsSinceEpoch()) + 11644473600ULL) * 10'000'000ULL;
+    const FILETIME time{static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+    const bool set = ::SetFileTime(file, nullptr, &time, &time);
+    ::CloseHandle(file);
+    QVERIFY(set);
+#else
     const qint64 seconds = when.toSecsSinceEpoch();
     const timeval times[2] = {{static_cast<time_t>(seconds), 0}, {static_cast<time_t>(seconds), 0}};
     QCOMPARE(utimes(QFile::encodeName(path).constData(), times), 0);
+#endif
 }
 
 // Every file under `root` with its size, mtime and content digest.
@@ -119,6 +155,31 @@ class SnapshotStoreTest final : public QObject {
         write(repo_ + QStringLiteral("/a.txt"), "one\n");
         git(home_, repo_, {QStringLiteral("add"), QStringLiteral("a.txt")});
         git(home_, repo_, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("one")});
+    }
+
+    void fixtureGitIgnoresTheCallersRepositoryVariables() {
+        // A repository of the caller's, named the way a shell or a git hook exports it.
+        const QString outside = temp_.path() + QStringLiteral("/callers-repo");
+        QDir().mkpath(outside);
+        git(home_, outside, {QStringLiteral("init"), QStringLiteral("-q")});
+        write(outside + QStringLiteral("/kept.txt"), "kept\n");
+        git(home_, outside, {QStringLiteral("add"), QStringLiteral("kept.txt")});
+        const auto before = fingerprint(outside);
+        QVERIFY(before.contains(outside + QStringLiteral("/.git/index")));
+
+        qputenv("GIT_DIR", (outside + QStringLiteral("/.git")).toUtf8());
+        qputenv("GIT_WORK_TREE", outside.toUtf8());
+        qputenv("GIT_INDEX_FILE", (outside + QStringLiteral("/.git/index")).toUtf8());
+        const auto restore = qScopeGuard([] {
+            for (const auto* name : {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"})
+                qunsetenv(name);
+        });
+        write(repo_ + QStringLiteral("/b.txt"), "two\n");
+        bool ok = false;
+        git(home_, repo_, {QStringLiteral("add"), QStringLiteral("b.txt")}, &ok);
+        QVERIFY(ok);
+        QCOMPARE(git(home_, repo_, {QStringLiteral("ls-files")}), QByteArray("a.txt\nb.txt"));
+        QCOMPARE(fingerprint(outside), before);
     }
 
     void refNamesAreChecked_data() {
@@ -202,7 +263,10 @@ class SnapshotStoreTest final : public QObject {
         const Snapshot snapshot = snapshotOf("whole\n");
         QVERIFY(!snapshot.commit.isEmpty());
         QCOMPARE(snapshotComplete(store_, snapshot.commit).value(), true);
-        QVERIFY(QFile::remove(looseObject(store_, snapshot.tree)));
+        // Git keeps objects read-only, and Windows removes no read-only file.
+        const QString object = looseObject(store_, snapshot.tree);
+        QVERIFY(QFile::setPermissions(object, QFile::ReadOwner | QFile::WriteOwner));
+        QVERIFY(QFile::remove(object));
         QCOMPARE(snapshotComplete(store_, snapshot.commit).value(), false);
         QCOMPARE(snapshotComplete(store_, QString(40, QLatin1Char('f'))).value(), false);
         QCOMPARE(snapshotComplete(store_, QStringLiteral("HEAD")).error().code,
@@ -276,7 +340,20 @@ class SnapshotStoreTest final : public QObject {
         const QString target = repo_ + "/.git/refs/heads/main";
         const QString moved = temp_.path() + "/moved-ref";
         QVERIFY(QFile::rename(target, moved));
-        QVERIFY(QFile::link(moved, target));
+        // Not QFile::link, which makes a shortcut file on Windows.
+        std::error_code linkError;
+        std::filesystem::create_symlink(std::filesystem::path(moved.toStdU16String()),
+                                        std::filesystem::path(target.toStdU16String()), linkError);
+#if defined(Q_OS_WIN)
+        // Skip only where links cannot be made at all: without the privilege, or on a volume
+        // that has none. Any other error is a broken fixture and fails.
+        if (linkError.category() == std::system_category() &&
+            (linkError.value() == ERROR_PRIVILEGE_NOT_HELD ||
+             linkError.value() == ERROR_NOT_SUPPORTED ||
+             linkError.value() == ERROR_INVALID_FUNCTION))
+            QSKIP("Symbolic links cannot be created here.");
+#endif
+        QVERIFY2(!linkError, linkError.message().c_str());
         auto layout = readRepositoryLayout(repo_);
         QVERIFY(layout.ok());
         QVERIFY(readSourceHead(layout.value()).unreadable);

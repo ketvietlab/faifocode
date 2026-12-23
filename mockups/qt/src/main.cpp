@@ -340,13 +340,17 @@ int main(int argc, char* argv[]) {
         controller.initialScroll = parser.value(scroll).toDouble();
 #if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     // No title bar: the window buttons sit in the sidebar's top band, as the app's toolbar.
-    // Only on the Cocoa platform: offscreen captures keep a plain window.
+    // Offscreen there is no system to draw them, so a picture draws its own.
     if (controller.edition != QLatin1String("lite") &&
         QGuiApplication::platformName() == QLatin1String("cocoa")) {
         controller.windowFlags =
             Qt::Window | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint;
         controller.titleBand = 44; // The conversation header height at zoom 1.
         controller.windowButtonsRight = macWindowButtonsRight();
+    } else if (controller.edition != QLatin1String("lite") && parser.isSet(screenshot)) {
+        controller.drawsMacWindow = true;
+        controller.titleBand = 44;
+        controller.windowButtonsRight = 78; // Three buttons of 14, 8 apart, from 20.
     }
 #endif
     qmlRegisterSingletonInstance("FaifoCodeMock.Native", 1, 0, "Mock", &controller);
@@ -357,7 +361,7 @@ int main(int argc, char* argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
-    if (controller.titleBand > 0)
+    if (controller.titleBand > 0 && !controller.drawsMacWindow)
         placeMacWindowButtons(window, controller.titleBand);
     // Initialize only after every QML Component.onCompleted handler has finished.
     if (window->metaObject()->indexOfMethod("initializeMock()") >= 0)

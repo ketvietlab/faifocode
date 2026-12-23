@@ -275,13 +275,7 @@ Item {
                     Item {
                         width: parent.width
                         height: screen.px(44)
-                        Row {
-                            x: screen.px(16)
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: screen.px(8)
-                            Image { source: "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"; width: screen.px(18); height: width; sourceSize: Qt.size(width * 2, height * 2) }
-                            Text { text: "Ready for your next idea."; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
-                        }
+                        Text { x: screen.px(16); anchors.verticalCenter: parent.verticalCenter; text: "Ready for your next idea."; color: FaifoTheme.t.textMain; font.family: FaifoTheme.fontFamily; font.pixelSize: screen.px(13) }
                         FaifoBadge { anchors.right: parent.right; anchors.rightMargin: screen.px(16); anchors.verticalCenter: parent.verticalCenter; text: "Completed"; tone: FaifoTheme.BadgeTone.Success }
                     }
                 }

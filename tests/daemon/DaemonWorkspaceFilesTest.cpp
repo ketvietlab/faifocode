@@ -1,3 +1,5 @@
+#include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
@@ -68,11 +70,17 @@ class DaemonWorkspaceFilesTest final : public QObject {
     void ignoredAndSecretFilesAreNotShared();
     void filterNamesWithEqualsAreNeutralized();
     void diffDoesNotSelectOtherPaths();
+    void diffCoversDeletedExecutableAndLargeFiles_data();
+    void diffCoversDeletedExecutableAndLargeFiles();
+    void diffFollowsTheAttributesInTheCheckout_data();
+    void diffFollowsTheAttributesInTheCheckout();
     void trackedDiffStopsReadingAtTheOutputLimit();
     void unresolvedRenameConsumesItsSourceRecord();
     void failingIgnorePolicySharesNothing();
     void revisionAsyncDeliversOnContextThread();
     void publishedFenceServesTheWorktreeAsItIsNow();
+    void folderLinksAreNotFollowed();
+    void aCheckoutOpenedThroughAFolderLinkIsReadable();
 };
 
 namespace {
@@ -92,6 +100,68 @@ void initRepository(const QString& root) {
     git(root, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("fixture")});
 }
 } // namespace
+
+void DaemonWorkspaceFilesTest::folderLinksAreNotFollowed() {
+    QTemporaryDir root;
+    QTemporaryDir outside;
+    QVERIFY(root.isValid() && outside.isValid());
+    initRepository(root.path());
+    writeFile(outside.filePath(QStringLiteral("secret.txt")), "needle outside\n");
+    QCOMPARE(
+        faifocode::test::createFolderLink(outside.path(), root.filePath(QStringLiteral("linkdir"))),
+        QString());
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    const QString revision = files.revision();
+    const auto error = [](const QJsonObject& reply) {
+        return reply.value(QStringLiteral("error_code")).toString();
+    };
+    const QString unsupported = QStringLiteral("symlink_unsupported");
+    const QString inside = QStringLiteral("linkdir/secret.txt");
+    QCOMPARE(error(files.file(request(revision, inside))), unsupported);
+    QCOMPARE(error(files.diff(request(revision, inside))), unsupported);
+    QCOMPARE(error(files.tree(request(revision, QStringLiteral("linkdir")))), unsupported);
+    QByteArray image;
+    QCOMPARE(files.readImage(inside, &image), unsupported);
+    QVERIFY(image.isEmpty());
+#ifdef Q_OS_WIN
+    // Win32 drops the trailing dot, so this names the junction too.
+    const QJsonObject dotted = files.file(request(revision, QStringLiteral("linkdir./secret.txt")));
+    QVERIFY(!dotted.value(QStringLiteral("ok")).toBool());
+    QVERIFY(!dotted.contains(QStringLiteral("content")));
+#endif
+    for (const QJsonValue& value :
+         files.tree(request(revision)).value(QStringLiteral("entries")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        if (entry.value(QStringLiteral("name")).toString() != QStringLiteral("linkdir"))
+            continue;
+        QCOMPARE(entry.value(QStringLiteral("kind")).toString(), QStringLiteral("unsupported"));
+        QVERIFY(!entry.value(QStringLiteral("readable")).toBool());
+    }
+    QJsonObject search = request(revision);
+    search.insert(QStringLiteral("query"), QStringLiteral("needle"));
+    const QJsonObject found = files.search(search);
+    QVERIFY(found.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(found.value(QStringLiteral("matches")).toArray().size(), 0);
+    QVERIFY(faifocode::path_links::removeRecursively(root.filePath(QStringLiteral("linkdir"))));
+}
+
+void DaemonWorkspaceFilesTest::aCheckoutOpenedThroughAFolderLinkIsReadable() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString real = directory.filePath(QStringLiteral("real"));
+    const QString alias = directory.filePath(QStringLiteral("alias"));
+    QVERIFY(QDir().mkpath(real + QStringLiteral("/repo")));
+    initRepository(real + QStringLiteral("/repo"));
+    QCOMPARE(faifocode::test::createFolderLink(real, alias), QString());
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(alias + QStringLiteral("/repo")));
+    const QString revision = files.revision();
+    const QJsonObject readme = files.file(request(revision, QStringLiteral("README.md")));
+    QCOMPARE(readme.value(QStringLiteral("content")).toString(), QStringLiteral("Fixture\n"));
+    QVERIFY(files.tree(request(revision)).value(QStringLiteral("ok")).toBool());
+    QVERIFY(faifocode::path_links::removeRecursively(alias));
+}
 
 void DaemonWorkspaceFilesTest::revisionFingerprintsLargeDirtyFilesByMetadata() {
     QTemporaryDir root;
@@ -346,6 +416,99 @@ void DaemonWorkspaceFilesTest::diffDoesNotSelectOtherPaths() {
     const QJsonObject result = files.diff(request(removed, QStringLiteral("config")));
     QVERIFY(!result.value(QStringLiteral("ok")).toBool());
     QVERIFY(!QJsonDocument(result).toJson().contains("TOKEN"));
+}
+
+void DaemonWorkspaceFilesTest::diffFollowsTheAttributesInTheCheckout_data() {
+    QTest::addColumn<QString>("attributes");
+    QTest::addColumn<QByteArray>("committed");
+    QTest::addColumn<QByteArray>("current");
+    QTest::addColumn<bool>("binary");
+    const QByteArray rule = QByteArrayLiteral("guide.txt -diff\n");
+    QTest::newRow("new at the top") << ".gitattributes" << QByteArray{} << rule << true;
+    QTest::newRow("new beside the file") << "docs/.gitattributes" << QByteArray{} << rule << true;
+    QTest::newRow("lifted in the checkout") << ".gitattributes" << rule << QByteArray{} << false;
+}
+
+// The attributes in force are the checkout's, committed or not.
+void DaemonWorkspaceFilesTest::diffFollowsTheAttributesInTheCheckout() {
+    QFETCH(QString, attributes);
+    QFETCH(QByteArray, committed);
+    QFETCH(QByteArray, current);
+    QFETCH(bool, binary);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(QDir(root.path()).mkpath(QStringLiteral("docs")));
+    writeFile(root.filePath(QStringLiteral("docs/guide.txt")), "first\n");
+    if (!committed.isEmpty())
+        writeFile(root.filePath(attributes), committed);
+    git(root.path(), {QStringLiteral("add"), QStringLiteral(".")});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("guide")});
+    writeFile(root.filePath(attributes), current);
+    writeFile(root.filePath(QStringLiteral("docs/guide.txt")), "changed\n");
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const QString patch =
+        files.diff(request(QStringLiteral("published-revision"), QStringLiteral("docs/guide.txt")))
+            .value(QStringLiteral("content"))
+            .toString();
+    QVERIFY2(patch.startsWith(QStringLiteral("diff --git a/docs/guide.txt")), qPrintable(patch));
+    QCOMPARE(patch.contains(QStringLiteral("Binary files")), binary);
+    QCOMPARE(patch.contains(QStringLiteral("+changed")), !binary);
+}
+
+void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles_data() {
+    QTest::addColumn<QString>("folder");
+    QTest::newRow("top") << QString{};
+    QTest::newRow("below the top") << QStringLiteral("sub/");
+}
+
+void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles() {
+    QFETCH(QString, folder);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(QDir(root.path()).mkpath(folder + QStringLiteral("deep")));
+    const auto at = [&](const QString& name) { return root.filePath(folder + name); };
+    const QByteArray large = QByteArray(80, 'x').append('\n').repeated(20'000);
+    writeFile(at(QStringLiteral("deep/gone.txt")), "one\n");
+    writeFile(at(QStringLiteral("tool.sh")), "echo\n");
+    writeFile(at(QStringLiteral("large.txt")), large);
+    writeFile(at(QStringLiteral("huge.bin")), "seed\n");
+    git(root.path(), {QStringLiteral("add"), QStringLiteral(".")});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("files")});
+    QVERIFY(QDir(at(QStringLiteral("deep"))).removeRecursively());
+    writeFile(at(QStringLiteral("large.txt")), large + "tail\n");
+    QVERIFY(QFile(at(QStringLiteral("huge.bin")))
+                .resize(ReadOnlyWorkspaceFiles::maximumDiffSourceBytes + 1));
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.filePath(folder.isEmpty() ? "." : folder)),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const auto diff = [&](const QString& path) {
+        return files.diff(request(QStringLiteral("published-revision"), path));
+    };
+    const auto content = [&](const QString& path) {
+        return diff(path).value(QStringLiteral("content")).toString();
+    };
+    const QJsonObject unchanged = diff(QStringLiteral("tool.sh"));
+    QVERIFY(unchanged.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(unchanged.value(QStringLiteral("content")).toString(), QString{});
+    const QString gone = content(QStringLiteral("deep/gone.txt"));
+    QVERIFY2(gone.startsWith("diff --git a/deep/gone.txt"), qPrintable(gone));
+    QVERIFY2(gone.contains(QStringLiteral("deleted file mode 100644")), qPrintable(gone));
+    QVERIFY2(gone.contains(QStringLiteral("-one")), qPrintable(gone));
+    // A small change in a file larger than the patch limit.
+    const QString tail = content(QStringLiteral("large.txt"));
+    QVERIFY2(tail.contains(QStringLiteral("+tail")), qPrintable(tail.left(400)));
+    QCOMPARE(diff(QStringLiteral("huge.bin")).value(QStringLiteral("error_code")).toString(),
+             QStringLiteral("oversized"));
+#if !defined(Q_OS_WIN)
+    QVERIFY(QFile::setPermissions(at(QStringLiteral("tool.sh")),
+                                  QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    const QString mode = content(QStringLiteral("tool.sh"));
+    QVERIFY2(mode.contains(QStringLiteral("new mode 100755")), qPrintable(mode));
+#endif
 }
 
 void DaemonWorkspaceFilesTest::trackedDiffStopsReadingAtTheOutputLimit() {

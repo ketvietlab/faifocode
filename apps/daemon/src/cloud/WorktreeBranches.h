@@ -44,4 +44,9 @@ struct AddedWorktree {
 /// so it runs off the main thread.
 AddedWorktree addWorktree(const QString& repository, const QString& branch, const QString& base);
 
+/// The same for the machine's owner, who also picks a base by its full name: a listed
+/// `refs/heads/...` or `refs/remotes/...`, or `HEAD` for the commit `checkout` has out.
+AddedWorktree addWorktreeFromRef(const QString& repository, const QString& checkout,
+                                 const QString& branch, const QString& ref);
+
 } // namespace faifocode::daemon

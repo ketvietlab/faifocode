@@ -371,7 +371,11 @@ class RunnerLinuxJobTest : public QObject {
         QVERIFY(rig.ready());
         QVERIFY(writeFile(rig.layout.workspace + QStringLiteral("/escape.sh"), escapeScript));
         QVERIFY(writeFile(rig.layout.workspace + QStringLiteral("/pivot.sh"), pivotScript));
-        rig.runner->launch(rig.shell(QString::fromUtf8(aroundScript)));
+        auto around = rig.shell(QString::fromUtf8(aroundScript));
+        // Some distributions keep pivot_root in sbin.
+        around.environment.insert(QStringLiteral("PATH"),
+                                  QStringLiteral("/usr/bin:/bin:/usr/sbin:/sbin"));
+        rig.runner->launch(around);
         QVERIFY(rig.finished());
         qInfo().noquote() << "inside:" << rig.output;
         QVERIFY2(rig.exits.first().exitCode == 0, rig.output.constData());

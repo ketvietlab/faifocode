@@ -19,6 +19,10 @@ void installLocalOnlyNetwork(QQmlEngine* engine);
 [[nodiscard]] bool namesAnotherMachine(const QString& path);
 [[nodiscard]] bool namesAnotherMachine(const QUrl& url);
 
+// Whether `path` starts like a drive path, "C:/dir" or "C:\dir". QUrl reads that letter as a
+// scheme, so such a path must be recognised before it is parsed as a URL. "x://" is a URL.
+[[nodiscard]] bool isDrivePath(QStringView path);
+
 // Whether the transcript may open `path` on its own, for a thumbnail or an image's size. A path
 // on another machine is opened only inside `worktree`, when the conversation itself works on
 // that share.

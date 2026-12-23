@@ -91,6 +91,37 @@ Item {
                 }
             }
 
+            // Images on their way to a remote host, or why the message did not go.
+            RowLayout {
+                id: imageSendRow
+                readonly property var state: agentHost.imageSend
+                Layout.fillWidth: true
+                Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
+                visible: !!state.active || !!state.error
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                Text {
+                    objectName: "imageSendStatus"
+                    Layout.fillWidth: true
+                    text: imageSendRow.state.error ? imageSendRow.state.error
+                          : imageSendRow.state.phase === "submitting" ? "Sending message…"
+                          : "Sending images to this machine… " + Math.round((imageSendRow.state.progress || 0) * 100) + "%"
+                    wrapMode: Text.Wrap
+                    color: imageSendRow.state.error ? FaifoTheme.t.danger : FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
+                    Accessible.role: imageSendRow.state.error ? Accessible.AlertMessage : Accessible.StaticText
+                    Accessible.name: text
+                }
+                Kit.FaifoButton {
+                    objectName: "imageSendCancel"
+                    visible: imageSendRow.state.phase === "uploading"
+                    text: "Cancel"
+                    variant: Kit.FaifoTheme.ButtonVariant.Ghost
+                    controlSize: Kit.FaifoTheme.ControlSize.Small
+                    onClicked: agentHost.imageSendCancelRequested()
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 0
@@ -202,7 +233,7 @@ Item {
                     id: sendButton
                     objectName: "sendButton"
                     visible: !stopButton.visible
-                    enabled: agentHost.agentAvailable && !agentHost.unsentTurn.id && !agentHost.steeringPending && !root.copilotUnavailable && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
+                    enabled: agentHost.agentAvailable && !agentHost.unsentTurn.id && !agentHost.steeringPending && !agentHost.imageSend.active && !root.copilotUnavailable && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
                     text: agentHost.sessionRunning ? "Steer current turn" : "Send message"
                     onClicked: root.submitCurrentPrompt()
                 }

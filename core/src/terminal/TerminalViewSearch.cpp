@@ -15,7 +15,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <iterator>
 #include <optional>
 
 namespace faifocode {
@@ -179,18 +178,6 @@ void TerminalView::closeSearch() {
     currentSearchMatch_ = -1;
     setFocus(Qt::ShortcutFocusReason);
     viewport()->update();
-}
-
-int TerminalView::searchMatchAt(const int absoluteRow, const int column) const {
-    auto match = std::lower_bound(
-        searchMatches_.cbegin(), searchMatches_.cend(), absoluteRow,
-        [](const SearchMatch& candidate, const int row) { return candidate.row < row; });
-    for (; match != searchMatches_.cend() && match->row == absoluteRow; ++match) {
-        if (column >= match->firstColumn && column <= match->lastColumn) {
-            return static_cast<int>(std::distance(searchMatches_.cbegin(), match));
-        }
-    }
-    return -1;
 }
 
 } // namespace faifocode

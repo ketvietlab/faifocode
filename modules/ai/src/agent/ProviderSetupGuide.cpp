@@ -192,6 +192,10 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                          ? tr("FaifoCode runs Cursor through the Cursor CLI on %1 and couldn't "
                               "find it. The Cursor app alone is not enough.")
                                .arg(thisComputer(remoteHost))
+                     : id == QStringLiteral("antigravity")
+                         ? tr("FaifoCode runs Antigravity through the Antigravity CLI on %1 and "
+                              "couldn't find it.")
+                               .arg(thisComputer(remoteHost))
                          : tr("FaifoCode runs Codex through the Codex CLI on %1 and couldn't "
                               "find it.")
                                .arg(thisComputer(remoteHost)));
@@ -201,11 +205,19 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
               << step(id == QStringLiteral("cursor")
                           ? tr("Sign in with the account that has your Cursor plan. A browser "
                                "window opens.")
+                      : id == QStringLiteral("antigravity")
+                          ? tr("Sign in with your Google account. A browser window opens.")
                           : tr("Sign in with your ChatGPT account. A browser window opens."),
                       login)
               << step(tr("Check again. Your message stays in the composer."));
         const QString probe = id == QStringLiteral("cursor") ? QStringLiteral("agent --version")
-                                                             : QStringLiteral("codex --version");
+                              : id == QStringLiteral("antigravity")
+                                  ? QStringLiteral("agy --version")
+                                  : QStringLiteral("codex --version");
+        const QString searched =
+            id == QStringLiteral("cursor")        ? tr("agent and cursor-agent on PATH")
+            : id == QStringLiteral("antigravity") ? tr("agy on PATH and in its install folders")
+                                                  : tr("codex on PATH");
         value.insert(
             QStringLiteral("still"),
             tr("Still not found. Run %1 in a terminal: if it fails there too, the install "
@@ -213,12 +225,9 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                "new location.")
                 .arg(probe));
         value.insert(QStringLiteral("ready"), tr("%1 is ready").arg(cli));
-        value.insert(
-            QStringLiteral("rows"),
-            QVariantList{QVariant(row(tr("Supported"), supportedText(provider))),
-                         QVariant(row(tr("Looked for"), id == QStringLiteral("cursor")
-                                                            ? tr("agent and cursor-agent on PATH")
-                                                            : tr("codex on PATH")))});
+        value.insert(QStringLiteral("rows"),
+                     QVariantList{QVariant(row(tr("Supported"), supportedText(provider))),
+                                  QVariant(row(tr("Looked for"), searched))});
         switchTo();
     } else if (setupId == QStringLiteral("cli-outdated")) {
         const QString version = provider.value(QStringLiteral("version")).toString();
@@ -248,6 +257,14 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                              .arg(thisComputer(remoteHost)));
             steps << step(tr("Sign in in a terminal with the account that has your Cursor plan. "
                              "A browser window opens."),
+                          login);
+        } else if (id == QStringLiteral("antigravity")) {
+            value.insert(QStringLiteral("reason"),
+                         tr("Antigravity is installed but has no account on %1. FaifoCode uses "
+                            "the CLI's own sign-in and does not store Google credentials.")
+                             .arg(thisComputer(remoteHost)));
+            steps << step(tr("Sign in in a terminal. A browser window opens for your Google "
+                             "account."),
                           login);
         } else {
             value.insert(QStringLiteral("reason"),

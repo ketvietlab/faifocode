@@ -123,6 +123,44 @@ bool prepareCredential(const QString& path, const QString& kind) {
            QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                            QFileDevice::ReadGroup);
 }
+// The daemon writes local.token before it opens its endpoint, so only a connection shows that
+// faifoctl can be answered.
+bool acceptsConnections(const QString& endpoint) {
+    QLocalSocket socket;
+    socket.connectToServer(endpoint);
+    return socket.waitForConnected(100);
+}
+// One faifoctl run. context names the command, how it ended and its stderr; every check on the
+// run prints it.
+struct CtlRun {
+    bool finished = false;
+    int exitCode = -1;
+    QByteArray output;
+    QByteArray errors;
+    QByteArray context;
+};
+CtlRun runCtl(const QProcessEnvironment& environment, const QStringList& arguments, int timeoutMs) {
+    QProcess cli;
+    cli.setProcessEnvironment(environment);
+    cli.start(FAIFOCODE_TEST_CTL, arguments);
+    CtlRun run;
+    run.finished = cli.waitForFinished(timeoutMs);
+    QByteArray ending;
+    if (run.finished) {
+        run.exitCode = cli.exitCode();
+        ending = "exit " + QByteArray::number(run.exitCode);
+    } else {
+        ending = "not finished in " + QByteArray::number(timeoutMs) +
+                 " ms: " + cli.errorString().toUtf8();
+        cli.kill();
+        cli.waitForFinished();
+    }
+    run.output = cli.readAllStandardOutput();
+    run.errors = cli.readAllStandardError();
+    run.context = "faifoctl " + arguments.join(' ').toUtf8() + ": " + ending + ", " +
+                  QByteArray::number(run.output.size()) + " bytes of stdout, stderr: " + run.errors;
+    return run;
+}
 } // namespace
 class HeadlessDaemonTest final : public QObject {
     Q_OBJECT
@@ -340,6 +378,66 @@ class HeadlessDaemonTest final : public QObject {
         QCOMPARE(refused.value("error_code").toString(), "workspace_in_use");
     }
 
+    // A machine window removes a repository from the machine's list only (ADR 0144).
+    void repositoryRemovalCanKeepEveryWorktree() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto main = directory.filePath("repo");
+        const auto remote = directory.filePath("remote.git");
+        const auto clean = directory.filePath("clean");
+        QVERIFY(QDir().mkpath(main));
+        QVERIFY(git(main, {"init", "-q", "-b", "main"}));
+        QVERIFY(git(main, {"commit", "--allow-empty", "-qm", "Initial"}));
+        QVERIFY(git(main, {"init", "-q", "--bare", remote}));
+        QVERIFY(git(main, {"remote", "add", "origin", remote}));
+        QVERIFY(git(main, {"push", "-q", "origin", "main"}));
+        QVERIFY(git(main, {"worktree", "add", "-q", "-b", "clean", clean}));
+        const auto repository = QFileInfo(main).canonicalFilePath();
+        const auto linked = QFileInfo(clean).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.db"));
+        QVERIFY(journal.rememberWorktree(repository));
+        QVERIFY(journal.rememberWorktree(linked));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        auto previewRequest = command("workspace.repository.preview", repository);
+        const auto deleting = repositoryCommand(host, previewRequest);
+        QCOMPARE(deleting.value("remove_worktrees").toArray(), QJsonArray{linked});
+        previewRequest.insert("payload",
+                              QJsonObject{{"path", repository}, {"keep_worktrees", true}});
+        const auto preview = repositoryCommand(host, previewRequest);
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QVERIFY(preview.value("remove_worktrees").toArray().isEmpty());
+
+        // The plan shown and the plan applied must agree on what happens to the worktrees.
+        QCOMPARE(repositoryCommand(host, removal(repository, preview)).value("error_code"),
+                 QJsonValue("repository_plan_changed"));
+        QVERIFY(QFileInfo(clean).isDir());
+        auto apply = removal(repository, preview);
+        auto payload = apply.value("payload").toObject();
+        payload.insert("keep_worktrees", true);
+        apply.insert("payload", payload);
+        const auto result = repositoryCommand(host, apply);
+        QVERIFY2(result.value("ok").toBool(), qPrintable(result.value("error_message").toString()));
+        QVERIFY(result.value("removed_worktrees").toArray().isEmpty());
+        QVERIFY(QFileInfo(clean + "/.git").isFile());
+        QVERIFY(git(clean, {"status", "--short"}));
+        QVERIFY(QFileInfo(main + "/.git").isDir());
+
+        const auto removed = [&] {
+            return repositoryCommand(host, command("workspace.list"))
+                .value("removed_repositories")
+                .toArray()
+                .contains(repository);
+        };
+        QVERIFY(removed());
+        QVERIFY(repositoryCommand(host, command("workspace.register", repository))
+                    .value("ok")
+                    .toBool());
+        QVERIFY(!removed());
+    }
+
     void repositoryRemovalKeepsUserFilesAndPersistsAcrossRestart() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -499,6 +597,55 @@ class HeadlessDaemonTest final : public QObject {
         const auto catalogAfterConversation = host.handleCommand(list, "admin");
         QVERIFY(catalogAfterConversation.value("removed_repositories").toArray().isEmpty());
         QCOMPARE(catalogAfterConversation.value("workspaces").toArray().size(), 1);
+    }
+
+    void aRepositoryWhoseFolderIsGoneCanBeRemoved_data() {
+        QTest::addColumn<bool>("link");
+        QTest::newRow("deleted folder") << false;
+#ifdef Q_OS_UNIX
+        QTest::newRow("link to a disk that is not connected") << true;
+#endif
+    }
+    void aRepositoryWhoseFolderIsGoneCanBeRemoved() {
+        QFETCH(bool, link);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto repository =
+            QDir(QFileInfo(directory.path()).canonicalFilePath()).filePath("repo");
+        if (link)
+            QVERIFY(QFile::link(directory.filePath("disk/repo"), repository));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "stranded-conversation";
+        session.worktreePath = repository;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto previewRequest = command("workspace.repository.preview", repository);
+        const auto stale = repositoryCommand(host, previewRequest);
+        QVERIFY2(stale.value("ok").toBool(), qPrintable(stale.value("error_message").toString()));
+        const auto kept = stale.value("keep_worktrees").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("path").toString(), repository);
+        QVERIFY(kept.first().toObject().value("reason").toString().contains("not available"));
+
+        // The folder came back after the review: what was confirmed no longer holds.
+        const auto target = link ? directory.filePath("disk/repo") : repository;
+        QVERIFY(QDir().mkpath(target));
+        QVERIFY(initializeGit(target));
+        QVERIFY(!repositoryCommand(host, removal(repository, stale)).value("ok").toBool());
+        QCOMPARE(journal.sessions().size(), 1);
+        QVERIFY(QDir(target).removeRecursively());
+
+        const auto preview = repositoryCommand(host, previewRequest);
+        const auto removed = repositoryCommand(host, removal(repository, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(removed.value("removed_worktrees").toArray().isEmpty());
+        QVERIFY(removed.value("warning").toString().isEmpty());
+        QVERIFY(journal.sessions().isEmpty());
     }
 
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
@@ -755,23 +902,25 @@ class HeadlessDaemonTest final : public QObject {
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")),
                                  10000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
 
-        QProcess cli;
-        cli.setProcessEnvironment(environment);
-        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
-        QVERIFY(cli.waitForFinished(20000));
-        QCOMPARE(cli.exitCode(), 0);
-        QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
+        const auto sessions = runCtl(environment, {"--timeout", "15", "sessions"}, 20000);
+        QVERIFY2(sessions.finished, sessions.context.constData());
+        QVERIFY2(sessions.exitCode == 0, sessions.context.constData());
+        QVERIFY2(QJsonDocument::fromJson(sessions.output).object().value("ok").toBool(),
+                 sessions.context.constData());
 
         // The local credential is required even for a client that reaches the pipe.
         QFile wrong(directory.filePath("wrong.token"));
         QVERIFY(wrong.open(QIODevice::WriteOnly));
         wrong.write(QByteArray(64, 'x'));
         wrong.close();
-        cli.start(FAIFOCODE_TEST_CTL,
-                  {"--timeout", "2", "--token-file", wrong.fileName(), "workspace", "list"});
-        QVERIFY(cli.waitForFinished(8000));
-        QVERIFY(cli.exitCode() != 0);
+        const auto denied =
+            runCtl(environment,
+                   {"--timeout", "2", "--token-file", wrong.fileName(), "workspace", "list"}, 8000);
+        QVERIFY2(denied.finished, denied.context.constData());
+        QVERIFY2(denied.exitCode != 0, denied.context.constData());
 
         // Clean stop: the console event ends the loop and the process exits normally.
         if (!::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(daemon.processId())) ||
@@ -818,32 +967,40 @@ class HeadlessDaemonTest final : public QObject {
             }
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")), 5000);
-        QProcess cli;
-        cli.setProcessEnvironment(environment);
-        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "5", "workspace", "add", directory.path()});
-        QVERIFY(cli.waitForFinished(8000));
-        QCOMPARE(cli.exitCode(), 0);
-        QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
-        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
-        QVERIFY(cli.waitForFinished(20000));
-        QCOMPARE(cli.exitCode(), 0);
-        const auto catalog = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
-        QVERIFY(catalog.value("ok").toBool());
-        QVERIFY(catalog.value("sessions").isArray());
-        QCOMPARE(catalog.value("deleted_sessions").toArray().size(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
+        const auto added =
+            runCtl(environment, {"--timeout", "5", "workspace", "add", directory.path()}, 8000);
+        QVERIFY2(added.finished, added.context.constData());
+        QVERIFY2(added.exitCode == 0, added.context.constData());
+        QVERIFY2(QJsonDocument::fromJson(added.output).object().value("ok").toBool(),
+                 added.context.constData());
+        const auto sessions = runCtl(environment, {"--timeout", "15", "sessions"}, 20000);
+        QVERIFY2(sessions.finished, sessions.context.constData());
+        QVERIFY2(sessions.exitCode == 0, sessions.context.constData());
+        const auto catalog = QJsonDocument::fromJson(sessions.output).object();
+        QVERIFY2(catalog.value("ok").toBool(), sessions.context.constData());
+        QVERIFY2(catalog.value("sessions").isArray(), sessions.context.constData());
+        const auto deleted = catalog.value("deleted_sessions").toArray();
+        QVERIFY2(deleted.size() == 30000, (QByteArray::number(deleted.size()) +
+                                           " deleted sessions, expected 30000; " + sessions.context)
+                                              .constData());
         QSet<QString> identities;
-        for (const auto& row : catalog.value("deleted_sessions").toArray())
+        for (const auto& row : deleted)
             identities.insert(row.toObject().value("session_id").toString());
-        QCOMPARE(identities.size(), 30000);
+        QVERIFY2(identities.size() == 30000, (QByteArray::number(identities.size()) +
+                                              " distinct ids, expected 30000; " + sessions.context)
+                                                 .constData());
         // The local credential is mandatory even with access to the same socket.
         QFile wrong(directory.filePath("wrong.token"));
         QVERIFY(wrong.open(QIODevice::WriteOnly));
         wrong.write(QByteArray(64, 'x'));
         wrong.close();
-        cli.start(FAIFOCODE_TEST_CTL,
-                  {"--timeout", "1", "--token-file", wrong.fileName(), "workspace", "list"});
-        QVERIFY(cli.waitForFinished(4000));
-        QVERIFY(cli.exitCode() != 0);
+        const auto denied =
+            runCtl(environment,
+                   {"--timeout", "1", "--token-file", wrong.fileName(), "workspace", "list"}, 4000);
+        QVERIFY2(denied.finished, denied.context.constData());
+        QVERIFY2(denied.exitCode != 0, denied.context.constData());
         daemon.terminate();
         QVERIFY(daemon.waitForFinished(5000));
         QCOMPARE(daemon.exitStatus(), QProcess::NormalExit);
@@ -876,6 +1033,8 @@ class HeadlessDaemonTest final : public QObject {
             }
         });
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(acceptsConnections(environment.value("FAIFOCODE_DAEMON_SOCKET")),
+                                 10000);
         const QList<QStringList> commands{{"runner", "pair", "create"},
                                           {"--runner", "runner-a", "runner", "pair", "create"},
                                           {"runner", "pair", "status", "ticket-a"},
@@ -886,15 +1045,12 @@ class HeadlessDaemonTest final : public QObject {
                                           {"runner", "enable", "runner-a"},
                                           {"runner", "remove", "runner-a"},
                                           {"runner", "unpair", "runner-a"}};
-        QProcess cli;
-        cli.setProcessEnvironment(environment);
         for (const QStringList& command : commands) {
-            cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
-            QVERIFY(cli.waitForFinished(8000));
-            QCOMPARE(cli.exitCode(), 1);
-            QVERIFY(cli.readAllStandardOutput().isEmpty());
-            QVERIFY2(cli.readAllStandardError().startsWith("runner_unavailable: "),
-                     qPrintable(command.join(' ')));
+            const auto run = runCtl(environment, QStringList{"--timeout", "5"} + command, 8000);
+            QVERIFY2(run.finished, run.context.constData());
+            QVERIFY2(run.exitCode == 1, run.context.constData());
+            QVERIFY2(run.output.isEmpty(), run.context.constData());
+            QVERIFY2(run.errors.startsWith("runner_unavailable: "), run.context.constData());
         }
         // Usage errors never reach the daemon; there is no approval without a code.
         for (const QStringList& command :
@@ -902,10 +1058,10 @@ class HeadlessDaemonTest final : public QObject {
                                 {"--runner", "runner-a", "runner", "list"},
                                 {"runner", "list", "extra"},
                                 {"runner", "pair", "create", "--yes"}}) {
-            cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
-            QVERIFY(cli.waitForFinished(8000));
-            QVERIFY2(cli.exitCode() != 0, qPrintable(command.join(' ')));
-            QVERIFY(!cli.readAllStandardError().startsWith("runner_unavailable"));
+            const auto run = runCtl(environment, QStringList{"--timeout", "5"} + command, 8000);
+            QVERIFY2(run.finished, run.context.constData());
+            QVERIFY2(run.exitCode != 0, run.context.constData());
+            QVERIFY2(!run.errors.startsWith("runner_unavailable"), run.context.constData());
         }
 #endif
     }

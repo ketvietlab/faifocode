@@ -2,6 +2,7 @@
 #include "FaifoAvatar.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
+#include "ThisMachine.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -33,7 +34,8 @@ SettingsAccountPage::SettingsAccountPage(StatusReader reader, QWidget* parent)
         textLabel(tr("Account & devices"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(14);
     layout->addWidget(textLabel(tr("Your FaifoCode account, and the phones and Linux machines "
-                                   "that use this Mac."),
+                                   "that use this %1.")
+                                    .arg(faifocode::remote::machineNoun()),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(18); // the mock's column spacing
 
@@ -108,7 +110,8 @@ void SettingsAccountPage::apply(const QJsonObject& status) {
     const QString username = account.value(QStringLiteral("username")).toString();
     if (!signedIn) {
         name_->setText(tr("Not signed in"));
-        meta_->setText(tr("Sign in to use this Mac from your phone or a Linux machine."));
+        meta_->setText(tr("Sign in to use this %1 from your phone or a Linux machine.")
+                           .arg(faifocode::remote::machineNoun()));
     } else {
         // Enrollments from before ADR 0109 have no name until the next sign-in.
         name_->setText(!displayName.isEmpty() ? displayName

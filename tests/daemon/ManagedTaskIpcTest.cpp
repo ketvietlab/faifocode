@@ -2,6 +2,7 @@
 #include "FakeCodex.h"
 #include "FakeCopilot.h"
 #include "FakeCursor.h"
+#include "TaskCommands.h"
 #include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
@@ -65,6 +66,9 @@ class Client final {
             }
             QTest::qWait(10);
         }
+        qWarning("No reply to %s after %lld ms, socket state %d",
+                 qPrintable(request.value("message_type").toString()), timer.elapsed(),
+                 int(socket.state()));
         return {};
     }
 
@@ -120,10 +124,10 @@ class ManagedTaskIpcTest final : public QObject {
         });
         QTemporaryDir directory(QDir::tempPath() + "/kp-cleanup-XXXXXX");
         QVERIFY(directory.isValid());
-        const QString executable = directory.filePath("fake-codex");
+        const QString executable = directory.filePath(fixtureName("fake-codex"));
         const QString logPath = directory.filePath("provider.log");
-        const QString claudePath = directory.filePath("fake-claude");
-        const QString cursorPath = directory.filePath("fake-cursor");
+        const QString claudePath = directory.filePath(fixtureName("fake-claude"));
+        const QString cursorPath = directory.filePath(fixtureName("fake-cursor"));
         QVERIFY(writeFakeCodex(executable, logPath));
         QVERIFY(writeFakeClaude(claudePath, logPath));
         QVERIFY(writeFakeCursor(cursorPath, logPath));
@@ -151,7 +155,7 @@ class ManagedTaskIpcTest final : public QObject {
         });
         ClaudeAdapter claude(claudePath);
         CursorAdapter cursor(cursorPath);
-        const QString copilotPath = directory.filePath("fake-copilot");
+        const QString copilotPath = directory.filePath(fixtureName("fake-copilot"));
         const QString copilotLog = directory.filePath("copilot.log");
         QVERIFY(writeFakeCopilot(copilotPath, copilotLog));
         CopilotAdapter copilot(copilotPath);
@@ -290,6 +294,7 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("disconnect-and-retry") << "disconnect" << "resume";
         QTest::newRow("stop-fence") << "stop" << "resume";
         QTest::newRow("leader-interrupt-preserves-wake") << "leader-stop" << "resume";
+// The fake gh of these rows is a /bin/sh script, which Windows cannot run.
 #ifndef Q_OS_WIN
         QTest::newRow("github-rerun-inline") << "github-rerun" << "resume";
         QTest::newRow("github-pr-checks-inline") << "github-pr" << "resume";
@@ -308,7 +313,8 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("github-timeout-between-reads") << "github-timeout-between" << "notify";
         QTest::newRow("github-stream-unavailable") << "github-offline" << "resume_on_failure";
 #endif
-#ifdef Q_OS_MACOS
+// Linux process jobs need a delegated cgroup, which the shared CI machines do not give.
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         QTest::newRow("process-success") << "process" << "resume";
         QTest::newRow("process-failure") << "process-failure" << "resume";
         QTest::newRow("process-outlives-grace") << "process-running" << "resume";
@@ -478,7 +484,7 @@ class ManagedTaskIpcTest final : public QObject {
             }
             qputenv("PATH", QFile::encodeName(cwd) + ':' + previousPath);
         }
-        const auto executable = directory.filePath("fake-codex");
+        const auto executable = directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(executable, directory.filePath("provider.log")));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         StoredSession stored;
@@ -492,7 +498,7 @@ class ManagedTaskIpcTest final : public QObject {
         stored.executionPolicy = queued ? "ask" : "full";
         QVERIFY(journal.upsertSession(stored));
         CodexAdapter adapter(executable);
-        const auto sidecar = directory.filePath("fake-claude");
+        const auto sidecar = directory.filePath(fixtureName("fake-claude"));
         QVERIFY(!claudeExit || writeFakeClaude(sidecar, directory.filePath("claude.log")));
         ClaudeAdapter claude(sidecar);
         SessionHost host(&journal, &adapter, claudeExit ? &claude : nullptr);
@@ -564,13 +570,14 @@ class ManagedTaskIpcTest final : public QObject {
                 target = {{"run_id", "999"}};
             spec.insert("execution_spec", target);
         } else if (process) {
-            const auto command = running ? "while [ ! -f continue-fixture ]; do sleep .05; done"
-                                 : fails ? "exit 7"
-                                         : "printf ok";
+            const auto command =
+                running
+                    ? task_commands::script("while [ ! -f continue-fixture ]; do sleep .05; done",
+                                            {"wait-for", "continue-fixture"})
+                : fails ? task_commands::script("exit 7", {"exit", "7"})
+                        : task_commands::script("printf ok", {"print", "ok"});
             spec.insert("execution_spec",
-                        QJsonObject{{"argv", QJsonArray{"/bin/sh", "-c", command}},
-                                    {"env_delta", QJsonObject{}},
-                                    {"cwd", cwd}});
+                        QJsonObject{{"argv", command}, {"env_delta", QJsonObject{}}, {"cwd", cwd}});
         } else {
             spec.insert("execution_spec",
                         QJsonObject{{"prompt", fails ? "fail-start" : "fixture"}});
@@ -845,7 +852,7 @@ class ManagedTaskIpcTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto db = directory.filePath("journal.sqlite");
-        const auto codex = directory.filePath("fake-codex");
+        const auto codex = directory.filePath(fixtureName("fake-codex"));
         QVERIFY(writeFakeCodex(codex, directory.filePath("provider.log")));
         const QJsonObject spec{{"client_request_id", "restart-stable-key"},
                                {"kind", "agent"},
@@ -896,7 +903,17 @@ class ManagedTaskIpcTest final : public QObject {
                              .value("error_code"),
                          "start_in_progress");
             } else {
-                const auto accepted = client.call(request("session.task.start", spec, "owner"));
+                // The short grace also covers starting the provider and reading its models, which
+                // takes longer on a busy machine: a client then retries the same key.
+                QJsonObject accepted;
+                QElapsedTimer admission;
+                admission.start();
+                do
+                    accepted = client.call(request("session.task.start", spec, "owner"));
+                while (accepted.value("error_code") == "admission_timeout" &&
+                       admission.elapsed() < 30000);
+                QVERIFY2(accepted.value("ok").toBool(),
+                         QJsonDocument(accepted).toJson().constData());
                 QCOMPARE(accepted.value("delivery"), routeBeforeRestart);
                 id = accepted.value("task").toObject().value("task_id").toString();
             }

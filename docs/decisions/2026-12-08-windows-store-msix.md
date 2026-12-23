@@ -33,5 +33,7 @@ cost we do not have yet. The FaifoCode product is registered in the Microsoft St
 
 - The ZIP remains for machines without the Store; its signing requirement is unchanged.
 - Each Store submission needs a new project version (the fourth part stays `0`).
-- The logos have only the scale-100 sizes, without a `resources.pri`; tiles on high-DPI
-  screens are scaled up until scaled variants are added.
+- The package carries the logos at every Windows scale and at the taskbar's target sizes, with
+  a `resources.pri` (added 2026-12-23).
+- FaifoCode has no updater of its own on Windows: Settings → Updates of the Store package opens
+  the Store's updates page, and that of the ZIP says to replace it by hand (added 2026-12-23).

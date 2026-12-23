@@ -1,5 +1,7 @@
 #pragma once
 
+#include "runtime/executor/NativeJobLease.h"
+
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -24,6 +26,8 @@ class NativeJobClient final : public QObject {
     void acknowledge();
     void setRecoveryIdentity(const QJsonObject& identity) { recoveryIdentity_ = identity; }
     [[nodiscard]] QJsonObject receipt(QString* error = nullptr) const;
+    // The clock the silence window is measured with; set before start() or reconnect().
+    void setLeaseClock(NativeJobLeaseClock clock) { leaseClock_ = std::move(clock); }
 
   private:
     bool validateDirectory(QString* error) const;
@@ -39,6 +43,8 @@ class NativeJobClient final : public QObject {
     void reportLost(bool stopped, const QString& issue);
     // A supervisor that left neither a receipt nor a control socket: no workload exists.
     void reportNeverStarted();
+    void startClocks();
+    [[nodiscard]] qint64 silenceNow() const { return leaseClock_(); }
     QString executable_;
     QString directory_;
     QString taskId_;
@@ -46,6 +52,7 @@ class NativeJobClient final : public QObject {
     QLocalSocket socket_;
     QTimer timer_;
     QElapsedTimer clock_;
+    NativeJobLeaseClock leaseClock_;
     QByteArray input_;
     QJsonObject execution_;
     QJsonObject inheritedEnvironment_;
