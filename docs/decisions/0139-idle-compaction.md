@@ -48,8 +48,14 @@ preparation. When the checkout settles, waiting messages get the first opportuni
 Compaction then rechecks the original turn, thread and context, and drops the request if any
 of them changed. Each eligible candidate that is skipped logs one
 `post_turn_compaction_skipped` reason without conversation data.
-The usage popover of a team leader's Codex or Claude conversation names this compaction
-("Compacts after a turn that ends above 150K tokens") instead of leaving it to the provider.
+The usage popover of a team leader's or reviewer's Codex or Claude conversation names this
+compaction with the team's limit ("Compacts after a turn that ends above 150K tokens", for a
+reviewer "after a review turn") instead of leaving it to the provider. With Native it does not.
+A developer's names the limit at which the team's next message starts a new context, on any
+provider that reports its context size. Under `context_reset: never` a developer's and a
+reviewer's limit take no effect, since the daemon then starts no new context and ties no context
+to a review task, so the popover leaves them out. For a daemon without the settings the desktop
+names the 150,000 it compacts leaders and reviewers at.
 
 Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
 The `idle_compaction` setting controls only the timer based on prompt cache lifetime.

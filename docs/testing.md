@@ -661,6 +661,16 @@ a fresh owned runtime. These cases do not opt into a real CLI, renderer or
 provider. Header changes require the full Pro matrix; keep the existing real
 KetAtlas lane opt-in and report its skip separately.
 
+## Usage card and the team's context limits
+
+`knowsTheLimitTheEngineApplies` in `faifocode_team_context_settings_tests` lists the limit each role
+is held to for default, typed, Native and missing fields under every `context_reset` rule.
+`usageNamesTheTeamMembersLimit` and `usageFollowsTheTeamsLimit` in `faifocode_agent_tests` cover
+the card's text by role, limit and provider, a change while the card is open, another conversation,
+and uncut text in light, dark and at 150% zoom. `theUsageCardFollowsTheTeamsContextLimits` in
+`faifocode_team_sidebar_window_tests` saves Context… in the real window and reads the card, also with
+an engine without the fields. Set `FAIFOCODE_USAGE_LIMIT_CAPTURE` to a local directory for PNGs.
+
 ## New team dialog layout
 
 `faifocode_new_team_form_tests` uses a fake daemon and renders the real Qt form. It covers four

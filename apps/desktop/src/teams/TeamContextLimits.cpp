@@ -75,6 +75,18 @@ Limits of(const QJsonObject& team) {
     return limits;
 }
 
+int applied(const QJsonObject& team, const QString& role) {
+    const bool leads = role == QStringLiteral("leader");
+    if (!leads && reset(team) == Reset::Never)
+        return 0;
+    if (role == QStringLiteral("developer"))
+        return of(team)[Kind::Developer];
+    if (!leads && role != QStringLiteral("reviewer"))
+        return 0;
+    const Kind kind = leads ? Kind::Leader : Kind::Reviewer;
+    return supported(team, kind) ? of(team)[kind] : kUsualTokens;
+}
+
 QJsonObject changes(const Limits& before, const Limits& after) {
     QJsonObject payload;
     for (const Kind kind : order)

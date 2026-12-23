@@ -50,6 +50,11 @@ enum class Reset { TaskAndLimits, Limits, Never };
 // ignore it in team.update: such a field is not supported and reads as its default.
 [[nodiscard]] bool supported(const QJsonObject& team, Kind kind);
 [[nodiscard]] Limits of(const QJsonObject& team);
+// The limit the engine holds a member of `role` to, 0 for none: what the usage card names. Under
+// Never it starts no new context for a developer and ties no reviewer's context to a task, so
+// neither limit takes effect. An engine older than the leader's and the reviewers' fields compacts
+// both above the usual 150,000 (ADR 0139).
+[[nodiscard]] int applied(const QJsonObject& team, const QString& role);
 // What team.update sends to go from `before` to `after`: only what changed.
 [[nodiscard]] QJsonObject changes(const Limits& before, const Limits& after);
 
