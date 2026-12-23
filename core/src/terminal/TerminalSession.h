@@ -5,6 +5,7 @@
 #include "terminal/TerminalLineMap.h"
 #include "terminal/TerminalMarks.h"
 #include "terminal/TerminalOsc.h"
+#include "terminal/TerminalText.h"
 
 #include <QByteArray>
 #include <QObject>
@@ -101,6 +102,7 @@ class TerminalSession final : public QObject {
     [[nodiscard]] QString currentDirectory() const;
     // The commands still in the scrollback, oldest first. Empty when the shell prints no marks.
     [[nodiscard]] QVector<TerminalCommand> commands() const;
+    [[nodiscard]] bool commandIsRunning() const noexcept { return commands_.isRunning(); }
 
     // A line keeps its id while output scrolls it, until linesMoved says otherwise. Remember ids
     // instead of rows, and apply the map of every linesMoved to them. Both return -1 for a line
@@ -113,6 +115,16 @@ class TerminalSession final : public QObject {
     bool removeLinesBeforeCursor(qint64 line);
     // The user's marks and bookmarks. The session keeps their lines up to date.
     [[nodiscard]] TerminalMarks& marks() noexcept;
+
+    // The scrollback and the primary screen, also while a full-screen program shows the other one.
+    // The oldest lines are left out so that it takes at most about `maximumBytes` as JSON.
+    [[nodiscard]] TerminalText savedText(qsizetype maximumBytes) const;
+    // Prints saved text and `divider` below it on a new terminal, before start(). It is only text:
+    // control characters are dropped and no command is recorded. A line wider than the terminal
+    // wraps, and its marks follow it.
+    void restoreText(const TerminalText& saved, const QString& divider);
+    // Another number whenever savedText() may have changed. Output only counts it up.
+    [[nodiscard]] quint64 textRevision() const noexcept { return textRevision_; }
 
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);
@@ -143,6 +155,9 @@ class TerminalSession final : public QObject {
     void commandsChanged();
     void commandFinished(const faifocode::TerminalCommand& command);
     void linesMoved(const faifocode::TerminalLineMap& map);
+    // The user or a program (ED 3, as clear(1) sends it) deleted lines, so no copy may keep them.
+    // Also sent when there was no scrollback to delete.
+    void scrollbackCleared();
 
   private:
     static void outputCallback(const char* bytes, size_t length, void* user);
@@ -217,6 +232,8 @@ class TerminalSession final : public QObject {
     QString announcedDirectory_;
     QVector<TerminalLineMap> movedLines_;
     bool resizing_{false};
+    bool scrollbackCleared_{false}; // Not announced yet.
+    quint64 textRevision_{0};
     // Rows libvterm moved to and from the history since they were last read, by a resize or by
     // the move it reports next.
     int pushedRows_{0};

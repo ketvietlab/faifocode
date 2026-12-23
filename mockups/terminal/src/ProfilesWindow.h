@@ -30,6 +30,7 @@ class ProfilesWindow final : public QWidget {
     ProfileListView* list_;
     ProfileForm* form_;
     QWidget* side_;
+    QWidget* footer_; // What holds for every profile.
     faifo::IconButton* remove_;
     faifo::IconButton* up_;
     faifo::IconButton* down_;

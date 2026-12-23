@@ -130,6 +130,8 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
 void TerminalSession::forgetHistory() {
     firstLine_ += history_.size();
     history_.clear();
+    ++textRevision_;
+    scrollbackCleared_ = true;
 }
 
 TerminalLineMap::Screen TerminalSession::primaryScreen() const {
@@ -223,6 +225,8 @@ void TerminalSession::emitMarkChanges() {
         emit commandsChanged();
     for (const TerminalCommandLog::Record& record : std::as_const(finished))
         emit commandFinished(describe(record));
+    if (std::exchange(scrollbackCleared_, false))
+        emit scrollbackCleared();
 }
 
 } // namespace faifocode

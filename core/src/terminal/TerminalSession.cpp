@@ -55,6 +55,7 @@ TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> ba
         emitContentChangedWhenReady();
     });
 
+    connect(&marks_, &TerminalMarks::changed, this, [this] { ++textRevision_; });
     connect(&process_, &PtyProcess::outputReceived, this, [this](const QByteArray& bytes) {
         emit outputReceived(bytes);
         feedOutput(bytes);
@@ -223,9 +224,6 @@ void TerminalSession::clearTerminal() {
 }
 
 void TerminalSession::clearScrollback() {
-    if (history_.isEmpty()) {
-        return;
-    }
     forgetHistory();
     emitMarkChanges();
     emit contentChanged();
@@ -299,6 +297,7 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
     if (bytes.isEmpty()) {
         return;
     }
+    ++textRevision_;
     trackSynchronizedOutput(bytes);
     // Nobody waits for the parser's answers to old output any more. Only they are held back: what
     // the user types meanwhile is sent.

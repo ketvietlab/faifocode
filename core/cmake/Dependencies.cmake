@@ -106,6 +106,20 @@ faifocode_fix_libvterm(state
     "    /* FaifoCode: one decoder for all UTF-8 (core/cmake/Dependencies.cmake) */
     state->vt->mode.utf8 && state->encoding[state->gl_set].enc == state->encoding_utf8.enc ? &state->encoding_utf8 :
     !(bytes[eaten] & 0x80) ? &state->encoding[state->gl_set] :")
+# Resume saves the shell's output also while vim shows the alternate screen (#613), and only screen.c
+# knows the layout of VTermScreen. Declared in core/src/terminal/VtermLineInfo.h.
+string(APPEND libvterm_screen [[
+
+/* FaifoCode: a cell of the primary screen, whichever one shows (core/cmake/Dependencies.cmake) */
+int faifocode_vterm_primary_cell(VTermScreen *screen, VTermPos pos, VTermScreenCell *cell)
+{
+  ScreenCell *shown = screen->buffer;
+  screen->buffer = screen->buffers[BUFIDX_PRIMARY];
+  int found = vterm_screen_get_cell(screen, pos, cell);
+  screen->buffer = shown;
+  return found;
+}
+]])
 foreach(name IN ITEMS screen state)
     set(copy "${CMAKE_CURRENT_BINARY_DIR}/libvterm/${name}.c")
     set(written "")

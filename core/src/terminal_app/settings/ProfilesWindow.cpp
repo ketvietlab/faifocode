@@ -1,6 +1,7 @@
 #include "terminal_app/settings/ProfilesWindow.h"
 
 #include "terminal/TerminalProfileStore.h"
+#include "terminal_app/resume/ResumeSettings.h"
 #include "terminal_app/settings/ProfileForm.h"
 #include "terminal_app/settings/ProfileListView.h"
 
@@ -8,6 +9,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoIcons.h"
+#include "FaifoToggle.h"
 #include "FaifoTokens.h"
 
 #include <QCloseEvent>
@@ -47,7 +49,7 @@ ProfilesWindow::ProfilesWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     build();
-    const QSize wanted(widthBesideForm() + form_->sideBySideWidth(), scaled(660));
+    const QSize wanted(widthBesideForm() + form_->sideBySideWidth(), scaled(740));
     resize(wanted.boundedTo(screen()->availableSize()).expandedTo(minimumSize()));
 
     const auto& appearance = faifo::Appearance::instance();
@@ -110,11 +112,16 @@ void ProfilesWindow::build() {
     scroll_->setFrameShape(QFrame::NoFrame);
     scroll_->setWidget(form_);
 
-    auto* columns = new QHBoxLayout(content_);
-    columns->setContentsMargins(0, 0, 0, 0);
+    auto* columns = new QHBoxLayout;
     columns->setSpacing(0);
     columns->addWidget(side_);
     columns->addWidget(scroll_, 1);
+    footer_ = createFooter();
+    auto* rows = new QVBoxLayout(content_);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(0);
+    rows->addLayout(columns, 1);
+    rows->addWidget(footer_);
     layout()->addWidget(content_);
     if (isVisible())
         content_->show(); // A layout would show it only from the event loop.
@@ -135,6 +142,27 @@ void ProfilesWindow::build() {
     });
     select(id);
     fitForm();
+}
+
+QWidget* ProfilesWindow::createFooter() {
+    auto* footer = new QWidget(content_);
+    auto* resume =
+        new faifo::Checkbox(QStringLiteral("Reopen windows when FaifoTerm starts"), footer);
+    resume->setObjectName(QStringLiteral("resumeCheckbox"));
+    resume->setChecked(ResumeSettings::isOn());
+    connect(resume, &QAbstractButton::toggled, &ResumeSettings::shared(), &ResumeSettings::setOn);
+    auto* help = new QLabel(
+        QStringLiteral("Tabs come back with new shells in their folders, and with their text. It "
+                       "is saved on this computer only; turning this off deletes it."),
+        footer);
+    help->setWordWrap(true);
+    help->setForegroundRole(QPalette::PlaceholderText);
+    auto* rows = new QVBoxLayout(footer);
+    rows->setContentsMargins(scaled(18), scaled(12), scaled(18), scaled(12));
+    rows->setSpacing(scaled(4));
+    rows->addWidget(resume);
+    rows->addWidget(help);
+    return footer;
 }
 
 void ProfilesWindow::fitForm() {
@@ -211,8 +239,9 @@ void ProfilesWindow::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), faifo::Tokens::color(u"page-bg", theme));
     const QRect side(side_->mapTo(this, QPoint()), side_->size());
     painter.fillRect(side, faifo::Tokens::color(u"sidebar-bg", theme));
-    painter.fillRect(QRect(side.right(), 0, 1, height()),
-                     faifo::Tokens::color(u"panel-border", theme));
+    const QColor border = faifo::Tokens::color(u"panel-border", theme);
+    painter.fillRect(QRect(side.right(), 0, 1, side.height()), border);
+    painter.fillRect(QRect(0, footer_->mapTo(this, QPoint()).y(), width(), 1), border);
 }
 
 } // namespace faifocode

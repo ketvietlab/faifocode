@@ -5,6 +5,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoIcons.h"
+#include "FaifoToggle.h"
 #include "FaifoTokens.h"
 #include "MockProfiles.h"
 #include "ProfileForm.h"
@@ -33,7 +34,7 @@ void ProfilesWindow::showWindow(const QString& profileId) {
 
 ProfilesWindow::ProfilesWindow(QWidget* parent)
     : QWidget(parent, Qt::Window), list_(new ProfileListView(this)), form_(new ProfileForm),
-      side_(new QWidget(this)) {
+      side_(new QWidget(this)), footer_(new QWidget(this)) {
     const auto& appearance = faifo::Appearance::instance();
     const auto scaled = [&appearance](qreal value) { return qRound(appearance.scaled(value)); };
     setObjectName(QStringLiteral("profilesWindow"));
@@ -79,11 +80,31 @@ ProfilesWindow::ProfilesWindow(QWidget* parent)
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(form_);
 
-    auto* layout = new QHBoxLayout(this);
+    auto* resume =
+        new faifo::Checkbox(QStringLiteral("Reopen windows when FaifoTerm starts"), footer_);
+    resume->setObjectName(QStringLiteral("resumeCheckbox"));
+    resume->setChecked(true);
+    auto* resumeHelp = new QLabel(
+        QStringLiteral("Tabs come back with new shells in their folders, and with their text. It "
+                       "is saved on this computer only; turning this off deletes it."),
+        footer_);
+    resumeHelp->setWordWrap(true);
+    resumeHelp->setForegroundRole(QPalette::PlaceholderText);
+    auto* footerLayout = new QVBoxLayout(footer_);
+    footerLayout->setContentsMargins(scaled(18), scaled(12), scaled(18), scaled(12));
+    footerLayout->setSpacing(scaled(4));
+    footerLayout->addWidget(resume);
+    footerLayout->addWidget(resumeHelp);
+
+    auto* columns = new QHBoxLayout;
+    columns->setSpacing(0);
+    columns->addWidget(side_);
+    columns->addWidget(scroll, 1);
+    auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(side_);
-    layout->addWidget(scroll, 1);
+    layout->addLayout(columns, 1);
+    layout->addWidget(footer_);
 
     auto& profiles = MockProfiles::instance();
     connect(add, &QAbstractButton::clicked, this,
@@ -153,6 +174,7 @@ void ProfilesWindow::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.fillRect(rect(), faifo::Tokens::color(u"page-bg", theme));
     painter.fillRect(side_->geometry(), faifo::Tokens::color(u"sidebar-bg", theme));
-    painter.fillRect(QRect(side_->geometry().right(), 0, 1, height()),
-                     faifo::Tokens::color(u"panel-border", theme));
+    const QColor border = faifo::Tokens::color(u"panel-border", theme);
+    painter.fillRect(QRect(side_->geometry().right(), 0, 1, side_->height()), border);
+    painter.fillRect(QRect(0, footer_->y(), width(), 1), border);
 }
