@@ -152,6 +152,7 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
     # A daemon test joins Source Control's own service to a daemon.
     if(FAIFOCODE_BUILD_TESTS)
         add_library(faifocode_headless_git STATIC
+            core/src/git/GitCommand.cpp core/src/git/GitCommand.h
             core/src/git/GitParser.cpp core/src/git/GitParser.h
             core/src/git/GitService.cpp core/src/git/GitService.h
             core/src/git/GitServiceMutations.cpp core/src/git/GitTypes.h)
