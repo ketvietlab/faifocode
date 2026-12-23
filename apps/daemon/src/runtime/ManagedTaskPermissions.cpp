@@ -22,14 +22,7 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     const auto recorded = task.value("execution").toObject();
     const auto policy = recorded.value("origin_execution_policy").toString();
     const bool github = task.value("kind") == "github";
-    // The daemon admitted this read-only cleanup under the task's recorded provider.
-    // The conversation can switch providers without changing the verified job.
-    const bool verifiedCleanup = task.value("kind") == "agent" &&
-                                 recorded.value("verified_cleanup") == true &&
-                                 execution.value("origin_execution_policy") == policy &&
-                                 execution.value("verified_cleanup") == true &&
-                                 recorded.value("provider") == execution.value("provider");
-    if (policy == "read-only" && (github || verifiedCleanup)) {
+    if (policy == "read-only" && github) {
         runtime_->permissionResolved(id, true);
         return;
     }
@@ -209,8 +202,7 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
     auto summary = backgroundTaskSummary(active, owned ? current->backgroundTasks : QJsonArray{});
     // The owner's agent children that have not ended, for its sidebar row (ADR 0143 §6).
     const auto liveChildren = std::count_if(active.cbegin(), active.cend(), [](const auto& task) {
-        return task.value("kind") == "agent" &&
-               !task.value("execution").toObject().value("verified_cleanup").toBool();
+        return task.value("kind") == "agent";
     });
     if (liveChildren > 0)
         summary.insert("live_children", qint64(liveChildren));
@@ -233,7 +225,6 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble()) {
         streamedItems_.remove(id);
-        cleanupDirectories_.remove(id);
         finishStartReply(id);
         (void)archiveCleanupChild(ledger_.runtimeTask(id));
         discardUnlaunchedAgent(task);

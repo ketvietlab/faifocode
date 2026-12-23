@@ -63,8 +63,7 @@ class WorktreeRemovalHostTest final : public QObject {
     static QString codexTurn(Fixture& fixture, const Checkouts& checkouts, const QString& prompt,
                              const QString& session = {}) {
         const int before = session.isEmpty() ? 0 : fixture.count(session, "turn.completed");
-        const QString id =
-            fixture.start("codex", prompt, session, session.isEmpty() ? checkouts.worktree : "");
+        const QString id = fixture.start("codex", prompt, session, checkouts.worktree);
         if (id.isEmpty() ||
             !QTest::qWaitFor([&] { return fixture.count(id, "turn.completed") > before; }, 10000) ||
             !QTest::qWaitFor([&] { return fixture.host->agentConversation(id)->idle; }, 5000))

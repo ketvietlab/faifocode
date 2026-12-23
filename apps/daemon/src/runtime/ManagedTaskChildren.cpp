@@ -82,8 +82,6 @@ void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& 
     auto child = host_->sessions_.find(created);
     if (child == host_->sessions_.end())
         return;
-    child->verifiedCleanupChild =
-        task.value("execution").toObject().value("verified_cleanup").toBool();
     launchChild(task, identity, newChildPrompt(task, childId, execution),
                 {{"parent_task_id", id},
                  {"owner_session_id", owner.sessionId},
@@ -291,9 +289,9 @@ void ManagedTaskBridge::pollChildren() {
     }
 }
 
-// A verified cleanup child is the daemon's own acknowledgement turn, run in a temporary
-// directory; its conversation is not work to show. Once its job has ended it is archived, so
-// the sidebar and the phone stop listing it, and archive retention deletes it in time.
+// A daemon before ADR 0140's revision ran an acknowledgement turn for each worktree it removed.
+// Its conversation is not work to show: it is archived once the recorded job has ended, so the
+// sidebar and the phone stop listing it, and archive retention deletes it in time.
 bool ManagedTaskBridge::archiveCleanupChild(const QJsonObject& task) {
     if (!task.value("ended_at").isDouble() ||
         !task.value("execution").toObject().value("verified_cleanup").toBool())

@@ -306,8 +306,8 @@ struct Task final {
     QString pullRequest;
     std::optional<risk::Decision> routingDecision;
     std::optional<TaskAcceptance> acceptance;
-    QJsonObject cleanupExecutionContext;
-    // Daemon-owned workflow state, first written with verified PR completion.
+    // ADR 0140: the worktree of verified merged work, from its merge until it is removed
+    // (TeamCoordinatorMergedCleanup.cpp).
     QJsonObject mergedWorktreeCleanup;
     // Structured findings of the last completed review; never a permission token.
     std::optional<review_policy::Record> reviewFindings;

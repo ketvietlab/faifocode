@@ -74,7 +74,6 @@ const QHash<QString, Bound>& taskKeys() {
         {"changed_revision", Dropped},
         {"current_step", Dropped},
         {"merged_worktree_cleanup", Dropped},
-        {"cleanup_execution_context", Dropped},
         {"branch_type", Dropped},
         {"branch_slug", Dropped},
         {"history", Dropped},
@@ -405,7 +404,6 @@ class TeamAcceptanceRecordTest final : public QObject {
                {{"arbitrated_round", 1}, {"arbitration_head", QString(40, 'e')}});
         change("began_work", {{"began_work", !task["began_work"].toBool()}});
         change("merged_worktree_cleanup", {{"merged_worktree_cleanup", QJsonObject{{"a", 1}}}});
-        change("cleanup_execution_context", {{"cleanup_execution_context", QJsonObject{{"a", 1}}}});
         change("branch_slug", {{"branch_type", "docs"}, {"branch_slug", "another"}});
         change("history", {{"history", QJsonArray{}}});
         change("external_wait_question", {{"external_wait_question", "When?"}});

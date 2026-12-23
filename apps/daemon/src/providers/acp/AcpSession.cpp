@@ -8,11 +8,9 @@ namespace faifocode::daemon {
 
 void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                                   const QString& resume, const QString& model, bool strictMode,
-                                  bool verifiedCleanup, Callback callback) {
+                                  Callback callback) {
     auto launch =
-        verifiedCleanup
-            ? std::nullopt
-            : browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
+        browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
     QString turnEndFile;
     if (launch) {
         // The agent keeps this server across turns; finishTurn signals it to close what the
@@ -25,10 +23,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
     const QJsonArray browserServers = browser_tools::acpMcpServers(launch);
     const bool browserInjected = !browserServers.isEmpty();
     // ADR 0030: the computer front is bound to this conversation by its token.
-    const auto computer = verifiedCleanup
-                              ? std::nullopt
-                              : computer_tools::launchFromUserSettings(
-                                    faifocodeSessionId, QCoreApplication::applicationDirPath());
+    const auto computer = computer_tools::launchFromUserSettings(
+        faifocodeSessionId, QCoreApplication::applicationDirPath());
     QJsonArray servers = computer_tools::withAcpMcpServer(browserServers, computer);
     // ADR 0027: the conversation's own faifocode_agents server, when SessionHost supplied one.
     const QJsonObject agentServer = agentServers_.value(faifocodeSessionId);
@@ -36,7 +32,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         servers.append(agentServer);
     servers = sessionMcpServers(servers);
     const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model, strictMode,
-                       verifiedCleanup, browserInjected, agentsInjected = !agentServer.isEmpty(),
+                       browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
         if (cancelledPreparations_.contains(faifocodeSessionId)) {
@@ -82,8 +78,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         emit compactSupportChanged(faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
-            [this, callback, acpId, faifocodeSessionId, turnEndFile, strictMode,
-             verifiedCleanup](const QJsonObject&, const QString& error) {
+            [this, callback, acpId, faifocodeSessionId, turnEndFile,
+             strictMode](const QJsonObject&, const QString& error) {
                 if (cancelledPreparations_.contains(faifocodeSessionId)) {
                     browserSessions_.remove(faifocodeSessionId);
                     if (!turnEndFile.isEmpty())
@@ -106,10 +102,6 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 const QString mode =
                     sessionPermissionMode(permissionBySession_.value(faifocodeSessionId));
                 if (mode.isEmpty()) {
-                    if (verifiedCleanup) {
-                        callback({}, QStringLiteral("The provider has no read-only mode."));
-                        return;
-                    }
                     callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
                     return;
                 }

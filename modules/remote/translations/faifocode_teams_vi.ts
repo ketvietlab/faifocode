@@ -1754,8 +1754,12 @@ Lane nào cũng được: %2</translation>
             <translation>Bạn đã tạm dừng. Tin nhắn chờ cho đến khi bạn cho chạy tiếp.</translation>
         </message>
         <message>
-            <source>FaifoCode removed the worktree %1: the task's work is merged.</source>
-            <translation>FaifoCode đã xoá worktree %1: phần việc của task đã được merge.</translation>
+            <source>The leader removed the worktree %1: the task's work is merged.</source>
+            <translation>Leader đã xoá worktree %1: phần việc của task đã được merge.</translation>
+        </message>
+        <message>
+            <source>First remove the worktrees of the merged work with team_task_cleanup: %1.</source>
+            <translation>Trước đó hãy xoá worktree của phần việc đã merge bằng team_task_cleanup: %1.</translation>
         </message>
         <message>
             <source>You removed the worktree %1.</source>

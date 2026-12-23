@@ -1,0 +1,442 @@
+// ADR 0140: the leader's team_task_cleanup. It removes the worktrees of merged tasks through the
+// team's cleanup run (TeamCoordinatorCleanup.cpp), so they go one after another off the event
+// loop and each meets every check again. Nothing here starts by itself: no timer, no retry and
+// no start of the daemon removes a worktree. A task keeps one record of it:
+//   ready    merged and verified, still on disk
+//   removing handed to Git; found after a restart, the next call finishes it
+//   kept     a check refused, with the reason; the next call checks again
+//   removed  gone
+#include "teams/TeamCoordinator.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QPointer>
+#include <QTimer>
+
+#include <algorithm>
+#include <memory>
+#include <utility>
+
+namespace faifocode::daemon::teams {
+namespace {
+
+constexpr qsizetype maximumTasks = 200;
+
+QString keyOf(const qint64 teamId, const QString& taskId) {
+    return QString::number(teamId) + QLatin1Char('/') + taskId;
+}
+
+bool isGone(const QString& path) {
+    const QFileInfo checkout(path);
+    return !checkout.exists() && !checkout.isSymLink();
+}
+
+// The entry that made a done task done, when that was a merge this daemon verified.
+const HistoryEntry* mergeOf(const Task& task) {
+    for (auto entry = task.history.crbegin(); entry != task.history.crend(); ++entry) {
+        if (entry->kind == "user_completion_override" || entry->kind == "closed" ||
+            (entry->kind == "state" && entry->data.value("to") == state::done))
+            return nullptr;
+        if (entry->kind == "merged")
+            return entry->actor == "daemon" ? &*entry : nullptr;
+    }
+    return nullptr;
+}
+
+// What the leader does about a worktree that stays. The host answers in words, so this reads
+// them; an answer it does not know goes to the user, who can look at the folder.
+QString nextStep(const QString& reason) {
+    struct Step final {
+        const char* phrase;
+        const char* next;
+    };
+    static constexpr const char* again = "Call team_task_cleanup again once it has ended.";
+    static constexpr const char* close =
+        "Ask the member who started it, or the user, to close it; then call again.";
+    static constexpr const char* save =
+        "Ask the task's owner to commit and push the work or say it can go; then call again.";
+    static constexpr Step steps[] = {
+        {"background command", close},
+        {"did not end", close},
+        {"as its working directory", close},
+        {"as their working directory", close},
+        {"also works in", "Wait until that task is done, then call again."},
+        {"is running", again},
+        {"waits for", again},
+        {"once it is idle", again},
+        {"once the conversation is idle", again},
+        {"being removed", again},
+        {"in time", "Call team_task_cleanup again."},
+        {"timed out", "Call team_task_cleanup again."},
+        {"could not be recorded", "Call team_task_cleanup again."},
+        {"could not be moved out", "Call team_task_cleanup again once that conversation is idle."},
+        {"uncommitted", save},
+        {"untracked", save},
+        {"ignored", save},
+        {"no remote branch", save},
+        {"not pushed", save},
+    };
+    for (const Step& step : steps)
+        if (reason.contains(QLatin1String(step.phrase), Qt::CaseInsensitive))
+            return QString::fromLatin1(step.next);
+    return QStringLiteral("Tell the user, who can look at the folder and remove it from the team "
+                          "page.");
+}
+
+QJsonObject refusedOutcome(const QString& reason) {
+    return {{QStringLiteral("state"), QStringLiteral("refused")},
+            {QStringLiteral("reason"), reason}};
+}
+
+QJsonObject keptOutcome(const QString& reason) {
+    return {{QStringLiteral("state"), QStringLiteral("kept")},
+            {QStringLiteral("reason"), reason},
+            {QStringLiteral("next"), nextStep(reason)}};
+}
+
+QJsonObject removedOutcome(const QString& note = {}) {
+    QJsonObject outcome{{QStringLiteral("state"), QStringLiteral("removed")}};
+    if (!note.isEmpty())
+        outcome.insert(QStringLiteral("note"), note);
+    return outcome;
+}
+
+} // namespace
+
+struct TeamCoordinator::MergedCleanupCall final {
+    qint64 teamId{0};
+    QStringList waiting;
+    QJsonArray removed;
+    QJsonArray kept;
+    QJsonArray refused;
+    QJsonArray pending;
+    CleanupAnswer done;
+
+    void add(const QString& taskId, QJsonObject outcome) {
+        waiting.removeAll(taskId);
+        const QString state = outcome.take(QStringLiteral("state")).toString();
+        outcome.insert(QStringLiteral("task_id"), taskId);
+        (state == QStringLiteral("removed")   ? removed
+         : state == QStringLiteral("kept")    ? kept
+         : state == QStringLiteral("refused") ? refused
+                                              : pending)
+            .append(outcome);
+    }
+};
+
+bool TeamCoordinator::isLeader(const Team& team, const QString& actor) {
+    const Member* leader = team.memberWithRole(role::leader);
+    return leader && leader->sessionId == actor;
+}
+
+QStringList TeamCoordinator::mergedWorktreesLeft(const Team& team) {
+    QStringList left;
+    for (const Task& task : team.tasks)
+        if (task.state == state::done && !task.worktree.isEmpty() &&
+            (task.mergedWorktreeCleanup.isEmpty()
+                 ? mergeOf(task) != nullptr && !isGone(task.worktree)
+                 : task.mergedWorktreeCleanup.value("state") != QStringLiteral("removed")))
+            left.append(task.id);
+    return left;
+}
+
+QJsonObject TeamCoordinator::mergedWorktreeRecord(const Team& team, const Task& task,
+                                                  const QJsonObject& evidence) const {
+    auto record = evidence;
+    record.insert("path", task.worktree);
+    record.insert("repository", taskScope(team, task).repository);
+    record.insert("identity", host_->cleanupWorktreeIdentity(task.worktree));
+    record.insert("state", "ready");
+    return record;
+}
+
+// A task merged before the daemon kept a record of its worktree gets one now, when its history
+// proves the merge and the folder is the one it worked in.
+QJsonObject TeamCoordinator::recordFromHistory(const Team& team, const Task& task) const {
+    const HistoryEntry* merge = mergeOf(task);
+    if (!merge)
+        return {};
+    const QJsonObject evidence = merge->data;
+    const auto scope = taskScope(team, task);
+    const QString commit = evidence.value("merge_commit").toString();
+    const QString repository = evidence.value("repository_id").toString();
+    const bool isHash = commit.size() == 40 && std::ranges::all_of(commit, [](const QChar value) {
+                            return (value >= QLatin1Char('0') && value <= QLatin1Char('9')) ||
+                                   (value >= QLatin1Char('a') && value <= QLatin1Char('f'));
+                        });
+    if (!isHash || !risk::evidenceId(repository) || !recordsPullRequest(task) ||
+        evidence.value("pull_request") != task.pullRequest ||
+        evidence.value("accepted_head") != task.headCommit ||
+        evidence.value("accepted_branch") != task.branch ||
+        evidence.value("integration_branch") != scope.integrationBranch ||
+        evidence.value("acceptance_source").toString().isEmpty() ||
+        host_->completionRepository(team, task) != repository ||
+        host_->taskCommit(scope, task) != task.headCommit)
+        return {};
+    const QJsonObject record = mergedWorktreeRecord(team, task, evidence);
+    bool dated = false;
+    const qint64 born =
+        record.value("identity").toString().section(QLatin1Char('|'), -1).toLongLong(&dated);
+    const auto mergedAt = QDateTime::fromString(merge->at, Qt::ISODateWithMs);
+    // A checkout created after the merge cannot be the one the task worked in, even at the same
+    // branch and head.
+    return dated && mergedAt.isValid() && born <= mergedAt.toMSecsSinceEpoch() ? record
+                                                                               : QJsonObject{};
+}
+
+bool TeamCoordinator::updateMergedWorktree(const qint64 teamId, const QString& taskId,
+                                           const QJsonObject& previous, const QJsonObject& next) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return false;
+    const Team before = *team;
+    Task* task = team->task(taskId);
+    if (!task || task->state != state::done || task->mergedWorktreeCleanup != previous)
+        return false;
+    if (previous == next)
+        return true;
+    task->mergedWorktreeCleanup = next;
+    return !commit(*team, before, QStringLiteral("daemon"), {});
+}
+
+void TeamCoordinator::keepMergedWorktree(const qint64 teamId, const QString& taskId,
+                                         const QString& actor, const QString& reason) {
+    const Team* team = this->team(teamId);
+    const Task* task = team ? team->task(taskId) : nullptr;
+    if (!task || task->mergedWorktreeCleanup.isEmpty())
+        return;
+    const QJsonObject previous = task->mergedWorktreeCleanup;
+    // Asked again with the same answer, nothing is written.
+    if (previous.value("state") == QStringLiteral("kept") && previous.value("reason") == reason)
+        return;
+    auto next = previous;
+    next.insert("state", "kept");
+    next.insert("reason", reason);
+    next.insert("at", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    next.insert("by", actor);
+    // Unsaved, the answer still says it and the next call checks again.
+    (void)updateMergedWorktree(teamId, taskId, previous, next);
+}
+
+void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& taskIds,
+                                    const bool allMerged, const QString& actor,
+                                    CleanupAnswer done) {
+    const Team* board = team(teamId);
+    if (!board || !isLeader(*board, actor)) {
+        done(TeamError{QStringLiteral("role_forbidden"),
+                       QStringLiteral("Only the team's leader cleans up after a merge.")},
+             {});
+        return;
+    }
+    QStringList ids;
+    for (const QString& id : taskIds)
+        if (!id.trimmed().isEmpty() && !ids.contains(id.trimmed()))
+            ids.append(id.trimmed());
+    if (ids.isEmpty() != allMerged || ids.size() > maximumTasks) {
+        done(
+            TeamError{QStringLiteral("invalid_payload"),
+                      QStringLiteral("Give either task_ids, one to %1 of them, or all_merged true.")
+                          .arg(maximumTasks)},
+            {});
+        return;
+    }
+    const auto inRun = [this, teamId](const QString& id) {
+        const auto run = cleanups_.constFind(teamId);
+        return run != cleanups_.cend() && (run->removing == id || run->waiting.contains(id));
+    };
+    if (allMerged) {
+        const QStringList left = mergedWorktreesLeft(*board);
+        for (const Task& task : board->tasks)
+            if (left.contains(task.id) || unreadCleanups_.contains(keyOf(teamId, task.id)))
+                ids.append(task.id);
+    }
+    auto call = std::make_shared<MergedCleanupCall>();
+    call->teamId = teamId;
+    QStringList start;
+    for (const QString& id : std::as_const(ids)) {
+        // What an earlier call did not wait for is said once before the task is tried again.
+        if (const QJsonObject unread = unreadCleanups_.take(keyOf(teamId, id)); !unread.isEmpty()) {
+            call->add(id, unread);
+            continue;
+        }
+        if (inRun(id)) {
+            call->waiting.append(id);
+            continue;
+        }
+        const Task* task = team(teamId)->task(id);
+        if (!task) {
+            call->add(id, refusedOutcome(QStringLiteral("There is no task %1.").arg(id)));
+            continue;
+        }
+        if (task->state != state::done) {
+            call->add(id, refusedOutcome(QStringLiteral("%1 is not done.").arg(id)));
+            continue;
+        }
+        if (task->mergedWorktreeCleanup.value("state") == QStringLiteral("removed")) {
+            call->add(id, removedOutcome());
+            continue;
+        }
+        if (task->mergedWorktreeCleanup.isEmpty()) {
+            const QJsonObject record = recordFromHistory(*team(teamId), *task);
+            if (record.isEmpty()) {
+                call->add(id,
+                          refusedOutcome(
+                              QStringLiteral("%1 was not closed by a merge FaifoCode verified. "
+                                             "The user removes its worktree from the team page.")
+                                  .arg(id)));
+                continue;
+            }
+            if (!updateMergedWorktree(teamId, id, {}, record)) {
+                call->add(id, keptOutcome(QStringLiteral("The cleanup could not be recorded.")));
+                continue;
+            }
+        }
+        call->waiting.append(id);
+        start.append(id);
+    }
+    mergedCleanupCalls_.append(call);
+    if (!start.isEmpty())
+        queueCleanup(teamId, start, actor);
+    call->done = std::move(done);
+    if (call->waiting.isEmpty()) {
+        answerMergedCleanup(call);
+        return;
+    }
+    // The removals go on without the caller; a later call reads their outcome.
+    QTimer::singleShot(mergedCleanupWait_, this,
+                       [this, late = std::weak_ptr<MergedCleanupCall>(call)] {
+                           if (const auto call = late.lock(); call && call->done)
+                               answerMergedCleanup(call);
+                       });
+}
+
+void TeamCoordinator::answerMergedCleanup(const std::shared_ptr<MergedCleanupCall>& call) {
+    mergedCleanupCalls_.removeAll(call);
+    for (const QString& id : std::as_const(call->waiting))
+        call->pending.append(QJsonObject{{QStringLiteral("task_id"), id}});
+    QJsonObject answer{{QStringLiteral("removed"), call->removed},
+                       {QStringLiteral("kept"), call->kept},
+                       {QStringLiteral("refused"), call->refused},
+                       {QStringLiteral("pending"), call->pending}};
+    if (!call->pending.isEmpty())
+        answer.insert(QStringLiteral("note"),
+                      QStringLiteral("Pending worktrees are still being removed. Call "
+                                     "team_task_cleanup with them again for the outcome."));
+    std::exchange(call->done, nullptr)(std::nullopt, answer);
+}
+
+// A worktree of the cleanup run has its outcome: every call that waits for it learns it. One
+// the leader asked for that no call waits for anymore is kept for the next call.
+void TeamCoordinator::noteCleanupOutcome(const qint64 teamId, const QString& taskId,
+                                         const bool byLeader, const QJsonObject& outcome) {
+    bool told = false;
+    const auto calls = mergedCleanupCalls_;
+    for (const auto& call : calls) {
+        if (call->teamId != teamId || !call->waiting.contains(taskId))
+            continue;
+        told = true;
+        call->add(taskId, outcome);
+        if (call->waiting.isEmpty() && call->done)
+            answerMergedCleanup(call);
+    }
+    // One left unfinished is not over: the next call finishes it instead of hearing this again.
+    if (!told && byLeader && outcome.value("state") != QStringLiteral("unfinished"))
+        unreadCleanups_.insert(keyOf(teamId, taskId), outcome);
+}
+
+void TeamCoordinator::mergedRemovalEnded(const qint64 teamId, const QString& taskId,
+                                         const QString& actor, const TeamResult& result,
+                                         const QString& note) {
+    const bool byLeader = actor != QStringLiteral("user");
+    if (result.ok()) {
+        noteCleanupOutcome(teamId, taskId, byLeader, removedOutcome(note));
+        return;
+    }
+    const QString reason = result.error->message;
+    const Team* team = this->team(teamId);
+    const Task* task = team ? team->task(taskId) : nullptr;
+    if (byLeader && task && isGone(task->worktree)) {
+        noteCleanupOutcome(
+            teamId, taskId, byLeader,
+            {{QStringLiteral("state"), QStringLiteral("unfinished")},
+             {QStringLiteral("reason"),
+              QStringLiteral("The folder is gone, but the removal is not recorded yet: %1")
+                  .arg(reason)}});
+        return;
+    }
+    if (byLeader)
+        keepMergedWorktree(teamId, taskId, actor, reason);
+    noteCleanupOutcome(teamId, taskId, byLeader, keptOutcome(reason));
+}
+
+// Tries once more the moves of conversations out of `path`, then says why one still stands
+// there; empty when none does.
+void TeamCoordinator::settleMovesOut(const qint64 teamId, const QString& path, PointDone done) {
+    const auto sessionsIn = [this, teamId, path] {
+        QStringList sessions;
+        if (const Team* team = this->team(teamId))
+            for (const Relocation& move : team->relocations)
+                if (move.from == path && !sessions.contains(move.session))
+                    sessions.append(move.session);
+        return sessions;
+    };
+    const QStringList sessions = sessionsIn();
+    if (sessions.isEmpty()) {
+        done({});
+        return;
+    }
+    struct Moves final {
+        qsizetype waiting{0};
+        QStringList errors;
+    };
+    auto moves = std::make_shared<Moves>();
+    moves->waiting = sessions.size();
+    for (const QString& session : sessions)
+        settleRelocations(teamId, session,
+                          [guard = QPointer<TeamCoordinator>(this), moves, path, sessionsIn,
+                           done](const QString& error) {
+                              if (!error.isEmpty())
+                                  moves->errors.append(error);
+                              if (--moves->waiting > 0 || !guard)
+                                  return;
+                              done(sessionsIn().isEmpty()
+                                       ? QString{}
+                                       : QStringLiteral("A conversation could not be moved out of "
+                                                        "%1: %2")
+                                             .arg(path, moves->errors.join(QLatin1Char(' '))));
+                          });
+}
+
+// One line for a digest that is sent anyway, at most three times for a task: which merged work
+// still has its worktree on disk.
+void TeamCoordinator::addWorktreeReminder(TeamMessage& digest) {
+    constexpr int maximumReminders = 3;
+    constexpr qsizetype maximumNamed = 12;
+    Team* team = mutableTeam(digest.teamId);
+    if (!team)
+        return;
+    const Team before = *team;
+    QStringList left;
+    for (Task& task : team->tasks) {
+        const QString state = task.mergedWorktreeCleanup.value("state").toString();
+        const int reminded = task.mergedWorktreeCleanup.value("reminded").toInt();
+        if (task.state != state::done || task.worktree.isEmpty() || reminded >= maximumReminders ||
+            (state != QStringLiteral("ready") && state != QStringLiteral("kept")))
+            continue;
+        task.mergedWorktreeCleanup.insert("reminded", reminded + 1);
+        left.append(task.id);
+    }
+    // Not counted, it is not said: the count is what bounds it.
+    if (left.isEmpty() || commit(*team, before, QStringLiteral("daemon"), {}))
+        return;
+    QString named = left.mid(0, maximumNamed).join(QStringLiteral(", "));
+    if (left.size() > maximumNamed)
+        named += QStringLiteral(" and %1 more").arg(left.size() - maximumNamed);
+    digest.body += QLatin1Char('\n') +
+                   QStringLiteral("Merged work with its worktree still on disk: %1. Remove it with "
+                                  "team_task_cleanup.")
+                       .arg(named);
+}
+
+} // namespace faifocode::daemon::teams

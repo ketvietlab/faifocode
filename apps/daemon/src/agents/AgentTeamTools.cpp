@@ -79,6 +79,7 @@ const QStringList& names() {
                                    QStringLiteral("team_task_step_remove"),
                                    QStringLiteral("team_task_fold"),
                                    QStringLiteral("team_task_close"),
+                                   QStringLiteral("team_task_cleanup"),
                                    QStringLiteral("team_review_void"),
                                    QStringLiteral("team_review_decide"),
                                    QStringLiteral("team_lane_set"),
@@ -377,6 +378,20 @@ QJsonArray teamTools() {
                text(QStringLiteral("The exact accepted head or recorded PR to verify."))},
               {QStringLiteral("note"), text(QStringLiteral("Why completion should be checked."))}},
              {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("note")}),
+        tool(QStringLiteral("team_task_cleanup"),
+             QStringLiteral(
+                 "Leader: remove the worktrees of tasks whose pull request is merged. Give "
+                 "task_ids, or all_merged true for every merged task of the team that still has "
+                 "one. Every check runs on every call: a worktree with uncommitted or unpushed "
+                 "work, a running turn or job, or a process standing in it is kept, with the "
+                 "reason and what to do next. Call again as often as you need; there is no force. "
+                 "Answers within about 20 seconds; what is still pending goes on, and calling "
+                 "again with it gives its outcome."),
+             {{QStringLiteral("task_ids"),
+               list(QStringLiteral("Merged tasks, such as T-3, up to 200. Not with all_merged."))},
+              {QStringLiteral("all_merged"),
+               flag(QStringLiteral("Every merged task whose worktree is still on disk. Not with "
+                                   "task_ids."))}}),
         tool(QStringLiteral("team_review_void"),
              QStringLiteral("Leader: void the last recorded review verdict of a task that should "
                             "not have counted. The round counter goes back by one and the task "

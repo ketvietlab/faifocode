@@ -111,6 +111,10 @@ void SessionHost::prepareTeamOperation(const QString& sessionId, const QString& 
         prepareTeamRouting(sessionId, payload, std::move(then));
         return;
     }
+    if (operation == QStringLiteral("team_task_cleanup")) {
+        prepareTeamCleanup(sessionId, payload, std::move(then));
+        return;
+    }
     using Kind = teams::TeamCoordinator::TaskRequest::Kind;
     const teams::Team* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
     const QString role = team ? team->member(sessionId)->role : QString{};
@@ -138,6 +142,32 @@ void SessionHost::prepareTeamOperation(const QString& sessionId, const QString& 
                     std::move(then));
 }
 
+// The removals run off the event loop; the broker reads the answer inside `then`.
+void SessionHost::prepareTeamCleanup(const QString& sessionId, const QJsonObject& payload,
+                                     std::function<void()> then) {
+    const teams::Team* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
+    if (!team || team->member(sessionId)->role != teams::role::leader) {
+        then();
+        return;
+    }
+    QStringList tasks;
+    for (const QJsonValue& id : payload.value(QStringLiteral("task_ids")).toArray())
+        tasks.append(id.toString());
+    teams_->cleanupMerged(
+        team->id, tasks, payload.value(QStringLiteral("all_merged")).toBool(), sessionId,
+        [guard = QPointer<SessionHost>(this),
+         then = std::move(then)](const std::optional<teams::TeamError>& error, QJsonObject answer) {
+            if (!guard)
+                return;
+            answer.insert(QStringLiteral("ok"), true);
+            guard->cleanupReply_ = error ? refusal(error->code, error->message) : answer;
+            then();
+            // A caller that left meanwhile must not leave its answer to the next one.
+            if (guard)
+                guard->cleanupReply_ = {};
+        });
+}
+
 QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& operation,
                                        const QJsonObject& payload) {
     const teams::Team* team = teams_->teamOf(sessionId);
@@ -150,6 +180,14 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
     if (operation == QStringLiteral("team_task_route_verify") ||
         operation == QStringLiteral("team_task_route_decide"))
         return teamRoutingOperation(sessionId, operation, payload);
+    if (operation == QStringLiteral("team_task_cleanup")) {
+        if (role != teams::role::leader)
+            return onlyFor(teams::role::leader, operation);
+        const QJsonObject reply = std::exchange(cleanupReply_, {});
+        return reply.isEmpty() ? refusal(QStringLiteral("cleanup_unavailable"),
+                                         QStringLiteral("Use the deferred agent tool transport."))
+                               : reply;
+    }
     const auto answer = [&](const teams::TeamResult& result, const QString& id) {
         if (!result.ok())
             return refusal(result.error->code, result.error->message);

@@ -138,8 +138,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
     QJsonArray input = originalInput;
-    if (!it->verifiedCleanupChild && it->stored.threadId.isEmpty() && !agentSocket_.isEmpty() &&
-        !agentExecutable_.isEmpty()) {
+    if (it->stored.threadId.isEmpty() && !agentSocket_.isEmpty() && !agentExecutable_.isEmpty()) {
         const QString number = journal_->conversationNumber(sessionId, generation);
         if (!number.isEmpty())
             input.append(QJsonObject{
@@ -167,10 +166,6 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
             params.insert(QStringLiteral("model"), model);
         }
         addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
-        if (it->verifiedCleanupChild) {
-            params.insert("approvalPolicy", "never");
-            params.insert("verifiedCleanup", true);
-        }
         adapter_->call(
             QStringLiteral("thread/start"), params,
             whileAlive([this, sessionId, generation, input, options, compactWindow, decisionTurn,
@@ -275,10 +270,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                        {QStringLiteral("images"), imagePaths(input)}};
     if (retry)
         params.insert("desktopRetry", true);
-    if (it->verifiedCleanupChild)
-        params.insert("verifiedCleanup", true);
-    if (it->verifiedCleanupChild || reviewGuard(options) ||
-        options.value(QStringLiteral("planning_guard")).toBool()) {
+    if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool()) {
         params.insert(QStringLiteral("reviewGuard"), true);
         // ADR 0114 §2: a team's review round verifies; anything else stays read-only.
         const QString scratch = reviewScratchDirectory(sessionId);
@@ -389,8 +381,6 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
-    if (it->verifiedCleanupChild)
-        params.insert("verifiedCleanup", true);
     if (retry)
         params.insert("desktopRetry", true);
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
@@ -487,8 +477,6 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                        {QStringLiteral("sandboxPolicy"),
                         QJsonObject{{QStringLiteral("type"), sandboxType(options)}}},
                        {QStringLiteral("input"), input}};
-    if (it->verifiedCleanupChild)
-        params.insert("approvalPolicy", "never");
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
         if (!value.isEmpty()) {

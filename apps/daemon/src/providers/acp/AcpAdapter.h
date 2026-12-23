@@ -131,7 +131,7 @@ class AcpAdapter : public ProviderAdapter {
     [[nodiscard]] QString compactUnavailable() const;
     void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, bool strictMode,
-                          bool verifiedCleanup, Callback callback);
+                          Callback callback);
     void applyConfigOptions(const QString& acpSessionId, QList<QPair<QString, QString>> options,
                             std::function<void()> done);
     QString sendPrompt(const TurnState& turn, const QJsonObject& params,

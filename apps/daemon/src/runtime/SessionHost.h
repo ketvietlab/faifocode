@@ -206,7 +206,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
-        bool verifiedCleanupChild{false};
         qint64 submittedContextRevision{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
@@ -602,8 +601,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                          CleanupAgentGuard current, CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;
@@ -659,6 +656,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                     const QString& id) const override;
     teams::RoutingEvidence routingEvidence_;
     QHash<QString, QJsonObject> routingReplies_;
+    void prepareTeamCleanup(const QString& sessionId, const QJsonObject& payload,
+                            std::function<void()> then);
+    // Set only while the broker reads it.
+    QJsonObject cleanupReply_;
     int routingVerifications_{0};
     [[nodiscard]] agent_messaging::TeamRoleContext teamContextFor(const QString& sessionId) const;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;

@@ -428,12 +428,6 @@ class TeamHostPort {
         }
         askRemoveWorktree(repository, worktree, std::move(done));
     }
-    using CleanupAgentAnswer = std::function<void(const QString& status, const QString& detail)>;
-    using CleanupAgentGuard = std::function<bool()>;
-    virtual void pollCleanupAgent(const QString&, const QJsonObject&, CleanupAgentGuard,
-                                  CleanupAgentAnswer done) {
-        done(QStringLiteral("unavailable"), QStringLiteral("The cleanup agent is unavailable."));
-    }
     // A conversation in `path` or a folder under it that is not idle, as "“title” is running a
     // turn" (storage::busy); empty when there is none.
     [[nodiscard]] virtual QString conversationRunningIn(const QString& path) const {
@@ -498,7 +492,6 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] const Team* team(qint64 teamId) const;
     [[nodiscard]] const Team* teamOf(const QString& sessionId) const;
     [[nodiscard]] bool isMember(const QString& sessionId) const { return teamOf(sessionId); }
-    void noteCleanupExecutionContext(const QString& sessionId, const QString& worktree);
     // ADR 0114 §2: one automatic turn of a member that a teammate's message starts, counted
     // against the team's budget like a turn the team starts. Empty when it may start;
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
@@ -856,6 +849,16 @@ class TeamCoordinator : public QObject {
         std::function<void(const std::optional<TeamError>&, const QJsonObject& cleanup)>;
     void cleanupWorktrees(qint64 teamId, const QStringList& taskIds, const QString& actor,
                           CleanupAnswer done);
+    // ADR 0140 (TeamCoordinatorMergedCleanup.cpp): the leader removes the worktrees of merged
+    // tasks, those named or every one left. Answers {removed, kept: [{task_id, reason, next}],
+    // refused, pending} once each has its outcome or the wait is over; what is pending goes on.
+    void cleanupMerged(qint64 teamId, const QStringList& taskIds, bool allMerged,
+                       const QString& actor, CleanupAnswer done);
+    // Under the 30 seconds an agent's tool call may take.
+    static constexpr int defaultMergedCleanupWaitMs = 20'000;
+    void setMergedCleanupWait(int milliseconds) { mergedCleanupWait_ = milliseconds; }
+    // The done tasks whose merged work still has its worktree.
+    [[nodiscard]] static QStringList mergedWorktreesLeft(const Team& team);
     // {run, active: [{task_id, state: queued|removing}], last: {run, removed, kept, notes,
     // freed_bytes, freed_exact, finished_at} or null}. Kept in memory only, so a restarted
     // daemon has no cleanup that "runs".
@@ -1210,36 +1213,34 @@ class TeamCoordinator : public QObject {
         QList<CleanupItem> removed;
         QList<CleanupItem> kept;
         QJsonObject last;
-        // ADR 0140: the waiting tasks the daemon queued because their work was merged.
-        QSet<QString> automatic;
+        // ADR 0140: the waiting tasks the leader asked for, with who that was.
+        QHash<QString, QString> leaders;
     };
     QHash<qint64, Cleanup> cleanups_;
     qint64 cleanupRuns_{0};
     void pumpCleanup(qint64 teamId);
     void finishCleanup(qint64 teamId);
-    // ADR 0140: done tasks whose work was merged, waiting until no conversation works in their
-    // worktree and no move out of it is pending; then they join the team's cleanup run.
-    QHash<qint64, QStringList> mergedRemovals_;
-    void queueMergedRemoval(qint64 teamId, const QString& taskId);
-    void removeMergedWorktrees(qint64 teamId);
-    [[nodiscard]] QJsonObject verifiedWorktreeIntent(const Team& team, const Task& task,
-                                                     const QJsonObject& evidence,
-                                                     const QString& before = {}) const;
-    void recoverVerifiedWorktreeCleanup(qint64 teamId);
-    void pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId);
-    bool updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
-                                       const QJsonObject& previous, const QJsonObject& next,
-                                       bool retryWrite = false);
-    bool retryVerifiedCleanupJournal(qint64 teamId, const QString& taskId,
-                                     std::function<void()> retry);
-    void finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId, const QString& status,
-                                       const QString& reason);
-    void verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
-                                       const TeamError& error);
-    QSet<QString> cleanupAgents_;
-    QSet<qint64> cleanupPolls_;
-    QHash<QString, int> cleanupJournalFailures_;
-    QSet<QString> cleanupJournalWaiting_;
+    void queueCleanup(qint64 teamId, const QStringList& taskIds, const QString& actor);
+    // ADR 0140: the leader's calls that wait for an outcome, and the outcomes no call read yet.
+    struct MergedCleanupCall;
+    QList<std::shared_ptr<MergedCleanupCall>> mergedCleanupCalls_;
+    QHash<QString, QJsonObject> unreadCleanups_;
+    int mergedCleanupWait_{defaultMergedCleanupWaitMs};
+    [[nodiscard]] static bool isLeader(const Team& team, const QString& actor);
+    [[nodiscard]] QJsonObject mergedWorktreeRecord(const Team& team, const Task& task,
+                                                   const QJsonObject& evidence) const;
+    [[nodiscard]] QJsonObject recordFromHistory(const Team& team, const Task& task) const;
+    bool updateMergedWorktree(qint64 teamId, const QString& taskId, const QJsonObject& previous,
+                              const QJsonObject& next);
+    void keepMergedWorktree(qint64 teamId, const QString& taskId, const QString& actor,
+                            const QString& reason);
+    void answerMergedCleanup(const std::shared_ptr<MergedCleanupCall>& call);
+    void noteCleanupOutcome(qint64 teamId, const QString& taskId, bool byLeader,
+                            const QJsonObject& outcome);
+    void mergedRemovalEnded(qint64 teamId, const QString& taskId, const QString& actor,
+                            const TeamResult& result, const QString& note);
+    void settleMovesOut(qint64 teamId, const QString& path, PointDone done);
+    void addWorktreeReminder(TeamMessage& digest);
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,

@@ -50,6 +50,21 @@ Member memberFromJson(const QJsonObject& json) {
             .pendingPolicy = json.value(QStringLiteral("pending_policy")).toString()};
 }
 
+// ADR 0140: a daemon before the leader's team_task_cleanup had an agent turn acknowledge each
+// removal and retried by itself. Its `queued` and `agent` records wait for the leader now, like
+// `ready`, and what only that daemon used is dropped.
+QJsonObject mergedCleanupFromJson(QJsonObject json) {
+    const QString state = json.value(QStringLiteral("state")).toString();
+    if (state == QStringLiteral("queued") || state == QStringLiteral("agent")) {
+        json.insert(QStringLiteral("state"), QStringLiteral("ready"));
+        json.remove(QStringLiteral("reason"));
+    }
+    for (const auto key : {"owner", "generation", "provider", "model", "attempt", "git_attempt",
+                           "retry_at", "reconcile_only"})
+        json.remove(QLatin1String(key));
+    return json;
+}
+
 Task taskFromJson(const QJsonObject& json) {
     Task task;
     task.id = json.value(QStringLiteral("id")).toString();
@@ -88,9 +103,8 @@ Task taskFromJson(const QJsonObject& json) {
     }
     task.routingDecision = risk::fromJson(json.value(QStringLiteral("routing_decision")));
     task.acceptance = completion::fromJson(json.value(QStringLiteral("completion_acceptance")));
-    task.mergedWorktreeCleanup = json.value(QStringLiteral("merged_worktree_cleanup")).toObject();
-    task.cleanupExecutionContext =
-        json.value(QStringLiteral("cleanup_execution_context")).toObject();
+    task.mergedWorktreeCleanup =
+        mergedCleanupFromJson(json.value(QStringLiteral("merged_worktree_cleanup")).toObject());
     if (task.routingDecision && (task.routingDecision->taskId != task.id ||
                                  task.routingDecision->route == risk::Route::LeaderDirect))
         task.routingDecision.reset();
@@ -464,8 +478,6 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("completion_acceptance"), completion::toJson(*task.acceptance));
     if (!task.mergedWorktreeCleanup.isEmpty())
         json.insert(QStringLiteral("merged_worktree_cleanup"), task.mergedWorktreeCleanup);
-    if (!task.cleanupExecutionContext.isEmpty())
-        json.insert(QStringLiteral("cleanup_execution_context"), task.cleanupExecutionContext);
     if (task.arbitratedRound > 0) {
         json.insert(QStringLiteral("arbitrated_round"), task.arbitratedRound);
         json.insert(QStringLiteral("arbitration_head"), task.arbitrationHead);
