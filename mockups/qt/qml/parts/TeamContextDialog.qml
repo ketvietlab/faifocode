@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
+import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
 // A team's Context… settings: when its leader and reviewers compact, and when its developers

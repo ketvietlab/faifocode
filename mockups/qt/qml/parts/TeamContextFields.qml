@@ -2,6 +2,7 @@
 import QtQuick
 import Faifo
 import FaifoCodeMock
+import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
 // New team: one context limit for each role, below the members it applies to. A developer's

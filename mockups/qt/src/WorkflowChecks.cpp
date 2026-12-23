@@ -833,6 +833,13 @@ void checkTeamContext(Driver& d) {
     d.require(!d.enabled("teamContextSave") && !d.enabled("teamContextDefaults"),
               "nothing to save at the defaults");
     fits("the defaults fit");
+    d.require(dialog->property("title").toString() ==
+                      QLatin1String("Context for Cinder Trail 1.4") &&
+                  d.text("teamContextSave") == QLatin1String("Save"),
+              "the dialog has its wording");
+    d.require(d.find("teamContext-leaderChoice")->property("displayText").toString() ==
+                  QLatin1String("150,000 tokens (default)"),
+              "the default is marked");
 
     // A usual value with the arrow keys, then Restore defaults.
     d.focus("teamContext-leaderChoice");
@@ -931,6 +938,9 @@ void checkNewTeamContext(Driver& d) {
         d.require(fields && textFits(fields, fields), step);
     };
     fits("the defaults fit");
+    d.require(d.find("newTeamContext-leaderChoice")->property("displayText").toString() ==
+                  QLatin1String("150,000 tokens (default)"),
+              "the default is marked");
     d.focus("newTeamContext-leaderChoice");
     d.key(Qt::Key_Space);
     d.key(Qt::Key_End);

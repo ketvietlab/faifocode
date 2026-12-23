@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
+import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
 // One context limit: a few usual values, Off, or a number typed beside the choice. `note` says
