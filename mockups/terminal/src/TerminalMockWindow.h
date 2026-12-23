@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "terminal_app/panes/TerminalPaneArea.h"
+
 #include <QMainWindow>
 
+class QAction;
 class QMenu;
 class QTabWidget;
+
+namespace faifo {
+class Button;
+}
 
 namespace faifocode {
 class TerminalTab;
@@ -22,13 +29,25 @@ class TerminalMockWindow final : public QMainWindow {
     // An empty profile id opens the default profile.
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
+    // Splits the focused pane; the new one runs `commandPath`.
+    void splitPane(Qt::Orientation orientation, const QString& commandPath = {});
+    // The focused pane of the current tab: what the menus act on.
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
+    [[nodiscard]] faifocode::TerminalPaneArea* currentPanes() const;
+
+    // Only the look: the mock never turns on the system's secure input.
+    void setSecureKeyboardEntry(bool on);
+    // The application menu, drawn by the kit because macOS draws the real one outside the window.
+    [[nodiscard]] QMenu* applicationMenuPreview();
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
 
   private:
     void createMenus();
+    faifocode::TerminalTab* createPane(const faifocode::TerminalPaneSpec& spec, QWidget* parent);
+    void showTitles();
+    void closePane();
     // Lists the profiles after the menu's own entries, again whenever they change.
     template <typename Chosen> void listProfiles(QMenu* menu, bool markCurrent, Chosen chosen);
     void closeTab(int index);
@@ -37,9 +56,15 @@ class TerminalMockWindow final : public QMainWindow {
     void applyTheme();
     void applyTypography(faifocode::TerminalTab* tab) const;
     void showStatus(const QString& message);
-    void updateWindowTitle();
+    void showSecureEntryHelp();
 
     QTabWidget* tabs_;
+    faifo::Button* showAllPanes_;
+    QWidget* secureIndicator_ = nullptr;
+    QAction* aboutAction_ = nullptr;
+    QAction* secureAction_ = nullptr;
+    QAction* quitAction_ = nullptr;
+    QString nextCommand_; // For the pane being created.
     QString workingDirectory_;
     int zoomPixels_ = 0; // Added by Bigger Text to every tab's own size.
 };

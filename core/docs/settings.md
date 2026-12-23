@@ -24,6 +24,20 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+`terminal/automaticallyMarkPromptLines` (default on) is not part of
+`AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
+in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
+so a change applies to every open terminal at once.
+
+## Shell integration
+
+`terminal/shellIntegration` (boolean, `true` by default) starts zsh, bash and fish with a script that
+tells the terminal where each prompt, command and output is and which directory the shell is in. No
+startup file of the user's is changed. Set it to `false` to start the plain login shell. It applies
+to terminals started afterwards, has no control in Settings yet, and does not change how the
+terminal reads the marks a shell prints by itself. A FaifoTerm profile's command gets the script only
+when it is just zsh, bash or fish, with no options besides `-l` and `-i`.
+
 ## FaifoTerm profiles
 
 FaifoTerm keeps its settings in its own `QSettings` domain, apart from the editor's. A profile
@@ -73,6 +87,17 @@ and scrollback at once; the command and environment apply from the next start or
 **Bigger Text** and **Smaller Text** are kept per window, on top of each profile's size, and are
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
 command; **Restart Session** on that tab then starts the profile's command.
+
+## Other FaifoTerm settings
+
+Also in FaifoTerm's own domain, and set from its menus:
+
+- `appearance/theme` and `appearance/interfaceZoom`;
+- `terminal/secureKeyboardEntry` (macOS, off by default): Secure Keyboard Entry in the
+  FaifoTerm menu. While it is on and a FaifoTerm terminal window is active, other apps cannot
+  read what is typed, and screen-control and text-expansion tools cannot type into the
+  terminal. The Settings window does not hold it. See the
+  [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
 
 ## Terminal paste
 

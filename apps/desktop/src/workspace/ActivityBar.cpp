@@ -408,13 +408,12 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     // Settings and account entry points live in the user menu instead of the sidebar footer.
     userMenu_ = new QMenu(this);
     userMenu_->setObjectName(QStringLiteral("productUserMenu"));
-    auto* settingsAction = userMenu_->addAction(
-        tr("Settings") + QLatin1Char('\t') +
-        QKeySequence(QKeySequence::Preferences).toString(QKeySequence::NativeText));
+    auto* settingsAction = userMenu_->addAction(tr("Settings"));
     settingsAction->setObjectName(QStringLiteral("productSettingsAction"));
     settingsAction->setProperty("symbolName", QByteArray(symbols::settings));
     connect(settingsAction, &QAction::triggered, this, &ActivityBar::settingsRequested);
-    auto* accountAction = userMenu_->addAction(tr("Account & devices"));
+    // Doubled so the menu shows the ampersand instead of taking it as a mnemonic.
+    auto* accountAction = userMenu_->addAction(tr("Account && devices"));
     accountAction->setObjectName(QStringLiteral("productAccountAction"));
     accountAction->setProperty("symbolName", QByteArray(symbols::unplug));
     connect(accountAction, &QAction::triggered, this, &ActivityBar::identityRequested);
@@ -439,6 +438,15 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     refreshWidth();
     shownWidth_ = width();
     setMode(Mode::Explorer);
+}
+
+void ActivityBar::setSettingsShortcut(const QKeySequence& keys) {
+    auto* action = userMenu_->findChild<QAction*>(QStringLiteral("productSettingsAction"));
+    if (action == nullptr)
+        return;
+    action->setText(keys.isEmpty() ? tr("Settings")
+                                   : tr("Settings") + QLatin1Char('\t') +
+                                         keys.toString(QKeySequence::NativeText));
 }
 
 void ActivityBar::setStorageStatus(const QVariantMap& result) {

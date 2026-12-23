@@ -536,6 +536,9 @@ class AgentWorkspaceView final : public QWidget {
     [[nodiscard]] QString conversationProvider() const;
     [[nodiscard]] QString conversationPermission() const;
     [[nodiscard]] QQuickView* quickView() const;
+    // True when `position` (window coordinates) is on a conversation header but on none of its
+    // controls.
+    [[nodiscard]] bool headerDragAreaAt(const QPoint& position) const;
 
     void prepareBenchmarkMessages(int count);
     void setBenchmarkScrollProgress(double progress);

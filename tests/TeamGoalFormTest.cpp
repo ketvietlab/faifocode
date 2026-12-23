@@ -94,10 +94,10 @@ class TeamGoalFormTest final : public QObject {
         teams_->setAvailable(true);
     }
 
-    void theGoalShowsSixLinesAndGrowsThenScrolls() {
+    void theGoalShowsThreeLinesAndGrowsThenScrolls() {
         const auto made = form();
         faifo::TextArea* goal = made->goalField();
-        QVERIFY(goal->visibleLines() >= 6);
+        QCOMPARE(goal->visibleLines(), 3);
         QVERIFY(!goal->placeholderText().contains("One sentence"));
         QVERIFY(goal->placeholderText().contains("@"));
         QCOMPARE(goal->maxLength(), team_goal::maximumCharacters);

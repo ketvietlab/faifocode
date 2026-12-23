@@ -4,8 +4,13 @@
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
+//   --secure                        show Secure Keyboard Entry as on (look only)
+//   --app-menu                      draw the application menu into the screenshot
+//   --panes=<2|3>                   split the demo tab
+//   --zoomed                        zoom the focused pane
+//   --marks                         mark the demo's commands and bookmark two of them
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
-//   --menu=<name>                   open newWindowMenu, newTabMenu or tabProfileMenu
+//   --menu=<name>                   open that menu, such as terminalBookmarksMenu or newTabMenu
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
 //   --paste-question=<case>         ask before a paste: lines, control or long
@@ -16,6 +21,7 @@
 #include "ProfilesWindow.h"
 #include "TerminalMockWindow.h"
 #include "terminal/PasteQuestion.h"
+#include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 
@@ -39,15 +45,36 @@
 
 namespace {
 
-// The demo script lives in resources; the shell needs it on disk.
-QString extractDemoScript() {
+// A demo script lives in resources; the shell needs it on disk.
+QString extractDemoScript(const QString& name = QStringLiteral("demo")) {
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString path = QDir(directory).filePath(QStringLiteral("faifoterm-mock-demo.sh"));
+    const QString path = QDir(directory).filePath(QStringLiteral("faifoterm-mock-%1.sh").arg(name));
     QFile::remove(path);
-    if (!QFile::copy(QStringLiteral(":/demo/demo.sh"), path))
+    if (!QFile::copy(QStringLiteral(":/demo/%1.sh").arg(name), path))
         return {};
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return path;
+}
+
+// The script prints its commands instead of taking them from Return, so they are marked here: a
+// mark, a bookmark without a name and one with a name.
+void markDemo(const faifocode::TerminalTab& tab) {
+    using faifocode::TerminalMarkKind;
+    auto* session = tab.findChild<faifocode::TerminalSession*>();
+    if (session == nullptr)
+        return;
+    for (int row = 0; row < session->contentLineCount(); ++row) {
+        const QString text = session->lineText(row);
+        const qint64 line = session->lineAt(row);
+        if (text.startsWith(QStringLiteral("$ git")))
+            session->marks().add({.line = line});
+        else if (text == QStringLiteral("$ ls"))
+            session->marks().add({.line = line, .kind = TerminalMarkKind::Bookmark});
+        else if (text.startsWith(QStringLiteral("$ ctest")))
+            session->marks().add({.line = line,
+                                  .kind = TerminalMarkKind::Bookmark,
+                                  .name = QStringLiteral("Green run")});
+    }
 }
 
 // Opens the menu that holds `name` and then `name` itself, as the pointer would.
@@ -114,14 +141,26 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption find(QStringLiteral("find"),
                                   QStringLiteral("Open Find in terminal with <text>."),
                                   QStringLiteral("text"));
+    const QCommandLineOption marks(QStringLiteral("marks"),
+                                   QStringLiteral("Mark and bookmark the demo's commands."));
+    const QCommandLineOption menu(QStringLiteral("menu"), QStringLiteral("Open a menu."),
+                                  QStringLiteral("name"));
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
                                         QStringLiteral("Save the window to <file> and exit."),
                                         QStringLiteral("file"));
+    const QCommandLineOption secure(QStringLiteral("secure"),
+                                    QStringLiteral("Show Secure Keyboard Entry as on."));
+    const QCommandLineOption appMenu(
+        QStringLiteral("app-menu"),
+        QStringLiteral("Draw the application menu into the screenshot."));
+    const QCommandLineOption panes(QStringLiteral("panes"),
+                                   QStringLiteral("Split the demo tab into 2 or 3 panes."),
+                                   QStringLiteral("count"), QStringLiteral("1"));
+    const QCommandLineOption zoomed(QStringLiteral("zoomed"),
+                                    QStringLiteral("Zoom the focused pane."));
     const QCommandLineOption profile(QStringLiteral("profile"),
                                      QStringLiteral("Open the demo tab with profile <id>."),
                                      QStringLiteral("id"));
-    const QCommandLineOption menu(QStringLiteral("menu"), QStringLiteral("Open a profile menu."),
-                                  QStringLiteral("name"));
     const QCommandLineOption settings(QStringLiteral("settings"),
                                       QStringLiteral("Open Settings on profile <id>."),
                                       QStringLiteral("id"));
@@ -131,8 +170,8 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, profile, menu, settings, scroll,
-                       pasteQuestion, screenshot});
+    parser.addOptions({dark, light, zoom, cwd, demo, find, marks, secure, appMenu, panes, zoomed,
+                       profile, menu, settings, scroll, pasteQuestion, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -166,9 +205,21 @@ int main(int argc, char* argv[]) {
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
+    window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
+    // After the window is laid out: a split needs the size of the pane it halves.
+    QTimer::singleShot(
+        500, window, [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed)] {
+            if (count > 1)
+                window->splitPane(Qt::Horizontal, extractDemoScript(QStringLiteral("server")));
+            if (count > 2)
+                window->splitPane(Qt::Vertical, extractDemoScript(QStringLiteral("log")));
+            window->currentPanes()->setZoomed(zoom);
+        });
     if (parser.isSet(settings))
         ProfilesWindow::showWindow(parser.value(settings));
+    if (parser.isSet(marks))
+        QTimer::singleShot(2500, window, [window] { markDemo(*window->currentTab()); });
     if (parser.isSet(menu)) {
         // The in-window menu bar, so a capture shows the menus where they open.
         window->menuBar()->setNativeMenuBar(false);
@@ -189,15 +240,24 @@ int main(int argc, char* argv[]) {
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
-        QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
-            QWidget* shown = window;
-            for (QWidget* top : QApplication::topLevelWidgets())
-                if (qobject_cast<ProfilesWindow*>(top) != nullptr)
-                    shown = top;
-            if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
-                area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
-            QApplication::exit(capture(shown).save(file) ? 0 : 1);
-        });
+        QTimer::singleShot(
+            4000, window,
+            [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
+                QWidget* shown = window;
+                for (QWidget* top : QApplication::topLevelWidgets())
+                    if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                        shown = top;
+                if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
+                    area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
+                QPixmap image = capture(shown);
+                if (drawMenu) {
+                    QMenu* preview = window->applicationMenuPreview();
+                    preview->ensurePolished();
+                    preview->resize(preview->sizeHint());
+                    QPainter(&image).drawPixmap(QPoint(12, 44), preview->grab());
+                }
+                QApplication::exit(image.save(file) ? 0 : 1);
+            });
     }
     return QApplication::exec();
 }

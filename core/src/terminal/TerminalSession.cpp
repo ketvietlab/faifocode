@@ -24,7 +24,7 @@ TerminalSession::TerminalSession(QObject* parent)
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
-        nullptr,
+        &TerminalSession::moveRectCallback,
         &TerminalSession::cursorCallback,
         &TerminalSession::propertyCallback,
         &TerminalSession::bellCallback,
@@ -33,10 +33,14 @@ TerminalSession::TerminalSession(QObject* parent)
         &TerminalSession::scrollbackPopCallback,
         &TerminalSession::scrollbackClearCallback,
     };
+    static const VTermStateFallbacks fallbacks = {
+        nullptr, nullptr, &TerminalSession::oscCallback, nullptr, nullptr, nullptr, nullptr,
+    };
 
     vterm_set_utf8(terminal_, 1);
     vterm_output_set_callback(terminal_, &TerminalSession::outputCallback, this);
     vterm_screen_set_callbacks(screen_, &callbacks, this);
+    vterm_screen_set_unrecognised_fallbacks(screen_, &fallbacks, this);
     vterm_screen_set_damage_merge(screen_, VTERM_DAMAGE_ROW);
     vterm_screen_enable_altscreen(screen_, 1);
     vterm_screen_enable_reflow(screen_, true);
@@ -59,6 +63,7 @@ TerminalSession::TerminalSession(QObject* parent)
     connect(&process_, &PtyProcess::exited, this, [this](const int exitCode) {
         emit statusMessageRequested(
             QStringLiteral("Terminal process exited with code %1").arg(exitCode));
+        closeRunningCommand();
         emit exited(exitCode);
         emit contentChanged();
     });
@@ -102,6 +107,7 @@ void TerminalSession::setScrollbackLimit(const int lines) {
     scrollbackLimit_ = std::max(0, lines);
     if (history_.size() > scrollbackLimit_) {
         trimHistory();
+        emitMarkChanges();
         emit contentChanged();
     }
 }
@@ -111,12 +117,14 @@ void TerminalSession::trimHistory() {
     if (removed <= 0)
         return;
     history_.remove(0, removed);
+    firstLine_ += removed;
     emit historyTrimmed(removed);
 }
 
 bool TerminalSession::start(const QString& workingDirectory) {
     workingDirectory_ =
         QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory);
+    emitMarkChanges();
     return process_.start(workingDirectory_, rows_, columns_);
 }
 
@@ -139,7 +147,7 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
     }
     rows_ = nextRows;
     columns_ = nextColumns;
-    vterm_set_size(terminal_, rows_, columns_);
+    resizeScreen();
     process_.resizeTerminal(rows_, columns_);
     emit contentChanged();
 }
@@ -149,13 +157,14 @@ void TerminalSession::reset() {
     synchronizedOutput_ = false;
     contentChangePending_ = false;
     synchronizedOutputScan_.clear();
-    history_.clear();
+    forgetHistory();
     pendingTitle_.clear();
     cursor_ = VTermPos{0, 0};
     cursorVisible_ = true;
     alternateScreen_ = false;
     mouseMode_ = VTERM_PROP_MOUSE_NONE;
     vterm_screen_reset(screen_, 1);
+    resetMarks();
     emit contentChanged();
 }
 
@@ -163,7 +172,8 @@ void TerminalSession::clearScrollback() {
     if (history_.isEmpty()) {
         return;
     }
-    history_.clear();
+    forgetHistory();
+    emitMarkChanges();
     emit contentChanged();
 }
 
@@ -232,6 +242,7 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
     trackSynchronizedOutput(bytes);
     vterm_input_write(terminal_, bytes.constData(), static_cast<size_t>(bytes.size()));
     vterm_screen_flush_damage(screen_);
+    emitMarkChanges();
     contentChangePending_ = true;
     emitContentChangedWhenReady();
 }
@@ -344,7 +355,10 @@ void TerminalSession::outputCallback(const char* bytes, const size_t length, voi
     session->process_.send(output);
 }
 
-int TerminalSession::damageCallback(VTermRect, void*) { return 1; }
+int TerminalSession::damageCallback(const VTermRect rect, void* user) {
+    static_cast<TerminalSession*>(user)->noteErasedScreen(rect);
+    return 1;
+}
 
 int TerminalSession::cursorCallback(const VTermPos position, VTermPos, const int visible,
                                     void* user) {
@@ -390,9 +404,13 @@ int TerminalSession::resizeCallback(int, int, void*) { return 1; }
 int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
                                             void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (!session->keepScrolledRows_) {
+        return 1;
+    }
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
+    ++session->pushedRows_;
     session->trimHistory();
     return 1;
 }
@@ -403,15 +421,21 @@ int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* c
         return 0;
     }
     const QVector<VTermScreenCell> line = session->history_.takeLast();
+    ++session->poppedRows_;
+    const int kept = std::min(columns, static_cast<int>(line.size()));
     std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    std::memcpy(cells, line.constData(),
-                static_cast<size_t>(std::min(columns, static_cast<int>(line.size()))) *
-                    sizeof(VTermScreenCell));
+    std::memcpy(cells, line.constData(), static_cast<size_t>(kept) * sizeof(VTermScreenCell));
+    // libvterm steps over the row by cell width; a width of 0 would never reach its end.
+    for (int column = kept; column < columns; ++column) {
+        cells[column].width = 1;
+        cells[column].fg.type = VTERM_COLOR_DEFAULT_FG;
+        cells[column].bg.type = VTERM_COLOR_DEFAULT_BG;
+    }
     return 1;
 }
 
 int TerminalSession::scrollbackClearCallback(void* user) {
-    static_cast<TerminalSession*>(user)->history_.clear();
+    static_cast<TerminalSession*>(user)->forgetHistory();
     return 1;
 }
 

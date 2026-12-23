@@ -1,3 +1,4 @@
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalWindow.h"
 
@@ -20,9 +21,12 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QHash>
 #include <QInputMethodEvent>
 #include <QInputMethodQueryEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
@@ -50,8 +54,11 @@ class TerminalAppTest final : public QObject {
     void interfaceZoomPersistsWithoutChangingTerminalText();
     void showsTheFaifoTermName();
     void aboutUsesTheKitDialog();
+    void markMenusHaveKeysOfTheirOwn();
+    void namesABookmark();
     void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
+    void inputMethodsRewriteTheWordBeingTyped_data();
     void inputMethodsRewriteTheWordBeingTyped();
 };
 
@@ -123,7 +130,9 @@ void TerminalAppTest::drawsTheTabStripActions() {
     QVERIFY(actions != nullptr);
     QStringList labels;
     for (const QAbstractButton* button : actions->findChildren<QAbstractButton*>()) {
-        labels.append(button->toolTip());
+        // Show All Panes appears only while a pane is zoomed.
+        if (!button->isHidden())
+            labels.append(button->toolTip());
     }
     QCOMPARE(labels, QStringList({QStringLiteral("New tab"), QStringLiteral("Find in terminal"),
                                   QStringLiteral("Clear terminal scrollback"),
@@ -273,6 +282,48 @@ void TerminalAppTest::aboutUsesTheKitDialog() {
     QVERIFY2(body.contains(QStringLiteral("Porto Faifo Symbols")), qPrintable(body));
 }
 
+void TerminalAppTest::markMenusHaveKeysOfTheirOwn() {
+    TerminalWindow window(QDir::tempPath());
+    for (const char* name : {"terminalMarksMenu", "terminalBookmarksMenu"})
+        QVERIFY(window.findChild<QMenu*>(QLatin1StringView(name)) != nullptr);
+    QHash<QKeySequence, QString> owners;
+    for (const QAction* action : window.findChildren<QAction*>()) {
+        for (const QKeySequence& keys : action->shortcuts()) {
+            QVERIFY2(!owners.contains(keys),
+                     qPrintable(QStringLiteral("%1: %2 and %3")
+                                    .arg(keys.toString(), owners.value(keys), action->text())));
+            owners.insert(keys, action->text());
+        }
+    }
+    QCOMPARE(owners.value(QKeySequence(QStringLiteral("Ctrl+U"))), QStringLiteral("Mark"));
+}
+
+void TerminalAppTest::namesABookmark() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    // The dialog submits through a shortcut, which only an active window gets.
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    TerminalView* view = window.currentTab()->view();
+    bool submitted = false;
+    QTimer::singleShot(0, &window, [&window, &submitted] {
+        auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("textDialog"));
+        auto* field = window.findChild<QLineEdit*>(QStringLiteral("textField"));
+        if (dialog == nullptr || field == nullptr)
+            return;
+        QTest::keyClicks(field, "Green run");
+        QTest::keyClick(field, Qt::Key_Return);
+        submitted = !dialog->isOpen();
+        // A dialog that ignored Return would wait forever; Escape ends the case.
+        if (!submitted)
+            QTest::keyClick(dialog, Qt::Key_Escape);
+    });
+    view->insertNamedBookmark();
+    QVERIFY(submitted);
+    QCOMPARE(view->bookmarks().size(), 1);
+    QCOMPARE(view->bookmarks().constFirst().name, QStringLiteral("Green run"));
+}
+
 void TerminalAppTest::drawsTheTerminalInPortoFaifoMono() {
     // The app registers the embedded Porto Faifo fonts at startup (main.cpp); with no saved
     // family the terminal uses the profile's monospace, which is Porto Faifo Mono once installed.
@@ -308,12 +359,29 @@ void TerminalAppTest::composingTextCoversTheCellsUnderIt() {
     QVERIFY(overSuggestion == overBlank);
 }
 
+void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped_data() {
+    QTest::addColumn<bool>("secure");
+    QTest::newRow("plain") << false;
+    // The calls are fakes: this covers the terminal's side of the contract while Secure
+    // Keyboard Entry is held, not what macOS or a real input method does in secure input.
+    QTest::newRow("secure keyboard entry") << true;
+}
+
 void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped() {
     // VNInput types each letter straight into the shell (so zsh completion sees it) and later
     // rewrites the word, for example "duy" -> "dụy". The terminal reports what was typed as the
     // text before the cursor and turns a replacement into backspaces plus the new text.
+    QFETCH(bool, secure);
+    int held = 0;
+    SecureKeyboardEntry entry({[&held] { return ++held > 0; }, [&held] { return --held >= 0; }});
+    entry.setOn(secure);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
+    window.show();
+    entry.setTerminalActive(true);
+    QCOMPARE(held, secure ? 1 : 0);
+    // Not the tab's own session, whose shell would answer on its own time.
     TerminalSession session;
-    TerminalView view(session);
+    TerminalView view(session, &window);
     QByteArray sent;
     QObject::connect(&session, &TerminalSession::inputGenerated,
                      [&sent](const QByteArray& bytes) { sent += bytes; });

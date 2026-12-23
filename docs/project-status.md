@@ -339,7 +339,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   are for enterprise-scale work, they can use a lot of time and tokens, and one conversation
   suits a small or quick task (`TeamEnterpriseNotice`, 2026-12-23). It offers the same review
   settings as Review…, with "Developers fix p2 findings without another pass" on by default
-  (`developer_fixes_minor`). New team sends one `team.create` with the name, goal, integration
+  (`developer_fixes_minor`). Its short fields sit in a grid of four, two or one columns, as many as
+  the window and the zoom leave room for (`NewTeamForm`, `TeamFieldGrid`), and its Members table
+  has a row for each role with the number, the agent and the context limit. The limits
+  (`leader_compact_tokens`, `reviewer_compact_tokens`, `context_reset_tokens` for the developers;
+  0 is Native, no limit of the team's own) start at 150,000 for the leader and Native for the
+  others. Team actions › Context… changes them later with the developers' turns and rest, and can
+  restore the defaults; it says when the team's `context_reset` rule leaves the developers' limits
+  without effect (`never`) or a change of task without a new context (`threshold`). An engine
+  that does not advertise `teams.context_limits/1` still creates and edits teams; both places then
+  say that limits are unavailable and send none of the new ones.
+  New team sends one `team.create` with the name, goal, integration
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
@@ -1203,10 +1213,19 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
   Workspace turn with a provider.
-  Known display faults left open: menu and tooltip popups have black corners (the kit's rounded
-  popups are not layered windows on Windows), and the signed-out Connections illustration still
-  shows the former product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  Known display fault left open: the signed-out Connections illustration still shows the former
+  product name. An opened Atlas keeps KetAtlas's own theme on every platform.
   Off macOS the app repaints its machine name and quick search keys.
+  Since that check the Pro main window draws one 44-point band in place of the native title bar
+  and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
+  Hide Sidebar is Ctrl+Alt+B on Windows and Linux (⌃⌘S stays on macOS). The
+  frame checks above were made on the native title bar. The band was checked on the same
+  Windows 10 machine over Remote Desktop: moving, double-click maximise and restore, resizing
+  from the four edges, snapping by dragging and with the Windows key and arrows, the minimise
+  and close buttons, opening menus with Alt and F10, interface zoom 90%, 100% and 125%, full
+  screen, distraction-free and the compact window, and switching the app to dark while Windows
+  stayed light. The menu and header tooltip no longer have black corners.
+  Not checked: the Snap Layouts flyout and the Windows 11 frame.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
@@ -1260,6 +1279,10 @@ future directory without first defining and testing its contract.
 
 ## CM document modes and terminal refresh
 
+The terminal records commands, their output and exit codes, and the shell's directory for zsh,
+bash and fish (#602, [ADR](decisions/2026-12-22-terminal-shell-integration.md)). Nothing shows them
+yet; the features of #599 build on them. PowerShell and cmd have no script.
+
 Desktop consumes the CM terminal with search, selection, clear scrollback and restart controls. Markdown opens in an embedded Preview by default; the floating Preview/Source control is centered horizontally, 100 logical pixels above the document bottom. Source Control keeps Diff as the default and adds Preview/Source for the right-hand Git revision. Content width is capped at 960 px; switching retains the rendered preview and source undo/cursor state.
 
 ### Desktop transcript Atlas alignment
@@ -1309,6 +1332,18 @@ warning. It is a standalone CMake project, not part of the Lite or Pro build.
 FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
+
+Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
+Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
+jump, select between marks and clear back to one, in the focused pane. FaifoTerm uses
+macOS Terminal's shortcuts, except for jumping between bookmarks: ⌥⌘↑ and ⌥⌘↓ select a
+pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor's menus hold
+the others. Marks last as long as the session; saving them with a tab's
+text is #613 and marking from shell integration is #603.
+
+FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
+application menu, a lock in the tab strip while it is on, and secure event input
+held only while a terminal window is active. The embedded panel does not have it.
 
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI

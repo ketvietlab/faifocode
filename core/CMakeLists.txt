@@ -208,6 +208,16 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/ShellIntegration.cpp
+    src/terminal/ShellIntegration.h
+    src/terminal/TerminalCommandLog.cpp
+    src/terminal/TerminalCommandLog.h
+    src/terminal/TerminalLineMap.cpp
+    src/terminal/TerminalLineMap.h
+    src/terminal/TerminalMarks.cpp
+    src/terminal/TerminalMarks.h
+    src/terminal/TerminalOsc.cpp
+    src/terminal/TerminalOsc.h
     src/terminal/TerminalLaunch.h
     src/terminal/TerminalProfile.cpp
     src/terminal/TerminalProfile.h
@@ -215,6 +225,17 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionLines.cpp
+    src/terminal/TerminalSessionMarks.cpp
+)
+qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
+    PREFIX "/shell-integration"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/shell-integration"
+    FILES
+        resources/shell-integration/bash/faifocode.bash
+        resources/shell-integration/fish/faifocode.fish
+        resources/shell-integration/zsh/.zshenv
+        resources/shell-integration/zsh/faifocode.zsh
 )
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
@@ -232,6 +253,8 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/TerminalMarkMenus.cpp
+    src/terminal/TerminalMarkMenus.h
     src/terminal/PasteQuestion.cpp
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
@@ -244,6 +267,7 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalView.h
     src/terminal/TerminalViewContextMenu.cpp
     src/terminal/TerminalViewInput.cpp
+    src/terminal/TerminalViewMarks.cpp
     src/terminal/TerminalViewPainting.cpp
     src/terminal/TerminalViewSearch.cpp
     src/terminal/TerminalViewSelection.cpp
@@ -569,11 +593,17 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/SecureKeyboardEntry.cpp
+        src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TerminalAppearance.cpp
         src/terminal_app/TerminalAppearance.h
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/panes/TerminalPaneArea.cpp
+        src/terminal_app/panes/TerminalPaneArea.h
+        src/terminal_app/panes/TerminalPaneTree.cpp
+        src/terminal_app/panes/TerminalPaneTree.h
         src/terminal_app/settings/ProfileColors.cpp
         src/terminal_app/settings/ProfileColors.h
         src/terminal_app/settings/ProfileForm.cpp
@@ -590,6 +620,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
             Qt6::Widgets
             FaifoCodeCM::terminal_ui
             FaifoCodeCM::ui
+        PRIVATE
+            "-framework Carbon" # EnableSecureEventInput
     )
     faifocode_enable_warnings(faifocode_terminal_app_ui)
 
@@ -965,6 +997,35 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
 
+    add_executable(faifocode_terminal_bookmarks_tests tests/TerminalBookmarksTest.cpp)
+    target_link_libraries(faifocode_terminal_bookmarks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_bookmarks_tests)
+    faifocode_cm_add_test(faifocode_terminal_bookmarks_tests faifocode_terminal_bookmarks_tests)
+    set_tests_properties(faifocode_terminal_bookmarks_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
+    target_link_libraries(faifocode_terminal_marks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_marks_tests)
+    faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    if(NOT WIN32)
+        add_executable(faifocode_shell_integration_tests tests/ShellIntegrationTest.cpp)
+        target_link_libraries(faifocode_shell_integration_tests
+            PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+        )
+        target_compile_definitions(faifocode_shell_integration_tests PRIVATE
+            FAIFOCODE_SHELL_SESSIONS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/shell-sessions"
+        )
+        faifocode_enable_warnings(faifocode_shell_integration_tests)
+        faifocode_cm_add_test(faifocode_shell_integration_tests faifocode_shell_integration_tests)
+    endif()
+
     add_executable(faifocode_terminal_tests tests/PtyProcessTest.cpp)
     target_link_libraries(faifocode_terminal_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
@@ -972,6 +1033,9 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_tests)
 
     faifocode_cm_add_test(faifocode_terminal_tests faifocode_terminal_tests)
+    # A resize that never ends must fail the run, not hold it.
+    set_tests_properties(faifocode_terminal_tests faifocode_terminal_marks_tests
+        PROPERTIES TIMEOUT 180)
     set_tests_properties(faifocode_terminal_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
@@ -1010,7 +1074,45 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
         faifocode_enable_warnings(faifocode_terminal_app_tests)
         faifocode_cm_add_test(faifocode_terminal_app_tests faifocode_terminal_app_tests)
-        set_tests_properties(faifocode_terminal_app_tests PROPERTIES
+        add_executable(faifocode_secure_keyboard_entry_tests tests/SecureKeyboardEntryTest.cpp)
+        target_link_libraries(faifocode_secure_keyboard_entry_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_secure_keyboard_entry_tests)
+        faifocode_cm_add_test(faifocode_secure_keyboard_entry_tests
+            faifocode_secure_keyboard_entry_tests
+        )
+        set_tests_properties(faifocode_terminal_app_tests faifocode_secure_keyboard_entry_tests
+            PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_pane_tree_tests tests/TerminalPaneTreeTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_tree_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_tree_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_tree_tests
+            faifocode_terminal_pane_tree_tests)
+
+        add_executable(faifocode_terminal_pane_area_tests tests/TerminalPaneAreaTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_area_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_area_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_area_tests
+            faifocode_terminal_pane_area_tests)
+        set_tests_properties(faifocode_terminal_pane_area_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_pane_window_tests tests/TerminalPaneWindowTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_window_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_window_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_window_tests
+            faifocode_terminal_pane_window_tests)
+        set_tests_properties(faifocode_terminal_pane_window_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
