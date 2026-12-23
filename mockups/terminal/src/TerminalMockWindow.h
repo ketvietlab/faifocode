@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 
+class QAction;
 class QMenu;
 class QTabWidget;
 
@@ -38,6 +39,10 @@ class TerminalMockWindow final : public QMainWindow {
     // What badges and pane marks look like: the other tabs and panes report a failed command, a
     // successful one and the bell, in turn.
     void showSampleAttention();
+    // Only the look: the mock never turns on the system's secure input.
+    void setSecureKeyboardEntry(bool on);
+    // The application menu, drawn by the kit because macOS draws the real one outside the window.
+    [[nodiscard]] QMenu* applicationMenuPreview();
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
@@ -55,10 +60,15 @@ class TerminalMockWindow final : public QMainWindow {
     void applyTheme();
     void applyTypography(faifocode::TerminalTab* tab) const;
     void showStatus(const QString& message);
+    void showSecureEntryHelp();
 
     QTabWidget* tabs_;
     faifocode::TerminalAttention* attention_;
     faifo::Button* showAllPanes_;
+    QWidget* secureIndicator_ = nullptr;
+    QAction* aboutAction_ = nullptr;
+    QAction* secureAction_ = nullptr;
+    QAction* quitAction_ = nullptr;
     QString nextCommand_; // For the pane being created.
     QString workingDirectory_;
     int zoomPixels_ = 0; // Added by Bigger Text to every tab's own size.

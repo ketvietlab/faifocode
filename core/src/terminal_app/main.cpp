@@ -1,4 +1,5 @@
 #include "terminal_app/MacDesktopNotifier.h"
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 #ifndef FAIFOCODE_CM_VERSION
 #define FAIFOCODE_CM_VERSION "0.3.5"
@@ -61,12 +63,19 @@ int main(int argc, char* argv[]) {
     faifo::Style::install(app);
     faifocode::DesktopNotifier::setShared(faifocode::MacDesktopNotifier::create(&app));
 
+    std::unique_ptr<faifocode::SecureKeyboardEntry> secureEntry;
+    if (auto system = faifocode::SecureEventInput::forThisSystem()) {
+        secureEntry = std::make_unique<faifocode::SecureKeyboardEntry>(*std::move(system));
+        faifocode::followTerminalWindows(*secureEntry);
+    }
+
     QVector<QPointer<faifocode::TerminalWindow>> windows;
     bool openedWindow = false;
     std::function<void(const LaunchTarget&)> openWindow;
-    openWindow = [&app, &windows, &openedWindow, &openWindow](const LaunchTarget& target) {
+    openWindow = [&app, &windows, &openedWindow, &openWindow,
+                  &secureEntry](const LaunchTarget& target) {
         auto* window = new faifocode::TerminalWindow(target.workingDirectory, target.commandPath,
-                                                     target.profileId);
+                                                     target.profileId, secureEntry.get());
         openedWindow = true;
         windows.append(window);
         QObject::connect(window, &QObject::destroyed, &app, [&windows] {
