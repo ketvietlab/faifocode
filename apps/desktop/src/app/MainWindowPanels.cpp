@@ -352,29 +352,24 @@ bool MainWindow::showAgentFile(const QString& filePath) {
         setCompactConversationWindow(false);
     auto* detailTabs = ensureAgentDetailTabs();
     const QString absolutePath = gitPathForWindow(filePath);
-    if (ImageView::canShow(absolutePath)) {
-        if (machine_.isRemote()) {
-            statusBar()->showMessage(tr("Images do not open from a Linux machine yet."), 6000);
+    bool openAsText = false;
+    if (opensAsImage(absolutePath)) {
+        auto* existing = ImageView::findIn(detailTabs, absolutePath);
+        auto* view = existing ? existing : loadImageView(absolutePath, &openAsText);
+        if (view == nullptr && !openAsText)
             return true;
-        }
-        if (auto* existing = ImageView::findIn(detailTabs, absolutePath)) {
-            existing->reload();
+        if (existing) {
             detailTabs->setCurrentWidget(existing);
-        } else {
-            auto* view = new ImageView(this);
-            QString error;
-            if (!view->load(absolutePath, &error)) {
-                QMessageBox::critical(this, QStringLiteral("Unable to open file"), error);
-                view->deleteLater();
-                return true;
-            }
+            reloadImageView(existing);
+        } else if (view) {
             const int index = detailTabs->addTab(view, view->displayName());
             detailTabs->setTabToolTip(index, absolutePath);
             detailTabs->setCurrentIndex(index);
+            statusBar()->showMessage(QStringLiteral("Opened %1").arg(absolutePath), 2000);
         }
         updateAgentDetailTabs();
-        statusBar()->showMessage(QStringLiteral("Opened %1").arg(absolutePath), 2000);
-        return true;
+        if (!openAsText)
+            return true;
     }
     for (int index = 0; index < detailTabs->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(detailTabs->widget(index));

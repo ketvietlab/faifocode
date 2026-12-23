@@ -1,11 +1,17 @@
 #include "editor/ImageView.h"
 
+#include "core/WorkspaceFileSystem.h"
+#include "editor/MachineImage.h"
+
 #include "FaifoAppearance.h"
 
+#include <QBuffer>
 #include <QDateTime>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
+#include <QMap>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -22,6 +28,45 @@ void writeText(const QString& path, const QByteArray& content) {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write(content);
 }
+
+QByteArray pngBytes(const QSize& size, const QColor& color) {
+    QImage image(size, QImage::Format_ARGB32);
+    image.fill(color);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    return image.save(&buffer, "PNG") ? bytes : QByteArray{};
+}
+
+// A machine that only answers reads, from memory.
+class ImageMachine final : public faifocode::WorkspaceFileSystem {
+  public:
+    QMap<QString, QByteArray> files;
+
+    [[nodiscard]] QString machineName() const override { return QStringLiteral("build-node"); }
+    [[nodiscard]] qint64 maximumFileBytes() const override { return 1024 * 1024; }
+    void list(const QString&, QObject*, ListCallback callback) override {
+        callback({false, QStringLiteral("Not listed here."), {}});
+    }
+    [[nodiscard]] Status stat(const QString& path) override {
+        return {true, {}, files.contains(path), false, files.value(path).size(), {}};
+    }
+    [[nodiscard]] ReadResult read(const QString& path) override {
+        if (!files.contains(path))
+            return {false, QStringLiteral("The file no longer exists."), {}, {}};
+        return {true, {}, files.value(path), {}};
+    }
+    [[nodiscard]] Result write(const QString&, const QByteArray&, const QByteArray&,
+                               bool) override {
+        return refused();
+    }
+    [[nodiscard]] Result rename(const QString&, const QString&) override { return refused(); }
+    [[nodiscard]] Result moveToTrash(const QString&) override { return refused(); }
+    [[nodiscard]] Result makeDirectory(const QString&) override { return refused(); }
+
+  private:
+    static Result refused() { return {false, QStringLiteral("Read only."), {}}; }
+};
 } // namespace
 
 class ImageViewTest final : public QObject {
@@ -125,6 +170,86 @@ class ImageViewTest final : public QObject {
         appearance.setMode(faifo::Appearance::Mode::Dark);
         QVERIFY(caption->palette().color(QPalette::Window) != light);
         appearance.setMode(mode);
+    }
+
+    // The machine's path also exists on this computer, with another picture: only the machine's
+    // bytes are shown, and a change of the local file is not noticed.
+    void showsTheMachinesImageNotTheLocalFile() {
+        QTemporaryDir folder;
+        const QString path = writeImage(folder, "logo.png", {4, 4});
+        ImageMachine machine;
+        machine.files.insert(path, pngBytes({30, 20}, Qt::red));
+        faifocode::ImageView view;
+        view.setFileSystem(&machine);
+        QString error;
+        QVERIFY2(view.load(path, &error), qPrintable(error));
+        QCOMPARE(view.imageSize(), QSize(30, 20));
+        QVERIFY2(view.caption().startsWith(QStringLiteral("30 × 20 · PNG · ")),
+                 qPrintable(view.caption()));
+        QSignalSpy reloaded(&view, &faifocode::ImageView::reloaded);
+        QVERIFY(!writeImage(folder, "logo.png", {6, 6}).isEmpty());
+        QTest::qWait(400);
+        QCOMPARE(reloaded.count(), 0);
+        QCOMPARE(view.imageSize(), QSize(30, 20));
+
+        // Gone or damaged on the machine: the reason is named and the picture stays, although
+        // the local file could be read.
+        machine.files.remove(path);
+        QVERIFY(!view.reload(&error));
+        QCOMPARE(error, QStringLiteral("The file no longer exists."));
+        machine.files.insert(path, pngBytes({30, 20}, Qt::red).first(40));
+        error.clear();
+        QVERIFY(!view.reload(&error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(view.imageSize(), QSize(30, 20));
+    }
+
+    // A window whose machine went away does not fall back to this computer's disk.
+    void aMachineThatWentAwayLeavesNoLocalRead() {
+        QTemporaryDir folder;
+        const QString path = writeImage(folder, "logo.png", {4, 4});
+        faifocode::ImageView view;
+        {
+            ImageMachine machine;
+            view.setFileSystem(&machine);
+        }
+        QString error;
+        QVERIFY(!view.load(path, &error));
+        QCOMPARE(error, QStringLiteral("The machine is not connected."));
+        QVERIFY(view.imageSize().isEmpty());
+    }
+
+    // An SVG from a machine cannot pull in a file of this computer; inline data still shows.
+    void aMachinesSvgReadsNoLocalFile() {
+        QTemporaryDir folder;
+        QFile secret(folder.filePath("secret.png"));
+        QVERIFY(secret.open(QIODevice::WriteOnly));
+        secret.write(pngBytes({10, 10}, Qt::red));
+        secret.close();
+        const auto svg = [](const QByteArray& href) {
+            return QByteArray("<?xml version='1.0'?><!DOCTYPE svg><svg "
+                              "xmlns='http://www.w3.org/2000/svg' "
+                              "xmlns:xlink='http://www.w3.org/1999/xlink' width='10' height='10'>"
+                              "<image width='10' height='10' xlink:href='") +
+                   href + "'/></svg>";
+        };
+        const QByteArray path = secret.fileName().toUtf8();
+        for (const QByteArray& href : {path, "file://" + path}) {
+            const auto outside = faifocode::machine_image::vector(svg(href), 1.0);
+            QVERIFY2(outside.error.isEmpty(), qPrintable(outside.error));
+            QCOMPARE(outside.image.pixelColor(5, 5).alpha(), 0);
+        }
+        const auto inlined = faifocode::machine_image::vector(
+            svg("data:image/png;base64," + pngBytes({10, 10}, Qt::red).toBase64()), 1.0);
+        QCOMPARE(inlined.image.pixelColor(5, 5), QColor(Qt::red));
+
+        // An SVG named .png does not reach the SVG decoder, and one that asks for a huge canvas
+        // or is damaged is refused with a reason.
+        QVERIFY(!faifocode::machine_image::raster(svg(path)).error.isEmpty());
+        QVERIFY(!faifocode::machine_image::vector("<svg width='4", 1.0).error.isEmpty());
+        QVERIFY(!faifocode::machine_image::vector(
+                     "<svg xmlns='http://www.w3.org/2000/svg' width='90000' height='90000'/>", 1.0)
+                     .error.isEmpty());
     }
 };
 

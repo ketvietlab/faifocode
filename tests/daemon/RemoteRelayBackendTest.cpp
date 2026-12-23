@@ -460,7 +460,10 @@ class RemoteRelayBackendTest final : public QObject {
                                answer.callback());
         QTRY_VERIFY(answer.done);
         QVERIFY2(answer.error.isEmpty(), qPrintable(answer.error));
-        // pendingApprovals is a read: it has a result but no outbox completion.
+        backend.readMedia("opaque-session", 3, {{"path", "shots/a.png"}}, answer.callback());
+        QTRY_VERIFY(answer.done);
+        QVERIFY2(answer.error.isEmpty(), qPrintable(answer.error));
+        // pendingApprovals and readMedia are reads: a result but no outbox completion.
         QCOMPARE(completed.size(), 3);
 
         QSet<QString> kinds;
@@ -474,12 +477,15 @@ class RemoteRelayBackendTest final : public QObject {
                 QCOMPARE(it.value().value("approval_id").toString(), "approval-1");
             if (kind == "question.answer")
                 QCOMPARE(it.value().value("approval_id").toString(), "question-1");
+            if (kind == "session.media.read")
+                QCOMPARE(it.value(), (QJsonObject{{"path", "shots/a.png"}}));
             if (kind == "session.start_turn")
                 QCOMPARE(it.value().value("prompt").toString(), "private fixture prompt");
             QCOMPARE(relay.executions.value(it.key()), 1);
         }
-        QCOMPARE(kinds, (QSet<QString>{"session.start_turn", "session.pending_approvals",
-                                       "approval.resolve", "question.answer"}));
+        QCOMPARE(kinds,
+                 (QSet<QString>{"session.start_turn", "session.pending_approvals",
+                                "session.media.read", "approval.resolve", "question.answer"}));
         QVERIFY(backend.pendingCommands().isEmpty());
     }
 

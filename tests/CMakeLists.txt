@@ -436,6 +436,13 @@ target_link_libraries(faifocode_machine_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# ADR 0144: another machine's images and links, with a different file at the same path here.
+faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)
+target_link_libraries(faifocode_machine_images_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 # The window's side of fs.watch against a fake daemon that does not answer, or gets too much.
 faifocode_add_gui_test(faifocode_machine_watch_client_tests MachineWatchTest.cpp)
 target_link_libraries(faifocode_machine_watch_client_tests PRIVATE
@@ -448,6 +455,12 @@ faifocode_add_gui_test(faifocode_daemon_pty_backend_tests DaemonPtyBackendTest.c
 target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
     Qt6::Test
     faifocode_remote_terminal
+)
+
+faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
+target_link_libraries(faifocode_machine_file_system_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
 )
 
 faifocode_add_gui_test(faifocode_machine_search_matcher_tests MachineSearchMatcherTest.cpp)

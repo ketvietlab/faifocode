@@ -370,6 +370,10 @@ void SshMachineBackend::answerQuestion(const QString& sessionId, const qint64 ge
                                        Callback callback) {
     operations_->answerQuestion(sessionId, generation, questionId, resolution, std::move(callback));
 }
+void SshMachineBackend::readMedia(const QString& sessionId, const qint64 generation,
+                                  const QJsonObject& request, Callback callback) {
+    operations_->readMedia(sessionId, generation, request, std::move(callback));
+}
 
 bool SshMachineBackend::supports(const Feature feature) const {
     return state_ == ConnectionState::Connected && operations_->supports(feature);

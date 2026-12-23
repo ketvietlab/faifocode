@@ -13,6 +13,7 @@
 #include "workspace/WorkspaceFileIndex.h"
 #include "workspace/WorkspaceSearch.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -71,6 +72,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class ImageView;
 class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
@@ -408,7 +410,12 @@ class MainWindow final : public QMainWindow {
     void showAgentDetailTabContextMenu(const QPoint& position);
     void updateAgentDetailTabs();
     bool showAgentFile(const QString& filePath);
-    void openImageTab(const QString& absolutePath);
+    // Returns false when the file should open as text instead.
+    bool openImageTab(const QString& absolutePath);
+    [[nodiscard]] bool opensAsImage(const QString& absolutePath) const;
+    // Null when the image did not load: the user was told why, or *openAsText is set.
+    ImageView* loadImageView(const QString& absolutePath, bool* openAsText);
+    void reloadImageView(ImageView* view);
     bool showAgentDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void setTerminalVisible(bool visible);
     // Type in Terminal (#170): opens a terminal with `command` typed for the user to run.
@@ -478,6 +485,12 @@ class MainWindow final : public QMainWindow {
     void openRecordedTranscriptLink(const QString& link, qint64 cursor);
     void openResolvedTranscriptFile(const QString& path, int line, bool followFileContext);
     void openTranscriptUrl(const QUrl& url);
+    // The same for a machine window (MainWindowMachineLinks.cpp).
+    [[nodiscard]] QStringList machineWorktrees() const;
+    void openMachineTranscriptLink(const QString& link, bool diff);
+    void openMachineRecordedFile(const QJsonObject& resolved, int line);
+    void openMachineFile(const QString& path, int line, bool followFileContext);
+    void openMachineCheckoutFile(const QString& path, bool diff);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void updateGitSnapshot(const GitSnapshot& snapshot);
@@ -649,6 +662,26 @@ class MainWindow final : public QMainWindow {
     // The window shows another folder: what was found or is still arriving belongs to the last.
     void resetMachineSearch();
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
+    // Whether the Agent Workspace shows this worktree, by the window's own reading of paths.
+    [[nodiscard]] bool showsWorktree(const QString& path) const;
+    // Asks where the shown conversation's agent runs. A machine's window says so when no answer
+    // comes, and asks again when the machine is back.
+    void readExecutionCheckout(const QString& path);
+    // The shown conversation moved: the questions about where it was before end here.
+    void executionCheckoutMoving(qint64 revision);
+    // The shown conversation moved and the machine refused, with this code, to say where to. Only
+    // the refusal of the newest question decides whether to ask again; answers come in any order.
+    void executionCheckoutMoved(const QString& path, qint64 revision, const QString& errorCode);
+    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline);
+    void executionCheckoutRefused(const QString& path, quint64 read, QDeadlineTimer deadline,
+                                  const QString& errorCode);
+    void executionCheckoutUnanswered(quint64 read);
+    void limitExecutionCheckoutWait(quint64 read);
+    void retryExecutionCheckout();
+    quint64 executionCheckoutRead_{0};
+    // The last move of a shown conversation, and the read its question belongs to.
+    qint64 executionCheckoutMoveRevision_{0};
+    quint64 executionCheckoutMoveRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
@@ -698,6 +731,7 @@ class MainWindow final : public QMainWindow {
     void updateMachineWatch();
     void refreshNextMachineFile();
     [[nodiscard]] QList<EditorWidget*> machineEditors() const;
+    [[nodiscard]] QList<ImageView*> machineImageViews() const;
     MachineSearch* machineTextSearch_{nullptr};
     MachineSearchMatcher* machineMatcher_{nullptr};
     MachineSearch* machineFileList_{nullptr};

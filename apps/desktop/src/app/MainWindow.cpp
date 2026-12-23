@@ -176,7 +176,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
             [this](const QString& path) {
                 // Open in this window; the sidebar spans repositories.
-                if (normalizedPath(path) != activeSidebarRepository())
+                if (gitPathForWindow(path) != activeSidebarRepository())
                     openFolder(path);
             });
     connect(activityBar_, &ActivityBar::newConversationRequested, this,
@@ -189,7 +189,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 }
                 // The action is offered on every repository; open another one in this window.
                 if (!repositoryPath.isEmpty() &&
-                    normalizedPath(repositoryPath) != activeSidebarRepository())
+                    gitPathForWindow(repositoryPath) != activeSidebarRepository())
                     openFolder(repositoryPath);
                 setAgentWorkspaceVisible(true);
                 startNewAgentConversation();
@@ -203,7 +203,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                     return;
                 }
                 ensureAgentWorkspace();
-                showAgentConversationContextMenu(normalizedPath(worktreePath), conversationId);
+                showAgentConversationContextMenu(gitPathForWindow(worktreePath), conversationId);
             });
     connect(activityBar_->repositoryList(), &SidebarRepositoryList::selectionContextMenuRequested,
             this, &MainWindow::showSidebarSelectionMenu);
@@ -217,7 +217,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 // Leave the double-click event before running the modal dialog.
                 QMetaObject::invokeMethod(
                     this,
-                    [this, path = normalizedPath(worktreePath), conversationId] {
+                    [this, path = gitPathForWindow(worktreePath), conversationId] {
                         renameAgentConversation(path, conversationId);
                     },
                     Qt::QueuedConnection);
@@ -408,6 +408,10 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 } else if (diff.isEmpty() && fromAgent && !machine_.isRemote() &&
                            QFileInfo(path).isFile()) {
                     openFile(path);
+                } else if (diff.isEmpty() && fromAgent && machine_.isRemote()) {
+                    // The same for a machine's file, once this answer is handled: opening asks
+                    // the machine and waits.
+                    QTimer::singleShot(0, this, [this, path] { openMachineFile(path, 0, true); });
                 } else if (diff.isEmpty()) {
                     statusBar()->showMessage(QStringLiteral("No changes for this file."), 3000);
                 } else {
@@ -491,14 +495,8 @@ void MainWindow::openFile(const QString& filePath) {
         return machine_.isRemote() ? QDir::cleanPath(path) : normalizedPath(path);
     };
     const QString absolutePath = windowPath(filePath);
-    if (ImageView::canShow(absolutePath)) {
-        if (machine_.isRemote()) {
-            statusBar()->showMessage(tr("Images do not open from a Linux machine yet."), 6000);
-            return;
-        }
-        openImageTab(absolutePath);
+    if (opensAsImage(absolutePath) && openImageTab(absolutePath))
         return;
-    }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (existing != nullptr && !existing->document().isUntitled() &&
@@ -547,19 +545,16 @@ void MainWindow::openFile(const QString& filePath) {
 }
 
 // An image opens read-only in its own tab rather than as text.
-void MainWindow::openImageTab(const QString& absolutePath) {
+bool MainWindow::openImageTab(const QString& absolutePath) {
     if (auto* existing = ImageView::findIn(tabs_, absolutePath)) {
-        existing->reload();
         tabs_->setCurrentWidget(existing);
-        return;
+        reloadImageView(existing);
+        return true;
     }
-    auto* view = new ImageView(this);
-    QString error;
-    if (!view->load(absolutePath, &error)) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open file"), error);
-        view->deleteLater();
-        return;
-    }
+    bool openAsText = false;
+    auto* view = loadImageView(absolutePath, &openAsText);
+    if (view == nullptr)
+        return !openAsText;
     if (tabs_->count() == 1) {
         auto* initial = qobject_cast<EditorWidget*>(tabs_->widget(0));
         if (initial != nullptr && initial->document().isUntitled() &&
@@ -572,7 +567,9 @@ void MainWindow::openImageTab(const QString& absolutePath) {
     tabs_->setTabToolTip(index, absolutePath);
     configureTabCloseButton(index, view, view->displayName());
     tabs_->setCurrentIndex(index);
-    rememberRecentFile(absolutePath);
+    if (!machine_.isRemote())
+        rememberRecentFile(absolutePath);
+    return true;
 }
 
 void MainWindow::openFolder(const QString& folderPath) {

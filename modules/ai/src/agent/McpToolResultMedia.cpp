@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -50,8 +51,8 @@ void appendScalars(const QJsonObject& object, const QString& prefix, QStringList
     }
 }
 
-// {type:"image", media_ref:"sha256:<hex>", mime, bytes} written by the daemon media store.
-QString resolveMediaRef(const QJsonObject& block, const QString& mediaDirectory) {
+// The hash in "sha256:<64 lowercase hex digits>", or nothing.
+QString mediaHash(const QJsonObject& block) {
     const QString reference = block.value(QStringLiteral("media_ref")).toString();
     if (!reference.startsWith(QStringLiteral("sha256:")))
         return {};
@@ -60,6 +61,14 @@ QString resolveMediaRef(const QJsonObject& block, const QString& mediaDirectory)
             return (character >= QLatin1Char('0') && character <= QLatin1Char('9')) ||
                    (character >= QLatin1Char('a') && character <= QLatin1Char('f'));
         }))
+        return {};
+    return hex;
+}
+
+// {type:"image", media_ref:"sha256:<hex>", mime, bytes} written by the daemon media store.
+QString resolveMediaRef(const QJsonObject& block, const QString& mediaDirectory) {
+    const QString hex = mediaHash(block);
+    if (hex.isEmpty())
         return {};
     const QString mime = block.value(QStringLiteral("mime")).toString();
     const QString extension = mime == QStringLiteral("image/png")    ? QStringLiteral("png")
@@ -106,6 +115,64 @@ QVariantList messageImages(const QJsonArray& blocks, const QString& mediaDirecto
             images.append(url);
     }
     return images;
+}
+
+QString machineImageSource(const QString& path) {
+    return QLatin1String(machineImagePrefix) + QStringLiteral("path/") +
+           QString::fromLatin1(path.toUtf8().toBase64(QByteArray::Base64UrlEncoding |
+                                                      QByteArray::OmitTrailingEquals));
+}
+
+QVariantList messageImages(const QJsonArray& blocks, const Machine machine) {
+    if (machine == Machine::This)
+        return messageImages(blocks);
+    QVariantList images;
+    for (const QJsonValue& value : blocks) {
+        const QJsonObject block = value.toObject();
+        const QString hex = mediaHash(block);
+        const QString source = QLatin1String(machineImagePrefix) + QStringLiteral("media/") + hex;
+        if (block.value(QStringLiteral("type")).toString() == QStringLiteral("image") &&
+            !hex.isEmpty() && !images.contains(source))
+            images.append(source);
+    }
+    return images;
+}
+
+QVariantList materializeImages(const QJsonObject& result, const Machine machine) {
+    if (machine == Machine::This)
+        return materializeImages(result);
+    static const QSet<QString> reasons{QStringLiteral("source_unavailable"),
+                                       QStringLiteral("too_large"), QStringLiteral("invalid_image"),
+                                       QStringLiteral("history_retention")};
+    QVariantList images;
+    QJsonArray inlined;
+    for (const QJsonValue& value : result.value(QStringLiteral("content")).toArray()) {
+        if (images.size() >= maximumImagesPerCall)
+            return images;
+        const QJsonObject block = value.toObject();
+        if (block.value(QStringLiteral("type")).toString() != QStringLiteral("image"))
+            continue;
+        QString source;
+        if (block.value(QStringLiteral("omitted")).toBool()) {
+            const QString reason = block.value(QStringLiteral("reason")).toString();
+            source = QStringLiteral("omitted/") +
+                     (reasons.contains(reason) ? reason : QStringLiteral("source_unavailable"));
+        } else if (block.contains(QStringLiteral("media_ref"))) {
+            const QString hex = mediaHash(block);
+            source = hex.isEmpty() ? QStringLiteral("omitted/source_unavailable")
+                                   : QStringLiteral("media/") + hex;
+        } else {
+            // Pixels that came with the row need nothing from the machine.
+            inlined.append(block);
+            continue;
+        }
+        source.prepend(QLatin1String(machineImagePrefix));
+        if (!images.contains(source))
+            images.append(source);
+    }
+    if (!inlined.isEmpty())
+        images.append(materializeImages({{QStringLiteral("content"), inlined}}));
+    return images.mid(0, maximumImagesPerCall);
 }
 
 QVariantList materializeImages(const QJsonObject& result, const QString& targetDirectory,

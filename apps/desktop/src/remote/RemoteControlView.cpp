@@ -1071,8 +1071,9 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
             setSignInNotice({});
             signInDialog_->accept();
             // ...and this Mac's sign-in signs the Relay client for Linux machines in too.
-            if (linuxMachines_ && !demoMode_)
-                linuxMachines_->machines()->signInUnlessSignedIn();
+            // The app's set is gone while it quits, and a late answer still comes here.
+            if (auto* set = linuxMachines_ && !demoMode_ ? linuxMachines_->machines() : nullptr)
+                set->signInUnlessSignedIn();
         } else {
             const QString error = status.value(QStringLiteral("sign_in_error")).toString();
             setSignInNotice(error.isEmpty() ? QStringLiteral("Sign-in did not finish. Try again.")
@@ -1108,8 +1109,8 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
     pairButton_->setEnabled(configured_);
     if (linuxMachines_) {
         linuxMachines_->setPairingEntryShown(!configured_);
-        if (!demoMode_)
-            linuxMachines_->machines()->setLocalMachineId(
+        if (auto* set = demoMode_ ? nullptr : linuxMachines_->machines())
+            set->setLocalMachineId(
                 configured_ ? status.value(QStringLiteral("machine_id")).toString() : QString{});
     }
     overviewDescription_->setText(offline_ ? QStringLiteral("Working locally")

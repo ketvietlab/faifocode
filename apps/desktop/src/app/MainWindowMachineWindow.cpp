@@ -17,6 +17,7 @@
 #include "FaifoTextField.h"
 
 #include <QAction>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -25,8 +26,10 @@
 #include <QSet>
 #include <QSignalBlocker>
 #include <QStatusBar>
+#include <QTimer>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace faifocode {
@@ -34,6 +37,8 @@ namespace faifocode {
 namespace {
 
 const QString notOnMachine = QStringLiteral("Not available on Linux machines yet.");
+constexpr int checkoutMilliseconds = 45'000;
+constexpr int checkoutRetryMilliseconds = 2'000;
 
 } // namespace
 
@@ -115,15 +120,20 @@ void MainWindow::setupMachineWindow() {
             window->fileContextRoot_.isEmpty() ? window->workspaceRoot_ : window->fileContextRoot_;
         window->git_->setWorkspacePath(ready ? path : QString{});
         window->updateGitActions();
-        if (ready)
+        if (ready) {
             window->refreshMachineRepositories();
+            window->agentWorkspace_->retryMachineImages();
+            window->retryExecutionCheckout();
+        }
     });
     connect(daemon, &remote::DaemonClient::noticeReceived, this,
             [window](const QString& type, const QJsonObject&) {
                 if (!window)
                     return;
-                if (type == QStringLiteral("workspace.repository.changed"))
+                if (type == QStringLiteral("workspace.repository.changed")) {
                     window->refreshMachineRepositories();
+                    window->retryExecutionCheckout();
+                }
                 if (type == QStringLiteral("workspace.repository.changed") ||
                     type == QStringLiteral("workspace.git.changed"))
                     window->git_->scheduleRefresh();
@@ -131,6 +141,80 @@ void MainWindow::setupMachineWindow() {
     if (daemon->isReady())
         refreshMachineRepositories();
     setAgentWorkspaceVisible(true);
+}
+
+void MainWindow::readExecutionCheckout(const QString& path) {
+    const quint64 read = ++executionCheckoutRead_;
+    if (machine_.isRemote())
+        agentWorkspace_->setExecutionCheckoutPending();
+    askExecutionCheckout(path, read, QDeadlineTimer(checkoutMilliseconds));
+    limitExecutionCheckoutWait(read);
+}
+
+void MainWindow::limitExecutionCheckoutWait(const quint64 read) {
+    // The request waits for a lost connection without a limit of its own.
+    if (machine_.isRemote())
+        QTimer::singleShot(checkoutMilliseconds, this,
+                           [this, read] { executionCheckoutUnanswered(read); });
+}
+
+void MainWindow::executionCheckoutMoving(const qint64 revision) {
+    const quint64 read = ++executionCheckoutRead_;
+    executionCheckoutMoveRevision_ = revision;
+    executionCheckoutMoveRead_ = read;
+    // This also ended the limit on a wait the image slots may still be in.
+    if (!agentWorkspace_->executionCheckoutKnown())
+        limitExecutionCheckoutWait(read);
+}
+
+void MainWindow::executionCheckoutMoved(const QString& path, const qint64 revision,
+                                        const QString& errorCode) {
+    const quint64 read = executionCheckoutRead_;
+    if (revision == executionCheckoutMoveRevision_ && read == executionCheckoutMoveRead_)
+        executionCheckoutRefused(path, read, QDeadlineTimer(checkoutMilliseconds), errorCode);
+    else
+        executionCheckoutUnanswered(read);
+}
+
+void MainWindow::askExecutionCheckout(const QString& path, const quint64 read,
+                                      const QDeadlineTimer deadline) {
+    agentManager_->executionWorktreeCommand(
+        path, QStringLiteral("session.worktrees"), {{"limit", 1}},
+        [window = QPointer<MainWindow>(this), path, read, deadline](const QJsonObject& reply,
+                                                                    const QString& error) {
+            // An answer that names the checkout reaches the view as executionContextChanged.
+            if (window && !error.isEmpty())
+                window->executionCheckoutRefused(
+                    path, read, deadline, reply.value(QStringLiteral("error_code")).toString());
+        });
+}
+
+void MainWindow::executionCheckoutRefused(const QString& path, const quint64 read,
+                                          const QDeadlineTimer deadline, const QString& errorCode) {
+    executionCheckoutUnanswered(read);
+    // Git was too slow or busy there. Nothing reports when that is over, so ask again while an
+    // answer is still waited for; the reason stays shown until one comes.
+    if (errorCode != QStringLiteral("worktree_unavailable") || !machine_.isRemote() ||
+        deadline.remainingTime() <= checkoutRetryMilliseconds)
+        return;
+    QTimer::singleShot(checkoutRetryMilliseconds, this, [this, path, read, deadline] {
+        // A busy window can run this long after it was due.
+        if (!deadline.hasExpired() && executionCheckoutRead_ == read &&
+            agentWorkspace_->activePath() == path && !agentWorkspace_->executionCheckoutKnown())
+            askExecutionCheckout(path, read, deadline);
+    });
+}
+
+void MainWindow::executionCheckoutUnanswered(const quint64 read) {
+    if (machine_.isRemote() && executionCheckoutRead_ == read)
+        agentWorkspace_->setExecutionCheckoutUnavailable();
+}
+
+void MainWindow::retryExecutionCheckout() {
+    const QString path = agentWorkspace_->activePath();
+    if (!path.isEmpty() && !agentWorkspace_->executionCheckoutKnown() &&
+        !agentManager_->activeConversationId(path).isEmpty())
+        readExecutionCheckout(path);
 }
 
 void MainWindow::selectMachineGitWorktree(const QString& path) {

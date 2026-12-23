@@ -15,9 +15,10 @@ constexpr int maximumTrackedFiles = 200'000;
 
 } // namespace
 
-void TranscriptFileLinks::setRoot(const QString& root) {
-    if (root == root_)
+void TranscriptFileLinks::setRoot(const QString& root, const bool otherMachine) {
+    if (root == root_ && otherMachine == otherMachine_)
         return;
+    otherMachine_ = otherMachine;
     root_ = root;
     cache_.clear();
     files_.clear();
@@ -76,7 +77,7 @@ QString TranscriptFileLinks::href(const QString& text) {
         // The old list keeps answering until the new one lands.
         cache_.clear();
         age_.restart();
-        if (filesListed_)
+        if (filesListed_ && !otherMachine_)
             requestFiles();
     }
     const auto cached = cache_.constFind(path);
@@ -95,10 +96,26 @@ QString TranscriptFileLinks::href(const QString& text) {
     return line.isEmpty() ? resolved : resolved + QLatin1Char(':') + line;
 }
 
+QString TranscriptFileLinks::resolveOtherMachine(const QString& path) const {
+    if (root_.isEmpty() || path.startsWith(u'~'))
+        return {};
+    const QString root = QDir::cleanPath(root_) + u'/';
+    if (path.startsWith(u'/'))
+        return QDir::cleanPath(path).startsWith(root) ? path : QString{};
+    // "a/b" alone reads as a choice as often as a folder; a file has an extension.
+    if (!path.section(u'/', -1).contains(u'.'))
+        return {};
+    const QString clean = QDir::cleanPath(path);
+    return clean == QLatin1String("..") || clean.startsWith(QLatin1String("../")) ? QString{}
+                                                                                  : clean;
+}
+
 QString TranscriptFileLinks::resolve(const QString& path, bool* final) {
     // Rendering must not reach the network: on Windows a UNC lookup contacts the host.
     if (path.startsWith(QStringLiteral("//")) || path.startsWith(QStringLiteral("\\\\")))
         return {};
+    if (otherMachine_)
+        return resolveOtherMachine(path);
     if (path.startsWith(QStringLiteral("~/"))) {
         const QString absolute = QDir::home().filePath(path.mid(2));
         return QFileInfo(absolute).isFile() ? absolute : QString{};

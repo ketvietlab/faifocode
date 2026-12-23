@@ -542,7 +542,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         watchWorkspace(socket, request);
         return;
     }
-    const bool read = OwnerWorkspaceWatch::reads(type) && host_->isLocalClient(it->clientId);
+    const bool read = OwnerWorkspaceWatch::reads(type, request.value("payload").toObject()) &&
+                      host_->isLocalClient(it->clientId);
     const QString readPath =
         read ? request.value("payload").toObject().value("path").toString() : QString{};
     const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};

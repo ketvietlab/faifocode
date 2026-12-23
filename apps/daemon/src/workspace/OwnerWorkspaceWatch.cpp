@@ -82,8 +82,10 @@ bool OwnerWorkspaceWatch::handles(const QString& type) {
     return type == QStringLiteral("fs.watch") || type == QStringLiteral("fs.unwatch");
 }
 
-bool OwnerWorkspaceWatch::reads(const QString& type) {
-    return type == QStringLiteral("fs.read") || type == QStringLiteral("fs.list");
+bool OwnerWorkspaceWatch::reads(const QString& type, const QJsonObject& payload) {
+    // Every part of one file has the same revision, so the last one stands for the whole read.
+    return type == QStringLiteral("fs.read") || type == QStringLiteral("fs.list") ||
+           (type == QStringLiteral("fs.read_part") && !payload.contains("length"));
 }
 
 QByteArray OwnerWorkspaceWatch::entryState(const QString& path) {
