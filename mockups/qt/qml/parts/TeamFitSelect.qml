@@ -8,7 +8,8 @@ FaifoSelect {
     // What it is measured for; other than the model when several selects share one width.
     property var measured: model
     readonly property real fit: {
-        let widest = 0
+        // The metrics take the font after this first runs; reading them measures again then.
+        let widest = metrics.averageCharacterWidth * 0
         for (const text of measured)
             widest = Math.max(widest, metrics.advanceWidth(text))
         return Math.ceil(widest) + leftPadding + rightPadding + FaifoTheme.px(2, FaifoTheme.zoom)

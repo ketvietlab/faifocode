@@ -87,7 +87,7 @@ Column {
         }
         Caption { visible: fields.wide; x: fields.agentX; anchors.bottom: parent.bottom; text: fields.copy("Model and effort") }
         Row {
-            x: fields.wide ? fields.contextX : parent.width - width
+            x: fields.wide ? fields.contextX : fields.agentX
             height: parent.height
             spacing: fields.px(6)
             Caption { anchors.bottom: parent.bottom; text: fields.copy("Context limit") }
@@ -192,8 +192,8 @@ Column {
     Caption {
         objectName: "newTeamContextNote"
         width: parent.width
-        text: (fields.anyNative ? fields.copy("Native: the team sets no limit; each conversation's own Auto-compact applies.") + " " : "")
-              + fields.copy("With any limit, developers also start a new context after %1 turns or %2 minutes of rest.")
+        text: (fields.anyNative ? fields.copy("Native: no team limit, only each conversation's Auto-compact.") + " " : "")
+              + fields.copy("Developers also start a new context after %1 turns or %2 minutes of rest.")
                     .arg(Context.kinds.turns.standard).arg(Context.kinds.idle.standard)
     }
     Caption {

@@ -45,7 +45,9 @@ Column {
     Item {
         id: slot
         width: parent.width
-        height: Math.max(cell.controlHeight, children.length ? children[0].height : 0)
+        // One height for every short control, so the help lines beside each other line up.
+        readonly property real content: children.length ? children[0].height : 0
+        height: content > cell.controlHeight + 4 ? content : cell.controlHeight
     }
     Text {
         width: parent.width

@@ -2711,14 +2711,15 @@ Item {
                     invalid: newTeamDialog.tried && text.trim() === ""
                 }
             }
-            FaifoFieldRow {
+            // The leader's main input: the whole width, and it grows from three lines as it fills.
+            TeamField {
+                objectName: "newTeamGoal"
                 width: parent.width
                 label: screen.copy("Goal")
-                // The leader's main input: the card's whole width.
-                stacked: true
-                help: screen.copy("The leader breaks it into tasks and may ask the conversations it mentions for context.")
+                moreName: screen.copy("About the goal")
+                more: screen.copy("The leader breaks it into tasks and may ask the conversations it mentions for context.")
                 error: teamGoal.problem
-                TeamGoalField { id: teamGoal; width: parent.width; minimumLines: 4; language: screen.teamLanguage }
+                TeamGoalField { id: teamGoal; width: parent.width; minimumLines: 3; language: screen.teamLanguage }
             }
             // Short fields, as many to a row as fit. What each one leaves to the user before the
             // team exists (merging, permissions) stays in view; the rest is behind an info button.
@@ -2729,7 +2730,7 @@ Item {
                     Layout.preferredWidth: teamGrid.span(1)
                     Layout.alignment: Qt.AlignTop
                     label: screen.copy("Integration branch")
-                    help: screen.copy("Reviewed tasks merge here. Merging it onward stays with you.")
+                    help: screen.copy("Reviewed tasks merge here; only you merge it onward.")
                     TeamFitSelect {
                         id: teamBranch
                         objectName: "newTeamBranch"
@@ -2822,7 +2823,7 @@ Item {
                     Layout.columnSpan: teamGrid.cells(2)
                     Layout.preferredWidth: teamGrid.span(2)
                     Layout.alignment: Qt.AlignTop
-                    spacing: screen.px(10)
+                    spacing: screen.px(8)
                     TeamCheck {
                         id: planFirst
                         boxName: "newTeamPlanFirst"

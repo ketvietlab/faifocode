@@ -13,12 +13,14 @@ Column {
     spacing: FaifoTheme.px(2, FaifoTheme.zoom)
     FaifoCheckbox {
         id: box
-        width: parent.width
+        // The kit pads the box; its edge belongs on the column's.
+        x: -leftPadding
+        width: parent.width + leftPadding
         wordWrap: true
         Accessible.description: check.description
     }
     Text {
-        x: box.leftPadding + box.indicator.width + box.spacing
+        x: box.indicator.width + box.spacing
         width: parent.width - x
         text: check.description
         wrapMode: Text.WordWrap

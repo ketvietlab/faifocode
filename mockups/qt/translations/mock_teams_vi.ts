@@ -1207,16 +1207,16 @@
             <translation>Khi có giới hạn, leader và reviewer compact sau lượt kết thúc trên mức đó: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt mức sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
         </message>
         <message>
-            <source>Native: the team sets no limit; each conversation's own Auto-compact applies.</source>
-            <translation>Native: team không đặt mức riêng; Auto-compact của từng hội thoại áp dụng.</translation>
+            <source>Native: no team limit, only each conversation's Auto-compact.</source>
+            <translation>Native: không có mức của team, chỉ có Auto-compact của từng hội thoại.</translation>
         </message>
         <message>
-            <source>With any limit, developers also start a new context after %1 turns or %2 minutes of rest.</source>
-            <translation>Dù chọn mức nào, developer vẫn mở context mới sau %1 lượt hoặc %2 phút nghỉ.</translation>
+            <source>Developers also start a new context after %1 turns or %2 minutes of rest.</source>
+            <translation>Developer còn mở context mới sau %1 lượt hoặc %2 phút nghỉ.</translation>
         </message>
         <message>
-            <source>Reviewed tasks merge here. Merging it onward stays with you.</source>
-            <translation>Task đã review merge vào đây. Merge tiếp đi đâu là do bạn.</translation>
+            <source>Reviewed tasks merge here; only you merge it onward.</source>
+            <translation>Task đã review merge vào đây; chỉ bạn merge tiếp.</translation>
         </message>
         <message>
             <source>For the team page, updates and decisions.</source>
@@ -1285,6 +1285,14 @@
         <message>
             <source>Right now</source>
             <translation>Ngay</translation>
+        </message>
+        <message>
+            <source>About the goal</source>
+            <translation>Về mục tiêu</translation>
+        </message>
+        <message>
+            <source>Review passes per PR</source>
+            <translation>Số vòng review mỗi PR</translation>
         </message>
     </context>
 </TS>

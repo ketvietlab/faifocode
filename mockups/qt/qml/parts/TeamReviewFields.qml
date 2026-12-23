@@ -28,7 +28,7 @@ TeamFieldGrid {
         objectName: "teamReviewPasses"
         Layout.preferredWidth: fields.span(1)
         Layout.alignment: Qt.AlignTop
-        label: fields.copy("Max review passes per PR")
+        label: fields.copy("Review passes per PR")
         help: fields.copy("After pass %1, the leader decides.").arg(fields.rounds)
         moreName: fields.copy("About review passes")
         more: fields.rounds === 1
@@ -37,7 +37,7 @@ TeamFieldGrid {
                 + fields.copy("; findings in pass ") + fields.rounds + fields.copy(" go to the leader, who decides.")
         TeamFitSelect {
             objectName: "teamReviewRounds"
-            Accessible.name: fields.copy("Max review passes per PR")
+            Accessible.name: fields.copy("Review passes per PR")
             model: ["1", "2", "3", "4", "5"]
             currentIndex: Math.max(0, Math.min(4, fields.rounds - 1))
             onActivated: index => fields.rounds = index + 1

@@ -455,14 +455,22 @@ A concept, not built in the app: several conversations that share one goal. Agen
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
   chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
-- **Context limits** (a proposal: the app has no control for them yet). A role's limit is 150,000
-  tokens unless changed, and Off is a choice. The words keep two things apart: the leader and the
-  reviewers *compact* after a turn that ends above it, and a developer at or above it *starts a new
-  context* the next time the team wakes it. New team has each role's limit in its Members row, right of the
-  model and effort (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled
-  and says the leader reviews. Team actions ›
-  Context… changes them later and adds the developers' turns (12) and rest (60 minutes). See
-  "Context limits" below for its states.
+- **Context limits** (a proposal: the app has no control for them yet, and gives all three roles
+  150,000 tokens). The leader's limit is 150,000 tokens unless changed. Developers and reviewers
+  start on *Native*: the team sets no limit, and each conversation's own Auto-compact, as its
+  provider runs it, is the only one. Any role can take Native, a usual value or a typed one. The
+  words keep two things apart: with a limit the leader and the reviewers *compact* after a turn that
+  ends above it, and a developer at or above it *starts a new context* the next time the team wakes
+  it. The developers' turns (12) and rest (60 minutes) do that too, with Native as with a limit, and
+  the forms say so. New team has each role's limit in its Members row, right of the model and effort
+  (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled and says the
+  leader reviews. Team actions › Context… changes them later and adds the turns and rest, whose 0 is
+  *Off*. See "Context limits" below for its states.
+- **New team's form** puts its short fields in a grid of four columns, two or one, as many as fit
+  (`TeamFieldGrid.qml`, `TeamField.qml`). Labels sit above the controls, a control is as wide as
+  its content, and one line of help, or the error in its place, is under it. Merging and permissions
+  stay in view; the rest is behind an info button that also opens on keyboard focus. Name and Goal
+  keep the whole width.
 - **Task**: one owner, who also holds its worktree; To do, In progress, In review, Blocked or Done;
   its branch, worktree, pull request and what it depends on. Only the leader changes the
   acceptance criteria, and a change is recorded in the task's history. Hand over changes the owner,
@@ -494,23 +502,23 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
 `qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
 limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
 A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
-tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Off is its own choice. Save is on
+tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Native (a context size) and Off (turns and rest) are choices of their own. Save is on
 only for a valid change.
 
 | `--screen=teams --open=` | Shows |
 |---|---|
 | `team-actions` | The team's menu with Context… and its summary |
 | `team-context` | The settings at their defaults, ready to click through |
-| `team-context-preset`, `-custom`, `-invalid`, `-off` | A usual value, a typed one, two refused numbers, every limit off |
+| `team-context-preset`, `-custom`, `-invalid`, `-native` | A usual value, a typed one, two refused numbers, every role on Native with turns and rest off |
 | `team-context-refused` | A change ready to save. The first Save fails, the second works |
 | `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
 | `team-context-no-reviewer` | A team whose leader reviews |
 | `new-team-context` | New team, scrolled to the members |
-| `new-team-context-custom`, `-invalid`, `-off`, `-no-reviewer` | The same states in New team |
+| `new-team-context-custom`, `-invalid`, `-native`, `-no-reviewer` | The same states in New team; `-invalid` is also without a name and with too few automatic turns |
 
 `--open=team-context --check-state` and `--open=new-team-context --check-state` play both forms by
 keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
-and zoom 1.25. Captures: [evidence/team-context](evidence/team-context/README.md).
+and zoom 1.25, New team also at zoom 1.5, and both with a Vietnamese team. Captures: [evidence/team-context](evidence/team-context/README.md).
 
 ## Provider setup
 

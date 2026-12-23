@@ -871,6 +871,8 @@ void checkTeamContext(Driver& d) {
         d.key(Qt::Key_A, Qt::ControlModifier);
         d.type("0");
         d.require(!d.enabled("teamContextSave"), "a typed 0 cannot be saved");
+        if (!d.passed())
+            return;
         d.waitUntil(
             [&d, &field] {
                 const auto* item = d.find(field.constData());
@@ -976,12 +978,24 @@ void checkTeamContext(Driver& d) {
     close();
 }
 
+// A label that wraps would put its control below the ones beside it.
+bool labelsOnOneLine(const QQuickItem* item) {
+    if (item->isVisible() && item->objectName() == QLatin1String("teamFieldLabel") &&
+        item->property("lineCount").toInt() > 1) {
+        qWarning("Label wraps: %s", qPrintable(item->property("text").toString()));
+        return false;
+    }
+    const auto children = item->childItems();
+    return std::all_of(children.begin(), children.end(), labelsOnOneLine);
+}
+
 // New team's short fields share rows: labels on one line, controls as wide as their content, the
 // whole form in view in a full-size window, Tab in reading order, and an error under its own field
 // that moves nothing beside it.
 void checkNewTeamForm(Driver& d) {
     const auto* body = d.find("newTeamBody");
-    d.require(body && textFits(body, body), "the whole form fits its width");
+    d.require(body && textFits(body, body) && labelsOnOneLine(body),
+              "the whole form fits its width");
     if (!d.passed())
         return;
     const qreal zoom = body->property("zoom").toReal();
@@ -1116,7 +1130,7 @@ void checkNewTeamContext(Driver& d) {
 void checkVietnameseForms(Driver& d) {
     for (const char* name : {"newTeamBody", "teamContextBody"})
         if (const auto* body = d.find(name))
-            d.require(textFits(body, body), name);
+            d.require(textFits(body, body) && labelsOnOneLine(body), name);
 }
 
 } // namespace
