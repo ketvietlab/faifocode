@@ -100,8 +100,7 @@ void MainWindow::setupMachineWindow() {
     connect(machineFiles_, &MachineFileSystem::entryChanged, git_,
             [this] { git_->scheduleRefresh(); });
     setupMachineWatch();
-    terminalAction_->setEnabled(false);
-    terminalAction_->setToolTip(notOnMachine);
+    setupMachineTerminal();
     activityBar_->showMachine(machine_.id);
     activityBar_->setAddsOnMachine(true);
     activityBar_->setRemoteMachineSelected(true);

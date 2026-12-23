@@ -436,9 +436,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   machine without Refresh (`fs.watch/1`). Discard Changes (`git.discard/1`),
   choosing and creating worktrees (`git.worktrees/1`) and removing a repository
   from the machine's list work there too. Search, Replace All and Quick Open
-  run on the machine through its daemon (`search/1`). A Linux daemon can run
-  terminals (`pty/1`), but the window does not show them yet. The window's
-  terminal is a later phase.
+  run on the machine through its daemon (`search/1`). Terminals run there too
+  (`pty/1`): a shell keeps running when the connection is lost or the window
+  closes, and the next window offers it. Closing its tab ends it. Shell
+  integration is not loaded there yet, and "Type in Terminal" in Settings
+  stays off, because its commands set up This Mac.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

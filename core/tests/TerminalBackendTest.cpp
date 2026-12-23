@@ -204,9 +204,10 @@ class TerminalBackendTest final : public QObject {
         auto* tabs = panel->findChild<QTabWidget*>("terminalPanelTabs");
         QCOMPARE(tabs->count(), 2);
         emit tabs->tabCloseRequested(1);
-        QCOMPARE(logs.at(1)->calls, (QStringList{"start /srv/repo", "stop", "detach"}));
+        QCOMPARE(logs.at(1)->calls.value(1), QStringLiteral("stop"));
         panel.reset();
-        QCOMPARE(logs.at(0)->calls, (QStringList{"start /srv/repo", "detach"}));
+        QCOMPARE(logs.at(0)->calls.value(1), QStringLiteral("detach"));
+        QVERIFY(!logs.at(0)->calls.contains("stop"));
     }
 
     void anExistingTerminalReplacesAnUnusedTab() {

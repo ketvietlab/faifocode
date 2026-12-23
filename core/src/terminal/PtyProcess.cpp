@@ -8,6 +8,8 @@ PtyProcess::PtyProcess(QObject* parent, std::unique_ptr<PtyBackend> backend)
     : QObject(parent), backend_(backend ? std::move(backend) : PtyBackend::create()) {
     PtyBackend* source = backend_.get();
     connect(source, &PtyBackend::outputReceived, this, &PtyProcess::outputReceived);
+    connect(source, &PtyBackend::replayReceived, this, &PtyProcess::replayReceived);
+    connect(source, &PtyBackend::replayEnded, this, &PtyProcess::replayEnded);
     connect(source, &PtyBackend::exited, this, [this](const int exitCode) {
         // The end of the previous session, told late, says nothing about the one being opened.
         if (!opening_)

@@ -945,7 +945,10 @@ The daemon of a Linux host runs shells for a machine window
 ([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
 (apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
 processes in it, and `TerminalHistory` the output that is kept. Hello offers
-`pty/1` on Linux only, and no window uses it yet. The operations are accepted
+`pty/1` on Linux only. The desktop's side is `DaemonPtyBackend`
+(modules/remote/src/terminal). `DaemonClient` sends `pty.*` outside its limit of
+16 calls in flight and never sends one again after a lost connection. The
+operations are accepted
 only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
 on another system answers `unsupported`.
 

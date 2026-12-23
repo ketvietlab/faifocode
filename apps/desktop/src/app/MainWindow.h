@@ -84,6 +84,7 @@ class GitChangesPanel;
 class GitService;
 class MarkdownPreviewPane;
 class TerminalPanel;
+class MachineTerminals;
 class ThemeManager;
 class AtlasIndex;
 class AtlasTab;
@@ -383,7 +384,10 @@ class MainWindow final : public QMainWindow {
     TerminalPanel* ensureTerminal();
     void applyTerminalTypography(TerminalPanel* terminal);
     QTabWidget* ensureAgentDetailTabs();
-    TerminalPanel* openAgentTerminalTab();
+    // In a machine window, `terminalId` names a shell already running there.
+    TerminalPanel* openAgentTerminalTab(const QString& directory = {},
+                                        const QString& terminalId = {});
+    void showTerminalPanel();
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
@@ -623,6 +627,10 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
     void withMachineWorktree(const QString& path, const QString& repository,
                              std::function<void(const QString& path)> then);
+    // MainWindowMachineTerminal.cpp: the terminal through the machine's daemon.
+    void setupMachineTerminal();
+    [[nodiscard]] bool machineTerminalOpens();
+    MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.

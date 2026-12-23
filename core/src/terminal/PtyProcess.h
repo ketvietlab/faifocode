@@ -38,6 +38,8 @@ class PtyProcess final : public QObject {
 
   signals:
     void outputReceived(const QByteArray& bytes);
+    void replayReceived(const QByteArray& bytes, const faifocode::PtyReplay& replay);
+    void replayEnded();
     // The start was accepted and finishes later, with started() or failed().
     void opening();
     void started();

@@ -292,6 +292,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineTerminals.cpp
     src/app/MachineWatch.cpp
     src/app/MachineSearch.cpp
     src/app/MachineSearchMatcher.cpp
@@ -300,6 +301,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineTerminal.cpp
     src/app/MainWindowMachineWatch.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
@@ -363,6 +365,7 @@ target_link_libraries(faifocode_desktop_shell PUBLIC
     faifocode_app_updater
     faifocode_computer_tools
     faifocode_atlas
+    faifocode_remote_terminal
     faifocode_desktop_support
     FaifoCodeCM::core
     FaifoCodeCM::editor

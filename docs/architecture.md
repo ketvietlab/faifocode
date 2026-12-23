@@ -155,6 +155,12 @@ Qt application shell
   process transport. `PtyProcess` keeps one public API and delegates to a
   `PtyBackend`: `PtyBackendPosix.cpp` (forkpty) or `PtyBackendWindows.cpp` (ConPTY, chosen by
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
+  A host may pass its own backend through `TerminalPanel`, `TerminalTab` or `TerminalSession`;
+  `PtyBackend.h` holds its contract (late start, lost connection, replay, detach). Pro uses
+  it for Linux machines: `DaemonPtyBackend` (`modules/remote/src/terminal`, target
+  `faifocode_remote_terminal`) speaks `pty/1` over the machine's `DaemonClient`, and
+  `MachineTerminals` (`apps/desktop/src/app`) gives it to the window and offers the shells
+  that outlived one.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a

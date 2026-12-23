@@ -55,6 +55,8 @@ TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> ba
         emit outputReceived(bytes);
         feedOutput(bytes);
     });
+    connect(&process_, &PtyProcess::replayReceived, this,
+            [this](const QByteArray& bytes, const PtyReplay&) { feedOutput(bytes); });
     connect(&process_, &PtyProcess::errorOccurred, this, &TerminalSession::statusMessageRequested);
     connect(&process_, &PtyProcess::messageRequested, this,
             &TerminalSession::statusMessageRequested);

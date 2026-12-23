@@ -116,7 +116,11 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
     }
 }
 
-TerminalTab::~TerminalTab() { session_.detach(); }
+TerminalTab::~TerminalTab() {
+    session_.detach();
+    // The view tells the session when it loses the focus, so it goes first.
+    delete terminal_;
+}
 
 bool TerminalTab::powerShellPromptVisible() const {
     // The screen ends with a prompt such as `PS C:\Users\me>`. A long prompt wraps, so the

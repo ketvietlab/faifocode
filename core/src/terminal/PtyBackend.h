@@ -10,6 +10,15 @@
 
 namespace faifocode {
 
+// How a piece of replayed output is read.
+struct PtyReplay final {
+    // The parser starts over: what follows is the output still kept, from its beginning.
+    bool reset{false};
+    // The grid the bytes were written for. It is the parser's only; the terminal keeps its size.
+    int rows{0};
+    int columns{0};
+};
+
 // Where a terminal's bytes come from, behind PtyProcess. By default a pseudo-terminal of this
 // computer: POSIX uses forkpty, Windows uses ConPTY. An embedder can pass another one, such as a
 // shell that runs on another machine.
@@ -56,6 +65,11 @@ class PtyBackend : public QObject {
 
   signals:
     void outputReceived(const QByteArray& bytes);
+    // Output from before the connection was made or came back, under the same contract. Programs
+    // no longer wait for the parser's answers to it, so none may be sent. replayEnded() follows
+    // before the next outputReceived.
+    void replayReceived(const QByteArray& bytes, const faifocode::PtyReplay& replay);
+    void replayEnded();
     void exited(int exitCode);
     // A start that finishes later has finished.
     void started();

@@ -469,8 +469,10 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
             [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
-        if (refuseOnMachine(tr("The terminal")))
+        if (machine_.isRemote()) {
+            setTerminalVisible(true);
             return;
+        }
         if (!QFileInfo(agentWorkspace_->activePath()).isDir()) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to open a terminal."), 7000);

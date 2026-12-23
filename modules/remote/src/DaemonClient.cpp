@@ -52,6 +52,8 @@ bool isNotice(const QString& type) {
     return notices.contains(type);
 }
 
+bool isTerminalType(const QString& type) { return type.startsWith(QLatin1String("pty.")); }
+
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
 bool mergesWhileQueued(const QString& type) {
@@ -96,6 +98,8 @@ bool replaysAfterDisconnect(const QString& type) {
                                           QStringLiteral("remote.audit")};
     return replayable.contains(type);
 }
+
+QString notConnectedReason() { return QStringLiteral("FaifoEngine is not connected."); }
 
 // An engine that finds the journal in use waits 5 seconds for it and exits. A new launch comes
 // after that, so a launch lost to an engine that was still closing is made up for.
@@ -213,6 +217,9 @@ void DaemonClient::handleDisconnected() {
         setReady(false);
         buffer_.clear();
         expectedSize_ = 0;
+        for (const QueuedCall& call : std::exchange(pendingTerminal_, {}))
+            if (call.callback)
+                call.callback({}, notConnectedReason());
         QList<QueuedCall> interrupted;
         for (QueuedCall& call : std::exchange(pending_, {})) {
             if (call.type.startsWith(QStringLiteral("storage."))) {
@@ -280,6 +287,7 @@ DaemonClient::~DaemonClient() {
             socket_->disconnectFromServer();
     }
     pending_.clear();
+    pendingTerminal_.clear();
     queued_.clear();
 }
 
@@ -313,6 +321,14 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
         return;
     }
     const auto sequence = ++nextSequence_;
+    if (isTerminalType(type) && (ready_ || type != QStringLiteral("pty.close"))) {
+        if (ready_)
+            sendCall(
+                {messageId, type, payload, sessionId, generation, std::move(callback), sequence});
+        else if (callback)
+            callback({}, notConnectedReason());
+        return;
+    }
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
     const bool fileOperation = type.startsWith(QStringLiteral("fs.")) ||
                                type.startsWith(QStringLiteral("git.")) ||
@@ -587,7 +603,8 @@ void DaemonClient::sendCall(QueuedCall call) {
     if (call.generation >= 0) {
         envelope.insert(QStringLiteral("session_generation"), call.generation);
     }
-    pending_.insert(messageId, std::move(call));
+    auto& waiting = isTerminalType(call.type) ? pendingTerminal_ : pending_;
+    waiting.insert(messageId, std::move(call));
     sendEnvelope(envelope);
 }
 
@@ -643,6 +660,11 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
         return;
     }
     if (const QString type = envelope.value(QStringLiteral("message_type")).toString();
+        isTerminalType(type) && !envelope.contains(QStringLiteral("correlation_id"))) {
+        emit terminalEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (const QString type = envelope.value(QStringLiteral("message_type")).toString();
         type.startsWith(QStringLiteral("team.")) &&
         !envelope.contains(QStringLiteral("correlation_id"))) {
         emit teamEventReceived(type, envelope.value(QStringLiteral("payload")).toObject());
@@ -660,8 +682,11 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
         return;
     }
     const QString correlationId = envelope.value(QStringLiteral("correlation_id")).toString();
-    const QueuedCall call = pending_.take(correlationId);
-    sendQueued();
+    const bool terminal = pendingTerminal_.contains(correlationId);
+    const QueuedCall call =
+        terminal ? pendingTerminal_.take(correlationId) : pending_.take(correlationId);
+    if (!terminal)
+        sendQueued();
     if (!call.callback) {
         return;
     }
@@ -693,8 +718,9 @@ void DaemonClient::failWaitingCalls(const QString& reason) {
 }
 
 void DaemonClient::failPending(const QString& reason) {
-    const auto callsInFlight = std::exchange(pending_, {});
-    for (const QueuedCall& call : callsInFlight) {
+    auto callsInFlight = std::exchange(pending_, {});
+    callsInFlight.insert(std::exchange(pendingTerminal_, {}));
+    for (const QueuedCall& call : std::as_const(callsInFlight)) {
         if (call.callback) {
             call.callback({}, reason);
         }
