@@ -285,6 +285,10 @@ faifocode_add_gui_test(faifocode_team_storage_page_tests TeamStoragePageTest.cpp
 target_link_libraries(faifocode_team_storage_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_review_settings_tests TeamReviewSettingsTest.cpp)
 target_link_libraries(faifocode_team_review_settings_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# ADR 0114: each role's context limit, in the team's Context… settings.
+faifocode_add_gui_test(faifocode_team_context_settings_tests TeamContextSettingsTest.cpp)
+target_link_libraries(faifocode_team_context_settings_tests PRIVATE Qt6::Test
+                      faifocode_desktop_shell)
 # T-90 (ADR 0123): the team's Repository settings.
 faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySettingsTest.cpp)
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test

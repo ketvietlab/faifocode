@@ -1,0 +1,579 @@
+// ADR 0114: a team's context limits (leader, reviewers, developers, their turns and rest) in the
+// team's Context… settings, against a fake engine. Run with QT_QPA_PLATFORM=offscreen.
+#include "teams/TeamContextSettings.h"
+#include "FaifoAppearance.h"
+#include "FaifoBanner.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoProfile.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "FaifoTextField.h"
+#include "FaifoToast.h"
+#include "teams/TeamContextLimitField.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamSettingsMenu.h"
+
+#include <QAbstractItemView>
+#include <QApplication>
+#include <QDir>
+#include <QJsonArray>
+#include <QLabel>
+#include <QMenu>
+#include <QPointer>
+#include <QScrollArea>
+#include <QStandardPaths>
+#include <QtTest>
+
+using namespace faifocode;
+using team_context::Kind;
+
+namespace {
+
+QJsonObject member(const char* id, const char* role) {
+    return {{"session_id", id}, {"role", role}, {"name", id}};
+}
+
+// A team as an engine with every limit keeps it: the 150,000 tokens it had before they were
+// settings, unless a test says otherwise.
+QJsonObject team(const QJsonObject& limits = {}, const bool reviewed = true) {
+    QJsonArray members{member("lead", "leader"), member("dev", "developer")};
+    if (reviewed)
+        members.append(member("rev", "reviewer"));
+    QJsonObject result{{"id", "7"},
+                       {"name", "Shop"},
+                       {"goal", "Checkout"},
+                       {"repository", "/work/shop"},
+                       {"integration_branch", "team/shop"},
+                       {"merge_policy", "leader"},
+                       {"turn_budget", 60},
+                       {"automatic_turns", 0},
+                       {"leader_compact_tokens", 150000},
+                       {"reviewer_compact_tokens", 150000},
+                       {"context_reset_tokens", 150000},
+                       {"context_reset_turns", 12},
+                       {"context_reset_idle_minutes", 60},
+                       {"members", members},
+                       {"tasks", QJsonArray{}},
+                       {"decisions", QJsonArray{}},
+                       {"revision", 1}};
+    for (auto it = limits.begin(); it != limits.end(); ++it)
+        result.insert(it.key(), it.value());
+    return result;
+}
+
+QJsonObject without(QJsonObject team, const QStringList& keys) {
+    for (const QString& key : keys)
+        team.remove(key);
+    return team;
+}
+
+// The text under a limit: its help, or what is wrong with it.
+QString note(QWidget* root, const Kind kind) {
+    auto* field = root->findChild<TeamContextForm*>()->limit(kind);
+    auto* row = qobject_cast<faifo::FieldRow*>(field->parentWidget());
+    return row ? row->findChildren<QLabel*>(Qt::FindDirectChildrenOnly).last()->text() : QString{};
+}
+
+} // namespace
+
+class TeamContextSettingsTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    QList<QPair<QString, QJsonObject>> sent_;
+    QJsonObject kept_;
+    // The next team.update: "" is taken, "hold" waits in held_, anything else refuses with it.
+    QString outcome_;
+    // Fields this engine does not know: it answers ok and drops them.
+    QStringList unknown_;
+    std::function<void()> held_;
+    std::unique_ptr<TeamDirectory> teams_;
+    std::unique_ptr<QWidget> window_;
+
+    QList<QJsonObject> updates() const {
+        QList<QJsonObject> all;
+        for (const auto& [type, payload] : sent_)
+            if (type == QStringLiteral("team.update"))
+                all.append(payload);
+        return all;
+    }
+
+    void answer(const QString& type, const QJsonObject& payload,
+                const TeamDirectory::Reply& reply) {
+        if (type == QStringLiteral("team.list")) {
+            reply({{"ok", true}, {"teams", QJsonArray{kept_}}}, {});
+            return;
+        }
+        if (type != QStringLiteral("team.update")) {
+            reply({{"ok", true}, {"team", kept_}}, {});
+            return;
+        }
+        const auto take = [this, payload, reply] {
+            for (auto it = payload.begin(); it != payload.end(); ++it)
+                if (it.key() != QStringLiteral("team_id") && !unknown_.contains(it.key()))
+                    kept_.insert(it.key(), it.value());
+            kept_.insert("revision", kept_.value("revision").toInt() + 1);
+            reply({{"ok", true}, {"team", kept_}}, {});
+        };
+        if (outcome_ == QStringLiteral("hold"))
+            held_ = take;
+        else if (!outcome_.isEmpty())
+            reply({{"ok", false}, {"error_message", outcome_}}, outcome_);
+        else
+            take();
+    }
+
+    void start(const QJsonObject& team) {
+        kept_ = team;
+        teams_ = std::make_unique<TeamDirectory>();
+        teams_->setTransport(
+            [this](const QString& type, const QJsonObject& payload, TeamDirectory::Reply reply) {
+                sent_.append({type, payload});
+                answer(type, payload, reply);
+            });
+        teams_->setAvailable(true);
+    }
+
+    faifo::Dialog* open() { return teamContextSettings(window_.get(), teams_.get(), kept_); }
+    static faifo::Button* button(QWidget* dialog, const char* name) {
+        return dialog->findChild<faifo::Button*>(QLatin1String(name));
+    }
+    static TeamContextLimitField* limit(QWidget* dialog, const Kind kind) {
+        return dialog->findChild<TeamContextForm*>()->limit(kind);
+    }
+    // Chooses Custom… and types, as a user does.
+    static void type(TeamContextLimitField* field, const QString& text) {
+        field->choice()->setCurrentIndex(field->choice()->count() - 1);
+        field->field()->selectAll();
+        QTest::keyClicks(field->field(), text);
+    }
+
+  private slots:
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
+    }
+
+    void init() {
+        sent_.clear();
+        outcome_.clear();
+        unknown_.clear();
+        held_ = {};
+        window_ = std::make_unique<QWidget>();
+        window_->resize(1280, 900);
+        window_->show();
+        start(team());
+    }
+
+    void cleanup() {
+        window_.reset();
+        teams_.reset();
+        faifo::Appearance::instance().setZoom(1);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    }
+
+    void readsTypedNumbers_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<int>("value");
+        QTest::newRow("plain") << "175000" << 175000;
+        QTest::newRow("comma") << "175,000" << 175000;
+        QTest::newRow("dot") << " 175.000 " << 175000;
+        QTest::newRow("million") << "1,000,000" << 1000000;
+        QTest::newRow("empty") << "" << -1;
+        QTest::newRow("zero is a choice of its own") << "0" << -1;
+        QTest::newRow("bad group") << "17,50" << -1;
+        QTest::newRow("decimal") << "1.5" << -1;
+        QTest::newRow("negative") << "-5" << -1;
+        QTest::newRow("words") << "150k" << -1;
+        QTest::newRow("too long") << "9999999999" << -1;
+    }
+    void readsTypedNumbers() {
+        QFETCH(QString, text);
+        QFETCH(int, value);
+        QCOMPARE(team_context::parse(text), value);
+    }
+
+    void acceptsTheEnginesRange() {
+        for (const Kind kind : {Kind::Leader, Kind::Reviewer, Kind::Developer}) {
+            QVERIFY(team_context::valid(kind, 0, 150000));
+            QVERIFY(team_context::valid(kind, 100000, 150000));
+            QVERIFY(team_context::valid(kind, 1000000, 150000));
+            QVERIFY(!team_context::valid(kind, 99999, 150000));
+            QVERIFY(!team_context::valid(kind, 1000001, 150000));
+            // Set elsewhere, and unchanged here.
+            QVERIFY(team_context::valid(kind, 5000, 5000));
+        }
+        QVERIFY(!team_context::valid(Kind::Turns, 3, 12));
+        QVERIFY(team_context::valid(Kind::Turns, 4, 12));
+        QVERIFY(team_context::valid(Kind::Turns, 100, 12));
+        QVERIFY(!team_context::valid(Kind::Idle, 4, 60));
+        QVERIFY(team_context::valid(Kind::Idle, 1440, 60));
+        QVERIFY(!team_context::valid(Kind::Idle, 1441, 60));
+    }
+
+    void summarizesTheLimitsInTheMenu_data() {
+        QTest::addColumn<QJsonObject>("team");
+        QTest::addColumn<QString>("summary");
+        const auto limits = [](const int leader, const int developer, const int reviewer) {
+            return QJsonObject{{"leader_compact_tokens", leader},
+                               {"context_reset_tokens", developer},
+                               {"reviewer_compact_tokens", reviewer}};
+        };
+        QTest::newRow("kept from before") << team() << "150,000 tokens for every role";
+        QTest::newRow("new team") << team(limits(150000, 0, 0)) << "Leader 150k · Others Native";
+        QTest::newRow("native") << team(limits(0, 0, 0)) << "Native for every role";
+        QTest::newRow("each") << team(limits(150000, 175500, 1000000))
+                              << "Leader 150k · Developers 175.5k · Reviewers 1M";
+        QTest::newRow("no reviewer")
+            << team(limits(150000, 0, 200000), false) << "Leader 150k · Developers Native";
+        QTest::newRow("older engine")
+            << without(team(), {"leader_compact_tokens", "reviewer_compact_tokens"})
+            << "Developers only on this FaifoEngine";
+        QTest::newRow("oldest engine")
+            << without(team(),
+                       {"leader_compact_tokens", "reviewer_compact_tokens", "context_reset_tokens"})
+            << "Needs a newer FaifoEngine";
+    }
+    void summarizesTheLimitsInTheMenu() {
+        QFETCH(QJsonObject, team);
+        QFETCH(QString, summary);
+        QMenu menu;
+        TeamSettingsMenu settings(menu, teams_.get(), team);
+        auto* action = menu.findChild<QAction*>("teamPageContext");
+        QVERIFY(action);
+        QCOMPARE(action->property(faifo::Style::kDescriptionProperty).toString(), summary);
+    }
+
+    void opensFromTheMenuWithWhatTheEngineKeeps() {
+        QMenu menu;
+        TeamSettingsMenu settings(menu, teams_.get(), kept_);
+        // Another client changed the team after the menu was built.
+        kept_.insert("leader_compact_tokens", 300000);
+        kept_.insert("reviewer_compact_tokens", 0);
+        kept_.insert("context_reset_tokens", 175000);
+        kept_.insert("context_reset_turns", 0);
+        kept_.insert("revision", 2);
+        teams_->refresh();
+        QVERIFY(settings.run(menu.findChild<QAction*>("teamPageContext"), window_.get(), {}));
+        QPointer<faifo::Dialog> dialog;
+        QTRY_VERIFY((dialog = window_->findChild<faifo::Dialog*>("teamContextDialog")));
+        QCOMPARE(dialog->title(), QStringLiteral("Context for Shop"));
+        const auto draft = dialog->findChild<TeamContextForm*>()->draft();
+        QCOMPARE(draft[Kind::Leader], 300000);
+        QCOMPARE(draft[Kind::Reviewer], 0);
+        QCOMPARE(draft[Kind::Developer], 175000);
+        QCOMPARE(draft[Kind::Turns], 0);
+        QCOMPARE(draft[Kind::Idle], 60);
+        QCOMPARE(limit(dialog, Kind::Leader)->choice()->currentText(),
+                 QStringLiteral("300,000 tokens"));
+        QCOMPARE(limit(dialog, Kind::Reviewer)->choice()->currentText(),
+                 QStringLiteral("Native (default)"));
+        // Not a listed value: typed beside the choice.
+        QVERIFY(limit(dialog, Kind::Developer)->isCustom());
+        QCOMPARE(limit(dialog, Kind::Developer)->field()->text(), QStringLiteral("175,000"));
+        QCOMPARE(limit(dialog, Kind::Turns)->choice()->currentText(), QStringLiteral("Off"));
+        // Nothing changed yet, so there is nothing to save.
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        QVERIFY(button(dialog, "teamContextDefaults")->isEnabled());
+        QVERIFY(!dialog->findChild<faifo::Banner*>("teamContextUnsupported"));
+    }
+
+    void savesOnlyWhatChangedAndShowsItAgain() {
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Reviewer)->choice()->setCurrentIndex(0);
+        QVERIFY(note(dialog, Kind::Reviewer).startsWith("Native: no team limit."));
+        type(limit(dialog, Kind::Developer), "175000");
+        QCOMPARE(note(dialog, Kind::Developer), QStringLiteral("From 100,000 to 1,000,000."));
+        limit(dialog, Kind::Turns)->choice()->setCurrentIndex(3);
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().size(), 1);
+        QCOMPARE(updates().first(), (QJsonObject{{"team_id", "7"},
+                                                 {"reviewer_compact_tokens", 0},
+                                                 {"context_reset_tokens", 175000},
+                                                 {"context_reset_turns", 40}}));
+        auto* toast = window_->findChild<faifo::Toast*>();
+        QVERIFY(toast);
+        dialog = open();
+        const auto draft = dialog->findChild<TeamContextForm*>()->draft();
+        QCOMPARE(draft[Kind::Leader], 150000);
+        QCOMPARE(draft[Kind::Reviewer], 0);
+        QCOMPARE(draft[Kind::Developer], 175000);
+        QCOMPARE(draft[Kind::Turns], 40);
+    }
+
+    void enterSavesAndCancelSendsNothing() {
+        QPointer<faifo::Dialog> dialog = open();
+        type(limit(dialog, Kind::Idle), "90");
+        button(dialog, "teamContextCancel")->click();
+        QTRY_VERIFY(!dialog);
+        QVERIFY(updates().isEmpty());
+        dialog = open();
+        type(limit(dialog, Kind::Idle), "90");
+        QTest::keyClick(limit(dialog, Kind::Idle)->field(), Qt::Key_Return);
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().size(), 1);
+        QCOMPARE(updates().first().value("context_reset_idle_minutes").toInt(), 90);
+    }
+
+    void refusesAWrongNumberUnderItsField() {
+        QPointer<faifo::Dialog> dialog = open();
+        auto* leader = limit(dialog, Kind::Leader);
+        type(leader, "5");
+        // Still typing: no error yet, and nothing to save.
+        QVERIFY(leader->error().isEmpty());
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        QTRY_COMPARE(note(dialog, Kind::Leader),
+                     QStringLiteral("Enter a whole number from 100,000 to 1,000,000."));
+        QVERIFY(leader->field()->isInvalid());
+        QCOMPARE(leader->field()->accessibleDescription(), note(dialog, Kind::Leader));
+        // The other rows keep their own words.
+        QVERIFY(!note(dialog, Kind::Turns).contains("Enter a whole number"));
+        QTest::keyClick(leader->field(), Qt::Key_Return);
+        QVERIFY(updates().isEmpty());
+        // Corrected, the error goes at once.
+        type(leader, "250000");
+        QVERIFY(!leader->field()->isInvalid());
+        QCOMPARE(note(dialog, Kind::Leader), QStringLiteral("From 100,000 to 1,000,000."));
+        QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+        // A listed choice drops an unfinished number.
+        type(limit(dialog, Kind::Turns), "1");
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        limit(dialog, Kind::Turns)->choice()->setCurrentIndex(0);
+        QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+    }
+
+    void restoresTheDefaultsOfANewTeam() {
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Turns)->choice()->setCurrentIndex(4);
+        auto* restore = button(dialog, "teamContextDefaults");
+        QVERIFY(restore->isEnabled());
+        restore->click();
+        const auto* form = dialog->findChild<TeamContextForm*>();
+        QCOMPARE(form->draft(), team_context::defaults());
+        QCOMPARE(form->draft()[Kind::Leader], 150000);
+        QCOMPARE(form->draft()[Kind::Reviewer], 0);
+        QCOMPARE(form->draft()[Kind::Developer], 0);
+        QCOMPARE(form->draft()[Kind::Turns], 12);
+        QCOMPARE(form->draft()[Kind::Idle], 60);
+        QVERIFY(!restore->isEnabled());
+        // A draft until it is saved.
+        QVERIFY(updates().isEmpty());
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().first(), (QJsonObject{{"team_id", "7"},
+                                                 {"reviewer_compact_tokens", 0},
+                                                 {"context_reset_tokens", 0}}));
+    }
+
+    void showsASaveInProgressAndCloseLeavesItRunning() {
+        outcome_ = QStringLiteral("hold");
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Leader)->choice()->setCurrentIndex(3);
+        auto* save = button(dialog, "teamContextSave");
+        save->click();
+        QCOMPARE(save->text(), QStringLiteral("Saving…"));
+        QVERIFY(!save->isEnabled());
+        QVERIFY(!button(dialog, "teamContextDefaults")->isEnabled());
+        QVERIFY(!dialog->findChild<TeamContextForm*>()->isEnabled());
+        QCOMPARE(button(dialog, "teamContextCancel")->text(), QStringLiteral("Close"));
+        // The menu does not offer the settings again meanwhile.
+        {
+            QMenu menu;
+            TeamSettingsMenu settings(menu, teams_.get(), kept_);
+            QVERIFY(!menu.findChild<QAction*>("teamPageContext")->isEnabled());
+        }
+        button(dialog, "teamContextCancel")->click();
+        QTRY_VERIFY(!dialog);
+        QVERIFY(!window_->findChild<faifo::Toast*>());
+        QVERIFY(held_);
+        held_();
+        QVERIFY(window_->findChild<faifo::Toast*>());
+        dialog = open();
+        QCOMPARE(limit(dialog, Kind::Leader)->value(), 200000);
+    }
+
+    void keepsTheDraftWhenASaveFails() {
+        outcome_ = QStringLiteral("FaifoEngine did not answer.");
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Leader)->choice()->setCurrentIndex(3);
+        auto* save = button(dialog, "teamContextSave");
+        save->click();
+        auto* failure = dialog->findChild<faifo::Banner*>("teamContextFailure");
+        QVERIFY(!failure->isHidden());
+        QCOMPARE(failure->title(), QStringLiteral("Not saved"));
+        QCOMPARE(failure->message(), QStringLiteral("FaifoEngine did not answer. Your changes are "
+                                                    "still here; save again."));
+        QCOMPARE(limit(dialog, Kind::Leader)->value(), 200000);
+        QCOMPARE(save->text(), QStringLiteral("Save"));
+        QVERIFY(save->isEnabled());
+        QCOMPARE(button(dialog, "teamContextCancel")->text(), QStringLiteral("Cancel"));
+        outcome_.clear();
+        save->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(kept_.value("leader_compact_tokens").toInt(), 200000);
+    }
+
+    void saysWhichLimitsAnOlderEngineDoesNotKeep() {
+        start(without(team(), {"leader_compact_tokens", "reviewer_compact_tokens"}));
+        QPointer<faifo::Dialog> dialog = open();
+        QVERIFY(dialog->findChild<faifo::Banner*>("teamContextUnsupported"));
+        for (const Kind kind : {Kind::Leader, Kind::Reviewer}) {
+            QVERIFY(!limit(dialog, kind)->isEnabled());
+            QCOMPARE(limit(dialog, kind)->choice()->currentText(), QStringLiteral("Not available"));
+            QCOMPARE(note(dialog, kind),
+                     QStringLiteral("This FaifoEngine does not keep this limit."));
+        }
+        // What it does keep still saves, without the fields it does not know.
+        button(dialog, "teamContextDefaults")->click();
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().first(), (QJsonObject{{"team_id", "7"}, {"context_reset_tokens", 0}}));
+
+        start(without(team(),
+                      {"leader_compact_tokens", "reviewer_compact_tokens", "context_reset_tokens",
+                       "context_reset_turns", "context_reset_idle_minutes"}));
+        dialog = open();
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        QVERIFY(!button(dialog, "teamContextDefaults")->isEnabled());
+    }
+
+    void neverSaysSavedWhenTheEngineDroppedAField() {
+        unknown_ = {"leader_compact_tokens"};
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Leader)->choice()->setCurrentIndex(3);
+        button(dialog, "teamContextSave")->click();
+        QVERIFY(dialog && dialog->isOpen());
+        QCOMPARE(dialog->findChild<faifo::Banner*>("teamContextFailure")->message(),
+                 QStringLiteral("FaifoEngine answered without keeping the new limits."));
+        QCOMPARE(limit(dialog, Kind::Leader)->value(), 200000);
+    }
+
+    void aTeamWithoutAReviewerSaysWhoReviews() {
+        start(team({}, false));
+        QPointer<faifo::Dialog> dialog = open();
+        QVERIFY(!limit(dialog, Kind::Reviewer)->isEnabled());
+        QVERIFY(note(dialog, Kind::Reviewer).startsWith("This team has no reviewer"));
+    }
+
+    void customFromTheListGoesOnToTheNumber() {
+        QPointer<faifo::Dialog> dialog = open();
+        window_->activateWindow();
+        auto* leader = limit(dialog, Kind::Leader);
+        leader->choice()->setFocus();
+        QTRY_VERIFY(leader->choice()->hasFocus());
+        // Arrow keys on the closed control only change the value.
+        for (int i = 0; i < leader->choice()->count(); ++i)
+            QTest::keyClick(leader->choice(), Qt::Key_Down);
+        QVERIFY(leader->isCustom());
+        QTest::qWait(20);
+        QVERIFY(leader->choice()->hasFocus());
+        leader->choice()->setCurrentIndex(0);
+        leader->choice()->showPopup();
+        auto* list = leader->choice()->view();
+        QTRY_VERIFY(list->isVisible());
+        const QModelIndex custom = list->model()->index(leader->choice()->count() - 1, 0);
+        list->setCurrentIndex(custom);
+        QTest::keyClick(list, Qt::Key_Return);
+        QTRY_VERIFY(leader->field()->hasFocus());
+        QCOMPARE(leader->field()->selectedText(), leader->field()->text());
+    }
+
+    // No control or text is cut or runs past the dialog, narrow and at a large zoom too.
+    void fitsItsWindow_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<qreal>("zoom");
+        QTest::newRow("usual") << QSize(1280, 900) << 1.0;
+        QTest::newRow("narrow, large") << QSize(1024, 640) << 1.5;
+        QTest::newRow("narrowest") << QSize(640, 640) << 1.25;
+    }
+    void fitsItsWindow() {
+        QFETCH(QSize, size);
+        QFETCH(qreal, zoom);
+        faifo::Appearance::instance().setZoom(zoom);
+        window_->resize(size);
+        QPointer<faifo::Dialog> dialog = open();
+        for (const Kind kind : team_context::order)
+            type(limit(dialog, kind), "1");
+        for (const Kind kind : team_context::order)
+            limit(dialog, kind)->check();
+        QTest::qWait(50);
+        QVERIFY(dialog->rect().contains(dialog->card()->geometry()));
+        auto* scroll = dialog->findChild<QScrollArea*>();
+        auto* form = dialog->findChild<TeamContextForm*>();
+        QVERIFY2(
+            form->width() <= scroll->viewport()->width(),
+            qPrintable(
+                QStringLiteral("%1 > %2").arg(form->width()).arg(scroll->viewport()->width())));
+        for (const Kind kind : team_context::order) {
+            auto* field = limit(dialog, kind);
+            QVERIFY(field->rect().contains(field->choice()->geometry()));
+            QVERIFY(field->rect().contains(field->field()->geometry()));
+            QVERIFY(!field->choice()->geometry().intersects(field->field()->geometry()));
+        }
+        for (const QLabel* label : form->findChildren<QLabel*>())
+            if (label->isVisible() && label->wordWrap())
+                QVERIFY2(label->height() >= label->heightForWidth(label->width()),
+                         qPrintable(label->text()));
+    }
+
+    // With FAIFOCODE_TEAM_CONTEXT_CAPTURE set to a folder, saves the dialog's states beside the
+    // mock's `settings-*` captures (mockups/qt/evidence/team-context).
+    void captureForReview() {
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_CONTEXT_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("FAIFOCODE_TEAM_CONTEXT_CAPTURE is not set.");
+        auto& appearance = faifo::Appearance::instance();
+        const auto shoot = [&](const QString& name) {
+            QTest::qWait(200);
+            QVERIFY(window_->grab().save(
+                QDir(folder).filePath(QStringLiteral("app-settings-%1.png").arg(name))));
+        };
+        const QJsonObject fresh =
+            team({{"reviewer_compact_tokens", 0}, {"context_reset_tokens", 0}});
+        for (const auto& [mode, suffix] :
+             {std::pair(faifo::Appearance::Mode::Light, QStringLiteral("light")),
+              std::pair(faifo::Appearance::Mode::Dark, QStringLiteral("dark"))}) {
+            appearance.setMode(mode);
+            window_->resize(1440, 900);
+            start(fresh);
+            QPointer<faifo::Dialog> dialog = open();
+            shoot(suffix);
+            type(limit(dialog, Kind::Developer), "175000");
+            shoot(QStringLiteral("custom-") + suffix);
+            type(limit(dialog, Kind::Leader), "5000");
+            type(limit(dialog, Kind::Turns), "2");
+            limit(dialog, Kind::Leader)->check();
+            limit(dialog, Kind::Turns)->check();
+            shoot(QStringLiteral("invalid-") + suffix);
+            delete dialog.data();
+            outcome_ = QStringLiteral("FaifoEngine did not answer.");
+            dialog = open();
+            limit(dialog, Kind::Leader)->choice()->setCurrentIndex(3);
+            button(dialog, "teamContextSave")->click();
+            shoot(QStringLiteral("error-") + suffix);
+            outcome_ = QStringLiteral("hold");
+            button(dialog, "teamContextSave")->click();
+            shoot(QStringLiteral("saving-") + suffix);
+            outcome_.clear();
+            delete dialog.data();
+            start(without(fresh, {"leader_compact_tokens", "reviewer_compact_tokens"}));
+            dialog = open();
+            shoot(QStringLiteral("older-engine-") + suffix);
+            delete dialog.data();
+            start(fresh);
+            window_->resize(1024, 640);
+            appearance.setZoom(1.25);
+            dialog = open();
+            shoot(QStringLiteral("narrow-") + suffix);
+            delete dialog.data();
+            appearance.setZoom(1);
+        }
+    }
+};
+
+QTEST_MAIN(TeamContextSettingsTest)
+#include "TeamContextSettingsTest.moc"
