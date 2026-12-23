@@ -224,8 +224,8 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
 - `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
   is on) lets the developer close a pass whose findings are all p2 or nit, of any known
   impact and without a mandatory rule: the developer fixes them on a new commit, checks
-  again, marks every criterion met and hands the task back to In review with the results in
-  its note. The host then marks those
+  again, marks every criterion met and hands the task back to In review with a note that
+  names the new commit, the checks and their results. The host then marks those
   findings `fixed_by_developer` at the new head, logs `findings_resolved` with the route
   `developer_verified_fix`, and the task becomes Ready without another pass. A handback
   on the reviewed commit, any p0/p1 finding, a mandatory rule, or a finding of unknown
@@ -234,7 +234,10 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   on the task (a requirement or required check), they go back to the developer instead of
   blocking the task, and a limit lowered meanwhile does not block the handback. A handback
   with an unmet criterion is refused with `acceptance_incomplete`, because Ready without a
-  reviewer's verdict needs every criterion met. The acceptance holds only while the setting is on and the
+  reviewer's verdict needs every criterion met, and one without a note by the developer,
+  since the verdict, that names the commit handed back is refused with
+  `verification_missing`: nobody else checks the fix. The host reads that the record is there
+  and which commit it is about, not whether the checks were enough. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
   `invalid_payload`; a change is logged in Updates.
 - A task takes both when it **enters a round** (`round_limit`, `review_place` on the

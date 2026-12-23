@@ -3,9 +3,6 @@
 // verdict that comes without a readable block is kept on the review slot, and the same reviewer
 // is asked once for the block alone. Every way that question can end records the kept verdict.
 #include "teams/TeamCoordinator.h"
-#include "teams/TeamVerdictLine.h"
-
-#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -13,27 +10,20 @@ namespace faifocode::daemon::teams {
 namespace {
 
 // The answer adds severities; it may not take back what the verdict said. A verdict that named
-// more high findings, or whose unreadable block named more p0, p1, unknown or mandatory ones,
-// stays without them. Prose is only ever a reason to keep findings blocking.
-bool softens(const review_policy::Record& record, const QString& verdict) {
-    static const QRegularExpression serious(
-        QStringLiteral(R"re("severity"\s*:\s*"(?:p0|p1|unknown)")re"),
-        QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression mandatory(
-        QStringLiteral(R"re("mandatory_rule"\s*:\s*true\b)re"));
-    qsizetype seriousNow = 0;
-    qsizetype mandatoryNow = 0;
+// more serious findings or mandatory rules, in its prose or in an unreadable block, stays
+// without them. Prose is only ever a reason to keep findings blocking.
+bool softens(const review_policy::Record& record, const KeptVerdict& verdict) {
+    int serious = 0;
+    int mandatory = 0;
     for (const review_policy::Finding& finding : record.findings) {
         const QString& severity = finding.severity;
         if (severity == QStringLiteral("p0") || severity == QStringLiteral("p1") ||
             severity == QStringLiteral("unknown"))
-            ++seriousNow;
+            ++serious;
         if (finding.mandatoryRule)
-            ++mandatoryNow;
+            ++mandatory;
     }
-    const qsizetype seriousThen =
-        std::max<qsizetype>(verdict_line::count(verdict).high, verdict.count(serious));
-    return seriousNow < seriousThen || mandatoryNow < verdict.count(mandatory);
+    return serious < verdict.serious || mandatory < verdict.mandatory;
 }
 
 } // namespace
@@ -59,7 +49,7 @@ QString TeamCoordinator::severityBlockGuide() {
 }
 
 QString TeamCoordinator::severitiesText(const Team& team, const Task& task,
-                                        const UngradedVerdict& verdict) {
+                                        const KeptVerdict& verdict) {
     return QStringList{
         QStringLiteral("Team %1: your review of %2 \"%3\" (round %4) has no "
                        "faifocode-findings-v1 block the team can read.")
@@ -82,7 +72,7 @@ QString TeamCoordinator::severitiesText(const Team& team, const Task& task,
         .join(QLatin1Char('\n'));
 }
 
-std::optional<review_policy::Record> TeamCoordinator::severitiesOf(const UngradedVerdict& verdict,
+std::optional<review_policy::Record> TeamCoordinator::severitiesOf(const KeptVerdict& verdict,
                                                                    const QString& answer,
                                                                    const Task& task,
                                                                    const QString& reviewer) {
@@ -90,7 +80,7 @@ std::optional<review_policy::Record> TeamCoordinator::severitiesOf(const Ungrade
         return std::nullopt;
     auto record =
         review_policy::reply(answer, verdict.head, reviewer, task.round, !verdict.noFindings);
-    if (!record || record->legacy || softens(*record, verdict.text))
+    if (!record || record->legacy || softens(*record, verdict))
         return std::nullopt;
     return record;
 }

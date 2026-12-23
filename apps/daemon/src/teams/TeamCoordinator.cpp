@@ -158,9 +158,13 @@ void TeamCoordinator::load() {
                 if (severitiesStillComing(*this->team(id), slot,
                                           request ? request->state : QString{}))
                     continue;
+            } else if (slot.posting) {
+                // Its comment was being posted: the verdict is recorded from the slot.
             } else if (!request || request->kind != QStringLiteral("review") ||
                        !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
-                       request->state != QStringLiteral("delivered")) {
+                       (request->state != QStringLiteral("delivered") &&
+                        // Answered, and the answer never reached the board: it is gone.
+                        request->state != QStringLiteral("answered"))) {
                 continue;
             }
             const QString reason = QStringLiteral("daemon_restart");
@@ -325,11 +329,12 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
-    // A verdict kept while its severities are asked for is the daemon's working state.
+    // A verdict that is not on its task yet is the daemon's working state.
     QJsonArray reviews = json.value(QStringLiteral("reviews")).toArray();
     for (QJsonValueRef value : reviews) {
         QJsonObject slot = value.toObject();
         slot.remove(QStringLiteral("ungraded"));
+        slot.remove(QStringLiteral("posting"));
         value = slot;
     }
     json.insert(QStringLiteral("reviews"), reviews);

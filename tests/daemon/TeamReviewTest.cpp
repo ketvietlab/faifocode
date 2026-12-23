@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -566,12 +567,23 @@ class TeamReviewTest final : public QObject {
             QVERIFY(received.first().body.contains("without another review"));
             git(worktree, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
                            "--allow-empty", "-m", "Fix"});
-            const QJsonObject fixed =
-                fixture.agents(developer, "agents.team_task_update",
-                               {{"task_id", "T-1"},
-                                {"state", "in_review"},
-                                {"note", "Fixed; tests pass."},
-                                {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}});
+            const auto handBack = [&](const QString& note) {
+                return fixture.agents(
+                    developer, "agents.team_task_update",
+                    {{"task_id", "T-1"},
+                     {"state", "in_review"},
+                     {"note", note},
+                     {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}});
+            };
+            // The note names the commit it is about, as the refusal says.
+            const QJsonObject refused = handBack("Fixed; tests pass.");
+            QVERIFY(!refused.value("ok").toBool());
+            static const QRegularExpression commit(
+                QStringLiteral("names the commit ([0-9a-f]{9})"));
+            const auto named = commit.match(agent_test::text(refused));
+            QVERIFY2(named.hasMatch(), qPrintable(agent_test::text(refused)));
+            QCOMPARE(state(), QStringLiteral("in_progress"));
+            const QJsonObject fixed = handBack("Tests on " + named.captured(1) + ": 12 passed.");
             QVERIFY2(fixed.value("ok").toBool(), qPrintable(agent_test::text(fixed)));
             QCOMPARE(state(), QStringLiteral("ready"));
             QCOMPARE(fixture.journal->agentMessagesOf(reviewer, 1, 10).size(), 2);

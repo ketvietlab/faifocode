@@ -52,6 +52,7 @@ void TeamCoordinator::reviewTampered(const QString& reviewerSession, const QStri
     slot->reviewing.clear();
     slot->message.clear();
     slot->ungraded.reset();
+    slot->posting.reset();
     Task* task = team->task(taskId);
     QList<Update> updates;
     if (task && task->state == state::inReview) {

@@ -7,6 +7,8 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 #include <utility>
 
@@ -47,6 +49,29 @@ bool TeamCoordinator::developerCloses(const Team& team, const Task& task) {
            review_policy::developerFixable(*task.reviewFindings);
 }
 
+bool TeamCoordinator::fixVerified(const Team& team, const Task& task, const QString& note) const {
+    static const QRegularExpression commits(QStringLiteral("\\b[0-9a-f]{7,40}\\b"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    const auto names = [&task](const QString& text) {
+        for (auto it = commits.globalMatch(text); it.hasNext();)
+            if (task.headCommit.startsWith(it.next().captured(), Qt::CaseInsensitive))
+                return true;
+        return false;
+    };
+    if (names(note))
+        return true;
+    // team_task_update records its note just before it moves the task.
+    for (qsizetype index = task.history.size() - 1; index >= 0; --index) {
+        const HistoryEntry& entry = task.history.at(index);
+        if (entry.kind == QStringLiteral("verdict"))
+            return false;
+        if (entry.kind == QStringLiteral("note") && entry.actor == task.owner &&
+            names(wholeHistoryText(team.id, task.id, index).value_or(entry.text)))
+            return true;
+    }
+    return false;
+}
+
 bool TeamCoordinator::closeMinorFixes(Team& team, Task& task, const QString& actor,
                                       QList<Update>& updates) {
     if (task.owner != actor || !developerCloses(team, task))
@@ -85,6 +110,7 @@ void TeamCoordinator::dropReview(Team& team, const QString& taskId) {
             slot.reviewing.clear();
             slot.message.clear();
             slot.ungraded.reset();
+            slot.posting.reset();
         }
     }
 }

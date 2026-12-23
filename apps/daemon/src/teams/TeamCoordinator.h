@@ -1034,6 +1034,9 @@ class TeamCoordinator : public QObject {
     bool closeMinorFixes(Team& team, Task& task, const QString& actor, QList<Update>& updates);
     // Whether the task's developer may close its last review's findings that way.
     [[nodiscard]] static bool developerCloses(const Team& team, const Task& task);
+    // Whether that developer recorded, since the verdict, what it checked on the commit it hands
+    // back: a note that names it, given now (`note`) or on the task.
+    [[nodiscard]] bool fixVerified(const Team& team, const Task& task, const QString& note) const;
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);
@@ -1051,11 +1054,11 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static QString severityBlockGuide();
     // The one request for the severities of a verdict that came without a readable block.
     [[nodiscard]] static QString severitiesText(const Team& team, const Task& task,
-                                                const UngradedVerdict& verdict);
+                                                const KeptVerdict& verdict);
     // The severities the reviewer's answer gives a kept verdict; nothing when the answer has
     // no valid block, is about another commit, or is milder than the verdict was.
     [[nodiscard]] static std::optional<review_policy::Record>
-    severitiesOf(const UngradedVerdict& verdict, const QString& answer, const Task& task,
+    severitiesOf(const KeptVerdict& verdict, const QString& answer, const Task& task,
                  const QString& reviewer);
     // After a restart: whether the request bound to the slot can still reach its reviewer.
     [[nodiscard]] static bool severitiesStillComing(const Team& team, const ReviewSlot& slot,

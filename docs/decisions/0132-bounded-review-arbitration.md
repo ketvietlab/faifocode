@@ -84,8 +84,14 @@ means, and a verdict that still comes without a readable one is asked for it:
   bound to it. Every finding blocks as before, and the verdict's line says so.
 - A valid answer grades the kept verdict, as if the block had been in it. The answer cannot
   soften the verdict: it is unusable when it holds fewer p0, p1 or unknown findings than the
-  verdict's prose counts High or its unreadable block graded so, or fewer mandatory ones.
-  Severities are never taken from prose; prose can only keep findings blocking.
+  verdict names in its prose or its unreadable block, or fewer mandatory ones. Any mention of
+  P0, P1, High or Critical counts, wherever it stands on its line, unless the line says there
+  is none ("no P0 or P1", "High: 0") or that the finding is settled. That counts too many
+  rather than too few: the price is one more pass. Severities are never taken from prose;
+  prose can only keep findings blocking.
+- What decides whether the verdict blocks (its record, those counts) is read once from the
+  whole reply and stored beside its text. The stored text may be cut and is never read again:
+  a cut can turn two blocks, which are unreadable, into one valid block.
 - **Asked once, and the task never waits on it.** An unusable answer, no reply, an
   interrupted turn, a request that failed or could not be sent, and a source that could not
   be read all record the kept verdict as it was, unstructured and blocking. The `verdict`
@@ -93,13 +99,18 @@ means, and a verdict that still comes without a readable one is asked for it:
   finding blocks and the fix needs another review.
 - After a restart the request is still waited for only when it is queued, held or not sent
   yet. Otherwise its answer cannot come any more and the kept verdict is recorded.
+- A verdict that is posted on the pull request is stored on the slot before GitHub is asked
+  (`posting`), because its request is already answered and nothing else holds the answer. A
+  restart meanwhile records it on the board with `comment_error: daemon_restart`; it is not
+  posted again, as the comment may exist. A request answered with nothing stored of its answer
+  interrupts the review, which counts no round.
 - A reviewer that changed the branch while answering voids the round as in any review. A
   reviewer that leaves the team loses the kept verdict with its review, and the next one
   reviews the same round.
 - Only the reviewer supplies the block. Neither the developer nor the leader can.
 
-The kept verdict is on the team document's review slot (`ungraded`), and is not sent to
-clients. *Rejected*: reading p2 out of the prose ("Low", "minor") — the words are the
+The kept verdict is on the team document's review slot (`ungraded`, or `posting`), and is not
+sent to clients. *Rejected*: reading p2 out of the prose ("Low", "minor") — the words are the
 reviewer's own, and a wrong guess would skip a review.
 
 ## Leader decision contract

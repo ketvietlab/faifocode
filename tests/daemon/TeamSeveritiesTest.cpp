@@ -46,6 +46,12 @@ QString block(const QJsonArray& findings) {
            "\n```";
 }
 
+QJsonObject second() {
+    QJsonObject other = finding();
+    other["id"] = "l2";
+    return other;
+}
+
 } // namespace
 
 class TeamSeveritiesTest final : public QObject {
@@ -85,10 +91,16 @@ class TeamSeveritiesTest final : public QObject {
                          {{"met", QJsonArray{QJsonObject{{"index", 0}, {"met", value}}}}}, "dev1")
             .ok();
     }
-    // The developer commits `head` and hands the task back.
+    // The developer commits `head`, records its checks on it and hands the task back.
     TeamResult handBack(const QString& head) {
+        return handBack(head, QStringLiteral("Cart tests on %1: 12 passed.").arg(head.left(9)));
+    }
+    TeamResult handBack(const QString& head, const QString& note) {
         host_.heads[task().branch] = head;
-        return teams_->moveTask(team_, id_, state::inReview, "dev1");
+        return teams_->moveTask(team_, id_, state::inReview, "dev1", note);
+    }
+    bool note(const QString& text, const QString& actor = QStringLiteral("dev1")) {
+        return teams_->updateTask(team_, id_, {{"note", text}}, actor).ok();
     }
     // Finishes the review in flight and hands a new task to review, with the settings the team
     // has now.
@@ -280,6 +292,9 @@ class TeamSeveritiesTest final : public QObject {
         QTest::addColumn<QString>("reply");
         QTest::addColumn<QString>("failure");
         const QString high = "- H1 (High), web/cart.ts:9: loses money.\n" + prose;
+        // Padding that pushes what follows it past the kept text.
+        const QString filler = QString(400, QLatin1Char('x')) + "\n";
+        const QString far = filler.repeated(60);
         QJsonObject noScope = finding("p1");
         noScope.remove("scope");
         QJsonObject strictRule = finding("p2", "behavior", true);
@@ -297,6 +312,58 @@ class TeamSeveritiesTest final : public QObject {
             << block({noScope}) + "\n" + prose << block({finding()}) << "";
         QTest::newRow("a mandatory rule dropped")
             << block({strictRule}) + "\n" + prose << block({finding()}) << "";
+        // The kept text is cut before the second block: what is left reads as one valid block.
+        const QString twoBlocks =
+            prose + "\n" + block({finding()}) + "\n" + far + block({finding("p1")});
+        QTest::newRow("cut to a valid block, no reply") << twoBlocks << "" << "no_reply";
+        QTest::newRow("cut to a valid block, made minor") << twoBlocks << block({finding()}) << "";
+        QTest::newRow("a high finding past the cut")
+            << prose + "\n" + far + "- H1 (High), web/cart.ts:9: loses money." << block({finding()})
+            << "";
+        QTest::newRow("a mandatory rule past the cut")
+            << prose + "\n" + far + block({strictRule}) << block({finding()}) << "";
+        // The ways reviewers write a serious finding.
+        const QList<std::pair<const char*, QString>> written{
+            {"[P1]", "- [P1] web/cart.ts:9: loses money."},
+            {"P0:", "P0: web/cart.ts:9 loses money."},
+            {"id and P1", "- **F1 · P1** — `web/cart.ts:9` — loses money."},
+            {"high after a file", "web/cart.ts:9 high: loses money.\n- Medium: a slow query."},
+            {"high without a mark", "web/cart.ts:9 high loses money.\n- **Medium**, b.ts:1: slow."},
+            {"High in a table", "| web/cart.ts:9 | High | loses money |"},
+            {"heading", "### Critical\nweb/cart.ts:9 loses money."},
+            {"severity field", "severity: high\nweb/cart.ts:9 loses money."},
+            {"summary only", "Summary: 1 High, 0 Medium, 1 Low."},
+            {"unknown", "- web/cart.ts:9 (severity: unknown): may lose money."},
+            {"Vietnamese", "- Mức độ: cao. web/cart.ts:9 mất tiền."},
+            {"back again", "- [P1] web/cart.ts:9: fixed in abc1234 but still loses money."},
+            {"none and one", "No P0. P1: web/cart.ts:9 loses money."}};
+        for (const auto& [name, line] : written)
+            QTest::newRow(name) << line + "\n" + prose << block({finding()}) << "";
+        QTest::newRow("two P1, one made minor")
+            << "- [P1] a.ts:1: loses money.\n- [P1] b.ts:2: loses more.\n" + prose
+            << block({finding("p1"), second()}) << "";
+    }
+
+    // A severity is not named by saying there is none of it, nor by a finding that is settled.
+    void aMinorReviewThatRulesOutSeriousFindingsIsGraded() {
+        QFETCH(QString, line);
+        answer(line + "\n" + prose);
+        QCOMPARE(asked(), 2);
+        answer(block({finding()}));
+        QVERIFY(!task().reviewFindings->legacy);
+        QVERIFY(handBack(fix_).ok());
+        QCOMPARE(task().state, state::ready);
+    }
+    void aMinorReviewThatRulesOutSeriousFindingsIsGraded_data() {
+        QTest::addColumn<QString>("line");
+        for (const char* line :
+             {"No P0 or P1 findings.", "No High or Critical findings remain.", "P0/P1: none.",
+              "Summary: 0 High, 0 Medium, 1 Low.", "High: 0, Medium: 0, Low: 1", "| High | 0 |",
+              "- **High**: none.", "Không có lỗi P0/P1.", "- High: không có.",
+              "Mức nghiêm trọng: thấp.", "A high-level helper would read better.",
+              "- **H1, High.** `web/cart.ts:2` — fixed in abc1234.",
+              "- **H1 (High), web/cart.ts:2:** ✅ **đã sửa.**", "The unknown column is dropped."})
+            QTest::newRow(line) << QString::fromUtf8(line);
     }
 
     // Only the answer to the question itself counts, and only once.
@@ -433,6 +500,78 @@ class TeamSeveritiesTest final : public QObject {
         QCOMPARE(task().state, state::inProgress);
     }
 
+    // The daemon stops while GitHub is asked: the request is answered, and the answer was only
+    // in the call that waited. The verdict is on the board after the restart, not posted twice.
+    void aRestartWhileTheCommentIsPostedKeepsTheVerdict() {
+        QFETCH(QString, verdict);
+        QFETCH(QString, after);
+        QVERIFY(teams_->update(team_, {{"review_place", "pull_request"}}, "user").ok());
+        startOver(pullRequest);
+        const QString review = request();
+        const auto before = asked();
+        const int told = updates("verdict");
+        QVERIFY(store("answered"));
+        host_.holdAnswers = true;
+        answer(verdict);
+        QCOMPARE(host_.comments.size(), 1);
+        QCOMPARE(task().state, state::inReview);
+        QVERIFY(!QJsonDocument(teams_->teamJson(team()).value("reviews").toArray())
+                     .toJson()
+                     .contains("posting"));
+        reload();
+        host_.held.clear();
+        host_.holdAnswers = false;
+        QCOMPARE(host_.comments.size(), 1);
+        QCOMPARE(task().round, 1);
+        QVERIFY(request() != review);
+        if (after == "asked") {
+            // Findings without severities: the reviewer is asked for them, as without a restart.
+            QCOMPARE(task().state, state::inReview);
+            QCOMPARE(asked(), before + 1);
+            answer(block({finding()}));
+            QCOMPARE(task().state, state::inProgress);
+            // The answer is milder than the block past the cut.
+            QCOMPARE(task().reviewFindings->legacy, verdict.contains("p1"));
+        } else {
+            QCOMPARE(asked(), before);
+            QCOMPARE(task().state, after);
+            if (verdict.contains("p1"))
+                QCOMPARE(task().reviewFindings->findings.first().severity, QStringLiteral("p1"));
+        }
+        QCOMPARE(last("verdict")->data.value("comment_error").toString(),
+                 QStringLiteral("daemon_restart"));
+        QCOMPARE(last("verdict")->data.value("place").toString(), QStringLiteral("board"));
+        // Recorded once.
+        const QString state = task().state;
+        reload();
+        QCOMPARE(task().state, state);
+        QCOMPARE(updates("verdict"), told + 1);
+    }
+    void aRestartWhileTheCommentIsPostedKeepsTheVerdict_data() {
+        QTest::addColumn<QString>("verdict");
+        QTest::addColumn<QString>("after");
+        const QString far = (QString(400, QLatin1Char('x')) + "\n").repeated(60);
+        QTest::newRow("no findings") << "Fine.\nVerdict: no findings" << state::ready;
+        QTest::newRow("graded") << block({finding()}) + "\n" + prose << state::inProgress;
+        QTest::newRow("a block past the cut")
+            << prose + "\n" + far + block({finding("p1")}) + "\nVerdict: findings"
+            << state::inProgress;
+        QTest::newRow("prose") << prose << "asked";
+        QTest::newRow("cut to a valid block")
+            << prose + "\n" + block({finding()}) + "\n" + far + block({finding("p1")}) << "asked";
+    }
+
+    // An answer that never reached the board, with nothing stored of it, interrupts the review
+    // instead of leaving the task In review for good.
+    void aRestartAfterAnUnrecordedAnswerDoesNotStrandTheTask() {
+        QVERIFY(store("answered"));
+        reload();
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("review_interrupted"));
+        QCOMPARE(task().round, 0);
+        QVERIFY(request().isEmpty());
+    }
+
     // Work handed over by its pull request alone names no commit a severity could be bound to:
     // nobody is asked for one, and the line says why the finding blocks.
     void aTaskWithoutAFullCommitIsNotAsked() {
@@ -548,6 +687,42 @@ class TeamSeveritiesTest final : public QObject {
         QVERIFY(met(true));
         QVERIFY(handBack(fix_).ok());
         QCOMPARE(task().state, state::ready);
+    }
+
+    // Nobody checks the fix after the developer, so its record of the checks is needed: a note
+    // since the verdict, by the developer, that names the commit handed back.
+    void aFixWithoutARecordOfItsChecksIsRefused() {
+        QVERIFY(note("Cart tests on ccccccc: 12 passed."));
+        answer(prose);
+        answer(block({finding()}));
+        const auto refused = [&](const TeamResult& result) {
+            return result.error && result.error->code == QStringLiteral("verification_missing") &&
+                   result.error->message.contains(fix_.left(9)) &&
+                   task().state == state::inProgress && task().headCommit == reviewed_;
+        };
+        // The note above is older than the verdict.
+        QVERIFY(refused(handBack(fix_, {})));
+        QVERIFY(note("I start on the finding."));
+        QVERIFY(refused(handBack(fix_, {})));
+        QVERIFY(refused(handBack(fix_, "Fixed.")));
+        // Checked on the reviewed commit, not on the fix.
+        QVERIFY(note("Cart tests on aaaaaaaaa: 12 passed."));
+        QVERIFY(refused(handBack(fix_, {})));
+        QVERIFY(note("Cart tests on ccccccccc: 12 passed.", "lead"));
+        QVERIFY(refused(handBack(fix_, {})));
+        QVERIFY(updates("merge_ready") == 0 && !task().mergeOffered);
+        // As team_task_update does it, with a long note that names the commit at its end.
+        QVERIFY(note(QString(3000, QLatin1Char('x')) + "\nCart tests on ccccccccc: 12 passed."));
+        QVERIFY(handBack(fix_, {}).ok());
+        QCOMPARE(task().state, state::ready);
+        QVERIFY(task().mergeOffered);
+    }
+    // A fix that goes to the reviewer needs no such note.
+    void aReviewedFixNeedsNoRecord() {
+        answer(prose);
+        answer(block({finding("p1")}));
+        QVERIFY(handBack(fix_, {}).ok());
+        QCOMPARE(task().state, state::inReview);
     }
 
     // The real broker: a question it cannot deliver ends, and the team hears of it.

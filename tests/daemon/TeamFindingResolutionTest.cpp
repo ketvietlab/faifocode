@@ -505,7 +505,14 @@ class TeamFindingResolutionTest final : public QObject {
     void aDeveloperFixesP2FindingsWithoutAnotherPass() {
         QVERIFY(teams_->update(team_, {{"developer_fixes_minor", true}}, "user").ok());
         const auto reviews = host_.of("review").size();
-        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        // Only with the record of its checks on that commit.
+        const auto refused = teams_->moveTask(team_, id_, state::inReview, "dev1");
+        QVERIFY(refused.error);
+        QCOMPARE(refused.error->code, QStringLiteral("verification_missing"));
+        QVERIFY(teams_
+                    ->moveTask(team_, id_, state::inReview, "dev1",
+                               "Tests on " + fix_.left(9) + ": 12 passed.")
+                    .ok());
         QCOMPARE(task().state, state::ready);
         QCOMPARE(host_.of("review").size(), reviews);
         QCOMPARE(task().round, 1);
