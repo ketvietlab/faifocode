@@ -329,7 +329,7 @@ class TerminalScriptingTest final : public QObject {
     void aTabThatWasNeverShownCanBeSplit() {
         TerminalWindow* saved = windows_->open();
         saved->resize(1000, 700);
-        saved->openTab();
+        saved->addTab({});
         QCOMPARE(groups_->save(QStringLiteral("Two"), windows_->arrangement(), false), QString());
         QCOMPARE(script(QStringLiteral("open window group \"Two\"\nreturn 1")),
                  QStringLiteral("1"));
