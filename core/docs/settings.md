@@ -27,7 +27,7 @@ for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 `terminal/automaticallyMarkPromptLines` (default on) is not part of
 `AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
 in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
-so a change applies to every open terminal at once.
+so a change applies to every open terminal at once. Commands that the shell reports are always marked.
 
 ## Shell integration
 

@@ -1356,7 +1356,15 @@ jump, select between marks and clear back to one, in the focused pane. FaifoTerm
 macOS Terminal's shortcuts, except for jumping between bookmarks: ⌥⌘↑ and ⌥⌘↓ select a
 pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor's menus hold
 the others. FaifoTerm saves marks with a terminal's text (#613); in the embedded panel they last as
-long as the session. Marking from shell integration is #603.
+long as the session.
+
+With shell integration, terminals show each command as a block (#603): a sign in the gutter for
+running, succeeded or failed, a line along its output, and its duration at the end of the prompt's
+row; the tooltip adds the exit code. The context menu, and Edit > Command in FaifoTerm, copy the
+command, copy or select its exact output, or place the command at the prompt again without running
+it. Each command is also a mark for the jumps above, whatever the setting for Return says. Without
+shell integration nothing is drawn. Text that Resume brings back is only text: its commands keep
+their marks but are no longer blocks. Items from a host, such as asking an agent, are #606.
 
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input

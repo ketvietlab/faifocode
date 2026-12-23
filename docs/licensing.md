@@ -273,10 +273,9 @@ The following gaps exist in the current tree and packaging configuration:
   platform package; a source build does not establish installed-artifact acceptance.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
-  maintained fork. FaifoCode compiles a copy of its `src/screen.c` with a
-  one-character fix to the reflow cursor check, the same one Neovim's copy
-  carries, so that a reflowing resize cannot abort the process
-  (`core/cmake/Dependencies.cmake`).
+  maintained fork. FaifoCode compiles copies of its `src/screen.c`
+  and `src/state.c` with the resize, text and scroll fixes that
+  `core/cmake/Dependencies.cmake` lists and explains.
 - Linux engineering packages include a preliminary three-package SPDX inventory.
   The staged collector now adds file/component inventories and digest-bound review
   inputs, with a fail-closed completeness/integrity check. It does not establish

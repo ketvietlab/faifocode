@@ -64,6 +64,16 @@ void TerminalMarks::add(TerminalMark mark) {
         emit changed();
 }
 
+void TerminalMarks::addCommand(const qint64 line, const qint64 first, const qint64 end) {
+    const auto removed = marks_.removeIf([first, end](const TerminalMark& mark) {
+        return mark.kind == TerminalMarkKind::Mark && mark.origin == TerminalMarkOrigin::Prompt &&
+               mark.line >= first && mark.line < end;
+    });
+    const bool added = insert({line, TerminalMarkKind::Mark, TerminalMarkOrigin::Command, {}});
+    if (added || removed > 0)
+        emit changed();
+}
+
 void TerminalMarks::remove(const qint64 first, const qint64 last) {
     const auto from = std::lower_bound(marks_.begin(), marks_.end(), first, lineBefore);
     const auto to = std::lower_bound(from, marks_.end(), last + 1, lineBefore);

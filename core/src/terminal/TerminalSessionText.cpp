@@ -60,7 +60,7 @@ TerminalText TerminalSession::savedText(const qsizetype maximumBytes) const {
     QVector<VTermScreenCell> cells(columns_);
     const auto row = [&](const int index) {
         if (index < history)
-            return rowText(history_.at(index));
+            return rowText(history_.at(index).cells);
         for (int column = 0; column < columns_; ++column)
             faifocode_vterm_primary_cell(screen_, VTermPos{index - history, column},
                                          &cells[column]);
