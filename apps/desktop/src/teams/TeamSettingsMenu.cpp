@@ -89,8 +89,8 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     // ADR 0144: a Linux machine that is away takes no change.
     if (teams_->isReadOnly()) {
         menu.setToolTipsVisible(true);
-        for (QAction* action : {create_, merges_, pause_, budget_, review_, repository_, provider_,
-                                reviewer_, remove_, languages_->menuAction()}) {
+        for (QAction* action : {create_, merges_, pause_, budget_, review_, context_, repository_,
+                                provider_, reviewer_, remove_, languages_->menuAction()}) {
             action->setEnabled(false);
             action->setToolTip(teams_->unavailableReason());
         }

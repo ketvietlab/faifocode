@@ -12,14 +12,17 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
+#include "teams/TeamSettingsMenu.h"
 #include "teams/TeamTaskDialog.h"
 #include "ui/InterfaceFont.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMenu>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScrollArea>
@@ -759,6 +762,18 @@ class TeamPageRefreshTest final : public QObject {
         QVERIFY(!button("teamPageMenu")->isEnabled());
         QVERIFY(button("teamPullRequestsButton")->isEnabled());
         QVERIFY(page.findChild<QLabel*>("teamPageName"));
+        // The sidebar's menu still opens then: every setting in it is off and says why.
+        QMenu settings;
+        const TeamSettingsMenu entries(settings, teams_.get(), *teams_->team("7"));
+        int shown = 0;
+        for (const QAction* action : settings.actions()) {
+            if (action->isSeparator())
+                continue;
+            ++shown;
+            QVERIFY2(!action->isEnabled(), qPrintable(action->text()));
+            QCOMPARE(action->toolTip(), teams_->unavailableReason());
+        }
+        QVERIFY(shown > 0);
         const auto sent = daemon_.sent.size();
         teams_->request("team.update", {{"team_id", "7"}});
         QCOMPARE(daemon_.sent.size(), sent);
