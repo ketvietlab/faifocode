@@ -1,7 +1,6 @@
 #include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 #include "agent/AgentWorkspaceView.h"
-#include "app/Keymap.h"
 #include "app/MainWindow.h"
 #include "ui/AppMenu.h"
 #include "ui/CaptionButtons.h"
@@ -287,14 +286,15 @@ class WindowsTitleBarTest final : public QObject {
     }
 
     void everyMenuShortcutStillFires_data() {
-        QTest::addColumn<int>("preset");
-        for (const auto preset : keymap::presets)
-            QTest::newRow(qPrintable(keymap::presetKey(preset))) << int(preset);
+        // Edit > Keymap, by the keys the setting stores: core exports no keymap functions.
+        QTest::addColumn<QString>("preset");
+        for (const char* preset : {"faifocode", "vscode", "sublime", "jetbrains"})
+            QTest::newRow(preset) << QString::fromLatin1(preset);
     }
 
     void everyMenuShortcutStillFires() {
-        QFETCH(int, preset);
-        keymap::savePreset(keymap::Preset(preset));
+        QFETCH(QString, preset);
+        QSettings().setValue(QStringLiteral("keymap/preset"), preset);
         ThemeManager theme(*qApp);
         MainWindow window(theme);
         window.openFolder(repository_.path());
@@ -303,6 +303,10 @@ class WindowsTitleBarTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowActive(&window));
         QList<QAction*> actions;
         collectActions(window.menuBar()->actions(), actions);
+        // The preset is the one in force.
+        QVERIFY(std::ranges::any_of(actions, [&preset](const QAction* each) {
+            return each->isChecked() && each->data().toString() == preset;
+        }));
         ShortcutRecorder recorder;
         int checked = 0;
         for (QAction* each : std::as_const(actions)) {
