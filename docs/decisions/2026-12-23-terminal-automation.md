@@ -14,8 +14,10 @@ Shortcuts, a script or another app (#616). Whatever can do that can run any comm
   answers it with Cocoa Scripting. macOS asks the user before an app may control FaifoTerm and
   keeps the answer under Automation. There is no network port, URL scheme, watched file or
   escape sequence that runs a command, so a terminal's output cannot reach the bridge.
-- **One gate.** Every command and reference passes `scriptingTarget()`. Without a target it refuses
-  all of them, so a switch that turns automation off has one place to go.
+- **One gate.** Every command, and every reference to a window, tab, pane, profile or group, passes
+  `scriptingTarget()`. Without a target it refuses all of them, so a switch that turns automation
+  off has one place to go. Only the application's own `name`, `version` and `frontmost` answer
+  without it; they say nothing about what is open.
 - **It is idle until a script calls.** `TerminalScripting` makes the changes through
   `TerminalWindows`, like the menus, and `ScriptingObjects` and `ScriptingCommands` translate.
   Nothing is observed, timed or numbered before the first call.

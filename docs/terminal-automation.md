@@ -50,8 +50,10 @@ on run {input, parameters}
 end run
 ```
 
-To put the shortcut's input in the command, write `"ls -l " & quoted form of (item 1 of input as text)`.
-Without `quoted form of`, the shell runs whatever the input contains.
+To put the shortcut's input in the command, write
+`"ls -l " & quoted form of POSIX path of (item 1 of input)` for a file or folder, or
+`"echo " & quoted form of (item 1 of input as text)` for text. A file `as text` is not a path the
+shell knows. Without `quoted form of`, the shell runs whatever the input contains.
 
 ### Open Window Group
 
