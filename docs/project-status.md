@@ -345,7 +345,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (`leader_compact_tokens`, `reviewer_compact_tokens`, `context_reset_tokens` for the developers;
   0 is Native, no limit of the team's own) start at 150,000 for the leader and Native for the
   others. Team actions › Context… changes them later with the developers' turns and rest, and can
-  restore the defaults; it says when the team's `context_reset` rule leaves the developers' limits
+  restore the defaults, and the usage card names the limit in effect for the open member; the
+  dialog says when the team's `context_reset` rule leaves the developers' limits
   without effect (`never`) or a change of task without a new context (`threshold`). An engine
   that does not advertise `teams.context_limits/1` still creates and edits teams; both places then
   say that limits are unavailable and send none of the new ones.
