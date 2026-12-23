@@ -40,6 +40,7 @@ class TerminalTabLabelTest final : public QObject {
     void staysUsableWhileGitHangs();
     void forgetsAClosedTab();
     void showingAnotherPaneAsksNothing();
+    void aPaneBehindChangesNothing();
     void anUnknownFolderShowsTheShellTitle();
     void keepsLabelsWithinTheWidestTab();
     void listsWorktreesInTheMenu();
@@ -359,6 +360,57 @@ void TerminalTabLabelTest::showingAnotherPaneAsksNothing() {
     delete left;
     locations.showPane(page, right);
     QCOMPARE(tabs.tabText(0), inLinked);
+}
+
+void TerminalTabLabelTest::aPaneBehindChangesNothing() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    auto* shown = new QWidget(page);
+    auto* behind = new QWidget(page);
+    auto* other = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    tabs.addTab(other, QStringLiteral("zsh"));
+    for (QWidget* pane : {shown, behind, other})
+        locations.setShellTitle(pane, QStringLiteral("zsh"));
+    QSignalSpy answers(&reader, &GitLocationReader::located);
+    locations.setDirectory(shown, root_);
+    locations.setDirectory(behind, root_);
+    locations.showPane(page, shown);
+    locations.showPane(other, other);
+    const QString inMain = QStringLiteral("harbor · main");
+    const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
+    QTRY_COMPARE(answers.size(), 2);
+    QCOMPARE(tabs.tabText(0), inMain);
+
+    // The pane behind moves to a checkout with changes and ends a command there. The answers
+    // arrive, as showing it afterwards proves, but the tab keeps the shown pane's label.
+    QFile change(linked_ + QStringLiteral("/notes.txt"));
+    QVERIFY(change.open(QIODevice::WriteOnly));
+    change.close();
+    QSignalSpy labels(&locations, &TabLocations::labelChanged);
+    locations.setDirectory(behind, linked_);
+    QTRY_COMPARE(answers.size(), 3);
+    locations.commandFinished(behind);
+    QTRY_COMPARE(answers.size(), 4);
+    QCOMPARE(tabs.tabText(0), inMain);
+    QVERIFY(tabs.tabIcon(0).isNull());
+    QVERIFY(labels.isEmpty());
+
+    // A tab that is not selected keeps to the pane it showed last, and that pane still updates it.
+    tabs.setCurrentWidget(other);
+    locations.showPane(page, behind);
+    QCOMPARE(tabs.tabText(0), inLinked);
+    QVERIFY(!tabs.tabIcon(0).isNull());
+    locations.setDirectory(shown, base_);
+    QTRY_COMPARE(answers.size(), 5);
+    QCOMPARE(tabs.tabText(0), inLinked);
+    QVERIFY(change.remove());
+    locations.commandFinished(behind);
+    QTRY_VERIFY(tabs.tabIcon(0).isNull());
+    QCOMPARE(tabs.tabText(0), inLinked);
+    QCOMPARE(tabs.tabText(1), QStringLiteral("zsh"));
 }
 
 void TerminalTabLabelTest::anUnknownFolderShowsTheShellTitle() {
