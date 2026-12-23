@@ -97,6 +97,17 @@ async function chromeOf(run) {
   return null;
 }
 
+// The headless shell keeps no lock in its profile; it says its PID itself.
+async function pidFrom(browser) {
+  const session = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    return processInfo.find(({ type }) => type === "browser")?.id ?? null;
+  } finally {
+    await session.detach();
+  }
+}
+
 async function removeSocketDir({ socketDir, cookie }) {
   if (!socketDir || !cookie || !(await isOwnDirectory(socketDir))) return;
   const names = await fs.readdir(socketDir);
@@ -194,6 +205,9 @@ export async function launchBrowser(options, { root = TEMP } = {}) {
       else resolve();
     });
     const chrome = await chromeOf(run);
+    if (chrome && !chrome.chromePid && process.platform !== "win32") {
+      chrome.chromePid = await pidFrom(browser).catch(() => null);
+    }
     // Playwright removes the profile of a crashed Chrome, and with it the only link to its socket.
     if (chrome) await writeOwner(run, { ...owner, ...chrome }).catch(() => {});
     return { browser, finished: ended.then(finish) };

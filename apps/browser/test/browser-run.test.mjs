@@ -101,10 +101,13 @@ async function startServerWithBrowser(root) {
   assert.ok(run, "the browser runs in a folder with a record");
   if (unix) {
     assert.ok(isAlive(run.owner.chromePid));
-    assert.ok(await exists(path.join(run.owner.socketDir, "SingletonSocket")));
+    // Playwright's headless shell has no socket.
+    if (process.env.FAIFOCODE_BROWSER_ENGINE === "playwright") assert.equal(run.owner.socketDir, null);
+    else assert.ok(await exists(path.join(run.owner.socketDir, "SingletonSocket")));
   }
   return { ...server, ...run };
 }
+const hasSocketDir = async ({ socketDir }) => socketDir !== null && await exists(socketDir);
 const leftIn = async (root) => (await fs.readdir(root)).filter((name) => name !== "artifacts");
 
 test("the feature list still is Playwright's own", async () => {
@@ -129,7 +132,7 @@ for (const [name, end] of [
     await end(server);
     await until(() => !isAlive(server.pid) && !isAlive(server.owner.chromePid), "the server and Chrome end");
     assert.deepEqual(await leftIn(root), []);
-    assert.equal(await exists(server.owner.socketDir), false);
+    assert.equal(await hasSocketDir(server.owner), false);
     assert.deepEqual((await codeSignClones()).filter((clone) => !clones.has(clone)), []);
   });
 }
@@ -148,11 +151,11 @@ test("the next server removes what a killed server and browser left", { skip: !u
 
   process.kill(killed.owner.chromePid, "SIGKILL");
   await until(() => !isAlive(killed.owner.chromePid), "Chrome ends");
-  assert.ok(await exists(killed.owner.socketDir), "a killed Chrome leaves its socket folder");
+  assert.equal(await hasSocketDir(killed.owner), killed.owner.socketDir !== null, "a killed Chrome leaves its socket folder");
 
   await startServer(root);
   await until(async () => (await leftIn(root)).length === 0, "the next server removes the folder");
-  assert.equal(await exists(killed.owner.socketDir), false);
+  assert.equal(await hasSocketDir(killed.owner), false);
   assert.deepEqual((await codeSignClones()).filter((clone) => !clones.has(clone)), []);
 });
 
