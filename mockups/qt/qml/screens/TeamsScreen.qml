@@ -9,6 +9,7 @@ import "../schedules/ScheduleSamples.js" as ScheduleSamples
 import "../parts/TeamLanguageChecks.js" as TeamLanguageChecks
 import "../parts/EpicSamples.js" as EpicSamples
 import "../parts/TeamPlanning.js" as Planning
+import "../parts/TeamContext.js" as Context
 
 // Teams (concept): several conversations with one goal. The page answers, in order, what waits
 // for the user, who is on the team and what each member holds, and where every task stands.
@@ -16,6 +17,7 @@ import "../parts/TeamPlanning.js" as Planning
 // code; a reviewer checks the lanes it is given. Every change here is local to the mock.
 Item {
     id: screen
+    objectName: "teamsScreen"
 
     required property var window
     property var teams: Fixtures.teams.concat([ScheduleSamples.waitingTeam(Fixtures.teams[0])])
@@ -95,7 +97,7 @@ Item {
     readonly property bool epicBoard: tasks.some(t => (t.steps || []).length > 0)
     readonly property int doneTasks: tasks.filter(t => t.state === "done").length
     // Past three developers one reviewer's reviews queue; a second reviewer shortens it (T-23).
-    readonly property bool reviewQueue: developers >= 4 && reviewers < Fixtures.mostReviewers
+    readonly property bool reviewQueue: developers >= 4 && reviewers === 1
     // A team has one to Fixtures.mostDevelopers developers.
     readonly property bool full: developers >= Fixtures.mostDevelopers
     // New teams count on from here, so a deleted team's id is never given again.
@@ -293,6 +295,40 @@ Item {
                         detail: copy("You · the team"), when: "Just now" }].concat(team.updates) })
         window.notify(team.name + ": " + reviewText(rounds, place).toLowerCase())
     }
+    // When members compact or start a new context (parts/TeamContext.js). A save takes a moment and
+    // may fail: `contextSaveOutcome` is "" (saved), "fail" (the next save only) or "hold" (never ends).
+    readonly property var contextLimits: team && team.contextLimits ? team.contextLimits : Context.defaults()
+    property var contextSave: null
+    property string contextSaveOutcome: ""
+    function saveContext(limits) {
+        contextSave = { team: team.id, limits: limits }
+        if (contextSaveOutcome !== "hold")
+            contextSaving.restart()
+    }
+    function finishContextSave() {
+        const save = contextSave
+        const failed = contextSaveOutcome === "fail"
+        contextSave = null
+        contextSaveOutcome = ""
+        const target = teams.find(t => t.id === save.team)
+        if (!target)
+            return
+        const showing = contextDialog.visible && team && team.id === save.team
+        if (failed) {
+            if (showing)
+                contextDialog.failure = copy("FaifoEngine did not answer. Your changes are still here; save again.")
+            else
+                window.notify(target.name + ": " + copy("context limits were not saved"))
+            return
+        }
+        const text = Context.changes(copy, target.contextLimits || Context.defaults(), save.limits)
+        teams = teams.map(t => t.id !== save.team ? t : Object.assign({}, t, { contextLimits: save.limits,
+            updates: [{ icon: "layers", text: text, detail: copy("You · the team"), when: "Just now" }].concat(t.updates) }))
+        if (showing)
+            contextDialog.accept()
+        window.notify(target.name + ": " + copy("context limits saved"))
+    }
+    Timer { id: contextSaving; interval: 900; onTriggered: screen.finishContextSave() }
     // A new budget applies from the next automatic turn; the turns used stay counted. One that
     // leaves turns withdraws the budget question and resumes a team it paused.
     function changeTurnBudget(budget) {
@@ -410,6 +446,29 @@ Item {
         if (panel === "new-team-members" && !(newTeamBody.contentY > 0 && Math.abs(newTeamBody.contentY + newTeamBody.height - newTeamBody.contentHeight) <= 1)) return false
         return true
     }
+    // `--open=team-context-<state>`: the Context… dialog as a user would leave it.
+    function openContext(state) {
+        if (state === "no-reviewer")
+            change({ members: members.filter(m => m.role !== "reviewer") })
+        contextDialog.open()
+        const controls = contextDialog.controls
+        if (state === "preset")
+            controls.leader.load(200000)
+        else if (state === "custom")
+            controls.leader.enter("250,000")
+        else if (state === "invalid") {
+            controls.leader.enter("90,000")
+            controls.turns.enter("2")
+        } else if (state === "off")
+            ["leader", "reviewer", "developer", "turns", "idle"].forEach(kind => controls[kind].load(0))
+        else if (state === "saving" || state === "error" || state === "refused") {
+            // `refused` leaves the first Save to the user; `error` and `saving` have pressed it.
+            contextSaveOutcome = state === "saving" ? "hold" : "fail"
+            controls.leader.load(200000)
+            if (state !== "refused")
+                contextDialog.save()
+        }
+    }
     function openDialog(name) {
         if (name === "planning-create" || name === "planning-create-off") {
             startNewTeam("")
@@ -446,6 +505,23 @@ Item {
             turnBudgetDialog.open()
         else if (name === "team-review" && team)
             reviewDialog.open()
+        else if (name === "team-actions" && team)
+            moreButton.clicked()
+        else if (name.startsWith("team-context") && team)
+            openContext(name.slice("team-context".length + 1))
+        else if (name.startsWith("new-team-context")) {
+            startNewTeam("")
+            teamName.text = "Onboarding rework"
+            if (name === "new-team-context-custom")
+                teamContext.row("leader").enter("250,000")
+            if (name === "new-team-context-invalid")
+                teamContext.row("leader").enter("90,000")
+            if (name === "new-team-context-off")
+                ["leader", "developer", "reviewer"].forEach(role => teamContext.row(role).load(0))
+            if (name === "new-team-context-no-reviewer")
+                newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: 0 })
+            Qt.callLater(() => newTeamBody.scrollToEnd())
+        }
         else if (name === "remove-member" && team)
             startRemove(team.id, "8215")
         else if (name === "add-member" && team)
@@ -507,7 +583,7 @@ Item {
             removeAllWorktrees({ [doneWorktrees[0].id]: Fixtures.dirtyWorktreeRefusal })
     }
     function openEveryOverlay() {
-        for (const dialog of [newTeamDialog, addMemberDialog, taskDialog, handoverDialog, disbandDialog, removeDialog, removeWorktreeDialog, removeAllDialog]) {
+        for (const dialog of [newTeamDialog, addMemberDialog, taskDialog, handoverDialog, disbandDialog, contextDialog, removeDialog, removeWorktreeDialog, removeAllDialog]) {
             if (dialog === taskDialog || dialog === handoverDialog)
                 openTask = handover = Fixtures.teams[0].tasks[2]
             dialog.open()
@@ -714,12 +790,13 @@ Item {
     // `plan` is { leader, developer, reviewer }, each { count, provider, model, effort }.
     // `budget` is the team's own automatic turns; without one it takes Settings → Teams.
     // `review` is { rounds, place }; without one, two passes on the board.
-    function createTeam(repository, name, goal, branch, leaderWrites, plan, merges, permission, budget, review, planning) {
+    // `context` is a TeamContext.js record; without one, every limit starts from its default.
+    function createTeam(repository, name, goal, branch, leaderWrites, plan, merges, permission, budget, review, planning, context) {
         const developers = Math.max(1, Math.min(Fixtures.mostDevelopers, plan.developer.count))
         const members = [newMember(repository, "leader", "Lead " + name, agentOf(plan.leader))]
         for (let i = 1; i <= developers; ++i)
             members.push(newMember(repository, "developer", "Developer " + i, agentOf(plan.developer)))
-        const reviewers = Math.max(1, Math.min(Fixtures.mostReviewers, plan.reviewer.count))
+        const reviewers = Math.max(0, Math.min(Fixtures.mostReviewers, plan.reviewer.count))
         for (let i = 1; i <= reviewers; ++i)
             members.push(newMember(repository, "reviewer", reviewers === 1 ? "Reviewer" : "Reviewer " + i,
                                    agentOf(plan.reviewer)))
@@ -733,6 +810,7 @@ Item {
             turnBudget: budget || Fixtures.turnBudget, automaticTurns: 0,
             reviewRounds: review && review.rounds >= 1 && review.rounds <= 5 ? review.rounds : 2,
             reviewPlace: review && review.place === "pull_request" ? "pull_request" : "board",
+            contextLimits: Object.assign(Context.defaults(), context || {}),
             leaderWrites: leaderWrites, members: members,
             planningDemo: !!planning, planning: planning ? Planning.round(id, 1, ++nextPlanningPullRequest) : null,
             tasks: [], decisions: [], updates: [] }])
@@ -757,7 +835,7 @@ Item {
             return ""
         const member = newMember(team.repository, "reviewer", name || "Reviewer " + (reviewers + 1), agent)
         change({ members: members.concat([member]) })
-        window.notify(copy("Added ") + reference(member.number) + copy(" as a second reviewer"))
+        window.notify(copy("Added ") + reference(member.number) + (reviewers > 1 ? copy(" as a second reviewer") : copy(" as the reviewer")))
         return member.number
     }
     // A conversation that exists joins from the sidebar (dropped on the folder, or from its
@@ -896,7 +974,14 @@ Item {
         const reviewed = createTeam(repository, "Check G", "", "develop", true, plan, "leader", "", 0,
                                     { rounds: 4, place: "pull_request" })
         check(reviewRounds === 4 && reviewPlace === "pull_request", "New team chooses the passes and the place")
-        for (const id of [b, c, far, own, taken, reviewed]) {
+        // A team without a reviewer (its leader reviews), and context limits chosen at creation.
+        const alone = createTeam(repository, "Check H", "", "develop", true,
+                                 Object.assign({}, plan, { reviewer: Object.assign({}, plan.reviewer, { count: 0 }) }),
+                                 "leader", "", 0, null, false, { leader: 0, developer: 200000 })
+        check(reviewers === 0 && members.length === 3 && !reviewQueue, "New team starts without a reviewer when asked")
+        check(contextLimits.leader === 0 && contextLimits.developer === 200000 && contextLimits.reviewer === 150000
+              && contextLimits.turns === 12 && contextLimits.idle === 60, "New team chooses the context limits")
+        for (const id of [b, c, far, own, taken, reviewed, alone]) {
             showTeam(id)
             deleteTeam()
         }
@@ -950,33 +1035,7 @@ Item {
         return failures
     }
 
-    // A dialog's fields: they scroll when the window is too low for all of them, and the
-    // dialog's actions stay in view.
-    component DialogBody: Flickable {
-        id: dialogBody
-        default property alias fields: bodyFields.data
-        readonly property bool scrolls: contentHeight > height + 1
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        implicitHeight: bodyFields.height
-        contentHeight: bodyFields.height
-        property bool followEnd: false
-        function positionAtEnd() { if (followEnd) contentY = Math.max(0, contentHeight - height) }
-        function scrollToEnd() { followEnd = true; positionAtEnd() }
-        onHeightChanged: if (followEnd) Qt.callLater(positionAtEnd)
-        onContentHeightChanged: if (followEnd) Qt.callLater(positionAtEnd)
-        onMovementStarted: followEnd = false
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Basic.ScrollBar.vertical: Basic.ScrollBar {
-            policy: dialogBody.scrolls ? Basic.ScrollBar.AlwaysOn : Basic.ScrollBar.AlwaysOff
-        }
-        Column {
-            id: bodyFields
-            width: dialogBody.width - (dialogBody.scrolls ? screen.px(14) : 0)
-            spacing: screen.px(14)
-        }
-    }
+    component DialogBody: TeamDialogBody {}
     component Label: Text {
         color: FaifoTheme.t.textMain
         font.family: FaifoTheme.fontFamily
@@ -1951,6 +2010,13 @@ Item {
             onTriggered: reviewDialog.open()
         }
         FaifoMenuItem {
+            objectName: "teamContextMenuItem"
+            text: screen.copy("Context…")
+            description: Context.summary(screen.copy, screen.contextLimits, screen.reviewers)
+            iconName: "layers"
+            onTriggered: contextDialog.open()
+        }
+        FaifoMenuItem {
             readonly property bool mine: !!screen.team && screen.team.merges === "user"
             text: mine ? screen.copy("Let the leader merge tasks") : screen.copy("Merge tasks myself")
             description: mine ? screen.copy("Once the reviewer passes a task") : screen.copy("Each reviewed task waits for you")
@@ -2603,6 +2669,7 @@ Item {
         readonly property int mostDevelopers: 5
         readonly property int total: plan.leader.count + plan.developer.count + plan.reviewer.count
         readonly property string advice:
+            plan.reviewer.count === 0 ? screen.copy("With no reviewer, the leader reviews each task itself.") :
             plan.developer.count > 3 && plan.reviewer.count < Fixtures.mostReviewers
                 ? screen.copy("One reviewer keeps up with two or three developers; with more, reviews queue. A second reviewer shortens the queue.")
             : plan.reviewer.count > 1 ? screen.copy("Each task in review goes to one of the two reviewers, so two tasks are reviewed at the same time.")
@@ -2618,7 +2685,7 @@ Item {
             return (entry ? entry.label : plan[role].provider) + " · " + plan[role].model + " · " + plan[role].effort
         }
         title: screen.copy("New team in ") + repository
-        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board" }
+        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; teamContext.reset() }
         DialogBody {
             id: newTeamBody
             FaifoFieldRow {
@@ -2723,7 +2790,7 @@ Item {
                 Label { text: screen.copy("Members"); font.weight: Font.Medium }
                 Label {
                     width: parent.width
-                    text: screen.copy("A team has one leader and one or two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
+                    text: screen.copy("A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
                     color: FaifoTheme.t.textSecondary
                     font.pixelSize: screen.px(12)
                     wrapMode: Text.Wrap
@@ -2760,9 +2827,9 @@ Item {
                                 visible: planRow.modelData.role === "reviewer"
                                 anchors.fill: parent
                                 Accessible.name: screen.copy("Number of reviewers")
-                                model: Array.from({ length: Fixtures.mostReviewers }, (v, i) => String(i + 1))
-                                currentIndex: planRow.planned.count - 1
-                                onActivated: index => newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: index + 1 })
+                                model: Array.from({ length: Fixtures.mostReviewers + 1 }, (v, i) => String(i))
+                                currentIndex: planRow.planned.count
+                                onActivated: index => newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: index })
                             }
                             Label {
                                 visible: planRow.modelData.role === "leader"
@@ -2777,6 +2844,7 @@ Item {
                             anchors.leftMargin: screen.px(8)
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
+                            enabled: planRow.planned.count > 0
                             text: newTeamDialog.agentText(planRow.modelData.role) + "  ▾"
                             Accessible.name: screen.copy("Choose model and reasoning effort for ") + planRow.modelData.label.toLowerCase()
                             onClicked: { memberAgentDialog.target = planRow.modelData.role; memberAgentDialog.open() }
@@ -2793,6 +2861,13 @@ Item {
                     elide: Text.ElideNone
                 }
             }
+            TeamContextFields {
+                id: teamContext
+                objectName: "newTeamContext"
+                width: parent.width
+                language: screen.teamLanguage
+                reviewers: newTeamDialog.plan.reviewer.count
+            }
             FaifoChoice {
                 id: leaderWrites
                 width: parent.width
@@ -2805,18 +2880,20 @@ Item {
             FaifoButton { text: screen.copy("Cancel"); variant: FaifoTheme.ButtonVariant.Ghost; onClicked: newTeamDialog.reject() },
             FaifoButton {
                 id: createButton
+                objectName: "newTeamCreate"
                 text: screen.copy("Create with ") + newTeamDialog.total + screen.copy(" members")
                 variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     newTeamDialog.tried = true
                     teamStart.tried = true
                     const name = teamName.text.trim()
-                    if (name === "" || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))
+                    const contextValid = teamContext.check()
+                    if (name === "" || !contextValid || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))
                         return
                     newTeamDialog.accept()
                     const created = screen.createTeam(newTeamDialog.repository, name, teamGoal.text.trim(), teamBranch.currentText,
                                       leaderWrites.checked, newTeamDialog.plan, newTeamDialog.merges, teamPermission.currentText,
-                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked)
+                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked, teamContext.limits)
                     if (!planFirst.checked && teamStart.scheduled) screen.window.scheduleStore.save({
                         name: screen.copy("Start team ") + name, prompt: teamGoal.text.trim(), kind: "team-start", target: 2,
                         teamId: created, teamName: name, conversation: screen.team.members[0].number, rule: 0,
@@ -2854,6 +2931,17 @@ Item {
                 }
             }
         ]
+    }
+
+    TeamContextDialog {
+        id: contextDialog
+        objectName: "teamContextDialog"
+        teamName: screen.team ? screen.team.name : ""
+        language: screen.teamLanguage
+        reviewers: screen.reviewers
+        limits: screen.contextLimits
+        saving: screen.contextSave !== null && !!screen.team && screen.contextSave.team === screen.team.id
+        onSaveRequested: limits => screen.saveContext(limits)
     }
 
     // The team's own budget, changed while it runs (ADR 0114, open point 2).
