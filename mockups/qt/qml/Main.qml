@@ -739,6 +739,7 @@ Basic.ApplicationWindow {
     }
 
     menuBar: Basic.MenuBar {
+        visible: !Mock.drawsMacWindow
         FaifoMenu { title: "File"; FaifoMenuItem { text: "New Conversation"; onTriggered: app.showScreen("workspace/welcome") } }
         FaifoMenu { title: "Edit"; FaifoMenuItem { text: "Settings…"; onTriggered: app.showScreen("settings") } }
         FaifoMenu { title: "Go"; FaifoMenuItem { text: "Quick Open…"; onTriggered: spotlight.open() } }
@@ -830,6 +831,24 @@ Basic.ApplicationWindow {
                 BrandScreen { }
                 AttentionScreen { window: app }
                 WorktreesScreen { id: worktrees; window: app }
+            }
+        }
+    }
+
+    // The macOS window buttons of an offscreen picture, where placeMacWindowButtons puts the real ones.
+    Row {
+        x: 20
+        y: Math.round((Mock.titleBand - height) / 2)
+        spacing: 8
+        visible: Mock.drawsMacWindow && !Mock.productShot
+        Repeater {
+            model: ["#ff5f57", "#febc2e", "#28c840"]
+            Rectangle {
+                required property color modelData
+                width: 14
+                height: 14
+                radius: 7
+                color: modelData
             }
         }
     }

@@ -56,11 +56,18 @@ QString team_review::place(const QJsonObject& team) {
                                                                                 : board;
 }
 
-TeamReviewFields::TeamReviewFields(const int rounds, const QString& place, const QString& note,
+// Absent on an older engine's team: on, as the engine reads it.
+bool team_review::developerFixesMinor(const QJsonObject& team) {
+    return team.value(QStringLiteral("developer_fixes_minor")).toBool(true);
+}
+
+TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
+                                   const bool developerFixesMinor, const QString& note,
                                    QWidget* parent)
     : QWidget(parent), note_(note), rounds_(new faifo::Select(this)),
       board_(new faifo::Radio(tr("Board"), this)),
-      pullRequest_(new faifo::Radio(tr("Pull request"), this)) {
+      pullRequest_(new faifo::Radio(tr("Pull request"), this)),
+      minor_(new faifo::Checkbox(tr("Developers fix p2 findings without another pass"), this)) {
     setObjectName(QStringLiteral("teamReviewFields"));
     rounds_->setObjectName(QStringLiteral("teamReviewRounds"));
     for (int value = 1; value <= team_review::maximumRounds; ++value)
@@ -76,10 +83,23 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place, const
     placeRow_->setObjectName(QStringLiteral("teamReviewPlaceRow"));
     layout->addWidget(roundsRow_);
     layout->addWidget(placeRow_);
+    minor_->setObjectName(QStringLiteral("teamReviewDeveloperFixesMinor"));
+    minor_->setAccessibleName(minor_->text());
+    auto* minorRow = new faifo::FieldRow(
+        tr("Minor findings"), minor_,
+        tr("When a review finds only p2 or nit findings, the developer fixes them, checks the "
+           "work again and the task is ready to merge. Any p0 or p1 finding still goes back to "
+           "the reviewer."),
+        this);
+    minorRow->setObjectName(QStringLiteral("teamReviewMinorRow"));
+    // New team's column is narrower than the settings dialog, more so when zoomed. Set after
+    // the row, which fixes its control at one line and would cut off the wrapped label.
+    minor_->setWordWrap(true);
+    layout->addWidget(minorRow);
     connect(rounds_, &QComboBox::currentIndexChanged, this, &TeamReviewFields::updateHelp);
     for (faifo::Radio* radio : {board_, pullRequest_})
         connect(radio, &QAbstractButton::toggled, this, &TeamReviewFields::updateHelp);
-    setValues(rounds, place);
+    setValues(rounds, place, developerFixesMinor);
 }
 
 int TeamReviewFields::rounds() const { return rounds_->currentIndex() + 1; }
@@ -88,12 +108,16 @@ QString TeamReviewFields::place() const {
     return pullRequest_->isChecked() ? team_review::pullRequest : team_review::board;
 }
 
-void TeamReviewFields::setValues(const int rounds, const QString& place) {
+bool TeamReviewFields::developerFixesMinor() const { return minor_->isChecked(); }
+
+void TeamReviewFields::setValues(const int rounds, const QString& place,
+                                 const bool developerFixesMinor) {
     rounds_->setCurrentIndex((rounds >= 1 && rounds <= team_review::maximumRounds
                                   ? rounds
                                   : team_review::standardRounds) -
                              1);
     (place == team_review::pullRequest ? pullRequest_ : board_)->setChecked(true);
+    minor_->setChecked(developerFixesMinor);
     updateHelp();
 }
 
@@ -127,25 +151,12 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(team_page::px(10));
     auto* fields = new TeamReviewFields(team_review::rounds(team), team_review::place(team),
+                                        team_review::developerFixesMinor(team),
                                         tr("Applies from the next review request; a review in "
                                            "progress keeps its passes and place. A task that "
                                            "already had more passes goes to the leader."),
                                         body);
     layout->addWidget(fields);
-    // Absent on an older engine's team: on, as the engine reads it.
-    const bool minorFixes = team.value(QStringLiteral("developer_fixes_minor")).toBool(true);
-    auto* minor = new faifo::Checkbox(tr("Developers fix p2 findings without another pass"), body);
-    minor->setObjectName(QStringLiteral("teamReviewDeveloperFixesMinor"));
-    minor->setAccessibleName(minor->text());
-    minor->setChecked(minorFixes);
-    auto* minorRow = new faifo::FieldRow(
-        tr("Minor findings"), minor,
-        tr("When a review finds only p2 or nit findings, the developer fixes them, checks the "
-           "work again and the task is ready to merge. Any p0 or p1 finding still goes back to "
-           "the reviewer."),
-        body);
-    minorRow->setObjectName(QStringLiteral("teamReviewMinorRow"));
-    layout->addWidget(minorRow);
     auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
     refusal->hide();
@@ -160,11 +171,12 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
     teams->commands()->bind(save, key);
     const int rounds = team_review::rounds(team);
     const QString place = team_review::place(team);
+    const bool minorFixes = team_review::developerFixesMinor(team);
     QObject::connect(
         save, &QAbstractButton::clicked, dialog,
-        [dialog, teams, teamId, key, fields, minor, refusal, rounds, place, minorFixes] {
+        [dialog, teams, teamId, key, fields, refusal, rounds, place, minorFixes] {
             if (fields->rounds() == rounds && fields->place() == place &&
-                minor->isChecked() == minorFixes) {
+                fields->developerFixesMinor() == minorFixes) {
                 dialog->accept();
                 return;
             }
@@ -176,7 +188,7 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                 {{QStringLiteral("team_id"), teamId},
                  {QStringLiteral("max_rounds"), fields->rounds()},
                  {QStringLiteral("review_place"), fields->place()},
-                 {QStringLiteral("developer_fixes_minor"), minor->isChecked()}},
+                 {QStringLiteral("developer_fixes_minor"), fields->developerFixesMinor()}},
                 [alive, refusal](const QJsonObject& result, const QString& failure) {
                     if (!alive)
                         return;

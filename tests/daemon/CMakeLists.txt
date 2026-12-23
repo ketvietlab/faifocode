@@ -23,6 +23,7 @@ endif()
 set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_context_harness_tests
     faifocode_idle_compaction_tests
+    faifocode_read_marker_tests
     faifocode_leader_context_budget_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
@@ -170,6 +171,8 @@ endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
+target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -407,6 +410,13 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endforeach()
     endif()
 endif()
+if(WIN32)
+    # The MCP server against a pipe that reports its reply before the request's write.
+    faifocode_add_daemon_test(faifocode_agent_mcp_pipe_tests AgentMcpPipeTest.cpp)
+    add_dependencies(faifocode_agent_mcp_pipe_tests faifoengine)
+    target_compile_definitions(faifocode_agent_mcp_pipe_tests PRIVATE
+        FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
+endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.
     faifocode_add_daemon_test(faifocode_linux_probe_wait_tests LinuxProbeWaitTest.cpp)
@@ -517,6 +527,8 @@ faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
 faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp)
+# T-23: a read conversation stays read past the daemon's own bookkeeping events, and only those.
+faifocode_add_daemon_test(faifocode_read_marker_tests ReadMarkerTest.cpp)
 # ADR 2026-12-21-manual-compaction: /compact, for each provider and against the automatic ones.
 faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.

@@ -241,7 +241,8 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
     void pathsOutsideTheCheckoutsAreRefused() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
-        const QString root = directory.filePath("repo");
+        // Resolved, as registration stores it: the temporary folder is behind a link on macOS.
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
         QVERIFY(QDir().mkpath(root));
         QVERIFY(writeFile(directory.filePath("outside.txt"), "private"));
         const OwnerWorkspaceFiles files({root});
@@ -429,8 +430,9 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
         const QStringList pin{"--git-dir", root + "/.git", "--work-tree", root};
         const auto run = [&](const QStringList& command) {
-            return runOwnerWorkspaceGit(
-                {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(pin + command)}});
+            return runOwnerWorkspaceGit({root}, {{"path", root},
+                                                 { "arguments",
+                                                   QJsonArray::fromStringList(pin + command) }});
         };
         const QStringList diff{"diff", "--no-ext-diff", "--no-color", "--submodule=short",
                                "--find-renames"};
@@ -469,24 +471,48 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
         const QStringList command{"--git-dir", root + "/.git", "--work-tree",  root,
                                   "add",       "--",           ":(literal)src"};
-        const auto reply = runOwnerWorkspaceGit(
-            {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(command)}});
+        const auto reply = runOwnerWorkspaceGit({root}, {{"path", root},
+                                                         { "arguments",
+                                                           QJsonArray::fromStringList(command) }});
         QVERIFY2(reply.value("changed").toBool(), qPrintable(reply.value("error_code").toString()));
     }
 #endif
 
-    void aCheckoutOpenedThroughAFolderLinkStillWorks() {
+    // Roots are registered resolved, so one that passes through a link was replaced since.
+    void aCheckoutRegisteredThroughAFolderLink() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
         const QString base = QFileInfo(directory.path()).canonicalFilePath();
         const QString real = base + "/real/repo";
         const QString alias = base + "/alias/repo";
         QVERIFY(QDir().mkpath(real));
         QVERIFY(QDir().mkpath(base + "/outside"));
+        QVERIFY(writeFile(real + "/kept.txt", "kept"));
         QCOMPARE(faifocode::test::createFolderLink(base + "/real", base + "/alias"), QString());
-        const OwnerWorkspaceFiles files({alias});
+#ifdef Q_OS_WIN
+        // Qt does not resolve a junction above the checkout, so it is registered by this path.
+        const QString registered = alias;
+#else
+        const QString registered = real;
+        const OwnerWorkspaceFiles throughLink({alias});
+        for (const auto& path : {alias, real}) {
+            QCOMPARE(throughLink.handle("fs.read", {{"path", path + "/kept.txt"}})
+                         .value("error_code")
+                         .toString(),
+                     QString("outside_workspace"));
+            QCOMPARE(
+                throughLink
+                    .handle("fs.write", {{"path", path + "/kept.txt"}, {"content_base64", "eA=="}})
+                    .value("error_code")
+                    .toString(),
+                QString("outside_workspace"));
+        }
+        QCOMPARE(contents(real + "/kept.txt"), QByteArray("kept"));
+#endif
+        const OwnerWorkspaceFiles files({registered});
         const auto ok = [&files](const QString& type, const QJsonObject& payload) {
             return files.handle(type, payload).value("ok").toBool();
         };
+        // The path in a request may still pass through a link that leads into the checkout.
         QVERIFY(ok("fs.mkdir", {{"path", alias + "/notes"}}));
         QVERIFY(ok("fs.write", {{"path", alias + "/notes/a.txt"}, {"content_base64", "eA=="}}));
         QVERIFY(ok("fs.read", {{"path", alias + "/notes/a.txt"}}));
@@ -501,6 +527,81 @@ class OwnerWorkspaceFilesTest final : public QObject {
             files.handle("fs.list", {{"path", base + "/outside"}}).value("error_code").toString(),
             QString("outside_workspace"));
         QVERIFY(faifocode::path_links::removeRecursively(base + "/alias"));
+    }
+
+    // A junction on Windows, a symlink elsewhere.
+    void aCheckoutReplacedByAFolderLinkIsRefused() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        const QString outside = base + "/outside";
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(QDir().mkpath(outside));
+        QVERIFY(writeFile(root + "/keep.txt", "inside"));
+        QVERIFY(writeFile(outside + "/keep.txt", "private"));
+        QVERIFY(OwnerWorkspaceFiles({root})
+                    .handle("fs.read", {{"path", root + "/keep.txt"}})
+                    .value("ok")
+                    .toBool());
+
+        QVERIFY(QDir().rename(root, base + "/replaced"));
+        QCOMPARE(faifocode::test::createFolderLink(outside, root), QString());
+        const OwnerWorkspaceFiles files({root});
+        const QList<std::pair<QString, QJsonObject>> requests{
+            {"fs.list", {{"path", root}}},
+            {"fs.stat", {{"path", root + "/keep.txt"}}},
+            {"fs.read", {{"path", root + "/keep.txt"}}},
+            {"fs.read", {{"path", outside + "/keep.txt"}}},
+            {"fs.write", {{"path", root + "/keep.txt"}, {"content_base64", "eA=="}}},
+            {"fs.write", {{"path", root + "/new.txt"}, {"content_base64", "eA=="}}},
+            {"fs.mkdir", {{"path", root + "/made"}}},
+            {"fs.rename", {{"path", root + "/keep.txt"}, {"to", root + "/moved.txt"}}},
+            {"fs.remove", {{"path", root + "/keep.txt"}}}};
+        for (const auto& [type, payload] : requests)
+            QCOMPARE(files.handle(type, payload).value("error_code").toString(),
+                     QString("outside_workspace"));
+        QJsonObject failure;
+        QVERIFY(files.directory(root, &failure).isEmpty()); // Where a terminal would start.
+        QCOMPARE(failure.value("error_code").toString(), QString("outside_workspace"));
+        QCOMPARE(contents(outside + "/keep.txt"), QByteArray("private"));
+        QCOMPARE(QDir(outside).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+                 QStringList{"keep.txt"});
+        QVERIFY(faifocode::path_links::removeRecursively(root));
+    }
+
+    // On the disk this looks like a checkout somebody replaced, so it has to be added again.
+    void aCheckoutThatMovedWorksOnceItIsAddedAgain() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString before = base + "/before";
+        const QString after = base + "/after";
+        QVERIFY(QDir().mkpath(before));
+        QCOMPARE(QProcess::execute("git", {"-C", before, "init", "-q"}), 0);
+        QVERIFY(writeFile(before + "/note.txt", "text"));
+        LocalJournal journal(directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto call = [&host](const QString& type, const QString& path) {
+            return host.handleCommand(request(type, {{"path", path}}), "admin");
+        };
+        QVERIFY(call("workspace.register", before).value("ok").toBool());
+        QVERIFY(call("fs.read", before + "/note.txt").value("ok").toBool());
+
+        QVERIFY(QDir().rename(before, after));
+        QCOMPARE(faifocode::test::createFolderLink(after, before), QString());
+        for (const auto& path : {before, after}) {
+            const auto reply = call("fs.read", path + "/note.txt");
+            QCOMPARE(reply.value("error_code").toString(), QString("outside_workspace"));
+            // The window shows this text as it is.
+            QCOMPARE(reply.value("error_message").toString(),
+                     QString("The path is not in a repository added on this machine."));
+        }
+
+        QVERIFY(call("workspace.register", after).value("ok").toBool());
+        // The old path leads into the checkout that is registered now.
+        for (const auto& path : {after, before})
+            QVERIFY(call("fs.read", path + "/note.txt").value("ok").toBool());
+        QVERIFY(faifocode::path_links::removeRecursively(before));
     }
 
     // Writing follows a symlink, so one whose target does not exist yet must not be a way out.

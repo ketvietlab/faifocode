@@ -26,7 +26,7 @@ same conversation. One reviewer's resets read `T-6 → T-7 → T-24 → T-7 → 
    one. This happens only while none of the reset rules would have ended the context:
    - the same provider;
    - fewer turns of its own than `context_reset_turns`;
-   - below `context_reset_tokens`;
+   - below `context_reset_tokens` (any size when that is 0, Native);
    - not a cold cache (`context_reset_idle_minutes` with at least 50,000 tokens).
 
    The daemon journals `session.context_resumed` (`reason: task_returned`, `task_id`,

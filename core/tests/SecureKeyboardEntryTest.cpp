@@ -223,8 +223,8 @@ void SecureKeyboardEntryTest::followsTheActiveTerminalWindow() {
     followTerminalWindows(entry);
     QCOMPARE(system.depth(), 0);
 
-    TerminalWindow first(QDir::tempPath(), {}, &entry);
-    TerminalWindow second(QDir::tempPath(), {}, &entry);
+    TerminalWindow first(QDir::tempPath(), {}, {}, &entry);
+    TerminalWindow second(QDir::tempPath(), {}, {}, &entry);
     first.setAttribute(Qt::WA_DeleteOnClose, false);
     second.setAttribute(Qt::WA_DeleteOnClose, false);
     const auto activate = [](QWidget& window) {
@@ -263,8 +263,8 @@ void SecureKeyboardEntryTest::followsTheActiveTerminalWindow() {
 void SecureKeyboardEntryTest::everyWindowShowsTheSameState() {
     FakeSystem system;
     SecureKeyboardEntry entry(system.calls());
-    TerminalWindow first(QDir::tempPath(), {}, &entry);
-    TerminalWindow second(QDir::tempPath(), {}, &entry);
+    TerminalWindow first(QDir::tempPath(), {}, {}, &entry);
+    TerminalWindow second(QDir::tempPath(), {}, {}, &entry);
     first.show();
     second.show();
     QVERIFY(secureAction(first) && secureAction(second));
@@ -294,7 +294,7 @@ void SecureKeyboardEntryTest::saysWhenTheSystemRefuses() {
     FakeSystem system;
     system.refuseEnable = true;
     SecureKeyboardEntry entry(system.calls());
-    TerminalWindow window(QDir::tempPath(), {}, &entry);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
     entry.setOn(true);
     QVERIFY(secureIndicator(window)->isVisibleTo(&window));
     entry.setTerminalActive(true);
@@ -321,7 +321,7 @@ void SecureKeyboardEntryTest::helpNamesTheToolsThatStopWorking() {
     FakeSystem system;
     SecureKeyboardEntry entry(system.calls());
     entry.setOn(true);
-    TerminalWindow window(QDir::tempPath(), {}, &entry);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
     window.show();
     const auto helpFrom = [&window](const auto& open) {
         QString body;

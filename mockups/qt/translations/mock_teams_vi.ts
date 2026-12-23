@@ -235,10 +235,6 @@
             <translation>. Các thay đổi ở đây sẽ bị đánh dấu.</translation>
         </message>
         <message>
-            <source>. The leader and the developers start with this; change it for one member in its conversation. A Claude reviewer stays read-only; a Codex reviewer needs Full access.</source>
-            <translation>. Leader và developer bắt đầu với quyền này; đổi quyền riêng của thành viên trong cuộc hội thoại của họ. Reviewer Claude chỉ đọc; reviewer Codex cần Full access.</translation>
-        </message>
-        <message>
             <source>. The task's branch and its commits stay.</source>
             <translation>. Nhánh và các commit của task được giữ nguyên.</translation>
         </message>
@@ -271,8 +267,8 @@
             <translation>Một team có tối đa </translation>
         </message>
         <message>
-            <source>A team has one leader and one or two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.</source>
-            <translation>Một team có một leader và một hoặc hai reviewer. Khi tạo team, mỗi thành viên bắt đầu bằng cuộc hội thoại mới; leader giao lane cho từng developer.</translation>
+            <source>A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.</source>
+            <translation>Một team có một leader và tối đa hai reviewer. Khi tạo team, mỗi thành viên bắt đầu bằng cuộc hội thoại mới; leader giao lane cho từng developer.</translation>
         </message>
         <message>
             <source>A team keeps at least one developer</source>
@@ -579,10 +575,6 @@
             <translation>Review cho </translation>
         </message>
         <message>
-            <source>Reviewed tasks merge here. Merging this branch onward always stays with you.</source>
-            <translation>Task đã review được merge vào đây. Việc merge nhánh này lên nhánh khác luôn do bạn thực hiện.</translation>
-        </message>
-        <message>
             <source>Reviewed tasks wait for you to merge</source>
             <translation>Task đã review chờ bạn merge</translation>
         </message>
@@ -677,10 +669,6 @@
         <message>
             <source>The team works in it</source>
             <translation>Ngôn ngữ team đang dùng</translation>
-        </message>
-        <message>
-            <source>The team's leader puts acceptance criteria on each task before assigning it. Turn this off when a separate conversation researches the requirements.</source>
-            <translation>Leader viết tiêu chí nghiệm thu cho từng task trước khi giao. Tắt khi một cuộc hội thoại khác nghiên cứu yêu cầu.</translation>
         </message>
         <message>
             <source>The team's one reviewer keeps up with two or three developers. Past that, reviews queue; a second reviewer shortens the queue.</source>
@@ -1005,6 +993,334 @@
         <message>
             <source>The reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.</source>
             <translation>Reviewer này chạy trên Claude, vốn chỉ đọc khi review. Codex chỉ review được khi có Full access.</translation>
+        </message>
+        <message>
+            <source> (default)</source>
+            <translation> (mặc định)</translation>
+        </message>
+        <message>
+            <source> as the reviewer</source>
+            <translation> làm reviewer</translation>
+        </message>
+        <message>
+            <source> · Reviewers %1</source>
+            <translation> · Reviewer %1</translation>
+        </message>
+        <message>
+            <source>%1 minutes</source>
+            <translation>%1 phút</translation>
+        </message>
+        <message>
+            <source>%1 tokens</source>
+            <translation>%1 token</translation>
+        </message>
+        <message>
+            <source>%1 tokens for every role</source>
+            <translation>%1 token cho mọi vai trò</translation>
+        </message>
+        <message>
+            <source>%1 turns</source>
+            <translation>%1 lượt</translation>
+        </message>
+        <message>
+            <source>%1, custom value</source>
+            <translation>%1, số tự nhập</translation>
+        </message>
+        <message>
+            <source>Context for %1</source>
+            <translation>Context của %1</translation>
+        </message>
+        <message>
+            <source>Context limit: %1</source>
+            <translation>Giới hạn context: %1</translation>
+        </message>
+        <message>
+            <source>Model and effort</source>
+            <translation>Model và effort</translation>
+        </message>
+        <message>
+            <source>Context limit</source>
+            <translation>Giới hạn context</translation>
+        </message>
+        <message>
+            <source>Context limits: </source>
+            <translation>Giới hạn context: </translation>
+        </message>
+        <message>
+            <source>Context size</source>
+            <translation>Kích thước context</translation>
+        </message>
+        <message>
+            <source>Context…</source>
+            <translation>Context…</translation>
+        </message>
+        <message>
+            <source>Custom…</source>
+            <translation>Tự nhập…</translation>
+        </message>
+        <message>
+            <source>Developer rest</source>
+            <translation>Thời gian nghỉ của developer</translation>
+        </message>
+        <message>
+            <source>Developer turns</source>
+            <translation>Số lượt của developer</translation>
+        </message>
+        <message>
+            <source>Enter a whole number from %1 to %2.</source>
+            <translation>Nhập số nguyên từ %1 đến %2.</translation>
+        </message>
+        <message>
+            <source>FaifoEngine did not answer. Your changes are still here; save again.</source>
+            <translation>FaifoEngine không trả lời. Thay đổi của bạn vẫn còn ở đây; hãy lưu lại.</translation>
+        </message>
+        <message>
+            <source>From %1 to %2.</source>
+            <translation>Từ %1 đến %2.</translation>
+        </message>
+        <message>
+            <source>Leader %1 · Developers %2</source>
+            <translation>Leader %1 · Developer %2</translation>
+        </message>
+        <message>
+            <source>Leader and reviewers</source>
+            <translation>Leader và reviewer</translation>
+        </message>
+        <message>
+            <source>Leader and reviewers: from the next turn that ends. Developers: from the next time the team wakes them. A running turn is not interrupted.</source>
+            <translation>Leader và reviewer: từ lượt kế tiếp kết thúc. Developer: từ lần kế tiếp team đánh thức. Lượt đang chạy không bị ngắt.</translation>
+        </message>
+        <message>
+            <source>No reviewer: the leader reviews</source>
+            <translation>Không có reviewer: leader review</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>Tắt</translation>
+        </message>
+        <message>
+            <source>Only while the task it reviews is unfinished. Each task keeps its own context.</source>
+            <translation>Chỉ khi task đang review chưa xong. Mỗi task giữ một context riêng.</translation>
+        </message>
+        <message>
+            <source>Rest</source>
+            <translation>Nghỉ</translation>
+        </message>
+        <message>
+            <source>Restore defaults</source>
+            <translation>Về mặc định</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>Đang lưu…</translation>
+        </message>
+        <message>
+            <source>This team has no reviewer, so its leader reviews under the leader's limit. Add a reviewer to change this one.</source>
+            <translation>Team này không có reviewer nên leader tự review theo giới hạn của leader. Thêm reviewer để đổi mức này.</translation>
+        </message>
+        <message>
+            <source>Time since its last turn ended. Counts only when the context holds at least 50,000 tokens.</source>
+            <translation>Thời gian từ khi lượt gần nhất kết thúc. Chỉ tính khi context có ít nhất 50,000 token.</translation>
+        </message>
+        <message>
+            <source>Turns</source>
+            <translation>Số lượt</translation>
+        </message>
+        <message>
+            <source>Turns taken in the same context.</source>
+            <translation>Số lượt đã chạy trong cùng context.</translation>
+        </message>
+        <message>
+            <source>When it applies</source>
+            <translation>Khi nào có hiệu lực</translation>
+        </message>
+        <message>
+            <source>context limits saved</source>
+            <translation>đã lưu giới hạn context</translation>
+        </message>
+        <message>
+            <source>context limits were not saved</source>
+            <translation>chưa lưu được giới hạn context</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>tắt</translation>
+        </message>
+        <message>
+            <source>Native</source>
+            <translation>Native</translation>
+        </message>
+        <message>
+            <source>Native for every role</source>
+            <translation>Native cho mọi vai trò</translation>
+        </message>
+        <message>
+            <source>Leader %1 · Others %2</source>
+            <translation>Leader %1 · Còn lại %2</translation>
+        </message>
+        <message>
+            <source>With a limit, they compact after a successful turn that ends above it, on Codex and Claude: the conversation goes on from a summary.</source>
+            <translation>Khi có giới hạn, các vai trò này compact sau lượt thành công kết thúc trên mức đó, với Codex và Claude: hội thoại chạy tiếp từ một bản tóm tắt.</translation>
+        </message>
+        <message>
+            <source>The next time the team wakes a developer, it starts a new context from a summary of its task if any of these is reached. Work on another task always has its own context.</source>
+            <translation>Lần kế tiếp team đánh thức developer, developer mở context mới từ bản tóm tắt task nếu chạm bất kỳ mức nào dưới đây. Việc ở task khác luôn có context riêng.</translation>
+        </message>
+        <message>
+            <source>Native: no team limit. Each conversation's own Auto-compact applies.</source>
+            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng.</translation>
+        </message>
+        <message>
+            <source>Native: no team limit. Each conversation's own Auto-compact applies, and a limit on Turns or Rest below still counts.</source>
+            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng, còn giới hạn Số lượt và Nghỉ bên dưới, nếu đặt, vẫn tính.</translation>
+        </message>
+        <message>
+            <source>Auto-compact is set for each conversation in Model &amp; context and run by its provider, also during a turn. With Native it is the only limit on context size.</source>
+            <translation>Auto-compact đặt cho từng hội thoại trong Model &amp; context và do nhà cung cấp chạy, kể cả giữa lượt. Với Native, đây là giới hạn dung lượng context duy nhất.</translation>
+        </message>
+        <message>
+            <source>After pass %1, the leader decides.</source>
+            <translation>Sau lượt %1, leader quyết định.</translation>
+        </message>
+        <message>
+            <source>About review passes</source>
+            <translation>Về số lượt review</translation>
+        </message>
+        <message>
+            <source>Findings become a PR comment; the board keeps the verdict and link. Without a PR, they stay on the board.</source>
+            <translation>Góp ý thành bình luận trên PR; bảng giữ kết luận và liên kết. Không có PR thì góp ý ở trên bảng.</translation>
+        </message>
+        <message>
+            <source>Findings stay on the task.</source>
+            <translation>Góp ý nằm trong task.</translation>
+        </message>
+        <message>
+            <source>About members</source>
+            <translation>Về thành viên</translation>
+        </message>
+        <message>
+            <source>About context limits</source>
+            <translation>Về giới hạn context</translation>
+        </message>
+        <message>
+            <source>With a limit, the leader and reviewers compact after a turn that ends above it: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.</source>
+            <translation>Khi có giới hạn, leader và reviewer compact sau lượt kết thúc trên mức đó: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt mức sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
+        </message>
+        <message>
+            <source>Native: no team limit, only each conversation's Auto-compact.</source>
+            <translation>Native: không có mức của team, chỉ có Auto-compact của từng hội thoại.</translation>
+        </message>
+        <message>
+            <source>Developers also start a new context after %1 turns, or after %2 minutes of rest when the context holds at least 50,000 tokens.</source>
+            <translation>Developer còn mở context mới sau %1 lượt, hoặc sau %2 phút nghỉ khi context có ít nhất 50,000 token.</translation>
+        </message>
+        <message>
+            <source>Reviewed tasks merge here; only you merge it onward.</source>
+            <translation>Task đã review merge vào đây; chỉ bạn merge tiếp.</translation>
+        </message>
+        <message>
+            <source>For the team page, updates and decisions.</source>
+            <translation>Cho trang team, cập nhật và quyết định.</translation>
+        </message>
+        <message>
+            <source>For the leader and the developers; a Claude reviewer stays read-only.</source>
+            <translation>Cho leader và developer; reviewer Claude luôn chỉ đọc.</translation>
+        </message>
+        <message>
+            <source>About permissions</source>
+            <translation>Về quyền</translation>
+        </message>
+        <message>
+            <source>Change it for one member in its conversation. A Codex reviewer needs Full access.</source>
+            <translation>Đổi cho một thành viên trong hội thoại của họ. Reviewer Codex cần Full access.</translation>
+        </message>
+        <message>
+            <source>After each task passes review.</source>
+            <translation>Sau khi task qua review.</translation>
+        </message>
+        <message>
+            <source>The team asks you before each merge.</source>
+            <translation>Team hỏi bạn trước mỗi lần merge.</translation>
+        </message>
+        <message>
+            <source>Then the team asks to continue.</source>
+            <translation>Hết lượt, team hỏi bạn.</translation>
+        </message>
+        <message>
+            <source>About automatic turns</source>
+            <translation>Về lượt tự động</translation>
+        </message>
+        <message>
+            <source>Plan with the leader first</source>
+            <translation>Lập kế hoạch với leader trước</translation>
+        </message>
+        <message>
+            <source>You agree on the plan before the leader creates tasks.</source>
+            <translation>Bạn chốt kế hoạch rồi leader mới tạo task.</translation>
+        </message>
+        <message>
+            <source>Off: a separate conversation writes the acceptance criteria.</source>
+            <translation>Tắt: một hội thoại khác viết tiêu chí nghiệm thu.</translation>
+        </message>
+        <message>
+            <source>Scheduled</source>
+            <translation>Hẹn giờ</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>Lặp lại</translation>
+        </message>
+        <message>
+            <source>Every day</source>
+            <translation>Mỗi ngày</translation>
+        </message>
+        <message>
+            <source>Weekly</source>
+            <translation>Hằng tuần</translation>
+        </message>
+        <message>
+            <source>Every N hours</source>
+            <translation>Mỗi N giờ</translation>
+        </message>
+        <message>
+            <source>Right now</source>
+            <translation>Ngay</translation>
+        </message>
+        <message>
+            <source>About the goal</source>
+            <translation>Về mục tiêu</translation>
+        </message>
+        <message>
+            <source>Review passes per PR</source>
+            <translation>Số vòng review mỗi PR</translation>
+        </message>
+        <message>
+            <source>Teams are for enterprise-scale work</source>
+            <translation>Team dành cho công việc quy mô enterprise</translation>
+        </message>
+        <message>
+            <source>Planning, several agents and reviews can use a lot of your time and tokens. For a small or quick task, use one conversation instead.</source>
+            <translation>Lập kế hoạch, chạy nhiều agent và review có thể tốn nhiều thời gian và token. Việc nhỏ, nhanh thì dùng một hội thoại thường.</translation>
+        </message>
+        <message>
+            <source>Minor findings</source>
+            <translation>Góp ý nhỏ</translation>
+        </message>
+        <message>
+            <source>Developers fix p2 findings without another pass</source>
+            <translation>Developer sửa góp ý p2, không cần review thêm lượt</translation>
+        </message>
+        <message>
+            <source>When a review finds only p2 or nit findings, the developer fixes them, checks the work again and the task is ready to merge. Any p0 or p1 finding still goes back to the reviewer.</source>
+            <translation>Khi review chỉ có góp ý p2 hoặc nit, developer sửa, tự kiểm tra lại rồi task sẵn sàng merge. Có góp ý p0 hoặc p1 thì vẫn quay lại reviewer.</translation>
+        </message>
+        <message>
+            <source>A developer fixes p2 findings and verifies them without another review pass.</source>
+            <translation>Developer sửa góp ý p2 và tự kiểm tra, không cần thêm lượt review.</translation>
+        </message>
+        <message>
+            <source>Every fix of review findings goes through another review pass.</source>
+            <translation>Mọi bản sửa góp ý đều qua thêm một lượt review.</translation>
         </message>
     </context>
 </TS>

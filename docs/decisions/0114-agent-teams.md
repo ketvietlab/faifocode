@@ -189,9 +189,10 @@ own mode, as before. A member's own Reviewer setting stays
 stored but does not run while it is on a team, and `session.reviewer.set` is refused
 with `team_member`. *Rejected*: a second review engine — it would drift from 0067.
 
-**Review rounds and where a team reviews (T-40, decided 2026-11-12).** Both are team
+**Review rounds and where a team reviews (T-40, decided 2026-11-12).** These are team
 settings, chosen in New team and changed in the team's Review settings (`team.create` and
-`team.update` take `max_rounds` and `review_place`):
+`team.update` take `max_rounds`, `review_place` and, since 2026-12-23 for `team.create`,
+`developer_fixes_minor`):
 
 - `max_rounds` is **1 to 5**, default 2 (T-53, 2026-11-12: the user asked for "Max
   review passes per PR" as a team setting; it was 1 or 2 under T-40). Any other value
@@ -225,8 +226,9 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   on the reviewed commit, any p0/p1 finding or a finding of unknown severity or impact
   still goes to the reviewer. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
-  `invalid_payload`; a change is logged in Updates.
-- A task takes both when it **enters a round** (`round_limit`, `review_place` on the
+  `invalid_payload`, by `team.create` before any member's conversation starts; a change is
+  logged in Updates. New team shows the same checkbox as the Review settings, on by default.
+- A task takes its rounds and place when it **enters a round** (`round_limit`, `review_place` on the
   task), so a change applies to tasks that enter review afterwards; a round in flight
   keeps what it started with. The place is `board` for a task without a pull request
   URL, and the review message and the history say so ("Reviewed on the board: the task
@@ -822,9 +824,11 @@ conversation never reaches that point.
   minutes) to 48.2% (over an hour). The reasons are tried in the order `task_changed`,
   `threshold`, `context_size`, `cache_cold`, and the first that holds is journaled.
   The size reason uses the last reported request's context size. Set
-  `context_reset_tokens` to a whole number from 0 to 10,000,000 through `team.update`.
-  The default is 150,000, which gives room before the observed 250,000-token tail,
-  and 0 disables the size reason. Both threshold modes support it.
+  `context_reset_tokens` to 0 or a whole number from 100,000 to 1,000,000 through
+  `team.create` or `team.update`. 0 is Native: it disables the size reason, here and for a
+  parked context (ADR 0142), and leaves the turns, the rest and the change of task. Both
+  threshold modes support it. Until 2026-12-23 every team had 150,000, which gives room
+  before the observed 250,000-token tail; see the limits by role below.
   The rule runs at team-initiated turn boundaries, so a single long turn can
   exceed the threshold. Ordinary conversations keep their native threads because
   this reset depends on team policy and a team briefing to restore working context.
@@ -858,12 +862,32 @@ conversation never reaches that point.
   backlog is summarised as "N older updates on tasks …, read them with `team_tasks`". Settings
   and wire (`context_reset*`) are unchanged and still govern the other roles. See
   [the batched delivery decision](2026-11-25-team-batched-delivery-and-leader-interrupt.md).
+- **Amended 2026-12-23 (T-14): each role has its own context limit.** Three team settings, all
+  in tokens and all 0 (Native, no team limit) or a whole number from 100,000 to 1,000,000:
+
+  | Setting | Role | At the limit | New team |
+  | --- | --- | --- | --- |
+  | `leader_compact_tokens` | leader | compacts after a turn that ends above it (ADR 0139) | 150,000 |
+  | `context_reset_tokens` | developers | starts fresh on a later wake (`context_size`) | 0 |
+  | `reviewer_compact_tokens` | reviewers | compacts after a turn that ends above it, while the task it reviews is unfinished | 0 |
+
+  A new team gets these defaults also from a client that sends none of them. A team saved
+  without a field reads it as 150,000, the limit every role had, never as Native.
+  `context_reset_tokens` once took any number up to 10,000,000: a saved value outside today's
+  range still counts and may be sent back unchanged. A change applies from the next check (the
+  end of a turn, or the next wake), never stops a running turn, and is one Update of kind
+  `context_reset` whose text and `data` give the old and the new values (`leader_tokens_*`,
+  `tokens_*` for the developers, `reviewer_tokens_*`, `turns_*`, `idle_minutes_*`, each `from`
+  and `to`).
 - The leader interrupts a member with `team_member_interrupt {member, text, reason}` (T-11,
   decision 3 of that document). The daemon refuses every other role, the leader itself, a
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
   does, but recorded as `turn.completed` with `reason: "leader"` and `stopped_by: "leader"`:
   the stall watcher and `cancelWait` treat it as a normal end, so the member's `team_wait`
-  stays, and its managed background jobs and their wakes are untouched. The message is
+  stays, and its managed background jobs and their wakes are untouched. That also holds for a
+  stop kept while the turn is starting and sent after `turn.started`, and for a compaction
+  (ADR 0139), which is a turn as well. A turn the user stops as
+  well counts as the user's Stop, whichever came first. The message is
   stored urgent, first in the member's next batch, and starts that turn at once (one
   automatic turn). Task history of the member's open tasks and Updates get `leader
   interrupted <member>: <reason>` (`member_interrupted`); worktree and task state do not
@@ -1160,16 +1184,23 @@ with; `team.create` sets it when every member runs on one provider. Updates
 `provider_set` and `provider_switched` record the change and each member's move.
 The phone sends the same request (ADR 0116 §4) and reads the results.
 
-`team.update` takes `context_reset` (`task_and_threshold`, `threshold` or `never`),
-`context_reset_turns` (0 or 4 to 100), `context_reset_idle_minutes` (0 or 5 to 1440),
-and `context_reset_tokens` (0 to 10,000,000). The team's document returns all four (§11).
-These settings can be changed through the local command. The phone's `team.update`
-is unchanged.
+`team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
+`context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,
+`context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);
+`team.update` also takes `context_reset` (`task_and_threshold`, `threshold` or `never`).
+Anything else is refused with `invalid_payload` and changes nothing. The team's document
+returns all six (§11). A daemon that takes the limits by role advertises
+`teams.context_limits/1`, so a client knows before it creates the first team. These are local
+commands. The phone's `team.create` and `team.update` are
+unchanged, so a phone creates a team with the defaults.
 
-`team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent) and
-`review_place` (`board` or `pull_request`; `board` when absent), and the team's document
-returns both (§2). These are local commands; the hosted service contract and the phone's
-`team.update` are unchanged, so a phone creates a team with two rounds on the board. The
+`team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent),
+`review_place` (`board` or `pull_request`; `board` when absent) and `developer_fixes_minor`
+(`true` or `false`; `true` when absent), and the team's document returns all three (§2). An
+engine from before 2026-12-23 ignores `developer_fixes_minor` in `team.create` and makes the
+team with it on; the team's Review settings then turn it off. These are local commands; the
+hosted service contract and the phone's `team.update` are unchanged, so a phone creates a team
+with two rounds on the board and developers closing minor findings. The
 phone's team summary carries `max_rounds` read-only (T-53, ADR 0116).
 
 Errors: `role_taken`, `role_required`, `team_full`, `last_developer`,

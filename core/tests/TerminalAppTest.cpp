@@ -1,6 +1,8 @@
 #include "terminal_app/SecureKeyboardEntry.h"
+#include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -29,6 +31,8 @@
 #include <QTimer>
 #include <QtTest>
 
+#include <algorithm>
+
 namespace faifocode {
 
 class TerminalAppTest final : public QObject {
@@ -39,6 +43,7 @@ class TerminalAppTest final : public QObject {
     void cleanup();
     void createsAndClosesTabs();
     void newTabsInheritAnUnsavedSchemePreview();
+    void editMenuOpensThePasteSettings();
     void drawsTheTabStripActions();
     void followsTheKitAppearance();
     void savesAndRestoresTheAppearance();
@@ -65,6 +70,7 @@ void TerminalAppTest::initTestCase() {
 
 void TerminalAppTest::cleanup() {
     QSettings().clear();
+    TerminalProfileStore::shared().reload();
     faifo::Appearance::instance().setZoom(1);
     faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
 }
@@ -78,7 +84,7 @@ void TerminalAppTest::createsAndClosesTabs() {
     QAction* newTabAction = nullptr;
     QAction* closeTabAction = nullptr;
     for (QAction* action : window.findChildren<QAction*>()) {
-        if (action->text() == QStringLiteral("New Tab")) {
+        if (action->objectName() == QStringLiteral("newTabAction")) {
             newTabAction = action;
         } else if (action->text() == QStringLiteral("Close Tab")) {
             closeTabAction = action;
@@ -94,6 +100,23 @@ void TerminalAppTest::createsAndClosesTabs() {
     closeTabAction->trigger();
     QCOMPARE(tabs->count(), 1);
     QCOMPARE(tabs->currentIndex(), 0);
+}
+
+void TerminalAppTest::editMenuOpensThePasteSettings() {
+    TerminalWindow window(QDir::tempPath());
+    window.show();
+    const auto actions = window.findChildren<QAction*>();
+    const auto found = std::find_if(actions.begin(), actions.end(), [](const QAction* action) {
+        return action->text() == QStringLiteral("Paste Settings…");
+    });
+    QVERIFY(found != actions.end());
+
+    (*found)->trigger();
+    auto* dialog = window.findChild<faifo::Dialog*>(QStringLiteral("pasteSettings"));
+    QVERIFY(dialog != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("askBeforeRiskyPaste")) != nullptr);
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("pasteLineLimit")) != nullptr);
+    dialog->accept();
 }
 
 void TerminalAppTest::drawsTheTabStripActions() {
@@ -209,6 +232,7 @@ void TerminalAppTest::usesTheSavedFontFamily() {
         QSKIP("No second fixed-pitch family is installed");
     }
     QSettings().setValue(QStringLiteral("terminal/fontFamily"), QStringLiteral(" %1 ").arg(family));
+    TerminalProfileStore::shared().reload(); // As at the app's next start.
     TerminalWindow window(QDir::tempPath());
     QCOMPARE(QFontInfo(window.currentTab()->view()->font()).family(), family);
 }
@@ -302,7 +326,7 @@ void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped() {
     int held = 0;
     SecureKeyboardEntry entry({[&held] { return ++held > 0; }, [&held] { return --held >= 0; }});
     entry.setOn(secure);
-    TerminalWindow window(QDir::tempPath(), {}, &entry);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
     window.show();
     entry.setTerminalActive(true);
     QCOMPARE(held, secure ? 1 : 0);

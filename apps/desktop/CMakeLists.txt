@@ -145,6 +145,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamGoal.h
     src/teams/TeamGoal.cpp
     src/teams/TeamDialogs.h
+    src/teams/TeamEnterpriseNotice.cpp
+    src/teams/TeamEnterpriseNotice.h
     src/teams/TeamPage.cpp
     src/teams/TeamPagePlanning.cpp
     src/teams/TeamPagePlanDocument.cpp
@@ -290,6 +292,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineWatch.cpp
     src/app/MachineSearch.cpp
     src/app/MachineSearchMatcher.cpp
     src/app/MainWindowMachineSearch.cpp
@@ -297,6 +300,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineWatch.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
     src/app/MainWindowRepositoryRemoval.cpp
@@ -398,13 +402,18 @@ target_link_libraries(faifocode_pro PRIVATE faifocode_desktop_shell faifocode_pr
     FaifoCodeCM::core)
 faifocode_enable_warnings(faifocode_pro)
 
-# On the shell library, so its tests draw the same lockup mark as the app.
+# On the shell library, so its tests draw the same logo as the app.
 qt_add_resources(faifocode_desktop_shell "faifocode_brand"
     PREFIX "/brand"
     BASE "${PROJECT_SOURCE_DIR}/assets/brand"
+    FILES "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
+)
+qt_add_resources(faifocode_desktop_shell "faifocode_logo"
+    PREFIX "/brand"
+    BASE "${PROJECT_SOURCE_DIR}/core/assets/brand"
     FILES
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-dark.svg"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-light.svg"
 )
 
 # Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.

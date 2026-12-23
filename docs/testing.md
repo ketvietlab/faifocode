@@ -270,10 +270,11 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 `faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
-macOS also runs two more tests: `faifocode_terminal_app_tests` and
-`faifocode_secure_keyboard_entry_tests` are built only on Apple platforms. The
-second counts fake secure input calls and never turns the real one on. Run the
-suite with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+macOS also runs `faifocode_terminal_app_tests`,
+`faifocode_terminal_profile_app_tests` and
+`faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms.
+The last one counts fake secure input calls and never turns the real one on. Run
+the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and
@@ -402,7 +403,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Theme selection store | `faifocode_theme_selection_tests` (Lite) | One-time migration, revisioned atomic commits, cross-process directory watcher updates, lock and config failure recovery |
 | Color scheme contract | `faifocode_color_scheme_tests` (Lite) | RGBA parsing, sparse/unknown-data round trips, structured diagnostics, embedded palette parity, deterministic resolution and locked atomic catalog lifecycle/fallback |
 | Editor features | `faifocode_editor_features_tests` | CM 0.2.0 commands in the Pro shell: recent and closed tabs, Save All, command palette, Spotlight files and back navigation, split view, search and replace in files, file format controls |
-| Links and file removal | `faifocode_path_links_tests` (Lite), `faifocode_owner_workspace_files_tests`, `faifocode_daemon_workspace_files_tests`, `faifocode_agent_updater_tests` | Junctions on Windows and folder symlinks elsewhere, root, nested, looping and broken: removal, copy and move leave targets alone; file index, device reads, owner writes and Git commands cannot leave a checkout through a link; a checkout opened through a link still works; a sidecar staging link that cannot be removed stops the update |
+| Links and file removal | `faifocode_path_links_tests` (Lite), `faifocode_owner_workspace_files_tests`, `faifocode_daemon_workspace_files_tests`, `faifocode_agent_updater_tests` | Junctions on Windows and folder symlinks elsewhere, root, nested, looping and broken: removal, copy and move leave targets alone; file index, device reads, owner writes and Git commands cannot leave a checkout through a link; a path through a link into a checkout still works, and a checkout replaced by a link after registration is refused until it is added again; a sidecar staging link that cannot be removed stops the update |
 | Lite editing commands | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_search_view_tests`, `faifocode_git_tests` (Lite) | Block comment toggle per language with the line-comment fallback, indent/outdent snapping to whole levels, copy line up/down, insert line above/below, save-time trim and final newline (Markdown keeps its line-break spaces), indentation detection and an explicit choice winning over it; the window reopens the last session's folder, tabs, active tab and carets, and Auto Save writes a changed file after a pause without the save-time trim; search globs with a leading `!` leave files out; Discard restores a tracked file from the index (the new-file Trash path is not exercised, to keep the user's Trash untouched) |
 | Lite editor, second round | `faifocode_editor_editing_tests`, `faifocode_lite_window_tests`, `faifocode_workspace_tests`, `faifocode_git_tests` (Lite) | Line comparison for the gutter's change bars (added, modified, deleted, CRLF, the edit limit) and the markers following typing; the staged copy as base, empty for a new file and none when ignored or outside; hot exit keeping a file's and an untitled tab's changes without a dialog; preview tabs replaced until edited or kept, and off when the option is; Explorer copy names, folder copies, refused moves, keyboard Copy/Cut/Paste through the system clipboard and drops; every keymap preset naming existing commands with no key on two commands (macOS keys on macOS) |
 | CM document modes | `faifocode_desktop_document_modes_tests` | Markdown defaults to Preview, floating mode control/menu synchronization, CM terminal search/clear/restart controls |
@@ -442,7 +443,9 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
 | Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
 | Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
-| Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh |
+| Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh; reported changes keep the selection, expansion and scroll position, and one that arrives during a listing is not lost |
+| Machine watch, window side (ADR 0144) | `faifocode_machine_watch_client_tests` | against a fake daemon: an unanswered `fs.watch` is sent again on the same connection and the full read still follows it once; a set larger than a frame falls back to Refresh and keeps the connection, and a smaller set is watched again |
+| Machine watch (ADR 0144) | `faifocode_owner_workspace_watch_tests` | a real watcher over a temporary checkout: edits, replacements, renames, commits, branch switches and folders made again are reported; a 3,000-file branch switch takes a few notices; ignored folders, `git status` and an idle checkout report nothing; an exhausted limit gives `watch_limit` or `limited`, and a single watch goes to the shown folder; a change made between reading an entry and watching it is reported, also seconds later, and an unchanged entry is not, unless the window reads everything anyway; a folder replaced while the inotify queue overflows is watched again, also when one inside it is replaced before it is (Linux only); an open file or shown folder behind a link follows it to another target, out of the checkout, back, and to a real folder in its place, and changes at the old target are no longer reported; a file and a folder are each checked for every way their path can change (becoming a link, a link becoming plain, another target, leaving the checkout, and a folder above moved, replaced or turned into a link), before the read, between the read and the request, and while watched (on Windows the folders above are changed only before the watch); a folder above that is replaced between two of the watches a request adds is followed (Linux and macOS); so is one that reaches the same file through another link, one whose link changed just before the window's next request, and one with `..` after a link in a link's target (Linux and macOS); nothing is reported from where a link in the checkout's place leads; only the asking connection gets notices, and its watches end with it; a client that stopped reading gets one notice when it reads again; Control v2 is refused. Writes to files that are not open are checked on Linux only |
 | Workspace boundary | `faifocode_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `faifocode_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
 | Team worktree cleanup (T-23, ADR 0114 §10) | `faifocode_team_storage_tests`, `faifocode_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
 | Team worktree through review (ADR 0140) | `faifocode_team_storage_tests` | daemon: an open pull request under review keeps its task's worktree and points the reviewer at it; a merged pull request removes it as actor `daemon` through the cleanup run, after a turn running in it ends; a pull request closed without merging and a task the leader closes keep it; a worktree an open task shares is refused. Fake runtime over real folders; no provider |
@@ -491,7 +494,8 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Team without a reviewer (ADR 2026-12-14) | `faifocode_team_reviewers_tests`, `faifocode_team_store_tests`, `faifocode_team_protocol_tests`, `faifocode_team_agent_tools_tests`, `faifocode_team_dialogs_tests`, `faifocode_sidebar_teams_tests` | coordinator: the leader holds the one review slot, is sent the review where it is (no worktree move), its verdict moves the task and seals `leader_review`, the slot survives a restart; a joining reviewer takes the review in flight as the same round and the leader's late answer is ignored; the last reviewer leaving or deleted hands the reviews back without a pause; a leader on Codex without Full access keeps the last reviewer, refuses a team without one and leaves a deleted reviewer's team paused. Protocol: an empty `reviewers` creates the team, a Codex leader is refused before any conversation starts. Desktop: New team offers 0/1/2 reviewers, 0 sends an empty `reviewers`, disables the reviewer's agent and refuses a leader that cannot review; the last reviewer can leave |
 | Sidebar multiple selection | `faifocode_sidebar_multi_select_tests` | ⌘-click (Ctrl elsewhere) toggles and adds the open conversation, Shift-click takes the rows shown from the last one clicked, team branches included, a plain click or Escape clears, neither modifier click opens a conversation; a context menu on a selected row is the selection's, elsewhere it clears the selection. Delete leaves every leader, a selected team's conversations count once; Archive archives loose conversations and deletes a selected team with all its conversations and worktrees; the confirmation offers "Also delete worktrees with changes" only for teams and has nothing to accept while one runs; `removeLinkedWorktree` keeps a dirty worktree unless told to discard and never removes a main checkout |
 | Leader context overhead (ADR 2026-12-21) | `faifocode_leader_context_budget_tests`, `faifocode_team_digest_actor_tests`, `faifocode_team_agent_tools_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_agent_messaging_tests`, `faifocode_provider_handoff_tests` | synthetic input only: 40 leader turns, 36 digests, `tools/list` for each role and two screenshots, each part printed in bytes (`context-budget` lines) and held to a bound; to compare revisions, run the same test file on each. Digest: one routine line a task with the newest note and checks, no line of its own from a member's text, whole characters, every update opened again through `updates_before` after a restart, refused to other roles. Execution context: whole after a switch, a compaction, a failed turn and a restart, short otherwise. Images: `high` for a Codex leader, the sender's `original` kept, other roles and providers untouched, the stored original named, nothing sent again on the next turn or after a provider change |
-| Team context reset (ADR 0114 §11) | `faifocode_team_context_reset_tests` | coordinator with a fake runtime: task boundary for developers and reviewers, threshold for every role, `cache_cold` for every role (the idle and the 50,000-token size both needed, unknown size or turn end, `never`, an idle of 0, the older reasons first), `threshold` and `never`, a threshold of 0, a new thread adopted, `context_size` at and below the limit, custom and disabled limits, settings validated and kept, briefing within 4 KiB with multibyte truncation, deduplicated task file hints and criteria excerpts, and the leader's 20 open tasks; then the scripted fake providers: the leader's team turns start fresh past the threshold with the transcript note and briefing, user turns never do, a woken leader starts fresh with `cache_cold` on a fake clock timed from the end of a long turn, and a transcript that cannot be written keeps the thread; ADR 0142: a reviewer's context parked at a task change and resumed on return with its own turns counted; since 2026-12-09 a reviewer keeps one context per pull request (no turn, size or cold-cache reset under either policy, resumed past every rule for the same provider, every open task's context kept); not resumed for another provider, at the turn or size threshold or with a cold cache, at most four parked for open tasks, parked contexts stored and read back, the briefing's last review with six findings and the `git diff` since, a provider handoff's context taking the next turn's task (a review that comes back is not a new task), parked contexts kept when a new thread is adopted, and through the daemon a developer, on Codex and on Cursor, that returns to T-1 resumes T-1's thread with `session.context_resumed` and the note (Cursor loads it by name, never a fresh thread in another worktree); `faifocode_team_flow_tests` checks end to end that a blocked question wakes the idle leader at once and flushes a pending routine digest |
+| Team context reset (ADR 0114 §11) | `faifocode_team_context_reset_tests` | coordinator with a fake runtime: task boundary for developers and reviewers, threshold for every role, `cache_cold` for every role (the idle and the 50,000-token size both needed, unknown size or turn end, `never`, an idle of 0, the older reasons first), `threshold` and `never`, a threshold of 0, a new thread adopted, `context_size` at and below the limit, custom and disabled limits, the limits by role of a new team, of one saved before them and through `team.create`, one update with the old and new values, settings validated and kept, briefing within 4 KiB with multibyte truncation, deduplicated task file hints and criteria excerpts, and the leader's 20 open tasks; then the scripted fake providers: the leader's team turns start fresh past the threshold with the transcript note and briefing, user turns never do, a woken leader starts fresh with `cache_cold` on a fake clock timed from the end of a long turn, and a transcript that cannot be written keeps the thread; ADR 0142: a reviewer's context parked at a task change and resumed on return with its own turns counted; since 2026-12-09 a reviewer keeps one context per pull request (no turn, size or cold-cache reset under either policy, resumed past every rule for the same provider, every open task's context kept); not resumed for another provider, at the turn or size threshold or with a cold cache, at most four parked for open tasks, parked contexts stored and read back, the briefing's last review with six findings and the `git diff` since, a provider handoff's context taking the next turn's task (a review that comes back is not a new task), parked contexts kept when a new thread is adopted, and through the daemon a developer, on Codex and on Cursor, that returns to T-1 resumes T-1's thread with `session.context_resumed` and the note (Cursor loads it by name, never a fresh thread in another worktree); `faifocode_team_flow_tests` checks end to end that a blocked question wakes the idle leader at once and flushes a pending routine digest |
+| Read marker | `faifocode_read_marker_tests`, `faifocode_desktop_session_discovery_tests`, `faifocode_turn_acceptance_tests`, `faifocode_idle_compaction_tests` | scripted fake providers: a rename or background job state recorded before or after `session.mark_seen` leaves the conversation read, across a restart too; a result, failure, approval, agent message or unknown type does not; a late mark for one turn does not hide the next; the marker query seeks the primary key and is bounded |
 | Idle compaction (ADR 0139) | `faifocode_idle_compaction_tests`, `faifocode_daemon_push_signal_tests`, `faifocode_claude_credentials_settings_tests` | policy: 90% of a Claude 1-hour or assumed Codex 30-minute cache, never a 5-minute cache, other providers or developers, after a compaction or when turned off; refusals when lapsed, small, busy or without a thread; then the scripted fake providers on a fake clock: Claude at 54 minutes (not 53) with `/compact` and `compact: true`, a read conversation stays read, a short cache, a small context and a late timer left alone, Codex through `thread/compact/start` at 27 minutes, `agent.options.*` with revision conflicts, invalid input and the control v2 refusal, and an unfinished reviewer's current task compacts while a completed or switched task does not; no push signal for a compaction; the Settings checkbox applies with the daemon revision and shows a conflict |
 | Manual compaction (ADR 2026-12-21) | `faifocode_manual_compaction_tests`, `faifocode_idle_compaction_tests`, `faifocode_desktop_daemon_client_tests`, `faifocode_provider_transcript_tests`, `faifocode_provider_compatibility_tests`, `faifocode_agent_tests` | scripted fake providers on a fake clock. Codex and Claude: the same thread, generation, provider and context revision, a repeated request compacts once, no-op reported as not compacted, failure, Stop, every refusal with its reason, a team leader in a Git checkout (also while it moves) alone and against the post-turn compaction, a waiting reply kept, and a manual request just before the idle one or at the end of a leader's large turn compacts once. Copilot and Antigravity: the advertised command as one text block, refused when absent, differently named, withdrawn or after the agent stopped, failure and Stop. Desktop with a real daemon: the composer's `/compact` for every provider, the wording of its end and the next message; the slash menu follows the conversation's agent. No provider quota |
 | Held-message Desktop release (#130) | `faifocode_agent_messaging_tests`, `faifocode_provider_transcript_tests`; Agent Workspace `heldMessageRequiresExplicitClickAndFencesDuplicates` | scoped authorization, all three guards, whole-batch validation, busy receiver, agent/remote refusal, expiry/deletion/generation fences, command replay, recovery before/after the durable input, explicit click/retry and typed notice projection; fake providers only |
@@ -657,7 +661,14 @@ geometry cases cover two columns at 1280 × 900 and 1024 × 420, a single column
 and keyboard access through both columns. Existing cases resize and zoom the
 open dialog through 100%, 125% and 150%. `faifocode_team_goal_form_tests` covers
 mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`
-covers language behavior. No provider or real team is started. Add member's Number of
+covers language behavior. No provider or real team is started. The notice at the top (what a
+team is for) is checked for its place, its text for a screen reader, every line shown at each
+zoom, and that Create needs no acknowledgement. `faifocode_team_review_settings_tests` covers
+the review rows New team shares with Review…: `developer_fixes_minor` sent on, off and on
+again, then read back by Review…; `faifocode_team_protocol_tests` covers `team.create` with it
+true, false, absent and of another type. For PNGs of both dialogs in light and dark at 100%
+and 150%, set `FAIFOCODE_TEAM_REVIEW_CAPTURE` to a local directory and run
+`faifocode_team_review_settings_tests captureForReview`. Add member's Number of
 developers (T-4) is covered there too: the count offered, the prefilled names and lanes,
 rows kept when the count changes, refused duplicates and the `developers` payload;
 `faifocode_team_protocol_tests` covers the daemon side (one change, refusals before any
@@ -708,8 +719,9 @@ intermediate counter resets, and read-only journal access.
 For Agent Team post-turn compaction (ADR 0139), run the idle compaction,
 turn acceptance, context harness, Team context reset, push signal and Claude
 sidecar suites in addition to the Team token matrix. The Codex and Claude
-fixtures exercise 149,999, 150,000 and 150,001 context tokens. They also
-exercise missing or stale occupancy, unsuccessful outcomes, native
+fixtures exercise 149,999, 150,000 and 150,001 context tokens, and each role
+below, above and without its team's own limit, also one changed during a turn.
+They also exercise missing or stale occupancy, unsuccessful outcomes, native
 compaction, the idle timer, review task changes, queued agent messages, a live
 background task, a daemon host restart and compaction failure. The Git-backed
 Codex leader fixture verifies that checkout preparation resumes the candidate
@@ -855,6 +867,18 @@ The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
 automatic-turn accounting. Shared daemon headers retain the full Pro checks.
 
+Messages to a turn that is being stopped are checked in `faifocode_team_agent_tools_tests`
+with the fake Claude provider: the leader's interrupt message and urgent or normal messages
+sent before the provider ends the turn go to the next turn, in order and once, and none is
+steered into the stopping turn. The cases read the next turn's own prompt, because the
+provider log also holds a steer the provider refused.
+A provider that refuses the stop (fake Claude and fake Codex) keeps its turn: what waited and
+the next urgent message steer that turn, and a later stop still ends it.
+`faifocode_session_host_reply_lifetime_tests` covers several stops of one turn, answered in
+either order or after their turn. A stop kept while the turn starts holds urgent messages until
+the provider has refused that one too, keeps who asked for it, and ends with its turn. The
+same holds for a compaction: only the user's stop of it ends the member's `team_wait`.
+
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
 documented command names a target or test that no CMake file defines. The
@@ -980,7 +1004,10 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index.
+View show the SSH checkout, diff the saved file, stage it and commit the index. Files
+edited, renamed, removed and committed by a shell, and a branch switch, appear
+without Refresh, unsaved text is kept, and a restarted daemon is read once and
+watched again.
 Discard refuses a file edited after it was shown, then restores it. Search
 finds saved files and a tab's unsaved text with each option and opens a match at its
 line, Replace All saves on the machine and names a file it could not save, Quick Open
@@ -1249,8 +1276,10 @@ one and ten idle shells. On a machine that other work shares, use
 `benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
 ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
 marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
-stop and ask the owner; do not merge or start dependent work. Workloads, columns and options
-are in `benchmarks/README.md`.
+stop and ask the owner; do not merge or start dependent work. Only when the runs of an idle
+workload differ by more than 7% CPU, judge it by instructions and wakeups instead: neither may
+exceed the variation of the baseline's runs (owner's decision, 2026-12-23). Workloads, columns
+and options are in `benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 
@@ -2900,6 +2929,11 @@ test output.
 What the daemon tests learned about Windows, for the next fixture:
 
 - A test that edits the Python source of a fixture edits `scriptSourcePath()`, not the launcher.
+- A blocking `QLocalSocket` client reads what the socket already holds before it calls
+  `waitForReadyRead()`. When Windows reports the reply before the write,
+  `waitForBytesWritten()` takes the reply off the pipe, and `waitForReadyRead()` then waits for
+  bytes that never come. The MCP server sat out its 30 s limit this way and sent the request
+  again. `AgentMcpPipeTest` (Windows only) forces that order.
 - A test that connects again after the daemon refused a client uses a new `QLocalSocket`, not the
   aborted one: on Windows, an aborted `QLocalSocket` that reconnects at once connects but never gets
   a reply, while a new object against the same server does (3 of 3 runs hang when reused, 0 of 4
@@ -3077,10 +3111,12 @@ check of `SettingsStoragePageTest`, and layout checks that depend on text metric
 (`SettingsStoragePageTest` narrow width, `SidebarTeamsTest` list width at 180 px,
 `TeamPageTest::longContentStaysInsideThePage`, two `TeamDialogsTest` tests,
 `RemoteControlViewTest` intro and sign-in font checks, `MachineEndToEndTest` picker label). These
-layout checks need a look on a real Windows desktop. Not diagnosed:
-`DesktopSessionDiscoveryTest::discoversAnotherClientThroughRealDaemon` (the unread marker is not
-set reliably after a quick select and select back). `faifocode_team_translation_catalog_tests` is
-registered wherever a Python 3 interpreter is found.
+layout checks need a look on a real Windows desktop.
+`DesktopSessionDiscoveryTest::discoversAnotherClientThroughRealDaemon` was also listed here: the
+daemon journaled `session.renamed` just before it handled the read marker, which then stayed one
+event short. The daemon now covers that order (`faifocode_read_marker_tests`, which also passes on
+Windows); the test itself still skips there and has not been run on Windows with the fix.
+`faifocode_team_translation_catalog_tests` is registered wherever a Python 3 interpreter is found.
 
 ## English chrome and multilingual team content (T30)
 

@@ -7,13 +7,17 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
 #if defined(Q_OS_WIN)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+
+#include <cstdio>
 #endif
 
 namespace faifocode {
@@ -183,6 +187,129 @@ class PtyBackendTest final : public QObject {
     }
 #endif
 
+    void runsTheLaunchCommandWithItsEnvironment() {
+        PtyProcess process;
+        QByteArray output;
+        connect(&process, &PtyProcess::outputReceived, this,
+                [&output](const QByteArray& bytes) { output.append(bytes); });
+        QSignalSpy exitSpy(&process, &PtyProcess::exited);
+#if defined(Q_OS_WIN)
+        const QString shellName =
+            QFileInfo(qEnvironmentVariable("SHELL")).completeBaseName().toLower();
+        const QString command =
+            shellName == QLatin1String("cmd")
+                ? QStringLiteral("echo [%KP_VALUE%] \"two words\"& exit 3")
+                : QStringLiteral("echo \"[$env:KP_VALUE]\" '\"two words\"'; exit 3");
+#else
+        const QString command = QStringLiteral("echo \"[$KP_VALUE]\" '\"two words\"'; exit 3");
+#endif
+        // Everything after the first = is the value.
+        process.setLaunch({command, {QStringLiteral("KP_VALUE=a=b c")}});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 3);
+        QVERIFY2(output.contains("[a=b c]"), output.constData());
+        QVERIFY2(output.contains("\"two words\""), output.constData());
+
+        // The next start uses what was set last: the plain shell again.
+        output.clear();
+        process.setLaunch({});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        process.send(QByteArray("exit 4") + kNewline);
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 4);
+    }
+
+#if !defined(Q_OS_WIN)
+    void passesAccentedLettersUnchanged() {
+        PtyProcess process;
+        QByteArray output;
+        connect(&process, &PtyProcess::outputReceived, this,
+                [&output](const QByteArray& bytes) { output.append(bytes); });
+        QSignalSpy exitSpy(&process, &PtyProcess::exited);
+        // One code point for the letter with its accent (NFC), as a keyboard types it.
+        const QString text = QStringLiteral("ch\u00e0o");
+        process.setLaunch({QStringLiteral("printf '<%s>[%s]' '%1' \"$KP_VALUE\"").arg(text),
+                           { QStringLiteral("KP_VALUE=") + text }});
+        QVERIFY(process.start(QDir::tempPath(), 24, 80));
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 30000);
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 0);
+        QVERIFY2(output.contains("<ch\xc3\xa0o>"), output.toHex(' ').constData());
+        QVERIFY2(output.contains("[ch\xc3\xa0o]"), output.toHex(' ').constData());
+    }
+#endif
+
+#if defined(Q_OS_WIN)
+    void keepsQuotesAndBackslashesInTheLaunchCommand_data() {
+        QTest::addColumn<QString>("shell");
+        QTest::addColumn<QString>("command");
+        QTest::addColumn<QString>("expected");
+
+        // A quote after a backslash, a double backslash and a backslash before other text.
+        const QString text = QStringLiteral(R"(["a\" b\\c C:\d\])");
+        const QString cmd = qEnvironmentVariable("COMSPEC");
+        QTest::newRow("cmd") << cmd << QStringLiteral("echo %1& echo [%KP_VALUE%]").arg(text)
+                             << text;
+        QTest::newRow("cmd, last backslash")
+            << cmd << QStringLiteral("echo [%KP_VALUE%]& echo KP_END\\")
+            << QStringLiteral("KP_END\\");
+
+        const QString powerShell = QStandardPaths::findExecutable(QStringLiteral("powershell.exe"));
+        QTest::newRow("PowerShell")
+            << powerShell << QStringLiteral("Write-Output '%1' \"[$env:KP_VALUE]\"").arg(text)
+            << text;
+        QTest::newRow("PowerShell, last backslash")
+            << powerShell << QStringLiteral("Write-Output \"[$env:KP_VALUE]\" KP_END\\")
+            << QStringLiteral("KP_END\\");
+
+        // Not the bash.exe in PATH, which can be the one that starts WSL.
+        const QString bash =
+            qEnvironmentVariable("ProgramFiles") + QStringLiteral("/Git/bin/bash.exe");
+        QTest::newRow("Git Bash") << bash
+                                  << QStringLiteral("printf '%s\\n' '%1' \"[$KP_VALUE]\"").arg(text)
+                                  << text;
+        QTest::newRow("Git Bash, last backslash")
+            << bash << QStringLiteral("echo \"[$KP_VALUE]\"; echo KP_END\\\\")
+            << QStringLiteral("KP_END\\");
+
+        // This program as the shell: main() prints the command it was given.
+        const QString probe = QCoreApplication::applicationFilePath();
+        QTest::newRow("native shell") << probe << text << text;
+        QTest::newRow("native shell, last backslash")
+            << probe << QStringLiteral("KP_END\\") << QStringLiteral("KP_END\\");
+    }
+
+    void keepsQuotesAndBackslashesInTheLaunchCommand() {
+        QFETCH(QString, shell);
+        QFETCH(QString, command);
+        QFETCH(QString, expected);
+        if (!QFileInfo(shell).isFile()) {
+            QSKIP("This shell is not installed.");
+        }
+        const QByteArray previousShell = qgetenv("SHELL");
+        const auto restoreShell = qScopeGuard([&] { qputenv("SHELL", previousShell); });
+        qputenv("SHELL", shell.toLocal8Bit());
+
+        PtyProcess process;
+        QByteArray output;
+        connect(&process, &PtyProcess::outputReceived, this,
+                [&output](const QByteArray& bytes) { output.append(bytes); });
+        QSignalSpy exitSpy(&process, &PtyProcess::exited);
+        const QString value = QStringLiteral(R"(v "q\" \w)");
+        const QString entry = QStringLiteral("KP_VALUE=") + value;
+        process.setLaunch({command, { entry }});
+        QVERIFY(process.start(QDir::tempPath(), 24, 200));
+        QTRY_COMPARE_WITH_TIMEOUT(exitSpy.count(), 1, 60000);
+
+        // A window title can name the command, so only the text the shell printed counts.
+        static const QRegularExpression title(QStringLiteral("\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)"));
+        const QString printed = QString::fromLocal8Bit(output).remove(title);
+        QVERIFY2(printed.contains(expected), output.constData());
+        QVERIFY2(printed.contains(QLatin1Char('[') + value + QLatin1Char(']')), output.constData());
+        QCOMPARE(exitSpy.takeFirst().at(0).toInt(), 0);
+    }
+#endif
+
     void rejectsMissingWorkingDirectory() {
         PtyProcess process;
         QSignalSpy errorSpy(&process, &PtyProcess::errorOccurred);
@@ -196,5 +323,21 @@ class PtyBackendTest final : public QObject {
 } // namespace
 } // namespace faifocode
 
-QTEST_MAIN(faifocode::PtyBackendTest)
+int main(int argc, char* argv[]) {
+#if defined(Q_OS_WIN)
+    // Started as a shell by keepsQuotesAndBackslashesInTheLaunchCommand().
+    if (argc >= 3 && qstrcmp(argv[1], "-i") == 0 && qstrcmp(argv[2], "-c") == 0) {
+        for (int index = 3; index < argc; ++index) {
+            std::printf("%s\n", argv[index]);
+        }
+        std::printf("[%s]\n", qgetenv("KP_VALUE").constData());
+        return 0;
+    }
+#endif
+    QCoreApplication application(argc, argv);
+    faifocode::PtyBackendTest test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "PtyBackendTest.moc"

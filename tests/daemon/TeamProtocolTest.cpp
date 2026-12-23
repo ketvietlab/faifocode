@@ -170,6 +170,43 @@ class TeamProtocolTest final : public QObject {
                  QStringLiteral("en"));
     }
 
+    // Whether developers close minor findings themselves comes with team.create, checked as
+    // team.update checks it: true or false, on when absent, and nothing else starts a member.
+    void developersFixMinorFindingsAsTheTeamWasCreated() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto createWith = [&](const QJsonValue& value) {
+            QJsonObject payload{{"repository", fixture.directory.path()},
+                                {"name", "Checkout " + QString::number(sessions(fixture))},
+                                {"merge_policy", "leader"},
+                                {"plan", plan()}};
+            if (!value.isUndefined())
+                payload.insert("developer_fixes_minor", value);
+            return command(fixture, "team.create", payload);
+        };
+        for (const QJsonValue& bad :
+             {QJsonValue("false"), QJsonValue(0), QJsonValue(1), QJsonValue(QJsonValue::Null),
+              QJsonValue(QJsonObject{}), QJsonValue(QJsonArray{})}) {
+            const QJsonObject refused = createWith(bad);
+            QVERIFY(!refused.value("ok").toBool());
+            QCOMPARE(refused.value("error_code").toString(), QStringLiteral("invalid_payload"));
+            QCOMPARE(refused.value("error_message").toString(),
+                     QStringLiteral("developer_fixes_minor is true or false."));
+        }
+        QCOMPARE(sessions(fixture), 0);
+        const QList<QPair<QJsonValue, bool>> cases{
+            {QJsonValue(QJsonValue::Undefined), true}, {true, true}, {false, false}};
+        for (const auto& [value, expected] : cases) {
+            const QJsonObject made = createWith(value);
+            QVERIFY2(made.value("ok").toBool(), qPrintable(made.value("error_message").toString()));
+            const QJsonObject created = made.value("team").toObject();
+            QCOMPARE(created.value("developer_fixes_minor"), QJsonValue(expected));
+            const QJsonObject read = command(fixture, "team.get", {{"team_id", created["id"]}});
+            QCOMPARE(read.value("team").toObject().value("developer_fixes_minor"),
+                     QJsonValue(expected));
+        }
+    }
+
     void everyPageOfUpdatesSaysWhetherAnOlderOneFollows() {
         Fixture fixture;
         QVERIFY(fixture.open());
@@ -224,6 +261,8 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!protocol::features(0).contains("teams.planning/1"));
         QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_pr/1"));
+        QVERIFY(protocol::features(1).contains("teams.context_limits/1"));
+        QVERIFY(!protocol::features(0).contains("teams.context_limits/1"));
     }
 
     // Planning is the leader's pull request (ADR 2026-12-14): the Markdown plan is read-only,
