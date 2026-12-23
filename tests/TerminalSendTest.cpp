@@ -14,7 +14,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
-#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QQuickItem>
@@ -167,18 +166,14 @@ class TerminalSendTest final : public QObject {
         send();
         if (QTest::currentTestFailed())
             return;
-        const auto shows = [this](const QString& text) {
-            for (const auto* label : picker()->findChildren<QLabel*>())
-                if (label->text().contains(text))
-                    return true;
-            return false;
-        };
         const bool restoring = window_->findChild<AgentSessionManager*>()->isRestoring();
-        QVERIFY(shows(restoring ? QStringLiteral("Loading conversations")
-                                : QStringLiteral("No conversations yet")));
+        QCOMPARE(picker()->emptyTitle(), restoring ? QStringLiteral("Loading conversations…")
+                                                   : QStringLiteral("No conversations yet"));
         // One that arrives while the list is empty appears in it.
         discover("one", first_, "4821", "Fix the filter");
-        QTRY_VERIFY(!shows(QStringLiteral("conversations")));
+        QTRY_COMPARE(picker()->emptyTitle(), QStringLiteral("No matching conversations"));
+        QCOMPARE(picker()->commandPalette()->groups().size(), 1);
+        QCOMPARE(picker()->commandPalette()->groups().constFirst().items.size(), 1);
     }
 
     void bothTerminalsOfferBoth() {

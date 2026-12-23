@@ -28,6 +28,7 @@ class SpotlightDialog final : public QWidget {
     // search over files and Atlases.
     void setTexts(const QString& placeholder, const QString& emptyTitle,
                   const QString& emptyMessage);
+    [[nodiscard]] QString emptyTitle() const { return emptyTitle_; }
     void setEntries(const QVector<SpotlightEntry>& entries);
     void setQuery(const QString& query);
     [[nodiscard]] faifo::CommandPalette* commandPalette() const { return palette_; }

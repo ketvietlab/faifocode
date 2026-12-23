@@ -59,6 +59,13 @@ QStringList savedFiles() {
     return found;
 }
 
+// Opens a conversation in the composer, as the window does.
+void openConversation(AgentWorkspaceView& view, const QString& path, const QString& id) {
+    view.setActivePath(path);
+    view.setConversations(
+        {QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("active"), true}}});
+}
+
 QString pathOf(const QVariant& attachment) {
     return attachment.toMap().value(QStringLiteral("path")).toString();
 }
@@ -85,11 +92,9 @@ struct Composer final {
                    const bool running) { view.setSessionState(title, status, running); });
         manager.activate(path);
         view.setAgentAvailable(true);
-        view.setActivePath(path);
-        view.resetMessages({}, scope());
+        openConversation(view, path, id());
     }
     [[nodiscard]] QString id() const { return manager.activeConversationId(path); }
-    [[nodiscard]] QString scope() const { return path + QLatin1Char(':') + id(); }
     [[nodiscard]] QString file(const char* name) const {
         return folder.filePath(QString::fromLatin1(name));
     }
@@ -319,25 +324,26 @@ class TerminalAttachmentTest final : public QObject {
         {
             AgentWorkspaceView view;
             QCOMPARE(view.attachTerminalText(path, QStringLiteral("c1"), content), QString());
-            view.setActivePath(path);
-            view.resetMessages({}, path + QStringLiteral(":c1"));
+            openConversation(view, path, QStringLiteral("c1"));
             QCOMPARE(view.attachments().size(), 1);
             QCOMPARE(view.attachments().constFirst().toMap().value(QStringLiteral("title")),
                      content.title);
         }
-        QSettings().sync();
-        QFile settings(QSettings().fileName());
-        QVERIFY(settings.open(QIODevice::ReadOnly));
-        const QByteArray stored = settings.readAll();
-        QVERIFY(stored.contains("composerAttachmentDrafts"));
-        QVERIFY(!stored.contains("hunter2"));
+        QSettings settings;
+        settings.beginGroup(QStringLiteral("agent/composerAttachmentDrafts"));
+        QCOMPARE(settings.childKeys().size(), 1);
+        const QVariantList stored = settings.value(settings.childKeys().constFirst()).toList();
+        QCOMPARE(stored.size(), 1);
+        const QVariantMap draft = stored.constFirst().toMap();
+        QVERIFY(!pathOf(draft).isEmpty());
+        for (const QVariant& value : draft)
+            QVERIFY(!value.toString().contains(QStringLiteral("hunter2")));
         // A new start finds the draft; its file is no orphan, one without a draft is.
         const QString orphan = pathOf(terminal_attachment::save(content));
         terminal_attachment::removeOrphans();
         QVERIFY(!QFile::exists(orphan));
         AgentWorkspaceView restored;
-        restored.setActivePath(path);
-        restored.resetMessages({}, path + QStringLiteral(":c1"));
+        openConversation(restored, path, QStringLiteral("c1"));
         QCOMPARE(restored.attachments().size(), 1);
         const QString kept = pathOf(restored.attachments().constFirst());
         QCOMPARE(restored.terminalAttachmentText(kept), QStringLiteral("body"));
