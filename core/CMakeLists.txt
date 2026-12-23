@@ -593,6 +593,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/SecureKeyboardEntry.cpp
+        src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TabLabel.cpp
         src/terminal_app/TabLabel.h
         src/terminal_app/TabLocations.cpp
@@ -625,6 +627,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
             FaifoCodeCM::git
             FaifoCodeCM::terminal_ui
             FaifoCodeCM::ui
+        PRIVATE
+            "-framework Carbon" # EnableSecureEventInput
     )
     faifocode_enable_warnings(faifocode_terminal_app_ui)
 
@@ -1067,8 +1071,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
         faifocode_enable_warnings(faifocode_terminal_app_tests)
         faifocode_cm_add_test(faifocode_terminal_app_tests faifocode_terminal_app_tests)
-        set_tests_properties(faifocode_terminal_app_tests PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        add_executable(faifocode_secure_keyboard_entry_tests tests/SecureKeyboardEntryTest.cpp)
+        target_link_libraries(faifocode_secure_keyboard_entry_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_secure_keyboard_entry_tests)
+        faifocode_cm_add_test(faifocode_secure_keyboard_entry_tests
+            faifocode_secure_keyboard_entry_tests
+        )
+        set_tests_properties(faifocode_terminal_app_tests faifocode_secure_keyboard_entry_tests
+            PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
         add_executable(faifocode_terminal_pane_tree_tests tests/TerminalPaneTreeTest.cpp)

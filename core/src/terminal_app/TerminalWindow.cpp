@@ -3,6 +3,7 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
@@ -51,9 +52,11 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
 } // namespace
 
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
-                               const QString& profileId, QWidget* parent)
+                               const QString& profileId, SecureKeyboardEntry* secureEntry,
+                               QWidget* parent)
     : QMainWindow(parent), tabs_(new QTabWidget(this)),
-      locations_(new TabLocations(tabs_, TabLocations::sharedReader(), this)) {
+      locations_(new TabLocations(tabs_, TabLocations::sharedReader(), this)),
+      secureEntry_(secureEntry) {
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumSize(480, 280);
     resize(920, 580);
@@ -81,7 +84,11 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
                             static_cast<QWidget*>(clear), static_cast<QWidget*>(restart)}) {
         actionsLayout->addWidget(button);
     }
-    // Only while a pane is zoomed: it says that others are hidden and brings them back.
+    if (secureEntry_ != nullptr) {
+        createSecureEntryIndicator(actions);
+    }
+    // Only while a pane is zoomed: it says that others are hidden and brings them back. It goes
+    // before the Secure Keyboard Entry lock, which so keeps its place.
     showAllPanes_ = new faifo::Button({}, faifo::ButtonVariant::Secondary, actions);
     showAllPanes_->setObjectName(QStringLiteral("showAllPanesButton"));
     showAllPanes_->setControlSize(faifo::ControlSize::Small);
@@ -152,6 +159,46 @@ void TerminalWindow::closeEvent(QCloseEvent* event) {
         delete page;
     }
     QMainWindow::closeEvent(event);
+}
+
+void TerminalWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    if (secureEntry_ != nullptr) {
+        secureEntry_->refreshTerminalActive();
+    }
+}
+
+void TerminalWindow::hideEvent(QHideEvent* event) {
+    QMainWindow::hideEvent(event);
+    if (secureEntry_ != nullptr) {
+        secureEntry_->refreshTerminalActive();
+    }
+}
+
+void TerminalWindow::createSecureEntryIndicator(QWidget* actions) {
+    auto* indicator =
+        new faifo::Button(QStringLiteral("Secure"), faifo::ButtonVariant::Secondary, actions);
+    indicator->setObjectName(QStringLiteral("terminalSecureIndicator"));
+    indicator->setControlSize(faifo::ControlSize::Small);
+    indicator->setIcon(faifo::Icons::icon(QStringLiteral("lock")));
+    indicator->setAccessibleName(QStringLiteral("Secure Keyboard Entry is on"));
+    indicator->setToolTip(QStringLiteral("Secure Keyboard Entry is on. Other apps cannot read "
+                                         "what you type here or type into the terminal."));
+    // A click must not take the keyboard from the shell.
+    indicator->setFocusPolicy(Qt::TabFocus);
+    qobject_cast<QHBoxLayout*>(actions->layout())->insertWidget(0, indicator);
+    connect(indicator, &QAbstractButton::clicked, this, &TerminalWindow::showSecureEntryHelp);
+
+    const auto refresh = [this, indicator] {
+        indicator->setVisible(secureEntry_->isOn() && !secureEntry_->hasFailed());
+    };
+    refresh();
+    connect(secureEntry_, &SecureKeyboardEntry::changed, indicator, refresh);
+    connect(secureEntry_, &SecureKeyboardEntry::changed, this, [this] {
+        if (secureEntry_->hasFailed() && isActiveWindow()) {
+            showStatus(QStringLiteral("macOS could not turn on Secure Keyboard Entry."));
+        }
+    });
 }
 
 void TerminalWindow::openTab(const QString& profileId) { addTab({}, {}, profileId); }

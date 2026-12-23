@@ -4,8 +4,11 @@
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
+//   --secure                        show Secure Keyboard Entry as on (look only)
+//   --app-menu                      draw the application menu into the screenshot
 //   --panes=<2|3>                   split the demo tab
 //   --zoomed                        zoom the focused pane
+//   --narrow                        shrink the window to its smallest size
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
 //   --menu=<name>                   open newWindowMenu, newTabMenu, newWorktreeTabMenu,
 //                                   tabProfileMenu or tabWorktreeMenu (the tab's own menu)
@@ -133,6 +136,11 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
                                         QStringLiteral("Save the window to <file> and exit."),
                                         QStringLiteral("file"));
+    const QCommandLineOption secure(QStringLiteral("secure"),
+                                    QStringLiteral("Show Secure Keyboard Entry as on."));
+    const QCommandLineOption appMenu(
+        QStringLiteral("app-menu"),
+        QStringLiteral("Draw the application menu into the screenshot."));
     const QCommandLineOption panes(QStringLiteral("panes"),
                                    QStringLiteral("Split the demo tab into 2 or 3 panes."),
                                    QStringLiteral("count"), QStringLiteral("1"));
@@ -158,8 +166,11 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, panes, zoomed, profile, menu, settings,
-                       scroll, worktrees, tab, tooltip, pasteQuestion, screenshot});
+    const QCommandLineOption narrow(QStringLiteral("narrow"),
+                                    QStringLiteral("Shrink the window to its smallest size."));
+    parser.addOptions({dark,    light,     zoom,   cwd,     demo,          find,      secure,
+                       appMenu, panes,     zoomed, profile, narrow,        menu,      settings,
+                       scroll,  worktrees, tab,    tooltip, pasteQuestion, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -199,6 +210,7 @@ int main(int argc, char* argv[]) {
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
+    window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
     auto* tabs = window->findChild<QTabWidget*>();
     if (parser.isSet(tab))
@@ -214,12 +226,16 @@ int main(int argc, char* argv[]) {
     }
     // After the window is laid out: a split needs the size of the pane it halves.
     QTimer::singleShot(
-        500, window, [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed)] {
+        500, window,
+        [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed),
+         small = parser.isSet(narrow)] {
             if (count > 1)
                 window->splitPane(Qt::Horizontal, extractDemoScript(QStringLiteral("server")));
             if (count > 2)
                 window->splitPane(Qt::Vertical, extractDemoScript(QStringLiteral("log")));
             window->currentPanes()->setZoomed(zoom);
+            if (small)
+                window->resize(window->minimumSize());
         });
     if (parser.isSet(settings))
         ProfilesWindow::showWindow(parser.value(settings));
@@ -243,15 +259,24 @@ int main(int argc, char* argv[]) {
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
-        QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
-            QWidget* shown = window;
-            for (QWidget* top : QApplication::topLevelWidgets())
-                if (qobject_cast<ProfilesWindow*>(top) != nullptr)
-                    shown = top;
-            if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
-                area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
-            QApplication::exit(capture(shown).save(file) ? 0 : 1);
-        });
+        QTimer::singleShot(
+            4000, window,
+            [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
+                QWidget* shown = window;
+                for (QWidget* top : QApplication::topLevelWidgets())
+                    if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                        shown = top;
+                if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
+                    area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
+                QPixmap image = capture(shown);
+                if (drawMenu) {
+                    QMenu* preview = window->applicationMenuPreview();
+                    preview->ensurePolished();
+                    preview->resize(preview->sizeHint());
+                    QPainter(&image).drawPixmap(QPoint(12, 44), preview->grab());
+                }
+                QApplication::exit(image.save(file) ? 0 : 1);
+            });
     }
     return QApplication::exec();
 }

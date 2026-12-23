@@ -1,5 +1,6 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/WorktreeMenu.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
@@ -220,6 +221,42 @@ class TerminalLocationAppTest final : public QObject {
         QCOMPARE(QApplication::clipboard()->text(), linked_);
         QVERIFY(panes->closePane(right));
         QCOMPARE(tabs->tabText(0), inMain);
+    }
+
+    void aLongLabelLeavesTheActionsInTheSmallestWindow() {
+        SecureKeyboardEntry entry({[] { return true; }, [] { return true; }});
+        entry.setOn(true);
+        TerminalWindow window(linked_, {}, {}, &entry);
+        window.resize(1000, 600);
+        window.show();
+        auto* tabs = window.findChild<QTabWidget*>();
+        QTRY_COMPARE(tabs->tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+        QVERIFY(window.currentPanes()->split(Qt::Horizontal) != nullptr);
+        window.currentPanes()->setZoomed(true);
+        window.resize(window.minimumSize());
+        QCoreApplication::processEvents();
+
+        // The strip scrolls instead of widening the window or running under the buttons.
+        QCOMPARE(window.size(), window.minimumSize());
+        const auto placed = [&window](const char* name) {
+            const auto* widget = window.findChild<QWidget*>(QLatin1String(name));
+            return widget != nullptr && widget->isVisible()
+                       ? QRect(widget->mapTo(&window, QPoint()), widget->size())
+                       : QRect();
+        };
+        const QRect actions = placed("terminalTabActions");
+        const QRect zoomed = placed("showAllPanesButton");
+        const QRect secure = placed("terminalSecureIndicator");
+        const QRect strip(tabs->tabBar()->mapTo(&window, QPoint()), tabs->tabBar()->size());
+        QVERIFY(actions.isValid() && zoomed.isValid() && secure.isValid());
+        QVERIFY(window.rect().contains(actions));
+        QVERIFY(actions.contains(zoomed) && actions.contains(secure));
+        QVERIFY(!zoomed.intersects(secure));
+        QVERIFY2(strip.right() < actions.left(),
+                 qPrintable(QStringLiteral("strip to %1, actions from %2")
+                                .arg(strip.right())
+                                .arg(actions.left())));
+        QVERIFY2(strip.width() >= 100, qPrintable(QString::number(strip.width())));
     }
 
     void typingWorksWhileGitHangs() {

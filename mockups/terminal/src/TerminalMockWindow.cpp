@@ -85,6 +85,20 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     for (QWidget* button : {static_cast<QWidget*>(newTab), static_cast<QWidget*>(find),
                             static_cast<QWidget*>(clear), static_cast<QWidget*>(restart)})
         actionsLayout->addWidget(button);
+    // While Secure Keyboard Entry is on, a labelled lock sits before the actions and opens the
+    // help.
+    auto* secure =
+        new faifo::Button(QStringLiteral("Secure"), faifo::ButtonVariant::Secondary, actions);
+    secure->setControlSize(faifo::ControlSize::Small);
+    secure->setIcon(faifo::Icons::icon(QStringLiteral("lock")));
+    secure->setAccessibleName(QStringLiteral("Secure Keyboard Entry is on"));
+    secure->setToolTip(QStringLiteral("Secure Keyboard Entry is on. Other apps cannot read "
+                                      "what you type here or type into the terminal."));
+    secure->setFocusPolicy(Qt::TabFocus);
+    secure->hide();
+    actionsLayout->insertWidget(0, secure);
+    secureIndicator_ = secure;
+    connect(secure, &QAbstractButton::clicked, this, &TerminalMockWindow::showSecureEntryHelp);
     // Only while a pane is zoomed: it says that others are hidden and brings them back.
     showAllPanes_ = new faifo::Button({}, faifo::ButtonVariant::Secondary, actions);
     showAllPanes_->setControlSize(faifo::ControlSize::Small);
@@ -198,6 +212,11 @@ void TerminalMockWindow::createMenus() {
     QAction* quit = add(file, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                         [] { QApplication::closeAllWindows(); });
     quit->setMenuRole(QAction::QuitRole);
+    quitAction_ = quit;
+    secureAction_ = file->addAction(QStringLiteral("Secure Keyboard Entry"));
+    secureAction_->setMenuRole(QAction::ApplicationSpecificRole);
+    secureAction_->setCheckable(true);
+    connect(secureAction_, &QAction::toggled, this, &TerminalMockWindow::setSecureKeyboardEntry);
 
     QMenu* edit = menuBar()->addMenu(QStringLiteral("&Edit"));
     add(edit, QStringLiteral("Copy"), QKeySequence::Copy,
@@ -287,8 +306,12 @@ void TerminalMockWindow::createMenus() {
     }
 
     QMenu* help = menuBar()->addMenu(QStringLiteral("&Help"));
+    QAction* secureHelp = help->addAction(QStringLiteral("About Secure Keyboard Entry"));
+    secureHelp->setMenuRole(QAction::NoRole);
+    connect(secureHelp, &QAction::triggered, this, &TerminalMockWindow::showSecureEntryHelp);
     QAction* about = help->addAction(QStringLiteral("About FaifoTerm"));
     about->setMenuRole(QAction::AboutRole);
+    aboutAction_ = about;
     connect(about, &QAction::triggered, this, [this] {
         QMessageBox box(this);
         box.setWindowTitle(QStringLiteral("About FaifoTerm"));
@@ -474,6 +497,35 @@ void TerminalMockWindow::applyTypography(faifocode::TerminalTab* tab) const {
 
 void TerminalMockWindow::showStatus(const QString& message) {
     faifo::Toast::showMessage(this, message);
+}
+
+void TerminalMockWindow::setSecureKeyboardEntry(bool on) {
+    secureAction_->setChecked(on);
+    secureIndicator_->setVisible(on);
+}
+
+QMenu* TerminalMockWindow::applicationMenuPreview() {
+    auto* menu = new QMenu(this);
+    menu->addAction(aboutAction_);
+    menu->addSeparator();
+    menu->addAction(secureAction_);
+    menu->addSeparator();
+    menu->addAction(quitAction_);
+    return menu;
+}
+
+void TerminalMockWindow::showSecureEntryHelp() {
+    QMessageBox box(this);
+    box.setWindowTitle(QStringLiteral("Secure Keyboard Entry"));
+    box.setText(QStringLiteral("Secure Keyboard Entry"));
+    box.setInformativeText(QStringLiteral(
+        "While it is on and a terminal window is active, other apps cannot read what you "
+        "type.\n\n"
+        "Screen-control and text-expansion tools cannot type into the terminal while it is on. "
+        "Input methods that watch the keyboard, instead of being a macOS input source, may stop "
+        "working too.\n\n"
+        "Turn it on or off with Secure Keyboard Entry in the FaifoTerm menu."));
+    box.exec();
 }
 
 // A tab and its window are named after the focused pane.

@@ -15,6 +15,7 @@ class Button;
 
 namespace faifocode {
 
+class SecureKeyboardEntry;
 class TabLocations;
 class TerminalPaneArea;
 class TerminalTab;
@@ -31,8 +32,11 @@ class TerminalWindow final : public QMainWindow {
 
   public:
     // An empty folder starts where the profile says; an empty profile id is the default profile.
+    // Without `secureEntry` (platforms that have no secure input) the window shows neither the
+    // Secure Keyboard Entry menu items nor its indicator. It must outlive the window.
     explicit TerminalWindow(const QString& workingDirectory, const QString& commandPath = {},
-                            const QString& profileId = {}, QWidget* parent = nullptr);
+                            const QString& profileId = {},
+                            SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
@@ -49,9 +53,13 @@ class TerminalWindow final : public QMainWindow {
 
   protected:
     void closeEvent(QCloseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
   private:
     void createMenus();
+    void createSecureEntryIndicator(QWidget* actions);
+    void showSecureEntryHelp();
     void createTabMenu();
     // Opens a tab in another worktree of the current tab's repository.
     void addWorktreeMenu(QMenu* parent, const QString& name);
@@ -82,6 +90,7 @@ class TerminalWindow final : public QMainWindow {
     QTabWidget* tabs_{nullptr};
     TabLocations* locations_{nullptr};
     faifo::Button* showAllPanes_{nullptr};
+    SecureKeyboardEntry* secureEntry_{nullptr};
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.
 };
