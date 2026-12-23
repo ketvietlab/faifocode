@@ -201,6 +201,8 @@ faifocode_enable_warnings(faifocode_workspace)
 add_library(FaifoCodeCM::workspace ALIAS faifocode_workspace)
 
 add_library(faifocode_terminal_core STATIC
+    src/terminal/PasteGuard.cpp
+    src/terminal/PasteGuard.h
     src/terminal/PtyBackend.h
     src/terminal/RunCommand.cpp
     src/terminal/RunCommand.h
@@ -225,6 +227,10 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/PasteQuestion.cpp
+    src/terminal/PasteQuestion.h
+    src/terminal/PasteSettingsForm.cpp
+    src/terminal/PasteSettingsForm.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -406,7 +412,7 @@ add_library(faifocode_settings_ui STATIC
     src/app/SettingsFontNames.h
 )
 target_link_libraries(faifocode_settings_ui PUBLIC Qt6::Widgets faifocode_editor faifocode_ui
-    PRIVATE faifocode_vscode_import faifocode_jetbrains_import)
+    PRIVATE faifocode_terminal_ui faifocode_vscode_import faifocode_jetbrains_import)
 target_include_directories(faifocode_settings_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -916,6 +922,14 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_run_command_tests)
     faifocode_cm_add_test(faifocode_run_command_tests faifocode_run_command_tests)
     set_tests_properties(faifocode_run_command_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(faifocode_paste_guard_tests tests/PasteGuardTest.cpp)
+    target_link_libraries(faifocode_paste_guard_tests PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
+    faifocode_enable_warnings(faifocode_paste_guard_tests)
+    faifocode_cm_add_test(faifocode_paste_guard_tests faifocode_paste_guard_tests)
+    set_tests_properties(faifocode_paste_guard_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 

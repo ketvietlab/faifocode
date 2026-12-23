@@ -17,9 +17,9 @@ class SettingsDialog;
 
 // Settings as a page of the window, as the mock draws it (mockups/qt SettingsScreen): the
 // heading with its shortcut, the section navigation, Appearance and Typography composed from
-// the dialog's own controls, and the dialog's Restore defaults below. Every change applies as
-// it is made (ADR 0103). Colours come from the kit's tokens for the current theme and lengths
-// follow the interface zoom. FaifoCode shows it as is; Pro adds its sections in
+// the dialog's own controls, Terminal's paste settings, and the dialog's Restore defaults below.
+// Every change applies as it is made (ADR 0103). Colours come from the kit's tokens for the current
+// theme and lengths follow the interface zoom. FaifoCode shows it as is; Pro adds its sections in
 // SettingsWorkspacePage.
 class SettingsWorkspace : public QWidget {
     Q_OBJECT
@@ -61,6 +61,7 @@ class SettingsWorkspace : public QWidget {
     void addNavigation(const QString& title, const QString& id);
     QWidget* createAppearance();
     QWidget* createTypography(const QString& interfaceFont);
+    QWidget* createTerminal();
     void showRow(int row);
     void applyAppearance();
 
