@@ -36,7 +36,7 @@ void CodexAppServer::callDaemonBackgroundTask(const QString& method, const QJson
         if (params.contains(key))
             payload.insert(key, params.value(key));
     const auto generation = found->generation;
-    daemon_->call(
+    requestDaemon(
         "session.task." + action, payload, sessionId, generation,
         [this, sessionId, generation, callback = std::move(callback)](const QJsonObject& result,
                                                                       const QString& error) {
