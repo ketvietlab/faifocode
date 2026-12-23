@@ -197,7 +197,7 @@ void MainWindow::rebuildWorktreeMenu() {
         action->setCheckable(true);
         action->setChecked(worktree.current);
         action->setEnabled(!action->isChecked() && !worktree.bare && !worktree.prunable);
-        action->setToolTip(worktree.path);
+        action->setToolTip(QDir::toNativeSeparators(worktree.path));
         connect(action, &QAction::triggered, this,
                 [this, path = worktree.path] { switchToWorktree(path); });
     }

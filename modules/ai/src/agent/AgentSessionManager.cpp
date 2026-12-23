@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "agent/AgentImageSend.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionState.h"
 #include "agent/ConversationWorktreeStore.h"
@@ -740,55 +741,55 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
             QStringLiteral("Worktree missing. Choose another worktree before sending a prompt."));
         return;
     }
+    if (const QString error = submitTo(session, prompt, options, attachments, {}); !error.isEmpty())
+        emit errorOccurred(error);
+}
+
+QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& prompt,
+                                      const QVariantMap& options, const QVariantList& attachments,
+                                      const ImageSendPtr& staged) {
     QString value = prompt.trimmed();
     if (value.isEmpty() && !attachments.isEmpty())
         value = QStringLiteral("Please review the attached files.");
     const QString displayPrompt = value;
     if (!session || value.isEmpty()) {
-        return;
+        return {};
     }
     if (!isAvailable()) {
-        emit errorOccurred(
-            QStringLiteral("Codex CLI was not found. Install it or add it to PATH."));
-        return;
+        return QStringLiteral("Codex CLI was not found. Install it or add it to PATH.");
     }
     if (session->running) {
-        emit errorOccurred(QStringLiteral("This conversation already has an active agent turn."));
-        return;
+        return QStringLiteral("This conversation already has an active agent turn.");
     }
     if (!session->unsentTurn.isEmpty()) {
-        emit errorOccurred(QStringLiteral("Retry or discard the unsent message first."));
-        return;
+        return QStringLiteral("Retry or discard the unsent message first.");
     }
+    if (session->imageSend != staged || session->preparationSettling)
+        return QStringLiteral("The last message is still being sent to this machine. Your draft "
+                              "has been kept.");
     if (session->attaching ||
         (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest)) {
-        emit errorOccurred(QStringLiteral("Please wait for conversation history to load."));
-        return;
+        return QStringLiteral("Please wait for conversation history to load.");
     }
 
     const QString provider = options.value("provider", "codex").toString();
     if (!providerTurnAllowed(provider, server_->usesDaemon())) {
-        emit errorOccurred(QStringLiteral("The selected agent provider is not available."));
-        return;
+        return QStringLiteral("The selected agent provider is not available.");
     }
     if (isCompactCommand(value)) {
         if (value != QStringLiteral("/compact") || !attachments.isEmpty()) {
-            emit errorOccurred(
-                QStringLiteral("/compact does not accept arguments or attachments."));
-            return;
+            return QStringLiteral("/compact does not accept arguments or attachments.");
         }
         if (!providerStatus_->supports(provider, QStringLiteral("threadCompact")) &&
             session->compactCommandProvider != provider) {
-            emit errorOccurred(
-                provider == "copilot" || provider == "antigravity"
-                    ? QStringLiteral("The agent does not offer /compact in this conversation now. "
-                                     "It names its commands once a turn has run.")
-                    : QStringLiteral("This provider does not support /compact."));
-            return;
+            return provider == "copilot" || provider == "antigravity"
+                       ? QStringLiteral(
+                             "The agent does not offer /compact in this conversation now. "
+                             "It names its commands once a turn has run.")
+                       : QStringLiteral("This provider does not support /compact.");
         }
         if (session->threadId.isEmpty()) {
-            emit errorOccurred(QStringLiteral("There is no conversation history to compact yet."));
-            return;
+            return QStringLiteral("There is no conversation history to compact yet.");
         }
         session->pendingCompact = true;
         session->pendingCompactProvider = provider;
@@ -796,7 +797,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
         session->cancelRequested = false;
         updateState(session, QStringLiteral("Requesting compaction…"), true);
         ensureThread(session);
-        return;
+        return {};
     }
     const QString mode = options.value("mode").toString();
     const bool readOnlyMode = mode == QStringLiteral("plan");
@@ -878,19 +879,28 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
             : provider == QStringLiteral("copilot")     ? QStringLiteral("GitHub Copilot")
             : provider == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
                                                         : QStringLiteral("Codex");
-        emit errorOccurred(QStringLiteral("Unsupported permission for %1.").arg(name));
-        return;
+        return QStringLiteral("Unsupported permission for %1.").arg(name);
     }
     QJsonArray input;
     QStringList imageSources;
     if (const QString refused =
             attachmentInput(attachments, value, input, imageSources, server_->usesDaemon());
-        !refused.isEmpty()) {
-        emit errorOccurred(refused);
-        return;
-    }
+        !refused.isEmpty())
+        return refused;
     const QString requestedModel = options.value(QStringLiteral("model")).toString().trimmed();
     const QString requestedEffort = options.value(QStringLiteral("effort")).toString().trimmed();
+    if (remoteHost_ && !staged && !imageSources.isEmpty()) {
+        const auto send = std::make_shared<ImageSend>();
+        send->prompt = prompt;
+        send->options = options;
+        send->attachments = attachments;
+        send->provider = provider;
+        send->model = requestedModel;
+        send->effort = requestedEffort;
+        send->permission = requestedPermission;
+        beginImageSend(session, send);
+        return {};
+    }
     bool configurationChanged = session->model != requestedModel ||
                                 session->effort != requestedEffort ||
                                 session->permission != requestedPermission;
@@ -938,6 +948,9 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     // being appended as a second copy of the same prompt.
     session->pendingClientMessageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     userMessage.insert(QStringLiteral("clientMessageId"), session->pendingClientMessageId);
+    session->unconfirmedImageSend.reset();
+    if (staged)
+        staged->clientMessageId = session->pendingClientMessageId;
     // Shown at once. The daemon journals the prompt and echoes this id, which claims the row;
     // a refused prompt loses it again and waits under Unsent message instead.
     appendMessage(session, userMessage);
@@ -947,6 +960,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     }
     updateState(session, turnStartStatus(provider, !session->threadId.isEmpty()), true);
     ensureThread(session);
+    return {};
 }
 
 QString AgentSessionManager::attachmentInput(const QVariantList& attachments, const QString& text,
@@ -955,15 +969,17 @@ QString AgentSessionManager::attachmentInput(const QVariantList& attachments, co
     QString attachmentText;
     for (const QVariant& entry : attachments) {
         const QString path = entry.toMap().value(QStringLiteral("path")).toString();
+        // The host's daemon cannot read a path on this computer (ADR 0144): an image goes there
+        // through its staging store (beginImageSend), and only the local transcript names the
+        // file. Text files are sent inline below.
+        if (remoteHost_ && isImageAttachment(entry.toMap())) {
+            imageSources.append(QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString());
+            continue;
+        }
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly) || file.size() > 20 * 1024 * 1024)
             return QStringLiteral("Cannot attach file (unreadable or over 20 MB): %1").arg(path);
         if (QImageReader(&file).canRead()) {
-            // The host's daemon cannot read a path on this computer (ADR 0144); text files are
-            // sent inline below and still work.
-            if (remoteHost_)
-                return QStringLiteral("Images can't be attached on a Linux machine yet: %1")
-                    .arg(QFileInfo(path).fileName());
             imageSources.append(QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString());
             QJsonObject image{{"type", "localImage"}, {"path", QFileInfo(path).absoluteFilePath()}};
             if (pinImages) {
@@ -1002,10 +1018,19 @@ QString AgentSessionManager::attachmentInput(const QVariantList& attachments, co
 
 void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString& prompt,
                                       const QVariantList& attachments, const QString& displayText) {
-    const SessionPtr session = ensureSession(worktreePath);
+    steerTo(ensureSession(worktreePath), worktreePath, prompt, attachments, displayText, {});
+}
+
+void AgentSessionManager::steerTo(const SessionPtr& session, const QString& worktreePath,
+                                  const QString& prompt, const QVariantList& attachments,
+                                  const QString& displayText, const ImageSendPtr& staged) {
     const QString value = prompt.trimmed();
     const QString shown = displayText.trimmed().isEmpty() ? value : displayText.trimmed();
-    const auto reject = [this, session, worktreePath, value](const QString& error) {
+    const auto reject = [this, session, worktreePath, value, staged](const QString& error) {
+        if (staged) {
+            failImageSend(session, error);
+            return;
+        }
         emit errorOccurred(error);
         emit steeringFinished(session ? session->path : normalizedPath(worktreePath),
                               session ? session->id : QString{}, value, false);
@@ -1018,6 +1043,23 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
     }
     if (!session || (value.isEmpty() && attachments.isEmpty()) || !isAvailable()) {
         reject(QStringLiteral("Cannot send steering input. Your draft has been kept."));
+        return;
+    }
+    if (session->imageSend != staged) {
+        reject(QStringLiteral("The last message is still being sent to this machine. Your draft "
+                              "has been kept."));
+        return;
+    }
+    if (staged && !session->running) {
+        reject(QStringLiteral("The turn ended before the images arrived. Your draft has been "
+                              "kept; send it again to start a new turn."));
+        return;
+    }
+    // Another device may have started the next turn meanwhile; this was not written for it.
+    if (staged && session->turnId != staged->turnId) {
+        reject(QStringLiteral("The turn ended before the images arrived and another one is "
+                              "running. Your draft has been kept; send it again to guide that "
+                              "turn."));
         return;
     }
     if (!session->running || session->threadId.isEmpty() || session->turnId.isEmpty() ||
@@ -1043,17 +1085,41 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
         reject(refused);
         return;
     }
+    if (remoteHost_ && !staged && !imageSources.isEmpty()) {
+        const auto send = std::make_shared<ImageSend>();
+        send->steering = true;
+        send->turnId = session->turnId;
+        send->prompt = prompt;
+        send->displayText = displayText;
+        send->attachments = attachments;
+        const QString provider = session->options.value(QStringLiteral("provider")).toString();
+        send->provider = !session->daemonAdapter.isEmpty() ? session->daemonAdapter
+                         : provider.isEmpty()              ? QStringLiteral("codex")
+                                                           : provider;
+        beginImageSend(session, send);
+        return;
+    }
     session->steeringPending = true;
     const QString expectedTurnId = session->turnId;
+    QJsonObject params{{QStringLiteral("threadId"), session->threadId},
+                       {QStringLiteral("expectedTurnId"), expectedTurnId},
+                       {QStringLiteral("input"), input},
+                       // Daemon-only: the transcript shows this, not the wrapped input text.
+                       {QStringLiteral("displayText"), shown}};
+    if (staged)
+        params.insert(QStringLiteral("attachmentIds"), staged->attachmentIds());
     serverCall(
-        QStringLiteral("turn/steer"),
-        {{QStringLiteral("threadId"), session->threadId},
-         {QStringLiteral("expectedTurnId"), expectedTurnId},
-         {QStringLiteral("input"), input},
-         // Daemon-only: the transcript shows this, not the wrapped input text.
-         {QStringLiteral("displayText"), shown}},
-        [this, session, value, shown, imageSources](const QJsonObject&, const QString& error) {
+        QStringLiteral("turn/steer"), params,
+        [this, session, value, shown, imageSources, staged](const QJsonObject& result,
+                                                            const QString& error) {
             session->steeringPending = false;
+            if (staged && !error.isEmpty()) {
+                failImageSend(
+                    session,
+                    QStringLiteral("Steering failed: %1. Your draft has been kept.").arg(error), {},
+                    !result.contains(QStringLiteral("error_code")));
+                return;
+            }
             if (error.isEmpty()) {
                 auto steered = message(QStringLiteral("user"), shown, QStringLiteral("You"));
                 steered.insert("eventType", "turn.steered");
@@ -1064,6 +1130,10 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
                 if (!imageSources.isEmpty())
                     steered.insert(QStringLiteral("images"), imageSources);
                 appendMessage(session, steered);
+                if (staged) {
+                    acceptImageSend(session);
+                    return;
+                }
             } else {
                 emit errorOccurred(
                     QStringLiteral("Steering failed: %1. Your draft has been kept.").arg(error));
@@ -1161,9 +1231,11 @@ void AgentSessionManager::markActiveConversationOwnsWorktree(const QString& work
     if (!session) {
         return;
     }
-    session->ownsWorktree = true;
+    // A machine's worktree is listed but not recorded as owned: the record lets deleting the
+    // conversation remove that path from this computer.
+    session->ownsWorktree = !remoteHost_;
     session->listed = true;
-    if (worktreeStore_)
+    if (worktreeStore_ && !remoteHost_)
         worktreeStore_->save(session->id, session->path,
                              QString::fromLatin1(ConversationWorktreeStore::kRolePrimary));
     persistWorkspace(session->path);
@@ -1393,6 +1465,7 @@ void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
     const QString path = target->path;
     if (!conversationsByPath_.value(path).contains(target))
         return;
+    dropImageSend(target);
     if (worktreeStore_)
         worktreeStore_->removeConversation(target->id);
     auto& current = conversationsByPath_[path];
@@ -1699,7 +1772,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
     if (!session) {
         auto& conversations = conversationsByPath_[path];
         if (!archivedByDaemon && conversations.size() == 1 &&
-            conversations.first()->threadId.isEmpty() &&
+            conversations.first()->threadId.isEmpty() && !conversations.first()->imageSend &&
             conversations.first()->messages.isEmpty()) {
             session = conversations.first();
             session->id = sessionId;
@@ -1713,7 +1786,8 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         session->archived = archivedByDaemon;
         sessionsByThread_.insert(sessionId, session);
         if (!archivedByDaemon &&
-            (!sessions_.contains(path) || sessions_.value(path)->threadId.isEmpty())) {
+            (!sessions_.contains(path) ||
+             (sessions_.value(path)->threadId.isEmpty() && !sessions_.value(path)->imageSend))) {
             sessions_.insert(path, session);
         }
     }

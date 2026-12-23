@@ -67,11 +67,15 @@ struct SidebarRepository final {
     // pinnable repository from its pins.
     bool pinnable{false};
     int pinOrder{-1};
+    // Whether a machine window offers to remove it. Pinnable repositories follow
+    // setRepositoryRemovalAvailable alone.
+    bool removable{false};
 
     friend bool operator==(const SidebarRepository& left, const SidebarRepository& right) {
         return left.path == right.path && left.name == right.name && left.active == right.active &&
                left.conversations == right.conversations && left.teams == right.teams &&
-               left.pinnable == right.pinnable && left.pinOrder == right.pinOrder;
+               left.pinnable == right.pinnable && left.pinOrder == right.pinOrder &&
+               left.removable == right.removable;
     }
 };
 

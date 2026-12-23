@@ -64,6 +64,8 @@ def built_targets(recipe_text):
             for word in words[start + 1:]:
                 if word.startswith("-") or word in SHELL_OPERATORS:
                     break
+                if word.startswith("$"):  # computed when the recipe runs: no name to check
+                    continue
                 yield word.split("`")[0]
                 if "`" in word:  # the end of an inline command in prose
                     break
@@ -125,6 +127,10 @@ class BuildRecipesTest(unittest.TestCase):
                     self.assertTrue(name in self.tests,
                                     f"{path} runs {name}, which no CMake file defines")
         self.assertGreater(checked, 0)
+
+    def test_a_target_list_computed_by_the_recipe_is_not_a_name(self):
+        self.assertEqual(list(built_targets("cmake --build b --target $targets faifoctl")),
+                         ["faifoctl"])
 
     def test_the_linux_package_recipe_is_read(self):
         recipe = self.recipes[Path("packaging/linux/build-desktop.sh")]

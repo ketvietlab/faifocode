@@ -2,6 +2,7 @@
 // A loopback HTTPS relay for client transport tests: a self-signed localhost identity made for
 // the test run only, and connections that can stall in the TLS handshake as a path that died
 // after the TCP handshake does.
+#include <QDebug>
 #include <QHash>
 #include <QSet>
 #include <QSslCertificate>
@@ -51,6 +52,11 @@ inline Identity localhostIdentity() {
         X509V3_EXT_conf_nid(nullptr, nullptr, NID_subject_alt_name, "DNS:localhost");
     X509_add_ext(certificate, names, -1);
     X509_EXTENSION_free(names);
+    // Apple's trust policy refuses a TLS server certificate that does not name this use, also
+    // when its issuer is trusted. OpenSSL accepts one without it.
+    X509_EXTENSION* usage = X509V3_EXT_conf_nid(nullptr, nullptr, NID_ext_key_usage, "serverAuth");
+    X509_add_ext(certificate, usage, -1);
+    X509_EXTENSION_free(usage);
     X509_sign(certificate, key, EVP_sha256());
     Identity identity{QSslCertificate(pem([certificate](BIO* bio) {
                           return PEM_write_bio_X509(bio, certificate);
@@ -140,6 +146,18 @@ class StalledTlsRelay final : public QTcpServer {
     ForwardingServer ipv6_;
     QHash<QSslSocket*, QByteArray> buffer_;
 };
+
+// The macOS app and its engine ship with Secure Transport alone. A Qt that also has OpenSSL would
+// choose that one, so these tests choose the backend that ships. Call before any other TLS use.
+inline void useShippedTlsBackend() {
+#ifdef Q_OS_MACOS
+    if (!QSslSocket::setActiveBackend(QStringLiteral("securetransport")))
+        qFatal("Qt has no Secure Transport backend");
+#endif
+    qInfo().noquote() << "TLS backend:" << QSslSocket::activeBackend() << "of"
+                      << QSslSocket::availableBackends().join(QStringLiteral(", "));
+}
+
 // Lets every client in this process trust the identity, as the relay's CA would be.
 inline void trust(const Identity& identity) {
     QSslConfiguration configuration = QSslConfiguration::defaultConfiguration();

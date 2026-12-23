@@ -76,7 +76,7 @@ void MainWindow::showAgentWorktreeContextMenu(const QString& path) {
 }
 
 void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosition) {
-    // Its actions run this Mac's git and file manager.
+    // Its actions work on this computer's disk, where a machine's path can name another folder.
     if (machine_.isRemote())
         return;
     const QFileInfo candidate(path);
@@ -280,12 +280,14 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
     // The open folder's repository knows its main checkout; another repository from the
     // picker is listed by its main checkout already.
     const QString primary =
-        QFileInfo(sidebarRepositoryForPath(workspaceRoot_)).canonicalFilePath() ==
-                QFileInfo(repository).canonicalFilePath()
+        !machine_.isRemote() &&
+                QFileInfo(sidebarRepositoryForPath(workspaceRoot_)).canonicalFilePath() ==
+                    QFileInfo(repository).canonicalFilePath()
             ? primaryWorktreePath()
             : repository;
-    auto* form = new AgentWorktreeDialog(repository, nullptr,
-                                         AgentWorktreeDialog::Purpose::Worktree, primary);
+    auto* form =
+        new AgentWorktreeDialog(repository, nullptr, AgentWorktreeDialog::Purpose::Worktree,
+                                primary, {}, machineBranchSource());
     form->useForThisConversation();
     connect(form->present(this), &faifo::Dialog::accepted, this,
             [this, form, agentPath, conversation, revision, primary] {

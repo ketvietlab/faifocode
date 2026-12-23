@@ -222,12 +222,16 @@ qt_add_resources(faifocode_desktop_support "faifocode_connections_intro"
 )
 
 # ADR 0019: the process-wide in-app updater. Without a configured feed, or off macOS, it is a
-# disabled implementation that never contacts a server.
+# disabled implementation that never contacts a server; on Windows it also says whether the
+# Microsoft Store or the user installs new versions.
 add_library(faifocode_app_updater STATIC
     src/update/AppUpdater.cpp
     src/update/AppUpdater.h
 )
-target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core)
+target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+if(WIN32)
+    target_sources(faifocode_app_updater PRIVATE src/update/WindowsAppUpdater.cpp)
+endif()
 target_include_directories(faifocode_app_updater PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -286,9 +290,15 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineWatch.cpp
+    src/app/MachineSearch.cpp
+    src/app/MachineSearchMatcher.cpp
+    src/app/MainWindowMachineSearch.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowMachineWindow.cpp
+    src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineWatch.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
     src/app/MainWindowRepositoryRemoval.cpp
@@ -377,7 +387,8 @@ if(APPLE)
     )
     list(APPEND faifocode_platform_sources "${faifocode_macos_icon}")
 elseif(WIN32)
-    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc")
+    list(APPEND faifocode_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc"
+        "${PROJECT_SOURCE_DIR}/packaging/windows/FaifoCode.manifest")
 endif()
 
 qt_add_executable(faifocode_pro WIN32 MACOSX_BUNDLE
@@ -389,13 +400,18 @@ target_link_libraries(faifocode_pro PRIVATE faifocode_desktop_shell faifocode_pr
     FaifoCodeCM::core)
 faifocode_enable_warnings(faifocode_pro)
 
-# On the shell library, so its tests draw the same lockup mark as the app.
+# On the shell library, so its tests draw the same logo as the app.
 qt_add_resources(faifocode_desktop_shell "faifocode_brand"
     PREFIX "/brand"
     BASE "${PROJECT_SOURCE_DIR}/assets/brand"
+    FILES "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
+)
+qt_add_resources(faifocode_desktop_shell "faifocode_logo"
+    PREFIX "/brand"
+    BASE "${PROJECT_SOURCE_DIR}/core/assets/brand"
     FILES
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
-        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-dark.svg"
+        "${PROJECT_SOURCE_DIR}/core/assets/brand/faifocode-logo-light.svg"
 )
 
 # Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.

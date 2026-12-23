@@ -73,6 +73,22 @@ class ProviderSetupGuideTest final : public QObject {
                      qPrintable(row.toList().value(0).toString()));
     }
 
+    // Antigravity has its own command, account and install folders, never Codex's.
+    void antigravityGuidesNameItsOwnCli() {
+        for (const auto* state : {"missing", "signed_out"}) {
+            const QVariantMap guide = provider_setup::guide(
+                provider("antigravity", {{"state", state}}, QString::fromLatin1(state)));
+            QString shown = guide.value("still").toString() + guide.value("reason").toString();
+            for (const QVariant& step : guide.value("steps").toList())
+                shown += step.toMap().value("text").toString();
+            for (const QVariant& row : guide.value("rows").toList())
+                shown += row.toList().value(1).toString();
+            QVERIFY2(!shown.contains("codex", Qt::CaseInsensitive), qPrintable(shown));
+            QVERIFY2(!shown.contains("ChatGPT"), qPrintable(shown));
+            QVERIFY2(shown.contains("Google"), qPrintable(shown));
+        }
+    }
+
     void aCommandTheDaemonDidNotReportLeavesTheStepAsText() {
         const QVariantMap guide =
             provider_setup::guide(provider("cursor", {{"state", "signed_out"}}));

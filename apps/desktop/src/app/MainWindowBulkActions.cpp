@@ -1,5 +1,6 @@
 // Archive and Delete on several conversations and teams selected together in the sidebar.
 #include "LinkedWorktreeRemoval.h"
+#include "ThisMachine.h"
 #include "app/MainWindow.h"
 
 #include "FaifoDialog.h"
@@ -62,7 +63,8 @@ WorktreeRemovalResult removeWorktrees(const QList<BulkWorktree>& removals,
 void MainWindow::showSidebarSelectionMenu(const QVariantList& conversations,
                                           const QStringList& teamIds) {
     if (selectedMachineId_ != QStringLiteral("local")) {
-        statusBar()->showMessage(tr("Actions on several conversations work on This Mac only."),
+        statusBar()->showMessage(tr("Actions on several conversations work on %1 only.")
+                                     .arg(faifocode::remote::thisMachineName()),
                                  5000);
         return;
     }

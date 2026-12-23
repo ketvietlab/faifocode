@@ -219,8 +219,9 @@ double-click does the System Settings title bar action, Zoom by default, which f
 without entering full screen. In full screen macOS hides the buttons until the pointer reaches
 the top edge, as in other apps. `FAIFOCODE_MOCK_TITLEBAR_DEBUG=zoom` (or `fullscreen`) goes there
 and back after launch and prints the button frames to stderr. The sidebar has no Agent Workspace,
-Connections, Files & Editor or Source Control entries. Captures (`--screenshot`) leave out the
-window buttons, which the system draws. Older Qt and FaifoCode keep the system title bar.
+Connections, Files & Editor or Source Control entries. Offscreen captures (`--screenshot`) on
+macOS draw the window buttons and leave out the menus, which belong to the system's menu bar.
+Older Qt and FaifoCode keep the system title bar.
 
 The sidebar toggle sits after the window buttons (at the top left without them, and in full screen,
 where macOS hides them) and stays there when the sidebar hides, as in the system's sidebar apps; View › Hide Sidebar and ⌃⌘S do the same.
@@ -335,7 +336,7 @@ Cancel preserves it. More contains busy/missed policies. Applying a schedule act
 the clock. Send keeps its normal appearance and label, and saves the schedule when pressed. Existing conversations show
 this clock only when they have a schedule, with Edit, Pause/Resume and Open in Schedules.
 
-New team's Schedule section combines Start (Now or Scheduled, 1 minute–30 days) and
+New team's Schedule section combines Start (Right now or Scheduled, 1 minute–30 days) and
 Repeat (Off, daily, weekdays, weekly or every N hours). The recurring work order follows
 the goal until edited. Existing locked roles, per-role model/effort and permissions remain.
 Team pages expose manage-only Schedules; a waiting team uses a separate, inactive fixture.
@@ -345,8 +346,9 @@ Team pages expose manage-only Schedules; a waiting team uses a separate, inactiv
 Workspace states: `schedule-new` (default Send now), `schedule-repeat` (explicit Repeat example), `schedule-at`, `schedule-more`, `schedule-weekly`,
 `schedule-ready`, `schedule-existing`, `scheduled` and `schedule-failure`. Team states:
 `scheduled` (waiting) and `recurring` (active history). New team dialogs use
-`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members` or
-`new-team-start-invalid`.
+`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members`,
+`new-team-start-invalid` or `new-team-repeat-invalid`. A wrong start or repeat says so under its own
+field, and no start or next run is shown for it.
 
 All scheduling UI and synthetic samples are English. The fixture clock is **13 November
 2026, 15:00 Asia/Ho_Chi_Minh**. Three fixed-offset zones make previews reproducible.
@@ -453,7 +455,23 @@ A concept, not built in the app: several conversations that share one goal. Agen
   and never merge. One keeps up with two or three developers. At four the page says reviews will
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
-  chooses one or two; Add a member adds the second (`--open=add-reviewer`).
+  chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
+- **Context limits** (a proposal: the app has no control for them yet, and gives all three roles
+  150,000 tokens). The leader's limit is 150,000 tokens unless changed. Developers and reviewers
+  start on *Native*: the team sets no limit, and each conversation's own Auto-compact, as its
+  provider runs it, is the only one. Any role can take Native, a usual value or a typed one. The
+  words keep two things apart: with a limit the leader and the reviewers *compact* after a turn that
+  ends above it, and a developer at or above it *starts a new context* the next time the team wakes
+  it. The developers' turns (12) and rest (60 minutes, when the context holds at least 50,000
+  tokens) do that too, with Native as with a limit, and the forms say so. New team has each role's limit in its Members row, right of the model and effort
+  (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled and says the
+  leader reviews. Team actions › Context… changes them later and adds the turns and rest, whose 0 is
+  *Off*. See "Context limits" below for its states.
+- **New team's form** puts its short fields in a grid of four columns, two or one, as many as fit
+  (`TeamFieldGrid.qml`, `TeamField.qml`). Labels sit above the controls, a control is as wide as
+  its content, and one line of help, or the error in its place, is under it. Merging and permissions
+  stay in view; the rest is behind an info button that also opens on keyboard focus. Name and Goal
+  keep the whole width.
 - **Task**: one owner, who also holds its worktree; To do, In progress, In review, Blocked or Done;
   its branch, worktree, pull request and what it depends on. Only the leader changes the
   acceptance criteria, and a change is recorded in the task's history. Hand over changes the owner,
@@ -479,6 +497,34 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
   wide and scrolls; its description is Markdown, cut at about seven lines with Show all. An
   update shows three lines and Show more. Below 860 the role moves beside the member's name and
   the status column goes; lanes, paths and titles elide.
+
+### Context limits
+
+`qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
+limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
+A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
+tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Native (a context size) and Off (turns and rest) are choices of their own. Save is on
+only for a valid change.
+
+| `--screen=teams --open=` | Shows |
+|---|---|
+| `team-actions` | The team's menu with Context… and its summary |
+| `team-context` | The settings at their defaults, ready to click through |
+| `team-context-preset`, `-custom`, `-invalid`, `-native` | A usual value, a typed one, two refused numbers, every role on Native with turns and rest off |
+| `team-context-refused` | A change ready to save. The first Save fails, the second works |
+| `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
+| `team-context-no-reviewer` | A team whose leader reviews |
+| `new-team-context` | New team at its defaults; scrolled to the members in a low window |
+| `new-team-context-custom`, `-invalid`, `-native`, `-no-reviewer` | The same states in New team; `-invalid` is also without a name and with too few automatic turns |
+
+New team opens with a notice, before the name, that teams are for enterprise-scale work and that a
+small or quick task needs one conversation. New team and Team actions › Review… (`--open=team-review`)
+have the app's choice about minor findings, on by default: the developer fixes p2 and nit findings
+and checks the work again without another pass; a p0 or p1 finding goes back to the reviewer.
+
+`--open=team-context --check-state`, `--open=new-team-context --check-state` and
+`--open=team-review --check-state` play the forms by keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
+and zoom 1.25, New team and Review… also at zoom 1.5, and all with a Vietnamese team. Captures: [evidence/team-context](evidence/team-context/README.md).
 
 ## Provider setup
 
@@ -536,6 +582,10 @@ when either screen changes:
 The desktop app's Connections page (`RemoteConnectionsIntro`) shows the same files as resources
 under `:/connections`, so a new capture updates both.
 
+The captures are taken on macOS. Off macOS the app repaints the desktop capture's machine name and
+quick search keys (`RemoteConnectionsIntro::desktopCapture`); if a new capture moves either label,
+update `captureMachineArea` or `captureShortcutArea` (`RemoteControlViewTest` fails until then).
+
 ## Mermaid and the image viewer
 
 A ```` ```mermaid ```` fence in an answer or a Markdown file (`parts/MarkdownView.qml`) shows its
@@ -587,51 +637,34 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 
 `--open=repo-folded` folds every repository for a capture of the labels alone.
 
-The supplied FaifoCodeMark PNG is the approved mark in the sidebar,
-Settings and transcript (`assets/faifocode-mark-v2.png`). Its 64/128 px derivatives
-use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
-1024 px source on Retina displays. The mark, its derivatives and the FaifoCode / FaifoCode
-Pro lockups are trademarks, all rights reserved; no licence is granted (see
-[TRADEMARKS.md](../../TRADEMARKS.md)).
+The sidebar and the welcome of a new conversation show the FaifoCode logo, a drawn word shared
+with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The application icon is a drawing
+too (`assets/brand/faifocode-icon*.svg` at the root); the Brand screen loads it from there. The
+logo, the icon and their derivatives are trademarks, all rights reserved; no licence is granted
+(see [TRADEMARKS.md](../../TRADEMARKS.md)).
 
 The names FaifoCode and FaifoCode Pro are trademarks and are not licensed.
 
 ## Approved brand reference
 
-Open **Brand** in the sidebar (`--screen=brand`). It compares Lite/iOS and Pro at
-17, 32 and 64 px on light and dark backgrounds, the mark at 16–128 px, 60 pt iOS
-icon tiles. Jay approved the new mark and **`FaifoCode`** casing on 2026-11-12
-(team decision D-5). The wordmark uses Bold 700 and the mark is 1.45× the
-wordmark pixel size so the icon has more presence.
+Open **Brand** in the sidebar (`--screen=brand`). It shows the logo beside 17, 32 and 64 px
+type on light and dark backgrounds, the application icon at 16–128 px and the light and dark iOS
+icons at 60 pt. Jay chose the drawn word on 2026-12-22 and asked for no mark in it, and chose the
+icon on 2026-12-23.
 
-The supplied FaifoCodeMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
-near-transparent isolated noise), centred in a square with a 4% margin on each
-side of the final square (rounded to whole pixels), and resampled to 1024, 128
-and 64 px. The artwork's hue is shifted from
-its original hue to the interface accent blue (hue 228.7°, the kit's `accent-text`); only
-hue changes, saturation, value and alpha are kept, and all three sizes come from
-the one 1024 px master.
+The icon is two angle brackets that lean like the F of the logo, with the bridge of its e between
+them, on a ground from `#0A47FF` to `#020C57`. The files hold curves only.
 
-`BrandLockup` owns mark geometry and wordmark spacing. Porto Faifo Sans Bold (700) is
-embedded; smoke checks the resolved family,
-Bold face and weight. `Faifo` follows the main text colour, `Code` the kit's
-`accent-text` token (`#1238DB` light, 7.4:1 on the sidebar `#F7F5F5`; `#9EB5FF`
-dark, 8.65:1 on `#171B20`), with −0.015 em letter spacing. Pro uses Porto Faifo Sans Bold (700) at 0.6×,
-a transparent rounded frame with a 1.5 px stroke scaled with interface zoom,
-0.35 em horizontal / 0.12 em vertical padding, and a 0.3 em wordmark gap.
-The frame and Pro text use the same token; there is no separate brand colour.
+The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding
+data: the name and editions, the drawings and their proportions, the light and dark colours,
+the icon files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
+**Branding data** section lists each value with a Copy button and copies all of it as JSON
+(`Mock.copyText`).
 
-The Brand navigation entry retains the approved lockup specimens.
-
-The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding data: the name and editions, the
-wordmark parts, typeface and proportions, the light and dark colours, the mark files and the
-rights notice. `BrandLockup` draws from it, and the Brand screen's **Branding data** section
-lists each value with a Copy button and copies all of it as JSON (`Mock.copyText`).
-The badge is centred on the wordmark’s x-height; its fractional
-stroke disables pixel alignment to preserve 1.5 px at 100% zoom. Jay’s direct
-review changed the original Black 900 requirement to Bold 700 and increased the
-mark relative to the wordmark. A further review tightened the icon-to-wordmark
-gap from 0.35× to 0.12× mark height. The unused Black face is no longer embedded.
+The logo's letters come from the FaifoApp logo, and its bridge is the bar of the e. It fills a
+box 1.45× as high as the type size it stands beside, the height the earlier lockup had, so it
+takes the same place in every layout. "Faifo" is `#020C57` (white on dark), "Code" `#003BEC`
+(`#3563FF`) and the bridge `#3F8BFC` (`#01C6FC`). Its files hold curves only: no font draws it.
 
 
 Agent message cards share the same bordered surface in both directions. Incoming

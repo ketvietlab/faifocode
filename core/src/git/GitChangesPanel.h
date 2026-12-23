@@ -40,7 +40,8 @@ class GitChangesPanel final : public QWidget {
     void stageRequested(const QString& path);
     void unstageRequested(const QString& path);
     // Confirmed: the file's working tree changes are to be dropped.
-    void discardRequested(const QString& path);
+    // `revision` is the state of the file the user was asked about; empty on this computer.
+    void discardRequested(const QString& path, const QString& revision);
     void commitRequested(const QString& message);
     void hideRequested();
 
@@ -51,6 +52,7 @@ class GitChangesPanel final : public QWidget {
     void requestItemDiff(QTreeWidgetItem* item);
     void openItem(QTreeWidgetItem* item);
     [[nodiscard]] bool openable(const QString& path) const;
+    [[nodiscard]] QString hintPath(const QString& path) const;
     WorkspaceFileSystem* fileSystem_{nullptr};
 
     void createCommitControls(QVBoxLayout* layout);

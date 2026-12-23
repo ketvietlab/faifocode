@@ -433,8 +433,10 @@ void MainWindow::configureTabCloseButton(const int index, QWidget* tab,
 EditorWidget* MainWindow::createEditor() {
     auto* editor = new EditorWidget(this);
     // ADR 0144 phase 3: a machine window's editors read and save through the machine.
-    if (machineFiles_ != nullptr)
+    if (machineFiles_ != nullptr) {
         editor->document().setFileSystem(machineFiles_);
+        connect(editor, &QObject::destroyed, machineWatchTimer_, qOverload<>(&QTimer::start));
+    }
     editor->setPreviewTypography(appearanceSettings_.preview.fontSizePixels,
                                  appearanceSettings_.preview.lineHeightPixels);
     connect(editor, &EditorWidget::previewFileOpenRequested, this, &MainWindow::openFile);
@@ -1072,10 +1074,11 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
 
 void MainWindow::applyThemeToEditors() {
     applySearchPanelColors();
-    auto* activeEditor = currentEditor();
+    // Each strip's shown tab changes now, even while another page covers it: coming back to
+    // that page changes no tab, so nothing would apply a pending theme.
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
-        if (editor != nullptr && editor == activeEditor && !editor->isHibernated()) {
+        if (editor != nullptr && editor == tabs_->currentWidget() && !editor->isHibernated()) {
             editor->applyColorScheme(theme_.colorScheme());
         } else if (editor != nullptr) {
             editor->markThemePending();
@@ -1096,7 +1099,7 @@ void MainWindow::applyThemeToEditors() {
     if (agentDetailTabs_ != nullptr) {
         for (int index = 0; index < agentDetailTabs_->count(); ++index) {
             if (auto* editor = qobject_cast<EditorWidget*>(agentDetailTabs_->widget(index))) {
-                if (editor == activeEditor && !editor->isHibernated()) {
+                if (editor == agentDetailTabs_->currentWidget() && !editor->isHibernated()) {
                     editor->applyColorScheme(theme_.colorScheme());
                 } else {
                     editor->markThemePending();

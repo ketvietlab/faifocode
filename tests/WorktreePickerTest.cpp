@@ -108,7 +108,8 @@ class WorktreePickerTest : public QObject {
         QTRY_VERIFY(window.findChild<QAbstractButton*>("productRepositoryGroupButton"));
         const auto groups = window.findChildren<QAbstractButton*>("productRepositoryGroupButton");
         // T-92: execution moves the header and Files, not the conversation's owning group.
-        QCOMPARE(groups.first()->toolTip(), QFileInfo(a).canonicalFilePath());
+        QCOMPARE(groups.first()->toolTip(),
+                 QDir::toNativeSeparators(QFileInfo(a).canonicalFilePath()));
         emit server->executionContextChanged("same-conversation", "old", a, 1);
         QCOMPARE(agent->executionPath(), b);
         manager->activate(anchor, false);
@@ -129,7 +130,7 @@ class WorktreePickerTest : public QObject {
         const auto owningGroupIsActive = [&] {
             for (auto* group :
                  window.findChildren<QAbstractButton*>("productRepositoryGroupButton"))
-                if (group->toolTip() == QFileInfo(a).canonicalFilePath())
+                if (group->toolTip() == QDir::toNativeSeparators(QFileInfo(a).canonicalFilePath()))
                     return group->property("activeRepository").toBool();
             return false;
         };

@@ -19,6 +19,10 @@ class ProviderRuntimeStatus final : public QObject {
     // (ADR 0110, provider_setup::guide); one that is ready has none.
     [[nodiscard]] QVariantMap state() const { return state_; }
     [[nodiscard]] bool supports(const QString& provider, const QString& capability) const;
+    // The daemon listed the provider without the capability; false while it has not answered.
+    [[nodiscard]] bool refuses(const QString& provider, const QString& capability) const;
+    // The daemon was asked and has not answered yet; what it said before may no longer hold.
+    [[nodiscard]] bool isChecking() const { return pending_; }
     [[nodiscard]] bool hasSetup(const QString& provider) const;
     // The guide for a turn the provider ended with a coded runtime.error, with the commands
     // the daemon last reported for the provider.
@@ -48,6 +52,7 @@ class ProviderRuntimeStatus final : public QObject {
     QVariantMap state_;
     QJsonArray providers_;
     quint64 generation_{0};
+    bool pending_{false};
     QString remoteHost_;
 };
 

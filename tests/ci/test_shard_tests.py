@@ -53,6 +53,74 @@ class RegexTest(unittest.TestCase):
             shard_tests.name_regex(["a|b"])
 
 
+class ExcludeTest(unittest.TestCase):
+    def read(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "excluded.txt")
+            path.write_text(text)
+            return shard_tests.read_excludes(str(path))
+
+    def test_drops_only_the_listed_tests(self):
+        excluded = self.read("# comment\n\nb_tests  fails on this system\n")
+        self.assertEqual(excluded, {"b_tests": "fails on this system"})
+        tests = [("a_tests", 1.0), ("b_tests", 2.0)]
+        self.assertEqual(shard_tests.without_excluded(tests, excluded), [("a_tests", 1.0)])
+
+    def test_every_name_needs_a_reason_and_must_exist(self):
+        with self.assertRaises(ValueError):
+            self.read("b_tests\n")
+        with self.assertRaises(ValueError):
+            self.read("b_tests one\nb_tests two\n")
+        with self.assertRaises(ValueError):
+            shard_tests.without_excluded([("a_tests", 1.0)], {"gone_tests": "stale"})
+
+    def test_checked_in_lists_parse(self):
+        for path in (ROOT / "tests").glob("ci-excluded-*.txt"):
+            shard_tests.read_excludes(str(path))
+
+
+class TargetsTest(unittest.TestCase):
+    TARGETS = ["apps/daemon/daemon", "a_tests", "a_tests_more", "tests/b_tests", "fixture",
+               "libcore.a"]
+
+    def test_skips_only_the_executables_of_other_shards_tests(self):
+        references = {
+            "a_tests": {"a_tests"},
+            "a_tests_more": {"a_tests_more"},
+            "b_tests": {"tests/b_tests", "apps/daemon/daemon"},
+        }
+        self.assertEqual(shard_tests.shard_targets(self.TARGETS, references, ["a_tests"]),
+                         ["apps/daemon/daemon", "a_tests", "fixture", "libcore.a"])
+
+    def test_keeps_an_executable_a_test_of_the_shard_passes_on(self):
+        references = {"a_tests": {"a_tests"},
+                      "script": {"a_tests", "apps/daemon/daemon"},
+                      "b_tests": {"tests/b_tests"}}
+        wanted = shard_tests.shard_targets(self.TARGETS, references, ["script"])
+        self.assertIn("a_tests", wanted)
+        self.assertNotIn("tests/b_tests", wanted)
+
+    def test_refuses_a_selected_test_it_cannot_look_up(self):
+        with self.assertRaises(ValueError):
+            shard_tests.shard_targets(self.TARGETS, {}, ["a_tests"])
+
+    def test_reads_the_paths_of_each_ctest_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sub = root / "tests"
+            sub.mkdir()
+            (sub / "CTestTestfile.cmake").write_text(
+                'add_test([=[a_tests]=] "%(sub)s/a_tests")\n'
+                'set_tests_properties([=[a_tests]=] PROPERTIES ENVIRONMENT '
+                '"HELPER=%(sub)s/fixture;QT_QPA_PLATFORM=offscreen" '
+                '_BACKTRACE_TRIPLES "/elsewhere/CMakeLists.txt;2;add_test;")\n'
+                'add_test("script" "/usr/bin/cmake" "-DX=%(sub)s/b_tests" "-P" "x.cmake")\n'
+                % {"sub": sub})
+            references = shard_tests.ctest_references(str(root))
+        self.assertEqual(references, {"a_tests": {"tests/a_tests", "tests/fixture"},
+                                      "script": {"tests/b_tests"}})
+
+
 class CostFileTest(unittest.TestCase):
     def test_keeps_the_largest_cost_and_drops_short_and_failed(self):
         with tempfile.TemporaryDirectory() as directory:
