@@ -164,7 +164,7 @@ class TerminalResumeTest final : public QObject {
         window->addTab({});
         window->addTab({});
         QTRY_VERIFY(allRun(window));
-        const QByteArray wide(100, 'w');
+        const QByteArray wide(120, 'w');
         for (TerminalTab* pane : window->panes())
             print(pane, "\r\n" + wide + "\r\n");
         QVERIFY(rowOf(window->panes().at(0), QString::fromLatin1(wide)) >= 0);
@@ -172,8 +172,17 @@ class TerminalResumeTest final : public QObject {
         launch();
         QTRY_VERIFY(allRun(only()));
         QCOMPARE(only()->findChild<QTabWidget*>()->currentIndex(), 2);
+        // The screen here is smaller, so the line wraps, and in every tab where the shown one ends.
+        const auto wrapsAt = [](const TerminalTab* pane) {
+            const QStringList lines = linesOf(pane);
+            const auto line = std::ranges::find_if(
+                lines, [](const QString& text) { return text.startsWith(QStringLiteral("www")); });
+            return line == lines.end() ? qsizetype{-1} : line->size();
+        };
+        const qsizetype shown = wrapsAt(only()->currentTab());
+        QVERIFY2(shown > 80 && shown < wide.size(), qPrintable(QString::number(shown)));
         for (const TerminalTab* pane : only()->panes())
-            QVERIFY(rowOf(pane, QString::fromLatin1(wide)) >= 0);
+            QCOMPARE(wrapsAt(pane), shown);
     }
 
     void restoredCommandsAreText() {
@@ -226,7 +235,7 @@ class TerminalResumeTest final : public QObject {
         // Only the terminal that has something new is written again.
         for (const QString& name : texts())
             QVERIFY(QFile::remove(folder_ + QLatin1Char('/') + name));
-        print(panes.at(1), "more\r\n");
+        print(panes.at(1), "\r\nmore\r\n");
         snapshot();
         QCOMPARE(texts().size(), 1);
         QVERIFY(contentOf(texts().constFirst()).contains("more"));
@@ -285,7 +294,8 @@ class TerminalResumeTest final : public QObject {
         } else if (way == QStringLiteral("restart")) {
             QVERIFY(pane->restart());
         } else if (way == QStringLiteral("close")) {
-            sessionOf(pane)->sendBytes("exit\r");
+            auto* tabs = only()->findChild<QTabWidget*>();
+            emit tabs->tabCloseRequested(tabs->currentIndex());
         } else {
             auto& store = TerminalProfileStore::shared();
             TerminalProfile profile = store.defaultProfile();
@@ -340,6 +350,7 @@ class TerminalResumeTest final : public QObject {
         launch();
         QCOMPARE(dividerRow(startedPane()), -1);
         resume->click();
+        print(startedPane(), "\r\ntext\r\n");
         snapshot();
         QCOMPARE(texts().size(), 1);
     }
