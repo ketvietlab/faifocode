@@ -67,6 +67,7 @@ class TerminalBookmarksTest final : public QObject {
     void followRandomOutputAndResizes();
     void loweringTheScrollbackLimitDropsTheMarksOfTheLines();
     void clearingRemovesTheMarksOfTheLines();
+    void clearingFromAnywhereRemovesTheMarksOnTheScreen();
     void jumpsThroughTheWholeScrollback();
     void jumpsAfterAResize();
     void selectsBetweenMarks();
@@ -296,6 +297,23 @@ void TerminalBookmarksTest::clearingRemovesTheMarksOfTheLines() {
     QCOMPARE(markedTexts(session), QStringList({"recent"}));
     session.reset();
     QVERIFY(session.marks().all().isEmpty());
+}
+
+void TerminalBookmarksTest::clearingFromAnywhereRemovesTheMarksOnTheScreen() {
+    TerminalSession session;
+    session.resizeTerminal(5, 40);
+    printMarked(session, "in the history");
+    printLines(session, 6);
+    printMarked(session, "on the screen");
+    QCOMPARE(markedTexts(session), (QStringList{"in the history", "on the screen"}));
+
+    // Erasing below the cursor, as a shell does to redraw its prompt, keeps the lines above.
+    session.feedOutput("\x1b[J");
+    QCOMPARE(session.marks().all().size(), 2);
+    // The cursor stays under the marked line, and the next text lands on that line.
+    session.feedOutput("\x1b[2J");
+    session.feedOutput("\x1b[Hnew\r\nnew\r\nnew\r\nnew\r\nnew");
+    QCOMPARE(markedTexts(session), QStringList{"in the history"});
 }
 
 void TerminalBookmarksTest::jumpsThroughTheWholeScrollback() {

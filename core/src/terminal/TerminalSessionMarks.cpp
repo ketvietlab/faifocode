@@ -153,10 +153,11 @@ void TerminalSession::resizeScreen() {
 }
 
 // Clearing the screen erases every line on it without a scroll, so ids that pointed there would
-// now name what is printed next. Shells and clear(1) move the cursor to the corner first, and only
-// that order is seen here; after ED 2 from elsewhere the records mend at the next prompt.
+// now name what is printed next. ED 2 reports the whole screen, wherever the cursor is. ED 0 from
+// the corner, as shells and clear(1) send it, reports the first row and then the rest.
 void TerminalSession::noteErasedScreen(const VTermRect& damage) {
-    if (cursor_.row != 0 || cursor_.col != 0 || damage.start_row > 1 || damage.end_row != rows_ ||
+    const bool fromCorner = damage.start_row == 1 && cursor_.row == 0 && cursor_.col == 0;
+    if ((damage.start_row != 0 && !fromCorner) || damage.end_row != rows_ ||
         damage.start_col != 0 || damage.end_col != columns_ || alternateScreen_ || resizing_)
         return;
     for (int row = 0; row < rows_; ++row) {
