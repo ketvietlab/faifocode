@@ -591,6 +591,7 @@ conversation isolation and reading without a write or publication.
 
 Bounded review policy changes additionally cover `faifocode_team_review_policy_tests`,
 `faifocode_team_finding_resolution_tests`, `faifocode_team_finding_routing_tests`,
+`faifocode_team_severities_tests` (the one question for a verdict's severities),
 `faifocode_team_verdict_tests`,
 `faifocode_team_review_place_tests` and `faifocode_team_language_tests` (ADR 0132).
 Fake-host receipt tests establish consumer gates; the finding routing suite checks

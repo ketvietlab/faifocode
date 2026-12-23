@@ -21,6 +21,9 @@ Amended by [the user's task controls](2026-12-08-owner-controls-team-tasks.md): 
 from the desktop, closes open findings of any severity with a note; the acceptance source is
 `owner_acceptance`.
 
+Amended 2026-12-23: a verdict without a readable findings block is asked for its
+severities once (*Asking once for the severities* below), and `evidence` is optional.
+
 ## Context
 
 A lost checkout is not evidence of a reviewer changing it. Counting infrastructure
@@ -34,7 +37,7 @@ initial routing; a task with review history cannot reclassify itself through it.
 
 A reviewer may include exactly one `faifocode-findings-v1` fenced JSON object before
 the existing verdict line. Version 1 has `version: 1` and `findings`, at most 32
-unique entries. Each entry requires:
+unique entries. Each entry requires every field but `evidence`:
 
 | Field | Values |
 | --- | --- |
@@ -42,8 +45,12 @@ unique entries. Each entry requires:
 | `severity` | `p0`, `p1`, `p2`, `nit`, `unknown` |
 | `impact` | `requirement`, `required_check`, `behavior`, `preference`, `unknown` |
 | `scope` | `task`, `outside_task`, `unknown` |
-| `evidence` | A 64-character lowercase SHA-256 reference; explain evidence in the review |
+| `evidence` | Optional: a 64-character lowercase SHA-256 reference; explain evidence in the review |
 | `mandatory_rule` | Explicit boolean |
+
+The daemon keeps a digest in `evidence` and never its text: a digest is stored as given,
+other text as its SHA-256, and without the field the daemon stores the digest of the reply
+that holds the block. `id`, `severity`, `impact` and `scope` are read in either case.
 
 The daemon binds these facts to the reviewer, content round and reviewed full
 commit in task `review_findings`. Resolution fields are server-owned. Legacy,
@@ -57,6 +64,42 @@ verification. P2 violations of requirements or required checks must be fixed.
 Only a nonmandatory P2 outside task scope with known behavioral/preference impact
 can be deferred, with an owner and reason. Deferral still requires verified low
 risk, completed acceptance and an authoritative receipt; severity is not proof.
+
+### Asking once for the severities (2026-12-23)
+
+Reviewers often left the block out, so the findings were unstructured, every one blocked,
+and `developer_fixes_minor` ([ADR 0114](0114-agent-teams.md)) never applied: a low finding
+cost a whole further pass. The review message now shows the block and what each field
+means, and a verdict that still comes without a readable one is asked for it:
+
+- The verdict is kept with the review in flight, and **the same reviewer gets one `review`
+  message for the block alone**, with its own verdict quoted. The task stays In review in
+  the same round at the same commit; no pass is counted and no update reaches the leader.
+  The task's history has a `review` entry with `asks: severities`. A reviewer that reviews
+  on the pull request has its verdict posted once; the answer is not a second comment.
+- It applies to findings without a block, with a malformed one or with two, and to `no
+  findings` with a malformed one (an empty list then answers it). `No findings` without a
+  block is clean and is not asked. A verdict whose task has no full commit is not asked:
+  no severity can be bound to it.
+- A valid answer grades the kept verdict, as if the block had been in it. The answer cannot
+  soften the verdict: it is unusable when it holds fewer p0, p1 or unknown findings than the
+  verdict's prose counts High or its unreadable block graded so, or fewer mandatory ones.
+  Severities are never taken from prose; prose can only keep findings blocking.
+- **Asked once, and the task never waits on it.** An unusable answer, no reply, an
+  interrupted turn, a request that failed or could not be sent, and a source that could not
+  be read all record the kept verdict as it was, unstructured and blocking. The `verdict`
+  update and the history then say that the reviewer gave no usable severities, so every
+  finding blocks and the fix needs another review.
+- After a restart the request is still waited for only when it is queued, held or not sent
+  yet. Otherwise its answer cannot come any more and the kept verdict is recorded.
+- A reviewer that changed the branch while answering voids the round as in any review. A
+  reviewer that leaves the team loses the kept verdict with its review, and the next one
+  reviews the same round.
+- Only the reviewer supplies the block. Neither the developer nor the leader can.
+
+The kept verdict is on the team document's review slot (`ungraded`), and is not sent to
+clients. *Rejected*: reading p2 out of the prose ("Low", "minor") — the words are the
+reviewer's own, and a wrong guess would skip a review.
 
 ## Leader decision contract
 
@@ -191,4 +234,7 @@ Fake-provider broker/team fixtures cover missing checkout versus readable source
 changes through actual notices/request states, without provider quota.
 
 The required full Pro matrix and review-guard sidecar tests remain release gates.
+`TeamSeveritiesTest` covers the question for the severities: one minor finding from prose
+to Ready in one pass, each unusable answer, delivery failures, restarts, and what must
+still be reviewed again.
 Tests being present or passing syntax checks do not establish execution results.

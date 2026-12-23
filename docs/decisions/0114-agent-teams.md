@@ -144,6 +144,11 @@ evidence such as a pull request review's URL, and reason) makes a task in review
 blocked by its review, `ready` and drops a queued or running review of it. Both leave
 history (`verdict_voided`, `review_accepted`) and need no new commit.
 
+A verdict whose findings carry no readable `faifocode-findings-v1` block is kept, and the
+same reviewer is asked once, in the same round, for the block alone
+([ADR 0132](0132-bounded-review-arbitration.md), *Asking once for the severities*). Without
+a usable answer every finding blocks, and the verdict's line says so.
+
 A busy reviewer **queues** requests first in, first out, instead of skipping them.
 **Sharing requests (T-23).** Each reviewer has its own review in flight and its own
 queue, so several reviewers review several tasks at the same time. A task entering
@@ -217,13 +222,19 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
 - `review_place` is `board` (default) or `pull_request`; anything else is refused in
   words.
 - `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
-  is on) lets the developer close a pass whose findings are all minor (p2 or nit, behavior
-  or preference): the developer fixes them on a new commit, checks again and hands the
-  task back to In review with the results in its note. The host then marks those
+  is on) lets the developer close a pass whose findings are all p2 or nit, of any known
+  impact and without a mandatory rule: the developer fixes them on a new commit, checks
+  again, marks every criterion met and hands the task back to In review with the results in
+  its note. The host then marks those
   findings `fixed_by_developer` at the new head, logs `findings_resolved` with the route
   `developer_verified_fix`, and the task becomes Ready without another pass. A handback
-  on the reviewed commit, any p0/p1 finding or a finding of unknown severity or impact
-  still goes to the reviewer. The acceptance holds only while the setting is on and the
+  on the reviewed commit, any p0/p1 finding, a mandatory rule, or a finding of unknown
+  severity or impact still goes to the reviewer. Such a fix takes no pass, so the limit
+  does not stop it (2026-12-23): when the last pass ends with p2 findings that are not kept
+  on the task (a requirement or required check), they go back to the developer instead of
+  blocking the task, and a limit lowered meanwhile does not block the handback. A handback
+  with an unmet criterion is refused with `acceptance_incomplete`, because Ready without a
+  reviewer's verdict needs every criterion met. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
   `invalid_payload`; a change is logged in Updates.
 - A task takes both when it **enters a round** (`round_limit`, `review_place` on the
@@ -394,6 +405,7 @@ logged. Merging the integration branch onward always stays with the user.
 | assignment or handover | the new owner (`assignment` message) |
 | task enters `in_review` | the reviewer (`review`) |
 | review with findings | the owner (`review` reply) |
+| a verdict kept while its severities are asked for | the reviewer (`review`), once |
 | a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
 | decision answered | the leader and the blocked owner (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
@@ -450,8 +462,13 @@ it adds the count by severity:
   task's scope.`
 - `… round 2 of 2 by Reviewer: no findings. Ready to merge.`
 - `… findings (1 High, …). The round limit is reached: you decide.`
+- `… findings (2 Low). All are p2 or nit: back to its developer, whose fix on a new commit
+  makes it ready without another review.`
+- `… findings (2 Low). The reviewer gave no usable severities, also when asked again, so
+  every finding blocks, minor ones too, and the fix needs another review. …`
 
-The severities come from the review reply. A finding is a line that starts with its id
+These counts come from the words of the review reply and decide nothing; what blocks is
+read from the findings block only. A finding is a line that starts with its id
 and severity, in the forms the team's reviewers write (`- **H1, High.** …`,
 `- **L1 (Low), file:4:** …`, `**M1 — Medium — …**`), or with its severity alone
 (``- **Low**, `file:4`: …``). An id is counted once, so a finding mentioned again in the
