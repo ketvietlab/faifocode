@@ -11,6 +11,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
 
+#include <QAbstractEventDispatcher>
 #include <QAction>
 #include <QMenu>
 #include <QMenuBar>
@@ -22,6 +23,10 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 #ifdef Q_OS_MACOS
 QT_BEGIN_NAMESPACE
@@ -336,6 +341,33 @@ class WindowsTitleBarTest final : public QObject {
             ++checked;
         }
         QVERIFY2(checked > 20, qPrintable(QString::number(checked)));
+    }
+
+    // The window buttons are outside the client area, so their clicks are queued window messages,
+    // which Qt's event dispatcher filters without a result to write. Needs the Windows plugin;
+    // the window is never shown.
+    void queuedFrameMessagesAreHandledWithoutAResult() {
+#ifndef Q_OS_WIN
+        QSKIP("Windows window messages");
+#else
+        if (QGuiApplication::platformName() != QStringLiteral("windows"))
+            QSKIP("Needs the Windows platform plugin");
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        const auto hwnd = reinterpret_cast<HWND>(window.winId());
+        const auto consumed = [hwnd](const UINT message, const WPARAM wParam) {
+            MSG queued{};
+            queued.hwnd = hwnd;
+            queued.message = message;
+            queued.wParam = wParam;
+            return QAbstractEventDispatcher::instance()->filterNativeEvent(
+                QByteArrayLiteral("windows_generic_MSG"), &queued, nullptr);
+        };
+        QVERIFY(consumed(WM_NCLBUTTONDOWN, HTMAXBUTTON));
+        QVERIFY(consumed(WM_NCLBUTTONDBLCLK, HTMAXBUTTON));
+        QVERIFY(consumed(WM_SYSCOMMAND, SC_KEYMENU));
+        QVERIFY(!consumed(WM_NCLBUTTONDOWN, HTCAPTION));
+#endif
     }
 };
 

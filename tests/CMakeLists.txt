@@ -92,6 +92,16 @@ faifocode_add_gui_test(faifocode_window_chrome_tests WindowChromeTest.cpp)
 target_link_libraries(faifocode_window_chrome_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_windows_title_bar_tests WindowsTitleBarTest.cpp)
 target_link_libraries(faifocode_windows_title_bar_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+if(WIN32)
+    # Window messages need the Windows platform plugin; -platform outranks the offscreen
+    # override. The case never shows its window.
+    add_test(NAME faifocode_windows_title_bar_native_tests
+        COMMAND faifocode_windows_title_bar_tests -platform windows
+            queuedFrameMessagesAreHandledWithoutAResult)
+    get_test_property(faifocode_windows_title_bar_tests ENVIRONMENT native_environment)
+    set_tests_properties(faifocode_windows_title_bar_native_tests
+        PROPERTIES ENVIRONMENT "${native_environment}")
+endif()
 faifocode_add_gui_test(faifocode_settings_storage_page_tests SettingsStoragePageTest.cpp)
 target_link_libraries(faifocode_settings_storage_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_settings_teams_page_tests SettingsTeamsPageTest.cpp)

@@ -261,6 +261,13 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
     const auto setHover = [this](const bool hovered, const bool pressed) {
         buttons_->maximizeButton()->setNativeState(hovered, pressed);
     };
+    // A message taken from the queue (the frame's mouse messages) comes through the event
+    // dispatcher, which gives no result to write; consuming it is the whole answer.
+    const auto answer = [result](const LRESULT value) {
+        if (result != nullptr)
+            *result = value;
+        return true;
+    };
 
     if (msg->message == WM_NCHITTEST) {
         const POINT point{GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
@@ -272,22 +279,19 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
             // A native child covering the edge or the maximize button lets the window answer.
             if (!onTopEdge && !overMaximize(buttons, point))
                 return false;
-            *result = HTTRANSPARENT;
-            return true;
+            return answer(HTTRANSPARENT);
         }
         // The left, right and bottom borders are still outside the client area.
         const LRESULT frame = DefWindowProcW(top, WM_NCHITTEST, msg->wParam, msg->lParam);
-        if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE) {
-            *result = frame;
-        } else if (onTopEdge) {
+        if (frame != HTCLIENT && frame != HTCAPTION && frame != HTNOWHERE)
+            return answer(frame);
+        if (onTopEdge) {
             const int corner = 2 * borderThickness(top);
-            *result = point.x < rect.left + corner     ? HTTOPLEFT
-                      : point.x >= rect.right - corner ? HTTOPRIGHT
-                                                       : HTTOP;
-        } else {
-            *result = overMaximize(buttons, point) ? HTMAXBUTTON : HTCLIENT;
+            return answer(point.x < rect.left + corner     ? HTTOPLEFT
+                          : point.x >= rect.right - corner ? HTTOPRIGHT
+                                                           : HTTOP);
         }
-        return true;
+        return answer(overMaximize(buttons, point) ? HTMAXBUTTON : HTCLIENT);
     }
     if (!isTop)
         return false;
@@ -305,8 +309,7 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
         client.left += border;
         client.right -= border;
         client.bottom -= border;
-        *result = 0;
-        return true;
+        return answer(0);
     }
     case WM_NCMOUSEMOVE:
         setHover(msg->wParam == HTMAXBUTTON,
@@ -325,22 +328,18 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
             return false;
         // Kept from the default handling, which draws the classic button.
         setHover(true, true);
-        *result = 0;
-        return true;
+        return answer(0);
     case WM_NCLBUTTONUP:
         if (msg->wParam != HTMAXBUTTON)
             return false;
         setHover(false, false);
         toggleMaximized(window_->windowHandle());
-        *result = 0;
-        return true;
+        return answer(0);
     case WM_SYSCOMMAND:
         // Alt on its own opens the app menu; without this Windows enters its own menu mode.
         // Alt+Space, which carries the space, still opens the system menu.
-        if ((msg->wParam & 0xFFF0) == SC_KEYMENU && msg->lParam == 0) {
-            *result = 0;
-            return true;
-        }
+        if ((msg->wParam & 0xFFF0) == SC_KEYMENU && msg->lParam == 0)
+            return answer(0);
         return false;
     default:
         return false;
