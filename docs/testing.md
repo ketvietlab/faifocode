@@ -660,7 +660,10 @@ with the defaults, with chosen values, refused in place, and left out for an eng
 `teams.context_limits/1`. `faifocode_team_form_fields_tests` covers the grid, the fields with their
 info buttons (tooltip by keyboard) and the Members table; `faifocode_team_context_settings_tests`
 covers Team actions › Context…: what `team.update` sends, Restore defaults, a refused number, a
-failed save that keeps the draft, and an older engine. For PNGs of both dialogs in light, dark,
+failed save that keeps the draft, and an older engine. `faifocode_team_context_engine_tests` joins
+both dialogs to a real SessionHost with scripted fake providers: what New team and Context… choose is
+read back from the engine, also after it restarts; an engine without the limits must show Not
+available and still create and change the team. For PNGs of both dialogs in light, dark,
 narrow and zoomed, set `FAIFOCODE_TEAM_CONTEXT_CAPTURE` to a local directory and run
 `captureForReview` in the first and the last of these. The mock's are in
 `mockups/qt/evidence/team-context`. `faifocode_team_dialogs_tests` covers the other values New team

@@ -295,6 +295,10 @@ target_link_libraries(faifocode_team_form_fields_tests PRIVATE Qt6::Test faifoco
 # New team's whole form: its columns, keyboard order and the context limits it sends.
 faifocode_add_gui_test(faifocode_new_team_form_tests NewTeamFormTest.cpp)
 target_link_libraries(faifocode_new_team_form_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# Both dialogs against a real engine with fake providers.
+faifocode_add_gui_test(faifocode_team_context_engine_tests TeamContextEngineTest.cpp)
+target_link_libraries(faifocode_team_context_engine_tests PRIVATE
+    Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
 # T-90 (ADR 0123): the team's Repository settings.
 faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySettingsTest.cpp)
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test
