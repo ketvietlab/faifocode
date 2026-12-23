@@ -593,32 +593,26 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 `--open=repo-folded` folds every repository for a capture of the labels alone.
 
 The sidebar and the welcome of a new conversation show the FaifoCode logo, a drawn word shared
-with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The FaifoCodeMark PNG
-(`assets/faifocode-mark-v2.png`) is the artwork of the application icons; its 64/128 px
-derivatives use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
-1024 px source on Retina displays. The logo, the mark and its derivatives are trademarks, all
-rights reserved; no licence is granted (see [TRADEMARKS.md](../../TRADEMARKS.md)).
+with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The application icon is a drawing
+too (`assets/brand/faifocode-icon*.svg` at the root); the Brand screen loads it from there. The
+logo, the icon and their derivatives are trademarks, all rights reserved; no licence is granted
+(see [TRADEMARKS.md](../../TRADEMARKS.md)).
 
 The names FaifoCode and FaifoCode Pro are trademarks and are not licensed.
 
 ## Approved brand reference
 
 Open **Brand** in the sidebar (`--screen=brand`). It shows the logo beside 17, 32 and 64 px
-type on light and dark backgrounds, the icon mark at 16–128 px and 60 pt iOS icon tiles. Jay
-chose the drawn word on 2026-12-22 and asked for no mark in it; the mark approved on
-2026-11-12 (team decision D-5) stays on the application icons.
+type on light and dark backgrounds, the application icon at 16–128 px and the light and dark iOS
+icons at 60 pt. Jay chose the drawn word on 2026-12-22 and asked for no mark in it, and chose the
+icon on 2026-12-23.
 
-The supplied FaifoCodeMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
-near-transparent isolated noise), centred in a square with a 4% margin on each
-side of the final square (rounded to whole pixels), and resampled to 1024, 128
-and 64 px. The artwork's hue is shifted from
-its original hue to the interface accent blue (hue 228.7°, the kit's `accent-text`); only
-hue changes, saturation, value and alpha are kept, and all three sizes come from
-the one 1024 px master.
+The icon is two angle brackets that lean like the F of the logo, with the bridge of its e between
+them, on a ground from `#0A47FF` to `#020C57`. The files hold curves only.
 
 The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding
 data: the name and editions, the drawings and their proportions, the light and dark colours,
-the mark files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
+the icon files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
 **Branding data** section lists each value with a Copy button and copies all of it as JSON
 (`Mock.copyText`).
 

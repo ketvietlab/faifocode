@@ -20,14 +20,14 @@ reviewers can see the product as shipped. Publishing them grants no licence:
   used for the same product.
 - The FaifoCode logo: the drawn word in `core/assets/brand/faifocode-logo-light.svg` and
   `core/assets/brand/faifocode-logo-dark.svg`, and every image drawn from it.
-- The FaifoCode mark: `mockups/qt/assets/faifocode-mark-v2.png` and its derivatives
-  `mockups/qt/assets/faifocode-mark-v2-64.png` and `mockups/qt/assets/faifocode-mark-v2-128.png`.
+- The FaifoCode icon: the drawings `assets/brand/faifocode-icon*.svg` and every image drawn from
+  them. The earlier FaifoCode mark, a card with `</>`, stays covered.
 - The FaifoText mark in `core/assets/brand/faifotext-mark.png` and its wordmarks and application icons.
 - Every image derived from these marks, wherever it appears in this repository: copies and
   resized versions of the mark, the wordmark lockups (the mark with the current wordmark or the
   earlier `ketPlus`, with or without the framed **Pro** badge), the README lockups, and the application icons,
-  installer artwork and screenshots drawn from it. As the applications move to the mark,
-  this covers the `faifocode-mark*.png` and `*lockup*.png` files, the `faifocode-app-icon.png`,
+  installer artwork and screenshots drawn from it.
+  This covers the `faifocode-mark*.png` and `*lockup*.png` files, the `faifocode-app-icon.png`,
   `FaifoCode.icns` and `FaifoCode.ico` icons under `assets/` and `core/assets/`, and the Linux
   icon sets and installer artwork under `packaging/` and `core/assets/linux/`. The FaifoTerm
   icon is not drawn from the mark and stays under its own licence, as below.
