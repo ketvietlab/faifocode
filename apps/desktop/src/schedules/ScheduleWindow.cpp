@@ -24,6 +24,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTextEdit>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 namespace faifocode {
@@ -96,6 +97,12 @@ void ScheduleWindow::build() {
     header->addWidget(filter_);
     header->addWidget(search_);
     root->addLayout(header);
+
+    machine_ = new QLabel(this);
+    machine_->setObjectName(QStringLiteral("schedulesMachine"));
+    machine_->setWordWrap(true);
+    machine_->hide();
+    root->addWidget(machine_);
 
     banner_ = new QLabel(this);
     banner_->setObjectName(QStringLiteral("schedulesBanner"));
@@ -313,9 +320,28 @@ void ScheduleWindow::showFailure(const QJsonObject& result, const QString& error
 }
 
 void ScheduleWindow::refreshBanner() {
-    const QString text = !actionError_.isEmpty() ? actionError_ : client_->listError();
+    // Without a list the empty state gives the reason instead.
+    const bool stale = !client_->isAvailable() && !client_->schedules().isEmpty();
+    const QString text = stale                     ? client_->unavailableReason()
+                         : !actionError_.isEmpty() ? actionError_
+                                                   : client_->listError();
     banner_->setText(text);
     banner_->setVisible(!text.isEmpty());
+}
+
+void ScheduleWindow::refreshMachine() {
+    const QString name = client_->machineName();
+    setWindowTitle(name.isEmpty() ? tr("Schedules") : tr("Schedules — %1").arg(name));
+    const QString zone = client_->machineTimeZone();
+    const QString here = QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    machine_->setText(
+        !client_->namesTimeZones() ? tr("These schedules run on %1.").arg(name)
+        : zone.isEmpty()
+            ? tr("These schedules run on %1. Each time is shown with its time zone.").arg(name)
+            : tr("These schedules run on %1, in time zone %2. This computer uses %3. Each time is "
+                 "shown with its time zone.")
+                  .arg(name, scheduleZoneLabel(zone), scheduleZoneLabel(here)));
+    machine_->setVisible(!name.isEmpty());
 }
 
 QJsonObject ScheduleWindow::selectedSchedule() const {

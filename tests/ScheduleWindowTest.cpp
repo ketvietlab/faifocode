@@ -34,7 +34,7 @@ QJsonObject oneSchedule() {
                          {QStringLiteral("session_id"), QStringLiteral("sess-1")}}},
             {QStringLiteral("rule"),
              QStringLiteral(
-                 "{\"kind\":\"daily\",\"time\":\"08:00\",\"timezone\":\"Asia/Ho_Chi_Minh\"}")},
+                 "{\"kind\":\"daily\",\"time\":\"08:00\",\"time_zone\":\"Asia/Ho_Chi_Minh\"}")},
             {QStringLiteral("busy_policy"), QStringLiteral("queue")},
             {QStringLiteral("missed_policy"), QStringLiteral("run_once")},
             {QStringLiteral("created_by"), QStringLiteral("user")},
@@ -92,7 +92,7 @@ QJsonArray sampleSchedules() {
                              prompt,
                              {{QStringLiteral("kind"), QStringLiteral("team")},
                               {QStringLiteral("team_id"), QStringLiteral("Release.1.4")}},
-                             QStringLiteral("{\"kind\":\"daily\",\"time\":\"08:00\",\"timezone\":"
+                             QStringLiteral("{\"kind\":\"daily\",\"time\":\"08:00\",\"time_zone\":"
                                             "\"Asia/Ho_Chi_Minh\"}"),
                              QStringLiteral("user"), QStringLiteral("2026-11-14T01:00:00Z")),
             scheduleDocument(QStringLiteral("ci"), QStringLiteral("Summarize failing CI"), true,
@@ -105,7 +105,7 @@ QJsonArray sampleSchedules() {
                               {QStringLiteral("isolated_worktree"), true},
                               {QStringLiteral("title_template"), QString{}}},
                              QStringLiteral("{\"kind\":\"weekdays\",\"time\":\"08:30\","
-                                            "\"timezone\":\"%1\"}")
+                                            "\"time_zone\":\"%1\"}")
                                  .arg(zone),
                              QStringLiteral("user"), QStringLiteral("2026-11-16T01:30:00Z")),
             scheduleDocument(QStringLiteral("recheck"), QStringLiteral("Recheck CI"), true,
@@ -113,14 +113,14 @@ QJsonArray sampleSchedules() {
                              {{QStringLiteral("kind"), QStringLiteral("conversation")},
                               {QStringLiteral("session_id"), QStringLiteral("8116")}},
                              QStringLiteral("{\"kind\":\"interval\",\"every_hours\":2,\"anchor\":"
-                                            "\"2026-11-13T10:00\",\"timezone\":\"%1\"}")
+                                            "\"2026-11-13T10:00\",\"time_zone\":\"%1\"}")
                                  .arg(zone),
                              QStringLiteral("8116"), QStringLiteral("2026-11-13T10:00:00Z")),
             scheduleDocument(QStringLiteral("start"), QStringLiteral("Start Website"), true, {},
                              {{QStringLiteral("kind"), QStringLiteral("team_start")},
                               {QStringLiteral("team_id"), QStringLiteral("Release.1.4")}},
                              QStringLiteral("{\"kind\":\"once\",\"at\":\"2026-11-13T22:00\","
-                                            "\"timezone\":\"%1\"}")
+                                            "\"time_zone\":\"%1\"}")
                                  .arg(zone),
                              QStringLiteral("user"), QStringLiteral("2026-11-13T15:00:00Z")),
             scheduleDocument(QStringLiteral("weekly"), QStringLiteral("Weekly report"), false,
@@ -128,7 +128,7 @@ QJsonArray sampleSchedules() {
                              {{QStringLiteral("kind"), QStringLiteral("team")},
                               {QStringLiteral("team_id"), QStringLiteral("Release.1.4")}},
                              QStringLiteral("{\"kind\":\"weekly\",\"days\":[\"fri\"],\"time\":"
-                                            "\"17:00\",\"timezone\":\"%1\"}")
+                                            "\"17:00\",\"time_zone\":\"%1\"}")
                                  .arg(zone),
                              QStringLiteral("user"), QStringLiteral("2026-11-13T10:00:00Z"))};
 }

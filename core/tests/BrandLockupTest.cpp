@@ -18,7 +18,8 @@
 
 using faifocode::BrandLockup;
 
-// The approved geometry from mockups/qt/qml/parts/BrandLockup.qml.
+// The logo of each product: the drawn FaifoCode word (the mock's BrandLockup.qml has the same
+// geometry) and the FaifoText lockup.
 class BrandLockupTest : public QObject {
     Q_OBJECT
     QList<QUrl> openedUrls_;
@@ -44,7 +45,7 @@ class BrandLockupTest : public QObject {
         QFETCH(qreal, zoom);
         auto& appearance = faifo::Appearance::instance();
         appearance.setZoom(zoom);
-        BrandLockup lockup(BrandLockup::Edition::Pro);
+        BrandLockup lockup(BrandLockup::Edition::Lite);
         lockup.setWordSize(17);
         lockup.resize(lockup.sizeHint());
         const qreal word = faifo::Appearance::scale(17, zoom);
@@ -59,6 +60,15 @@ class BrandLockupTest : public QObject {
         QVERIFY(lockup.wordRect().right() <= lockup.width() + 0.5);
         QVERIFY(lockup.wordRect().top() >= -0.5);
         QVERIFY(lockup.wordRect().bottom() <= lockup.height() + 0.5);
+
+        // The FaifoCode word fills a box of the same height, at the drawing's own proportions.
+        BrandLockup logo(BrandLockup::Edition::Pro);
+        logo.setWordSize(17);
+        logo.resize(logo.sizeHint());
+        QVERIFY(logo.markRect().isEmpty());
+        QCOMPARE(logo.wordRect().height(), word * 1.45);
+        QVERIFY(qAbs(logo.wordRect().width() / logo.wordRect().height() - 446.64 / 101) < 0.001);
+        QVERIFY(QRectF(logo.rect()).adjusted(-0.5, -0.5, 0.5, 0.5).contains(logo.wordRect()));
         appearance.setZoom(1.0);
     }
 
@@ -71,7 +81,7 @@ class BrandLockupTest : public QObject {
 
     void coloursFollowTheTheme() {
         auto& appearance = faifo::Appearance::instance();
-        BrandLockup lockup(BrandLockup::Edition::Pro);
+        BrandLockup lockup(BrandLockup::Edition::Lite);
         for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
             QCOMPARE(lockup.brandColor(), faifo::Tokens::color(u"accent-text", appearance.theme()));
@@ -80,8 +90,40 @@ class BrandLockupTest : public QObject {
         appearance.setMode(faifo::Appearance::Mode::Light);
     }
 
-    void rendersTheMarkAndWordmark() {
-        BrandLockup lockup(BrandLockup::Edition::Pro);
+    void drawsTheFaifoCodeWordInTheColoursOfTheTheme() {
+        auto& appearance = faifo::Appearance::instance();
+        BrandLockup logo(BrandLockup::Edition::Pro);
+        logo.setWordSize(64);
+        logo.resize(logo.sizeHint());
+        struct Look {
+            faifo::Appearance::Mode mode;
+            QRgb ink, accent, bridge;
+        };
+        const Look looks[] = {
+            {faifo::Appearance::Mode::Light, 0xff020c57, 0xff003bec, 0xff3f8bfc},
+            {faifo::Appearance::Mode::Dark, 0xffffffff, 0xff3563ff, 0xff01c6fc},
+        };
+        for (const auto& look : looks) {
+            appearance.setMode(look.mode);
+            QImage image(logo.size() * 2, QImage::Format_ARGB32_Premultiplied);
+            image.setDevicePixelRatio(2);
+            image.fill(Qt::transparent);
+            logo.render(&image, {}, {}, QWidget::DrawChildren);
+            const QRectF box = logo.wordRect();
+            // Points of the drawing: the stem of the i, the stem of the d, the bar of the e.
+            const auto colourAt = [&](const QPointF& point) {
+                const qreal scale = box.height() / 101;
+                return image.pixel((box.topLeft() + point * scale).toPoint() * 2);
+            };
+            QCOMPARE(colourAt({129, 65}), look.ink);
+            QCOMPARE(colourAt({384, 50}), look.accent);
+            QCOMPARE(colourAt({430, 60}), look.bridge);
+        }
+        appearance.setMode(faifo::Appearance::Mode::Light);
+    }
+
+    void rendersTheFaifoTextMark() {
+        BrandLockup lockup(BrandLockup::Edition::Lite);
         lockup.resize(lockup.sizeHint());
         const QImage image = lockup.grab().toImage();
         const QPoint markCentre = lockup.markRect().center().toPoint() * image.devicePixelRatio();

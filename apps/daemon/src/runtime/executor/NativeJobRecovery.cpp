@@ -1,6 +1,3 @@
-#include <QtGlobal>
-// POSIX-only; Windows builds NativeJobUnsupported.cpp instead.
-#if !defined(Q_OS_WIN)
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobClient.h"
 #include "runtime/executor/NativeJobControlAddress.h"
@@ -10,9 +7,12 @@
 #include <QDebug>
 #include <QFileInfo>
 #include <QJsonArray>
+
+#if !defined(Q_OS_WIN)
 #include <cerrno>
 #include <csignal>
 #include <unistd.h>
+#endif
 
 namespace faifocode::daemon::executor {
 namespace {
@@ -30,7 +30,13 @@ bool stopped(const QJsonObject& value) {
     const auto current = inspect(value.value("pid").toInteger());
     if (current)
         return current->zombie || current->birth != value.value("birth").toString();
+#ifdef Q_OS_WIN
+    const auto seen = probe(value.value("pid").toInteger());
+    return seen.presence == ProcessPresence::Gone ||
+           (seen.identity && seen.identity->birth != value.value("birth").toString());
+#else
     return kill(pid_t(value.value("pid").toInteger()), 0) != 0 && errno == ESRCH;
+#endif
 }
 } // namespace
 
@@ -89,7 +95,7 @@ void NativeJobClient::recoverLostSupervisor() {
     const auto persisted = receipt();
     if (persisted.isEmpty() && lastReceipt_.isEmpty() && !authenticated_ &&
         !QFileInfo::exists(directory_ + "/executor.json") &&
-        !QFileInfo::exists(controlAddress(directory_, lease_))) {
+        !controlAddressExists(controlAddress(directory_, lease_))) {
         // The supervisor persists its receipt before it can launch anything and only then
         // listens. A workload starts only on a command over that socket, sent after the daemon
         // committed the handshake. With neither file present, and no receipt ever seen by this
@@ -116,7 +122,11 @@ void NativeJobClient::recoverLostSupervisor() {
     if (recoveryStarted_ < 0)
         recoveryStarted_ = clock_.elapsed();
 
+#ifdef Q_OS_WIN
+    const int signal = 0; // Windows only ends a process.
+#else
     const int signal = clock_.elapsed() - recoveryStarted_ >= 1500 ? SIGKILL : SIGTERM;
+#endif
     // Inspect every identity again immediately before signalling. Never adopt or
     // signal a process just because its PID or process group matches an old row.
     const auto identities = lastReceipt_.value("known_processes").toArray();
@@ -143,19 +153,29 @@ void NativeJobClient::recoverLostSupervisor() {
     // Every recorded incarnation is gone. Ask the OS whether the job's process group
     // still has a live member; only an empty group is verified cleanup. A launch that
     // never recorded a root (and never attempted one) has no group to inspect.
+#ifdef Q_OS_WIN
+    // The supervisor joins its kill-on-close job before it can launch, and only it holds the
+    // handle: with the supervisor gone, Windows has ended every member.
+    const bool treeGone = knownStopped;
+    const auto evidence = QStringLiteral("job_object_empty");
+#else
     const bool neverLaunched = root.isEmpty() && !lastReceipt_.value("launch_attempted").toBool();
     const auto group = root.value("process_group").toInteger();
-    if (knownStopped &&
-        (neverLaunched || (!root.isEmpty() && inspectGroup(group) == GroupState::Empty))) {
-        qInfo("Job %s cleanup verified by empty process group after the supervisor was lost.",
-              qUtf8Printable(taskId_));
+    const bool treeGone =
+        knownStopped &&
+        (neverLaunched || (!root.isEmpty() && inspectGroup(group) == GroupState::Empty));
+    const auto evidence = QStringLiteral("process_group_empty");
+#endif
+    if (treeGone) {
+        qInfo("Job %s cleanup verified (%s) after the supervisor was lost.",
+              qUtf8Printable(taskId_), qUtf8Printable(evidence));
         auto result = lastReceipt_;
         result.insert("task_id", taskId_);
         result.insert("executor_lease_identity", lease_);
         result.insert("event", "done");
         result.insert("state", "interrupted");
         result.insert("cleanup_status", "verified");
-        result.insert("cleanup_verification", "process_group_empty");
+        result.insert("cleanup_verification", evidence);
         result.insert("cleanup_pending", false);
         result.insert("executor_stopped", true);
         result.insert("error", lastReceipt_.isEmpty() ? "executor_receipt_unavailable"
@@ -219,4 +239,3 @@ void NativeJobClient::reportLost(bool stopped, const QString& issue) {
         event_(lastReceipt_);
 }
 } // namespace faifocode::daemon::executor
-#endif // !Q_OS_WIN

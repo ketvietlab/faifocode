@@ -1,4 +1,5 @@
 #include "storage/JournalSpace.h"
+#include "core/PathLinks.h"
 
 #include "storage/JournalFormat.h"
 
@@ -106,7 +107,7 @@ bool removeCompactCopy(const QString& path) {
     const QFileInfo directory(compactDirectory(path));
     if (!directory.exists() && !directory.isSymLink())
         return true;
-    if (!directory.isDir() || directory.isSymLink())
+    if (!directory.isDir() || path_links::isLink(directory.filePath()))
         return false;
 #if !defined(Q_OS_WIN)
     if (directory.ownerId() != ::geteuid() || (directory.permissions() & groupOrOther))

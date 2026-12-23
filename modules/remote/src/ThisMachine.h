@@ -17,4 +17,15 @@ namespace faifocode::remote {
 #endif
 }
 
+// The same name as a bare noun, for sentences: "on this %1", "approve it on your %1".
+[[nodiscard]] inline QString machineNoun() {
+#if defined(Q_OS_MACOS)
+    return QCoreApplication::translate("ThisMachine", "Mac");
+#elif defined(Q_OS_WIN)
+    return QCoreApplication::translate("ThisMachine", "PC");
+#else
+    return QCoreApplication::translate("ThisMachine", "computer");
+#endif
+}
+
 } // namespace faifocode::remote

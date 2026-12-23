@@ -292,10 +292,10 @@ for line in sys.stdin:
     void waitingOnJob() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString executable = directory.filePath("fake-codex");
+        const QString executable = directory.filePath(fixtureName("fake-codex"));
         QFile file(executable);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(R"PY(#!/usr/bin/python3
+        file.write(R"PY(#!/usr/bin/env python3
 import json, sys
 def send(value): print(json.dumps(value), flush=True)
 for line in sys.stdin:
@@ -310,9 +310,7 @@ for line in sys.stdin:
         item = {"id":"note","type":"agentMessage","phase":"commentary","text":"Started a job"}
         send({"method":"item/completed","params":{"threadId":"job-thread","turnId":"job-turn","item":item}})
 )PY");
-        file.close();
-        QVERIFY(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                    QFileDevice::ExeOwner));
+        QVERIFY(finalizeScriptFixture(file));
         CodexAppServer server(executable);
         AgentSessionManager manager(&server);
         ActivityBar bar;

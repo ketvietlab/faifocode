@@ -34,6 +34,8 @@ inline constexpr auto browserV0Protocol = "browser.v0";
 // <appDir>/../Helpers/faifocode-browser and <appDir>/faifocode-browser (sibling of the daemon,
 // or a flat install). The first valid runtime wins.
 [[nodiscard]] QStringList bundledBrowserRuntimeCandidates(const QString& applicationDirPath);
+// The Node executable inside a runtime root: bin/node, or bin/node.exe on Windows.
+[[nodiscard]] QString bundledNodeRelativePath();
 [[nodiscard]] std::optional<BundledRuntime> findBundledBrowserRuntime(
     const QString& applicationDirPath = QCoreApplication::applicationDirPath());
 

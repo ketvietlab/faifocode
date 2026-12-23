@@ -4,6 +4,7 @@
 // reviewer that left its team, a conversation deleted, or a round that ended leaves nothing.
 #include "runtime/SessionHost.h"
 
+#include "core/PathLinks.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QDir>
@@ -46,12 +47,8 @@ void SessionHost::sweepReviewScratch() {
         if (reviewScratchInUse(entry.fileName()))
             continue;
         // Not followed: a link the reviewer left is removed, never what it points to.
-        if (entry.isDir() && !entry.isSymLink()) {
-            if (!QDir(entry.filePath()).removeRecursively())
-                qWarning("Unable to remove review scratch %s", qUtf8Printable(entry.filePath()));
-        } else {
-            QFile::remove(entry.filePath());
-        }
+        if (!path_links::removeRecursively(entry.filePath()))
+            qWarning("Unable to remove review scratch %s", qUtf8Printable(entry.filePath()));
     }
 }
 

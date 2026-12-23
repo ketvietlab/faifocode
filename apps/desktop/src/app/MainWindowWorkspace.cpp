@@ -199,6 +199,7 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     connect(gitChanges_, &GitChangesPanel::refreshRequested, git_, &GitService::refresh);
     connect(gitChanges_, &GitChangesPanel::stageRequested, git_, &GitService::stageFile);
     connect(gitChanges_, &GitChangesPanel::unstageRequested, git_, &GitService::unstageFile);
+    connect(gitChanges_, &GitChangesPanel::discardRequested, git_, &GitService::discardFile);
     connect(gitChanges_, &GitChangesPanel::commitRequested, git_, &GitService::commitStaged);
     connect(git_, &GitService::mutationRunningChanged, gitChanges_,
             &GitChangesPanel::setMutationRunning);
@@ -577,9 +578,13 @@ void MainWindow::setFileContextWorktree(const QString& path) {
         if (target == (fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
             return;
         fileContextRoot_ = target;
+        resetMachineSearch();
         if (explorer_ != nullptr)
             explorer_->setRootPath(target);
         git_->setWorkspacePath(target);
+        // Its repository has to be known by the time that one is removed.
+        if (!machineRepositoryByWorktree_.contains(target))
+            refreshMachineRepositories();
         return;
     }
     const QString target = normalizedPath(path);

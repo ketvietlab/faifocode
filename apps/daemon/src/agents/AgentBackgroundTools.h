@@ -20,6 +20,16 @@ inline QJsonObject string(const QString& description) {
     return {{"type", "string"}, {"description", description}};
 }
 
+inline QString shellCommandDescription() {
+#ifdef Q_OS_WIN
+    return QStringLiteral("An explicit shell command, instead of argv. This computer runs Windows: "
+                          "it is one line run by cmd.exe, not sh or PowerShell. A job that runs_on "
+                          "a runner uses the runner's shell instead.");
+#else
+    return QStringLiteral("An explicit shell command, instead of argv.");
+#endif
+}
+
 inline QJsonObject tool(const QString& name, const QString& description, const QJsonObject& input) {
     return {{"name", name}, {"description", description}, {"inputSchema", input}};
 }
@@ -39,7 +49,7 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
                       {"maxItems", 256},
                       {"items", QJsonObject{{"type", "string"}}},
                       {"description", "Executable and literal arguments; no implicit shell."}}},
-         {"explicit_shell_command", string("An explicit shell command, instead of argv.")},
+         {"explicit_shell_command", string(shellCommandDescription())},
          {"cwd", string("Existing directory within the owner's authorized workspace.")},
          {"env_delta",
           QJsonObject{{"type", "object"},

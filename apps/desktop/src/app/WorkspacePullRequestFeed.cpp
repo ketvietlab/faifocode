@@ -2,6 +2,7 @@
 #include "app/WorkspacePullRequestFeed.h"
 
 #include "DaemonClient.h"
+#include "ThisMachine.h"
 
 #include <QJsonArray>
 #include <QPointer>
@@ -68,21 +69,25 @@ QList<WorkspacePullRequest> readWorkspacePullRequests(const QJsonArray& rows) {
     return result;
 }
 
-WorkspacePullRequestFeed::WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent)
-    : QObject(parent), daemon_(daemon) {
+WorkspacePullRequestFeed::WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent,
+                                                   const QString& machine)
+    : QObject(parent), daemon_(daemon), machine_(machine) {
+    auto* timer = new QTimer(this);
+    timer->setInterval(30000);
+    connect(timer, &QTimer::timeout, this, &WorkspacePullRequestFeed::refresh);
+    timer->start();
+    if (daemon_.isNull())
+        return;
     connect(daemon_, &remote::DaemonClient::readyChanged, this, [this](bool ready) {
+        if (!ready) {
+            disconnected();
+            return;
+        }
         ++selection_;
         pending_ = false;
-        if (ready) {
-            refresh();
-        } else if (!id_.isEmpty()) {
-            auto offline = snapshot_;
-            offline.freshness = offline.rows.isEmpty()
-                                    ? WorkspacePullRequests::Freshness::Unavailable
-                                    : WorkspacePullRequests::Freshness::Stale;
-            publish(std::move(offline));
-        }
+        refresh();
     });
+    connect(daemon_, &QObject::destroyed, this, &WorkspacePullRequestFeed::disconnected);
     connect(daemon_, &remote::DaemonClient::noticeReceived, this,
             [this](const QString& type, const QJsonObject& payload) {
                 if (type == QStringLiteral("pull_requests.changed") &&
@@ -90,15 +95,42 @@ WorkspacePullRequestFeed::WorkspacePullRequestFeed(remote::DaemonClient* daemon,
                     payload.value(QStringLiteral("id")).toString() == id_)
                     refresh();
             });
-    auto* timer = new QTimer(this);
-    timer->setInterval(30000);
-    connect(timer, &QTimer::timeout, this, &WorkspacePullRequestFeed::refresh);
-    timer->start();
 }
 
-void WorkspacePullRequestFeed::select(const QString& kind, const QString& id,
-                                      const QString& label) {
-    if (kind_ == kind && id_ == id) {
+bool WorkspacePullRequestFeed::isReady() const { return daemon_ && daemon_->isReady(); }
+
+void WorkspacePullRequestFeed::disconnected() {
+    ++selection_;
+    pending_ = false;
+    if (id_.isEmpty())
+        return;
+    auto offline = snapshot_;
+    offline.freshness = offline.rows.isEmpty() ? WorkspacePullRequests::Freshness::Unavailable
+                                               : WorkspacePullRequests::Freshness::Stale;
+    offline.notice = disconnectedNotice();
+    publish(std::move(offline));
+}
+
+QString WorkspacePullRequestFeed::disconnectedNotice() const {
+    return machine_.isEmpty() ? QString{} : tr("%1 is not connected.").arg(machine_);
+}
+
+QString WorkspacePullRequestFeed::reasonNotice(const QString& reason) const {
+    const QString where = machine_.isEmpty() ? remote::thisMachineName() : machine_;
+    if (reason == QStringLiteral("gh_missing"))
+        return tr("GitHub CLI (gh) is not installed on %1. Install it there, then run "
+                  "“gh auth login” in a terminal on %1.")
+            .arg(where);
+    if (reason == QStringLiteral("gh_signed_out"))
+        return tr("GitHub CLI (gh) is not signed in on %1. Run “gh auth login” in a terminal on "
+                  "%1.")
+            .arg(where);
+    return {};
+}
+
+void WorkspacePullRequestFeed::select(const QString& kind, const QString& id, const QString& label,
+                                      const QString& checkout) {
+    if (kind_ == kind && id_ == id && checkout_ == checkout) {
         if (snapshot_.label != label) {
             auto renamed = snapshot_;
             renamed.label = label;
@@ -110,18 +142,20 @@ void WorkspacePullRequestFeed::select(const QString& kind, const QString& id,
     }
     kind_ = kind;
     id_ = id;
+    checkout_ = checkout;
     ++selection_;
     pending_ = false;
     publish({.scope = kind + u':' + id,
              .label = label,
-             .freshness = daemon_->isReady() && !id.isEmpty()
+             .freshness = isReady() && !id.isEmpty()
                               ? WorkspacePullRequests::Freshness::Loading
-                              : WorkspacePullRequests::Freshness::Unavailable});
+                              : WorkspacePullRequests::Freshness::Unavailable,
+             .notice = isReady() || id.isEmpty() ? QString{} : disconnectedNotice()});
     refresh();
 }
 
 void WorkspacePullRequestFeed::refresh() {
-    if (id_.isEmpty() || pending_ || !daemon_->isReady())
+    if (id_.isEmpty() || pending_ || !isReady())
         return;
     pending_ = true;
     daemon_->call(QStringLiteral("pull_requests.get"),
@@ -136,7 +170,14 @@ void WorkspacePullRequestFeed::refresh() {
                       if (!error.isEmpty()) {
                           latest.freshness =
                               latest.rows.isEmpty() ? Freshness::Unavailable : Freshness::Stale;
+                          const bool old = reply.value(QStringLiteral("error_code")).toString() ==
+                                           QStringLiteral("unknown_operation");
+                          latest.notice = old && !guard->machine_.isEmpty()
+                                              ? tr("Update FaifoEngine on this machine.")
+                                              : QString{};
                       } else {
+                          latest.notice =
+                              guard->reasonNotice(reply.value(QStringLiteral("reason")).toString());
                           latest.rows = readWorkspacePullRequests(
                               reply.value(QStringLiteral("rows")).toArray());
                           // The pane does not say when a row was read: the same row read again

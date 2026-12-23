@@ -4,6 +4,7 @@
 #include "app/PullRequestsPane.h"
 
 #include <QJsonArray>
+#include <QPointer>
 
 namespace faifocode::remote {
 class DaemonClient;
@@ -18,8 +19,14 @@ class WorkspacePullRequestFeed final : public QObject {
     Q_OBJECT
 
   public:
-    explicit WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent);
-    void select(const QString& kind, const QString& id, const QString& label);
+    // `machine` names the Linux machine whose daemon this is (ADR 0144); empty for This Mac.
+    // `daemon` may be null: that machine's connection is gone.
+    WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent,
+                             const QString& machine = {});
+    // `checkout` is where a conversation works now. Another one has other pull requests, so the
+    // rows of the previous one are dropped at once.
+    void select(const QString& kind, const QString& id, const QString& label,
+                const QString& checkout = {});
     void refresh();
     [[nodiscard]] const WorkspacePullRequests& snapshot() const { return snapshot_; }
 
@@ -30,8 +37,14 @@ class WorkspacePullRequestFeed final : public QObject {
 
   private:
     void publish(WorkspacePullRequests snapshot);
+    void disconnected();
+    [[nodiscard]] bool isReady() const;
+    [[nodiscard]] QString disconnectedNotice() const;
+    [[nodiscard]] QString reasonNotice(const QString& reason) const;
 
-    remote::DaemonClient* daemon_;
+    QPointer<remote::DaemonClient> daemon_;
+    QString machine_;
+    QString checkout_;
     QString kind_;
     QString id_;
     WorkspacePullRequests snapshot_;
