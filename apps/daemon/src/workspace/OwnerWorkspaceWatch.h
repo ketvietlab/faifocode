@@ -76,11 +76,10 @@ class OwnerWorkspaceWatch final : public QObject {
     void clearGit();
     // Finds what the entries of the last request lead to now.
     void resolveShown();
-    // Whether an entry that passes through a link leads elsewhere than resolveShown() found, or
-    // gets there through other links.
-    [[nodiscard]] bool linksMoved() const;
+    // Whether an entry leads elsewhere than resolveShown() found, or gets there another way.
+    [[nodiscard]] bool pathsMoved() const;
     // Resolves the entries again and reports those that lead elsewhere since.
-    void followLinks();
+    void followPaths();
     // Watches the wanted directories that are not watched yet and drops the others. What they
     // hold is reported as changed, except the `fresh` entries of a request. False when the limit
     // was reached for what the window shows.
@@ -99,10 +98,10 @@ class OwnerWorkspaceWatch final : public QObject {
     void schedule();
     void flush();
 
-    // What an entry that passes through a link led to, empty when that is outside, and the links.
-    struct LinkedEntry {
+    // What an entry led to, empty when that is outside, and every entry on the way.
+    struct Way {
         QString target;
-        QStringList links;
+        QStringList steps;
     };
 
     std::function<bool()> ready_;
@@ -118,12 +117,12 @@ class OwnerWorkspaceWatch final : public QObject {
     // The entries of the last request, as the window named them.
     QStringList requestedDirectories_;
     QStringList requestedFiles_;
-    // Those that pass through a link. Replacing the link changes nothing in the folder it led to,
-    // so the folders holding links are watched.
-    QHash<QString, LinkedEntry> linkedEntries_;
-    QSet<QString> links_;
-    QSet<QString> linkDirectories_;
-    bool relink_{false};
+    // Replacing a folder or link on the way to an entry says nothing in the folder the entry was
+    // in, so every folder on the way is watched, from the checkout down.
+    QHash<QString, Way> ways_;
+    QSet<QString> steps_;
+    QSet<QString> stepDirectories_;
+    bool resolveAgain_{false};
     // State of the entries read and not watched yet, by the path the window used.
     QHash<QString, QByteArray> readStates_;
 

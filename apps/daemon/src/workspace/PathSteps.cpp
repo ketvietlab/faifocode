@@ -1,4 +1,4 @@
-#include "workspace/LinksOnPath.h"
+#include "workspace/PathSteps.h"
 
 #include "core/PathLinks.h"
 
@@ -21,7 +21,7 @@ QString linkTarget(const QString& link) {
 
 } // namespace
 
-QStringList linksOnPath(const QString& path) {
+QStringList pathSteps(const QString& path) {
     // As many as Linux follows before it gives up on a path.
     constexpr int maximumLinks = 40;
     QStringList result;
@@ -50,9 +50,9 @@ QStringList linksOnPath(const QString& path) {
             continue;
         }
         const QString entry = folder.endsWith('/') ? folder + name : folder + '/' + name;
+        if (!result.contains(entry))
+            result.append(entry);
         if (path_links::isLink(entry)) {
-            if (!result.contains(entry))
-                result.append(entry);
             const QString target = linkTarget(entry);
             if (target.isEmpty() || ++followed > maximumLinks)
                 break;
@@ -63,10 +63,8 @@ QStringList linksOnPath(const QString& path) {
                 break;
             continue;
         }
-        if (!QFileInfo::exists(entry)) {
-            result.append(entry);
+        if (!QFileInfo::exists(entry))
             break;
-        }
         folder = entry;
     }
     return result;

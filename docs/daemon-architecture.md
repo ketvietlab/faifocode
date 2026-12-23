@@ -871,12 +871,12 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
 - **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
   end of the connection clears it.
 - **Added entries.** The window reads an entry before it asks to watch it. The daemon
-  remembers the size and times each entry had when this connection read it with
-  `fs.read` or `fs.list`. An entry the request adds is reported once when they differ,
-  however late the request arrives and also when its folder was watched already. So is
-  one that was not read on this connection, or was written within two seconds of being
-  read, since file times can be that coarse. `reread` leaves that out: the window
-  reads everything after the reply, as it does on a new connection.
+  remembers where each entry led and its file number, size and times when this
+  connection read it with `fs.read` or `fs.list`. An entry the request adds is reported
+  once when they differ, however late the request arrives and also when its folder was
+  watched already. So is one that was not read on this connection, or was written within
+  two seconds of being read, since file times can be that coarse. `reread` leaves that
+  out: the window reads everything after the reply, as it does on a new connection.
 - **No answer.** The window sends a request again five seconds after it went unanswered
   on a live connection. One that does not fit a frame is not sent, since that would end
   the connection: the window sends `fs.unwatch` and falls back to Refresh.
@@ -894,9 +894,11 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
   refuses them, the request fails with `watch_limit` and nothing stays watched.
   Otherwise the state is `limited`: the checkout's other folders give way first, then
   its Git directory.
-- **Links.** For an entry that passes through a link inside the checkouts, the folder
-  holding the link is watched too. When the link changes, the entry is resolved and
-  watched again and reported as changed. These folders count as shown ones for the limits.
+- **The way to an entry.** Every folder inside the checkouts that holds a step of an
+  entry's path is watched too, a link's target included. When a step is replaced, the
+  entry is resolved and watched again, and reported when it leads elsewhere. These
+  folders count as shown ones for the limits. An added entry that leads nowhere inside
+  is reported once, since it may have been inside when it was read.
 - **Replaced checkout.** On Linux a checkout whose root is moved away or replaced by a
   link is let go at once and its state becomes `unavailable`. Without inotify (a daemon
   on macOS) nothing reports that, so the state stays `watching` until the next request;

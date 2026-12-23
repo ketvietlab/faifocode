@@ -210,13 +210,17 @@ again, never the content.
 - **Read, then watched.** A tab or folder opened later is read first. The daemon keeps
   what the entry looked like at that read and compares it when the watch arrives, so
   no delay between the two hides a change.
-- **Links.** The window names a path that may pass through a link, and it does not ask
-  again when that link gets another target. The daemon therefore also watches the
-  folder that holds each such link, follows the new target and reports the entry. A
-  target outside the checkouts is reported once and not watched. An entry that a new
-  request keeps is reported too when it leads elsewhere than at the last request, and
-  the links are compared as well as the target, since other links may lead to the same
-  file.
+- **The way to an entry.** The window names a path and does not ask again when something
+  on that path is replaced. The daemon therefore keeps every folder and link on the way,
+  and watches the folders that hold them from the checkout down. When one becomes a
+  link, gets another target, or is moved, removed or made again, the entry is resolved
+  again, followed to where it leads now and reported if that changed. What it led to
+  before is let go. A target outside the checkouts is reported once and not watched;
+  that also goes for an entry that left between its read and the first request for it.
+- **Not followed.** Nothing above a checkout is watched, nor are folders outside it that
+  a link passes through on its way back in: a change there shows after Refresh or the
+  next request. Windows does not rename a folder while one below it is watched, so an
+  open file there holds the folders above it in place.
 - **No loop.** Reading does not write: `git status` runs with optional locks
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.
