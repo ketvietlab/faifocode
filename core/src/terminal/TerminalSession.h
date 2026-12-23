@@ -3,6 +3,7 @@
 #include "terminal/PtyProcess.h"
 #include "terminal/TerminalCommandLog.h"
 #include "terminal/TerminalLineMap.h"
+#include "terminal/TerminalMarks.h"
 #include "terminal/TerminalOsc.h"
 
 #include <QByteArray>
@@ -92,6 +93,12 @@ class TerminalSession final : public QObject {
     // that is not kept, and for every line while the alternate screen shows.
     [[nodiscard]] qint64 lineAt(int absoluteRow) const;
     [[nodiscard]] int rowOfLine(qint64 line) const;
+    // The line the cursor is on, from its first row when it wraps. Empty on the alternate screen.
+    [[nodiscard]] std::optional<qint64> currentLine() const;
+    // Removes `line` and what follows it up to the cursor's line, which moves up to its place.
+    bool removeLinesBeforeCursor(qint64 line);
+    // The user's marks and bookmarks. The session keeps their lines up to date.
+    [[nodiscard]] TerminalMarks& marks() noexcept;
 
     void setDefaultColors(int foregroundRed, int foregroundGreen, int foregroundBlue,
                           int backgroundRed, int backgroundGreen, int backgroundBlue);
@@ -120,6 +127,7 @@ class TerminalSession final : public QObject {
   private:
     static void outputCallback(const char* bytes, size_t length, void* user);
     static int damageCallback(VTermRect rect, void* user);
+    static int moveRectCallback(VTermRect destination, VTermRect source, void* user);
     static int cursorCallback(VTermPos position, VTermPos oldPosition, int visible, void* user);
     static int propertyCallback(VTermProp property, VTermValue* value, void* user);
     static int bellCallback(void* user);
@@ -132,6 +140,9 @@ class TerminalSession final : public QObject {
     void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
+
+    // TerminalSessionLines.cpp
+    void noteMovedLines(const TerminalLineMap& map);
 
     // TerminalSessionMarks.cpp
     void forgetHistory();
@@ -151,6 +162,8 @@ class TerminalSession final : public QObject {
     VTerm* terminal_{nullptr};
     VTermScreen* screen_{nullptr};
     QVector<QVector<VTermScreenCell>> history_;
+    TerminalMarks marks_;
+    bool keepScrolledRows_{true};
     int scrollbackLimit_{5000};
     int rows_{24};
     int columns_{80};
@@ -172,6 +185,8 @@ class TerminalSession final : public QObject {
     QString announcedDirectory_;
     QVector<TerminalLineMap> movedLines_;
     bool resizing_{false};
+    // Rows libvterm moved to and from the history since they were last read, by a resize or by
+    // the move it reports next.
     int pushedRows_{0};
     int poppedRows_{0};
 

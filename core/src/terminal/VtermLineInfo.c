@@ -5,3 +5,7 @@
 int faifocode_vterm_primary_row_continues(const VTermState* state, int row) {
     return state->lineinfos[BUFIDX_PRIMARY][row].continuation;
 }
+
+int faifocode_vterm_between_sequences(const VTerm* vt) {
+    return vt->parser.state == NORMAL && !vt->parser.in_esc;
+}

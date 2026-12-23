@@ -29,4 +29,8 @@ QMessageBox::StandardButton question(QWidget*, const QString&, const QString&,
 // A whole number from `minimum` to `maximum`, such as Go to Line; empty when cancelled.
 std::optional<int> number(QWidget* parent, const QString& title, const QString& label, int value,
                           int minimum, int maximum, const QString& acceptText);
+// One line of text of at most `maximumLength` characters, which may be empty; nothing when
+// cancelled.
+std::optional<QString> text(QWidget* parent, const QString& title, const QString& label,
+                            const QString& value, int maximumLength, const QString& acceptText);
 } // namespace faifocode::message_dialog

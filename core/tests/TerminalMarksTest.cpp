@@ -57,6 +57,9 @@ class TerminalMarksTest final : public QObject {
     void followsResize();
     void growsOverNarrowScrollback();
     void resizesUnderAWrappedTopRow();
+    void keepsTheCursorUnderAFullLine_data();
+    void keepsTheCursorUnderAFullLine();
+    void keepsLinesFromTheScrollbackApart();
     void ignoresTheAlternateScreen();
     void followsResizeBehindTheAlternateScreen();
     void keepsAnchorsOfOthers();
@@ -335,6 +338,52 @@ void TerminalMarksTest::resizesUnderAWrappedTopRow() {
         verifyRows(session, session.commands().constFirst(), QStringLiteral("one"),
                    QStringLiteral("one"));
     }
+}
+
+void TerminalMarksTest::keepsTheCursorUnderAFullLine_data() {
+    QTest::addColumn<int>("length");
+    QTest::addColumn<int>("rows");
+    QTest::addColumn<int>("columns");
+    for (const int length : {10, 20}) {
+        QTest::addRow("%d taller", length) << length << 7 << 10;
+        QTest::addRow("%d wider", length) << length << 6 << 25;
+        QTest::addRow("%d narrower", length) << length << 6 << 7;
+        QTest::addRow("%d half as wide", length) << length << 6 << 5;
+    }
+}
+
+// A line that ends in the last column used to take the cursor from the row below it on a resize,
+// and what was printed next continued that line.
+void TerminalMarksTest::keepsTheCursorUnderAFullLine() {
+    QFETCH(int, length);
+    QFETCH(int, rows);
+    QFETCH(int, columns);
+    TerminalSession session;
+    session.resizeTerminal(6, 10);
+    session.feedOutput(QByteArray(length, 'x') + "\r\n$ ");
+    session.resizeTerminal(rows, columns);
+    QCOMPARE(session.cursorPosition().col, 2);
+    session.feedOutput("ok");
+    const int row = session.historyLineCount() + session.cursorPosition().row;
+    QCOMPARE(session.lineText(row), QStringLiteral("$ ok"));
+    QString above;
+    for (int each = 0; each < row; ++each)
+        above += session.lineText(each);
+    QCOMPARE(above, QString(length, QLatin1Char('x')));
+}
+
+// A resize that cannot fit the line under the cursor fills the top from the scrollback. A line it
+// took back used to be flagged as the rest of the one above, and widening then joined the two.
+void TerminalMarksTest::keepsLinesFromTheScrollbackApart() {
+    TerminalSession session;
+    session.resizeTerminal(6, 40);
+    session.feedOutput("first\r\nsecond\r\n" + lines(5) + "\x1b[H\x1b[J");
+    QCOMPARE(session.historyLineCount(), 2);
+    session.feedOutput(QByteArray(78, 'a') + "\r\n" + QByteArray(15, 'b') + "\x1b[H");
+    session.resizeTerminal(5, 10);
+    session.resizeTerminal(5, 40);
+    QCOMPARE(session.lineText(0), QStringLiteral("first"));
+    QCOMPARE(session.lineText(1), QStringLiteral("second"));
 }
 
 void TerminalMarksTest::ignoresTheAlternateScreen() {

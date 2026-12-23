@@ -214,6 +214,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalCommandLog.h
     src/terminal/TerminalLineMap.cpp
     src/terminal/TerminalLineMap.h
+    src/terminal/TerminalMarks.cpp
+    src/terminal/TerminalMarks.h
     src/terminal/TerminalOsc.cpp
     src/terminal/TerminalOsc.h
     src/terminal/TerminalLaunch.h
@@ -223,6 +225,7 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
 )
 qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
@@ -250,6 +253,8 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/TerminalMarkMenus.cpp
+    src/terminal/TerminalMarkMenus.h
     src/terminal/PasteQuestion.cpp
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
@@ -262,6 +267,7 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalView.h
     src/terminal/TerminalViewContextMenu.cpp
     src/terminal/TerminalViewInput.cpp
+    src/terminal/TerminalViewMarks.cpp
     src/terminal/TerminalViewPainting.cpp
     src/terminal/TerminalViewSearch.cpp
     src/terminal/TerminalViewSelection.cpp
@@ -990,6 +996,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
+
+    add_executable(faifocode_terminal_bookmarks_tests tests/TerminalBookmarksTest.cpp)
+    target_link_libraries(faifocode_terminal_bookmarks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_bookmarks_tests)
+    faifocode_cm_add_test(faifocode_terminal_bookmarks_tests faifocode_terminal_bookmarks_tests)
+    set_tests_properties(faifocode_terminal_bookmarks_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
     target_link_libraries(faifocode_terminal_marks_tests

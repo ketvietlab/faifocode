@@ -8,6 +8,8 @@
 #include <QPointer>
 #include <QShortcut>
 #include <QVBoxLayout>
+
+#include <functional>
 namespace faifocode::message_dialog {
 QMessageBox::StandardButton choose(QWidget* parent, const QString& title, const QString& text,
                                    const QList<Choice>& choices,
@@ -66,38 +68,41 @@ static QMessageBox::StandardButton message(QWidget* parent, const QString& title
         defaultButton = choices.first().value;
     return choose(parent, title, text, choices, defaultButton);
 }
-std::optional<int> number(QWidget* parent, const QString& title, const QString& label,
-                          const int value, const int minimum, const int maximum,
-                          const QString& acceptText) {
+namespace {
+// A dialog with one text field, named `name` + "Dialog" and `name` + "Field". `prepare` sets the
+// field up, and accepting is refused while `valid` is false. Nothing when cancelled.
+std::optional<QString> askForText(QWidget* parent, const QString& name, const QString& title,
+                                  const QString& label, const QString& value,
+                                  const QString& acceptText,
+                                  const std::function<void(faifo::TextField*)>& prepare,
+                                  const std::function<bool(const QString&)>& valid) {
     Q_ASSERT(parent);
     if (!parent)
         return std::nullopt;
     QPointer<faifo::Dialog> dialog = new faifo::Dialog(title, parent);
-    dialog->setObjectName(QStringLiteral("numberDialog"));
+    dialog->setObjectName(name + QStringLiteral("Dialog"));
     auto* body = new QWidget(dialog);
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* caption = new QLabel(label, body);
     caption->setTextFormat(Qt::PlainText);
     auto* field = new faifo::TextField(body);
-    field->setObjectName(QStringLiteral("numberField"));
+    field->setObjectName(name + QStringLiteral("Field"));
     field->setAccessibleName(label);
-    field->setValidator(new QIntValidator(minimum, maximum, field));
-    field->setText(QString::number(value));
+    prepare(field);
+    field->setText(value);
     field->selectAll();
     layout->addWidget(caption);
     layout->addWidget(field);
     dialog->setBody(body);
     QEventLoop loop;
-    std::optional<int> result;
+    std::optional<QString> result;
     auto* cancel = dialog->addButton(QObject::tr("Cancel"));
     auto* accept = dialog->addButton(acceptText, faifo::ButtonVariant::Primary);
     const auto submit = [&] {
-        bool ok = false;
-        const int chosen = field->text().toInt(&ok);
-        if (!ok || chosen < minimum || chosen > maximum)
+        if (!valid(field->text()))
             return;
-        result = chosen;
+        result = field->text();
         if (dialog)
             dialog->accept();
     };
@@ -117,6 +122,32 @@ std::optional<int> number(QWidget* parent, const QString& title, const QString& 
     loop.exec();
     delete dialog.data();
     return result;
+}
+} // namespace
+
+std::optional<int> number(QWidget* parent, const QString& title, const QString& label,
+                          const int value, const int minimum, const int maximum,
+                          const QString& acceptText) {
+    const auto chosen = askForText(
+        parent, QStringLiteral("number"), title, label, QString::number(value), acceptText,
+        [minimum, maximum](faifo::TextField* field) {
+            field->setValidator(new QIntValidator(minimum, maximum, field));
+        },
+        [minimum, maximum](const QString& entered) {
+            bool ok = false;
+            const int number = entered.toInt(&ok);
+            return ok && number >= minimum && number <= maximum;
+        });
+    return chosen ? std::optional(chosen->toInt()) : std::nullopt;
+}
+
+std::optional<QString> text(QWidget* parent, const QString& title, const QString& label,
+                            const QString& value, const int maximumLength,
+                            const QString& acceptText) {
+    return askForText(
+        parent, QStringLiteral("text"), title, label, value, acceptText,
+        [maximumLength](faifo::TextField* field) { field->setMaxLength(maximumLength); },
+        [](const QString&) { return true; });
 }
 
 #define KET_MESSAGE(name)                                                                          \
