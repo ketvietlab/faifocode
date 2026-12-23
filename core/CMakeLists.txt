@@ -208,6 +208,11 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
+    src/terminal/TerminalLaunch.h
+    src/terminal/TerminalProfile.cpp
+    src/terminal/TerminalProfile.h
+    src/terminal/TerminalProfileStore.cpp
+    src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
 )
@@ -564,8 +569,21 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/TerminalAppearance.cpp
+        src/terminal_app/TerminalAppearance.h
+        src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/settings/ProfileColors.cpp
+        src/terminal_app/settings/ProfileColors.h
+        src/terminal_app/settings/ProfileForm.cpp
+        src/terminal_app/settings/ProfileForm.h
+        src/terminal_app/settings/ProfileListView.cpp
+        src/terminal_app/settings/ProfileListView.h
+        src/terminal_app/settings/ProfilePreview.cpp
+        src/terminal_app/settings/ProfilePreview.h
+        src/terminal_app/settings/ProfilesWindow.cpp
+        src/terminal_app/settings/ProfilesWindow.h
     )
     target_link_libraries(faifocode_terminal_app_ui
         PUBLIC
@@ -925,6 +943,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
+    add_executable(faifocode_terminal_profile_tests tests/TerminalProfileTest.cpp)
+    target_link_libraries(faifocode_terminal_profile_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_profile_tests)
+    faifocode_cm_add_test(faifocode_terminal_profile_tests faifocode_terminal_profile_tests)
+
     add_executable(faifocode_paste_guard_tests tests/PasteGuardTest.cpp)
     target_link_libraries(faifocode_paste_guard_tests PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
     faifocode_enable_warnings(faifocode_paste_guard_tests)
@@ -986,6 +1011,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_enable_warnings(faifocode_terminal_app_tests)
         faifocode_cm_add_test(faifocode_terminal_app_tests faifocode_terminal_app_tests)
         set_tests_properties(faifocode_terminal_app_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_profile_app_tests tests/TerminalProfileAppTest.cpp)
+        target_link_libraries(faifocode_terminal_profile_app_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_profile_app_tests)
+        faifocode_cm_add_test(faifocode_terminal_profile_app_tests
+            faifocode_terminal_profile_app_tests)
+        set_tests_properties(faifocode_terminal_profile_app_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
     endif()

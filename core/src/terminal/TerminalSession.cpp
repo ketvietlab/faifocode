@@ -11,7 +11,6 @@
 namespace faifocode {
 namespace {
 
-constexpr int maximumScrollbackLines = 5000;
 // libvterm's chars[0] for the right half of a double-width character. It is no codepoint: read
 // as one it becomes U+FFFD.
 constexpr uint32_t rightHalfMark = static_cast<uint32_t>(-1);
@@ -96,6 +95,24 @@ bool TerminalSession::mouseTrackingEnabled() const noexcept {
 VTermPos TerminalSession::cursorPosition() const noexcept { return cursor_; }
 
 bool TerminalSession::cursorVisible() const noexcept { return cursorVisible_; }
+
+void TerminalSession::setLaunch(const TerminalLaunch& launch) { process_.setLaunch(launch); }
+
+void TerminalSession::setScrollbackLimit(const int lines) {
+    scrollbackLimit_ = std::max(0, lines);
+    if (history_.size() > scrollbackLimit_) {
+        trimHistory();
+        emit contentChanged();
+    }
+}
+
+void TerminalSession::trimHistory() {
+    const int removed = static_cast<int>(history_.size()) - scrollbackLimit_;
+    if (removed <= 0)
+        return;
+    history_.remove(0, removed);
+    emit historyTrimmed(removed);
+}
 
 bool TerminalSession::start(const QString& workingDirectory) {
     workingDirectory_ =
@@ -376,11 +393,7 @@ int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreen
     QVector<VTermScreenCell> line(columns);
     std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
     session->history_.append(std::move(line));
-    if (session->history_.size() > maximumScrollbackLines) {
-        const int removed = session->history_.size() - maximumScrollbackLines;
-        session->history_.remove(0, removed);
-        emit session->historyTrimmed(removed);
-    }
+    session->trimHistory();
     return 1;
 }
 
