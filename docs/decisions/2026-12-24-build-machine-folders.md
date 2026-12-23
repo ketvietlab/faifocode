@@ -82,13 +82,15 @@ What exists today:
 | --- | --- | --- | --- |
 | `checkout` | Source, with any build tree inside it | The task is merged | Leader, after the Git checks |
 | `build` | A build tree or staged bundle on its own | The task is merged | Leader; it can be built again |
-| `cache` | Compiler cache, fetched dependencies | A task's own: until merged. Shared: always | A task's own: leader. Shared: only the cache tool's size limit trims it |
+| `cache` | Compiler cache, fetched dependencies | A task's own: until merged. Shared: always | A task's own: leader. Shared: the cache tool's size limit trims it, and only the user can have it removed |
 | `log` | Logs, screenshots, measurements | 14 days after the merge | Leader, at the first cleanup after that. It lies outside every folder removed earlier (section 2) |
 | `simulator` | An iOS simulator a task created. It is a device with a UDID, not a folder | The task is merged | Leader, by UDID (section 3) |
 
 ### 2. Members report where they worked
 
-The format is shared with T-19, which stores it in the team's data. A task has `workplaces`:
+The format is shared with T-19, which stores it in the team's data with the first four kinds. Step 11 of
+the plan adds `simulator`; until then a member writes the UDID in a note on the task. A task has
+`workplaces`:
 
 | Field | Meaning |
 | --- | --- |
@@ -96,7 +98,7 @@ The format is shared with T-19, which stores it in the team's data. A task has `
 | `machine` | `local`, or the name of a build machine |
 | `path` | Absolute path on that machine, in its own syntax. No `~`, `..`, wildcard, line break or disk root. For a `simulator`, its UDID and nothing else |
 | `kind` | `checkout`, `build`, `cache`, `log` or `simulator` |
-| `shared` | It existed before the task, or others use it. The leader's cleanup never removes it |
+| `shared` | It existed before the task, or others use it. The leader cannot remove it without the user's approval |
 | `reported_by`, `reported_at` | Filled in by the daemon |
 | `cleanup` | `state` (`removed`, `kept` or `unreachable`), `reason`, `at` and `by`; absent until tried |
 
@@ -203,7 +205,9 @@ files. The daemon first looks the UDID up in `simctl list` and refuses when:
 
 It never uses `delete all`, `delete unavailable` or `erase`, and never removes a simulator runtime. The
 simulators Xcode creates, and any the user made, do not carry a task's name, so the leader can never remove
-them. The user can approve one by name; one that is running is kept even then. Screenshots and logs inside a
+them on its own. As for folders, the user can approve past a name without any computer's label, a task
+closed without a merge, and `shared`. Nobody can approve past an open task, another computer's label or a
+simulator that is running. Screenshots and logs inside a
 simulator go with it, so the member copies them to its `-logs` folder before handover. This
 runs only on the computer running FaifoCode: no listed build machine has simulators today.
 
@@ -297,7 +301,7 @@ in section 3, and approval never passes a "no" row:
 - uncommitted changes, or commits that are only there; the verified merged head is not one of these;
 - files that no place accounts for, or logs before their 14 days are over;
 - a task closed without a merge;
-- a shared cache or a slot, once no lease or open task uses it;
+- a place marked `shared`, a shared cache or a slot, once no lease or open task uses it;
 - ending a process that belongs to no known folder;
 - adding a build machine or a work folder to the list, or changing where its builds can run.
 
@@ -347,7 +351,7 @@ no code, but needs the user's approval because they are unclaimed.
 | 8 | Windows version of the script | 4, and the machine measured | The same tests pass on Windows; an open file causes a refusal, not a partial removal |
 | 9 | A temporary folder for each task, on the disk of its worktree, reported as a place. Members' `TMPDIR` points to it and their instructions name it | T-19 | A member's temporary files land there on macOS and Linux; the leader's cleanup removes it with the worktree; local socket paths stay within the system's limit |
 | 10 | Tests clean up after themselves: the SSH server of `tests/daemon/SshFixture.h`, the folders of the runner snapshot tests, the journals of the storage and retention tests | – | A full run leaves no new folder and no process on macOS or Linux; killing the SSH test leaves no server |
-| 11 | Report and remove iOS simulators on the computer running FaifoCode. Needs no SSH; adds `workplace_ids` for local places if step 4 has not | T-19 | Tests use a fake `simctl`: exactly one UDID is passed, never `all` or `unavailable`; every refusal in section 3 is covered; the freed space is reported |
+| 11 | Report and remove iOS simulators on the computer running FaifoCode. Adds the kind `simulator` to T-19's list. Needs no SSH; adds `workplace_ids` for local places if step 4 has not | T-19 | A `simulator` takes only a UDID, stored in upper case, and a UDID with another kind is refused; lists saved before this step still load. Tests use a fake `simctl`: exactly one UDID is passed, never `all` or `unavailable`; every refusal in section 3 is covered; the freed space is reported |
 
 Steps 1, 2, 3 and 10 can start now. For the system disk of the computer running FaifoCode, steps 9
 and 11 are the ones that matter. Step 11 covers the largest group. Step 9 moves scratch files to the
