@@ -25,13 +25,13 @@ FetchContent_Declare(faifoqt
 )
 FetchContent_MakeAvailable(faifoqt)
 
-# Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the official release archives, pinned by the
+# Porto Faifo Sans and Mono 1.1.2 (SIL OFL 1.1), the official release archives, pinned by the
 # same SHA-256 as core/cmake/BundledFonts.cmake.
-set(FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of PFSans-1.1.1.zip")
-set(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH "Local copy of PFMono-1.1.1.zip")
-set(porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
-set(porto_faifo_sans_url "${porto_faifo_release}/PFSans-1.1.1.zip")
-set(porto_faifo_mono_url "${porto_faifo_release}/PFMono-1.1.1.zip")
+set(FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of PFSans-1.1.2.zip")
+set(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH "Local copy of PFMono-1.1.2.zip")
+set(porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.2")
+set(porto_faifo_sans_url "${porto_faifo_release}/PFSans-1.1.2.zip")
+set(porto_faifo_mono_url "${porto_faifo_release}/PFMono-1.1.2.zip")
 if(FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE)
     set(porto_faifo_sans_url "${FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE}")
 endif()
@@ -40,13 +40,13 @@ if(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE)
 endif()
 FetchContent_Declare(faifocode_mock_porto_faifo_sans
     URL "${porto_faifo_sans_url}"
-    URL_HASH SHA256=aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c
+    URL_HASH SHA256=8d09f74ad0050e351e606975c832e08f6ec74b39fbf5de2397dc1ba92f76bcf5
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
 FetchContent_Declare(faifocode_mock_porto_faifo_mono
     URL "${porto_faifo_mono_url}"
-    URL_HASH SHA256=053f91d08b5f1f0eb85221ccabdebae6da0b1233c9d2159cadb076b2f184574e
+    URL_HASH SHA256=4d8c58b5e1a2f33dba36148b39340212c13b26fec9ec249932cfefb3071ab058
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )

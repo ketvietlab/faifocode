@@ -1,31 +1,31 @@
-# Porto Faifo Sans and Porto Faifo Mono 1.1.1, SIL OFL 1.1, from the official release archives,
+# Porto Faifo Sans and Porto Faifo Mono 1.1.2, SIL OFL 1.1, from the official release archives,
 # pinned by SHA-256. Sans is the interface face, Mono the code and terminal face.
 include(FetchContent)
 
 set(FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH
-    "Local copy of the pinned PFSans-1.1.1.zip for offline builds")
+    "Local copy of the pinned PFSans-1.1.2.zip for offline builds")
 set(FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH
-    "Local copy of the pinned PFMono-1.1.1.zip for offline builds")
-set(faifocode_porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
+    "Local copy of the pinned PFMono-1.1.2.zip for offline builds")
+set(faifocode_porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.2")
 if(FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE)
     set(faifocode_porto_faifo_sans_url "${FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE}")
 else()
-    set(faifocode_porto_faifo_sans_url "${faifocode_porto_faifo_release}/PFSans-1.1.1.zip")
+    set(faifocode_porto_faifo_sans_url "${faifocode_porto_faifo_release}/PFSans-1.1.2.zip")
 endif()
 if(FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE)
     set(faifocode_porto_faifo_mono_url "${FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE}")
 else()
-    set(faifocode_porto_faifo_mono_url "${faifocode_porto_faifo_release}/PFMono-1.1.1.zip")
+    set(faifocode_porto_faifo_mono_url "${faifocode_porto_faifo_release}/PFMono-1.1.2.zip")
 endif()
 FetchContent_Declare(faifocode_porto_faifo_sans
     URL "${faifocode_porto_faifo_sans_url}"
-    URL_HASH SHA256=aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c
+    URL_HASH SHA256=8d09f74ad0050e351e606975c832e08f6ec74b39fbf5de2397dc1ba92f76bcf5
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
 FetchContent_Declare(faifocode_porto_faifo_mono
     URL "${faifocode_porto_faifo_mono_url}"
-    URL_HASH SHA256=053f91d08b5f1f0eb85221ccabdebae6da0b1233c9d2159cadb076b2f184574e
+    URL_HASH SHA256=4d8c58b5e1a2f33dba36148b39340212c13b26fec9ec249932cfefb3071ab058
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )

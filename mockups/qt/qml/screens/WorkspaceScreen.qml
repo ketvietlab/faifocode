@@ -131,6 +131,7 @@ Item {
     // Whether a conversation has this pull request's diff open.
     function readsRequest(number) { return Object.values(contentStore.sessions).some(s => s.tabs.some(t => t.id === "requestDiff:" + number)) }
     function showTranscriptEnd() { showEnd.restart() }
+    readonly property alias composer: composerBar
     function showAllPullRequests() { detailsPane.showAllPullRequests() }
     function openContentDemo(kind) {
         contentSession.tabs = []; contentSession.currentId = ""; contentSession.terminalSerial = 0

@@ -62,6 +62,10 @@ inline constexpr qsizetype briefingHistory = 5;
 // done, at most maximumParkedContexts (maximumReviewerContexts for a reviewer), the most
 // recently left kept.
 void keepParked(const Team& team, const Member& member, QHash<QString, ParkedContext>& parked);
+// ADR 0139: the unfinished task the reviewer `sessionId` still has the context of on `thread`,
+// under every `context_reset` rule: only then does its limit apply. Empty for anything else.
+[[nodiscard]] QString unfinishedReviewTask(const Team& team, const QString& sessionId,
+                                           const QString& thread);
 // The note a resumed context begins with, at most maximumBriefingBytes of UTF-8: the task it
 // returns to as it is now, its last review and the changes since, and the last history
 // entries.

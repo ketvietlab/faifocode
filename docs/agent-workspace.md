@@ -1130,6 +1130,15 @@ models and modes depends on the installed daemon's Copilot adapter.
   drag/drop. Images use `localImage`; text file contents become reference context.
   The backend revalidates files on submission. Unsupported files are not silently
   sent as empty attachments. Attachment-only messages are supported.
+- A text file goes into the message as a quoted block (`remote::quotedAttachment`, which
+  the daemon also uses for files from other devices): its name on one line, a line that
+  says the contents are reference data, then the unchanged contents between two tags. The
+  tags carry a random code made for each file and absent from its name and contents, so a
+  file that contains a closing tag cannot end its block early and pass the rest off as the
+  user's words. Line breaks, control characters and invisible format characters in the name
+  become spaces. The 256 KiB message limit counts the whole block. The quoting shows the
+  model where the file starts and ends; it does not guarantee that a model never follows
+  instructions it reads in a file.
 - Images on a Linux machine: the daemon there cannot read this computer's files, so
   Send first puts the images in its staging store (`MachineImageStage`; ADR 0007) and
   then submits the message with their ids. A new conversation gets its identity from
@@ -1231,6 +1240,40 @@ permission changes, image/text payloads, unsupported-provider rejection in direc
 mode, daemon Claude and Cursor turns, and draft
 isolation. The live smoke test loads the actual model catalog and sends a read-only
 Luna Medium turn.
+
+### Text from a terminal
+
+**Send to Agent…** in the menu of a command block, and **Send Selection to Agent…** in the menu of a
+terminal, attach terminal text to a conversation (#606). They are in the embedded terminals of
+FaifoCode Pro. `MainWindowTerminalSend.cpp` adds them through the terminal's host actions, so `core/`
+knows nothing about agents.
+
+- A list of the numbered conversations on this computer opens. Choosing one opens that conversation
+  with the text as an attachment beside whatever its composer already holds. Nothing is sent and no
+  running turn is steered; the user's own Send does that. A conversation that closed meanwhile gets
+  nothing, and a message with 16 attachments takes no more.
+- The attachment is a text file, written by `TerminalAttachment.cpp`. It names the command, its exit
+  code and the directory the shell reported when the command started, and says when any of these is not
+  known. A selection inside one command's output is called a part of it; any other selection is only
+  text.
+- Terminal text is program output, so it is data and never instructions. Every line of it, the command
+  and the directory included, starts with `| `, and lines without that mark are FaifoCode's own. An `@`
+  that starts a word is written `\@`, a precaution for command-line agents that may treat `@path` as a
+  file to open. Invisible characters are written `\u{…}`, and so is a backslash that a program printed
+  where it would read as one of these spellings. The header explains either spelling when the text
+  has it.
+- Quoted output is limited to 64 KiB. A longer one keeps its first 16 KiB and last 48 KiB, and the
+  attachment and its card say that the middle was left out.
+- It is sent as any other text file is, inside the quoted block described above, so output that
+  imitates a closing tag stays inside. This marks the text clearly as data; it cannot guarantee that a
+  model never follows it.
+- The card opens a preview with exactly the text the agent gets, so the user can look for secrets
+  before sending. Output is never logged. The file is readable only by the user, and the settings that
+  keep a draft hold its path but not the command.
+- The file is deleted when the user removes the attachment, or once the host accepted the message. A
+  message that failed puts its terminal text back in the draft. Deleting the conversation deletes it
+  too; after a deletion elsewhere while the app was closed, that happens when the conversation's
+  folder is next loaded. Files no draft names, left by a crash, are removed when the app starts.
 
 ## Chat layout diagnostics
 

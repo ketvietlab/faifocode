@@ -239,6 +239,62 @@ class TeamContextSettingsTest final : public QObject {
         QVERIFY(!team_context::valid(Kind::Idle, 1441, 60));
     }
 
+    // What the engine holds each role to, by its limit and the team's context_reset: the number
+    // the usage card names.
+    void knowsTheLimitTheEngineApplies_data() {
+        QTest::addColumn<QJsonObject>("team");
+        QTest::addColumn<QJsonObject>("member");
+        QTest::addColumn<int>("limit");
+        const QJsonObject standard{{"leader_compact_tokens", 150000},
+                                   {"context_reset_tokens", 0},
+                                   {"reviewer_compact_tokens", 0}};
+        const QJsonObject typed{{"leader_compact_tokens", 175500},
+                                {"context_reset_tokens", 200000},
+                                {"reviewer_compact_tokens", 300000}};
+        const QJsonObject native{{"leader_compact_tokens", 0},
+                                 {"context_reset_tokens", 0},
+                                 {"reviewer_compact_tokens", 0}};
+        const QJsonObject old = without(
+            team(), {"leader_compact_tokens", "reviewer_compact_tokens", "context_reset_tokens"});
+        for (const char* rule : {"task_and_threshold", "threshold", "never", "not sent"}) {
+            const bool never = qstrcmp(rule, "never") == 0;
+            const auto row = [&](const char* limits, const QJsonObject& kept, const char* role,
+                                 const int limit, const QString& unfinished = {}) {
+                QJsonObject ruled = kept;
+                if (qstrcmp(rule, "not sent") != 0)
+                    ruled.insert("context_reset", QLatin1String(rule));
+                QJsonObject member{{"role", QLatin1String(role)}};
+                if (!unfinished.isEmpty())
+                    member.insert("unfinished_review_task", unfinished);
+                QTest::addRow("%s%s, %s, %s", role, unfinished.isEmpty() ? "" : " on a task",
+                              limits, rule)
+                    << ruled << member << limit;
+            };
+            row("default", team(standard), "leader", 150000);
+            row("default", team(standard), "developer", 0);
+            row("default", team(standard), "reviewer", 0);
+            row("typed", team(typed), "leader", 175500);
+            row("typed", team(typed), "developer", never ? 0 : 200000);
+            row("typed", team(typed), "reviewer", never ? 0 : 300000);
+            row("native", team(native), "leader", 0);
+            row("native", team(native), "developer", 0);
+            row("native", team(native), "reviewer", 0);
+            row("older engine", old, "leader", 150000);
+            row("older engine", old, "developer", 0);
+            row("older engine", old, "reviewer", never ? 0 : 150000);
+            // The engine still compacts the context of an unfinished task, under `never` too.
+            row("default", team(standard), "reviewer", 0, "T-1");
+            row("typed", team(typed), "reviewer", 300000, "T-1");
+            row("native", team(native), "reviewer", 0, "T-1");
+        }
+    }
+    void knowsTheLimitTheEngineApplies() {
+        QFETCH(QJsonObject, team);
+        QFETCH(QJsonObject, member);
+        QFETCH(int, limit);
+        QCOMPARE(team_context::applied(team, member), limit);
+    }
+
     void summarizesTheLimitsInTheMenu_data() {
         QTest::addColumn<QJsonObject>("team");
         QTest::addColumn<QString>("summary");

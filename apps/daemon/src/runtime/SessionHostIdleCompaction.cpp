@@ -5,6 +5,7 @@
 #include "runtime/IdleCompaction.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
+#include "teams/TeamContextReset.h"
 
 #include <QUuid>
 
@@ -22,15 +23,9 @@ void logPostTurnCompactionSkip(const char* reason) {
 }
 
 QString unfinishedReviewTask(const teams::Team* team, const StoredSession& session) {
-    if (!team || team->member(session.id)->role != teams::role::reviewer ||
-        session.threadId.isEmpty())
+    if (!team || session.threadId.isEmpty())
         return {};
-    const auto context = team->contexts.constFind(session.id);
-    if (context == team->contexts.cend() ||
-        (!context->thread.isEmpty() && context->thread != session.threadId))
-        return {};
-    const auto* task = team->task(context->task);
-    return task && task->state != teams::state::done ? task->id : QString{};
+    return teams::context_reset::unfinishedReviewTask(*team, session.id, session.threadId);
 }
 
 } // namespace

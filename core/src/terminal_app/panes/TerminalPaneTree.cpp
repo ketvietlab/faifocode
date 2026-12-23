@@ -358,6 +358,9 @@ QJsonObject TerminalPaneTree::nodeToJson(const Node& node) {
     if (node.children.empty()) {
         json.insert(QStringLiteral("directory"), node.spec.directory);
         json.insert(QStringLiteral("profile"), node.spec.profileId);
+        if (!node.spec.savedText.isEmpty())
+            json.insert(QStringLiteral("session"),
+                        QJsonObject{{QStringLiteral("text"), node.spec.savedText}});
         return json;
     }
     QJsonArray panes;
@@ -380,6 +383,10 @@ std::optional<TerminalPaneTree::Node> TerminalPaneTree::nodeFromJson(const QJson
     if (!json.contains(QStringLiteral("panes"))) {
         node.spec.directory = json.value(QStringLiteral("directory")).toString();
         node.spec.profileId = json.value(QStringLiteral("profile")).toString();
+        node.spec.savedText = json.value(QStringLiteral("session"))
+                                  .toObject()
+                                  .value(QStringLiteral("text"))
+                                  .toString();
         --room;
         return node;
     }

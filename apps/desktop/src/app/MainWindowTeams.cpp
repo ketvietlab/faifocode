@@ -8,6 +8,7 @@
 #include "app/MainWindow.h"
 #include "git/GitChangesPanel.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamContextLimits.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -197,6 +198,7 @@ void MainWindow::updateTeamRoles() {
                     {QStringLiteral("team_id"), team.value(QStringLiteral("id")).toString()},
                     {QStringLiteral("team_name"), team.value(QStringLiteral("name")).toString()},
                     {QStringLiteral("role"), role},
+                    {QStringLiteral("context_limit"), team_context::applied(team, member)},
                     {QStringLiteral("integration_branch"),
                      role == QStringLiteral("leader") ? integration : QString{}},
                     {QStringLiteral("leader_branch"),
