@@ -119,6 +119,11 @@ function(faifocode_add_daemon_test target source)
         "FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
 
+faifocode_add_daemon_test(faifocode_sidebar_repository_junction_tests
+    SidebarRepositoryJunctionTest.cpp)
+target_include_directories(faifocode_sidebar_repository_junction_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/core/tests")
+
 qt_add_executable(faifocode_daemon_client_upgrade_policy_tests DaemonClientUpgradePolicyTest.cpp)
 target_link_libraries(faifocode_daemon_client_upgrade_policy_tests PRIVATE Qt6::Test faifocode_remote)
 target_compile_definitions(faifocode_daemon_client_upgrade_policy_tests PRIVATE
