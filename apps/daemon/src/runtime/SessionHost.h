@@ -599,10 +599,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    void askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                      teams::CheckoutFactsDone done) override;
     // ADR 0140 (SessionHostTaskPlaces.cpp): the folders of a team task and their removal.
     teams::places::Made makeTaskPlaces(const QString& repository, const QString& name,
                                        const QString& marker) override;
     [[nodiscard]] teams::places::Identity placeIdentity(const QString& path) const override;
+    [[nodiscard]] bool isTaskPlace(const QString& path, const teams::places::Identity& identity,
+                                   const QString& marker) const override;
     void askRemovePlaces(const teams::places::Request& request,
                          teams::places::Removed done) override;
     void askFreeSpace(const QStringList& paths, bool simulators,

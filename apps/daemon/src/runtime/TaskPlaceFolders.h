@@ -18,9 +18,14 @@ namespace faifocode::daemon::task_places {
 [[nodiscard]] QString repositoryAround(const QString& folder);
 
 // Makes `<parent of repository>/.faifocode-tasks/<name>` and its `-logs` sibling, or takes the
-// ones that carry `marker`. Makes nothing where they would be inside another repository.
+// ones that carry `marker`. Makes nothing where they would be inside another repository, and
+// nothing on Windows, where nobody can say later who uses them.
 [[nodiscard]] teams::places::Made make(const QString& repository, const QString& name,
                                        const QString& marker = {});
+
+// Whether the folder at `path` still is the one made with this identity and marker.
+[[nodiscard]] bool isMade(const QString& path, const teams::places::Identity& identity,
+                          const QString& marker);
 
 // The marker written into a folder made here; empty when it has none.
 [[nodiscard]] QString markerIn(const QString& folder);

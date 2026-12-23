@@ -139,6 +139,12 @@ QString repositoryAround(const QString& folder) {
 }
 
 teams::places::Made make(const QString& repository, const QString& name, const QString& marker) {
+#ifndef Q_OS_UNIX
+    Q_UNUSED(repository);
+    Q_UNUSED(name);
+    Q_UNUSED(marker);
+    return {};
+#else
     const auto refuse = [](const QString& error) {
         teams::places::Made none;
         none.error = error;
@@ -166,6 +172,12 @@ teams::places::Made make(const QString& repository, const QString& name, const Q
     made.pathIdentity = identityOf(made.path);
     made.logsIdentity = identityOf(made.logs);
     return made;
+#endif
+}
+
+bool isMade(const QString& path, const teams::places::Identity& identity, const QString& marker) {
+    return !marker.isEmpty() && identity.known() && identityOf(path) == identity &&
+           markerIn(path) == marker;
 }
 
 QString markerIn(const QString& folder) {

@@ -42,6 +42,12 @@ class PlacesHost final : public FakeHost {
     places::Identity placeIdentity(const QString& path) const override {
         return {.volume = volume, .file = QStringLiteral("file of ") + path};
     }
+    bool isTaskPlace(const QString& path, const places::Identity& identity,
+                     const QString& marker) const override {
+        const QFileInfo there(path);
+        return there.isDir() && !there.isSymLink() && identity == placeIdentity(path) &&
+               !marker.isEmpty();
+    }
     void askRemovePlaces(const places::Request& request, places::Removed done) override {
         requests.append(request);
         QList<places::Outcome> outcomes;
@@ -290,6 +296,37 @@ class TeamTaskPlacesTest final : public QObject {
         QCOMPARE(teams_->writablePlaces("nobody", get(id).worktree), QStringList());
     }
 
+    // A link put in place of a folder would open what it points to.
+    void aReplacedFolderIsNotWrittenTo() {
+        const QString id = assigned();
+        QVERIFY(QDir().mkpath(get(id).worktree));
+        const QString temp = placeOf(id, "temp")["path"].toString();
+        const QString log = placeOf(id, "log")["path"].toString();
+        const QString private_ = disk_->filePath("private");
+        QVERIFY(QDir().mkpath(private_));
+        const auto writable = [&] { return teams_->writablePlaces("dev1", get(id).worktree); };
+        QCOMPARE(writable().size(), 2);
+        QVERIFY(QDir().rename(temp, disk_->filePath("aside")));
+        QVERIFY(QFile::link(private_, temp));
+        QCOMPARE(writable(), QStringList{QFileInfo(log).canonicalFilePath()});
+        // It is made again; when that cannot be, the members are told and not sent there.
+        host_->makeError = temp + QStringLiteral(" is not a folder.");
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QCOMPARE(host_->makes.size(), 2);
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        const QString body = lastBody("review");
+        QVERIFY2(body.contains("Temporary folder: none. " + host_->makeError), qPrintable(body));
+        QVERIFY(!body.contains("Temporary folder: " + temp));
+        QCOMPARE(writable(), QStringList{QFileInfo(log).canonicalFilePath()});
+        // The log folder is watched as well.
+        QVERIFY(QFile::remove(temp));
+        QVERIFY(QDir().rename(disk_->filePath("aside"), temp));
+        QCOMPARE(writable().size(), 2);
+        QVERIFY(QDir(log).removeRecursively());
+        QVERIFY(QFile::link(private_, log));
+        QCOMPARE(writable(), QStringList{QFileInfo(temp).canonicalFilePath()});
+    }
+
     // ---- Cleaned --------------------------------------------------------------------------
 
     void theCallCleansWhatWasReportedHere() {
@@ -352,6 +389,59 @@ class TeamTaskPlacesTest final : public QObject {
         QCOMPARE(host_->requests.last().places.size(), 1);
         QCOMPARE(placeIn(again, "W-4")["state"].toString(), QStringLiteral("removed"));
         QVERIFY(!placeIn(again, "W-7").isEmpty());
+    }
+
+    // The computer is told what others use: it finds it in the folders it is to remove.
+    void whatOthersUseIsNamed() {
+        const QString used = QStringLiteral("0F2B9C1E-1111-2222-3333-0123456789AB");
+        const QString shared = QStringLiteral("0F2B9C1E-4444-2222-3333-0123456789AB");
+        const QString id = assigned();
+        const QString cache = placeOf(id, "temp")["path"].toString() + "/cache";
+        report(id, {QJsonObject{{"path", used}, {"kind", "simulator"}},
+                    QJsonObject{{"path", shared}, {"kind", "simulator"}},
+                    QJsonObject{{"path", cache}, {"kind", "cache"}, {"shared", true}}});
+        const QString open = assigned("Open");
+        report(open, {QJsonObject{{"path", used.toLower()}, {"kind", "simulator"}},
+                      QJsonObject{{"path", "/cache/open"}, {"kind", "cache"}, {"shared", true}}});
+        // What a merged task reported as shared stays shared.
+        const QString done = assigned("Done");
+        report(done, {QJsonObject{{"path", shared}, {"kind", "simulator"}, {"shared", true}},
+                      QJsonObject{{"path", "/cache/done"}, {"kind", "cache"}, {"shared", true}},
+                      QJsonObject{{"path", "/build/done"}, {"kind", "build"}}});
+        merge(done);
+        merge(id);
+        (void)clean({id});
+        QCOMPARE(host_->requests.size(), 1);
+        const places::Request asked = host_->requests.first();
+        QCOMPARE(asked.shared.value(cache), QStringLiteral("W-6 of ") + id);
+        QCOMPARE(asked.shared.value("/cache/open"), QStringLiteral("W-5 of ") + open);
+        QCOMPARE(asked.shared.value("/cache/done"), QStringLiteral("W-5 of ") + done);
+        QCOMPARE(asked.shared.size(), 3);
+        QCOMPARE(asked.keptSimulators.size(), 2);
+        QCOMPARE(asked.keptSimulators.value(used), open + " also uses it and is not done.");
+        QVERIFY(asked.keptSimulators.value(shared).contains("reported as shared"));
+        // Its own places are not in its way, nor what a merged task had for itself.
+        QVERIFY(!asked.inUse.contains(placeOf(id, "temp")["path"].toString()));
+        QVERIFY(!asked.inUse.contains("/build/done"));
+    }
+
+    // The worktree goes with everything in it, so it stays for the same reasons.
+    void aWorktreeWithASharedPlaceStays() {
+        const QString id = assigned();
+        const QString cache = get(id).worktree + "/cache";
+        report(id, {QJsonObject{{"path", cache}, {"kind", "cache"}, {"shared", true}}});
+        merge(id);
+        QVERIFY(QDir().mkpath(cache));
+        const QJsonObject row = rowOf(clean({id}), id);
+        QVERIFY2(row["reason"].toString().contains("reported as shared"),
+                 QJsonDocument(row).toJson().constData());
+        QVERIFY2(row["next"].toString().contains("shared false"),
+                 QJsonDocument(row).toJson().constData());
+        QVERIFY(QFileInfo(cache).isDir());
+        // Once nobody uses it, it goes.
+        report(id, {QJsonObject{{"path", cache}, {"kind", "cache"}, {"shared", false}}});
+        (void)clean({id});
+        QVERIFY(!QFileInfo::exists(cache));
     }
 
     void allMergedTakesWhatIsLeftHere() {

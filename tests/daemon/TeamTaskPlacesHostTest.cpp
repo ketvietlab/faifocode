@@ -239,6 +239,44 @@ class TeamTaskPlacesHostTest final : public QObject {
         QVERIFY(!QFileInfo::exists(made.path));
     }
 
+    // What Git says of checkouts merged long ago is read off the event loop.
+    void checkoutsAreReadOffTheEventLoop() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = shop();
+        const QString worktree = work_->filePath("topic");
+        QVERIFY(QDir().mkpath(repository));
+        QVERIFY(git(repository, {"init", "-q", "-b", "integration"}));
+        QVERIFY(git(repository, {"commit", "-q", "--allow-empty", "-m", "start"}));
+        QVERIFY(git(repository, {"remote", "add", "origin", "https://github.com/o/r.git"}));
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "topic", worktree}));
+        teams::Team team;
+        team.repository = repository;
+        team.integrationBranch = "integration";
+        teams::Task task;
+        task.id = "T-1";
+        task.branch = "topic";
+        task.worktree = worktree;
+        teams::Task gone = task;
+        gone.id = "T-2";
+        gone.branch = "gone";
+        gone.worktree = work_->filePath("gone");
+        std::optional<QHash<QString, teams::CheckoutFacts>> facts;
+        port(fixture).askCheckouts(
+            team, {task, gone},
+            [&](const QHash<QString, teams::CheckoutFacts>& answer) { facts = answer; });
+        QVERIFY(!facts.has_value());
+        QTRY_VERIFY_WITH_TIMEOUT(facts.has_value(), 20000);
+        QCOMPARE(facts->size(), 2);
+        const teams::CheckoutFacts read = facts->value("T-1");
+        QVERIFY(!read.repositoryId.isEmpty() && !read.head.isEmpty() && !read.identity.isEmpty());
+        QCOMPARE(read.repositoryId, port(fixture).completionRepository(team, task).value_or(""));
+        QCOMPARE(read.head, port(fixture).taskCommit(team, task));
+        QCOMPARE(read.identity, port(fixture).cleanupWorktreeIdentity(worktree));
+        QCOMPARE(facts->value("T-2").head, QString());
+        QCOMPARE(facts->value("T-2").identity, QString());
+    }
+
     void freeSpaceIsAnsweredForEachDiskOnce() {
         Fixture fixture;
         QVERIFY(fixture.open());

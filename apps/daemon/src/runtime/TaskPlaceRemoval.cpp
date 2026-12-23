@@ -74,10 +74,13 @@ class Removal final {
         QList<Place> folders;
         QList<Outcome> outcomes;
         for (const Place& place : request_.places) {
-            if (place.kind == QStringLiteral("simulator"))
-                outcomes.append(removeSimulator(place, request_.name, machine_));
-            else
+            if (place.kind != QStringLiteral("simulator"))
                 folders.append(place);
+            else if (const QString reason = request_.keptSimulators.value(place.path.toUpper());
+                     !reason.isEmpty())
+                outcomes.append({.id = place.id, .removed = false, .reason = reason});
+            else
+                outcomes.append(removeSimulator(place, request_.name, machine_));
         }
         // What holds others goes first and takes them along.
         std::ranges::stable_sort(folders, {}, [](const Place& place) { return place.path.size(); });
@@ -89,12 +92,6 @@ class Removal final {
   private:
     const Request& request_;
     const Machine& machine_;
-
-    // A folder the daemon made that is still the one it made.
-    static bool isOwn(const Place& place) {
-        return !place.marker.isEmpty() && place.identity.known() &&
-               identityOf(place.path) == place.identity && markerIn(place.path) == place.marker;
-    }
 
     Outcome removeFolder(const Place& place) const {
         const auto keep = [&](const QString& reason, const bool unfinished = false) {
@@ -208,14 +205,17 @@ class Removal final {
             return QStringLiteral("Its disk has no id to recognize it by.");
         if (identityOf(place.path) != place.identity)
             return replaced();
+        const bool proven = !place.marker.isEmpty() ||
+                            QFileInfo(path).fileName().startsWith(request_.name + QLatin1Char('-'));
         if (!place.marker.isEmpty()) {
             if (markerIn(place.path) != place.marker)
                 return QStringLiteral("Its marker is missing or not the one FaifoCode wrote.");
-        } else {
+        } else if (!proven) {
             const bool inside = std::ranges::any_of(request_.places, [&](const Place& other) {
-                return isOwn(other) && isWithin(path, canonical(other.path));
+                return isMade(other.path, other.identity, other.marker) &&
+                       isWithin(path, canonical(other.path));
             });
-            if (!inside && !QFileInfo(path).fileName().startsWith(request_.name + QLatin1Char('-')))
+            if (!inside)
                 return QStringLiteral("Its name does not start with %1-, so FaifoCode cannot tell "
                                       "that it belongs to this task.")
                     .arg(request_.name);
@@ -235,6 +235,14 @@ class Removal final {
         for (auto it = request_.inUse.cbegin(); it != request_.inUse.cend(); ++it)
             if (related(path, canonical(it.key())))
                 return QStringLiteral("%1 also works there and is not done.").arg(it.value());
+        for (auto it = request_.shared.cbegin(); it != request_.shared.cend(); ++it)
+            // By either path: the place can be a link in the folder, or be reached by one. A
+            // folder in a shared one goes only by a proof of its own.
+            if (isThere(it.key()) &&
+                (isWithin(canonical(it.key()), path) || isWithin(it.key(), place.path) ||
+                 (!proven && isWithin(path, canonical(it.key())))))
+                return QStringLiteral("%1 is there, which is reported as shared with other work.")
+                    .arg(it.value());
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         for (const Place& log : request_.places) {
             if (!isLog(log) || log.keepUntilMs <= now || !isThere(log.path) ||

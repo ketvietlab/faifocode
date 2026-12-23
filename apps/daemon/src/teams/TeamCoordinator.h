@@ -108,6 +108,14 @@ struct TaskFacts final {
     std::optional<bool> merged;
 };
 enum class TaskQuestion { Merge };
+// ADR 0140: what says whether a task's checkout still is the one its merge was verified for: the
+// repository's origin and the branch's commit as Git has them now, and the checkout's identity.
+struct CheckoutFacts final {
+    QString repositoryId;
+    QString head;
+    QString identity;
+};
+using CheckoutFactsDone = std::function<void(const QHash<QString, CheckoutFacts>&)>;
 using TaskFactsDone = std::function<void(const QHash<QString, TaskFacts>&)>;
 // What git answered when a task's worktree was asked for: the worktree, or why there is none.
 struct WorktreeAnswer final {
@@ -418,6 +426,17 @@ class TeamHostPort : public places::Host {
     }
     [[nodiscard]] virtual QString cleanupWorktreeIdentity(const QString& path) const {
         return path;
+    }
+    // Reads them for each task, by its id, and answers on the caller's thread: before it returns
+    // here, later where the session runtime asks Git off its event loop.
+    virtual void askCheckouts(const Team& team, const QList<Task>& tasks, CheckoutFactsDone done) {
+        QHash<QString, CheckoutFacts> facts;
+        for (const Task& task : tasks)
+            facts.insert(task.id,
+                         {.repositoryId = completionRepository(team, task).value_or(QString{}),
+                          .head = taskCommit(team, task),
+                          .identity = cleanupWorktreeIdentity(task.worktree)});
+        done(facts);
     }
     virtual void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                            const QJsonObject& request, RemovalDone done) {
@@ -1237,9 +1256,14 @@ class TeamCoordinator : public QObject {
     QHash<QString, QJsonObject> unreadCleanups_;
     int mergedCleanupWait_{defaultMergedCleanupWaitMs};
     [[nodiscard]] static bool isLeader(const Team& team, const QString& actor);
-    [[nodiscard]] QJsonObject mergedWorktreeRecord(const Team& team, const Task& task,
-                                                   const QJsonObject& evidence) const;
-    [[nodiscard]] QJsonObject recordFromHistory(const Team& team, const Task& task) const;
+    [[nodiscard]] static QJsonObject mergedWorktreeRecord(const Team& team, const Task& task,
+                                                          const QJsonObject& evidence,
+                                                          const QString& identity);
+    [[nodiscard]] static QJsonObject mergeEvidence(const Team& team, const Task& task);
+    [[nodiscard]] static QJsonObject recordFromHistory(const Team& team, const Task& task,
+                                                       const CheckoutFacts& facts);
+    QHash<QString, QString> recordMerges(qint64 teamId, const QStringList& ids,
+                                         const QHash<QString, CheckoutFacts>& facts);
     bool updateMergedWorktree(qint64 teamId, const QString& taskId, const QJsonObject& previous,
                               const QJsonObject& next);
     void keepMergedWorktree(qint64 teamId, const QString& taskId, const QString& actor,
@@ -1251,7 +1275,8 @@ class TeamCoordinator : public QObject {
                             const TeamResult& result, const QString& note);
     void settleMovesOut(qint64 teamId, const QString& path, PointDone done);
     void startMergedCleanup(qint64 teamId, const QStringList& ids, const QString& actor,
-                            const std::shared_ptr<MergedCleanupCall>& call);
+                            const std::shared_ptr<MergedCleanupCall>& call,
+                            const QHash<QString, CheckoutFacts>& facts);
     [[nodiscard]] static qint64 mergedAtMs(const Task& task);
     // The task's own folders, and the cleanup of its places, one task after another. `outcome`
     // is the worktree's; its places are added to it.
@@ -1268,6 +1293,7 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool cleansPlaces(qint64 teamId, const QString& taskId) const;
     void cleanPlaces(const PlaceCleanup& cleanup);
     void pumpPlaces();
+    void protectPlaces(qint64 teamId, const QString& taskId, places::Request& request) const;
     void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
     void addWorktreeReminder(TeamMessage& digest);
     struct DeleteRun;

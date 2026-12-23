@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSet>
+#include <QTemporaryDir>
 
 #ifdef Q_OS_UNIX
 #include <fts.h>
@@ -50,6 +52,23 @@ Tree openTree(const QString& folder, const int options) {
     return Tree(::fts_open(roots.data(), options | FTS_PHYSICAL | FTS_NOCHDIR, nullptr));
 }
 
+// Why nothing may be deleted in `folder` for what is mounted there. Elsewhere than on Linux the
+// device number tells every mount.
+QString mountRefusal(const QString& folder) {
+#ifdef Q_OS_LINUX
+    QFile table(QStringLiteral("/proc/self/mountinfo"));
+    const QByteArray mounts = table.open(QIODevice::ReadOnly) ? table.readAll() : QByteArray{};
+    const QString real = QFileInfo(folder).canonicalFilePath();
+    if (mounts.isEmpty() || real.isEmpty())
+        return QStringLiteral("What is mounted in %1 could not be checked.").arg(folder);
+    if (const QString mount = mountIn(mounts, real); !mount.isEmpty())
+        return QStringLiteral("Another folder or disk is mounted at %1.").arg(mount);
+#else
+    Q_UNUSED(folder);
+#endif
+    return {};
+}
+
 QString reason(const int code) { return QString::fromLocal8Bit(std::strerror(code)); }
 
 bool looksBare(const QString& directory) {
@@ -60,11 +79,134 @@ bool looksBare(const QString& directory) {
 }
 #endif
 
+QString unread(const QString& path, const QString& error) {
+    return QStringLiteral("The repository %1 could not be read: %2").arg(path, error);
+}
+
+QString unsaved(const QString& path, const qulonglong commits) {
+    return QStringLiteral("%1 has %2 on no remote branch.")
+        .arg(path,
+             commits == 1 ? QStringLiteral("1 commit") : QStringLiteral("%1 commits").arg(commits));
+}
+
+bool hasCommit(const QString& repository, const QString& commit) {
+    return !commit.isEmpty() &&
+           runGit(repository, {QStringLiteral("cat-file"), QStringLiteral("-e"),
+                               commit + QStringLiteral("^{commit}")})
+               .error.isEmpty();
+}
+
+// What would be lost with the mirror at `path`. That it is a mirror says only how it was cloned:
+// branches can have been made in it since, and they look like its origin's. So the origin is asked.
+QString mirrorRefusal(const QString& path, const QString& saved) {
+    constexpr int slow = 60'000;
+    const auto unchecked = [&](const QString& error) {
+        return QStringLiteral("The origin of the mirror %1 could not be checked: %2")
+            .arg(path, error);
+    };
+    const auto origin = runGit(
+        path, {QStringLiteral("ls-remote"), QStringLiteral("--quiet"), QStringLiteral("origin")},
+        slow);
+    if (!origin.error.isEmpty())
+        return unchecked(origin.error);
+    QSet<QByteArray> there;
+    for (const QByteArray& entry : origin.output.split('\n'))
+        there.insert(entry.left(entry.indexOf('\t')));
+    const auto refs = runGit(path, {QStringLiteral("for-each-ref"),
+                                    QStringLiteral("--format=%(objectname) %(refname)")});
+    if (!refs.error.isEmpty())
+        return unread(path, refs.error);
+    QStringList different;
+    for (const QByteArray& entry : refs.output.split('\n')) {
+        const QByteArray object = entry.left(entry.indexOf(' '));
+        // GitHub writes refs/pull itself and changes it all the time; nobody else can push there.
+        if (!object.isEmpty() && !there.contains(object) && !entry.contains(" refs/pull/"))
+            different.append(QString::fromLatin1(object));
+    }
+    // HEAD can be detached; without a commit this fails.
+    const auto head = runGit(path, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                    QStringLiteral("--quiet"), QStringLiteral("HEAD")});
+    if (const QByteArray object = head.output.trimmed();
+        !object.isEmpty() && !there.contains(object))
+        different.append(QString::fromLatin1(object));
+    if (different.isEmpty())
+        return {};
+    // Older than its origin, or with commits of its own: only the origin's history tells. It is
+    // read into a repository beside the mirror that borrows its objects, so the mirror, which may
+    // stay, gets no ref it would push.
+    const auto url = runGit(
+        path, {QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")});
+    if (!url.error.isEmpty())
+        return unchecked(url.error);
+    QString address = line(url.output);
+    if (const QString local = QDir(path).absoluteFilePath(address); QFileInfo(local).isDir())
+        address = local;
+    const QTemporaryDir directory;
+    const QString beside = directory.filePath(QStringLiteral("origin.git"));
+    if (!directory.isValid())
+        return unchecked(directory.errorString());
+    if (const auto made = runGit(directory.path(),
+                                 {QStringLiteral("init"), QStringLiteral("--quiet"),
+                                  QStringLiteral("--bare"), QStringLiteral("--template="), beside});
+        !made.error.isEmpty())
+        return unchecked(made.error);
+    QFile borrowed(QDir(beside).filePath(QStringLiteral("objects/info/alternates")));
+    const QByteArray objects = QFile::encodeName(QDir(path).filePath(QStringLiteral("objects")));
+    if (!QDir(beside).mkpath(QStringLiteral("objects/info")) ||
+        !borrowed.open(QIODevice::WriteOnly) || borrowed.write(objects + '\n') < 0 ||
+        !borrowed.flush())
+        return unchecked(borrowed.errorString());
+    const auto fetched =
+        runGit(beside,
+               {QStringLiteral("-c"), QStringLiteral("gc.auto=0"), QStringLiteral("fetch"),
+                QStringLiteral("--quiet"), QStringLiteral("--no-tags"),
+                QStringLiteral("--no-recurse-submodules"), QStringLiteral("--"), address,
+                QStringLiteral("+refs/heads/*:refs/remotes/origin/*")},
+               300'000);
+    if (!fetched.error.isEmpty())
+        return unchecked(fetched.error);
+    QStringList known{QStringLiteral("--not"), QStringLiteral("--remotes")};
+    if (hasCommit(beside, saved))
+        known.append(saved);
+    const auto count = runGit(beside,
+                              QStringList{QStringLiteral("rev-list"), QStringLiteral("--count")} +
+                                  different + known + QStringList{QStringLiteral("--")},
+                              slow);
+    bool counted = false;
+    const auto commits = count.output.trimmed().toULongLong(&counted);
+    if (!count.error.isEmpty() || !counted)
+        return unread(path, count.error);
+    return commits == 0 ? QString{} : unsaved(path, commits);
+}
+
 } // namespace
+
+QString mountIn(const QByteArray& mountinfo, const QString& folder) {
+    for (const QByteArray& mount : mountinfo.split('\n')) {
+        const QList<QByteArray> fields = mount.split(' ');
+        if (fields.size() < 5)
+            continue;
+        // Spaces, tabs, line breaks and backslashes are written as octal numbers.
+        QByteArray name;
+        const QByteArray& written = fields.at(4);
+        for (qsizetype at = 0; at < written.size(); ++at) {
+            bool octal = false;
+            const int code = written.at(at) == '\\' ? written.mid(at + 1, 3).toInt(&octal, 8) : 0;
+            name.append(octal ? static_cast<char>(code) : written.at(at));
+            at += octal ? 3 : 0;
+        }
+        if (const QString path = QFile::decodeName(name); isWithin(path, folder))
+            return path;
+    }
+    return {};
+}
 
 Contents contentsOf(const QString& folder) {
     Contents contents;
 #ifdef Q_OS_UNIX
+    contents.error = mountRefusal(folder);
+    if (!contents.error.isEmpty())
+        return contents;
     const Tree tree = openTree(folder, 0);
     if (!tree) {
         contents.error = QStringLiteral("%1 could not be read.").arg(folder);
@@ -126,34 +268,31 @@ bool isLinkedOutside(const QString& path, const QString& folder) {
 QString repositoryRefusal(const QString& path, const bool bare, const QString& folder,
                           const QString& saved) {
     constexpr int slow = 60'000;
-    const auto unread = [&](const QString& error) {
-        return QStringLiteral("The repository %1 could not be read: %2").arg(path, error);
-    };
     QString error;
     const QString common = commonDirectory(path, &error);
     if (common.isEmpty())
-        return unread(error);
+        return unread(path, error);
     const bool outside = !isWithin(common, folder);
     if (!bare) {
         const auto top =
             runGit(path, {QStringLiteral("rev-parse"), QStringLiteral("--show-toplevel")});
         // A `.git` that belongs to nothing makes Git answer for a repository around it.
         if (!top.error.isEmpty() || QFileInfo(line(top.output)).canonicalFilePath() != path)
-            return unread(top.error.isEmpty() ? QStringLiteral("it is not a checkout.")
-                                              : top.error);
+            return unread(path, top.error.isEmpty() ? QStringLiteral("it is not a checkout.")
+                                                    : top.error);
         const auto status = runGit(path,
                                    {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
                                     QStringLiteral("-z"), QStringLiteral("--untracked-files=all"),
                                     QStringLiteral("--ignore-submodules=none")},
                                    slow);
         if (!status.error.isEmpty())
-            return unread(status.error);
+            return unread(path, status.error);
         if (!status.output.isEmpty())
             return QStringLiteral("%1 has uncommitted or untracked changes.").arg(path);
         const auto index = runGit(
             path, {QStringLiteral("ls-files"), QStringLiteral("-v"), QStringLiteral("-z")}, slow);
         if (!index.error.isEmpty())
-            return unread(index.error);
+            return unread(path, index.error);
         for (const QByteArray& entry : index.output.split('\0'))
             // Sparse checkouts skip files too, but one that is there may hold a change.
             if (!entry.isEmpty() &&
@@ -168,13 +307,13 @@ QString repositoryRefusal(const QString& path, const bool bare, const QString& f
         const auto stash =
             runGit(path, {QStringLiteral("for-each-ref"), QStringLiteral("refs/stash")});
         if (!stash.error.isEmpty())
-            return unread(stash.error);
+            return unread(path, stash.error);
         if (!stash.output.trimmed().isEmpty())
             return QStringLiteral("%1 has stashed changes.").arg(path);
         const auto worktrees = runGit(path, {QStringLiteral("worktree"), QStringLiteral("list"),
                                              QStringLiteral("--porcelain"), QStringLiteral("-z")});
         if (!worktrees.error.isEmpty())
-            return unread(worktrees.error);
+            return unread(path, worktrees.error);
         for (const QByteArray& entry : worktrees.output.split('\0')) {
             if (!entry.startsWith("worktree "))
                 continue;
@@ -186,14 +325,12 @@ QString repositoryRefusal(const QString& path, const bool bare, const QString& f
         const auto mirror = runGit(path, {QStringLiteral("config"), QStringLiteral("--get"),
                                           QStringLiteral("remote.origin.mirror")});
         if (bare && mirror.output.trimmed() == "true")
-            return {}; // Every ref in it is a copy of its origin's.
+            return mirrorRefusal(path, saved);
     }
     // What is known to be elsewhere: remote branches, the merged head, and the commits a shallow
     // clone was cut at, which came from its origin.
     QStringList known{QStringLiteral("--not"), QStringLiteral("--remotes")};
-    if (!saved.isEmpty() && runGit(path, {QStringLiteral("cat-file"), QStringLiteral("-e"),
-                                          saved + QStringLiteral("^{commit}")})
-                                .error.isEmpty())
+    if (hasCommit(path, saved))
         known.append(saved);
     QFile shallow(QDir(common).filePath(QStringLiteral("shallow")));
     if (shallow.open(QIODevice::ReadOnly) && shallow.size() < 1024 * 1024)
@@ -212,16 +349,12 @@ QString repositoryRefusal(const QString& path, const bool bare, const QString& f
         count << QStringLiteral("HEAD");
     else if (outside)
         return {};
-    const auto unsaved = runGit(path, count + known + QStringList{QStringLiteral("--")}, slow);
+    const auto left = runGit(path, count + known + QStringList{QStringLiteral("--")}, slow);
     bool counted = false;
-    const auto commits = unsaved.output.trimmed().toULongLong(&counted);
-    if (!unsaved.error.isEmpty() || !counted)
-        return unread(unsaved.error);
-    if (commits != 0)
-        return QStringLiteral("%1 has %2 on no remote branch.")
-            .arg(path, commits == 1 ? QStringLiteral("1 commit")
-                                    : QStringLiteral("%1 commits").arg(commits));
-    return {};
+    const auto commits = left.output.trimmed().toULongLong(&counted);
+    if (!left.error.isEmpty() || !counted)
+        return unread(path, left.error);
+    return commits == 0 ? QString{} : unsaved(path, commits);
 }
 
 QString removeLinked(const QString& path) {
@@ -239,6 +372,9 @@ QString removeLinked(const QString& path) {
 
 QString deleteTree(const QString& folder) {
 #ifdef Q_OS_UNIX
+    // Again: it can have been mounted since the folder was read.
+    if (const QString mounted = mountRefusal(folder); !mounted.isEmpty())
+        return mounted;
     const Tree tree = openTree(folder, FTS_XDEV);
     if (!tree)
         return QStringLiteral("%1 could not be read.").arg(folder);

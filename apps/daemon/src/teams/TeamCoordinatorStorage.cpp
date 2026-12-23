@@ -170,12 +170,31 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
     if (worktreeRemovals_.contains(path))
         return notRemoved(QStringLiteral("%1 is being removed already.").arg(path));
     // An open task in the same folder has work that is not merged.
+    const QString folder = canonical(path);
     for (const Team& board : teams_)
         for (const Task& other : board.tasks)
             if ((board.id != teamId || other.id != taskId) && other.state != state::done &&
-                !other.worktree.isEmpty() && canonical(other.worktree) == canonical(path))
+                !other.worktree.isEmpty() && canonical(other.worktree) == folder)
                 return notRemoved(
                     QStringLiteral("%1 also works in %2 and is not done.").arg(other.id, path));
+    // ADR 0140: what others use in it would go with it. The user, who sees the folder, decides.
+    if (!byLeader)
+        return std::nullopt;
+    places::Request others;
+    protectPlaces(teamId, taskId, others);
+    const auto isInside = [&](const QString& place) {
+        return QFileInfo::exists(place) &&
+               (canonical(place) + QLatin1Char('/')).startsWith(folder + QLatin1Char('/'));
+    };
+    for (auto place = others.inUse.cbegin(); place != others.inUse.cend(); ++place)
+        if (isInside(place.key()))
+            return notRemoved(QStringLiteral("%1 also works in %2 and is not done.")
+                                  .arg(place.value(), place.key()));
+    for (auto place = others.shared.cbegin(); place != others.shared.cend(); ++place)
+        if (isInside(place.key()))
+            return notRemoved(
+                QStringLiteral("%1 is there, which is reported as shared with other work.")
+                    .arg(place.value()));
     return std::nullopt;
 }
 

@@ -4,6 +4,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamGit.h"
 #include "runtime/TeamWorktreeRemoval.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamRules.h"
@@ -15,6 +16,7 @@
 #include <QJsonArray>
 #include <QPointer>
 #include <QStorageInfo>
+#include <QThreadPool>
 
 namespace faifocode::daemon {
 namespace {
@@ -62,6 +64,31 @@ void SessionHost::askRemoveWorktree(const QString& repository, const QString& wo
 
 QString SessionHost::cleanupWorktreeIdentity(const QString& path) const {
     return faifocode::git::linkedWorktreeIdentity(path);
+}
+
+// Neither behind the team's other questions to Git nor behind a removal: the leader waits.
+void SessionHost::askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                               teams::CheckoutFactsDone done) {
+    QThreadPool::globalInstance()->start(
+        [guard = QPointer<SessionHost>(this), team, tasks, done = std::move(done)]() mutable {
+            QHash<QString, teams::CheckoutFacts> facts;
+            QHash<QString, QString> origins;
+            for (const teams::Task& task : tasks) {
+                const QString repository = teams::taskScope(team, task).repository;
+                if (!origins.contains(repository))
+                    origins.insert(repository,
+                                   team_git::completionOrigin(repository).value_or(QString{}));
+                facts.insert(task.id,
+                             {.repositoryId = origins.value(repository),
+                              .head = team_git::taskCommit(team, task),
+                              .identity = faifocode::git::linkedWorktreeIdentity(task.worktree)});
+            }
+            if (!guard)
+                return;
+            QMetaObject::invokeMethod(
+                guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
+                Qt::QueuedConnection);
+        });
 }
 
 void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,

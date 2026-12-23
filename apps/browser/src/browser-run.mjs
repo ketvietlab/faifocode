@@ -7,12 +7,16 @@
 //     owner.json                            this server's PID, then Chrome's socket folder
 //     playwright_chromiumdev_profile-*      the temporary profile
 //     playwright-artifacts-*
+// A server can be killed before it wrote down Chrome's PID. So a run also counts as used while any
+// process was started with its folder, as every Chrome is with its profile.
 // Nothing is recognised by a name alone: folders without this record, such as the ones the
 // user's own Chrome or another project's Playwright made, are never touched.
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import { readlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 
 const PREFIX = "faifocode-browser-run-";
@@ -70,6 +74,24 @@ function isAlive(pid) {
   } catch (error) {
     return error.code !== "ESRCH";
   }
+}
+
+// What every process was started with, each as one text. Throws when it cannot be read.
+async function commandLines() {
+  if (process.platform === "linux") {
+    const pids = (await fs.readdir("/proc")).filter((name) => /^\d+$/.test(name));
+    // One that ended meanwhile has none.
+    return Promise.all(pids.map((pid) => fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")));
+  }
+  const { stdout } = await promisify(execFile)("/bin/ps", ["-A", "-ww", "-o", "args="], { maxBuffer: 2 ** 28 });
+  return stdout.split("\n");
+}
+
+// By the folder's own name, which is random: its path can be written in more than one way.
+async function isNamedByProcess(run) {
+  if (process.platform === "win32") return false; // There the profile's files are held.
+  const name = path.basename(run);
+  return (await commandLines()).some((line) => line.includes(name));
 }
 
 const readLink = (file) => fs.readlink(file).catch(() => null);
@@ -134,6 +156,8 @@ async function removeRun(run, { ours = false } = {}) {
   if (!ours && (owner.pidNamespace !== pidNamespace || isAlive(owner.pid))) return false;
   const chrome = (await chromeOf(run)) ?? owner;
   if (isAlive(chrome.chromePid) || isAlive(owner.chromePid)) return false;
+  // Our own Chrome whose PID is known needs no search; it is looked for many times as it exits.
+  if (!(ours && (chrome.chromePid || owner.chromePid)) && (await isNamedByProcess(run))) return false;
   const names = await fs.readdir(run);
   if (process.platform === "win32") {
     // Windows has no PID in the lock, but a running Chrome does not let go of this file.

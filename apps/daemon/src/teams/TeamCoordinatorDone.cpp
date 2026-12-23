@@ -373,7 +373,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                        {"repository_id", task.acceptance->repositoryId},
                                        {"acceptance_source", task.acceptance->source}};
             if (!task.worktree.isEmpty())
-                task.mergedWorktreeCleanup = mergedWorktreeRecord(*team, task, evidence);
+                task.mergedWorktreeCleanup = mergedWorktreeRecord(
+                    *team, task, evidence, host_->cleanupWorktreeIdentity(task.worktree));
             finishTask(
                 *team, task, QStringLiteral("daemon"),
                 commit.isEmpty()

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -157,6 +158,29 @@ test("the next server removes what a killed server and browser left", { skip: !u
   await until(async () => (await leftIn(root)).length === 0, "the next server removes the folder");
   assert.equal(await hasSocketDir(killed.owner), false);
   assert.deepEqual((await codeSignClones()).filter((clone) => !clones.has(clone)), []);
+});
+
+// The headless shell keeps no lock in its profile, so only its PID in the record or what it was
+// started with tells that it runs. A server killed early leaves no PID.
+test("a browser whose PID was never recorded keeps its profile", { skip: !unix && "Windows gives no command lines" }, async (t) => {
+  const root = await temporaryRoot(t);
+  const run = path.join(root, `${RUN}early`);
+  const profile = path.join(run, "playwright_chromiumdev_profile-AbCdEf");
+  await fs.mkdir(profile, { recursive: true });
+  const pidNamespace = await fs.readlink("/proc/self/ns/pid").catch(() => null);
+  await fs.writeFile(path.join(run, "owner.json"), JSON.stringify({ version: 1, pid: 2 ** 30, pidNamespace }));
+  const browser = spawn(process.execPath, ["-e", "console.log(1); setInterval(() => {}, 1000)", "--", `--user-data-dir=${profile}`], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  t.after(() => browser.kill("SIGKILL"));
+  await once(browser.stdout, "data");
+
+  assert.deepEqual(await removeStaleRuns({ root }), []);
+  assert.ok(await exists(profile));
+
+  browser.kill("SIGKILL");
+  await once(browser, "exit");
+  assert.deepEqual(await removeStaleRuns({ root }), [run]);
 });
 
 test("folders of others and of running servers are kept", { skip: !unix && "needs symbolic links" }, async (t) => {

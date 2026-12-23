@@ -1418,6 +1418,37 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QCOMPARE(QFileInfo::exists(path), !cleaned);
     }
 
+    // The leader is answered in time while Git still reads old merges; that call goes on, and
+    // another one meanwhile removes nothing twice.
+    void oldMergesAreReadWhileTheCallGoesOn() {
+        const QString id = mergedTask("Cart", 40);
+        const QString path = get(id).worktree;
+        Team legacy = team();
+        legacy.task(id)->mergedWorktreeCleanup = {};
+        QVERIFY(
+            journal_->saveTeam(team_, legacy.revision, toJson(legacy), legacy.memberSessions()));
+        host_.cleanupIdentities.insert(path, "registration|1");
+        restart();
+        host_.holdAnswers = true;
+        host_.gitReads = 0;
+        teams_->setMergedCleanupWait(50);
+        const QJsonObject late = cleanMerged();
+        QCOMPARE(tasksOf(late.value("pending").toArray()), QStringList{id});
+        QCOMPARE(host_.checkoutAsks, (QList<QStringList>{{id}}));
+        QVERIFY(host_.removals.isEmpty());
+        teams_->setMergedCleanupWait(10000);
+        const auto joined = askCleanup({id});
+        host_.answer(); // Both are told what Git says; one removal starts.
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(recordState(id), QStringLiteral("removing"));
+        host_.answer();
+        QTRY_VERIFY(!joined->isEmpty());
+        QCOMPARE(tasksOf(joined->value("removed").toArray()), QStringList{id});
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.gitReads, 0);
+        QVERIFY(!QFileInfo::exists(path));
+    }
+
     void aCheckoutReplacedAfterTheMergeIsKept() {
         const QString id = mergedTask("Cart", 36);
         host_.cleanupIdentities.insert(get(id).worktree, "another registration");
@@ -1561,7 +1592,13 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
 
     // One call for many worktrees removes them one after another, and the event loop answers
     // others meanwhile.
+    void manyWorktreesGoOneAfterAnother_data() {
+        QTest::addColumn<bool>("recorded");
+        QTest::newRow("with a record") << true;
+        QTest::newRow("merged before there were records") << false;
+    }
     void manyWorktreesGoOneAfterAnother() {
+        QFETCH(bool, recorded);
         constexpr int count = 220;
         Team backlog = team();
         const auto origin = host_.completionRepository(backlog, Task{}).value_or(QString{});
@@ -1584,6 +1621,19 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
                                           {"accepted_branch", task.branch},
                                           {"merge_commit", evidence},
                                           {"state", "ready"}};
+            if (recorded)
+                continue;
+            QJsonObject proof = std::exchange(task.mergedWorktreeCleanup, {});
+            for (const char* key : {"path", "identity", "repository", "state"})
+                proof.remove(QLatin1String(key));
+            proof.insert("acceptance_source", "review");
+            task.history.append({.at = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+                                 .actor = "daemon",
+                                 .kind = "merged",
+                                 .text = {},
+                                 .data = proof,
+                                 .wholeText = {}});
+            host_.cleanupIdentities.insert(task.worktree, "registration|1");
         }
         QVERIFY(
             journal_->saveTeam(team_, backlog.revision, toJson(backlog), backlog.memberSessions()));
@@ -1609,12 +1659,17 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         sinceTick.start();
         tick.start(1);
         teams_->setMergedCleanupWait(60000);
+        host_.gitReads = 0;
+        host_.checkoutAsks.clear();
         const auto answer = askCleanup({});
         QTRY_VERIFY_WITH_TIMEOUT(!answer->isEmpty(), 60000);
         tick.stop();
         QCOMPARE(answer->value("removed").toArray().size(), count);
         QCOMPARE(host_.removals.size(), count);
         QCOMPARE(together, 1);
+        // Git is asked about all the old ones once, and never by the event loop itself.
+        QCOMPARE(host_.checkoutAsks.size(), recorded ? 0 : 1);
+        QCOMPARE(host_.gitReads, 0);
         const qint64 worked = static_cast<qint64>(busiest / (CLOCKS_PER_SEC / 1000));
         qInfo("%d worktrees; the event loop was away for at most %lld ms and worked %lld ms", count,
               longest, worked);

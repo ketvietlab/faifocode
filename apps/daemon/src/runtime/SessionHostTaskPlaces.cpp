@@ -42,6 +42,11 @@ teams::places::Identity SessionHost::placeIdentity(const QString& path) const {
     return {.volume = above.isEmpty() ? QString{} : task_places::volumeOf(above), .file = {}};
 }
 
+bool SessionHost::isTaskPlace(const QString& path, const teams::places::Identity& identity,
+                              const QString& marker) const {
+    return task_places::isMade(path, identity, marker);
+}
+
 void SessionHost::askRemovePlaces(const teams::places::Request& request,
                                   teams::places::Removed done) {
     auto removal = std::make_shared<PlacesRemoval>();

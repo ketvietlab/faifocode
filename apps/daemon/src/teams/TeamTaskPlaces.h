@@ -62,6 +62,11 @@ struct Request final {
     QString mergedHead;
     // Where work goes on: the folders of open tasks, with the task to name.
     QMap<QString, QString> inUse;
+    // What any task reported as shared with other work, with the place to name: it stays, and so
+    // does the folder that holds it.
+    QMap<QString, QString> shared;
+    // The simulators that stay, by UDID, each with the reason.
+    QMap<QString, QString> keptSimulators;
     QList<Place> places;
 };
 
@@ -94,6 +99,15 @@ class Host {
     [[nodiscard]] virtual Identity placeIdentity(const QString& path) const {
         (void)path;
         return {};
+    }
+    // Whether the folder at `path` still is the one made for a task: no link, the recorded
+    // identity, and the marker in it.
+    [[nodiscard]] virtual bool isTaskPlace(const QString& path, const Identity& identity,
+                                           const QString& marker) const {
+        (void)path;
+        (void)identity;
+        (void)marker;
+        return false;
     }
     virtual void askRemovePlaces(const Request& request, Removed done) {
         QList<Outcome> kept;

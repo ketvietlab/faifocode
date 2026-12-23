@@ -1,6 +1,7 @@
 // ADR 0140: the folders FaifoCode makes for a team task, and the removal of what a merged task
 // leaves on this computer: every proof and every refusal, on real folders, Git repositories and
 // processes. Simulators are managed by a script here, never by the real simctl.
+#include "runtime/TaskPlaceContents.h"
 #include "runtime/TaskPlaceFolders.h"
 #include "runtime/TaskPlaceRemoval.h"
 
@@ -14,6 +15,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -40,6 +42,7 @@ namespace {
 const QString taskName = QStringLiteral("abc123-team4-t7");
 const QString udid = QStringLiteral("0F2B9C1E-1111-2222-3333-0123456789AB");
 constexpr const char* snooze = "--snooze";
+constexpr const char* deleteOnly = "--delete";
 
 bool write(const QString& path, const QByteArray& content = "content\n") {
     QFile file(path);
@@ -219,6 +222,32 @@ class TaskPlaceTest final : public QObject {
         QVERIFY2(made.error.contains("is not a folder"), qPrintable(made.error));
         QCOMPARE(QDir(at("home")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
                  QStringList{"Applications"});
+    }
+
+    // What a turn may write to is the folder that was made, not whatever stands at its path.
+    void onlyTheFolderThatWasMadeIsKnown() {
+        const auto known = [&] {
+            return task_places::isMade(made_.path, made_.pathIdentity, made_.marker);
+        };
+        QVERIFY(known());
+        QVERIFY(!task_places::isMade(made_.path, made_.pathIdentity, {}));
+        QVERIFY(!task_places::isMade(made_.path, made_.logsIdentity, made_.marker));
+        QVERIFY(QDir().rename(made_.path, at("moved")));
+        QVERIFY(!known());
+        // A link, even to the folder itself, and a folder with a copy of the marker.
+        QVERIFY(QFile::link(at("moved"), made_.path));
+        QVERIFY(!known());
+        const Made again = task_places::make(repository_, taskName, made_.marker);
+        QVERIFY2(again.error.contains("already exists"), qPrintable(again.error));
+        QVERIFY(QFile::remove(made_.path));
+        QVERIFY(run("/bin/cp", {"-R", at("moved"), made_.path}));
+        QCOMPARE(task_places::markerIn(made_.path), made_.marker);
+        QVERIFY(!known());
+        QVERIFY(QDir(made_.path).removeRecursively());
+        QVERIFY(QDir().rename(at("moved"), made_.path));
+        QVERIFY(known());
+        QVERIFY(QFile::remove(made_.path + "/.faifocode-task.json"));
+        QVERIFY(!known());
     }
 
     // ---- What goes ------------------------------------------------------------------------
@@ -410,6 +439,54 @@ class TaskPlaceTest final : public QObject {
         QVERIFY(outcomes.at(1).removed);
     }
 
+    void aFolderWithASharedPlaceStays_data() {
+        QTest::addColumn<QString>("shared"); // As it was reported.
+        QTest::addColumn<QString>("folder"); // Asked for; empty: the task's own.
+        QTest::addColumn<bool>("removed");
+        const QString own = ".faifocode-tasks/" + taskName;
+        const QString other = "elsewhere/" + taskName + "-build";
+        QTest::newRow("in the task's folder") << "work/" + own + "/cache" << "" << false;
+        QTest::newRow("the task's folder") << "work/" + own << "" << false;
+        QTest::newRow("in a named folder") << other + "/cache" << other << false;
+        QTest::newRow("reached by a link elsewhere") << "link/cache" << "" << false;
+        QTest::newRow("a link in the folder") << "work/" + own + "/out" << "" << false;
+        QTest::newRow("gone") << "work/" + own + "/gone" << "" << true;
+        QTest::newRow("beside it") << "work/" + own + "-other" << "" << true;
+        QTest::newRow("around a folder with proof") << "elsewhere" << other << true;
+    }
+    void aFolderWithASharedPlaceStays() {
+        QFETCH(QString, shared);
+        QFETCH(QString, folder);
+        QFETCH(bool, removed);
+        QVERIFY(write(made_.path + "/cache/file"));
+        QVERIFY(write(named() + "/cache/file"));
+        QVERIFY(QDir().mkpath(made_.path + "-other"));
+        QVERIFY(QFile::link(made_.path, at("link")));
+        QVERIFY(QFile::link(at("home"), made_.path + "/out"));
+        const Place asked = folder.isEmpty() ? own() : place(at(folder));
+        Request request = this->request({asked});
+        request.shared.insert(at(shared), "W-6 of T-3");
+        const Outcome outcome = remove(request).constFirst();
+        QCOMPARE(outcome.removed, removed);
+        QCOMPARE(QFileInfo::exists(asked.path + "/cache/file"), !removed);
+        if (!removed)
+            QVERIFY2(outcome.reason.contains("W-6 of T-3 is there, which is reported as shared"),
+                     qPrintable(outcome.reason));
+    }
+
+    // Without a proof of its own a folder does not go for the one around it, when that is shared.
+    void whatIsInASharedFolderNeedsAProof() {
+        const QString shared = made_.path + "/cache";
+        QVERIFY(write(shared + "/module/file"));
+        Request asked = request({own(), place(shared + "/module", "cache", "W-5")});
+        asked.shared.insert(shared, "W-6 of T-3");
+        for (const Outcome& outcome : remove(asked)) {
+            QVERIFY(!outcome.removed);
+            QVERIFY2(outcome.reason.contains("W-6 of T-3"), qPrintable(outcome.reason));
+        }
+        QVERIFY(QFileInfo::exists(shared + "/module/file"));
+    }
+
     // ---- Git ------------------------------------------------------------------------------
 
     void aCheckoutGoesOnlyWhenNothingIsLost_data() {
@@ -486,6 +563,69 @@ class TaskPlaceTest final : public QObject {
         QCOMPARE(outcome.removed, reason.isEmpty());
         QCOMPARE(QFileInfo::exists(clone), !reason.isEmpty());
         QVERIFY2(outcome.reason.contains(reason), qPrintable(outcome.reason));
+    }
+
+    // A mirror looks like a copy of its origin, also when a commit was made in it.
+    void aMirrorGoesOnlyWhenItsOriginHasEverything_data() {
+        QTest::addColumn<QStringList>("steps");
+        QTest::addColumn<QString>("reason"); // Empty: removed.
+        const QString own = "1 commit on no remote branch";
+        QTest::newRow("branch of its own") << QStringList{"branch"} << own;
+        QTest::newRow("tag of its own") << QStringList{"tag"} << own;
+        QTest::newRow("detached commit") << QStringList{"detached"} << own;
+        QTest::newRow("merged branch") << QStringList{"branch", "merged"} << "";
+        QTest::newRow("older than its origin") << QStringList{"advance"} << "";
+        QTest::newRow("older, branch of its own") << QStringList{"branch", "advance"} << own;
+        QTest::newRow("pull request of its origin") << QStringList{"pull"} << "";
+        QTest::newRow("branch pushed since") << QStringList{"branch", "push"} << "";
+        QTest::newRow("origin is away") << QStringList{"away"} << "origin of the mirror";
+    }
+    void aMirrorGoesOnlyWhenItsOriginHasEverything() {
+        QFETCH(QStringList, steps);
+        QFETCH(QString, reason);
+        const QString mirror = made_.path + "/deep/mirror.git";
+        QVERIFY(addRemote());
+        QVERIFY(git(root_, {"clone", "-q", "--mirror", at("origin.git"), mirror}));
+        QByteArray local;
+        QVERIFY(git(mirror, {"commit-tree", "-p", "HEAD", "-m", "local", "HEAD^{tree}"}, &local));
+        const QString commit = QString::fromLatin1(local);
+        Request asked = request({own()});
+        for (const QString& step : std::as_const(steps)) {
+            if (step == "branch")
+                QVERIFY(git(mirror, {"update-ref", "refs/heads/side", commit}));
+            else if (step == "tag")
+                QVERIFY(git(mirror, {"tag", "-a", "-m", "local", "v1", commit}));
+            else if (step == "detached")
+                QVERIFY(git(mirror, {"update-ref", "--no-deref", "HEAD", commit}));
+            else if (step == "pull")
+                QVERIFY(git(mirror, {"update-ref", "refs/pull/7/head", commit}));
+            else if (step == "merged")
+                asked.mergedHead = commit;
+            else if (step == "advance")
+                QVERIFY(commitFile(repository_, "later") &&
+                        git(repository_, {"push", "-q", "origin", "HEAD"}));
+            else if (step == "push")
+                // On top of it, so that the origin names another commit than the mirror.
+                QVERIFY(git(repository_, {"fetch", "-q", mirror, "side"}) &&
+                        git(repository_, {"switch", "-q", "--detach", "FETCH_HEAD"}) &&
+                        commitFile(repository_, "more") &&
+                        git(repository_, {"push", "-q", "origin", "HEAD:refs/heads/side"}));
+            else if (step == "away")
+                QVERIFY(QDir().rename(at("origin.git"), at("away.git")));
+        }
+        QByteArray before;
+        QVERIFY(git(mirror, {"for-each-ref"}, &before));
+        const Outcome outcome = remove(asked).constFirst();
+        QCOMPARE(outcome.removed, reason.isEmpty());
+        QVERIFY2(outcome.reason.contains(reason), qPrintable(outcome.reason));
+        QCOMPARE(QFileInfo::exists(mirror), !reason.isEmpty());
+        if (reason.isEmpty())
+            return;
+        // One that stays was only read.
+        QByteArray after;
+        QVERIFY(git(mirror, {"for-each-ref"}, &after));
+        QCOMPARE(after, before);
+        QVERIFY(git(mirror, {"cat-file", "-e", commit}));
     }
 
     void aLinkedWorktreeGoesThroughGit() {
@@ -647,6 +787,59 @@ class TaskPlaceTest final : public QObject {
 #endif
     }
 
+    void aMountIsReadFromTheTable_data() {
+        QTest::addColumn<QByteArray>("point");
+        QTest::addColumn<QString>("found");
+        QTest::newRow("in it") << QByteArray("/work/t7/mount") << "/work/t7/mount";
+        QTest::newRow("at it") << QByteArray("/work/t7") << "/work/t7";
+        QTest::newRow("around it") << QByteArray("/work") << "";
+        QTest::newRow("another name") << QByteArray("/work/t70/mount") << "";
+        QTest::newRow("with a space") << QByteArray("/work/t7/a\\040b") << "/work/t7/a b";
+        QTest::newRow("with a backslash") << QByteArray("/work/t7/a\\134b") << "/work/t7/a\\b";
+    }
+    void aMountIsReadFromTheTable() {
+        QFETCH(QByteArray, point);
+        QFETCH(QString, found);
+        const QByteArray table = "22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"
+                                 "95 22 8:1 /srv/data " +
+                                 point + " rw,relatime shared:1 - ext4 /dev/sda1 rw\n";
+        QCOMPARE(task_places::mountIn(table, "/work/t7"), found);
+        QCOMPARE(task_places::mountIn({}, "/work/t7"), QString());
+    }
+
+    // A folder of the same disk mounted in the task's: it has the same device number, so nothing
+    // but the system's table keeps what is in it.
+    void aMountOfTheSameDiskIsNotEntered() {
+#ifdef Q_OS_LINUX
+        const QString inside = made_.path + "/mount";
+        QVERIFY(write(at("outside/file")));
+        QVERIFY(write(made_.path + "/other/file"));
+        QVERIFY(QDir().mkpath(inside));
+        const QStringList mounted{"--dev-bind", "/", "/", "--bind", at("outside"), inside, "--"};
+        // The mount is only there for the program that is run.
+        const QString bwrap = QStandardPaths::findExecutable("bwrap");
+        QByteArray devices;
+        if (bwrap.isEmpty() ||
+            !run(bwrap, mounted + QStringList{"stat", "-c", "%d", made_.path, inside}, &devices))
+            QSKIP("A folder cannot be mounted here without an administrator.");
+        QCOMPARE(devices.split('\n').value(0), devices.split('\n').value(1));
+        QByteArray said;
+        QVERIFY(run(
+            bwrap,
+            mounted + QStringList{QCoreApplication::applicationFilePath(), deleteOnly, made_.path},
+            &said));
+        const QByteArray reason = "Another folder or disk is mounted at " + inside.toUtf8() + ".";
+        QCOMPARE(said, "read: " + reason + "\ndelete: " + reason);
+        QVERIFY(QFileInfo::exists(at("outside/file")));
+        QVERIFY(QFileInfo::exists(made_.path + "/other/file"));
+        // Without it, the folder goes.
+        QVERIFY(removeOne(own()).removed);
+        QVERIFY(QFileInfo::exists(at("outside/file")));
+#else
+        QSKIP("Elsewhere a mount has a device number of its own.");
+#endif
+    }
+
     // ---- Simulators -----------------------------------------------------------------------
 
     void onlyAShutDownSimulatorOfTheTaskGoes_data() {
@@ -727,6 +920,20 @@ class TaskPlaceTest final : public QObject {
             QVERIFY(QFileInfo::exists(at("disk/Devices/" + other)));
     }
 
+    // It is not even looked at: simctl is not asked.
+    void aSimulatorOthersUseStays() {
+        machine_.simulators = at("home/Devices");
+        QVERIFY(write(at("home/Devices/" + udid + "/device.plist")));
+        QVERIFY(write(at("simctl.sh"), "touch '" + at("called").toUtf8() + "'\n"));
+        machine_.simctl = {"/bin/sh", at("simctl.sh")};
+        Request asked = request({place(udid.toLower(), "simulator")});
+        asked.keptSimulators.insert(udid, "T-8 also uses it and is not done.");
+        const Outcome outcome = remove(asked).constFirst();
+        QVERIFY(!outcome.removed);
+        QCOMPARE(outcome.reason, QStringLiteral("T-8 also uses it and is not done."));
+        QVERIFY(!QFileInfo::exists(at("called")));
+    }
+
     void withoutSimctlASimulatorStays() {
         Place simulator = place(udid, "simulator");
         QVERIFY(!removeOne(simulator).removed);
@@ -744,6 +951,13 @@ int main(int argc, char** argv) {
         return 0;
     }
     QCoreApplication application(argc, argv);
+    // And one that deletes a folder where the test cannot be: beside a mount of its own.
+    if (argc == 3 && std::strcmp(argv[1], deleteOnly) == 0) {
+        const QString folder = application.arguments().constLast();
+        std::printf("read: %s\n", qPrintable(task_places::contentsOf(folder).error));
+        std::printf("delete: %s\n", qPrintable(task_places::deleteTree(folder)));
+        return 0;
+    }
     TaskPlaceTest test;
     QTEST_SET_MAIN_SOURCE_PATH
     return QTest::qExec(&test, argc, argv);

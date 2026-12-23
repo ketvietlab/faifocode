@@ -42,16 +42,24 @@ bool isMadeHere(const QJsonObject& place, const QString& kind) {
            workplaces::isLeft(place);
 }
 
-// The path of the folder FaifoCode made for the task, or empty.
-QString madeHere(const Task& task, const QString& kind) {
-    for (const QJsonValue& value : task.workplaces)
-        if (const QJsonObject place = value.toObject(); isMadeHere(place, kind))
-            return text(place, "path");
-    return {};
-}
-
 places::Identity identityFrom(const QJsonObject& record) {
     return {.volume = text(record, "volume"), .file = text(record, "file")};
+}
+
+// The folder FaifoCode made for the task, without a path when there is none.
+places::Place madeHere(const Task& task, const QString& kind) {
+    for (const QJsonValue& value : task.workplaces)
+        if (const QJsonObject place = value.toObject(); isMadeHere(place, kind)) {
+            const QString id = text(place, "id");
+            const QJsonObject record = task.workplaceRecords.value(id).toObject();
+            return {.id = id,
+                    .kind = kind,
+                    .path = text(place, "path"),
+                    .identity = identityFrom(record),
+                    .marker = text(record, "marker"),
+                    .trash = {}};
+        }
+    return {};
 }
 
 QJsonObject recordOf(const places::Identity& identity, const QString& marker = {}) {
@@ -89,6 +97,10 @@ QString nextStep(const QString& reason) {
         {"stashed", save},
         {"hides files", save},
         {"also works there", "Wait until that task is done, then call again."},
+        {"also uses it", "Wait until that task is done, then call again."},
+        {"reported as shared",
+         "Leave it to the others who use it. Once nobody does, report it with shared false, then "
+         "call again."},
         {"not be mounted", "Connect the disk, then call again."},
         {"not mounted", "Connect the disk, then call again."},
         {"not shut down", "Shut the simulator down when nobody uses it, then call again."},
@@ -122,9 +134,16 @@ QJsonObject kept(const QString& id, const QString& reason) {
 void TeamCoordinator::ensurePlaces(const Team& team, Task& task) {
     if (task.worktree.isEmpty())
         return;
-    if (const QString path = madeHere(task, QStringLiteral("temp"));
-        !path.isEmpty() && QFileInfo(path).isDir())
+    // A folder that was replaced is not taken for the task's; making them again says why.
+    const auto isThere = [&](const QString& kind) {
+        const places::Place place = madeHere(task, kind);
+        return !place.path.isEmpty() &&
+               host_->isTaskPlace(place.path, place.identity, place.marker);
+    };
+    if (isThere(QStringLiteral("temp")) && isThere(QStringLiteral("log"))) {
+        task.workplaceRecords.remove(errorKey);
         return;
+    }
     const QString label = journal_->daemonLabel();
     places::Made made;
     if (label.isEmpty()) {
@@ -159,9 +178,9 @@ void TeamCoordinator::ensurePlaces(const Team& team, Task& task) {
 }
 
 QStringList TeamCoordinator::placeLines(const Task& task) {
-    const QString path = madeHere(task, QStringLiteral("temp"));
-    if (path.isEmpty()) {
-        const QString error = text(task.workplaceRecords, "error");
+    const QString path = madeHere(task, QStringLiteral("temp")).path;
+    if (const QString error = text(task.workplaceRecords, "error");
+        path.isEmpty() || !error.isEmpty()) {
         return error.isEmpty()
                    ? QStringList{}
                    : QStringList{QStringLiteral("Temporary folder: none. %1").arg(error)};
@@ -169,7 +188,7 @@ QStringList TeamCoordinator::placeLines(const Task& task) {
     QStringList lines{QStringLiteral("Temporary folder: %1 (builds, clones, downloads; FaifoCode "
                                      "removes it after the merge)")
                           .arg(path)};
-    if (const QString logs = madeHere(task, QStringLiteral("log")); !logs.isEmpty())
+    if (const QString logs = madeHere(task, QStringLiteral("log")).path; !logs.isEmpty())
         lines << QStringLiteral("Log folder: %1 (stays %2 days after the merge)")
                      .arg(logs)
                      .arg(places::logRetentionDays);
@@ -192,8 +211,12 @@ QStringList TeamCoordinator::writablePlaces(const QString& session,
             continue;
         QStringList folders;
         for (const QString& kind : {QStringLiteral("temp"), QStringLiteral("log")})
-            if (const QString path = canonical(madeHere(task, kind)); !path.isEmpty())
-                folders.append(path);
+            // Not what stands at the path, but the folder that was made: a link put there would
+            // open what it points to.
+            if (const places::Place place = madeHere(task, kind);
+                !place.path.isEmpty() &&
+                host_->isTaskPlace(place.path, place.identity, place.marker))
+                folders.append(canonical(place.path));
         return folders;
     }
     return {};
@@ -283,17 +306,7 @@ void TeamCoordinator::pumpPlaces() {
         placesCleaned(told, {});
         return;
     }
-    for (const Team& board : std::as_const(teams_))
-        for (const Task& other : board.tasks) {
-            if (other.state == state::done || (board.id == team->id && other.id == task->id))
-                continue;
-            if (!other.worktree.isEmpty())
-                request.inUse.insert(other.worktree, other.id);
-            for (const QJsonValue& value : other.workplaces)
-                if (const QJsonObject place = value.toObject();
-                    workplaces::isLeft(place) && text(place, "kind") != QStringLiteral("simulator"))
-                    request.inUse.insert(text(place, "path"), other.id);
-        }
+    protectPlaces(team->id, task->id, request);
     if (commit(*team, before, QStringLiteral("daemon"), {})) {
         for (const places::Place& place : std::as_const(request.places))
             told.append(kept(place.id, QStringLiteral("The cleanup could not be recorded.")));
@@ -305,6 +318,37 @@ void TeamCoordinator::pumpPlaces() {
         if (guard)
             guard->placesCleaned(told, outcomes);
     });
+}
+
+// What stays for the sake of others: the places of open tasks, and what any task, this one too,
+// reported as shared. A folder that holds such a place stays with it.
+void TeamCoordinator::protectPlaces(const qint64 teamId, const QString& taskId,
+                                    places::Request& request) const {
+    for (const Team& board : std::as_const(teams_))
+        for (const Task& other : board.tasks) {
+            const bool open =
+                other.state != state::done && (board.id != teamId || other.id != taskId);
+            if (open && !other.worktree.isEmpty())
+                request.inUse.insert(other.worktree, other.id);
+            for (const QJsonValue& value : other.workplaces) {
+                const QJsonObject place = value.toObject();
+                const bool shared = place.value(QStringLiteral("shared")).toBool();
+                if ((!open && !shared) || !workplaces::isLeft(place))
+                    continue;
+                const QString path = text(place, "path");
+                const QString name = QStringLiteral("%1 of %2").arg(text(place, "id"), other.id);
+                if (text(place, "kind") == QStringLiteral("simulator"))
+                    request.keptSimulators.insert(
+                        path.toUpper(),
+                        open ? QStringLiteral("%1 also uses it and is not done.").arg(other.id)
+                             : QStringLiteral("It is %1, reported as shared with other work.")
+                                   .arg(name));
+                else if (shared)
+                    request.shared.insert(path, name);
+                else
+                    request.inUse.insert(path, other.id);
+            }
+        }
 }
 
 // The first cleanup that waits has its outcome: `told` of what the host was not asked about.

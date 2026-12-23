@@ -143,6 +143,9 @@ daemon checks and removes.
    and Linux. Windows gives no list of the processes in a folder: there the worktree check
    is skipped, as before this change, and `git worktree remove` decides.
 6. **The user's button stays** on the team page, for worktrees only.
+7. **Merges without a record.** A task merged before the daemon kept these records gets one when
+   its history proves the merge. What Git has to say about all of them is read once, off the
+   event loop, and the records are saved together. That time counts towards the 20 seconds.
 
 ### Workplaces
 
@@ -156,18 +159,20 @@ The daemon makes two of the places itself: `<parent of the repository>/.faifocod
 for builds, clones and downloads, and `<name>-logs`. `<name>` is `<label>-team<id>-t<n>`, where the
 label is six random characters each daemon keeps in its journal. They are on the repository's
 disk, only the account can read them, and the assignment, the review request and `team_tasks`
-name them. Codex and Claude may write to them wherever they may write to the worktree. No folder
-is made when the repository's parent is inside another repository, or when it cannot be written;
-the task goes on and says so.
+name them. Codex and Claude may write to them wherever they may write to the worktree. Each turn
+checks volume id, file number and marker first: a link or another folder put at the path gives no
+access, and the next step of the task makes the folder again or says why it cannot. No folder is
+made when the repository's parent is inside another repository, or when it cannot be written; the
+task goes on and says so.
 
 `team_task_cleanup` removes the places on the daemon's computer too, each when all of this holds:
 
 | | |
 |---|---|
 | It is the task's | The daemon's folder: volume id, file number and the marker inside are those recorded. Elsewhere: the name starts with `<name>-`, or it is inside the daemon's folder. A member's report proves nothing. |
-| It is a plain folder | Owned by the account, no link, no mount point in or at it, not the home folder, FaifoCode's data, an installed app, the repository or inside another one. |
-| Nobody uses it | No open task works there, no conversation or managed job runs there, no process of the account has its working directory, an open file or its program in it. |
-| It holds no work | Every repository in it is clean, has no stash, and has every commit on a remote branch or in the merged head. |
+| It is a plain folder | Owned by the account, no link, no mount point in or at it (on Linux also by `/proc/self/mountinfo`, as a folder of the same disk mounted there has the same device number), not the home folder, FaifoCode's data, an installed app, the repository or inside another one. |
+| Nobody uses it | No open task works there, it holds no place that any task reported as shared, no conversation or managed job runs there, no process of the account has its working directory, an open file or its program in it. |
+| It holds no work | Every repository in it is clean, has no stash, and has every commit on a remote branch or in the merged head. A mirror has no remote branches, so its origin is asked; one that does not answer keeps it. |
 | Logs are old | 14 days after the merge (`logRetentionDays`); an empty log folder goes at once. |
 
 A check that fails or gives no answer keeps the place. The folder is renamed to `.trash-<id>`
@@ -178,11 +183,12 @@ The disk is recognized by its volume id, never by its device number, which chang
 mounted again. A path that is missing while another disk answers for it counts as not mounted,
 not as removed.
 
-Simulators go through `simctl delete <UDID>` only, when shut down and named after the task. Their
-folder may be a link to another disk: without that disk, or without a complete list, they stay.
+Simulators go through `simctl delete <UDID>` only, when shut down and named after the task, and
+when no open task lists them and nobody reported them as shared. Their folder may be a link to another disk: without that disk, or without a complete list, they stay.
 
 Shared places, places on another machine and anything whose owner is unclear are listed with a
-reason. The answer gives each volume's free space before and after. It adds up no folder sizes:
+reason. A folder that holds a shared place stays with it, and so does a worktree the leader asks
+for; a folder inside a shared one goes only by its own name or marker. The answer gives each volume's free space before and after. It adds up no folder sizes:
 APFS clones and hard links make such a sum wrong.
 
 ### Limits
