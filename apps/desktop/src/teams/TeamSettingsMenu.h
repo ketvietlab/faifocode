@@ -14,9 +14,9 @@ namespace faifocode {
 class TeamDirectory;
 
 // The team's settings, one list for the team page's ⋯ and the sidebar team's ⋯: New team…,
-// who merges, automatic turns, Review…, Repository…, Change provider…, another reviewer,
-// Content language and Delete team…. `add` appends them to `menu`; `run` acts on the entry
-// the menu returned and says whether it was one of them.
+// who merges, automatic turns, Review…, Context…, Repository…, Change provider…, another
+// reviewer, Content language and Delete team…. `add` appends them to `menu`; `run` acts on the
+// entry the menu returned and says whether it was one of them.
 class TeamSettingsMenu final {
   public:
     // What the menu cannot do itself: the window opens these dialogs.
@@ -44,6 +44,7 @@ class TeamSettingsMenu final {
     QAction* pause_{nullptr};
     QAction* budget_{nullptr};
     QAction* review_{nullptr};
+    QAction* context_{nullptr};
     QAction* repository_{nullptr};
     QAction* provider_{nullptr};
     QAction* reviewer_{nullptr};

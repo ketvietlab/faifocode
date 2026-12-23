@@ -85,8 +85,15 @@ Standard profile follows the app's light or dark appearance.
 [Settings](docs/settings.md#faifoterm-profiles) lists every field.
 
 - `Cmd+T` opens a tab and `Cmd+N` a window with the default profile; **File > New
-  Tab** and **New Window** list the others. `Cmd+W` closes the active tab.
-- **Shell > Profile** changes the active tab's profile; `Cmd+,` manages profiles.
+  Tab** and **New Window** list the others.
+- `Cmd+D` splits the focused pane to the right and `Cmd+Shift+D` downwards. The new
+  pane is its own session, in the folder and with the profile of the one it came
+  from. `Cmd+Option+arrow` moves between panes, the line between them can be dragged, and
+  `Cmd+Shift+Return` zooms the focused pane to the whole tab and back. Find, Copy,
+  Paste, Clear Scrollback, Restart Session and Profile act on the focused pane.
+- `Cmd+W` closes the focused pane, and the tab with its last one; `Cmd+Option+W`
+  closes the whole tab.
+- **Shell > Profile** changes the focused pane's profile; `Cmd+,` manages profiles.
 - `Cmd+Shift+[` / `Cmd+Shift+]` or `Ctrl+Shift+Tab` / `Ctrl+Tab` switch tabs.
 - Opening a folder starts a tab in that folder. Opening an executable shell
   script runs it in a new terminal window.

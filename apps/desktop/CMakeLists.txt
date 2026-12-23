@@ -37,6 +37,14 @@ add_library(faifocode_desktop_support STATIC
     src/ui/MacTitleBar.h
     src/ui/TitleBand.cpp
     src/ui/TitleBand.h
+    src/ui/AppMenu.cpp
+    src/ui/AppMenu.h
+    src/ui/CaptionButtons.cpp
+    src/ui/CaptionButtons.h
+    src/ui/OneBandHeader.cpp
+    src/ui/OneBandHeader.h
+    src/ui/WindowsTitleBar.cpp
+    src/ui/WindowsTitleBar.h
     src/remote/RemoteControlView.cpp
     src/remote/RemoteControlView.h
     src/remote/AccountEntitlements.h
@@ -135,6 +143,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamMenus.h
     src/teams/SidebarBulkActions.cpp
     src/teams/SidebarBulkActions.h
+    src/teams/NewTeamForm.cpp
+    src/teams/NewTeamForm.h
     src/teams/TeamAgentDialog.cpp
     src/teams/TeamProviderDialog.cpp
     src/teams/TeamProviderDialog.h
@@ -180,6 +190,22 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp
     src/teams/TeamReviewSettings.h
+    src/teams/TeamAgentLabel.cpp
+    src/teams/TeamAgentLabel.h
+    src/teams/TeamContextLimits.cpp
+    src/teams/TeamContextLimits.h
+    src/teams/TeamContextLimitField.cpp
+    src/teams/TeamContextLimitField.h
+    src/teams/TeamContextSettings.cpp
+    src/teams/TeamContextSettings.h
+    src/teams/TeamDialogBody.cpp
+    src/teams/TeamDialogBody.h
+    src/teams/TeamFieldGrid.cpp
+    src/teams/TeamFieldGrid.h
+    src/teams/TeamKeyboardToolTip.cpp
+    src/teams/TeamKeyboardToolTip.h
+    src/teams/TeamMembersFields.cpp
+    src/teams/TeamMembersFields.h
     src/teams/TeamTurnBudget.cpp
     src/teams/TeamTurnBudget.h
 )

@@ -54,6 +54,9 @@ Qt application shell
   reaped by a shared reaper thread, and killed after 2 s if it ignores the
   hangup. At application exit the reaper is joined once its shells are gone, so
   quitting right after closing a terminal leaves no stray shell behind.
+  `ShellIntegration` starts zsh, bash and fish with a script that marks prompts, commands
+  and the directory; `TerminalSession` turns the marks into `commands()` and
+  `currentDirectory()` (see `docs/architecture.md`).
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, the profile Settings window, Finder open
   requests, and LaunchServices metadata, while reusing `terminal_core` and
@@ -61,7 +64,14 @@ Qt application shell
   `terminal_core` without colors or fonts of their own types; `TerminalTab`
   takes the profile's launch options and scrollback, and the window draws its
   colors and text because both also depend on the app
-  ([settings](settings.md#faifoterm-profiles)). The
+  ([settings](settings.md#faifoterm-profiles)). A tab's page is a
+  `TerminalPaneArea` (`src/terminal_app/panes`), which lays out one `TerminalTab`
+  per pane after a `TerminalPaneTree`. The tree has no widgets: it holds the splits
+  with their shares, each pane's folder and profile, and the focused and zoomed
+  pane, and reads and writes itself as versioned JSON, so a saved layout is the
+  tree alone. A pane hidden by a zoom keeps its size and its shell but does not
+  paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
+  tools act on, the focused pane, and `currentTabChanged()` reports another one. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

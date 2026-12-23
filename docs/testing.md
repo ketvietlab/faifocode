@@ -270,8 +270,10 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 `faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
-macOS also runs `faifocode_terminal_app_tests` and
-`faifocode_terminal_profile_app_tests`, which are built only on Apple platforms.
+macOS also runs `faifocode_terminal_app_tests`,
+`faifocode_terminal_profile_app_tests` and the split pane tests
+(`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
+`faifocode_terminal_pane_window_tests`), which are built only on Apple platforms.
 Run the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
@@ -422,7 +424,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Background attention metadata | `faifocode_conversation_attention_daemon_tests` | real local daemon and fake provider: async question updates the inactive row without hydrating its transcript |
 | New conversation provider | `faifocode_desktop_default_provider_tests`, `faifocode_agent_tests` (`aNewConversationStartsOnAProviderTheMachineHas`, `aProviderWithoutAModelShowsItsDefault`) | scripted daemon reporting Codex missing: a new conversation starts on Claude at its default model, the remembered choice is kept, and a provider the user picks stays |
 | Conversation views | `faifocode_conversation_views_tests` | the 1600-point column widths (`ConversationViewLayout`) and dragged widths surviving opened files, conversation switches and resizes (`FAIFOCODE_CONVERSATION_VIEWS_CAPTURE` saves the Editor view of a 1728 x 1117 window before and after a drag and an opened file); the header's Git \| Editor \| Chat switch at a fixed place, the header bar across the window, the Editor view's explorer and first changed file, the Git view's changes and diff, View > Git/Editor/Chat View, each conversation's own view, the compact window's Chat and Git > Source Control |
-| Window chrome | `faifocode_window_chrome_tests` | the sidebar toggle's place in the sidebar band, the band over other screens and the conversation header; View > Hide Sidebar (⌃⌘S), its saved state, and the compact window without a toggle |
+| Window chrome | `faifocode_window_chrome_tests` | the sidebar toggle's place in the sidebar band, the band over other screens and the conversation header; View > Hide Sidebar (⌃⌘S, Ctrl+Alt+B off macOS), its saved state, and the compact window without a toggle |
 | Desktop zoom | `faifocode_desktop_zoom_tests` | repeated 90/100/110/125% zoom transitions, QWidget and QML geometry (the sidebar switch clears the toggle at every step), dynamic rows, elision, multi-window appearance, monospace changes and merging with another window's newer settings |
 | Interface font stack | `faifocode_interface_font_tests` | embedded Porto Faifo Sans weights, Vietnamese glyphs, tabular digits, shared QWidget/QML resolver and editor mono |
 | Streaming presentation | `faifocode_agent_streaming_tests` | delta coalescing, final/stop flush, scope and prepend fencing, scroll/Latest, skill refresh isolation |
@@ -654,11 +656,26 @@ KetAtlas lane opt-in and report its skip separately.
 
 ## New team dialog layout
 
-`faifocode_team_dialogs_tests` uses a fake daemon and renders the real Qt form. Its
-geometry cases cover two columns at 1280 × 900 and 1024 × 420, a single column at
-480 × 640, English and Vietnamese, visible footer buttons, compact wrapped help,
-and keyboard access through both columns. Existing cases resize and zoom the
-open dialog through 100%, 125% and 150%. `faifocode_team_goal_form_tests` covers
+`faifocode_new_team_form_tests` uses a fake daemon and renders the real Qt form. It covers four
+columns at 1280 × 900 and 1024 × 420, two at 700 × 640 and one at 360 × 640, in English and
+Vietnamese; every control inside the form and every line of text shown while an open dialog is
+resized and zoomed through 100%, 125% and 150%; Tab in reading order; and the context limits sent
+with the defaults, with chosen values, refused in place, and left out for an engine without
+`teams.context_limits/1`. `faifocode_team_form_fields_tests` covers the grid, the fields with their
+info buttons (tooltip by keyboard) and the Members table; `faifocode_new_team_form_tests` also reads
+a cut model name by Tab and Shift+Tab. `faifocode_team_context_settings_tests` covers Team actions ›
+Context…: what `team.update` sends, Restore defaults, a refused number, a failed save that keeps the
+draft, an older engine, and what it says of the developers' limits under each `context_reset` rule.
+`faifocode_team_context_engine_tests` joins both dialogs to a real `faifoengine` process through the
+app's own client, with its data in a temporary folder and scripted fake providers: what New team,
+Context… and Restore defaults send is read back from the engine, also after it restarts. Set
+`FAIFOCODE_TEAM_CONTEXT_ENGINE` to an older `faifoengine` to run it against an engine without the
+limits, which must show Not available and still create and change the team. For PNGs of both dialogs
+in light, dark, narrow and zoomed, set `FAIFOCODE_TEAM_CONTEXT_CAPTURE` to a local directory and run
+`captureForReview` in `faifocode_new_team_form_tests` and `faifocode_team_context_settings_tests`.
+The mock's are in
+`mockups/qt/evidence/team-context`. `faifocode_team_dialogs_tests` covers the other values New team
+sends, its defaults and Add member. `faifocode_team_goal_form_tests` covers
 mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`
 covers language behavior. No provider or real team is started. The notice at the top (what a
 team is for) is checked for its place, its text for a screen reader, every line shown at each
@@ -672,11 +689,6 @@ developers (T-4) is covered there too: the count offered, the prefilled names an
 rows kept when the count changes, refused duplicates and the `developers` payload;
 `faifocode_team_protocol_tests` covers the daemon side (one change, refusals before any
 conversation starts, a conversation that cannot start leaving none).
-
-For local PNGs and geometry logs, run `faifocode_team_dialogs_tests
-columnsReflowAndKeepTheFooterReachable` with `QT_QPA_PLATFORM=offscreen`,
-`FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1` and `FAIFOCODE_T15_CAPTURE` set to a local output
-directory. Keep generated captures out of the source tree.
 
 `faifocode_team_provider_dialog_tests` (T-3) renders Change provider… against a fake
 daemon: the provider select and its company-first labels, every member checked by

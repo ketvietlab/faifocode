@@ -547,7 +547,7 @@ class SidebarTeamsTest final : public QObject {
         const TeamSettingsMenu settings(menu, nullptr, team("7", 2));
         QCOMPARE(texts(menu),
                  (QStringList{"Open team", "Add member…", "—", "New team…", "Merge tasks myself",
-                              "Pause automatic turns", "Automatic turns…", "Review…", "Repository…",
+                              "Pause automatic turns", "Automatic turns…", "Review…", "Context…", "Repository…",
                               "Change provider…", "Add a second reviewer…", "Content language", "—",
                               "Delete team…"}));
         QMenu page;
