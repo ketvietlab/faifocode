@@ -680,7 +680,8 @@ distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app,
 windows and dialogs keep their own title bars.
 
 Off macOS, View > Hide Sidebar is Ctrl+Alt+B: the macOS chord would read as Win+Ctrl+S, which
-Windows keeps for itself. In the menu layout the toggle's tooltip names the keys it is bound to.
+Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in the menu layout
+and under the system's title bar; the macOS band's names none.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while

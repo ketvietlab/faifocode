@@ -620,7 +620,21 @@ class OneBandHeaderTest final : public QObject {
         QCOMPARE(account->text(), QStringLiteral("Account && devices"));
     }
 
+    void sidebarKeysWorkAndAreNamedByTheToggles_data() {
+        QTest::addColumn<HeaderStyle>("style");
+        QTest::addColumn<bool>("namesKeys");
+        QTest::newRow("menu band") << HeaderStyle::MenuBand << true;
+        // What Linux has: the title bar and menu bar, with the same toggles below them.
+        QTest::newRow("system") << HeaderStyle::System << true;
+#ifdef Q_OS_MACOS
+        QTest::newRow("mac band") << HeaderStyle::MacBand << false;
+#endif
+    }
+
     void sidebarKeysWorkAndAreNamedByTheToggles() {
+        QFETCH(HeaderStyle, style);
+        QFETCH(bool, namesKeys);
+        OneBandHeader::setStyle(style);
         ThemeManager theme(*qApp);
         MainWindow window(theme);
         window.openFolder(repository_.path());
@@ -641,7 +655,9 @@ class OneBandHeaderTest final : public QObject {
             QVERIFY2(other == toggle || !other->shortcuts().contains(keys),
                      qPrintable(other->text()));
 
-        const auto named = [](const QString& name, const QKeySequence& sequence) {
+        const auto named = [namesKeys](const QString& name, const QKeySequence& sequence) {
+            if (!namesKeys)
+                return name;
             return name + QStringLiteral(" (") + sequence.toString(QKeySequence::NativeText) +
                    QStringLiteral(")");
         };

@@ -63,6 +63,17 @@ class ShortcutRecorder final : public QObject {
     }
 };
 
+#ifdef Q_OS_WIN
+// A service session, as over SSH, has a window station that is never drawn: no window in it is
+// exposed.
+bool hasVisibleDesktop() {
+    USEROBJECTFLAGS flags{};
+    return GetUserObjectInformationW(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof(flags),
+                                     nullptr) &&
+           (flags.dwFlags & WSF_VISIBLE) != 0;
+}
+#endif
+
 void collectActions(const QList<QAction*>& actions, QList<QAction*>& found) {
     for (QAction* each : actions) {
         if (each->menu() != nullptr)
@@ -384,13 +395,15 @@ class WindowsTitleBarTest final : public QObject {
     }
 
     // The top edge resizes where nothing is to be clicked, and full screen has no border.
-    // Needs the Windows plugin.
+    // Needs the Windows plugin and a desktop to show the window on.
     void frameGivesWayToControlsAndFullScreen() {
 #ifndef Q_OS_WIN
         QSKIP("Windows window messages");
 #else
         if (QGuiApplication::platformName() != QStringLiteral("windows"))
             QSKIP("Needs the Windows platform plugin");
+        if (!hasVisibleDesktop())
+            QSKIP("Needs a visible desktop");
         ThemeManager theme(*qApp);
         MainWindow window(theme);
         window.openFolder(repository_.path());

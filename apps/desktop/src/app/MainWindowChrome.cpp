@@ -20,6 +20,13 @@
 namespace faifocode {
 namespace {
 const auto kSidebarOpenSetting = QStringLiteral("sidebar/open");
+
+// The keys the sidebar toggles name in their tooltips. The macOS band names none.
+QString toggleKeys(const QAction* action) {
+    if (action == nullptr || OneBandHeader::style() == HeaderStyle::MacBand)
+        return {};
+    return action->shortcut().toString(QKeySequence::NativeText);
+}
 } // namespace
 
 void MainWindow::setupWindowChrome() {
@@ -56,6 +63,8 @@ void MainWindow::setupWindowChrome() {
     // The toggles name the keys, also after they change.
     if (header_ != nullptr)
         connect(sidebarAction_, &QAction::changed, this, &MainWindow::updateTopBand);
+    else if (style == HeaderStyle::System)
+        connect(sidebarAction_, &QAction::changed, this, &MainWindow::applySidebarVisibility);
     applySidebarVisibility();
 }
 
@@ -72,9 +81,7 @@ void MainWindow::updateTopBand() {
     productBand_->setVisible(!conversation && !(atlas && shown));
     productBand_->setLeadingControls(!shown);
     productBand_->setToggleShown(!compactConversationWindow_ && !distractionFree_);
-    const QString keys = sidebarAction_ == nullptr
-                             ? QString()
-                             : sidebarAction_->shortcut().toString(QKeySequence::NativeText);
+    const QString keys = toggleKeys(sidebarAction_);
     activityBar_->titleBand()->setSidebarKeys(keys);
     productBand_->setSidebarKeys(keys);
 
@@ -140,6 +147,10 @@ void MainWindow::applySidebarVisibility() {
         updateTopBand();
         return;
     }
+    const QString keys = toggleKeys(sidebarAction_);
+    activityBar_->titleBand()->setSidebarKeys(keys);
+    if (productBand_ != nullptr)
+        productBand_->setSidebarKeys(keys);
     // With the sidebar hidden the conversation sits at the window's left edge, under the window
     // buttons, and its header draws the toggle after them.
     if (agentWorkspace_ != nullptr) {
@@ -149,6 +160,7 @@ void MainWindow::applySidebarVisibility() {
              {QStringLiteral("buttonsRight"), buttonsShown ? buttonsRight : 0},
              {QStringLiteral("toggle"), toggleAvailable},
              {QStringLiteral("sidebarOpen"), sidebarOpen_},
+             {QStringLiteral("sidebarKeys"), keys},
              {QStringLiteral("movable"), buttonsRight > 0}});
     }
 }
