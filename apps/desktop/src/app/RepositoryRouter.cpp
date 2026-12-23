@@ -1,4 +1,5 @@
 #include "app/RepositoryRouter.h"
+#include "app/DesktopSession.h"
 #include "app/RepositoryMetadataStore.h"
 
 #include <QCoreApplication>
@@ -58,8 +59,10 @@ RepositoryLocation locateRepository(const QString& path) {
 }
 
 QString endpointForIdentity(const QString& identity) {
-    const auto key =
+    auto key =
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + ":" + identity;
+    if (const QString display = desktopSessionDisplay(); !display.isEmpty())
+        key += '\n' + display;
     return "faifocode-repo-v2-" +
            QString::fromLatin1(
                QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));

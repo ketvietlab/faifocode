@@ -110,7 +110,8 @@ On Linux the app also differs from macOS and Windows in these ways:
   socket only the user can open, and exits. Without a path the window used last is raised, a
   file opens in the This Mac window used last, and a folder opens as itself: the window that
   shows it is raised, a checkout goes to its repository's window, and a folder inside a checkout
-  gets a window of its own. The kernel releases the lock however the process ends.
+  gets a window of its own. Windows on another display of the same user are never raised: the
+  repository sockets (`RepositoryRouter`) are per display too. The kernel releases the lock however the process ends.
   While the lock is held a launch never starts a second app. It waits up to 60 seconds, because
   a first start on a cold disk cache took up to 32, and becomes the app if the other process
   ends meanwhile. After that it says that FaifoCode is not responding, and exits. Only where no

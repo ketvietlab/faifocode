@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -192,6 +193,61 @@ class SpotlightTest final : public QObject {
         QTest::qWait(100);
         QCOMPARE(remoteOpen.count(), 0);
         QCOMPARE(errors.count(), 0);
+    }
+    // One user, two desktop sessions: a window is only ever reached from its own display.
+    void anotherDisplayKeepsItsOwnWindows_data() {
+        QTest::addColumn<QByteArray>("variable");
+        QTest::newRow("x11") << QByteArray("DISPLAY");
+        QTest::newRow("wayland") << QByteArray("WAYLAND_DISPLAY");
+    }
+    void anotherDisplayKeepsItsOwnWindows() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only Linux runs several desktop sessions for one user.");
+#endif
+        QFETCH(QByteArray, variable);
+        const auto wayland = qgetenv("WAYLAND_DISPLAY");
+        const auto x11 = qgetenv("DISPLAY");
+        const auto restore = qScopeGuard([&] {
+            wayland.isNull() ? qunsetenv("WAYLAND_DISPLAY") : qputenv("WAYLAND_DISPLAY", wayland);
+            x11.isNull() ? qunsetenv("DISPLAY") : qputenv("DISPLAY", x11);
+        });
+        qunsetenv("WAYLAND_DISPLAY");
+        QTemporaryDir repo;
+        const QString filePath = repo.filePath(QStringLiteral("file.txt"));
+        QFile file(filePath);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+
+        qputenv(variable.constData(), "first-display");
+        QWidget window;
+        faifocode::RepositoryRouter first;
+        first.registerWindow(repo.path(), &window);
+
+        // The app of the other session: every way in opens there and leaves `window` alone.
+        qputenv(variable.constData(), "second-display");
+        QWidget otherWindow;
+        faifocode::RepositoryRouter second;
+        QSignalSpy folders(&second, &faifocode::RepositoryRouter::openRequested);
+        QSignalSpy files(&second, &faifocode::RepositoryRouter::openFileRequested);
+        QSignalSpy diffs(&second, &faifocode::RepositoryRouter::openFileDiffRequested);
+        second.activate(repo.path());
+        second.openFolder(repo.path());
+        second.openFile(filePath);
+        second.openFileDiff(filePath);
+        QTRY_COMPARE(folders.count(), 2);
+        QTRY_COMPARE(files.count(), 1);
+        QTRY_COMPARE(diffs.count(), 1);
+        QVERIFY(!window.isVisible());
+
+        // Both sessions have the repository open: a third process reaches the one it shares.
+        second.registerWindow(repo.path(), &otherWindow);
+        faifocode::RepositoryRouter launched;
+        launched.activate(repo.path());
+        QTRY_VERIFY(otherWindow.isVisible());
+        QVERIFY(!window.isVisible());
+        qputenv(variable.constData(), "first-display");
+        launched.activate(repo.path());
+        QTRY_VERIFY(window.isVisible());
     }
     void dropsOversizedRoutingRequests() {
         QTemporaryDir repo;

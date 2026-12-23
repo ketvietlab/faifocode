@@ -71,6 +71,7 @@ add_library(faifocode_desktop_support STATIC
     src/remote/RemoteConnectionsIntro.h
     src/app/RepositoryMetadataStore.cpp
     src/app/RepositoryMetadataStore.h
+    src/app/DesktopSession.h
     src/app/RepositoryRouter.cpp
     src/app/RepositoryRouter.h
     src/app/SpotlightDialog.cpp

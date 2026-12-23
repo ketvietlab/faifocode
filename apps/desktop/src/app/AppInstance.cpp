@@ -1,4 +1,5 @@
 #include "app/AppInstance.h"
+#include "app/DesktopSession.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -100,10 +101,8 @@ void AppInstance::setHandler(std::function<void(const LaunchRequest&)> handler) 
 }
 
 QString AppInstance::currentKey() {
-    const QString wayland = qEnvironmentVariable("WAYLAND_DISPLAY");
     return QStringList{QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
-                       QSettings().fileName(),
-                       wayland.isEmpty() ? qEnvironmentVariable("DISPLAY") : wayland}
+                       QSettings().fileName(), desktopSessionDisplay()}
         .join(QLatin1Char('\n'));
 }
 
