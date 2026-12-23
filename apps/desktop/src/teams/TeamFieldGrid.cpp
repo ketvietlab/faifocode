@@ -14,6 +14,7 @@
 #include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QTimer>
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <QtMath>
@@ -72,8 +73,12 @@ class InfoFocus final : public QObject {
         auto* button = static_cast<QWidget*>(watched);
         if (event->type() == QEvent::FocusIn) {
             const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+            // Qt closes a tooltip on any focus event, so it opens once this one is over.
             if (reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason)
-                show(button);
+                QTimer::singleShot(0, button, [button] {
+                    if (button->hasFocus())
+                        show(button);
+                });
         } else if (event->type() == QEvent::FocusOut || event->type() == QEvent::Hide) {
             QToolTip::hideText();
         }
@@ -211,6 +216,11 @@ TeamField::TeamField(const QString& label, QWidget* control, const bool fill, QW
     label_->setObjectName(QStringLiteral("teamFieldLabel"));
     label_->setBuddy(control_);
     title->addWidget(label_);
+    // Made before the control joins the field, so the keyboard comes to it first, as it is
+    // read: QWidget::setTabOrder does not move one past the other with only these two here.
+    info_ = teamInfoButton({}, {}, this);
+    info_->hide();
+    title->addWidget(info_);
     title->addStretch(1);
     title_ = title;
     column->addLayout(title);
@@ -241,14 +251,9 @@ TeamField::TeamField(const QString& label, QWidget* control, const bool fill, QW
 }
 
 void TeamField::setInfo(const QString& name, const QString& info) {
-    if (!info_) {
-        info_ = teamInfoButton(name, info, this);
-        static_cast<QHBoxLayout*>(title_)->insertWidget(1, info_);
-        // Read before the control it is about, as it is placed.
-        QWidget::setTabOrder(info_, control_);
-        return;
-    }
+    info_->setAccessibleName(name);
     setTeamInfo(info_, info);
+    info_->show();
 }
 
 void TeamField::setHelp(const QString& help) {

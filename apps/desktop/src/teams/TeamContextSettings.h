@@ -25,6 +25,7 @@ class TeamContextForm final : public QWidget {
 
   public:
     explicit TeamContextForm(const QJsonObject& team, QWidget* parent = nullptr);
+    ~TeamContextForm() override;
 
     [[nodiscard]] TeamContextLimitField* limit(team_context::Kind kind) const {
         return limits_.value(kind);

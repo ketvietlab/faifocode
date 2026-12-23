@@ -25,6 +25,7 @@ class TeamMembersFields final : public QWidget {
 
   public:
     explicit TeamMembersFields(QWidget* parent = nullptr);
+    ~TeamMembersFields() override;
 
     [[nodiscard]] int developers() const;
     // 0 leaves the reviews to the leader.

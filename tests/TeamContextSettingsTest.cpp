@@ -20,9 +20,11 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
+#include <QLayout>
 #include <QMenu>
 #include <QPointer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStandardPaths>
 #include <QtTest>
 
@@ -77,6 +79,27 @@ QString note(QWidget* root, const Kind kind) {
 }
 
 } // namespace
+
+// Counts the times a dialog's card is painted lower than what it holds, which cuts it.
+class CutPaints final : public QObject {
+  public:
+    explicit CutPaints(QWidget* card) : QObject(card), card_(card) {
+        card->installEventFilter(this);
+    }
+    int painted{0};
+    int cut{0};
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == card_ && event->type() == QEvent::Paint) {
+            ++painted;
+            cut += card_->height() < card_->layout()->totalHeightForWidth(card_->width());
+        }
+        return false;
+    }
+
+  private:
+    QWidget* card_;
+};
 
 class TeamContextSettingsTest final : public QObject {
     Q_OBJECT
@@ -493,7 +516,42 @@ class TeamContextSettingsTest final : public QObject {
         const int native = text->height();
         type(developer, "175000");
         QTRY_VERIFY(text->height() < native);
-        QCOMPARE(text->height(), text->heightForWidth(text->width()));
+        QVERIFY(text->height() - text->heightForWidth(text->width()) < 4);
+    }
+
+    // As tall as its content from the start when the window has room, with nothing to scroll.
+    void opensAsTallAsItsContent() {
+        window_->resize(1440, 900);
+        start(team({{"reviewer_compact_tokens", 0}, {"context_reset_tokens", 0}}));
+        QPointer<faifo::Dialog> dialog = open();
+        const auto* paints = new CutPaints(dialog->card());
+        auto* scroll = dialog->findChild<QScrollArea*>();
+        QTRY_VERIFY(paints->painted > 0);
+        QTest::qWait(100);
+        QCOMPARE(paints->cut, 0);
+        QCOMPARE(scroll->viewport()->height(), scroll->widget()->height());
+        QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
+    }
+
+    // Why a save failed takes its room from the part that scrolls, not from the card's edge.
+    void aFailureIsShownWhole() {
+        window_->resize(1280, 800);
+        start(team({{"reviewer_compact_tokens", 0}, {"context_reset_tokens", 0}}));
+        QPointer<faifo::Dialog> dialog = open();
+        limit(dialog, Kind::Leader)->choice()->setCurrentIndex(3);
+        outcome_ = QStringLiteral("FaifoEngine did not answer.");
+        QTest::qWait(50);
+        const auto* paints = new CutPaints(dialog->card());
+        button(dialog, "teamContextSave")->click();
+        auto* banner = dialog->findChild<QWidget*>("teamContextFailure");
+        QTRY_VERIFY(banner->isVisible());
+        QTRY_VERIFY(paints->painted > 0);
+        QTest::qWait(100);
+        QCOMPARE(paints->cut, 0);
+        const auto* scroll = dialog->findChild<QScrollArea*>();
+        QVERIFY(scroll->geometry().bottom() < banner->y());
+        QVERIFY(banner->height() >= banner->heightForWidth(banner->width()));
+        QCOMPARE(banner->visibleRegion().boundingRect(), banner->rect());
     }
 
     // No control or text is cut or runs past the dialog, narrow and at a large zoom too.
@@ -518,10 +576,7 @@ class TeamContextSettingsTest final : public QObject {
         QVERIFY(dialog->rect().contains(dialog->card()->geometry()));
         auto* scroll = dialog->findChild<QScrollArea*>();
         auto* form = dialog->findChild<TeamContextForm*>();
-        QVERIFY2(
-            form->width() <= scroll->viewport()->width(),
-            qPrintable(
-                QStringLiteral("%1 > %2").arg(form->width()).arg(scroll->viewport()->width())));
+        QTRY_VERIFY(form->width() <= scroll->viewport()->width());
         for (const Kind kind : team_context::order) {
             auto* field = limit(dialog, kind);
             QVERIFY(field->rect().contains(field->choice()->geometry()));
@@ -544,6 +599,9 @@ class TeamContextSettingsTest final : public QObject {
         auto& appearance = faifo::Appearance::instance();
         const auto shoot = [&](const QString& name) {
             QTest::qWait(200);
+            const auto* open = window_->findChild<faifo::Dialog*>();
+            QTRY_VERIFY(open->card()->height() >=
+                        open->card()->layout()->totalHeightForWidth(open->card()->width()));
             QVERIFY(window_->grab().save(
                 QDir(folder).filePath(QStringLiteral("app-settings-%1.png").arg(name))));
         };

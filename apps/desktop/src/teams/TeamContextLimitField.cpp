@@ -71,7 +71,8 @@ TeamContextLimitField::TeamContextLimitField(const team_context::Kind kind, cons
         if (!isCustom())
             return;
         pause_->stop();
-        if (check())
+        // The window going inactive ends the editing too: the same text keeps its selection.
+        if (check() && field_->text() != team_context::grouped(value()))
             field_->setText(team_context::grouped(value()));
     });
     connect(field_, &QLineEdit::returnPressed, this, &TeamContextLimitField::submitted);

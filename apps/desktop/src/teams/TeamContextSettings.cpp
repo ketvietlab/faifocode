@@ -117,6 +117,12 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
     applyType();
 }
 
+// A number with the focus ends its editing while the form is hidden for its removal.
+TeamContextForm::~TeamContextForm() {
+    for (TeamContextLimitField* field : std::as_const(limits_))
+        field->disconnect(this);
+}
+
 QWidget* TeamContextForm::section(const QString& title, const QString& caption) {
     auto* block = new QWidget(this);
     block->setObjectName(QStringLiteral("teamContextSection"));

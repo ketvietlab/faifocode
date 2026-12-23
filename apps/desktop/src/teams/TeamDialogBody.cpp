@@ -5,15 +5,31 @@
 #include "FaifoDialog.h"
 #include "teams/TeamPageParts.h"
 
+#include <QLayout>
 #include <QScrollArea>
-#include <QTimer>
 
 namespace faifocode {
+namespace {
+
+// Lets every layout under `root` take in what changed, the innermost first.
+void settle(QWidget* root) {
+    const QList<QWidget*> inside = root->findChildren<QWidget*>();
+    for (auto it = inside.crbegin(); it != inside.crend(); ++it)
+        if ((*it)->layout())
+            (*it)->layout()->activate();
+    if (root->layout())
+        root->layout()->activate();
+}
+
+} // namespace
 
 void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* form) {
-    QTimer::singleShot(0, scroll, [dialog, scroll, form] {
-        // Wrapped text is as tall as the width it gets: measure at the viewport's width.
-        const int width = scroll->viewport()->width();
+    // Queued as an event, which comes before the next paint, unlike a timer.
+    const auto fit = [dialog, scroll, form] {
+        settle(form);
+        // Wrapped text is as tall as the width it gets: measure at the width it has when
+        // nothing scrolls. When it does, the height is the room there is, not the content's.
+        const int width = scroll->contentsRect().width();
         const int content = form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width)
                                                                    : form->sizeHint().height();
         // The body is exactly as tall as its content, so it shrinks when shorter content
@@ -28,12 +44,37 @@ void team_dialogs::fitBody(faifo::Dialog* dialog, QScrollArea* scroll, QWidget* 
             if (!child->isAncestorOf(scroll) && child->isVisible() &&
                 child->findChild<faifo::Button*>())
                 footer = child->sizeHint().height();
+        // What stays under the scrolled part, such as why a save failed.
+        int below = 0;
+        const QWidget* held = scroll->parentWidget();
+        if (const QLayout* column = held != card ? held->layout() : nullptr)
+            for (int index = column->indexOf(scroll) + 1; index < column->count(); ++index) {
+                const QLayoutItem* item = column->itemAt(index);
+                if (!item->isEmpty())
+                    below += column->spacing() + (item->hasHeightForWidth()
+                                                      ? item->heightForWidth(held->width())
+                                                      : item->sizeHint().height());
+            }
         const int above = scroll->mapTo(card, QPoint(0, 0)).y();
         const int room = dialog->parentWidget()->height() -
                          2 * qRound(appearance.scaled(recipe.margin)) - above -
-                         qRound(appearance.scaled(recipe.bodyPadding)) - footer;
+                         qRound(appearance.scaled(recipe.bodyPadding)) - footer - below;
         scroll->setFixedHeight(qMax(team_page::px(120), qMin(content, room)));
-    });
+        // Each layout above would pass the new height on in an event of its own, with the
+        // card cutting the body or the parts of the body over each other in between.
+        for (QWidget* around = scroll->parentWidget(); around; around = around->parentWidget()) {
+            if (around->layout())
+                around->layout()->activate();
+            if (around == card)
+                break;
+        }
+        // As tall as its content, which places the card at once.
+        dialog->setCardHeight(0);
+    };
+    // The first time is now, so an opening dialog is not painted before it fits.
+    if (dialog->isVisible() && scroll->minimumHeight() != scroll->maximumHeight())
+        fit();
+    QMetaObject::invokeMethod(scroll, fit, Qt::QueuedConnection);
 }
 
 } // namespace faifocode

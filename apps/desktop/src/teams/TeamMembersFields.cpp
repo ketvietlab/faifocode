@@ -127,6 +127,12 @@ TeamMembersFields::TeamMembersFields(QWidget* parent) : QWidget(parent) {
     refresh();
 }
 
+// A number with the focus ends its editing while the table is hidden for its removal.
+TeamMembersFields::~TeamMembersFields() {
+    for (const Row& row : std::as_const(rows_))
+        row.limit->disconnect(this);
+}
+
 int TeamMembersFields::developers() const { return developers_->currentData().toInt(); }
 
 int TeamMembersFields::reviewers() const { return reviewers_->currentData().toInt(); }
