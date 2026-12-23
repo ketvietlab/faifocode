@@ -4,6 +4,7 @@
 #include "runtime/TaskPlaceFolders.h"
 #include "runtime/TaskPlaceRemoval.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -15,7 +16,11 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <memory>
 
@@ -34,6 +39,7 @@ namespace {
 
 const QString taskName = QStringLiteral("abc123-team4-t7");
 const QString udid = QStringLiteral("0F2B9C1E-1111-2222-3333-0123456789AB");
+constexpr const char* snooze = "--snooze";
 
 bool write(const QString& path, const QByteArray& content = "content\n") {
     QFile file(path);
@@ -81,6 +87,12 @@ class TaskPlaceTest final : public QObject {
     Made made_;
 
     QString at(const QString& name) const { return QDir(root_).filePath(name); }
+    // Its commits are then known to be elsewhere.
+    bool addRemote() const {
+        return git(root_, {"clone", "-q", "--bare", repository_, at("origin.git")}) &&
+               git(repository_, {"remote", "add", "origin", at("origin.git")}) &&
+               git(repository_, {"fetch", "-q", "origin"});
+    }
 
     Place place(const QString& path, const QString& kind = QStringLiteral("build"),
                 const QString& id = QStringLiteral("W-9")) const {
@@ -479,6 +491,7 @@ class TaskPlaceTest final : public QObject {
     void aLinkedWorktreeGoesThroughGit() {
         const QString linked = made_.path + "/review";
         const QString other = at("elsewhere/other");
+        QVERIFY(addRemote());
         QVERIFY(git(repository_, {"worktree", "add", "-q", "--detach", linked}));
         // A worktree on a disk that is away: nothing but the task's own is taken off the list.
         QVERIFY(git(repository_, {"worktree", "add", "-q", "--detach", other}));
@@ -493,10 +506,7 @@ class TaskPlaceTest final : public QObject {
 
     void aLinkedWorktreeWithACommitOfItsOwnStays() {
         const QString linked = made_.path + "/review";
-        // Its repository has a remote, so its commits are known to be elsewhere.
-        QVERIFY(git(root_, {"clone", "-q", "--bare", repository_, at("origin.git")}));
-        QVERIFY(git(repository_, {"remote", "add", "origin", at("origin.git")}));
-        QVERIFY(git(repository_, {"fetch", "-q", "origin"}));
+        QVERIFY(addRemote());
         QVERIFY(git(repository_, {"worktree", "add", "-q", "--detach", linked}));
         QVERIFY(commitFile(linked, "local"));
         const Outcome outcome = removeOne(own());
@@ -524,13 +534,16 @@ class TaskPlaceTest final : public QObject {
         } else if (use == "file") {
             process.start("/usr/bin/tail", {"-f", made_.path + "/build/output"});
         } else {
+            // Not a program of the system: macOS ends a copy of one at once.
             const QString copy = made_.path + "/build/snooze";
-            QVERIFY(QFile::copy("/bin/sleep", copy));
-            process.start(copy, {"600"});
+            QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), copy));
+            process.start(copy, {snooze, "600"});
         }
         QVERIFY(process.waitForStarted());
-        if (use == "program" && process.waitForFinished(1000))
-            QSKIP("This system does not run a copy of its own programs.");
+        if (use == "program") {
+            QVERIFY(process.waitForReadyRead(20000));
+            QCOMPARE(process.readAllStandardOutput(), QByteArray("ready\n"));
+        }
         const Outcome outcome = removeOne(own());
         const QString pid = QString::number(process.processId());
         QCOMPARE(process.state(), QProcess::Running);
@@ -580,6 +593,10 @@ class TaskPlaceTest final : public QObject {
     // The system gives a disk another device number when it is mounted again.
     void aFolderIsKnownAfterItsDiskWasMountedAgain() {
 #ifdef Q_OS_MACOS
+        // On the system's disk: macOS can refuse to mount an image that is on an external one.
+        const QTemporaryDir images("/private/tmp/faifocode-disks-XXXXXX");
+        QVERIFY(images.isValid());
+        const auto at = [&](const QString& name) { return images.filePath(name); };
         const auto image = [&](const QString& name) {
             return run("/usr/bin/hdiutil", {"create", "-quiet", "-size", "8m", "-fs", "APFS",
                                             "-volname", name, at(name + ".dmg")});
@@ -600,7 +617,7 @@ class TaskPlaceTest final : public QObject {
             QSKIP("A disk image cannot be used here.");
         const auto away = qScopeGuard([&] {
             for (const QString& name : {QStringLiteral("one"), QStringLiteral("two")})
-                if (device(at("mount-" + name)) != device(root_))
+                if (device(at("mount-" + name)) != device(images.path()))
                     (void)detach(name);
         });
         const QString path = at("mount-one/" + taskName + "-build");
@@ -718,5 +735,17 @@ class TaskPlaceTest final : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(TaskPlaceTest)
+int main(int argc, char** argv) {
+    // A copy of this program that only stays, for the test of a program run from the folder.
+    if (argc == 3 && std::strcmp(argv[1], snooze) == 0) {
+        std::puts("ready");
+        std::fflush(stdout);
+        QThread::sleep(std::strtoul(argv[2], nullptr, 10));
+        return 0;
+    }
+    QCoreApplication application(argc, argv);
+    TaskPlaceTest test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
 #include "TaskPlaceTest.moc"

@@ -465,7 +465,7 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
         task.mergedWorktreeCleanup = {};
     if (to == state::inProgress)
         task.beganWork = true;
-    // A task from before tasks had folders of their own, or one that goes on after its cleanup.
+    // A task from before tasks had folders of their own, or one whose folder is gone.
     if (to == state::inProgress || to == state::inReview)
         ensurePlaces(team, task);
     if (to != state::blocked) {

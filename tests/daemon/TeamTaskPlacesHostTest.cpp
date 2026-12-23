@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <memory>
@@ -53,16 +54,20 @@ class TeamTaskPlacesHostTest final : public QObject {
     static teams::TeamHostPort& port(Fixture& fixture) {
         return (teams::TeamHostPort&)*fixture.host; // NOLINT(google-readability-casting)
     }
-    static teams::places::Made make(Fixture& fixture) {
-        const QString repository = fixture.directory.filePath("work/shop");
+    // Away from the fixture's journal: a folder that holds the daemon's own data never goes.
+    std::unique_ptr<QTemporaryDir> work_;
+
+    QString shop() const { return work_->filePath("shop"); }
+    teams::places::Made make(Fixture& fixture) const {
+        const QString repository = shop();
         if (!QDir().mkpath(repository) || !git(repository, {"init", "-q"}))
             return {};
         return port(fixture).makeTaskPlaces(repository, "abc234-team1-t1", {});
     }
-    static std::shared_ptr<std::optional<QList<Outcome>>> remove(Fixture& fixture,
-                                                                 const teams::places::Made& made) {
+    std::shared_ptr<std::optional<QList<Outcome>>> remove(Fixture& fixture,
+                                                          const teams::places::Made& made) const {
         auto outcome = std::make_shared<std::optional<QList<Outcome>>>();
-        teams::places::Request asked{.repository = fixture.directory.filePath("work/shop"),
+        teams::places::Request asked{.repository = shop(),
                                      .name = "abc234-team1-t1",
                                      .mergedHead = {},
                                      .inUse = {},
@@ -82,7 +87,12 @@ class TeamTaskPlacesHostTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
-    void init() { FAIFOCODE_SKIP_ON_WINDOWS("FaifoCode makes no task folders there."); }
+    void init() {
+        FAIFOCODE_SKIP_ON_WINDOWS("FaifoCode makes no task folders there.");
+        work_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(work_->isValid());
+    }
+    void cleanup() { work_.reset(); }
 
     void aTurnMayWriteToItsTasksFolders_data() {
         QTest::addColumn<QString>("provider");
@@ -95,8 +105,8 @@ class TeamTaskPlacesHostTest final : public QObject {
         QFETCH(QString, provider);
         QFETCH(QString, policy);
         Fixture fixture;
-        QVERIFY(fixture.open());
-        const QString repository = fixture.directory.filePath("work/shop");
+        QVERIFY(fixture.open(true));
+        const QString repository = shop();
         QVERIFY(QDir().mkpath(repository));
         QVERIFY(git(repository, {"init", "-q", "-b", "integration"}));
         QVERIFY(git(repository, {"commit", "-q", "--allow-empty", "-m", "start"}));
@@ -107,8 +117,10 @@ class TeamTaskPlacesHostTest final : public QObject {
             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
                                  {"developers", QJsonObject{{"count", 1}, {"provider", provider}}},
                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}};
-        if (!policy.isEmpty())
+        if (!policy.isEmpty()) {
             payload.insert("execution_policy", policy);
+            payload.insert("risk_acknowledged", true);
+        }
         const QJsonObject created =
             fixture.host->handleCommand(request("team.create", payload), "desktop-test");
         const QJsonArray members = created.value("team").toObject().value("members").toArray();
@@ -122,9 +134,21 @@ class TeamTaskPlacesHostTest final : public QObject {
             fixture.agents(leader, "agents.team_task_assign",
                            {{"task_id", "T-1"}, {"owner", fixture.number(developer)}});
         QVERIFY2(assigned.value("ok").toBool(), qPrintable(text(assigned)));
+        // Nothing is handed out before the user starts the first plan.
+        const QJsonObject team{{"team_id", created.value("team").toObject().value("id")}};
+        const QJsonObject planned =
+            fixture.host->handleCommand(request("team.get", team), "desktop-test");
+        QJsonObject answer = team;
+        for (const QJsonValue& value :
+             planned.value("team").toObject().value("decisions").toArray())
+            if (value.toObject().value("kind").toString() == "first_plan")
+                answer.insert("decision_id", value.toObject().value("id"));
+        answer.insert("choice", "Start");
+        const QJsonObject started =
+            fixture.host->handleCommand(request("team.decision.answer", answer), "desktop-test");
+        QVERIFY2(started.value("ok").toBool(), qPrintable(text(started)));
 
-        const QDir all(
-            QFileInfo(fixture.directory.filePath("work/.faifocode-tasks")).canonicalFilePath());
+        const QDir all(QFileInfo(work_->filePath(".faifocode-tasks")).canonicalFilePath());
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= 1, 20000);
         const QStringList names = all.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
         QCOMPARE(names.size(), 2);
@@ -176,7 +200,7 @@ class TeamTaskPlacesHostTest final : public QObject {
         QCOMPARE(made.error, QString());
         StoredSession owner;
         owner.id = "job-owner";
-        owner.worktreePath = fixture.directory.filePath("work/shop");
+        owner.worktreePath = shop();
         owner.adapter = "claude";
         owner.state = "ready";
         QVERIFY(fixture.journal->upsertSession(owner));

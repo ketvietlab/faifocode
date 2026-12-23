@@ -130,7 +130,7 @@ void TeamCoordinator::ensurePlaces(const Team& team, Task& task) {
     if (label.isEmpty()) {
         made.error = QStringLiteral("The journal could not keep this daemon's label.");
     } else {
-        // The logs of an earlier round can still be there.
+        // The log folder can still be there, with the marker it was made with.
         QString marker;
         for (const QJsonValue& record : std::as_const(task.workplaceRecords))
             if (const QString known = record[QStringLiteral("marker")].toString(); !known.isEmpty())

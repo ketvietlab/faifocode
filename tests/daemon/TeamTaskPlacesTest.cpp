@@ -427,17 +427,21 @@ class TeamTaskPlacesTest final : public QObject {
         QVERIFY(!get(id).workplaceRecords.contains("W-2"));
     }
 
-    // Reopened after its cleanup, the task gets its folders again.
-    void aReopenedTaskGetsNewFolders() {
+    // A folder somebody deleted is made again when the task goes on, with the marker its log
+    // folder still has.
+    void aFolderThatIsGoneIsMadeAgain() {
         const QString id = assigned();
-        merge(id);
-        (void)clean({id});
-        const QString path = host_->requests.first().places.first().path;
+        const QJsonObject made = placeOf(id, "temp");
+        const QString path = made["path"].toString();
+        const auto places = get(id).workplaces.size();
+        const QJsonObject record = get(id).workplaceRecords[made["id"].toString()].toObject();
         QVERIFY(QDir(path).removeRecursively());
-        QVERIFY(
-            teams_->moveTask(team_, id, state::inProgress, "user", "Not finished", {}, true).ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         QCOMPARE(host_->makes.size(), 2);
+        QCOMPARE(host_->makes.last().marker, record["marker"].toString());
+        QVERIFY(!host_->makes.last().marker.isEmpty());
         QVERIFY(QFileInfo(path).isDir());
+        QCOMPARE(get(id).workplaces.size(), places);
         QVERIFY(workplaces::isLeft(placeOf(id, "temp")));
     }
 };
