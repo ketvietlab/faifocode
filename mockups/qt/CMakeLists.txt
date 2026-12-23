@@ -80,12 +80,16 @@ foreach(theme light dark)
     set_source_files_properties(../../core/assets/brand/faifocode-logo-${theme}.svg PROPERTIES
                                 QT_RESOURCE_ALIAS assets/faifocode-logo-${theme}.svg)
 endforeach()
+foreach(icon faifocode-app-icon.png faifocode-icon.svg faifocode-icon-dark.svg)
+    set_source_files_properties(../../assets/brand/${icon} PROPERTIES QT_RESOURCE_ALIAS assets/${icon})
+endforeach()
 qt_add_qml_module(faifocode_qt_mock
     URI FaifoCodeMock
     VERSION 1.0
     QML_FILES ${mock_qml}
     RESOURCES ../../core/assets/brand/faifocode-logo-light.svg ../../core/assets/brand/faifocode-logo-dark.svg
-              assets/faifocode-mark-v2.png assets/faifocode-mark-v2-64.png assets/faifocode-mark-v2-128.png
+              ../../assets/brand/faifocode-app-icon.png ../../assets/brand/faifocode-icon.svg
+              ../../assets/brand/faifocode-icon-dark.svg
               assets/screenshot-sidebar.png assets/screenshot-editor.png
               assets/screenshot-settings.png
               assets/mermaid/shared-clock-light@2x.png assets/mermaid/shared-clock-dark@2x.png
@@ -148,7 +152,7 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview RequestDiff Attention PrStatus
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamContext TeamPlanning DiffReview RequestDiff Attention PrStatus
                   WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
@@ -215,4 +219,10 @@ if(BUILD_TESTING)
     add_flow_test(worktrees_narrow --screen=worktrees ${narrow})
     add_flow_test(rewind_light --screen=workspace --state=rewind --light)
     add_flow_test(rewind_narrow --screen=workspace --state=rewind ${narrow})
+    # Context limits: the settings dialog and New team by keyboard, a failed save and its retry,
+    # and every state without clipped or overflowing text.
+    foreach(panel team-context new-team-context)
+        add_flow_test(${panel}_light --screen=teams --open=${panel} --light)
+        add_flow_test(${panel}_narrow --screen=teams --open=${panel} ${narrow})
+    endforeach()
 endif()

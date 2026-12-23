@@ -25,18 +25,20 @@ var colours = [
     { id: "background", label: "Specimen background", light: "#FFFFFF", dark: "#17171C" }
 ]
 
-// The mark stays on the application icons only. Trademark, all rights reserved (TRADEMARKS.md).
-var markAssets = [
-    { file: "assets/faifocode-mark-v2.png", size: "1024 × 1024" },
-    { file: "assets/faifocode-mark-v2-128.png", size: "128 × 128" },
-    { file: "assets/faifocode-mark-v2-64.png", size: "64 × 64" }
+// The application icon: two angle brackets that lean like the F of the logo, and its bridge
+// between them. It stands beside no logo. Trademark, all rights reserved (TRADEMARKS.md).
+var iconAssets = [
+    { file: "assets/brand/faifocode-icon.svg", use: "64 px and more" },
+    { file: "assets/brand/faifocode-icon-small.svg", use: "Less than 64 px" },
+    { file: "assets/brand/faifocode-icon-dark.svg", use: "iOS, dark" },
+    { file: "assets/brand/faifocode-icon-tinted.svg", use: "iOS, tinted" }
 ]
-var rights = "The logo, the mark and its derivatives are trademarks, all rights reserved; " +
+var rights = "The logo, the icon and their derivatives are trademarks, all rights reserved; " +
              "no licence is granted."
 
 function asJson() {
     return JSON.stringify({
         name: name, editions: editions, logo: logo, logoAssets: logoAssets,
-        colours: colours, markAssets: markAssets, rights: rights
+        colours: colours, iconAssets: iconAssets, rights: rights
     }, null, 2)
 }

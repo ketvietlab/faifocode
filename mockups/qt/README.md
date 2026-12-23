@@ -454,7 +454,15 @@ A concept, not built in the app: several conversations that share one goal. Agen
   and never merge. One keeps up with two or three developers. At four the page says reviews will
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
-  chooses one or two; Add a member adds the second (`--open=add-reviewer`).
+  chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
+- **Context limits** (a proposal: the app has no control for them yet). A role's limit is 150,000
+  tokens unless changed, and Off is a choice. The words keep two things apart: the leader and the
+  reviewers *compact* after a turn that ends above it, and a developer at or above it *starts a new
+  context* the next time the team wakes it. New team has each role's limit in its Members row, right of the
+  model and effort (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled
+  and says the leader reviews. Team actions ›
+  Context… changes them later and adds the developers' turns (12) and rest (60 minutes). See
+  "Context limits" below for its states.
 - **Task**: one owner, who also holds its worktree; To do, In progress, In review, Blocked or Done;
   its branch, worktree, pull request and what it depends on. Only the leader changes the
   acceptance criteria, and a change is recorded in the task's history. Hand over changes the owner,
@@ -480,6 +488,29 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
   wide and scrolls; its description is Markdown, cut at about seven lines with Show all. An
   update shows three lines and Show more. Below 860 the role moves beside the member's name and
   the status column goes; lanes, paths and titles elide.
+
+### Context limits
+
+`qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
+limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
+A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
+tokens, 4 to 100 turns, 5 to 1,440 minutes. A typed 0 is refused; Off is its own choice. Save is on
+only for a valid change.
+
+| `--screen=teams --open=` | Shows |
+|---|---|
+| `team-actions` | The team's menu with Context… and its summary |
+| `team-context` | The settings at their defaults, ready to click through |
+| `team-context-preset`, `-custom`, `-invalid`, `-off` | A usual value, a typed one, two refused numbers, every limit off |
+| `team-context-refused` | A change ready to save. The first Save fails, the second works |
+| `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
+| `team-context-no-reviewer` | A team whose leader reviews |
+| `new-team-context` | New team, scrolled to the members |
+| `new-team-context-custom`, `-invalid`, `-off`, `-no-reviewer` | The same states in New team |
+
+`--open=team-context --check-state` and `--open=new-team-context --check-state` play both forms by
+keyboard and measure their text; CTest runs them in light at full size and in dark at 1024 × 640
+and zoom 1.25. Captures: [evidence/team-context](evidence/team-context/README.md).
 
 ## Provider setup
 
@@ -593,32 +624,26 @@ without its "Teams (n)" level: a team is a branch of its repository, directly.
 `--open=repo-folded` folds every repository for a capture of the labels alone.
 
 The sidebar and the welcome of a new conversation show the FaifoCode logo, a drawn word shared
-with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The FaifoCodeMark PNG
-(`assets/faifocode-mark-v2.png`) is the artwork of the application icons; its 64/128 px
-derivatives use explicit `-64` / `-128` names so Qt cannot select a small `@2x` image for the
-1024 px source on Retina displays. The logo, the mark and its derivatives are trademarks, all
-rights reserved; no licence is granted (see [TRADEMARKS.md](../../TRADEMARKS.md)).
+with the desktop app (`core/assets/brand/faifocode-logo-*.svg`). The application icon is a drawing
+too (`assets/brand/faifocode-icon*.svg` at the root); the Brand screen loads it from there. The
+logo, the icon and their derivatives are trademarks, all rights reserved; no licence is granted
+(see [TRADEMARKS.md](../../TRADEMARKS.md)).
 
 The names FaifoCode and FaifoCode Pro are trademarks and are not licensed.
 
 ## Approved brand reference
 
 Open **Brand** in the sidebar (`--screen=brand`). It shows the logo beside 17, 32 and 64 px
-type on light and dark backgrounds, the icon mark at 16–128 px and 60 pt iOS icon tiles. Jay
-chose the drawn word on 2026-12-22 and asked for no mark in it; the mark approved on
-2026-11-12 (team decision D-5) stays on the application icons.
+type on light and dark backgrounds, the application icon at 16–128 px and the light and dark iOS
+icons at 60 pt. Jay chose the drawn word on 2026-12-22 and asked for no mark in it, and chose the
+icon on 2026-12-23.
 
-The supplied FaifoCodeMark PNG is cropped to artwork bounds (alpha ≥ 8/255 ignores
-near-transparent isolated noise), centred in a square with a 4% margin on each
-side of the final square (rounded to whole pixels), and resampled to 1024, 128
-and 64 px. The artwork's hue is shifted from
-its original hue to the interface accent blue (hue 228.7°, the kit's `accent-text`); only
-hue changes, saturation, value and alpha are kept, and all three sizes come from
-the one 1024 px master.
+The icon is two angle brackets that lean like the F of the logo, with the bridge of its e between
+them, on a ground from `#0A47FF` to `#020C57`. The files hold curves only.
 
 The product is **FaifoCode** (FaifoCode Pro). `qml/parts/BrandData.js` holds the branding
 data: the name and editions, the drawings and their proportions, the light and dark colours,
-the mark files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
+the icon files and the rights notice. `BrandLockup` draws from it, and the Brand screen's
 **Branding data** section lists each value with a Copy button and copies all of it as JSON
 (`Mock.copyText`).
 
