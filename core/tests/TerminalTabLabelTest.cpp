@@ -419,14 +419,18 @@ void TerminalTabLabelTest::aPaneBehindChangesNothing() {
     tabs.addTab(other, QStringLiteral("zsh"));
     for (QWidget* pane : {shown, behind, other})
         locations.setTitle(pane, QStringLiteral("zsh"));
-    QSignalSpy answers(&reader, &GitLocationReader::located);
+    // Counts in this thread and after the tabs were told. A QSignalSpy counts in the reader's
+    // thread, so it can be ahead of them.
+    QObject receiver;
+    int answers = 0;
+    connect(&reader, &GitLocationReader::located, &receiver, [&answers] { ++answers; });
     locations.setDirectory(shown, root_);
     locations.setDirectory(behind, root_);
     locations.showPane(page, shown);
     locations.showPane(other, other);
     const QString inMain = QStringLiteral("harbor · main");
     const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
-    QTRY_COMPARE(answers.size(), 2);
+    QTRY_COMPARE(answers, 2);
     QCOMPARE(tabs.tabText(0), inMain);
 
     // The pane behind moves to a checkout with changes and ends a command there. The answers
@@ -436,9 +440,9 @@ void TerminalTabLabelTest::aPaneBehindChangesNothing() {
     change.close();
     QSignalSpy labels(&locations, &TabLocations::labelChanged);
     locations.setDirectory(behind, linked_);
-    QTRY_COMPARE(answers.size(), 3);
+    QTRY_COMPARE(answers, 3);
     locations.commandFinished(behind);
-    QTRY_COMPARE(answers.size(), 4);
+    QTRY_COMPARE(answers, 4);
     QCOMPARE(tabs.tabText(0), inMain);
     QVERIFY(tabs.tabIcon(0).isNull());
     QVERIFY(labels.isEmpty());
@@ -449,7 +453,7 @@ void TerminalTabLabelTest::aPaneBehindChangesNothing() {
     QCOMPARE(tabs.tabText(0), inLinked);
     QVERIFY(!tabs.tabIcon(0).isNull());
     locations.setDirectory(shown, base_);
-    QTRY_COMPARE(answers.size(), 5);
+    QTRY_COMPARE(answers, 5);
     QCOMPARE(tabs.tabText(0), inLinked);
     QVERIFY(change.remove());
     locations.commandFinished(behind);
