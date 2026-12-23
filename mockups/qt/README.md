@@ -336,7 +336,7 @@ Cancel preserves it. More contains busy/missed policies. Applying a schedule act
 the clock. Send keeps its normal appearance and label, and saves the schedule when pressed. Existing conversations show
 this clock only when they have a schedule, with Edit, Pause/Resume and Open in Schedules.
 
-New team's Schedule section combines Start (Now or Scheduled, 1 minute–30 days) and
+New team's Schedule section combines Start (Right now or Scheduled, 1 minute–30 days) and
 Repeat (Off, daily, weekdays, weekly or every N hours). The recurring work order follows
 the goal until edited. Existing locked roles, per-role model/effort and permissions remain.
 Team pages expose manage-only Schedules; a waiting team uses a separate, inactive fixture.
@@ -513,7 +513,7 @@ only for a valid change.
 | `team-context-refused` | A change ready to save. The first Save fails, the second works |
 | `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
 | `team-context-no-reviewer` | A team whose leader reviews |
-| `new-team-context` | New team, scrolled to the members |
+| `new-team-context` | New team at its defaults; scrolled to the members in a low window |
 | `new-team-context-custom`, `-invalid`, `-native`, `-no-reviewer` | The same states in New team; `-invalid` is also without a name and with too few automatic turns |
 
 `--open=team-context --check-state` and `--open=new-team-context --check-state` play both forms by

@@ -38,6 +38,8 @@ Column {
         leader: row("leader").value, developer: row("developer").value,
         reviewer: plan.reviewer.count > 0 ? row("reviewer").value : Context.kinds.reviewer.standard })
 
+    readonly property string limitsHelp: copy("With a limit, the leader and reviewers compact after a turn that ends above it: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.")
+
     // Roles in the plan whose context the team leaves to each conversation.
     readonly property bool anyNative: roles.some(role => plan[role].count > 0 && row(role).value === 0)
 
@@ -63,7 +65,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
     }
 
-    // The table's heading; a narrow dialog names the limit in each row instead.
+    // The table's headings; a narrow dialog names the limit in each row instead.
     Item {
         width: parent.width
         height: heading.implicitHeight
@@ -82,19 +84,22 @@ Column {
             Info {
                 objectName: "newTeamMembersInfo"
                 text: fields.copy("About members")
+                // The limit has no heading of its own in a narrow dialog, so its help is here.
                 info: fields.copy("A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
+                      + (fields.wide ? "" : "\n\n" + fields.limitsHelp)
             }
         }
         Caption { visible: fields.wide; x: fields.agentX; anchors.bottom: parent.bottom; text: fields.copy("Model and effort") }
         Row {
-            x: fields.wide ? fields.contextX : fields.agentX
+            visible: fields.wide
+            x: fields.contextX
             height: parent.height
             spacing: fields.px(6)
             Caption { anchors.bottom: parent.bottom; text: fields.copy("Context limit") }
             Info {
                 objectName: "newTeamContextInfo"
                 text: fields.copy("About context limits")
-                info: fields.copy("With a limit, the leader and reviewers compact after a turn that ends above it: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.")
+                info: fields.limitsHelp
             }
         }
     }

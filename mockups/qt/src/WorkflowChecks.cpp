@@ -1015,7 +1015,7 @@ void checkNewTeamForm(Driver& d) {
          {"newTeamLanguage", "newTeamPermissionsInfo", "newTeamPermission", "teamReviewPassesInfo",
           "teamReviewRounds", "teamReviewPlace", "newTeamMerges", "newTeamTurnsInfo",
           "newTeamBudget", "newTeamPlanFirst", "newTeamRequirements", "newTeamStart",
-          "newTeamRepeat", "newTeamMembersInfo", "newTeamContextInfo"}) {
+          "newTeamRepeat", "newTeamMembersInfo"}) {
         d.key(Qt::Key_Tab);
         QTest::qWait(20);
         const auto* item = d.find(next);
@@ -1025,8 +1025,17 @@ void checkNewTeamForm(Driver& d) {
         const qreal top = item->mapToItem(body, QPointF(0, 0)).y();
         d.require(top >= 0 && top + item->height() <= body->height() + 1, "Tab scrolls to it");
     }
-    d.require(!d.find("newTeamContextInfo")->property("info").toString().isEmpty(),
-              "an info button has its text");
+    // The limits' help is beside their heading, or with the members' where a narrow dialog has
+    // none.
+    const auto* limitsInfo = d.find("newTeamContextInfo");
+    if (limitsInfo) {
+        d.key(Qt::Key_Tab);
+        d.require(limitsInfo->hasActiveFocus(), "newTeamContextInfo");
+    } else {
+        limitsInfo = d.find("newTeamMembersInfo");
+    }
+    d.require(limitsInfo->property("info").toString().contains("starts a new context"),
+              "the limits' help can be reached");
 
     // Both segmented choices by keyboard, and back.
     d.focus("newTeamMerges");
