@@ -13,7 +13,7 @@ New team, `--screen=teams --open=<state>`. With the notice about what a team cos
 minor findings, the default dialog needs 1005 px where it needed 846, and a 900 px window has room for
 852. So it scrolls by about 153 px, to the members; everything above them is in view as it opens.
 The layout and the text size stay as they were, and the choice keeps the app's whole explanation.
-The states below are captured in a taller window that shows the whole form:
+States with a height below are captured in a taller window. All but the repeat show the whole form:
 
 | Files | State | Shows |
 |---|---|---|
@@ -22,7 +22,7 @@ The states below are captured in a taller window that shows the whole form:
 | `new-team-custom-*` | `new-team-context-custom` | A typed limit and its range (1160 high) |
 | `new-team-invalid-*` | `new-team-context-invalid` | No name, too few automatic turns and a refused limit, each under its own field (1160 high) |
 | `new-team-start-invalid-light` | `new-team-start-invalid` | A start that has passed, under Time; no start is promised |
-| `new-team-repeat-invalid-light` | `new-team-repeat-invalid` | A refused interval and repeat time, each under its own field (1400 high) |
+| `new-team-repeat-invalid-light` | `new-team-repeat-invalid` | A refused interval and repeat time, each under its own field (1400 high, scrolls to the members) |
 | `new-team-native-*` | `new-team-context-native` | Every role on Native (1160 high) |
 | `new-team-no-reviewer-*` | `new-team-context-no-reviewer` | No reviewer: its model and limit are disabled (1160 high) |
 
@@ -43,8 +43,9 @@ A running team, Team actions › Context…, Automatic turns… and Review…:
 
 Narrow, zoom 1.25: `new-team-narrow` (light) and `new-team-invalid-narrow` (dark) are 1024 × 1980, so
 the whole two-column form shows; `new-team-small` is the same form at 1024 × 640, scrolled to its
-end, and `new-team-small-zoom150` is New team as it opens at 1024 × 640 and zoom 1.5. `settings-narrow` (light), `settings-invalid-narrow` (dark) and `settings-error-narrow` (light)
-and `review-narrow` (dark) are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 2400 and zoom 1.5. In
+end, and `new-team-small-zoom150` is New team as it opens at 1024 × 640 and zoom 1.5.
+`settings-narrow` (light), `settings-invalid-narrow` (dark), `settings-error-narrow` (light) and
+`review-narrow` (dark) are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 2400 and zoom 1.5. In
 these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow`, `settings-vi` and `review-vi` add
 `--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form before these columns.
 
