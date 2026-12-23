@@ -659,17 +659,17 @@ resized and zoomed through 100%, 125% and 150%; Tab in reading order; and the co
 with the defaults, with chosen values, refused in place, and left out for an engine without
 `teams.context_limits/1`. `faifocode_team_form_fields_tests` covers the grid, the fields with their
 info buttons (tooltip by keyboard) and the Members table; `faifocode_new_team_form_tests` also reads
-a cut model name by Tab and Shift+Tab. `faifocode_team_context_settings_tests`
-covers Team actions › Context…: what `team.update` sends, Restore defaults, a refused number, a
-failed save that keeps the draft, an older engine, and what it says of the developers' limits under
-each `context_reset` rule. `faifocode_team_context_engine_tests` joins
-both dialogs to a real `faifoengine` process through the app's own client, with its data in a
-temporary folder and scripted fake providers: what New team, Context… and Restore defaults send is
-read back from the engine, also after it restarts. Set `FAIFOCODE_TEAM_CONTEXT_ENGINE` to an older
-`faifoengine` to run it against an engine without the limits, which must show Not available and
-still create and change the team. For PNGs of both dialogs in light, dark,
-narrow and zoomed, set `FAIFOCODE_TEAM_CONTEXT_CAPTURE` to a local directory and run
-`captureForReview` in the first and the last of these. The mock's are in
+a cut model name by Tab and Shift+Tab. `faifocode_team_context_settings_tests` covers Team actions ›
+Context…: what `team.update` sends, Restore defaults, a refused number, a failed save that keeps the
+draft, an older engine, and what it says of the developers' limits under each `context_reset` rule.
+`faifocode_team_context_engine_tests` joins both dialogs to a real `faifoengine` process through the
+app's own client, with its data in a temporary folder and scripted fake providers: what New team,
+Context… and Restore defaults send is read back from the engine, also after it restarts. Set
+`FAIFOCODE_TEAM_CONTEXT_ENGINE` to an older `faifoengine` to run it against an engine without the
+limits, which must show Not available and still create and change the team. For PNGs of both dialogs
+in light, dark, narrow and zoomed, set `FAIFOCODE_TEAM_CONTEXT_CAPTURE` to a local directory and run
+`captureForReview` in `faifocode_new_team_form_tests` and `faifocode_team_context_settings_tests`.
+The mock's are in
 `mockups/qt/evidence/team-context`. `faifocode_team_dialogs_tests` covers the other values New team
 sends, its defaults and Add member. `faifocode_team_goal_form_tests` covers
 mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`

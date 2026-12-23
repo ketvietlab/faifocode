@@ -53,8 +53,8 @@ these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow`, `sett
 
 Files starting with `app-` are the app's own dialogs, from `captureForReview` in
 `faifocode_new_team_form_tests` and `faifocode_team_context_settings_tests`, offscreen and with a
-fake engine. The rest of the name is the mock capture it goes with; `older-engine` has none, as the
-mock always has an engine that keeps the limits.
+fake engine. The rest of the name is the mock capture it goes with; `older-engine` and `reset-*`
+have none, as the mock always has an engine that keeps the limits and a team with the default rule.
 
 The app differs from the mock in these:
 
@@ -62,6 +62,10 @@ The app differs from the mock in these:
 - Integration branch is typed, not chosen from a list, and its field fills its column.
 - The model button centres its text: `faifo::Button` has no other alignment.
 - An engine without the limits shows Not available in their place and says so under the table.
+- A model name cut by its button opens its tooltip on keyboard focus as well.
+- Context… says what the team's `context_reset` rule makes of the developers' limits: `never`
+  ignores them (`app-settings-reset-never-light.png`) and `threshold` leaves out a change of task
+  (`app-settings-reset-threshold-dark.png`). The mock's teams all have the default rule.
 
 ## What the kit lacks
 
