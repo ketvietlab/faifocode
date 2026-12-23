@@ -282,7 +282,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
 
     void aLargeFileIsReadAndSavedInParts() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
-        const QString root = directory.filePath("repo");
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
         QVERIFY(QDir().mkpath(root));
         const OwnerWorkspaceFiles files({root});
         OwnerFileParts parts;
