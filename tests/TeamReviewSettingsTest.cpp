@@ -208,7 +208,7 @@ class TeamReviewSettingsTest final : public QObject {
         dialog->findChild<faifo::Button*>("teamCreateButton")->click();
         const QJsonObject sent = lastOf("team.create");
         QCOMPARE(sent.value("developer_fixes_minor"), QJsonValue(expected));
-        QTRY_VERIFY(!dialog);
+        QTRY_VERIFY(dialog->isHidden());
 
         QJsonObject made = team();
         made.insert("developer_fixes_minor", sent.value("developer_fixes_minor"));
@@ -216,6 +216,24 @@ class TeamReviewSettingsTest final : public QObject {
         QCOMPARE(dialog->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor")->isChecked(),
                  expected);
         dialog->reject();
+    }
+
+    // The settings dialog keeps its label beside the control, so the checkbox wraps when zoomed:
+    // it gets every line, and its help starts below it.
+    void theSettingsShowTheWholeMinorLabelAtEveryZoom() {
+        const auto restore = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
+        QMainWindow window;
+        window.resize(1280, 900);
+        window.show();
+        for (const qreal zoom : {1.0, 1.25, 1.5}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            QPointer<faifo::Dialog> dialog = teamReviewSettings(&window, teams_.get(), team());
+            auto* minor = dialog->findChild<faifo::Checkbox*>("teamReviewDeveloperFixesMinor");
+            QTRY_VERIFY(minor->isVisible());
+            QTRY_VERIFY2(minor->height() >= minor->heightForWidth(minor->width()),
+                         qPrintable(QStringLiteral("cut off at %1").arg(zoom)));
+            dialog->reject();
+        }
     }
 
     // Only this value changed: Save sends it, and the rounds and the place as they were.

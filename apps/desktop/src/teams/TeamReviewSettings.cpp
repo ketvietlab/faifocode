@@ -85,8 +85,6 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
     layout->addWidget(placeRow_);
     minor_->setObjectName(QStringLiteral("teamReviewDeveloperFixesMinor"));
     minor_->setAccessibleName(minor_->text());
-    // New team's column is narrower than the settings dialog, more so when zoomed.
-    minor_->setWordWrap(true);
     auto* minorRow = new faifo::FieldRow(
         tr("Minor findings"), minor_,
         tr("When a review finds only p2 or nit findings, the developer fixes them, checks the "
@@ -94,6 +92,9 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
            "the reviewer."),
         this);
     minorRow->setObjectName(QStringLiteral("teamReviewMinorRow"));
+    // New team's column is narrower than the settings dialog, more so when zoomed. Set after
+    // the row, which fixes its control at one line and would cut off the wrapped label.
+    minor_->setWordWrap(true);
     layout->addWidget(minorRow);
     connect(rounds_, &QComboBox::currentIndexChanged, this, &TeamReviewFields::updateHelp);
     for (faifo::Radio* radio : {board_, pullRequest_})

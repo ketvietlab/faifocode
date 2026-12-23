@@ -274,7 +274,10 @@ class TeamDialogsTest final : public QObject {
         faifo::Dialog* dialog = NewTeamForm::present(&window, teams_.get(), "/repo", bothProviders);
         auto* form = dialog->findChild<NewTeamForm*>();
         QTRY_VERIFY(form->budgetField()->isVisible());
-        QVERIFY(dialog->card()->geometry().contains(
+        // Below the review settings the form scrolls to it.
+        dialog->findChild<QScrollArea*>("teamDialogScroll")
+            ->ensureWidgetVisible(form->budgetField());
+        QTRY_VERIFY(dialog->card()->geometry().contains(
             QRect(form->budgetField()->mapTo(dialog->card(), QPoint()), form->budgetField()->size())
                 .translated(dialog->card()->pos())));
         const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_BUDGET_CAPTURE");
