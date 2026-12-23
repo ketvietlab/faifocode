@@ -136,6 +136,19 @@ QJsonObject shown(const QString& root, const QStringList& directories, const QSt
             {"git", git}};
 }
 
+// Gives the folder link `link` another target. At once where the system can, as `ln -sfn` and
+// release scripts do.
+bool relink(const QString& target, const QString& link) {
+#ifdef Q_OS_WIN
+    return faifocode::path_links::removeRecursively(link) &&
+           faifocode::test::createFolderLink(target, link).isEmpty();
+#else
+    const QString next = link + ".next";
+    return faifocode::test::createFolderLink(target, next).isEmpty() &&
+           ::rename(QFile::encodeName(next).constData(), QFile::encodeName(link).constData()) == 0;
+#endif
+}
+
 // Waits until nothing is on its way any more.
 void settle(Reports& reports) {
     for (int before = -1; before != reports.count;) {
@@ -899,6 +912,128 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QCOMPARE(DirectoryWatcher::total(), before - 1);
         QVERIFY(writeFile(kept + "/main.cpp", "4\n"));
         QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{kept + "/main.cpp"}, patience);
+    }
+
+    // The window names the path through the link and asks again only when it shows something else.
+    void aLinkGivenAnotherTargetIsFollowed_data() {
+        QTest::addColumn<bool>("folderShown");
+        QTest::newRow("open file only") << false;
+        QTest::newRow("folder in the Explorer") << true;
+    }
+    void aLinkGivenAnotherTargetIsFollowed() {
+        QFETCH(bool, folderShown);
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString first = root + "/lib";
+        const QString second = root + "/other";
+        const QString outside = QFileInfo(root).path() + "/outside";
+        const QString link = root + "/deep/current";
+        for (const auto& folder : {first, second, outside}) {
+            QVERIFY(QDir().mkpath(folder));
+            QVERIFY(writeFile(folder + "/main.cpp", "1\n"));
+        }
+        QVERIFY(QDir().mkpath(root + "/deep"));
+        QCOMPARE(faifocode::test::createFolderLink(first, link), QString());
+        const QString file = link + "/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        // Nothing else has the link's own folder watched.
+        QVERIFY(
+            watch
+                .handle("fs.watch",
+                        shown(root, folderShown ? QStringList{link} : QStringList{}, {file}, false),
+                        {root})
+                .value("ok")
+                .toBool());
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+        QByteArray content = "1\n";
+        const auto follows = [&](const QString& target) {
+            settle(reports);
+            content += "2\n";
+            if (!writeFile(target + "/main.cpp", content) ||
+                !QTest::qWaitFor([&] { return reports.files.contains(file); }, patience))
+                return false;
+            settle(reports);
+            return true;
+        };
+        const auto ignores = [&](const QString& target) {
+            settle(reports);
+            content += "3\n";
+            if (!writeFile(target + "/main.cpp", content))
+                return false;
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            return reports.count == 0;
+        };
+        const auto reported = [&] {
+            return reports.files.contains(file) &&
+                   (!folderShown || reports.directories.contains(link));
+        };
+        QVERIFY(follows(first));
+
+        QVERIFY(relink(second, link));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(second));
+        QVERIFY(ignores(first));
+        QCOMPARE(DirectoryWatcher::total(), before);
+
+        // Out of the checkout: said once, and nothing is watched there.
+        QVERIFY(relink(outside, link));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(ignores(outside));
+        QVERIFY(ignores(second));
+
+        // Removed, and made again later.
+        QVERIFY(faifocode::path_links::removeRecursively(link));
+        settle(reports);
+        QCOMPARE(faifocode::test::createFolderLink(first, link), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(first));
+        QVERIFY(ignores(second));
+
+        // A real folder in the link's place.
+        QVERIFY(faifocode::path_links::removeRecursively(link));
+        QVERIFY(QDir().mkpath(link));
+        QVERIFY(writeFile(file, "1\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(), patience);
+        QVERIFY(follows(link));
+        QVERIFY(ignores(first));
+    }
+
+    // The same for a link that is the open file itself, reached through a second link.
+    void anOpenFileThatIsALinkIsFollowed() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        QVERIFY(QDir().mkpath(root + "/config"));
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n"));
+        QVERIFY(writeFile(root + "/config/two.txt", "1\n"));
+        const QString middle = root + "/build/active.txt";
+        const QString file = root + "/src/active.txt";
+        if (const auto reason = faifocode::test::createSymlink(root + "/config/one.txt", middle);
+            !reason.isEmpty())
+            QSKIP(qPrintable("Unable to create a symbolic link: " + reason));
+        QCOMPARE(faifocode::test::createSymlink("../build/active.txt", file), QString());
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(
+            watch.handle("fs.watch", shown(root, {}, {file}, false), {root}).value("ok").toBool());
+        settle(reports);
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+
+        QVERIFY(QFile::remove(middle));
+        QCOMPARE(faifocode::test::createSymlink(root + "/config/two.txt", middle), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/config/two.txt", "1\n2\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.files, QSet<QString>{file}, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/config/one.txt", "1\n2\n3\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QCOMPARE(reports.count, 0);
     }
 
     void aConnectionOwnsItsWatch() {
