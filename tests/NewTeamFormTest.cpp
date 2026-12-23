@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
+#include <QPointer>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
@@ -115,6 +116,8 @@ class NewTeamFormTest final : public QObject {
   private:
     QList<QJsonObject> sent_;
     QString refusal_;
+    bool waits_{false};
+    std::function<void()> answer_;
     std::unique_ptr<TeamDirectory> teams_;
 
   private slots:
@@ -127,13 +130,21 @@ class NewTeamFormTest final : public QObject {
     void init() {
         sent_.clear();
         refusal_.clear();
+        waits_ = false;
+        answer_ = {};
         teams_ = std::make_unique<TeamDirectory>();
-        teams_->setTransport(
-            [this](const QString& request, const QJsonObject& payload, TeamDirectory::Reply reply) {
-                if (request == QStringLiteral("team.create"))
-                    sent_.append(payload);
+        teams_->setTransport([this](const QString& request, const QJsonObject& payload,
+                                    TeamDirectory::Reply reply) {
+            if (request == QStringLiteral("team.create"))
+                sent_.append(payload);
+            const auto answer = [this, reply] {
                 reply({{"ok", refusal_.isEmpty()}, {"team", QJsonObject{{"id", "9"}}}}, refusal_);
-            });
+            };
+            if (waits_)
+                answer_ = answer;
+            else
+                answer();
+        });
         teams_->setAvailable(true);
         teams_->setContextLimitsSupported(true);
     }
@@ -187,6 +198,49 @@ class NewTeamFormTest final : public QObject {
         form.submit({});
         QCOMPARE(sent_.size(), 1);
         QCOMPARE(sent_.first().value("leader_compact_tokens"), QJsonValue(160'000));
+    }
+
+    // A finished dialog goes away, form and all, and a team made after it was closed is still
+    // reported.
+    void theDialogIsGoneOnceItEnds() {
+        QWidget window;
+        window.resize(1280, 900);
+        window.show();
+        QStringList created;
+        const auto open = [&] {
+            auto* dialog = NewTeamForm::present(
+                &window, teams_.get(), "/repo", models,
+                [&](const QJsonObject& team) { created.append(team.value("id").toString()); });
+            dialog->findChild<NewTeamForm*>()->nameField()->setText("Shop");
+            return QPointer(dialog);
+        };
+        QPointer<faifo::Dialog> dialog = open();
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        QVERIFY(sent_.isEmpty());
+
+        dialog = open();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(created, QStringList{"9"});
+
+        waits_ = true;
+        dialog = open();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        QVERIFY(dialog && dialog->isOpen());
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        answer_();
+        QCOMPARE(created, (QStringList{"9", "9"}));
+
+        // Refused after it was closed: there is no form left to say it on.
+        dialog = open();
+        dialog->findChild<faifo::Button*>("teamCreateButton")->click();
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        refusal_ = "refused";
+        answer_();
+        QCOMPARE(created.size(), 2);
     }
 
     // A refused create keeps the form as it was filled in.

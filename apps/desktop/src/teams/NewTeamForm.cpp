@@ -27,6 +27,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QLabel>
+#include <QPointer>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QTextEdit>
@@ -490,16 +491,18 @@ void NewTeamForm::submit(std::function<void(const QJsonObject& team)> created) {
     teams_->commands()->send(
         createKey(repository_), {}, QStringLiteral("team.create"), payload(),
         [alive, created = std::move(created)](const QJsonObject& result, const QString& error) {
-            if (!alive)
-                return;
-            alive->setEnabled(true);
+            if (alive)
+                alive->setEnabled(true);
             if (!error.isEmpty()) {
+                if (!alive)
+                    return;
                 QJsonObject refusal = result;
                 if (!refusal.contains(QStringLiteral("error_message")))
                     refusal.insert(QStringLiteral("error_message"), error);
                 alive->showErrors(refusal);
                 return;
             }
+            // Also when the form was closed meanwhile: the team is there.
             if (created)
                 created(result.value(QStringLiteral("team")).toObject());
         });
@@ -515,7 +518,8 @@ faifo::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams,
     auto* dialog = new faifo::Dialog(
         folder.isEmpty() ? tr("New team") : tr("New team in %1").arg(folder), anchor);
     dialog->setObjectName(QStringLiteral("newTeamDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; this one is made for one team.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new NewTeamForm(teams, repository, models, std::move(conversations));
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
@@ -530,14 +534,16 @@ faifo::Dialog* NewTeamForm::present(QWidget* anchor, TeamDirectory* teams,
     };
     label(form->memberCount());
     QObject::connect(form, &NewTeamForm::memberCountChanged, create, label);
-    QObject::connect(create, &QAbstractButton::clicked, dialog,
-                     [dialog, form, created = std::move(created)] {
-                         form->submit([dialog, created](const QJsonObject& team) {
-                             if (created)
-                                 created(team);
-                             dialog->accept();
-                         });
-                     });
+    QObject::connect(
+        create, &QAbstractButton::clicked, dialog,
+        [open = QPointer(dialog), window = QPointer(anchor), form, created = std::move(created)] {
+            form->submit([open, window, created](const QJsonObject& team) {
+                if (window && created)
+                    created(team);
+                if (open)
+                    open->accept();
+            });
+        });
     // Return starts a new line in the goal; Cmd/Ctrl+Return creates the team from anywhere in
     // the form, as the button does.
     for (const QKeySequence& keys :
