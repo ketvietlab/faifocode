@@ -15,10 +15,15 @@
 //   --menu=<name>                   open that menu, such as terminalBookmarksMenu or newTabMenu
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
+//   --inspector                     open the Inspector and capture it beside the window
+//   --signal=<name>                 ask before Interrupt, Terminate or Kill in the Inspector
+//   --tab-title=<text>              name the tab in the Inspector
+//   --no-terminal                   the Inspector of a session without a terminal here
 //   --paste-question=<case>         ask before a paste: lines, control, long or command
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
+#include "InspectorWindow.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
 #include "TerminalMockWindow.h"
@@ -103,6 +108,23 @@ QPixmap capture(QWidget* window) {
         if (popup->isVisible() &&
             (qobject_cast<QMenu*>(popup) != nullptr || popup->inherits("QTipLabel")))
             painter.drawPixmap(popup->pos() - window->pos(), popup->grab());
+    return image;
+}
+
+// The window and the panel next to it, on the page colour.
+QPixmap beside(const QPixmap& window, const QPixmap& panel) {
+    const qreal ratio = window.devicePixelRatio();
+    constexpr int gap = 16;
+    const QSize left = window.deviceIndependentSize().toSize();
+    const QSize right = panel.deviceIndependentSize().toSize();
+    QPixmap image(QSize(left.width() + right.width() + 3 * gap,
+                        qMax(left.height(), right.height()) + 2 * gap) *
+                  ratio);
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::gray);
+    QPainter painter(&image);
+    painter.drawPixmap(gap, gap, window);
+    painter.drawPixmap(left.width() + 2 * gap, gap, panel);
     return image;
 }
 
@@ -211,12 +233,24 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("id"));
     const QCommandLineOption scroll(QStringLiteral("scroll"),
                                     QStringLiteral("Scroll Settings to its end."));
+    const QCommandLineOption inspector(QStringLiteral("inspector"),
+                                       QStringLiteral("Open the Inspector."));
+    const QCommandLineOption signalName(QStringLiteral("signal"),
+                                        QStringLiteral("Ask before <signal> in the Inspector."),
+                                        QStringLiteral("name"));
+    const QCommandLineOption tabTitle(QStringLiteral("tab-title"), QStringLiteral("Name the tab."),
+                                      QStringLiteral("text"));
     const QCommandLineOption pasteQuestion(
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control, long or command."),
         QStringLiteral("case"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, marks, commands, secure, appMenu, panes,
-                       zoomed, profile, menu, settings, scroll, pasteQuestion, screenshot});
+    const QCommandLineOption noTerminal(
+        QStringLiteral("no-terminal"),
+        QStringLiteral("Show the Inspector of a session without a terminal here."));
+    parser.addOptions({dark,     light,      zoom,          cwd,       demo,      find,
+                       marks,    commands,   secure,        appMenu,   panes,     zoomed,
+                       profile,  menu,       settings,      scroll,    inspector, signalName,
+                       tabTitle, noTerminal, pasteQuestion, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -280,6 +314,19 @@ int main(int argc, char* argv[]) {
                            [window, name = parser.value(menu)] { openMenu(window, name); });
     }
 
+    if (parser.isSet(inspector) || parser.isSet(signalName)) {
+        QTimer::singleShot(2000, window,
+                           [window, action = parser.value(signalName),
+                            title = parser.value(tabTitle), none = parser.isSet(noTerminal)] {
+                               if (!title.isEmpty())
+                                   window->setTabTitle(title);
+                               auto* panel = window->showInspector();
+                               panel->selectForeground();
+                               panel->confirmSignal(action);
+                               if (none)
+                                   panel->showWithoutTerminal();
+                           });
+    }
     if (const QString text = parser.value(find); !text.isEmpty()) {
         QTimer::singleShot(3000, window, [window, text] {
             if (faifocode::TerminalTab* tab = window->currentTab()) {
@@ -309,6 +356,8 @@ int main(int argc, char* argv[]) {
                     preview->resize(preview->sizeHint());
                     QPainter(&image).drawPixmap(QPoint(12, 44), preview->grab());
                 }
+                if (auto* panel = window->findChild<InspectorWindow*>())
+                    image = beside(image, panel->grab());
                 QApplication::exit(image.save(file) ? 0 : 1);
             });
     }

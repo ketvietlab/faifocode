@@ -345,6 +345,14 @@ class TeamHostPort {
         (void)task;
         return std::nullopt;
     }
+    // Starts what belongs to an assignment before it is sent, such as the setup of the task's
+    // worktree, and answers what the assignment says of it. It may answer later: only messages
+    // to the same member wait for it.
+    virtual void prepareAssignment(const TeamMessage& message,
+                                   std::function<void(const QString&)> done) {
+        (void)message;
+        done({});
+    }
     virtual QString postTeamMessage(const TeamMessage& message) {
         (void)message;
         return {};
@@ -778,6 +786,11 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool leaderReviews(const Team& team) const;
     void reviewFinished(const QString& reviewerSession, const QString& messageId,
                         const QString& text, bool noFindings, const QString& failure = {});
+    // The request for a kept verdict's severities (TeamCoordinatorSeverities.cpp) will not be
+    // answered: it was refused, expired or never sent. The verdict is recorded without them.
+    // Any other message is ignored.
+    void severitiesRequestFailed(const QString& reviewerSession, const QString& messageId,
+                                 const QString& reason);
     // faifocode#295 (TeamCoordinatorTamper.cpp): what the review bound to `messageId` reviews;
     // nothing when that review is not in flight.
     [[nodiscard]] std::optional<review_integrity::Scope>
@@ -983,6 +996,7 @@ class TeamCoordinator : public QObject {
     void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);
@@ -1029,6 +1043,11 @@ class TeamCoordinator : public QObject {
     // p2/nit findings, on a new commit. The findings become fixed_by_developer and the task
     // Ready, without another pass. False, with nothing changed, otherwise.
     bool closeMinorFixes(Team& team, Task& task, const QString& actor, QList<Update>& updates);
+    // Whether the task's developer may close its last review's findings that way.
+    [[nodiscard]] static bool developerCloses(const Team& team, const Task& task);
+    // Whether that developer recorded, since the verdict, what it checked on the commit it hands
+    // back: a note on the task that names it.
+    [[nodiscard]] bool fixVerified(const Team& team, const Task& task) const;
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);
@@ -1042,11 +1061,25 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static bool blockedByReview(const Task& task);
     [[nodiscard]] static QString reviewText(const Team& team, const Task& task,
                                             const std::optional<TaskDiff>& diff);
+    // TeamCoordinatorSeverities.cpp. What a reviewer is told about the block its findings need.
+    [[nodiscard]] static QString severityBlockGuide();
+    // The one request for the severities of a verdict that came without a readable block.
+    [[nodiscard]] static QString severitiesText(const Team& team, const Task& task,
+                                                const KeptVerdict& verdict);
+    // The severities the reviewer's answer gives a kept verdict; nothing when the answer has
+    // no valid block, is about another commit, or is milder than the verdict was.
+    [[nodiscard]] static std::optional<review_policy::Record>
+    severitiesOf(const KeptVerdict& verdict, const QString& answer, const Task& task,
+                 const QString& reviewer);
+    // After a restart: whether the request bound to the slot can still reach its reviewer.
+    [[nodiscard]] static bool severitiesStillComing(const Team& team, const ReviewSlot& slot,
+                                                    const QString& requestState);
     // T-40: records the answer of the review bound to `messageId`, with the comment its
-    // findings left on the pull request when it was reviewed there.
-    void recordReview(const QString& reviewerSession, const QString& messageId, const QString& text,
-                      bool noFindings, const QString& failure,
-                      const std::optional<ReviewComment>& comment);
+    // findings left on the pull request when it was reviewed there. A verdict without readable
+    // severities is kept and its reviewer asked for them once; that answer records it.
+    void recordReview(const QString& reviewerSession, const QString& messageId,
+                      const QString& reply, bool replyNoFindings, const QString& replyFailure,
+                      const std::optional<ReviewComment>& replyComment);
     // The rounds a task in review has: those of the team when it entered review.
     [[nodiscard]] static int roundLimit(const Team& team, const Task& task);
     // Restarts the quiet period of the team's digest.
@@ -1199,6 +1232,8 @@ class TeamCoordinator : public QObject {
     bool deferSending_{false};
     bool outboxScheduled_{false};
     QSet<QString> outboxBackoff_;
+    // What each assignment in the outbox is to add, by entry; nothing until the host answered.
+    QHash<QString, std::optional<QString>> outboxPrepared_;
     QSet<qint64> planningMergeSubmissions_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};

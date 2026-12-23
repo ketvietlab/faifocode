@@ -399,7 +399,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   There is no Worktrees page (ADR 0111): worktrees are created for a
   conversation, from New conversation or the repository picker's Create
   worktree… card, which moves that conversation to the new worktree, and
-  switched from inside the conversation.
+  switched from inside the conversation. Set up or test… runs the commands of
+  `.faifocode/worktree.yaml` on the worktree's base branch, here or on a Runner,
+  after a person approves them once for the repository; the worktree of each new
+  team task is then set up by itself on this machine ([guide](worktree-setup.md)).
+  Local commands have the account's access, without a sandbox. It has offline
+  fixture tests; it has not run on a hosted Runner pool, and it is not offered in
+  remote-machine windows or on Windows machines.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one
   card per phone and per Linux machine, kit badge metrics, inset activity
   separators and the kit empty state and avatar. Its phone pairing dialog shows
@@ -1326,6 +1332,11 @@ warning. It is a standalone CMake project, not part of the Lite or Pro build.
 FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
+
+FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
+focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
+Titles are not saved yet (#613). Active process and Arguments in a title come from shell
+integration (#602).
 
 Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
 Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,

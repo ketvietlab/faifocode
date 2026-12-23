@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -28,7 +29,11 @@ QJsonObject findingJson(const Finding& f) {
             {"receipt", f.receipt},
             {"at", f.at}};
 }
-std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
+QString digest(const QString& text) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+std::optional<Finding> finding(const QJsonObject& j, bool persisted, const QString& review) {
     const QSet<QString> input{"id",       "severity",   "impact",        "scope",
                               "evidence", "close_when", "mandatory_rule"};
     const QSet<QString> resolution{"status",  "actor", "reason", "owner", "resolved_revision",
@@ -43,6 +48,16 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
     f.scope = j.value("scope").toString();
     f.evidence = j.value("evidence").toString();
     f.closeWhen = j.value("close_when").toString();
+    if (!persisted) {
+        // A reviewer writes its ids and grades in either case ("M1", "P2").
+        for (QString* field : {&f.id, &f.severity, &f.impact, &f.scope})
+            *field = field->toLower();
+        if (j.contains("evidence") && !j.value("evidence").isString())
+            return std::nullopt;
+        // A reviewer has no digest at hand; the daemon makes the reference and keeps no text.
+        if (!risk::evidenceId(f.evidence))
+            f.evidence = digest(f.evidence.isEmpty() ? review : f.evidence);
+    }
     if (!code(f.id) || !code(f.closeWhen) || !risk::evidenceId(f.evidence) ||
         !oneOf(f.severity, {"p0", "p1", "p2", "nit", "unknown"}) ||
         !oneOf(f.impact, {"requirement", "required_check", "behavior", "preference", "unknown"}) ||
@@ -96,7 +111,8 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
         return std::nullopt;
     return f;
 }
-std::optional<QList<Finding>> findings(const QJsonValue& value, bool persisted) {
+std::optional<QList<Finding>> findings(const QJsonValue& value, bool persisted,
+                                       const QString& review = {}) {
     if (!value.isArray() || value.toArray().size() > 32)
         return std::nullopt;
     QList<Finding> result;
@@ -104,7 +120,7 @@ std::optional<QList<Finding>> findings(const QJsonValue& value, bool persisted) 
     for (const auto& item : value.toArray()) {
         if (!item.isObject())
             return std::nullopt;
-        auto f = finding(item.toObject(), persisted);
+        auto f = finding(item.toObject(), persisted, review);
         if (!f || ids.contains(f->id))
             return std::nullopt;
         ids.insert(f->id);
@@ -141,26 +157,27 @@ bool minor(const Finding& f) {
     return (f.severity == "p2" || f.severity == "nit") && !f.mandatoryRule &&
            (f.impact == "behavior" || f.impact == "preference");
 }
+bool developerFixable(const Record& record) {
+    return !record.legacy &&
+           std::all_of(record.findings.cbegin(), record.findings.cend(), leaderAcceptable) &&
+           std::any_of(record.findings.cbegin(), record.findings.cend(),
+                       [](const Finding& f) { return f.status == "open"; });
+}
 std::optional<Record> developerFixes(const Record& record, const QString& head,
                                      const QString& actor, const QString& at) {
-    if (record.legacy || record.findings.isEmpty() || !revision(head) || head == record.revision ||
-        actor.isEmpty())
+    if (!developerFixable(record) || !revision(head) || head == record.revision || actor.isEmpty())
         return std::nullopt;
     Record result = record;
-    bool fixed = false;
     for (Finding& f : result.findings) {
-        if (!leaderAcceptable(f))
-            return std::nullopt;
-        if (!blocks(f) || f.status != "open")
+        if (f.status != "open")
             continue;
         f.status = QStringLiteral("fixed_by_developer");
         f.actor = actor;
         f.resolvedRevision = head;
         f.receipt.clear();
         f.at = at;
-        fixed = true;
     }
-    if (!fixed || blocks(result))
+    if (blocks(result))
         return std::nullopt;
     return fromJson(toJson(result));
 }
@@ -239,10 +256,10 @@ std::optional<Record> fromJson(const QJsonValue& value) {
     r.findings = *rows;
     return r;
 }
-std::optional<QList<Finding>> report(const QJsonObject& j) {
+std::optional<QList<Finding>> report(const QJsonObject& j, const QString& review) {
     if (j.size() != 2 || (!j.value("version").isDouble() || j.value("version").toDouble() != 1))
         return std::nullopt;
-    return findings(j.value("findings"), false);
+    return findings(j.value("findings"), false, review);
 }
 std::optional<Record> reply(const QString& text, const QString& head, const QString& reviewer,
                             const int round, const bool findingsVerdict) {
@@ -264,7 +281,7 @@ std::optional<Record> reply(const QString& text, const QString& head, const QStr
         text.mid(begin + marker.size(), end - begin - marker.size()).toUtf8(), &error);
     if (error.error != QJsonParseError::NoError || !doc.isObject())
         return result;
-    const auto rows = report(doc.object());
+    const auto rows = report(doc.object(), text);
     if (!rows || (findingsVerdict && rows->isEmpty()))
         return result;
     result.legacy = false;

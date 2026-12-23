@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal/TerminalTitle.h"
 #include "terminal_app/panes/TerminalPaneTree.h"
 
 #include <QHash>
@@ -51,6 +52,11 @@ class TerminalPaneArea final : public QWidget {
     bool closePane(TerminalTab* pane);
     void setZoomed(bool zoomed);
 
+    // How the user named the tab. Every pane gets it, also one split later, so the name stays
+    // whichever pane has the focus.
+    [[nodiscard]] const TerminalTitleSettings& titleSettings() const { return titleSettings_; }
+    void setTitleSettings(const TerminalTitleSettings& settings);
+
   signals:
     void focusedPaneChanged(faifocode::TerminalTab* pane);
     // Panes were added or removed, or the zoom changed.
@@ -75,6 +81,7 @@ class TerminalPaneArea final : public QWidget {
 
     Hooks hooks_;
     TerminalPaneTree tree_;
+    TerminalTitleSettings titleSettings_;
     QHash<int, TerminalTab*> panes_;
     QList<DividerHandle*> handles_;
 };

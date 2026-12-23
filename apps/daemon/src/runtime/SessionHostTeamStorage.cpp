@@ -2,6 +2,7 @@
 // session runtime. Measuring and git run off the event loop; the requests are served only to
 // the desktop (handleCommand refuses team.* from any other client).
 #include "runtime/ApprovalBroker.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamWorktreeRemoval.h"
 #include "teams/TeamCompletionPolicy.h"
@@ -67,12 +68,15 @@ void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QSt
 
 void SessionHost::removeTeamWorktree(const QString& repository, const QString& worktree,
                                      const QJsonObject& verified, teams::RemovalDone done) {
+    const QString canonical = QFileInfo(worktree).canonicalFilePath();
+    const QString key = QDir::cleanPath(canonical.isEmpty() ? worktree : canonical);
+    // A setup that only waits for the user's answer keeps the conversation from being idle.
+    if (managedTasks_)
+        managedTasks_->dropSetupQuestion(key);
     if (workspaceWorktreeRemovalPending(worktree) || !conversationRunningIn(worktree).isEmpty()) {
         done(QStringLiteral("The worktree is busy before Git removal."));
         return;
     }
-    const QString canonical = QFileInfo(worktree).canonicalFilePath();
-    const QString key = QDir::cleanPath(canonical.isEmpty() ? worktree : canonical);
     workspaceWorktreesBeingRemoved_.insert(key);
     faifocode::git::VerifiedMergedHead merged{verified.value("accepted_branch").toString(),
                                               verified.value("accepted_head").toString()};
@@ -82,13 +86,22 @@ void SessionHost::removeTeamWorktree(const QString& repository, const QString& w
             return !origin.isEmpty() && teams::completion::repositoryId(url) == origin;
         };
     }
-    team_git::removeInBackground(
-        teamWorktreeRemovals_, this, repository, worktree,
-        [this, key, done = std::move(done)](const QString& error) {
-            workspaceWorktreesBeingRemoved_.remove(key);
-            done(error);
-        },
-        verified.value("identity").toString(), merged, verified.value("reconcile_only").toBool());
+    // Reserved above, so no setup starts there now; one that runs ends before its files go.
+    auto remove = [this, key, repository, worktree, merged, done = std::move(done),
+                   identity = verified.value("identity").toString(),
+                   reconcileOnly = verified.value("reconcile_only").toBool()] {
+        team_git::removeInBackground(
+            teamWorktreeRemovals_, this, repository, worktree,
+            [this, key, done](const QString& error) {
+                workspaceWorktreesBeingRemoved_.remove(key);
+                done(error);
+            },
+            identity, merged, reconcileOnly);
+    };
+    if (managedTasks_)
+        managedTasks_->endSetup(key, std::move(remove));
+    else
+        remove();
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {
@@ -97,11 +110,13 @@ QString SessionHost::conversationRunningIn(const QString& path) const {
         const QString where = QDir::cleanPath(session.stored.worktreePath);
         if (where != folder && !where.startsWith(folder + QLatin1Char('/')))
             continue;
-        const bool approvals =
-            !approvals_->pendingPage(session.stored.id, session.stored.generation)
-                 .value(QStringLiteral("pending_approvals"))
-                 .toArray()
-                 .isEmpty();
+        // The question of a setup that waits is dropped with the worktree: it holds nothing up.
+        const qsizetype setupQuestions =
+            managedTasks_ && managedTasks_->setupAsks(session.stored.id, where) ? 1 : 0;
+        const bool approvals = approvals_->pendingPage(session.stored.id, session.stored.generation)
+                                   .value(QStringLiteral("pending_approvals"))
+                                   .toArray()
+                                   .size() > setupQuestions;
         const QString busy = teams::storage::busy(
             session.stored.state, agentConversationOf(session).idle && !session.startingTurn,
             approvals);

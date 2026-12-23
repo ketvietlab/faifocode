@@ -360,14 +360,38 @@ class TeamReviewPolicyTest final : public QObject {
         for (const QString& key : finding().keys()) {
             auto f = finding();
             f.remove(key);
-            QVERIFY2(!review_policy::report(report(f)), qPrintable(key));
+            // The daemon makes the evidence reference when the reviewer gives none.
+            QVERIFY2(review_policy::report(report(f)).has_value() == (key == "evidence"),
+                     qPrintable(key));
         }
         auto f = finding();
         f["status"] = "deferred";
         QVERIFY(!review_policy::report(report(f)));
+        // Text given as evidence is kept as its digest only.
         f = finding();
-        f["evidence"] = "raw output or a credential-bearing URL";
+        const QString raw = "raw output or a credential-bearing URL";
+        f["evidence"] = raw;
+        const auto digested = review_policy::report(report(f));
+        QVERIFY(digested);
+        QVERIFY(risk::evidenceId(digested->first().evidence));
+        QVERIFY(!digested->first().evidence.contains("credential"));
+        f["evidence"] = 7;
         QVERIFY(!review_policy::report(report(f)));
+        // A stored record is the daemon's own and still needs the digest.
+        QJsonObject stored = review_policy::toJson(
+            review_policy::Record{QString(40, 'a'), "reviewer", 1, false, *digested});
+        QVERIFY(!review_policy::fromJson(stored)->legacy);
+        QJsonObject row = stored["findings"].toArray().first().toObject();
+        row["evidence"] = raw;
+        stored["findings"] = QJsonArray{row};
+        const auto refused = review_policy::fromJson(stored);
+        QVERIFY(!refused || refused->legacy);
+        // Ids and grades are read in either case.
+        f = finding();
+        f["severity"] = "P2";
+        const auto upper = review_policy::report(report(f));
+        QVERIFY(upper);
+        QCOMPARE(upper->first().severity, QStringLiteral("p2"));
         auto j = report(finding());
         j["findings"] = QJsonArray{finding(), finding()};
         QVERIFY(!review_policy::report(j));

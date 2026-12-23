@@ -31,6 +31,8 @@ class TerminalSession final : public QObject {
 
     [[nodiscard]] bool isRunning() const noexcept;
     [[nodiscard]] QString shellPath() const;
+    // The device the shell runs on, such as /dev/ttys012; empty when no shell runs.
+    [[nodiscard]] QString terminalDevice() const;
     [[nodiscard]] int rows() const noexcept;
     [[nodiscard]] int columns() const noexcept;
     [[nodiscard]] int historyLineCount() const noexcept;
@@ -136,6 +138,7 @@ class TerminalSession final : public QObject {
     void historyTrimmed(int lineCount);
     void alternateScreenChanged(bool enabled);
     void titleChanged(const QString& title);
+    void sizeChanged(int rows, int columns);
     void bellRequested();
     void statusMessageRequested(const QString& message);
     void started();
