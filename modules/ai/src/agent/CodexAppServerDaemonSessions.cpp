@@ -150,10 +150,11 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
     }
     requestDaemon(
         type, payload, id, found->generation,
-        [this, id, callback = std::move(callback)](const QJsonObject& result,
-                                                   const QString& error) {
+        // A setup is about a worktree and never moves the conversation.
+        [this, id, moves = !type.startsWith("session.setup."),
+         callback = std::move(callback)](const QJsonObject& result, const QString& error) {
             auto it = daemonSessions_.find(id);
-            if (error.isEmpty() && it != daemonSessions_.end() &&
+            if (moves && error.isEmpty() && it != daemonSessions_.end() &&
                 result.contains("context_revision")) {
                 if (result.value("context_revision").toInteger() < it->contextRevision) {
                     callback({}, "The conversation context changed. Refresh the picker.");

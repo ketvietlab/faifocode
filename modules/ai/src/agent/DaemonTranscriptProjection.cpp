@@ -280,6 +280,8 @@ QString agentMessageStateText(const QJsonObject& data) {
     }
     if (kind == "background_wake_failed")
         return QStringLiteral("The job ended, but its follow-up turn could not start.");
+    if (kind == "worktree_setup")
+        return data.value("body").toString();
 
     const QString peer = QStringLiteral("@agent/") + data.value("peer_number").toString();
     const QString state = data.value("state").toString();
@@ -413,8 +415,9 @@ QVariantMap agentMessageNotice(const QJsonObject& data, const QString& itemId) {
             agentMessageStateText(data), itemId,
             backgroundTaskResultHeading(data.value("background_task_result").toObject()));
     auto entry = providerNoticeMessage(agentMessageStateText(data), itemId,
-                                       kind == "review" ? QStringLiteral("Review")
-                                                        : agentMessageNoticeTitle());
+                                       kind == "review"           ? QStringLiteral("Review")
+                                       : kind == "worktree_setup" ? QStringLiteral("Worktree setup")
+                                                                  : agentMessageNoticeTitle());
     if (data.value("direction").toString() == "incoming" &&
         !data.value("message_id").toString().isEmpty()) {
         entry.insert("subtype", "heldAgentMessage");
