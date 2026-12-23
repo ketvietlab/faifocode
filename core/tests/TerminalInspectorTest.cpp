@@ -3,6 +3,7 @@
 #include "terminal_app/inspector/TerminalInspector.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
+#include "terminal/TerminalView.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/inspector/ProcessListView.h"
 #include "terminal_app/inspector/TerminalProcesses.h"
