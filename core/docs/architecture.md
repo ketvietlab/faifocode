@@ -61,10 +61,17 @@ Qt application shell
   `terminal_core` without colors or fonts of their own types; `TerminalTab`
   takes the profile's launch options and scrollback, and the window draws its
   colors and text because both also depend on the app
-  ([settings](settings.md#faifoterm-profiles)). `SecureKeyboardEntry` there is
-  the only code that calls secure event input: it holds it while the user's
-  choice is on and a terminal window is active, and releases it on every other
-  transition and at quit. The
+  ([settings](settings.md#faifoterm-profiles)). A tab's page is a
+  `TerminalPaneArea` (`src/terminal_app/panes`), which lays out one `TerminalTab`
+  per pane after a `TerminalPaneTree`. The tree has no widgets: it holds the splits
+  with their shares, each pane's folder and profile, and the focused and zoomed
+  pane, and reads and writes itself as versioned JSON, so a saved layout is the
+  tree alone. A pane hidden by a zoom keeps its size and its shell but does not
+  paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
+  tools act on, the focused pane, and `currentTabChanged()` reports another one.
+  `SecureKeyboardEntry` there is the only code that calls secure event input: it
+  holds it while the user's choice is on and a terminal window is active, whichever
+  pane has the focus, and releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

@@ -18,8 +18,11 @@ What the mock owns:
   on `page-bg`, `accent` cursor, `accent-muted` selection, `warning` matches);
 - type: Porto Faifo Mono at 14 px on a 22 px line (the app's actual size),
   Porto Faifo Sans for the chrome; status messages are Két toasts.
-- Secure Keyboard Entry: the item in the application menu, the labelled lock that
-  leads the tab strip's actions while it is on, and the help it opens. The mock
+- split panes (#611): View > Split Right, Split Down, Select Pane and Zoom Pane, and File > Close
+  Pane. The panes themselves are the app's (`core/src/terminal_app/panes`): an accent frame marks the
+  focused one, and while a pane is zoomed the tab strip offers **Show all panes**;
+- Secure Keyboard Entry: the item in the application menu, the labelled lock in
+  the tab strip's actions while it is on, and the help it opens. The mock
   only shows the look and never turns on the system's secure input;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
   selected profile's form and its preview; File > New Window and New Tab list the profiles and
@@ -60,6 +63,7 @@ FaifoTermMock --demo --light --find=Passed --screenshot=find.png
 FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
 FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
+FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
 ```

@@ -6,6 +6,8 @@
 //   --find=<text>                   open Find in terminal with <text>
 //   --secure                        show Secure Keyboard Entry as on (look only)
 //   --app-menu                      draw the application menu into the screenshot
+//   --panes=<2|3>                   split the demo tab
+//   --zoomed                        zoom the focused pane
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
 //   --menu=<name>                   open newWindowMenu, newTabMenu or tabProfileMenu
 //   --settings=<id>                 open Settings on a profile and capture that window
@@ -41,12 +43,12 @@
 
 namespace {
 
-// The demo script lives in resources; the shell needs it on disk.
-QString extractDemoScript() {
+// A demo script lives in resources; the shell needs it on disk.
+QString extractDemoScript(const QString& name = QStringLiteral("demo")) {
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString path = QDir(directory).filePath(QStringLiteral("faifoterm-mock-demo.sh"));
+    const QString path = QDir(directory).filePath(QStringLiteral("faifoterm-mock-%1.sh").arg(name));
     QFile::remove(path);
-    if (!QFile::copy(QStringLiteral(":/demo/demo.sh"), path))
+    if (!QFile::copy(QStringLiteral(":/demo/%1.sh").arg(name), path))
         return {};
     QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return path;
@@ -124,6 +126,11 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption appMenu(
         QStringLiteral("app-menu"),
         QStringLiteral("Draw the application menu into the screenshot."));
+    const QCommandLineOption panes(QStringLiteral("panes"),
+                                   QStringLiteral("Split the demo tab into 2 or 3 panes."),
+                                   QStringLiteral("count"), QStringLiteral("1"));
+    const QCommandLineOption zoomed(QStringLiteral("zoomed"),
+                                    QStringLiteral("Zoom the focused pane."));
     const QCommandLineOption profile(QStringLiteral("profile"),
                                      QStringLiteral("Open the demo tab with profile <id>."),
                                      QStringLiteral("id"));
@@ -138,8 +145,8 @@ int main(int argc, char* argv[]) {
         QStringLiteral("paste-question"),
         QStringLiteral("Ask before a sample paste: lines, control or long."),
         QStringLiteral("case"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, secure, appMenu, profile, menu, settings,
-                       scroll, pasteQuestion, screenshot});
+    parser.addOptions({dark, light, zoom, cwd, demo, find, secure, appMenu, panes, zoomed, profile,
+                       menu, settings, scroll, pasteQuestion, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -175,6 +182,15 @@ int main(int argc, char* argv[]) {
     }
     window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
+    // After the window is laid out: a split needs the size of the pane it halves.
+    QTimer::singleShot(
+        500, window, [window, count = parser.value(panes).toInt(), zoom = parser.isSet(zoomed)] {
+            if (count > 1)
+                window->splitPane(Qt::Horizontal, extractDemoScript(QStringLiteral("server")));
+            if (count > 2)
+                window->splitPane(Qt::Vertical, extractDemoScript(QStringLiteral("log")));
+            window->currentPanes()->setZoomed(zoom);
+        });
     if (parser.isSet(settings))
         ProfilesWindow::showWindow(parser.value(settings));
     if (parser.isSet(menu)) {
