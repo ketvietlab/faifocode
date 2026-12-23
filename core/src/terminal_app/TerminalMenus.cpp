@@ -326,6 +326,8 @@ void TerminalWindow::showSecureEntryHelp() {
             "Screen-control and text-expansion tools cannot type into the terminal while it is "
             "on. Input methods that watch the keyboard, instead of being a macOS input source, "
             "may stop working too.\n\n"
+            "It does not stop AppleScript: apps you allow to control FaifoTerm, under Automation "
+            "in the Privacy & Security settings, can still read it and run commands.\n\n"
             "Turn it on or off with Secure Keyboard Entry in the FaifoTerm menu."));
 }
 

@@ -189,7 +189,7 @@ void TerminalWindow::createSecureEntryIndicator(QWidget* actions) {
     indicator->setIcon(faifo::Icons::icon(QStringLiteral("lock")));
     indicator->setAccessibleName(QStringLiteral("Secure Keyboard Entry is on"));
     indicator->setToolTip(QStringLiteral("Secure Keyboard Entry is on. Other apps cannot read "
-                                         "what you type here or type into the terminal."));
+                                         "what you type here or send it keystrokes."));
     // A click must not take the keyboard from the shell.
     indicator->setFocusPolicy(Qt::TabFocus);
     qobject_cast<QHBoxLayout*>(actions->layout())->insertWidget(0, indicator);
