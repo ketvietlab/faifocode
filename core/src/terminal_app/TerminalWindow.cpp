@@ -5,6 +5,7 @@
 #include "terminal/TerminalView.h"
 #include "terminal/notice/TerminalAttention.h"
 #include "terminal_app/SecureKeyboardEntry.h"
+#include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/inspector/TerminalInspector.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
@@ -56,7 +57,9 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
                                const QString& profileId, SecureKeyboardEntry* secureEntry,
                                QWidget* parent)
-    : QMainWindow(parent), tabs_(new QTabWidget(this)), secureEntry_(secureEntry) {
+    : QMainWindow(parent), tabs_(new QTabWidget(this)),
+      locations_(new TabLocations(tabs_, TabLocations::sharedReader(), this)),
+      secureEntry_(secureEntry) {
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumSize(480, 280);
     resize(920, 580);
@@ -64,7 +67,6 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     tabs_->setDocumentMode(true);
     tabs_->setTabsClosable(true);
     tabs_->setMovable(true);
-    tabs_->setElideMode(Qt::ElideMiddle);
     tabs_->tabBar()->setExpanding(false);
     setCentralWidget(tabs_);
 
@@ -116,6 +118,7 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     static_cast<void>(terminalSchemes()); // Loads the saved scheme before the menus read it.
     createMenus();
     createAttention();
+    createTabMenu();
 
     const QByteArray savedGeometry =
         QSettings().value(QStringLiteral("window/geometry")).toByteArray();
@@ -138,6 +141,12 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
         updateWindowTitle();
         updateZoomAction();
         emit currentTabChanged();
+    });
+    connect(locations_, &TabLocations::labelChanged, this, [this](const QWidget* page) {
+        if (page != tabs_->currentWidget())
+            return;
+        updateWindowTitle();
+        emit currentTabTitleChanged();
     });
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
         if (index < 0) {
@@ -176,6 +185,10 @@ void TerminalWindow::createAttention() {
     connect(attention_, &TerminalAttention::changed, this, [this, hidden] {
         hidden->setAttention(attention_->behindZoomedPane());
         hidden->setVisible(hidden->attention() != Attention::None);
+        for (int index = 0; index < tabs_->count(); ++index) {
+            QWidget* page = tabs_->widget(index);
+            locations_->setNotice(page, attentionText(attention_->onTab(page)));
+        }
     });
 }
 
@@ -246,7 +259,7 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
          }},
         TerminalPaneSpec{directory, profile.id}, tabs_);
     connect(panes, &TerminalPaneArea::focusedPaneChanged, this, [this, panes] {
-        updateTabTitle(tabs_->indexOf(panes));
+        locations_->showPane(panes, panes->focusedPane());
         if (panes != currentPanes())
             return;
         workingDirectory_ = panes->focusedPane()->workingDirectory();
@@ -254,7 +267,11 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
     });
     connect(panes, &TerminalPaneArea::arrangementChanged, this, &TerminalWindow::updateZoomAction);
     connect(panes, &TerminalPaneArea::arrangementChanged, attention_, &TerminalAttention::refresh);
+    connect(panes, &TerminalPaneArea::titleSettingsChanged, this, [this, panes] {
+        locations_->setTitleChosen(panes, panes->titleSettings().isChosen());
+    });
     tabs_->setCurrentIndex(tabs_->addTab(panes, panes->focusedPane()->title()));
+    locations_->showPane(panes, panes->focusedPane());
     workingDirectory_ = panes->focusedPane()->workingDirectory();
     panes->start();
     updateWindowTitle();
@@ -264,11 +281,18 @@ TerminalTab* TerminalWindow::createPane(const TerminalPaneSpec& spec, const QStr
                                         QWidget* parent) {
     auto* pane = new TerminalTab(spec.directory, commandPath, parent);
     applyProfile(pane, TerminalProfileStore::shared().profile(spec.profileId));
-    connect(pane, &TerminalTab::titleChanged, this, [this, pane] {
-        if (const int index = indexOfPane(pane);
-            index >= 0 && panesAt(index)->focusedPane() == pane)
-            updateTabTitle(index);
-    });
+    const auto showTitle = [this, pane] {
+        locations_->setTitle(pane, pane->title(), pane->hasExited());
+    };
+    showTitle();
+    locations_->setDirectory(pane, pane->workingDirectory());
+    connect(pane, &TerminalTab::titleChanged, this, showTitle);
+    // Also when a program had set the very title that says how the shell ended.
+    connect(pane, &TerminalTab::exited, this, showTitle);
+    connect(pane, &TerminalTab::directoryChanged, this,
+            [this, pane](const QString& directory) { locations_->setDirectory(pane, directory); });
+    connect(pane, &TerminalTab::commandFinished, this,
+            [this, pane] { locations_->commandFinished(pane); });
     connect(pane, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
     attention_->watch(pane);
     // Queued: the pane is still reporting its shell's exit, and closing it deletes it.
@@ -365,16 +389,6 @@ void TerminalWindow::showStatus(const QString& message) {
     faifo::Toast::showMessage(this, message);
 }
 
-void TerminalWindow::updateTabTitle(const int index) {
-    if (index < 0)
-        return;
-    const QString title = panesAt(index)->focusedPane()->title();
-    tabs_->setTabText(index, title.left(32));
-    tabs_->setTabToolTip(index, title);
-    if (index == tabs_->currentIndex())
-        updateWindowTitle();
-}
-
 void TerminalWindow::updateZoomAction() {
     const TerminalPaneArea* panes = currentPanes();
     showAllPanes_->setVisible(panes != nullptr && panes->isZoomed());
@@ -383,11 +397,16 @@ void TerminalWindow::updateZoomAction() {
 }
 
 void TerminalWindow::updateWindowTitle() {
-    const TerminalTab* tab = currentTab();
+    const TerminalPaneArea* panes = currentPanes();
     const QString title = !customTitle_.isEmpty() ? customTitle_
-                          : tab == nullptr ? QStringLiteral("FaifoTerm")
-                                           : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
+                          : panes == nullptr
+                              ? QStringLiteral("FaifoTerm")
+                              : QStringLiteral("%1 — FaifoTerm").arg(currentTabTitle());
     setWindowTitle(title);
+}
+
+QString TerminalWindow::currentTabTitle() const {
+    return locations_->label(tabs_->currentWidget()).title;
 }
 
 void TerminalWindow::setCustomTitle(const QString& title) {

@@ -47,6 +47,8 @@ GridLayout {
         if (state === "stopping" && task.terminal_target === "cancelled")
             // A cancelled job's completion wake is suppressed (ADR 0127).
             result.push(["When it ends", "It ends as cancelled; the agent is not woken"]);
+        else if (live && task.on_completion === "notify")
+            result.push(["When it ends", "Its result is shown here; the agent is not woken"]);
         else if (live)
             result.push(["When it ends", "The agent gets its result and continues this conversation"]);
         return result;

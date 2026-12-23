@@ -16,6 +16,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QProcess>
 #include <QSettings>
 #include <QTabBar>
 #include <QTabWidget>
@@ -216,6 +219,45 @@ class TerminalAttentionTest final : public QObject {
         QCOMPARE(onTab(window, 0), Attention::Failed);
         QCOMPARE(onPane(left), Attention::Failed);
         QCOMPARE(notifier_->posted.size(), 1);
+    }
+
+    void aBadgeIsBesideTheLabelAndTheDotOfItsTab() {
+        const QString repository = folder_.filePath(QStringLiteral("harbor"));
+        QVERIFY(QDir().mkpath(repository));
+        QProcess git;
+        git.setWorkingDirectory(repository);
+        git.start(QStringLiteral("git"),
+                  {QStringLiteral("init"), QStringLiteral("--quiet"), QStringLiteral("."),
+                   QStringLiteral("--initial-branch=main")});
+        QVERIFY(git.waitForFinished() && git.exitCode() == 0);
+        QFile file(repository + QStringLiteral("/new.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+
+        TerminalWindow window(repository);
+        TerminalTab* first = window.currentTab();
+        window.addTab(folder_.path());
+        QVERIFY(activate(window));
+        const QTabBar* bar = tabsOf(window)->tabBar();
+        const QString label = QStringLiteral("harbor · main");
+        const QString changed = label + QStringLiteral(", uncommitted changes");
+        QTRY_COMPARE(bar->accessibleTabName(0), changed);
+
+        finish(first, 1);
+        QCOMPARE(onTab(window, 0), Attention::Failed);
+        QCOMPARE(bar->tabText(0), label);
+        QVERIFY(!bar->tabIcon(0).isNull());
+        QCOMPARE(bar->accessibleTabName(0), changed + QStringLiteral(". A command failed"));
+
+        // A new label keeps what the badge says.
+        QVERIFY(file.remove());
+        finish(first, 1);
+        QTRY_COMPARE(bar->accessibleTabName(0), label + QStringLiteral(". A command failed"));
+        QVERIFY(bar->tabIcon(0).isNull());
+        QCOMPARE(onTab(window, 0), Attention::Failed);
+
+        tabsOf(window)->setCurrentIndex(0);
+        QCOMPARE(bar->accessibleTabName(0), label);
     }
 
     void aPaneOfTheOpenTabIsMarkedInPlace() {

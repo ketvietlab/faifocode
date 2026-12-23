@@ -2,6 +2,7 @@
 #include "FakeRelayLink.h"
 #include "control/ControlV2Client.h"
 #include "daemon/FakeSshLink.h"
+#include "remote/LinuxMachines.h"
 #include "remote/LinuxMachinesSection.h"
 #include "remote/RemoteActivitySection.h"
 #include "remote/RemoteConnectionsIntro.h"
@@ -24,8 +25,10 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
+#include <QFile>
 #include <QFontInfo>
 #include <QGridLayout>
 #include <QJsonObject>
@@ -35,6 +38,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSignalSpy>
@@ -44,6 +48,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 
 namespace faifocode::remote {
 // Signs a client in for this process only; nothing reaches the keychain.
@@ -79,6 +84,8 @@ class RemoteControlViewTest final : public QObject {
     void activityWordsFollowTheAudit();
     void activityRowsAreReadableFromTheKeyboardAndScreenReaders();
     void activityDropsRepliesFromBeforeSignOut();
+    void aStatusAfterTheSharedMachinesAreGoneIsShown_data();
+    void aStatusAfterTheSharedMachinesAreGoneIsShown();
 };
 
 // The view reads the account, host pins and daemon socket under the daemon's data directory.
@@ -1069,6 +1076,83 @@ void RemoteControlViewTest::demoSignOutReturnsToSingleAction() {
     QVERIFY(!signOut->isVisible());
     qunsetenv("FAIFOCODE_REMOTE_DEMO");
 #endif
+}
+
+// Takes the sign-in page the daemon names, so that no browser opens.
+class SignInPages final : public QObject {
+    Q_OBJECT
+  public slots:
+    void open(const QUrl& page) { opened.append(page); }
+
+  public:
+    QList<QUrl> opened;
+};
+
+void RemoteControlViewTest::aStatusAfterTheSharedMachinesAreGoneIsShown_data() {
+    QTest::addColumn<bool>("signingIn");
+    QTest::newRow("linked") << false;
+    QTest::newRow("sign-in finished") << true;
+}
+
+// While the app quits, main()'s machine set goes before the windows do. A remote.status that was
+// asked before that and answered after it must not reach for the set.
+void RemoteControlViewTest::aStatusAfterTheSharedMachinesAreGoneIsShown() {
+    QFETCH(const bool, signingIn);
+    const QString status = QStringLiteral("remote.status");
+    const QString socket =
+        QStringLiteral("faifocode-quit-%1").arg(QCoreApplication::applicationPid());
+    remote::ssh::testing::FakeDaemon daemon(socket);
+    QVERIFY2(daemon.server.isListening(), qPrintable(daemon.server.errorString()));
+    QTemporaryDir directory;
+    QFile tokenFile(directory.filePath(QStringLiteral("local.token")));
+    QVERIFY(tokenFile.open(QIODevice::WriteOnly));
+    QVERIFY(tokenFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+    const QByteArray token(remote::ssh::testing::token);
+    QCOMPARE(tokenFile.write(token), token.size());
+    tokenFile.close();
+    const auto previousSocket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+    qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenFile.fileName().toUtf8());
+    SignInPages pages;
+    QDesktopServices::setUrlHandler(QStringLiteral("faifocode-test"), &pages, "open");
+    const auto restore = qScopeGuard([&] {
+        qputenv("FAIFOCODE_DAEMON_SOCKET", previousSocket);
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+        QDesktopServices::unsetUrlHandler(QStringLiteral("faifocode-test"));
+    });
+    daemon.answers.insert(QStringLiteral("remote.sign_in"),
+                          {{"ok", true}, {"authorization_url", "faifocode-test://sign-in"}});
+    if (!signingIn)
+        daemon.heldOperation = status;
+
+    auto shared = std::make_unique<LinuxMachines>();
+    RemoteControlView view;
+    view.linuxMachines()->setMachines(shared.get());
+    QTRY_COMPARE(daemon.requests.count(status), 1); // asked once the daemon is ready
+    if (signingIn) {
+        view.signIn();
+        QTRY_VERIFY(view.signInWaiting_);
+        QCOMPARE(pages.opened.size(), 1);
+        daemon.heldOperation = status;
+        view.refreshStatus();
+    }
+    QTRY_COMPARE(daemon.held.size(), 1);
+
+    shared.reset();
+    QVERIFY(!view.linuxMachines()->machines());
+    daemon.answers.insert(status, {{"ok", true},
+                                   {"configured", true},
+                                   {"machine_id", "this-machine"},
+                                   {"account", QJsonObject{{"display_name", "An Nguyen"}}}});
+    daemon.release();
+    QTRY_VERIFY(view.configured_);
+    QVERIFY(!view.signInWaiting_);
+    QCOMPARE(view.accountName_->text(), QStringLiteral("An Nguyen"));
+    // The section's other readers stand on an empty model, and nothing opens.
+    QVERIFY(view.linuxMachines()->machineIds().isEmpty());
+    QVERIFY(!view.linuxMachines()->model()->backendsAttached());
+    view.linuxMachines()->beginPairing();
+    QVERIFY(!view.findChild<faifo::Dialog*>(QStringLiteral("linuxPairingDialog")));
 }
 
 } // namespace faifocode

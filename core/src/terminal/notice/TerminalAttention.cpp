@@ -184,15 +184,18 @@ void TerminalAttention::show() {
     emit changed();
 }
 
-void TerminalAttention::showOnTab(const int index) {
-    QWidget* page = tabs_->widget(index);
+Attention TerminalAttention::onTab(QWidget* page) const {
     Attention greatest = Attention::None;
-    if (!isLookedAt(page))
+    if (tabs_ && !isLookedAt(page))
         for (const TerminalTab* pane : hooks_.panes(page))
             if (const auto watched = watched_.constFind(pane);
                 watched != watched_.cend() && !watched->seenWithTab)
                 greatest = std::max(greatest, watched->attention);
+    return greatest;
+}
 
+void TerminalAttention::showOnTab(const int index) {
+    const Attention greatest = onTab(tabs_->widget(index));
     QTabBar* bar = tabs_->tabBar();
     auto* badge = dynamic_cast<AttentionBadge*>(bar->tabButton(index, QTabBar::LeftSide));
     if (greatest == Attention::None) {

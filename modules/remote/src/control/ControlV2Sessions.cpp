@@ -267,6 +267,7 @@ void ControlV2Client::prepareCommand(const QJsonObject& intent, const QJsonObjec
                                          "session.configuration.read",
                                          "session.configuration.apply",
                                          "session.pending_approvals",
+                                         "session.media.read",
                                          "session.execution_policy.apply",
                                          "session.mode.apply",
                                          "workspace.files.tree",

@@ -104,6 +104,12 @@ class MachineBackend : public QObject {
                                 const QString& questionId, const QJsonObject& resolution,
                                 Callback callback) = 0;
 
+    // One image of the transcript as a bounded preview: the session.media.read payload, which
+    // names a media reference or a path relative to the conversation's worktree. A refusal
+    // keeps the host's `error_code` in the result.
+    virtual void readMedia(const QString& sessionId, qint64 generation, const QJsonObject& request,
+                           Callback callback) = 0;
+
     // Whether this route carries `feature` now (a daemon names its features in the hello, so a
     // route that is not Connected may not know yet). The default carries none.
     [[nodiscard]] virtual bool supports(Feature feature) const {

@@ -12,19 +12,70 @@
 #include <QJsonArray>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
+// Ends a job that got its turn and starts nothing. A refusal is the user's own decision, or about
+// a worktree that is gone, so it wakes nobody.
+void ManagedTaskRuntime::failBeforeLaunch(const QString& id, const QString& reason) {
+    BackgroundTaskChange failed;
+    failed.state = "failed";
+    failed.reason = reason;
+    failed.neverLaunched = true;
+    if (reason != "spawn_failed")
+        failed.suppressReason = reason;
+    apply(id, failed);
+}
+
 void ManagedTaskRuntime::startProcess(const QString& id) {
     const auto live = live_.value(id);
     if (!live)
         return;
-    const auto path = directory_ + '/' + id;
-    const auto failBeforeLaunch = [&](const QString& reason) {
-        BackgroundTaskChange failed;
-        failed.state = "failed";
-        failed.reason = reason;
-        failed.neverLaunched = true;
-        apply(id, failed);
+    if (const auto problem = launchCheck_ ? launchCheck_(live->record) : QString();
+        !problem.isEmpty()) {
+        failBeforeLaunch(id, problem);
+        return;
+    }
+    const QPointer<ManagedTaskRuntime> guard(this);
+    const auto answer = [guard, id](const Launch launch) {
+        if (guard)
+            guard->launchAnswered(id, launch);
     };
+    if (!launchGate_ || !launchGate_(live->record, answer))
+        launchProcess(id);
+}
+
+void ManagedTaskRuntime::launchAnswered(const QString& id, const Launch answer) {
+    const auto live = live_.value(id);
+    // Stopped, or out of time, while the answer was on its way.
+    if (!live || live->record.value("state") != "starting" || live->executor ||
+        !live->record.value("execution_identity").toObject().isEmpty())
+        return;
+    if (answer == Launch::Start) {
+        launchProcess(id);
+        return;
+    }
+    if (answer == Launch::Refuse) {
+        failBeforeLaunch(id, "permission_denied");
+    } else {
+        const auto released =
+            ledger_.releaseUnlaunched(id, live->record.value("revision").toInteger());
+        if (released.value("ok").toBool()) {
+            live->record = released.value("task").toObject();
+            publish(id);
+            permission_(live->record, live->execution);
+        } else {
+            failBeforeLaunch(id, "spawn_failed");
+        }
+    }
+    pump(); // the slot is free for the next one
+}
+
+void ManagedTaskRuntime::launchProcess(const QString& id) {
+    const auto live = live_.value(id);
+    if (!live)
+        return;
+    const auto path = directory_ + '/' + id;
 #ifdef Q_OS_WIN
     // POSIX permission bits do nothing here; the executor refuses a directory others can reach.
     const bool created = QDir().mkdir(path) && remote::restrictToCurrentUser(path, true);
@@ -34,7 +85,7 @@ void ManagedTaskRuntime::startProcess(const QString& id) {
         QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
 #endif
     if (!created) {
-        failBeforeLaunch("spawn_failed");
+        failBeforeLaunch(id, "spawn_failed");
         return;
     }
     const auto lease = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -51,9 +102,18 @@ void ManagedTaskRuntime::startProcess(const QString& id) {
     auto* client = new executor::NativeJobClient(executor_, path, id, lease, this);
     live->executor = client;
     client->setRecoveryIdentity(identity);
-    const auto remaining = live->record.value("created_at").toInteger() +
-                           live->record.value("timeout_ms").toInteger() -
-                           QDateTime::currentMSecsSinceEpoch();
+    auto remaining = live->record.value("created_at").toInteger() +
+                     live->record.value("timeout_ms").toInteger() -
+                     QDateTime::currentMSecsSinceEpoch();
+    // A worktree setup may wait long for its turn; the time it may run is its own.
+    if (const auto limit = live->record.value("execution")
+                               .toObject()
+                               .value("worktree_setup")
+                               .toObject()
+                               .value("run_timeout_ms")
+                               .toInteger();
+        limit > 0)
+        remaining = std::min(remaining, limit);
     if (remaining <= 0) {
         live->executor = nullptr;
         client->deleteLater();
@@ -83,7 +143,7 @@ void ManagedTaskRuntime::startProcess(const QString& id) {
         live->executor = nullptr;
         client->deleteLater();
         // start() returns false only before it successfully launches a supervisor.
-        failBeforeLaunch("spawn_failed");
+        failBeforeLaunch(id, "spawn_failed");
     }
     // The executor owns the launch spec now; the journal keeps only approved metadata/hash.
     live->execution = {};

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "MockLocations.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include <QMainWindow>
@@ -42,6 +43,8 @@ class TerminalMockWindow final : public QMainWindow {
     // An empty profile id opens the default profile.
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
+    // Labels the newest tab with a made-up location instead of its shell's title.
+    void showLocation(const MockLocation& location);
     // Splits the focused pane; the new one runs `commandPath`.
     void splitPane(Qt::Orientation orientation, const QString& commandPath = {});
     // The focused pane of the current tab: what the menus act on.
@@ -75,6 +78,8 @@ class TerminalMockWindow final : public QMainWindow {
     void closePane();
     // Lists the profiles after the menu's own entries, again whenever they change.
     template <typename Chosen> void listProfiles(QMenu* menu, bool markCurrent, Chosen chosen);
+    void listWorktrees(QMenu* menu);
+    [[nodiscard]] QMenu* createTabMenu();
     void closeTab(int index);
     void activateAdjacentTab(int delta);
     void changeFontSize(int delta);

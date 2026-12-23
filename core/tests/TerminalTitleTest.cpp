@@ -40,6 +40,21 @@ class TerminalTitleTest final : public QObject {
         QCOMPARE(terminalTitle(settings, source), QStringLiteral("API server — 120 × 32"));
     }
 
+    // What a tab may show in place of the title depends on this.
+    void knowsWhetherTheUserChose() {
+        TerminalTitleSettings settings;
+        QVERIFY(!settings.isChosen());
+        settings.customTitle = QStringLiteral(" \u202E ");
+        QVERIFY(!settings.isChosen());
+        settings.customTitle = QStringLiteral("API server");
+        QVERIFY(settings.isChosen());
+        settings = {};
+        settings.parts |= TerminalTitlePart::Dimensions;
+        QVERIFY(settings.isChosen());
+        settings.parts = {};
+        QVERIFY(settings.isChosen());
+    }
+
     void showsTheChosenPartsInOrder() {
         using enum TerminalTitlePart;
         const QString command = QStringLiteral("/usr/local/bin/npm run dev");
@@ -80,6 +95,8 @@ class TerminalTitleTest final : public QObject {
         QCOMPARE(terminalTitleText(QStringLiteral("a\x1b]0;b\n\tc\u202Ed\u0007")),
                  QStringLiteral("a ]0;b cd"));
         QCOMPARE(terminalTitleText(QString(5000, QLatin1Char('x'))).size(), 120);
+        // A path keeps its spaces and its length.
+        QCOMPARE(terminalDrawableText(QStringLiteral("/a  b\n\u202Ec")), QStringLiteral("/a  b c"));
         const QString emoji = QString::fromUtf8("😀");
         QCOMPARE(terminalTitleText(QStringLiteral("x") + emoji, 2), QStringLiteral("x"));
         // Tag characters draw nothing and lie outside the first plane.

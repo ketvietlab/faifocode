@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerTrash.h"
+#include "workspace/ReadOnlyWorkspaceFileAccess.h"
 
 #include "core/PathLinks.h"
 
@@ -62,6 +63,21 @@ OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
         if (!canonical.isEmpty() && !roots_.contains(canonical))
             roots_.append(canonical);
     }
+}
+
+// Every folder below the root is opened in turn without following a link (on Windows each is
+// checked just before the file is opened), so a link put in the way after `target` was resolved is
+// refused.
+bool OwnerWorkspaceFiles::openRegular(const QString& target, QFile* file) const {
+    // Checkouts nest; the outermost leaves no folder on the way unexamined.
+    QString outermost;
+    for (const auto& root : roots_)
+        if (inside(target, root) && (outermost.isEmpty() || root.size() < outermost.size()))
+            outermost = root;
+    qint64 size = 0;
+    return !outermost.isEmpty() &&
+           workspace_file_access::openBeneath(outermost, target.mid(outermost.size()), file,
+                                              &size) == workspace_file_access::OpenResult::Opened;
 }
 
 bool OwnerWorkspaceFiles::rootInPlace(const QString& root) {
@@ -158,7 +174,10 @@ QJsonObject OwnerWorkspaceFiles::list(const QString& path) const {
 }
 
 QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
-    const QFileInfo entry(path);
+    const QString target = resolvedInside(path);
+    if (target.isEmpty())
+        return outsideWorkspace();
+    const QFileInfo entry(target);
     if (!entry.exists())
         return {{"ok", true}, {"exists", false}};
     QJsonObject result{{"ok", true},
@@ -166,25 +185,25 @@ QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
                        {"directory", entry.isDir()},
                        {"size", entry.isDir() ? 0 : entry.size()}};
     if (entry.isFile() && entry.size() <= maximumFileBytes) {
-        QFile file(path);
-        if (file.open(QIODevice::ReadOnly))
+        QFile file;
+        if (openRegular(target, &file))
             result.insert("sha256", sha256(file.readAll()));
     }
     return result;
 }
 
 QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
-    QFile file(path);
     if (!QFileInfo(path).isFile())
         return failed("not_found", "The file no longer exists.");
-    if (file.size() > maximumFileBytes)
-        return failed("too_large", QStringLiteral("Files larger than %1 KiB do not open from a "
-                                                  "Linux machine yet.")
-                                       .arg(maximumFileBytes / 1024));
-    if (!file.open(QIODevice::ReadOnly))
-        return failed("unreadable", file.errorString());
-    const QByteArray bytes = file.read(maximumFileBytes + 1);
-    if (bytes.size() > maximumFileBytes)
+    QFile file;
+    if (!openRegular(resolvedInside(path), &file))
+        return failed("unreadable", "The file could not be read.");
+    if (file.size() > maximumPartBytes)
+        return failed("too_large", QStringLiteral("Files larger than %1 KiB open from a Linux "
+                                                  "machine only in an updated FaifoCode.")
+                                       .arg(maximumPartBytes / 1024));
+    const QByteArray bytes = file.read(maximumPartBytes + 1);
+    if (bytes.size() > maximumPartBytes)
         return failed("too_large", "The file grew past the size limit while it was read.");
     return {{"ok", true},
             {"content_base64", QString::fromLatin1(bytes.toBase64())},
@@ -194,24 +213,35 @@ QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
 QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& payload) const {
     const QByteArray bytes =
         QByteArray::fromBase64(payload.value("content_base64").toString().toLatin1());
-    if (bytes.size() > maximumFileBytes)
-        return failed("too_large", "The file is too large to save on a Linux machine yet.");
-    const QFileInfo entry(path);
+    if (bytes.size() > maximumPartBytes)
+        return failed("too_large", "The file is too large to save in one part.");
+    return replace(path, bytes, payload);
+}
+
+QJsonObject OwnerWorkspaceFiles::replace(const QString& path, const QByteArray& bytes,
+                                         const QJsonObject& request) const {
+    // Written where the links lead now, so one changed after this is not followed at the end.
+    const QString target = resolvedInside(path);
+    if (target.isEmpty())
+        return outsideWorkspace();
+    const QFileInfo entry(target);
     if (entry.isDir())
         return failed("is_directory", "A folder has this name.");
     // Qt takes a Windows shortcut for a symlink, and saving would replace the file it names.
-    if (QFileInfo(resolved(path)).isShortcut())
+    if (entry.isShortcut())
         return failed("unwritable", "A Windows shortcut cannot be saved from here.");
-    if (payload.value("create_only").toBool() && entry.exists())
+    if (entry.exists() && !entry.isFile())
+        return failed("not_a_file", "A pipe or a device has this name, so it was not saved.");
+    if (request.value("create_only").toBool() && entry.exists())
         return failed("exists", "An item with this name already exists.");
-    if (payload.contains("expected_sha256")) {
+    if (request.contains("expected_sha256")) {
         // Saving over what someone else wrote since the editor read the file loses their work.
-        QFile current(path);
-        const bool readable = current.open(QIODevice::ReadOnly);
-        if (!readable || sha256(current.readAll()) != payload.value("expected_sha256").toString())
+        QFile current;
+        const bool readable = openRegular(target, &current) && current.size() <= maximumFileBytes;
+        if (!readable || sha256(current.readAll()) != request.value("expected_sha256").toString())
             return failed("conflict", "The file changed on the machine after it was opened.");
     }
-    QSaveFile file(path);
+    QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
         return failed("unwritable", file.errorString());
     return {{"ok", true}, {"sha256", sha256(bytes)}};

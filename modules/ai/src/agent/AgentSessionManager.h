@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -42,7 +44,7 @@ class AgentSessionManager final : public QObject {
     // ADR 0144: the conversations of a machine reached over SSH. Paths are that host's: they are
     // normalized lexically and never resolved or checked on this computer; whether a worktree
     // still exists is the host daemon's to say. Set before the first activation.
-    void setRemoteHost(bool remote) { remoteHost_ = remote; }
+    void setRemoteHost(bool remote);
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
     // How long a message waits, once its images arrived, for what it still needs to know from the
     // machine. Exposed for tests.
@@ -184,6 +186,11 @@ class AgentSessionManager final : public QObject {
     void executionContextChanged(const QString& path, const QString& conversation,
                                  const QString& branch, const QString& executionPath,
                                  qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine is asked where to.
+    void executionContextMoved(const QString& path, const QString& conversation, qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine could not say where to.
+    void executionContextUnavailable(const QString& path, const QString& conversation,
+                                     qint64 revision, const QString& errorCode);
     void modelsLoaded(const QVariantList& models);
     void messagesReset(const QString& worktreePath, const QVariantList& messages);
     void messagesPrepended(const QString& worktreePath, const QVariantList& messages);
@@ -493,6 +500,9 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QString normalizedPath(const QString& path) const;
     // A path on This Mac, canonical; normalizedPath() for a remote host is lexical only.
     [[nodiscard]] static QString localPath(const QString& path);
+    [[nodiscard]] mcp_media::Machine rowMachine() const noexcept {
+        return remoteHost_ ? mcp_media::Machine::Other : mcp_media::Machine::This;
+    }
     bool remoteHost_{false};
 
     CodexAppServer* server_{nullptr};

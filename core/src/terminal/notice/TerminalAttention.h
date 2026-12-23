@@ -43,6 +43,8 @@ class TerminalAttention final : public QObject {
     void refresh();
     // What the panes that the current tab hides behind a zoomed one ask for.
     [[nodiscard]] Attention behindZoomedPane() const;
+    // What the badge on the tab of `page` shows.
+    [[nodiscard]] Attention onTab(QWidget* page) const;
 
   signals:
     void changed();

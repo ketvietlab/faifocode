@@ -27,19 +27,26 @@ Command splitCommand(const QString& line) {
 
 } // namespace
 
-QString terminalTitleText(const QString& text, const int limit) {
-    QString line;
-    // Anything past this cannot survive the limit in practice, and a program can send a lot.
-    const QString start = text.left(limit * 8);
-    line.reserve(start.size());
-    for (const char32_t character : start.toUcs4()) {
+bool TerminalTitleSettings::isChosen() const {
+    return parts != TerminalTitleSettings().parts || !terminalTitleText(customTitle).isEmpty();
+}
+
+QString terminalDrawableText(const QString& text) {
+    QString drawable;
+    drawable.reserve(text.size());
+    for (const char32_t character : text.toUcs4()) {
         const QChar::Category category = QChar::category(character);
         if (QChar::isSpace(character) || category == QChar::Other_Control)
-            line.append(QLatin1Char(' '));
+            drawable.append(QLatin1Char(' '));
         else if (category != QChar::Other_Format)
-            line.append(QChar::fromUcs4(character));
+            drawable.append(QChar::fromUcs4(character));
     }
-    line = line.simplified().left(limit);
+    return drawable;
+}
+
+QString terminalTitleText(const QString& text, const int limit) {
+    // Anything past this cannot survive the limit in practice, and a program can send a lot.
+    QString line = terminalDrawableText(text.left(limit * 8)).simplified().left(limit);
     if (!line.isEmpty() && line.back().isHighSurrogate())
         line.chop(1);
     return line;

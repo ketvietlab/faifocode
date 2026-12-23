@@ -53,9 +53,10 @@ class OwnerWorkspaceWatch final : public QObject {
     [[nodiscard]] int watchedDirectories() const;
 
     // The window reads an entry first and asks to watch it later, however slow the connection is.
-    // The connection's fs.read and fs.list are therefore remembered with the state the entry had
-    // before it was read, and compared once it is watched.
-    [[nodiscard]] static bool reads(const QString& type);
+    // The connection's fs.read, fs.read_part and fs.list are therefore remembered with the state
+    // the entry had before it was read, and compared once it is watched. A part that asks for a
+    // length only samples the file to tell its type, so what a tab holds is not from it.
+    [[nodiscard]] static bool reads(const QString& type, const QJsonObject& payload);
     // Empty when there is no such entry.
     [[nodiscard]] static QByteArray entryState(const QString& path);
     void rememberRead(const QString& path, const QByteArray& state);

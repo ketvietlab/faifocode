@@ -36,6 +36,7 @@ class FakeRelayBackend final : public remote::MachineBackend {
     void pendingApprovals(const QString&, qint64, const QString&, Callback) override {}
     void resolveApproval(const QString&, qint64, const QString&, const QJsonObject&,
                          Callback) override {}
+    void readMedia(const QString&, qint64, const QJsonObject&, Callback) override {}
     void answerQuestion(const QString&, qint64, const QString&, const QJsonObject&,
                         Callback) override {}
 

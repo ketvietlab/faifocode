@@ -194,6 +194,7 @@ void TerminalPaneArea::setTitleSettings(const TerminalTitleSettings& settings) {
     titleSettings_ = settings;
     for (TerminalTab* pane : std::as_const(panes_))
         pane->setTitleSettings(settings);
+    emit titleSettingsChanged();
 }
 
 void TerminalPaneArea::paintEvent(QPaintEvent*) {

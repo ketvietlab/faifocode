@@ -33,13 +33,22 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         runtime_->permissionResolved(id, true);
         return;
     }
-    if (policy != "ask" && policy != "full") {
+    // A setup exists only because a stored approval names its commands, which is checked again
+    // when it leaves the queue. Its owner is asked only when that check found that the worktree
+    // changed (admitSetup).
+    const bool setup = recorded.value("worktree_setup").isObject();
+    const bool setupQuestion = setup && setupQuestions_.contains(id);
+    if (setup && !setupQuestion) {
+        runtime_->permissionResolved(id, true);
+        return;
+    }
+    if (!setup && policy != "ask" && policy != "full") {
         // Missing snapshots (including pre-migration pending intents) cannot
         // borrow broader current-owner policy or be upgraded by manual approval.
         runtime_->permissionResolved(id, false);
         return;
     }
-    if (policy == "full") {
+    if (!setup && policy == "full") {
         // The existing owner policy authorizes execution; this is not a grant
         // inherited from some earlier individual approval dialog.
         runtime_->permissionResolved(id, true);
@@ -62,11 +71,20 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         if (value.size() >= 4)
             preview.replace(value, "[redacted]");
     }
-    const QJsonObject details{{"task_id", id},
-                              {"title", task.value("title")},
-                              {"cwd", execution.value("cwd")},
-                              {"command", sanitizeCloudText(preview).left(4096)},
-                              {"background_task", true}};
+    QJsonObject details{{"task_id", id},
+                        {"title", task.value("title")},
+                        {"cwd", execution.value("cwd")},
+                        {"command", sanitizeCloudText(preview).left(4096)},
+                        {"background_task", true}};
+    if (setupQuestion) {
+        // The commands, not the script around them.
+        details.insert("command",
+                       sanitizeCloudText(
+                           recorded.value("worktree_setup").toObject().value("commands").toString())
+                           .left(4096));
+        details.insert("reason", "This worktree changed before its approved setup could start. "
+                                 "Allow the setup to run on the changed files?");
+    }
     const auto approval = host_->approvals_->request(owner.sessionId, owner.generation, route,
                                                      "approval", details, 0, true);
     if (permissions_.contains(route))
@@ -205,6 +223,8 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
         (void)archiveCleanupChild(ledger_.runtimeTask(id));
         discardUnlaunchedAgent(task);
     }
+    if (task.value("execution").toObject().contains("worktree_setup"))
+        setupChanged(task);
     if (task.value("state") != "queued") {
         const auto routes = permissions_.keys();
         for (const auto& route : routes) {

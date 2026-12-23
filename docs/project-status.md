@@ -399,7 +399,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   There is no Worktrees page (ADR 0111): worktrees are created for a
   conversation, from New conversation or the repository picker's Create
   worktree… card, which moves that conversation to the new worktree, and
-  switched from inside the conversation.
+  switched from inside the conversation. Set up or test… runs the commands of
+  `.faifocode/worktree.yaml` on the worktree's base branch, here or on a Runner,
+  after a person approves them once for the repository; the worktree of each new
+  team task is then set up by itself on this machine ([guide](worktree-setup.md)).
+  Local commands have the account's access, without a sandbox. It has offline
+  fixture tests; it has not run on a hosted Runner pool, and it is not offered in
+  remote-machine windows or on Windows machines.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one
   card per phone and per Linux machine, kit badge metrics, inset activity
   separators and the kit empty state and avatar. Its phone pairing dialog shows
@@ -442,13 +448,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). Both follow changes made on the
-  machine without Refresh (`fs.watch/1`). Discard Changes (`git.discard/1`),
-  choosing and creating worktrees (`git.worktrees/1`) and removing a repository
-  from the machine's list work there too. Search, Replace All and Quick Open
-  run on the machine through its daemon (`search/1`). A Linux daemon can run
-  terminals (`pty/1`), but the window does not show them yet. The window's
-  terminal is a later phase.
+  daemon over the same owner socket (`git/1`). Files up to 16 MiB open in parts
+  (`fs.parts/1`), and images, file links and diff links of the machine's
+  transcript open from the machine (#637). The Explorer, open files and Git follow
+  changes made on the machine without Refresh (`fs.watch/1`). Discard Changes
+  (`git.discard/1`), choosing and creating worktrees (`git.worktrees/1`) and
+  removing a repository from the machine's list work there too. Search, Replace
+  All and Quick Open run on the machine through its daemon (`search/1`). A Linux
+  daemon can run terminals (`pty/1`), but the window does not show them yet. The
+  window's terminal is a later phase.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
