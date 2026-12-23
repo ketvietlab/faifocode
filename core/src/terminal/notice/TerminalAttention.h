@@ -75,7 +75,7 @@ class TerminalAttention final : public QObject {
     [[nodiscard]] bool isLookedAt(const QWidget* page) const;
     [[nodiscard]] bool isLookedAt(QWidget* page, const TerminalTab* pane) const;
 
-    QPointer<QTabWidget> tabs_; // Null once the strip is being destroyed, before its panes are.
+    QPointer<QTabWidget> tabs_; // Null once the strip is being destroyed.
     Hooks hooks_;
     QPointer<DesktopNotifier> notifier_;
     QHash<const QObject*, Watched> watched_;

@@ -16,7 +16,7 @@ program, or a file shown with `cat`, can print them.
   puts a badge on the tab and sends a system notification. A tab is looked at when it is the
   current one, on screen and in the active window. In a split tab that is looked at, a pane
   without the focus gets a mark in its corner and no notification; behind a zoomed pane, the mark
-  is on **Show all panes**. The bell makes a badge only. Going to the tab or the pane removes it.
+  is beside **Show all panes**. The bell makes a badge only. Going to the tab or the pane removes it.
 - **Event driven.** `TerminalAttention` reacts to `commandFinished`, `bellRequested`, focus and
   window activation. It has no timer and asks nothing of the shell. With the setting off, or for a
   short command, it returns before it looks at any widget.

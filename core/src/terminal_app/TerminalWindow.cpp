@@ -166,8 +166,15 @@ void TerminalWindow::createAttention() {
                                }},
                               this);
     connect(this, &TerminalWindow::currentTabChanged, attention_, &TerminalAttention::refresh);
-    connect(attention_, &TerminalAttention::changed, this,
-            [this] { showAllPanes_->setIcon(attentionIcon(attention_->behindZoomedPane())); });
+    // Beside the button that brings the hidden panes back, which draws its icon in one colour.
+    auto* hidden = new AttentionBadge(AttentionBadge::Place::Tab, showAllPanes_->parentWidget());
+    hidden->setObjectName(QStringLiteral("hiddenPanesBadge"));
+    hidden->hide();
+    qobject_cast<QBoxLayout*>(showAllPanes_->parentWidget()->layout())->insertWidget(0, hidden);
+    connect(attention_, &TerminalAttention::changed, this, [this, hidden] {
+        hidden->setAttention(attention_->behindZoomedPane());
+        hidden->setVisible(hidden->attention() != Attention::None);
+    });
 }
 
 void TerminalWindow::closeEvent(QCloseEvent* event) {

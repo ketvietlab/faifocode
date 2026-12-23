@@ -135,8 +135,15 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
          [panes](const QWidget* page) { return panes(page)->focusedPane(); },
          [](faifocode::TerminalTab*) {}},
         this);
-    connect(attention_, &faifocode::TerminalAttention::changed, this, [this] {
-        showAllPanes_->setIcon(faifocode::attentionIcon(attention_->behindZoomedPane()));
+    // Beside the button that brings the hidden panes back, which draws its icon in one colour.
+    auto* hidden = new faifocode::AttentionBadge(faifocode::AttentionBadge::Place::Tab,
+                                                 showAllPanes_->parentWidget());
+    hidden->setObjectName(QStringLiteral("hiddenPanesBadge"));
+    hidden->hide();
+    qobject_cast<QBoxLayout*>(showAllPanes_->parentWidget()->layout())->insertWidget(0, hidden);
+    connect(attention_, &faifocode::TerminalAttention::changed, this, [this, hidden] {
+        hidden->setAttention(attention_->behindZoomedPane());
+        hidden->setVisible(hidden->attention() != faifocode::Attention::None);
     });
     connect(&MockProfiles::instance(), &MockProfiles::changed, this,
             &TerminalMockWindow::applyTheme);

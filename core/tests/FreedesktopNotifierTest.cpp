@@ -205,7 +205,9 @@ class FreedesktopNotifierTest final : public QObject {
         QTest::qWait(50);
         const uint old = service->shown.at(0).id;
 
-        // The next service gives the same id to someone else.
+        // The next service gives the same id to someone else. The old one leaves first: both use
+        // one name and path.
+        service.reset();
         service = std::make_unique<FakeService>(QStringList{QStringLiteral("body")}, old + 1);
         QTest::qWait(50);
         emit service->ActionInvoked(old, QStringLiteral("default"));

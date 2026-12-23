@@ -24,7 +24,7 @@ What the mock owns:
 - Secure Keyboard Entry: the item in the application menu, the labelled lock in
   the tab strip while it is on, after **Show all panes**, and the help it opens. The mock
   only shows the look and never turns on the system's secure input;
-- command notices (#605): the badge on a tab, the mark on an unfocused pane, the icon on **Show all
+- command notices (#605): the badge on a tab, the mark on an unfocused pane, the badge beside **Show all
   panes** and Shell > Command Notifications… are the app's (`core/src/terminal/notice`). The mock
   installs no notifier, so it never sends a system notification;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the

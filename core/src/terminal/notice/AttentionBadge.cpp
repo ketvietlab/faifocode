@@ -65,10 +65,6 @@ QString attentionText(const Attention attention) {
     return {};
 }
 
-QIcon attentionIcon(const Attention attention) {
-    return attention == Attention::None ? QIcon() : faifo::Icons::icon(iconCode(attention));
-}
-
 AttentionBadge::AttentionBadge(const Place place, QWidget* parent)
     : QWidget(parent), place_(place) {
     setObjectName(place == Place::Tab ? QStringLiteral("terminalTabBadge")

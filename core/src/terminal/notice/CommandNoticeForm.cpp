@@ -25,9 +25,8 @@ CommandNoticeForm::CommandNoticeForm(QWidget* parent)
     mode_->addItem(tr("Badge only"), static_cast<int>(Mode::Badge));
     mode_->addItem(tr("Nothing"), static_cast<int>(Mode::Off));
     layout->addWidget(new faifo::FieldRow(
-        tr("When a command finishes in the background"), mode_,
-        tr("The badge is on the tab, and on the pane of a split tab. The bell shows a badge too."),
-        this));
+        tr("When a command finishes"), mode_,
+        tr("In a tab, pane or window you are not looking at. The bell shows a badge too."), this));
 
     seconds_->setObjectName(QStringLiteral("commandNoticeSeconds"));
     seconds_->setAccessibleName(tr("Only if it ran for at least"));

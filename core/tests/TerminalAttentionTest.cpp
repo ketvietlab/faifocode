@@ -9,7 +9,6 @@
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 
-#include "FaifoButton.h"
 #include "FaifoProfile.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
@@ -223,21 +222,24 @@ class TerminalAttentionTest final : public QObject {
         QCOMPARE(onPane(left), Attention::None);
     }
 
-    void aPaneBehindAZoomedOneIsMarkedOnTheButton() {
+    void aPaneBehindAZoomedOneIsMarkedBesideTheButton() {
         TerminalWindow window(folder_.path());
         TerminalTab* left = window.currentTab();
         QVERIFY(activate(window));
         trigger(window, QStringLiteral("Split Right"));
-        const auto* button = window.findChild<faifo::Button*>(QStringLiteral("showAllPanesButton"));
+        const auto* badge = dynamic_cast<AttentionBadge*>(
+            window.findChild<QWidget*>(QStringLiteral("hiddenPanesBadge")));
+        QVERIFY(badge != nullptr);
         window.currentPanes()->setZoomed(true);
-        QVERIFY(button->icon().isNull());
+        QVERIFY(!badge->isVisible());
 
         finish(left, 1);
-        QVERIFY(!button->icon().isNull());
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->attention(), Attention::Failed);
         QCOMPARE(onTab(window, 0), Attention::None);
         QVERIFY(notifier_->posted.isEmpty());
         window.currentPanes()->setZoomed(false);
-        QVERIFY(button->icon().isNull());
+        QVERIFY(!badge->isVisible());
         QCOMPARE(onPane(left), Attention::Failed);
     }
 
@@ -349,6 +351,26 @@ class TerminalAttentionTest final : public QObject {
         QCOMPARE(tabsOf(window)->count(), 1);
         QCOMPARE(notifier_->withdrawn.size(), 1);
         QCOMPARE(notifier_->posted.size(), 1);
+    }
+
+    void aWindowGoesAwayWithBadgesAndARunningCommand() {
+        CommandNoticeStore::shared().setSettings({Mode::Notify, 1});
+        auto window = std::make_unique<TerminalWindow>(folder_.path());
+        TerminalTab* first = window->currentTab();
+        QVERIFY(activate(*window));
+        trigger(*window, QStringLiteral("Split Right"));
+        TerminalTab* second = window->currentTab();
+        window->addTab(folder_.path());
+        finish(first, 1);
+        QCOMPARE(onTab(*window, 0), Attention::Failed);
+        QCOMPARE(notifier_->posted.size(), 1);
+
+        // Long enough to notify, and ended only by the window that goes away.
+        second->findChild<TerminalSession*>()->feedOutput("\x1b]133;C;cmdline_url=sleep%20100\a");
+        QTest::qWait(1100);
+        window.reset();
+        QCOMPARE(notifier_->posted.size(), 1);
+        QCOMPARE(notifier_->withdrawn, QStringList{notifier_->posted.constFirst().id});
     }
 
   private:

@@ -20,6 +20,9 @@ TerminalAttention::TerminalAttention(QTabWidget* tabs, Hooks hooks, QObject* par
     : QObject(parent), tabs_(tabs), hooks_(std::move(hooks)), notifier_(DesktopNotifier::shared()) {
     // Qt tells a window's widgets when it becomes active and when it stops being so.
     tabs_->installEventFilter(this);
+    // Sent before the strip deletes its panes. They end their commands and go away after that,
+    // while it can no longer be asked for its tabs.
+    connect(tabs_, &QObject::destroyed, this, [this] { tabs_ = nullptr; });
     connect(tabs_, &QTabWidget::currentChanged, this, &TerminalAttention::refresh);
     connect(&CommandNoticeStore::shared(), &CommandNoticeStore::changed, this, [this] {
         if (CommandNoticeStore::shared().settings().mode != CommandNoticeSettings::Mode::Off)
