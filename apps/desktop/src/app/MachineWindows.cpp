@@ -71,9 +71,22 @@ MainWindow* MachineWindows::showThisMac(const QString& machineId) {
     return window;
 }
 
+void MachineWindows::raiseLastUsed() {
+    if (lastUsed_ == nullptr || !lastUsed_->isVisible()) {
+        showThisMac();
+        return;
+    }
+    if (lastUsed_->isMinimized())
+        lastUsed_->showNormal();
+    lastUsed_->raise();
+    lastUsed_->activateWindow();
+}
+
 bool MachineWindows::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::WindowActivate) {
         auto* window = qobject_cast<MainWindow*>(watched);
+        if (window != nullptr)
+            lastUsed_ = window;
         if (window != nullptr && !window->windowMachine().isRemote()) {
             thisMac_.removeAll(window);
             thisMac_.prepend(window);

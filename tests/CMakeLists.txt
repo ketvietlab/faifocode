@@ -61,6 +61,18 @@ faifocode_add_gui_test(faifocode_bundled_browser_runtime_tests BundledBrowserRun
 target_link_libraries(faifocode_bundled_browser_runtime_tests PRIVATE Qt6::Test faifocode_browser_tools FaifoCodeCM::core)
 
 faifocode_add_gui_test(faifocode_spotlight_tests SpotlightTest.cpp)
+if(UNIX)
+    faifocode_add_gui_test(faifocode_app_instance_tests AppInstanceTest.cpp)
+    target_link_libraries(faifocode_app_instance_tests PRIVATE Qt6::Test faifocode_desktop_support)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    faifocode_add_gui_test(faifocode_linux_desktop_services_tests LinuxDesktopServicesTest.cpp)
+    target_link_libraries(faifocode_linux_desktop_services_tests PRIVATE Qt6::Test
+        faifocode_desktop_support)
+    faifocode_add_gui_test(faifocode_embedded_window_input_tests EmbeddedWindowInputTest.cpp)
+    target_link_libraries(faifocode_embedded_window_input_tests PRIVATE Qt6::Test Qt6::Quick
+        faifocode_desktop_support)
+endif()
 faifocode_add_gui_test(faifocode_repository_metadata_tests RepositoryMetadataTest.cpp)
 target_link_libraries(faifocode_repository_metadata_tests PRIVATE Qt6::Test faifocode_desktop_support)
 

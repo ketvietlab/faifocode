@@ -77,6 +77,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   build workflow, not integration PRs (ADR 0030). Release signing and the
   dependency source/notice audit remain publication gates;
   see `linux-desktop-packaging.md`.
+- The Linux desktop app runs on X11 (XWayland first) or as a native Wayland client, keeps one running app per
+  profile and display, shows waiting conversations on the taskbar, and uses the desktop's
+  file dialogs where a portal offers them.
 
 - Appearance mounts a searchable canonical scheme library with source labels and
   swatches, local import variant/review/preview, export, duplication and deletion.

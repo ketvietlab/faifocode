@@ -371,6 +371,9 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 
 | Area | Build/test target | Primary coverage |
 | --- | --- | --- |
+| One running app (Linux) | `faifocode_app_instance_tests` (macOS and Linux) | real second processes: paths and activation token handed over, a launch during startup, the first process killed with SIGKILL, a hung app, separate profiles, private socket and lock, malformed requests |
+| Linux desktop services | `faifocode_linux_desktop_services_tests` (Linux) | on a private D-Bus: the taskbar count appears and disappears with a valid object path; the file dialog portal is chosen only when present, and never inherited by children |
+| Embedded views on Wayland (Linux) | `faifocode_embedded_window_input_tests` (Linux) | keys and input method text sent to the main window reach the chat view that has the focus, as on Wayland, and only that one; X11 is chosen when the session has it and never inherited by children |
 | Desktop search and routing | `faifocode_spotlight_tests` | Spotlight file/Atlas search and repository routing |
 | Live conversation discovery | `faifocode_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
 | Transcript file activation | `faifocode_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |

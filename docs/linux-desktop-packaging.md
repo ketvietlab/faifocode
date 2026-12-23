@@ -75,8 +75,52 @@ Only the product's SQLite driver is deployed. Optional vendor SQL drivers and
 serial/NMEA hardware positioning are excluded. X11/Wayland, GTK3, graphics and
 font system libraries are declared in `runtime-packages.txt` and deb dependencies;
 an AppImage still needs this supported desktop baseline, not just a bare kernel.
+OpenSSL 3 is the exception, because Ubuntu 26.10 installs OpenSSL 4 by default. The AppImage
+carries `libssl.so.3` and `libcrypto.so.3`, the build distribution's own that the product linked;
+the deb depends on `libssl3t64`, which 24.04 and 26.10 both have and which gets the
+distribution's security updates. An OpenSSL fix therefore needs a new AppImage, not a new deb.
+Assembly checks both rules on the final payload and records the version, source and license.
 The ARM Qt WebEngine SDK additionally uses the distribution's Snappy, Opus,
 WebP demux/mux and MiniZip libraries; the common baseline declares these too.
+
+### Desktop session
+
+The package carries Qt's Wayland and X11 platform plugins. When a Wayland session also offers
+X11 (`DISPLAY` is set), the app is an X11 client through XWayland; with Wayland alone it is a
+native Wayland client. `QT_QPA_PLATFORM=wayland` or `xcb` set by the user wins, and children
+never inherit the app's choice (`LinuxDisplay`).
+
+X11 comes first because of trials in KDE Plasma 6 with Qt 6.11. The chat views are windows
+embedded in the main window. A Wayland compositor gives the keyboard to the main surface only and
+Qt does not pass it on, so the chat box took clicks but no typing, while under XWayland typing,
+Escape and Vietnamese input worked there unaided. For sessions without X11,
+`EmbeddedWindowInput` makes the embedded window Qt's focus window and sends it the keys; the
+same trial then passes on native Wayland. That was with Qt's IBus module. The compositor's own
+input method (text-input) is still unchecked, so try it before putting Wayland first again.
+As an X11 client the app reads the screen scale at startup: it opens sharp at 150%, and a scale
+changed while it runs applies after a restart.
+`SESSION_PLUGINS` in `build-packages.py` lists what a session needs (platforms, xdg-shell,
+OpenGL, window frames, portal dialogs, input methods); assembly fails and names a missing one.
+
+On Linux the app also differs from macOS and Windows in these ways:
+
+- **One running app** (`AppInstance`). A launcher starts the executable again on each
+  click. The first process of a profile and display holds a file lock in
+  `XDG_RUNTIME_DIR`; a later one hands it the paths and the launcher's activation token over a
+  socket only the user can open, and exits. Without a path the window used last is raised, a
+  folder opens as from the repository picker, and a file opens in the This Mac window used
+  last. The kernel releases the lock however the process ends. If the running app does not
+  answer within 10 seconds the new one starts normally.
+- **Taskbar count** (`LinuxLauncherBadge`). The app sends the Unity `LauncherEntry` signal
+  itself: Qt's `setBadgeNumber()` puts the application name in the D-Bus object path, where
+  the space in "FaifoCode Pro" is not allowed.
+- **File dialogs** (`LinuxFileDialogs`). Qt has native dialogs for GTK desktops only. Elsewhere
+  the app selects Qt's `xdgdesktopportal` platform theme when the desktop's portal can choose
+  folders (FileChooser version 3), and otherwise keeps Qt's own dialog. A
+  `QT_QPA_PLATFORMTHEME` set by the user wins, and children never inherit the app's choice.
+- **Keys** are kept only in the desktop's Secret Service (GNOME Keyring or KDE Wallet). An
+  account without a default keyring cannot create its host identity, and the daemon log and
+  sign-in say so; there is no plaintext fallback.
 
 The deb contains `faifocode-pro-agent.service` as an **optional, disabled user
 unit**. It has no maintainer script and never starts a daemon at install time.
@@ -96,7 +140,8 @@ docker run --rm --network=none -v "$BUILD_ROOT/desktop/linux-packages:/artifacts
 The clean image has no Qt SDK, account or provider executable. It tests actual
 AppImage extraction/deb installation, dynamic linkage, fixed build-info policy,
 daemon/CLI workspace operations with synthetic local data, token permissions,
-SIGTERM, child-environment isolation and GUI startup under Xvfb. The root-only test disables the WebEngine
+SIGTERM, child-environment isolation, GUI startup under Xvfb and a window in a headless
+Wayland compositor that has no XWayland. The root-only test disables the WebEngine
 sandbox inside the disposable container; the shipped launcher never does.
 No browser session, hosted account, provider quota or external network is used.
 
