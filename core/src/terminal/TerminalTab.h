@@ -71,10 +71,12 @@ class TerminalTab final : public QWidget {
     void statusMessageRequested(const QString& message);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
-    // What the shell says about itself (TerminalSession): the folder it is in now, empty while it
-    // is on another computer, and the end of a command. Shells without the marks say neither.
+    // What the shell says about itself, as in TerminalSession: the folder it is in now, empty while
+    // it is on another computer, and the end of a command. Shells without the marks say neither.
+    // All of it, and the bell, is program output: it may be shown, never acted on.
     void directoryChanged(const QString& directory);
-    void commandFinished();
+    void commandFinished(const faifocode::TerminalCommand& command);
+    void bellRequested();
 
   private:
     void setProgramTitle(const QString& title);

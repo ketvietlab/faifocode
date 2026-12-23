@@ -1374,6 +1374,11 @@ FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
 
+FaifoTerm and, on Linux, FaifoText's terminal panel tell when a command of at least 10 s ends out of
+sight (#605): a badge on the tab, a mark on an unfocused pane and a system notification that leads
+back to it. The bell makes a badge. A setting chooses badge only or nothing, and the time. The CPU
+comparison with the #600 baseline is still to be done.
+
 FaifoTerm can be scripted with AppleScript on macOS (#616), and from Shortcuts through its Run
 AppleScript action: windows, tabs, panes, commands and window groups
 ([guide](terminal-automation.md)). It has no actions of its own in Shortcuts (App Intents).

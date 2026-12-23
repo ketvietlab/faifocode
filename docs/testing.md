@@ -359,12 +359,17 @@ tests (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests
 `faifocode_terminal_pane_window_tests`), the window group tests
 (`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`), the Resume
 tests (`faifocode_terminal_resume_files_tests`, `faifocode_terminal_resume_tests`),
-`faifocode_terminal_scripting_tests` and
+`faifocode_terminal_scripting_tests`, `faifocode_terminal_attention_tests` and
 `faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms. The last one
-counts fake secure input calls and never turns the real one on. The scripting tests run real
-AppleScript that their process sends to itself, which needs no Automation permission; control
+counts fake secure input calls and never turns the real one on, and the attention tests use a fake
+notifier, so no notification reaches the desktop. The scripting tests run real AppleScript that
+their process sends to itself, which needs no Automation permission; control
 from another app has to be checked by hand. Run the suite there with
 `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+
+Linux also runs `faifocode_freedesktop_notifier_tests`, which starts its own
+`dbus-daemon` with a stand-in for the notification service. It never uses the session bus of
+the user and is skipped when `dbus-daemon` is not installed.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and

@@ -43,6 +43,8 @@ class SettingsWorkspace : public QWidget {
 
     // A label of the page's type roles (eyebrow, title, help, field label…), by object name.
     static QLabel* label(const QString& text, const QString& objectName, QWidget* parent);
+    // A section's title and intro, as each mock page starts.
+    static QVBoxLayout* sectionLayout(QWidget* page, const QString& title, const QString& intro);
 
   signals:
     void saved();

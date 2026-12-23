@@ -11,6 +11,7 @@ class QAbstractButton;
 
 namespace faifocode {
 
+class TerminalAttention;
 class TerminalTab;
 class TerminalView;
 struct ThemePalette;
@@ -41,16 +42,22 @@ class TerminalPanel final : public QWidget {
     // context menu and shortcuts.
     void setSingleSession(bool single);
     [[nodiscard]] bool isSingleSession() const { return singleSession_; }
+    // Badges and notifications for commands and bells the user missed (TerminalAttention). Off
+    // unless the window that holds the panel asks for them.
+    void enableCommandNotices();
 
   signals:
     void closeRequested();
     void statusMessageRequested(const QString& message);
+    // The user clicked a notification; its tab is already the current one.
+    void showRequested();
 
   private:
     TerminalTab* currentTab() const;
     void addTab(bool start);
     QTabWidget* tabs_{nullptr};
     QWidget* actions_{nullptr};
+    TerminalAttention* attention_{nullptr};
     bool singleSession_{false};
     ThemePalette palette_;
     std::shared_ptr<const ColorScheme> scheme_;
