@@ -2,6 +2,7 @@
 // removes the worktree. Real Git checkouts and scripted providers; no provider is ever called.
 #include "AgentTestFixture.h"
 #include "TestPaths.h"
+#include "storage/BackgroundTaskLedger.h"
 
 #include <QDir>
 #include <QFileInfo>
