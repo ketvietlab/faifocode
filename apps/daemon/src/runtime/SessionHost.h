@@ -69,6 +69,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // Git that follows an answer, such as the read of a new worktree's setup, has ended.
+    [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
     void runDueIdleCompactions();
     // ADR 0110: the provider's credential changed, so its reported failures no longer apply.
