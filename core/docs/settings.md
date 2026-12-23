@@ -24,6 +24,21 @@ from the design-system density rather than document typography.
 consumers. New code should pass `AppearanceSettings` and `ThemeManager`, listen
 for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 
+## Terminal paste
+
+The terminal asks before a risky paste: text with a line break while the program has not enabled
+bracketed paste, text with control characters, or text longer than a set number of lines. The
+**Terminal** page of Settings, and **Edit > Paste Settings…** in FaifoTerm, change two keys. Each
+application keeps its own values, and a change applies to the next paste.
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `terminal/askBeforeRiskyPaste` | Whether to ask; when `false`, text is pasted at once | `true` |
+| `terminal/pasteLineLimit` | Lines, 1 to 10,000; a longer paste asks | `100` |
+
+Control characters other than tab and line breaks are removed from every paste, whatever these keys
+say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` holds the rules.
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the
