@@ -1191,6 +1191,7 @@ void TeamCoordinator::unassignTasksOf(Team& team, const QString& sessionId, cons
                        {{QStringLiteral("from"), task.state}, {QStringLiteral("to"), state::todo}});
             task.state = state::todo;
             task.acceptance.reset();
+            withdrawMergeOffer(team, task, reason);
         }
         addHistory(task, actor, QStringLiteral("owner"),
                    say(team.language, QT_TRANSLATE_NOOP("Team", "Unassigned: %1")).arg(reason),

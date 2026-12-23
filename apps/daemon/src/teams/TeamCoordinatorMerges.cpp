@@ -88,6 +88,18 @@ bool TeamCoordinator::withdrawMergeOffers(Team& team, const QString& reason) {
     return withdrawn;
 }
 
+void TeamCoordinator::withdrawMergeOffer(Team& team, Task& task, const QString& reason) {
+    task.mergeOffered = false;
+    task.leaderMayMerge = false;
+    for (Decision& decision : team.decisions)
+        if (decision.kind == QStringLiteral("merge") && decision.taskId == task.id &&
+            decision.state == QStringLiteral("open")) {
+            decision.state = QStringLiteral("withdrawn");
+            decision.reason = reason;
+            decision.answeredAt = nowIso();
+        }
+}
+
 void TeamCoordinator::checkMerged(const qint64 teamId) {
     // A merge through a pull request is the remote's to tell (ADR 0118).
     checkPullRequests(teamId);

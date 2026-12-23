@@ -456,17 +456,10 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
     // The offer and the permission to merge it end with it, so the next Ready is offered again.
     if (to != state::ready && to != state::done) {
         task.acceptance.reset();
-        task.mergeOffered = false;
-        task.leaderMayMerge = false;
-        for (Decision& decision : team.decisions)
-            if (decision.kind == QStringLiteral("merge") && decision.taskId == task.id &&
-                decision.state == QStringLiteral("open")) {
-                decision.state = QStringLiteral("withdrawn");
-                decision.reason =
-                    say(team.language, QT_TRANSLATE_NOOP("Team", "%1 changed after its review."))
-                        .arg(task.id);
-                decision.answeredAt = nowIso();
-            }
+        withdrawMergeOffer(
+            team, task,
+            say(team.language, QT_TRANSLATE_NOOP("Team", "%1 changed after its review."))
+                .arg(task.id));
     }
     if (from == state::done && to != state::done)
         task.mergedWorktreeCleanup = {};

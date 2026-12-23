@@ -367,6 +367,52 @@ class TeamMergeTest final : public QObject {
         QCOMPARE(merges().last()->state, QStringLiteral("open"));
     }
 
+    // The offer, the open question and the permission go with the owner and the review.
+    void anOwnerWhoLeavesTakesTheMergeOfferAlong_data() {
+        QTest::addColumn<bool>("answered");
+        QTest::addColumn<bool>("deleted");
+        QTest::newRow("open, removed") << false << false;
+        QTest::newRow("open, conversation deleted") << false << true;
+        QTest::newRow("allowed, removed") << true << false;
+        QTest::newRow("allowed, conversation deleted") << true << true;
+    }
+    void anOwnerWhoLeavesTakesTheMergeOfferAlong() {
+        QFETCH(bool, answered);
+        QFETCH(bool, deleted);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().size(), 1);
+        const QString question = merges().first()->id;
+        if (answered) {
+            QVERIFY(teams_->answerDecision(team_, question, leaderMergesChoice, "user").ok());
+            QVERIFY(get(id).leaderMayMerge);
+        }
+        if (deleted)
+            teams_->conversationDeleted("dev1");
+        else
+            QVERIFY(teams_->removeMember(team_, "dev1", "user").ok());
+        QCOMPARE(get(id).state, state::todo);
+        QVERIFY(!get(id).acceptance);
+        QVERIFY(!get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().first()->state,
+                 answered ? QStringLiteral("answered") : QStringLiteral("withdrawn"));
+        QCOMPARE(team().openDecisions(), 0);
+        // An answer that comes late allows nothing.
+        QVERIFY(!teams_->answerDecision(team_, question, leaderMergesChoice, "user").ok());
+        QVERIFY(!get(id).leaderMayMerge);
+        // The next owner's work is reviewed and asked about on its own.
+        pass(id, "dev2");
+        QVERIFY(get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().size(), 2);
+        QCOMPARE(merges().last()->state, QStringLiteral("open"));
+        QVERIFY(
+            teams_->answerDecision(team_, merges().last()->id, leaderMergesChoice, "user").ok());
+        QVERIFY(get(id).leaderMayMerge);
+    }
+
     void aChangedSettingOffersOnlyWhatCanBeMerged() {
         const QString first = task("Api");
         const QString second = task("Cart");

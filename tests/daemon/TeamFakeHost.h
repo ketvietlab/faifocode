@@ -17,7 +17,7 @@ namespace team_test {
 
 using namespace faifocode::daemon::teams;
 
-class FakeHost final : public TeamHostPort {
+class FakeHost : public TeamHostPort {
     TeamCoordinator* coordinator_{nullptr};
 
   public:
@@ -139,6 +139,11 @@ class FakeHost final : public TeamHostPort {
             QCryptographicHash::hash(taskScope(team, task).repository.toUtf8(),
                                      QCryptographicHash::Sha256)
                 .toHex());
+    }
+    std::optional<bool> branchExists(const Team&, const Task& task) const override {
+        if (unansweredHead)
+            return std::nullopt;
+        return !goneBranches.contains(task.branch);
     }
     std::optional<QString> ownHead(const Team& team, const Task& task) const override {
         if (unreadableHeads.contains(task.branch))

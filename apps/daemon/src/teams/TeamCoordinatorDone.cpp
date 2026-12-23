@@ -298,9 +298,9 @@ TeamCoordinator::AcceptedWork TeamCoordinator::readAcceptedWork(const Team& team
     const Team scope = taskScope(team, task);
     now.head = host_->taskCommit(scope, task);
     if (now.head.isEmpty()) {
-        // No commit is also what a deleted branch gives; ownHead() tells the two apart.
-        const auto own = host_->ownHead(scope, task);
-        now.changed = own && own->isEmpty();
+        // No commit is also what a deleted branch gives. Only its absence counts: ownHead() is
+        // empty for work the integration branch already has, too.
+        now.changed = host_->branchExists(scope, task) == std::optional<bool>(false);
         now.unread = true;
     }
     if (const auto dirty = host_->hasUncommittedWork(task.worktree)) {

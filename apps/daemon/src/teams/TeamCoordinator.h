@@ -324,6 +324,11 @@ class TeamHostPort {
                                                                       const Task&) const {
         return QString{};
     }
+    // Whether the task's branch is there, whatever it holds; nothing when git could not tell.
+    [[nodiscard]] virtual std::optional<bool> branchExists(const Team& team,
+                                                           const Task& task) const {
+        return taskCommit(team, task).isEmpty() ? std::nullopt : std::optional<bool>(true);
+    }
     // T-38: the commit of the task's branch when it is the task's own (team_git::ownHead);
     // empty when it is not, nothing when git could not tell.
     [[nodiscard]] virtual std::optional<QString> ownHead(const Team& team, const Task& task) const {
@@ -1043,6 +1048,8 @@ class TeamCoordinator : public QObject {
     // Takes back every merge offer, permission and open merge decision of the tasks that are not
     // done; their acceptances stay. True when there was an offer or a permission.
     static bool withdrawMergeOffers(Team& team, const QString& reason);
+    // The same for one task, whose acceptance ends.
+    static void withdrawMergeOffer(Team& team, Task& task, const QString& reason);
     // Sends the next queued task to an idle reviewer (TeamCoordinatorReviews.cpp). The diff is
     // read through the host first, which may answer later; nothing of the team changes until
     // then, so a restart meanwhile leaves the task queued.

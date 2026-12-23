@@ -107,7 +107,7 @@ receipts keep their digest and stay as strict as before.
 |---|---|
 | A member is added; another developer leaves | Kept |
 | The reviewer or leader who accepted leaves or changes provider | Kept. The role was checked when it was recorded. The leader voids a verdict that is no longer trusted |
-| The task's owner leaves, or hands it over | Lost; the task goes back to To do or to its new owner |
+| The task's owner leaves, or hands it over | Lost, and with it the merge offer, an open merge decision and a permission to merge; the task goes back to To do or to its new owner |
 | Lane, provider, model, effort, permission of any member, requested or applied | Kept |
 | Team name, goal, language, limits, review place, planning, context threshold | Kept |
 | Paused, resumed, stopped at the turn budget | Kept; work merged meanwhile is still finished |
@@ -132,7 +132,9 @@ fails (git times out, is stopped, or the disk is away) is not an answer: the tas
 stays Ready, is not finished, nothing is written, and the next check asks again.
 Only an answer that differs withdraws the acceptance: another origin or none, a
 moved head, changes that are not committed, and also a branch or a checkout that
-was removed, because no later check could read those. `team_task_close` still
+was removed, because no later check could read those. Whether the branch is there
+is asked on its own: a head that could not be read is not a deleted branch, also
+when the integration branch already has the commit. `team_task_close` still
 refuses when it cannot read. An acceptance recorded while the origin could not be
 read has no origin to finish against, and is withdrawn at the next check that
 reads one.
@@ -142,7 +144,8 @@ reads one.
 A version-1 record on a Ready task is judged once, when the daemon loads the team
 and by all the rules it was written under, including the old digest. One that
 holds becomes a version-2 record of the same head, source, actor and time; any
-other blocks the task. After loading, version 1 never holds. A daemon before
+other blocks the task. A field that is missing or of another kind is not read as an
+empty one, the origin included. After loading, version 1 never holds. A daemon before
 2026-12-23 accepts only version 1, so going back to one blocks Ready tasks and
 asks for another review.
 

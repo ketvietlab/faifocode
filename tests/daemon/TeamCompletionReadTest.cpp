@@ -20,6 +20,56 @@ using namespace team_test;
 
 namespace {
 const QString pullRequest = QStringLiteral("https://github.com/example/shop/pull/7");
+
+QString git(const QString& directory, const QStringList& arguments) {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start("git",
+                  QStringList{"-c", "user.email=t@example.com", "-c", "user.name=T"} + arguments);
+    if (!process.waitForFinished(15000) || process.exitCode() != 0)
+        return QStringLiteral("<failed>");
+    return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+}
+
+// The fake runtime, which asks real git about a task's branch and checkout when `real` is set.
+class GitHost final : public FakeHost {
+  public:
+    bool real{false};
+    // Only the read of the branch's commit fails; git answers everything else.
+    bool failedCommitRead{false};
+    std::optional<TaskWorktree> createTaskWorktree(const Team& team, const Task& task,
+                                                   QString* error) override {
+        auto made = FakeHost::createTaskWorktree(team, task, error);
+        if (!real || !made)
+            return made;
+        made->worktree = team.repository + "-" + task.id;
+        made->baseCommit = git(team.repository, {"rev-parse", "integration"});
+        if (git(team.repository, {"worktree", "add", "-q", "-b", made->branch, made->worktree,
+                                  "integration"}) == "<failed>") {
+            *error = "git worktree add failed";
+            return std::nullopt;
+        }
+        return made;
+    }
+    QString taskCommit(const Team& team, const Task& task) const override {
+        if (failedCommitRead)
+            return {};
+        return real ? team_git::taskCommit(team, task) : FakeHost::taskCommit(team, task);
+    }
+    std::optional<bool> branchExists(const Team& team, const Task& task) const override {
+        return real ? team_git::branchExists(team, task) : FakeHost::branchExists(team, task);
+    }
+    std::optional<QString> ownHead(const Team& team, const Task& task) const override {
+        return real ? team_git::ownHead(team, task) : FakeHost::ownHead(team, task);
+    }
+    std::optional<bool> isMerged(const Team& team, const Task& task) const override {
+        return real ? team_git::isMerged(team, task) : FakeHost::isMerged(team, task);
+    }
+    std::optional<bool> hasUncommittedWork(const QString& worktree) const override {
+        return real ? team_git::hasUncommittedWork(worktree)
+                    : FakeHost::hasUncommittedWork(worktree);
+    }
+};
 } // namespace
 
 class TeamCompletionReadTest final : public QObject {
@@ -27,7 +77,7 @@ class TeamCompletionReadTest final : public QObject {
 
   private:
     std::unique_ptr<QTemporaryDir> directory_;
-    FakeHost host_;
+    GitHost host_;
     std::unique_ptr<LocalJournal> journal_;
     std::unique_ptr<TeamCoordinator> teams_;
     qint64 team_{0};
@@ -41,9 +91,15 @@ class TeamCompletionReadTest final : public QObject {
         QVERIFY(teams_->createTask(team_, {.title = "Cart", .lane = "Web"}, "lead", &id_).ok());
         QVERIFY(teams_->assignTask(team_, id_, "dev1", "lead").ok());
         QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
+        if (host_.real)
+            QVERIFY(git(get().worktree, {"commit", "-q", "--allow-empty", "-m", "Cart"}) !=
+                    "<failed>");
         QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", "Verdict: no findings", true);
         QCOMPARE(get().state, state::ready);
+        if (host_.real)
+            QVERIFY(git(team().repository,
+                        {"merge", "-q", "--no-ff", "-m", "Merge", get().branch}) != "<failed>");
         if (!byPullRequest) {
             host_.merged.insert(id_);
             return;
@@ -168,6 +224,66 @@ class TeamCompletionReadTest final : public QObject {
         host_.unansweredHead = answer.endsWith("the head does not answer");
         teams_->checkMerged(team_);
         checkLost(byPullRequest);
+    }
+
+    // Real git: once the integration branch has the commit, the branch has no work of its own to
+    // hand in any more. One read of the commit that fails then does not mean the branch is gone.
+    void aFailedReadOfAMergedCommitIsNotADeletedBranch_data() {
+        QTest::addColumn<bool>("byPullRequest");
+        QTest::addColumn<bool>("deleted");
+        QTest::newRow("git") << false << false;
+        QTest::newRow("pull request") << true << false;
+        QTest::newRow("git, the branch is deleted") << false << true;
+        QTest::newRow("pull request, the branch is deleted") << true << true;
+    }
+    void aFailedReadOfAMergedCommitIsNotADeletedBranch() {
+        QFETCH(bool, byPullRequest);
+        QFETCH(bool, deleted);
+        const QString repository = directory_->filePath("shop");
+        QVERIFY(git(directory_->path(), {"init", "-q", "-b", "integration", repository}) !=
+                "<failed>");
+        QVERIFY(git(repository, {"commit", "-q", "--allow-empty", "-m", "start"}) != "<failed>");
+        QVERIFY(!teams_->remove(team_));
+        host_.real = true;
+        host_.repository = repository;
+        Team shop = standardTeam();
+        shop.repository = repository;
+        const TeamResult created = teams_->create(shop, "user");
+        QVERIFY2(created.ok(), created.error ? qPrintable(created.error->message) : "");
+        team_ = created.teamId;
+        mergedAfterReview(byPullRequest);
+        if (QTest::currentTestFailed())
+            return;
+        const QString head = get().headCommit;
+        QCOMPARE(git(repository, {"rev-parse", get().branch}), head);
+        QCOMPARE(team_git::ownHead(team(), get()), std::optional(QString{}));
+        if (deleted) {
+            QVERIFY(git(get().worktree, {"checkout", "-q", "--detach"}) != "<failed>");
+            QVERIFY(git(repository, {"branch", "-D", get().branch}) != "<failed>");
+            teams_->checkMerged(team_);
+            // Git cannot say that a branch it does not have was merged, so without a pull
+            // request the merge is not seen: the task waits for the user.
+            if (byPullRequest)
+                checkLost(byPullRequest);
+            else
+                QCOMPARE(get().state, state::ready);
+            return;
+        }
+        const QString accepted = get().acceptance->context;
+        const auto history = get().history.size();
+        host_.failedCommitRead = true;
+        for (int check = 0; check < 2; ++check) {
+            teams_->checkMerged(team_);
+            QCOMPARE(get().state, state::ready);
+            QVERIFY(get().acceptance);
+            QCOMPARE(get().acceptance->context, accepted);
+            QVERIFY(completion::valid(team(), get()));
+            QCOMPARE(get().history.size(), history);
+        }
+        host_.failedCommitRead = false;
+        teams_->checkMerged(team_);
+        QCOMPARE(get().state, state::done);
+        QCOMPARE(get().headCommit, head);
     }
 
     // The pull request itself says it is not the accepted work: that is told as before, and what

@@ -78,6 +78,9 @@ std::optional<TaskAcceptance> fromJson(const QJsonValue& value) {
         !risk::evidenceId(result.context) || !sourceKnown(result.source) ||
         result.actor.isEmpty() || result.actor.size() > 200 ||
         !QDateTime::fromString(result.at, Qt::ISODateWithMs).isValid() ||
+        // Always written, and empty when the origin could not be read: without it, or as another
+        // kind of value, the record is not one a daemon wrote.
+        !object.value("repository_id").isString() ||
         (!result.repositoryId.isEmpty() && !risk::evidenceId(result.repositoryId)))
         return std::nullopt;
     return result;

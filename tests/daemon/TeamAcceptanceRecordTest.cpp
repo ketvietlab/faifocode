@@ -580,6 +580,40 @@ class TeamAcceptanceRecordTest final : public QObject {
         QVERIFY(valid(smallFix));
         QVERIFY(valid(owned));
     }
+    // A value an earlier daemon never wrote is not read as an empty one.
+    void anEarlierRecordOfTheWrongShapeBlocks_data() {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<QJsonValue>("value");
+        const QJsonValue gone(QJsonValue::Undefined);
+        QTest::newRow("no repository") << "repository_id" << gone;
+        QTest::newRow("a repository as a number") << "repository_id" << QJsonValue(23);
+        QTest::newRow("a repository of null") << "repository_id" << QJsonValue(QJsonValue::Null);
+        QTest::newRow("a repository as a list") << "repository_id" << QJsonValue(QJsonArray{});
+        QTest::newRow("a repository that is no digest") << "repository_id" << QJsonValue("shop");
+        for (const char* key : {"version", "head", "context", "source", "actor", "at"}) {
+            QTest::addRow("no %s", key) << key << gone;
+            QTest::addRow("%s as a list", key) << key << QJsonValue(QJsonArray{});
+        }
+        QTest::newRow("a version in words") << "version" << QJsonValue("1");
+    }
+    void anEarlierRecordOfTheWrongShapeBlocks() {
+        QFETCH(QString, key);
+        QFETCH(QJsonValue, value);
+        const QJsonObject was = document("matching");
+        QJsonObject task = taskOf(was, page);
+        QJsonObject record = task["completion_acceptance"].toObject();
+        QCOMPARE(record["version"].toInt(), 1);
+        QVERIFY(record.contains(key));
+        if (value.isUndefined())
+            record.remove(key);
+        else
+            record[key] = value;
+        task["completion_acceptance"] = record;
+        start(withTask(was, task));
+        checkBlocked(page);
+        QVERIFY(valid(smallFix));
+        QVERIFY(valid(owned));
+    }
     // Only loading judges a version 1 record, by its own rules; afterwards it is never valid.
     void anEarlierRecordIsNotValidAfterTheTeamIsLoaded() {
         const Team read = teamFromJson(document("matching"));
@@ -617,6 +651,7 @@ class TeamAcceptanceRecordTest final : public QObject {
         QTest::newRow("no time") << "at" << gone;
         QTest::newRow("another repository") << "repository_id" << QJsonValue(QString(64, 'e'));
         QTest::newRow("no repository") << "repository_id" << gone;
+        QTest::newRow("a repository as a number") << "repository_id" << QJsonValue(23);
     }
     void aMissingUnknownOrAlteredRecordBlocks() {
         QFETCH(QString, key);
