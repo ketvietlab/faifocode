@@ -85,8 +85,11 @@ class MachineImagesTest final : public QObject {
   private slots:
     void initTestCase() {
         root_ = QDir::cleanPath(disk_.path());
+#ifdef Q_OS_WIN
+        root_.remove(0, 2); // a Linux path, found by Windows on its current drive
+#endif
         shot_ = root_ + "/shot.png";
-        QFile local(shot_);
+        QFile local(disk_.filePath("shot.png"));
         QVERIFY(local.open(QIODevice::WriteOnly));
         QVERIFY(local.write(encoded(Qt::blue, "PNG")) > 0);
     }

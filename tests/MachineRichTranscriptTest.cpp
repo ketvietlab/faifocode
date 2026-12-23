@@ -263,10 +263,13 @@ class MachineRichTranscriptTest final : public QObject {
         QFETCH(bool, overRelay);
         QFETCH(bool, moved);
         QTemporaryDir disk;
-        const QString local = disk.filePath("shot.png");
+        QString local = disk.filePath("shot.png");
         QImage picture(8, 6, QImage::Format_RGB32);
         picture.fill(Qt::blue);
         QVERIFY(picture.save(local));
+#ifdef Q_OS_WIN
+        local.remove(0, 2); // a Linux path, found by Windows on its current drive
+#endif
         picture.fill(Qt::red);
         QBuffer jpeg;
         jpeg.open(QIODevice::WriteOnly);
