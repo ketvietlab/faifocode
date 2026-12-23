@@ -159,16 +159,22 @@ void MainWindow::limitExecutionCheckoutWait(const quint64 read) {
                            [this, read] { executionCheckoutUnanswered(read); });
 }
 
-void MainWindow::executionCheckoutMoving() {
+void MainWindow::executionCheckoutMoving(const qint64 revision) {
     const quint64 read = ++executionCheckoutRead_;
+    executionCheckoutMoveRevision_ = revision;
+    executionCheckoutMoveRead_ = read;
     // This also ended the limit on a wait the image slots may still be in.
     if (!agentWorkspace_->executionCheckoutKnown())
         limitExecutionCheckoutWait(read);
 }
 
-void MainWindow::executionCheckoutMoved(const QString& path, const QString& errorCode) {
-    executionCheckoutRefused(path, ++executionCheckoutRead_, QDeadlineTimer(checkoutMilliseconds),
-                             errorCode);
+void MainWindow::executionCheckoutMoved(const QString& path, const qint64 revision,
+                                        const QString& errorCode) {
+    const quint64 read = executionCheckoutRead_;
+    if (revision == executionCheckoutMoveRevision_ && read == executionCheckoutMoveRead_)
+        executionCheckoutRefused(path, read, QDeadlineTimer(checkoutMilliseconds), errorCode);
+    else
+        executionCheckoutUnanswered(read);
 }
 
 void MainWindow::askExecutionCheckout(const QString& path, const quint64 read,

@@ -653,9 +653,10 @@ class MainWindow final : public QMainWindow {
     // comes, and asks again when the machine is back.
     void readExecutionCheckout(const QString& path);
     // The shown conversation moved: the questions about where it was before end here.
-    void executionCheckoutMoving();
-    // The shown conversation moved and the machine refused, with this code, to say where to.
-    void executionCheckoutMoved(const QString& path, const QString& errorCode);
+    void executionCheckoutMoving(qint64 revision);
+    // The shown conversation moved and the machine refused, with this code, to say where to. Only
+    // the refusal of the newest question decides whether to ask again; answers come in any order.
+    void executionCheckoutMoved(const QString& path, qint64 revision, const QString& errorCode);
     void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline);
     void executionCheckoutRefused(const QString& path, quint64 read, QDeadlineTimer deadline,
                                   const QString& errorCode);
@@ -663,6 +664,9 @@ class MainWindow final : public QMainWindow {
     void limitExecutionCheckoutWait(quint64 read);
     void retryExecutionCheckout();
     quint64 executionCheckoutRead_{0};
+    // The last move of a shown conversation, and the read its question belongs to.
+    qint64 executionCheckoutMoveRevision_{0};
+    quint64 executionCheckoutMoveRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.

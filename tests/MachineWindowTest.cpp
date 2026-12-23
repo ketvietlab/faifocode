@@ -306,28 +306,106 @@ class MachineWindowTest final : public QObject {
         QCOMPARE(asked.view().executionPath(), target);
     }
 
-    // The machine refuses the first move only after it reported the second.
-    void aLateRefusalOfTheFirstMoveStartsNoQuestions() {
-        AskedWindow asked("worktree_unavailable");
-        QVERIFY(asked.start());
-        asked.answerWith(AskedWindow::app, 1);
-        QTRY_VERIFY(asked.view().executionCheckoutKnown());
-        asked.daemon.heldOperation = "session.worktrees";
-        asked.reportMove(2);
-        QTRY_COMPARE(asked.daemon.held.size(), 1);
-        asked.reportMove(3);
-        QTRY_COMPARE(asked.daemon.held.size(), 2);
-        const auto both = asked.questions();
-        const auto [socket, request] = asked.daemon.held.takeFirst();
-        QVERIFY(socket);
-        remote::ssh::testing::FakeDaemon::answer(socket, request,
-                                                 refusedListing("worktree_unavailable"));
-        QTRY_VERIFY(asked.saysWhy());
-        QTest::qWait(AskedWindow::nextQuestion);
-        QCOMPARE(asked.questions(), both);
-        asked.answerWith("/home/dev/app-fix", 3);
-        asked.daemon.release();
-        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+    // Every order of answers to the questions that can wait at once. A step is the question
+    // (2 and 3: the moves, r: the window's own, asked when the repositories change) and its
+    // answer (ok, busy: worktree_unavailable, gone: another error).
+    void theNewestQuestionDecides_data() {
+        QTest::addColumn<QString>("asked");
+        QTest::addColumn<QString>("answers");
+        QTest::addColumn<QString>("outcome");
+        const QHash<QString, QString> outcomes{
+            {"ok", "known"}, {"busy", "asks"}, {"gone", "rests"}};
+        const QStringList kinds{"ok", "busy", "gone"};
+        for (const auto& first : kinds)
+            for (const auto& second : kinds)
+                for (const bool reversed : {false, true}) {
+                    const QString two = "2" + first;
+                    const QString three = "3" + second;
+                    const QString order = reversed ? three + " " + two : two + " " + three;
+                    QTest::newRow(qPrintable(order)) << "2 3" << order << outcomes.value(second);
+                }
+        const auto retried = [](const char* asked, const char* answers, const char* outcome) {
+            QTest::addRow("asked %s, answered %s", asked, answers) << asked << answers << outcome;
+        };
+        // Asked after both moves, the window's own question is the newest.
+        retried("2 3 r", "2busy 3busy rbusy", "asks");
+        retried("2 3 r", "rbusy 3busy 2busy", "asks");
+        retried("2 3 r", "rbusy 3gone 2gone", "asks");
+        retried("2 3 r", "3gone 2gone rbusy", "asks");
+        retried("2 3 r", "3busy 2busy rgone", "rests");
+        retried("2 3 r", "rgone 3busy 2busy", "rests");
+        retried("2 3 r", "rok 3busy 2gone", "known");
+        retried("2 3 r", "3ok rbusy 2busy", "known");
+        // Asked between them, it is about where the agent was before the second.
+        retried("2 r 3", "3busy rgone 2gone", "asks");
+        retried("2 r 3", "rbusy 2busy 3gone", "rests");
+        retried("2 r 3", "3gone rbusy 2busy", "rests");
+        retried("2 r 3", "3ok rbusy 2busy", "known");
+    }
+
+    void theNewestQuestionDecides() {
+        QFETCH(QString, asked);
+        QFETCH(QString, answers);
+        QFETCH(QString, outcome);
+        AskedWindow window("worktree_unavailable");
+        QVERIFY(window.start());
+        // Without an own question the agent moves from a known worktree.
+        if (!asked.contains('r')) {
+            window.answerWith(AskedWindow::app, 1);
+            QTRY_VERIFY(window.view().executionCheckoutKnown());
+        }
+        auto& held = window.daemon.held;
+        window.daemon.heldOperation = "session.worktrees";
+        QHash<QChar, std::pair<QPointer<QLocalSocket>, QJsonObject>> waiting;
+        for (const auto& question : asked.split(' ')) {
+            if (question == "r")
+                emit window.backend->daemonClient()->noticeReceived("workspace.repository.changed",
+                                                                    {});
+            else
+                window.reportMove(question.toInt());
+            QTRY_COMPARE(held.size(), 1);
+            waiting.insert(question.front(), held.takeFirst());
+        }
+
+        const QString target = QStringLiteral("/home/dev/app-fix");
+        const auto answer = [&](const auto& question, const QJsonObject& reply) {
+            QVERIFY(question.first);
+            remote::ssh::testing::FakeDaemon::answer(question.first, question.second, reply);
+        };
+        for (const auto& step : answers.split(' ')) {
+            const QString kind = step.sliced(1);
+            // The first move's own answer names where the agent no longer is.
+            if (kind == "ok")
+                window.answerWith(step.front() == '2' ? QString("/home/dev/app-old") : target,
+                                  step.front() == '2' ? 2 : 3);
+            answer(waiting.value(step.front()),
+                   kind == "ok" ? window.daemon.answers.value("session.worktrees")
+                                : refusedListing(kind == "busy" ? "worktree_unavailable"
+                                                                : "session_not_found"));
+            // Each answer is handled before the next one comes.
+            QTest::qWait(50);
+        }
+
+        if (outcome == "known") {
+            QTRY_VERIFY(window.view().executionCheckoutKnown());
+            QCOMPARE(window.view().executionPath(), target);
+            return;
+        }
+        QTRY_VERIFY(window.saysWhy());
+        if (outcome == "rests") {
+            QTest::qWait(AskedWindow::nextQuestion);
+            QCOMPARE(held.size(), 0);
+            QVERIFY(window.saysWhy());
+            return;
+        }
+        QTRY_COMPARE(held.size(), 1);
+        // One question at a time: while this one waits, nothing else asks.
+        QTest::qWait(1'000);
+        QCOMPARE(held.size(), 1);
+        window.answerWith(target, 3);
+        window.daemon.release();
+        QTRY_VERIFY(window.view().executionCheckoutKnown());
+        QCOMPARE(window.view().executionPath(), target);
     }
 
     void anotherErrorAfterAMoveIsNotAskedAgain() {
