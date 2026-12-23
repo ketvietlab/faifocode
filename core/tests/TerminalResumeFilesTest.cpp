@@ -215,7 +215,5 @@ class TerminalResumeFilesTest final : public QObject {
 
 } // namespace faifocode
 
-Q_DECLARE_METATYPE(faifocode::ResumeFiles::Result)
-
 QTEST_GUILESS_MAIN(faifocode::TerminalResumeFilesTest)
 #include "TerminalResumeFilesTest.moc"

@@ -175,7 +175,7 @@ class TerminalSavedTextTest final : public QObject {
         session.clearScrollback(); // There is none, but a saved copy may have some.
         QCOMPARE(cleared.size(), 2);
         session.feedOutput(numbered(2));
-        session.marks().add({session.lineAt(0)});
+        session.marks().add({.line = session.lineAt(0), .name = {}});
         QVERIFY(session.removeLinesBeforeCursor(session.lineAt(0)));
         QCOMPARE(cleared.size(), 3);
         session.reset();
@@ -189,7 +189,7 @@ class TerminalSavedTextTest final : public QObject {
         QVERIFY(!changed());
         session.feedOutput("text\r\n");
         QVERIFY(changed());
-        session.marks().add({session.lineAt(0)});
+        session.marks().add({.line = session.lineAt(0), .name = {}});
         QVERIFY(changed());
         session.clearScrollback();
         QVERIFY(changed());

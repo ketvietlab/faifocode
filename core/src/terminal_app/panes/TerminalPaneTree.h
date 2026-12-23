@@ -15,7 +15,7 @@ namespace faifocode {
 struct TerminalPaneSpec final {
     QString directory;
     QString profileId;
-    QString savedText; // Names the file with its text; only Resume (#613) sets it.
+    QString savedText{}; // Names the file with its text; only Resume (#613) sets it.
 
     bool operator==(const TerminalPaneSpec&) const = default;
 };
