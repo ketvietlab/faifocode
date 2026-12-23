@@ -16,13 +16,21 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # with 400 Bad Request; libwebrtc sends exactly that from its TURN-over-TCP ports, so an iOS
 # client relayed over TCP never connects. libjuice cb52376 is 1.7.4 plus only that fix (#356).
 # Drop the checkout once a libdatachannel release pins libjuice 1.7.5 or later.
+# The patch moves the DTLS MTU setup before the transport starts to receive. In 0.24.6 (and
+# 0.25.0) a server that reads the ClientHello first fails the handshake, so the link never
+# opens. Drop it once a release orders these itself; PeerLinkTest checks the order.
+# core.autocrlf keeps the checkout in LF, which the patch needs on Windows.
 find_package(Git REQUIRED)
 FetchContent_Declare(faifocode_libdatachannel
     GIT_REPOSITORY https://github.com/paullouisageneau/libdatachannel.git
     GIT_TAG 6b1e2e620f1e37f0eafeee702eaea0043cb305fd # v0.24.6
     GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
     GIT_SUBMODULES_RECURSE OFF
-    PATCH_COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice fetch --quiet origin
+    GIT_CONFIG core.autocrlf=false
+    PATCH_COMMAND "${GIT_EXECUTABLE}" checkout --quiet -- src/impl/dtlstransport.cpp
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change
+                "${CMAKE_CURRENT_LIST_DIR}/patches/libdatachannel-dtls-mtu-before-receive.patch"
+        COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice fetch --quiet origin
                   cb523763255f241442da1fbdd72c498f33a54b35
         COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice checkout --quiet
                 cb523763255f241442da1fbdd72c498f33a54b35

@@ -7,11 +7,16 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtEndian>
 #include <QtTest>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <rtc/rtc.hpp>
+#include <set>
+#include <thread>
 
 using namespace faifocode::daemon::transport;
 
@@ -254,19 +259,21 @@ class PeerLinkTest final : public QObject {
             // After the answer, during ICE and DTLS, from either side.
             for (const bool offererCloses : {true, false}) {
                 Pair pair;
-                QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
-                QSignalSpy offererClosed(&pair.offerer, &PeerLink::closed);
+                auto& closer = offererCloses ? pair.offerer : pair.answerer;
+                QSignalSpy closerOpened(&closer, &PeerLink::opened);
+                QSignalSpy closerClosed(&closer, &PeerLink::closed);
                 // Runs right after the offerer applied the answer, before any native event.
                 connect(&pair.answerer, &WebRtcPeerLink::localDescription, &pair.answerer,
-                        [&] { (offererCloses ? pair.offerer : pair.answerer).close(); });
+                        [&] { closer.close(); });
                 QVERIFY(pair.offerer.offer({}));
                 QTRY_VERIFY_WITH_TIMEOUT(pair.answerAccepted, 10'000);
                 QTest::qWait(500);
-                QCOMPARE(offererOpened.count(), 0);
+                // Only the closing side is bound by its own close(). The other one learns of it
+                // from the network, and its native threads may finish connecting first.
+                QCOMPARE(closerOpened.count(), 0);
+                QCOMPARE(closerClosed.count(), 1);
                 QVERIFY(pair.offererInbox.packets.isEmpty());
                 QVERIFY(pair.answererInbox.packets.isEmpty());
-                if (offererCloses)
-                    QCOMPARE(offererClosed.count(), 1);
             }
         }
         {
@@ -420,6 +427,38 @@ class PeerLinkTest final : public QObject {
         QVERIFY(json.receive(frame.at(0), 0, &error).isEmpty() && error.isEmpty());
         QVERIFY(json.receive(frame.at(1), 30'001, &error).isEmpty());
         QCOMPARE(error, QStringLiteral("frame_limit"));
+    }
+
+    // A DTLS server can get the ClientHello as soon as its transport listens; without an MTU by
+    // then the handshake fails and the link never opens (cmake/patches). Nothing public happens
+    // between the two steps, so the library's own log is where their order shows.
+    void dtlsTransportsSetTheMtuBeforeTheyListen() {
+        std::mutex mutex;
+        std::set<std::thread::id> starting; // inside DtlsTransport::start(), MTU not yet set
+        int mtuFirst = 0, listenedFirst = 0;
+        rtc::InitLogger(rtc::LogLevel::Verbose, [&](rtc::LogLevel, const std::string& message) {
+            const auto has = [&](const char* part) {
+                return message.find(part) != std::string::npos;
+            };
+            std::lock_guard lock(mutex);
+            const auto thread = std::this_thread::get_id();
+            if (has("DtlsTransport::start@") && has("Starting DTLS transport"))
+                starting.insert(thread);
+            else if (has("DTLS MTU set to"))
+                mtuFirst += int(starting.erase(thread));
+            else if (has("Registering incoming callback"))
+                listenedFirst += int(starting.erase(thread));
+        });
+        const auto silence = qScopeGuard(
+            [] { rtc::InitLogger(rtc::LogLevel::None, [](rtc::LogLevel, const std::string&) {}); });
+        Pair pair;
+        QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
+        QVERIFY(pair.offerer.offer({}));
+        QTRY_VERIFY_WITH_TIMEOUT(offererOpened.count() == 1 && answererOpened.count() == 1, 10'000);
+        std::lock_guard lock(mutex);
+        QCOMPARE(listenedFirst, 0);
+        QCOMPARE(mtuFirst, 2); // both transports were seen
     }
 };
 

@@ -1,0 +1,32 @@
+diff --git a/src/impl/dtlstransport.cpp b/src/impl/dtlstransport.cpp
+index 9bfa1bf1..b6301d72 100644
+--- a/src/impl/dtlstransport.cpp
++++ b/src/impl/dtlstransport.cpp
+@@ -856,16 +856,23 @@ DtlsTransport::~DtlsTransport() {
+ 
+ void DtlsTransport::start() {
+ 	PLOG_DEBUG << "Starting DTLS transport";
+-	registerIncoming();
+-	changeState(State::Connecting);
+ 
+-	int ret, err;
+ 	{
++		// Set the MTU before the peer can be heard. With SSL_OP_NO_QUERY_MTU and no MTU, a
++		// server whose doRecv() reads the ClientHello first cannot write its reply: the
++		// handshake fails with SSL_ERROR_SYSCALL and an empty error queue.
+ 		std::lock_guard lock(mSslMutex);
+-
+ 		size_t mtu = mMtu.value_or(DEFAULT_MTU) - 8 - 40; // UDP/IPv6
+ 		SSL_set_mtu(mSsl, static_cast<unsigned int>(mtu));
+ 		PLOG_VERBOSE << "DTLS MTU set to " << mtu;
++	}
++
++	registerIncoming();
++	changeState(State::Connecting);
++
++	int ret, err;
++	{
++		std::lock_guard lock(mSslMutex);
+ 
+ 		// Initiate the handshake
+ 		ret = SSL_do_handshake(mSsl);
