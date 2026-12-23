@@ -67,6 +67,7 @@ profile has these fields:
 | `cursorShape` | `block`, `bar` or `underline` | `block` |
 | `cursorBlink` | Whether the cursor blinks | `true` |
 | `scrollbackLines` | 0 to 50,000, kept in memory | 5,000 |
+| `restoreScrollback` | Whether Resume saves the text and marks of its terminals | `true` |
 | `command` | Run by the login shell; empty starts that shell | empty |
 | `environment` | `NAME=value` entries, set before the shell reads its startup files | none |
 | `startFolder` | `currentTab`, `home` or `custom` | `currentTab` |
@@ -113,6 +114,22 @@ environment. A damaged or edited file is copied to `window-groups.json.backup` b
 change, and a file from a newer FaifoTerm is never changed. The
 [decision](../../docs/decisions/2026-12-23-terminal-window-layout-format.md) has the format, its
 limits and its versions.
+
+## FaifoTerm Resume
+
+FaifoTerm opens the windows that were open when it last ran, with their text above new shells in
+the same folders. `terminal/resume` (boolean, `true` by default) is **Reopen windows when FaifoTerm
+starts** at the bottom of the Settings window; turning it off deletes everything that was saved.
+**Restore scrollback** in a profile (`restoreScrollback`) does the same for the text of that
+profile's terminals.
+
+The windows and the text are not in `QSettings` but in the folder `resume` in FaifoTerm's
+application data folder, which only the user can read and Time Machine leaves out. Text is saved
+when FaifoTerm quits and every five minutes, without colors, up to 1 MiB for each terminal. Clear
+Scrollback, Restart Session, `clear` and closing the terminal delete its saved text. Closing the
+last window deletes everything. Text shown while Secure Keyboard Entry is on is saved too. The
+[decision](../../docs/decisions/2026-12-23-terminal-resume-storage.md) has the files, their limits
+and what happens to damaged ones.
 
 ## Terminal paste
 
