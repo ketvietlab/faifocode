@@ -22,7 +22,7 @@ using namespace faifocode;
 
 namespace {
 
-QByteArray link(const QByteArray& target, const QByteArray& text) {
+QByteArray hyperlink(const QByteArray& target, const QByteArray& text) {
     return "\x1b]8;;" + target + "\x1b\\" + text + "\x1b]8;;\x1b\\";
 }
 
@@ -197,7 +197,7 @@ void TerminalLinkPointerTest::opensAFileAtItsLine() {
 }
 
 void TerminalLinkPointerTest::showsAHiddenTargetBeforeOpening() {
-    session_->feedOutput(link("https://example.com/real", "https://bank.example"));
+    session_->feedOutput(hyperlink("https://example.com/real", "https://bank.example"));
     // A click before the card was there only shows it.
     click(cell(0, 4));
     QVERIFY(opened_.isEmpty());
@@ -219,7 +219,7 @@ void TerminalLinkPointerTest::showsAHiddenTargetBeforeOpening() {
 
 void TerminalLinkPointerTest::doesNotOpenARefusedTarget() {
     QSignalSpy messages(view_, &TerminalView::statusMessageRequested);
-    session_->feedOutput(link("javascript:alert(1)", "https://example.com"));
+    session_->feedOutput(hyperlink("javascript:alert(1)", "https://example.com"));
     move(cell(0, 4));
     QTRY_VERIFY(card());
     QCOMPARE(card()->code(), QStringLiteral("javascript:alert(1)"));
@@ -238,7 +238,7 @@ void TerminalLinkPointerTest::showsTheWholeCard_data() {
 
 void TerminalLinkPointerTest::showsTheWholeCard() {
     QFETCH(QByteArray, target);
-    session_->feedOutput(link(target, "https://example.com"));
+    session_->feedOutput(hyperlink(target, "https://example.com"));
     move(cell(0, 4));
     QTRY_VERIFY(card());
     QCoreApplication::processEvents();
@@ -282,7 +282,7 @@ void TerminalLinkPointerTest::forgetsTheLinkWhenTheTextChanges() {
 }
 
 void TerminalLinkPointerTest::offersTheLinkInTheMenu() {
-    session_->feedOutput(link("https://example.com/real", "text") + " and more");
+    session_->feedOutput(hyperlink("https://example.com/real", "text") + " and more");
     const auto openMenu = [this](const QPoint& at, const Qt::KeyboardModifiers modifiers,
                                  const QString& choose) {
         bool found = false;

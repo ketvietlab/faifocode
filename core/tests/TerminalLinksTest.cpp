@@ -15,7 +15,7 @@ using namespace faifocode;
 namespace {
 
 QByteArray osc(const QByteArray& text) { return "\x1b]" + text + "\x1b\\"; }
-QByteArray link(const QByteArray& target, const QByteArray& text) {
+QByteArray hyperlink(const QByteArray& target, const QByteArray& text) {
     return osc("8;;" + target) + text + osc("8;;");
 }
 
@@ -437,7 +437,7 @@ void TerminalLinksTest::readsWholeLinesInTheScrollback() {
 void TerminalLinksTest::followsHyperlinks() {
     TerminalSession session;
     session.resizeTerminal(4, 10);
-    session.feedOutput("ab " + link("https://example.com/1", "click") + " c\r\n");
+    session.feedOutput("ab " + hyperlink("https://example.com/1", "click") + " c\r\n");
     const auto first = session.hyperlinkAt(0, 3);
     QVERIFY(first);
     QCOMPARE(first->target, QStringLiteral("https://example.com/1"));
@@ -446,8 +446,8 @@ void TerminalLinksTest::followsHyperlinks() {
     QVERIFY(!session.hyperlinkAt(0, 8));
 
     // Up to the last column, over a wrap, and one link right after another.
-    session.feedOutput(link("https://example.com/2", "0123456789") + "\r\n" +
-                       link("https://example.com/3", "0123456789ab") +
+    session.feedOutput(hyperlink("https://example.com/2", "0123456789") + "\r\n" +
+                       hyperlink("https://example.com/3", "0123456789ab") +
                        osc("8;;https://example.com/4") + "cd" + osc("8;;https://example.com/5") +
                        "ef" + osc("8;;"));
     const auto targetAt = [&session](const int row, const int column) {
@@ -467,7 +467,7 @@ void TerminalLinksTest::followsHyperlinks() {
     session.feedOutput("\r\n1\r\n2\r\n3\r\n4\r\n");
     QCOMPARE(targetAt(0, 3), QStringLiteral("1"));
     QCOMPARE(targetAt(3, 2), QStringLiteral("4"));
-    session.feedOutput(link("https://example.com/6", "wide link") + "\r\n");
+    session.feedOutput(hyperlink("https://example.com/6", "wide link") + "\r\n");
     session.resizeTerminal(6, 5);
     int rowsWithLink = 0;
     for (int row = 0; row < session.contentLineCount(); ++row)
@@ -483,7 +483,7 @@ void TerminalLinksTest::followsHyperlinks() {
 void TerminalLinksTest::followsHyperlinksOnMovedLines() {
     TerminalSession session;
     session.resizeTerminal(6, 20);
-    session.feedOutput("one\r\n" + link("https://example.com/1", "click") + "\r\nend");
+    session.feedOutput("one\r\n" + hyperlink("https://example.com/1", "click") + "\r\nend");
     QVERIFY(session.hyperlinkAt(1, 0));
 
     // Two lines inserted above the link, then the cursor back on the last line.
@@ -505,23 +505,23 @@ void TerminalLinksTest::followsHyperlinksOnMovedLines() {
 
 void TerminalLinksTest::forgetsOverwrittenHyperlinks() {
     TerminalSession session;
-    session.feedOutput(link("https://example.com/1", "click") + "\rother");
+    session.feedOutput(hyperlink("https://example.com/1", "click") + "\rother");
     QVERIFY(!session.hyperlinkAt(0, 0));
     // Drawn again with another target.
-    session.feedOutput("\r" + link("https://example.com/2", "click"));
+    session.feedOutput("\r" + hyperlink("https://example.com/2", "click"));
     QCOMPARE(session.hyperlinkAt(0, 0)->target, QStringLiteral("https://example.com/2"));
     session.feedOutput("\x1b[2J");
     QVERIFY(!session.hyperlinkAt(0, 0));
     // Nothing printed, or the cursor moved back: there is no text to click.
-    session.feedOutput("\x1b[H" + link("https://example.com/3", "") + "abc" +
+    session.feedOutput("\x1b[H" + hyperlink("https://example.com/3", "") + "abc" +
                        osc("8;;https://example.com/4") + "\r" + osc("8;;"));
     QVERIFY(!session.hyperlinkAt(0, 0));
 }
 
 void TerminalLinksTest::hyperlinksOnTheAlternateScreen() {
     TerminalSession session;
-    session.feedOutput("x\r\n" + link("https://example.com/1", "main") + "\x1b[?1049h\x1b[H" +
-                       link("https://example.com/2", "full") + "\x1b[?1000h");
+    session.feedOutput("x\r\n" + hyperlink("https://example.com/1", "main") + "\x1b[?1049h\x1b[H" +
+                       hyperlink("https://example.com/2", "full") + "\x1b[?1000h");
     QVERIFY(session.alternateScreen());
     QCOMPARE(session.hyperlinkAt(0, 1)->target, QStringLiteral("https://example.com/2"));
     QVERIFY(!session.hyperlinkAt(1, 0));
@@ -535,7 +535,7 @@ void TerminalLinksTest::remembersALimitedNumberOfHyperlinks() {
     QByteArray output;
     const int count = TerminalHyperlinkLog::maximumRecords + 1;
     for (int index = 0; index < count; ++index)
-        output += link("https://example.com/" + QByteArray::number(index), "link") + "\r\n";
+        output += hyperlink("https://example.com/" + QByteArray::number(index), "link") + "\r\n";
     session.feedOutput(output);
     QVERIFY(!session.hyperlinkAt(0, 0));
     QVERIFY(session.hyperlinkAt(1, 0));
@@ -545,8 +545,8 @@ void TerminalLinksTest::remembersALimitedNumberOfHyperlinks() {
 void TerminalLinksTest::remembersWhereAHyperlinkWasPrinted() {
     const QByteArray url = QUrl::fromLocalFile(path(QStringLiteral("notes"))).toEncoded();
     TerminalSession session;
-    session.feedOutput(here() + link(url, "local") + "\r\n" + osc("7;file://other.example/home") +
-                       link(url, "remote") + "\r\n");
+    session.feedOutput(here() + hyperlink(url, "local") + "\r\n" +
+                       osc("7;file://other.example/home") + hyperlink(url, "remote") + "\r\n");
     QCOMPARE(findTerminalLink(session, 0, 0)->decision.refusal, TerminalLinkRefusal::OtherComputer);
     session.feedOutput(here());
     QVERIFY(findTerminalLink(session, 0, 0)->decision.opens());
@@ -600,8 +600,9 @@ void TerminalLinksTest::neverRunsPrograms() {
 
 void TerminalLinksTest::showsTheWholeTarget() {
     TerminalSession session;
-    session.feedOutput(here() + link("https://ex\xD0\xB0mple.com/t\xE1\xBB\x87p", "one") + "\r\n" +
-                       link("javascript:alert(\xE2\x80\xAE)", "two") + "\r\nsrc/main.cpp:3:4");
+    session.feedOutput(here() + hyperlink("https://ex\xD0\xB0mple.com/t\xE1\xBB\x87p", "one") +
+                       "\r\n" + hyperlink("javascript:alert(\xE2\x80\xAE)", "two") +
+                       "\r\nsrc/main.cpp:3:4");
     // A Cyrillic letter in the host shows.
     QCOMPARE(readableTarget(*findTerminalLink(session, 0, 0)),
              QStringLiteral("https://xn--exmple-4nf.com/t%E1%BB%87p"));
