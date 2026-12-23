@@ -651,7 +651,7 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
                                            "and say which one is not.")
                                 .arg(taskId))};
             }
-            if (!fixVerified(*team, *task, reason)) {
+            if (!fixVerified(*team, *task)) {
                 const QString head = task->headCommit.left(9);
                 *team = before;
                 return {.error = refusal(

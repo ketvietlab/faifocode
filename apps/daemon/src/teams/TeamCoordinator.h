@@ -1037,8 +1037,8 @@ class TeamCoordinator : public QObject {
     // Whether the task's developer may close its last review's findings that way.
     [[nodiscard]] static bool developerCloses(const Team& team, const Task& task);
     // Whether that developer recorded, since the verdict, what it checked on the commit it hands
-    // back: a note that names it, given now (`note`) or on the task.
-    [[nodiscard]] bool fixVerified(const Team& team, const Task& task, const QString& note) const;
+    // back: a note on the task that names it.
+    [[nodiscard]] bool fixVerified(const Team& team, const Task& task) const;
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);

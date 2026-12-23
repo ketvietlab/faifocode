@@ -261,6 +261,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamAgentTasks.h
     src/teams/TeamRemoteView.cpp
     src/teams/TeamRemoteView.h
+    src/teams/TeamVerdictGrave.cpp
     src/teams/TeamVerdictLine.cpp
     src/teams/TeamVerdictLine.h
     src/teams/TeamCoordinator.cpp

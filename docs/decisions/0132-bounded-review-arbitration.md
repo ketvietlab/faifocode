@@ -85,9 +85,12 @@ means, and a verdict that still comes without a readable one is asked for it:
 - A valid answer grades the kept verdict, as if the block had been in it. The answer cannot
   soften the verdict: it is unusable when it holds fewer p0, p1 or unknown findings than the
   verdict names in its prose or its unreadable block, or fewer mandatory ones. Any mention of
-  P0, P1, High or Critical counts, wherever it stands on its line, unless the line says there
-  is none ("no P0 or P1", "High: 0") or that the finding is settled. That counts too many
-  rather than too few: the price is one more pass. Severities are never taken from prose;
+  P0, P1, High or Critical counts, wherever it stands on its line and whatever Markdown
+  emphasis is around it, unless the line says there is none ("no P0 or P1", "High: 0") or that
+  the finding is settled. "Unknown" counts unless it is plainly a word of a sentence. In an
+  unreadable block, a severity counts unless it is `p2` or `nit`, and a mandatory rule unless
+  it is `false`, however the JSON is spaced. That counts too many rather than too few: the
+  price is one more pass. Severities are never taken from prose;
   prose can only keep findings blocking.
 - What decides whether the verdict blocks (its record, those counts) is read once from the
   whole reply and stored beside its text. The stored text may be cut and is never read again:
@@ -247,6 +250,7 @@ changes through actual notices/request states, without provider quota.
 
 The required full Pro matrix and review-guard sidecar tests remain release gates.
 `TeamSeveritiesTest` covers the question for the severities: one minor finding from prose
-to Ready in one pass, each unusable answer, delivery failures, restarts, and what must
-still be reviewed again.
+to Ready in one pass, each unusable answer, the ways a serious finding or a mandatory rule is
+written, the developer's record of its checks through `team_task_update`, delivery failures,
+restarts, and what must still be reviewed again.
 Tests being present or passing syntax checks do not establish execution results.

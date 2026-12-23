@@ -235,9 +235,9 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   on the task (a requirement or required check), they go back to the developer instead of
   blocking the task, and a limit lowered meanwhile does not block the handback. A handback
   with an unmet criterion is refused with `acceptance_incomplete`, because Ready without a
-  reviewer's verdict needs every criterion met, and one without a note by the developer,
-  since the verdict, that names the commit handed back is refused with
-  `verification_missing`: nobody else checks the fix. The host reads that the record is there
+  reviewer's verdict needs every criterion met, and one without a note on the task by the
+  developer, since the verdict, that names the commit handed back is refused with
+  `verification_missing`: nobody else checks the fix. A `question` sent along is not a note. The host reads that the record is there
   and which commit it is about, not whether the checks were enough. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
   `invalid_payload`, by `team.create` before any member's conversation starts; a change is

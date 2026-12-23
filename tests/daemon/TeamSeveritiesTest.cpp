@@ -8,9 +8,11 @@
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -95,9 +97,11 @@ class TeamSeveritiesTest final : public QObject {
     TeamResult handBack(const QString& head) {
         return handBack(head, QStringLiteral("Cart tests on %1: 12 passed.").arg(head.left(9)));
     }
-    TeamResult handBack(const QString& head, const QString& note) {
+    TeamResult handBack(const QString& head, const QString& record) {
         host_.heads[task().branch] = head;
-        return teams_->moveTask(team_, id_, state::inReview, "dev1", note);
+        if (!record.isEmpty() && !note(record))
+            return {.error = TeamError{"note_refused", record}};
+        return teams_->moveTask(team_, id_, state::inReview, "dev1");
     }
     bool note(const QString& text, const QString& actor = QStringLiteral("dev1")) {
         return teams_->updateTask(team_, id_, {{"note", text}}, actor).ok();
@@ -336,9 +340,50 @@ class TeamSeveritiesTest final : public QObject {
             {"unknown", "- web/cart.ts:9 (severity: unknown): may lose money."},
             {"Vietnamese", "- Mức độ: cao. web/cart.ts:9 mất tiền."},
             {"back again", "- [P1] web/cart.ts:9: fixed in abc1234 but still loses money."},
-            {"none and one", "No P0. P1: web/cart.ts:9 loses money."}};
+            {"none and one", "No P0. P1: web/cart.ts:9 loses money."},
+            {"none, one", "No P0, P1: web/cart.ts:9 loses money."},
+            {"_P1_", "- _P1_ web/cart.ts:9 loses money."},
+            {"__P0__", "- __P0__ web/cart.ts:9 loses money."},
+            {"___P1___", "___P1___: web/cart.ts:9 loses money."},
+            {"~~`P1`~~", "- ~~`P1`~~ web/cart.ts:9 loses money."},
+            {"_High_", "- _High_ web/cart.ts:9 loses money."},
+            {"__F1__ · __P1__", "- __F1__ · __P1__ — web/cart.ts:9 loses money."},
+            {"P1 beside an underscore", "- F1_P1 web/cart.ts:9 loses money."},
+            {"P-1", "- P-1: web/cart.ts:9 loses money."},
+            {"full width", QStringLiteral("- \uFF301: web/cart.ts:9 loses money.")},
+            {"hidden space", QStringLiteral("- P\u200B1: web/cart.ts:9 loses money.")},
+            {"on the verdict line", "Verdict: findings (P1: web/cart.ts:9 loses money)"},
+            {"id: Unknown", "F1: Unknown — cart.cpp:9"},
+            {"id, Unknown", "- **F1**, _unknown_, cart.cpp:9: may lose money."},
+            {"id Unknown", "- F1 Unknown cart.cpp:9 may lose money."},
+            {"Unknown first", "Unknown cart.cpp:9 may lose money."},
+            {"severity unknown", "The severity unknown to me: cart.cpp:9 may lose money."},
+            {"unknown severity", "A finding of unknown severity: cart.cpp:9."},
+            {"unknown after a minor one", "- F1 (Low), a.ts:1. F2 unknown may lose money."},
+            {"id: Cao", "F1: Cao — cart.cpp:9 mất tiền."},
+            {"settled and one", "✅ fixed the total; web/cart.ts:9 P1 loses money."},
+            {"fixed in part", "- [P1] web/cart.ts:9 loses money (fixed in part)"},
+            {"JSON over lines", "{\"severity\":\n        \"p1\"}"},
+            {"JSON unknown over lines", "{\"severity\"\n:\n        \"unknown\"}"},
+            {"JSON without a level", "{\"severity\": null}"},
+            {"JSON of another scale", "{\"severity\": \"major\"}"}};
         for (const auto& [name, line] : written)
             QTest::newRow(name) << line + "\n" + prose << block({finding()}) << "";
+        // A mandatory rule, however its JSON is laid out, or in words.
+        const QString compact = block({strictRule});
+        const QList<std::pair<const char*, QString>> rules{
+            {"rule: indented", QString(compact).replace(":true", ":\n        true")},
+            {"rule: far away",
+             QString(compact).replace(":true", QString(40, ' ') + ":\r\n\t\ttrue")},
+            {"rule: quoted", QString(compact).replace(":true", ": \"true\"")},
+            {"rule: a number", QString(compact).replace(":true", ": 1")},
+            {"rule: no value", QString(compact).replace(":true", "")},
+            {"rule: after a false one",
+             block({noScope}).replace("\"p1\"", "\"p2\"") + "\n" + compact},
+            {"rule: in words", "web/cart.ts:4 breaks a mandatory rule."},
+            {"rule: in Vietnamese", "web/cart.ts:4 vi phạm quy tắc bắt buộc."}};
+        for (const auto& [name, text] : rules)
+            QTest::newRow(name) << text + "\n" + prose << block({finding()}) << "";
         QTest::newRow("two P1, one made minor")
             << "- [P1] a.ts:1: loses money.\n- [P1] b.ts:2: loses more.\n" + prose
             << block({finding("p1"), second()}) << "";
@@ -356,14 +401,33 @@ class TeamSeveritiesTest final : public QObject {
     }
     void aMinorReviewThatRulesOutSeriousFindingsIsGraded_data() {
         QTest::addColumn<QString>("line");
-        for (const char* line :
-             {"No P0 or P1 findings.", "No High or Critical findings remain.", "P0/P1: none.",
-              "Summary: 0 High, 0 Medium, 1 Low.", "High: 0, Medium: 0, Low: 1", "| High | 0 |",
-              "- **High**: none.", "Không có lỗi P0/P1.", "- High: không có.",
-              "Mức nghiêm trọng: thấp.", "A high-level helper would read better.",
-              "- **H1, High.** `web/cart.ts:2` — fixed in abc1234.",
-              "- **H1 (High), web/cart.ts:2:** ✅ **đã sửa.**", "The unknown column is dropped."})
+        for (const char* line : {"No P0 or P1 findings.",
+                                 "No High or Critical findings remain.",
+                                 "P0/P1: none.",
+                                 "Summary: 0 High, 0 Medium, 1 Low.",
+                                 "High: 0, Medium: 0, Low: 1",
+                                 "| High | 0 |",
+                                 "- **High**: none.",
+                                 "Không có lỗi P0/P1.",
+                                 "- High: không có.",
+                                 "Mức nghiêm trọng: thấp.",
+                                 "A high-level helper would read better.",
+                                 "- **H1, High.** `web/cart.ts:2` — fixed in abc1234.",
+                                 "- **H1 (High), web/cart.ts:2:** ✅ **đã sửa.**",
+                                 "The unknown column is dropped.",
+                                 "- _L2 (Low)_, web/cart.ts:5: unknown keys are dropped.",
+                                 "The high_water_mark name is long.",
+                                 "Hiệu năng cao hơn trước.",
+                                 "No P0, P1 or unknown findings.",
+                                 "It breaks no mandatory rule.",
+                                 "mandatory_rule: false",
+                                 "Không vi phạm quy tắc bắt buộc."})
             QTest::newRow(line) << QString::fromUtf8(line);
+        // An unreadable block that is minor in every word it has.
+        QJsonObject minor = finding();
+        minor.remove("scope");
+        QTest::newRow("minor block")
+            << block({minor}).replace(":false", ":\n        false").replace(":\"p2\"", ": \"p2\"");
     }
 
     // Only the answer to the question itself counts, and only once.
@@ -710,6 +774,12 @@ class TeamSeveritiesTest final : public QObject {
         QVERIFY(refused(handBack(fix_, {})));
         QVERIFY(note("Cart tests on ccccccccc: 12 passed.", "lead"));
         QVERIFY(refused(handBack(fix_, {})));
+        // The commit alone says nothing of a check.
+        QVERIFY(refused(handBack(fix_, fix_)));
+        // The question that team_task_update passes along is not recorded.
+        host_.heads[task().branch] = fix_;
+        QVERIFY(refused(teams_->moveTask(team_, id_, state::inReview, "dev1",
+                                         "Cart tests on ccccccccc: 12 passed.")));
         QVERIFY(updates("merge_ready") == 0 && !task().mergeOffered);
         // As team_task_update does it, with a long note that names the commit at its end.
         QVERIFY(note(QString(3000, QLatin1Char('x')) + "\nCart tests on ccccccccc: 12 passed."));
@@ -723,6 +793,90 @@ class TeamSeveritiesTest final : public QObject {
         answer(block({finding("p1")}));
         QVERIFY(handBack(fix_, {}).ok());
         QCOMPARE(task().state, state::inReview);
+    }
+
+    // The developer's own tool, a real repository and a stand-in reviewer that states its p2
+    // finding when asked: a question sent with the handback is no record of the checks.
+    void theToolTakesOnlyANoteAsTheRecord() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open(true));
+        const auto git = [](const QString& directory, const QStringList& arguments) {
+            QProcess process;
+            process.setWorkingDirectory(directory);
+            process.start("git",
+                          QStringList{"-c", "user.email=t@example.com", "-c", "user.name=T"} +
+                              arguments);
+            if (!process.waitForFinished(15000) || process.exitCode() != 0)
+                return QString{};
+            return QString::fromUtf8(process.readAllStandardOutput()).trimmed() + ".";
+        };
+        const QString repository = fixture.directory.filePath("shop");
+        QVERIFY(QDir().mkpath(repository));
+        QVERIFY(!git(repository, {"init", "-q", "-b", "integration"}).isEmpty());
+        QVERIFY(!git(repository, {"commit", "-q", "--allow-empty", "-m", "start"}).isEmpty());
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const QJsonObject created = command(
+            "team.create",
+            {{"repository", repository},
+             {"name", "Shop"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "codex"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QString teamId = created.value("team").toObject().value("id").toString();
+        const QString developer = created.value("team")
+                                      .toObject()
+                                      .value("members")
+                                      .toArray()
+                                      .at(1)
+                                      .toObject()
+                                      .value("session_id")
+                                      .toString();
+        QVERIFY(command("team.task.create", {{"team_id", teamId}, {"title", "Cart with-findings"}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject assigned = command(
+            "team.task.assign", {{"team_id", teamId}, {"task_id", "T-1"}, {"owner", developer}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        const QString worktree = assigned.value("task").toObject().value("worktree").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") >= 1, 8000);
+        const auto now = [&] {
+            return command("team.get", {{"team_id", teamId}})
+                .value("team")
+                .toObject()
+                .value("tasks")
+                .toArray()
+                .first()
+                .toObject();
+        };
+        const auto update = [&](QJsonObject payload) {
+            payload.insert("task_id", "T-1");
+            return fixture.agents(developer, "agents.team_task_update", payload);
+        };
+        QVERIFY(update({{"state", "in_progress"}}).value("ok").toBool());
+        QVERIFY(!git(worktree, {"commit", "-q", "--allow-empty", "-m", "Cart"}).isEmpty());
+        QVERIFY(update({{"state", "in_review"}}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(now().value("round").toInt(), 1, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(now().value("state").toString(), QStringLiteral("in_progress"),
+                                  10000);
+
+        QVERIFY(!git(worktree, {"commit", "-q", "--allow-empty", "-m", "Fix"}).isEmpty());
+        const QString head = git(worktree, {"rev-parse", "HEAD"}).left(40);
+        for (const QString& question : {head, "Cart tests on " + head + ": 12 passed."}) {
+            const QJsonObject refused = update({{"state", "in_review"}, {"question", question}});
+            QCOMPARE(refused.value("error_code").toString(),
+                     QStringLiteral("verification_missing"));
+            QCOMPARE(now().value("state").toString(), QStringLiteral("in_progress"));
+        }
+        const QJsonObject closed =
+            update({{"state", "in_review"}, {"note", "Cart tests on " + head + ": 12 passed."}});
+        QVERIFY2(closed.value("ok").toBool(), qPrintable(agent_test::text(closed)));
+        QCOMPARE(now().value("state").toString(), QStringLiteral("ready"));
+        QCOMPARE(now().value("round").toInt(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.host->teamChecksPending(), 30000);
     }
 
     // The real broker: a question it cannot deliver ends, and the team hears of it.

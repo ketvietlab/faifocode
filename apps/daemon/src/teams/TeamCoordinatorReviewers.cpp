@@ -49,18 +49,19 @@ bool TeamCoordinator::developerCloses(const Team& team, const Task& task) {
            review_policy::developerFixable(*task.reviewFindings);
 }
 
-bool TeamCoordinator::fixVerified(const Team& team, const Task& task, const QString& note) const {
+bool TeamCoordinator::fixVerified(const Team& team, const Task& task) const {
     static const QRegularExpression commits(QStringLiteral("\\b[0-9a-f]{7,40}\\b"),
                                             QRegularExpression::CaseInsensitiveOption);
-    const auto names = [&task](const QString& text) {
-        for (auto it = commits.globalMatch(text); it.hasNext();)
-            if (task.headCommit.startsWith(it.next().captured(), Qt::CaseInsensitive))
-                return true;
-        return false;
+    static const QRegularExpression word(QStringLiteral("\\p{L}"));
+    // A commit alone records no check.
+    const auto names = [&task](QString text) {
+        bool named = false;
+        for (auto it = commits.globalMatch(text); it.hasNext() && !named;)
+            named = task.headCommit.startsWith(it.next().captured(), Qt::CaseInsensitive);
+        return named && text.remove(commits).contains(word);
     };
-    if (names(note))
-        return true;
-    // team_task_update records its note just before it moves the task.
+    // Only a recorded note counts: team_task_update records its note just before it moves the
+    // task, while the question it also takes is kept nowhere when a task goes to review.
     for (qsizetype index = task.history.size() - 1; index >= 0; --index) {
         const HistoryEntry& entry = task.history.at(index);
         if (entry.kind == QStringLiteral("verdict"))

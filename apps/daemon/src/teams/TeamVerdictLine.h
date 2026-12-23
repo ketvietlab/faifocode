@@ -31,9 +31,10 @@ struct Severities final {
 // What a review says against skipping another review: how many serious findings (p0, p1, High,
 // Critical or of unknown severity) and mandatory rules it names, in its prose or in a block that
 // may be unreadable. It counts too many rather than too few: any mention of such a severity is
-// one, wherever it stands on its line, unless the line says there is none ("no P0 or P1",
-// "High: 0") or that the finding is settled ("H1 — High — fixed"). Used only to refuse a milder
-// answer, never to grade a finding.
+// one, wherever it stands and whatever emphasis or JSON spacing surrounds it, unless the line says
+// there is none ("no P0 or P1", "High: 0") or that the finding is settled ("H1 — High — fixed").
+// A mandatory rule counts unless its value is false or the text says there is none. Used only to
+// refuse a milder answer, never to grade a finding.
 struct Grave final {
     int serious{0};
     int mandatory{0};
