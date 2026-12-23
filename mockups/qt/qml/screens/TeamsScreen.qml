@@ -513,11 +513,11 @@ Item {
             startNewTeam("")
             teamName.text = "Onboarding rework"
             if (name === "new-team-context-custom")
-                teamContext.row("leader").enter("250,000")
+                newTeamMembers.row("leader").enter("250,000")
             if (name === "new-team-context-invalid")
-                teamContext.row("leader").enter("90,000")
+                newTeamMembers.row("leader").enter("90,000")
             if (name === "new-team-context-off")
-                ["leader", "developer", "reviewer"].forEach(role => teamContext.row(role).load(0))
+                ["leader", "developer", "reviewer"].forEach(role => newTeamMembers.row(role).load(0))
             if (name === "new-team-context-no-reviewer")
                 newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: 0 })
             Qt.callLater(() => newTeamBody.scrollToEnd())
@@ -2685,7 +2685,9 @@ Item {
             return (entry ? entry.label : plan[role].provider) + " · " + plan[role].model + " · " + plan[role].effort
         }
         title: screen.copy("New team in ") + repository
-        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; teamContext.reset() }
+        // Wider than the kit's dialog: a member's count, model and context limit share one row.
+        width: parent ? Math.min(screen.px(760), parent.width - 2 * recipe.margin) : screen.px(760)
+        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; newTeamMembers.reset() }
         DialogBody {
             id: newTeamBody
             FaifoFieldRow {
@@ -2784,89 +2786,18 @@ Item {
                 }
             }
             // Scaffold: the team's conversations, started with it instead of one by one.
-            Column {
-                width: parent.width
-                spacing: screen.px(8)
-                Label { text: screen.copy("Members"); font.weight: Font.Medium }
-                Label {
-                    width: parent.width
-                    text: screen.copy("A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
-                    color: FaifoTheme.t.textSecondary
-                    font.pixelSize: screen.px(12)
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                }
-                Repeater {
-                    model: newTeamDialog.roles
-                    Item {
-                        id: planRow
-                        required property var modelData
-                        readonly property var planned: newTeamDialog.plan[modelData.role]
-                        width: parent.width
-                        height: screen.px(32)
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: screen.px(96)
-                            text: planRow.modelData.label
-                        }
-                        Item {
-                            id: countChoice
-                            x: screen.px(104)
-                            width: screen.px(72)
-                            height: parent.height
-                            FaifoSelect {
-                                visible: planRow.modelData.role === "developer"
-                                anchors.fill: parent
-                                Accessible.name: screen.copy("Number of developers")
-                                model: Array.from({ length: newTeamDialog.mostDevelopers }, (v, i) => String(i + 1))
-                                currentIndex: planRow.planned.count - 1
-                                onActivated: index => newTeamDialog.plan = newTeamDialog.withRole("developer", { count: index + 1 })
-                            }
-                            FaifoSelect {
-                                objectName: "newTeamReviewers"
-                                visible: planRow.modelData.role === "reviewer"
-                                anchors.fill: parent
-                                Accessible.name: screen.copy("Number of reviewers")
-                                model: Array.from({ length: Fixtures.mostReviewers + 1 }, (v, i) => String(i))
-                                currentIndex: planRow.planned.count
-                                onActivated: index => newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: index })
-                            }
-                            Label {
-                                visible: planRow.modelData.role === "leader"
-                                x: screen.px(11)
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "1"
-                                color: FaifoTheme.t.textSecondary
-                            }
-                        }
-                        FaifoButton {
-                            anchors.left: countChoice.right
-                            anchors.leftMargin: screen.px(8)
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            enabled: planRow.planned.count > 0
-                            text: newTeamDialog.agentText(planRow.modelData.role) + "  ▾"
-                            Accessible.name: screen.copy("Choose model and reasoning effort for ") + planRow.modelData.label.toLowerCase()
-                            onClicked: { memberAgentDialog.target = planRow.modelData.role; memberAgentDialog.open() }
-                        }
-                    }
-                }
-                Label {
-                    visible: text !== ""
-                    width: parent.width
-                    text: newTeamDialog.advice
-                    color: FaifoTheme.t.textSecondary
-                    font.pixelSize: screen.px(12)
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                }
-            }
-            TeamContextFields {
-                id: teamContext
+            TeamMembersFields {
+                id: newTeamMembers
                 objectName: "newTeamContext"
                 width: parent.width
                 language: screen.teamLanguage
-                reviewers: newTeamDialog.plan.reviewer.count
+                plan: newTeamDialog.plan
+                agentText: newTeamDialog.agentText
+                mostDevelopers: newTeamDialog.mostDevelopers
+                mostReviewers: Fixtures.mostReviewers
+                advice: newTeamDialog.advice
+                onCountChosen: (role, count) => newTeamDialog.plan = newTeamDialog.withRole(role, { count: count })
+                onAgentRequested: role => { memberAgentDialog.target = role; memberAgentDialog.open() }
             }
             FaifoChoice {
                 id: leaderWrites
@@ -2887,13 +2818,13 @@ Item {
                     newTeamDialog.tried = true
                     teamStart.tried = true
                     const name = teamName.text.trim()
-                    const contextValid = teamContext.check()
+                    const contextValid = newTeamMembers.check()
                     if (name === "" || !contextValid || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))
                         return
                     newTeamDialog.accept()
                     const created = screen.createTeam(newTeamDialog.repository, name, teamGoal.text.trim(), teamBranch.currentText,
                                       leaderWrites.checked, newTeamDialog.plan, newTeamDialog.merges, teamPermission.currentText,
-                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked, teamContext.limits)
+                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked, newTeamMembers.limits)
                     if (!planFirst.checked && teamStart.scheduled) screen.window.scheduleStore.save({
                         name: screen.copy("Start team ") + name, prompt: teamGoal.text.trim(), kind: "team-start", target: 2,
                         teamId: created, teamName: name, conversation: screen.team.members[0].number, rule: 0,

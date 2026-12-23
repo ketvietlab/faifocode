@@ -6,15 +6,13 @@ import FaifoCodeMock
 import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
-// One context limit: a few usual values, Off, or a number typed beside the choice. `note` says
-// what the limit does while no number is typed; without one the choice takes the whole width.
+// One context limit: a few usual values, Off, or a number typed beside the choice.
 Item {
     id: limit
 
     property string kind: "leader"
     property string name
     property string language: "en"
-    property string note
     // What the team has now; load() starts a draft from it.
     property int saved: rules.standard
     readonly property var rules: Context.kinds[kind]
@@ -60,8 +58,7 @@ Item {
             id: choice
             property bool picked: false
             objectName: limit.objectName + "Choice"
-            Layout.fillWidth: limit.note === ""
-            Layout.preferredWidth: limit.px(196)
+            Layout.fillWidth: true
             Accessible.name: limit.name
             model: limit.rules.choices.map(value => limit.copy(limit.rules.unit).arg(Context.grouped(value))
                                                     + (value === limit.rules.standard ? limit.copy(" (default)") : ""))
@@ -90,7 +87,6 @@ Item {
             objectName: limit.objectName + "Field"
             visible: limit.custom
             Layout.preferredWidth: limit.px(112)
-            Layout.fillWidth: limit.note !== ""
             Accessible.name: limit.copy("%1, custom value").arg(limit.name)
             Accessible.description: limit.error !== "" ? limit.error : limit.range
             inputMethodHints: Qt.ImhDigitsOnly
@@ -104,15 +100,6 @@ Item {
                     text = Context.grouped(limit.value)
             }
             onAccepted: limit.submitted()
-        }
-        Text {
-            visible: !limit.custom && limit.note !== ""
-            Layout.fillWidth: true
-            text: limit.note
-            color: FaifoTheme.t.textSecondary
-            font.family: FaifoTheme.fontFamily
-            font.pixelSize: limit.px(12)
-            wrapMode: Text.Wrap
         }
     }
 }

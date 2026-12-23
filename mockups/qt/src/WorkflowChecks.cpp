@@ -823,6 +823,8 @@ void checkTeamContext(Driver& d) {
         return page->property("contextLimits").toMap().value(QStringLiteral("leader")).toInt();
     };
     const auto open = [page](const char* state) {
+        // A dialog that has just closed settles its result in the next event loop pass.
+        QTest::qWait(30);
         QMetaObject::invokeMethod(page, "openContext", Q_ARG(QVariant, QString::fromLatin1(state)));
         QTest::qWait(80);
     };

@@ -454,12 +454,13 @@ A concept, not built in the app: several conversations that share one goal. Agen
   and never merge. One keeps up with two or three developers. At four the page says reviews will
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
-  chooses one or two; Add a member adds the second (`--open=add-reviewer`).
+  chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
 - **Context limits** (a proposal: the app has no control for them yet). A role's limit is 150,000
   tokens unless changed, and Off is a choice. The words keep two things apart: the leader and the
   reviewers *compact* after a turn that ends above it, and a developer *starts a new context* the
-  next time the team wakes it. New team has one limit for each role under Members; with no
-  reviewer (0 in Members) the reviewer's is off and says the leader reviews. Team actions ›
+  next time the team wakes it. New team has each role's limit in its Members row, right of the
+  model and effort (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled
+  and says the leader reviews. Team actions ›
   Context… changes them later and adds the developers' turns (12) and rest (60 minutes). See
   "Context limits" below for its states.
 - **Task**: one owner, who also holds its worktree; To do, In progress, In review, Blocked or Done;
@@ -491,7 +492,7 @@ folding (faifo-qt #47); Porto Faifo Symbols still needs a team icon (the mock us
 ### Context limits
 
 `qml/parts/TeamContext.js` holds the defaults, ranges and wording, `TeamContextLimit.qml` one
-limit, `TeamContextFields.qml` New team's group and `TeamContextDialog.qml` the settings.
+limit, `TeamMembersFields.qml` New team's members with theirs and `TeamContextDialog.qml` the settings.
 A typed limit is a whole number, plain or grouped (`250000`, `250,000`): 100,000 to 1,000,000
 tokens, 4 to 100 turns, 5 to 1,440 minutes. Save is on only for a valid change.
 
@@ -503,7 +504,7 @@ tokens, 4 to 100 turns, 5 to 1,440 minutes. Save is on only for a valid change.
 | `team-context-refused` | A change ready to save. The first Save fails, the second works |
 | `team-context-saving`, `team-context-error` | A save that never ends (Close leaves it), and one that has failed |
 | `team-context-no-reviewer` | A team whose leader reviews |
-| `new-team-context` | New team, scrolled to the group |
+| `new-team-context` | New team, scrolled to the members |
 | `new-team-context-custom`, `-invalid`, `-off`, `-no-reviewer` | The same states in New team |
 
 `--open=team-context --check-state` and `--open=new-team-context --check-state` play both forms by

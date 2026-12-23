@@ -29,7 +29,7 @@ class TeamCopyCatalogTest(unittest.TestCase):
                  MOCK / "qml/parts/TeamGoalField.qml",
                  MOCK / "qml/parts/TeamContext.js",
                  MOCK / "qml/parts/TeamContextDialog.qml",
-                 MOCK / "qml/parts/TeamContextFields.qml",
+                 MOCK / "qml/parts/TeamMembersFields.qml",
                  MOCK / "qml/parts/TeamContextLimit.qml",
                  MOCK / "qml/parts/EpicSteps.qml",
                  MOCK / "qml/schedules/TeamSchedules.qml"]

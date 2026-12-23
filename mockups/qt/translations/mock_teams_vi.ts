@@ -1043,10 +1043,6 @@
             <translation>Auto-compact trong Model &amp; context là giới hạn khác. Mỗi hội thoại có mức riêng và có thể chạy giữa lượt.</translation>
         </message>
         <message>
-            <source>Compacts after the turn</source>
-            <translation>Compact sau khi hết lượt</translation>
-        </message>
-        <message>
             <source>Context for %1</source>
             <translation>Context của %1</translation>
         </message>
@@ -1055,7 +1051,11 @@
             <translation>Giới hạn context: %1</translation>
         </message>
         <message>
-            <source>Context limits</source>
+            <source>Model and effort</source>
+            <translation>Model và effort</translation>
+        </message>
+        <message>
+            <source>Context limit</source>
             <translation>Giới hạn context</translation>
         </message>
         <message>
@@ -1107,10 +1107,6 @@
             <translation>Leader và reviewer: từ lượt kế tiếp kết thúc. Developer: từ lần kế tiếp team đánh thức. Lượt đang chạy không bị ngắt.</translation>
         </message>
         <message>
-            <source>New context on the next wake</source>
-            <translation>Context mới ở lần đánh thức sau</translation>
-        </message>
-        <message>
             <source>No limit for any role</source>
             <translation>Không giới hạn vai trò nào</translation>
         </message>
@@ -1125,10 +1121,6 @@
         <message>
             <source>Off: no compaction after a turn. Auto-compact still applies.</source>
             <translation>Tắt: không compact sau lượt. Auto-compact vẫn áp dụng.</translation>
-        </message>
-        <message>
-            <source>Only auto-compact applies</source>
-            <translation>Chỉ còn auto-compact</translation>
         </message>
         <message>
             <source>Only while the task it reviews is unfinished. Each task keeps its own context.</source>
@@ -1167,16 +1159,16 @@
             <translation>Số lượt</translation>
         </message>
         <message>
-            <source>Turns and rest still count</source>
-            <translation>Vẫn tính số lượt và nghỉ</translation>
+            <source>Off: its turns and rest still count.</source>
+            <translation>Tắt: vẫn tính số lượt và thời gian nghỉ.</translation>
         </message>
         <message>
             <source>Turns taken in the same context.</source>
             <translation>Số lượt đã chạy trong cùng context.</translation>
         </message>
         <message>
-            <source>What happens once a member's context passes its limit. Compacting goes on from a summary of the conversation; a new context starts from a summary of the task.</source>
-            <translation>Điều xảy ra khi context của thành viên vượt giới hạn. Compact chạy tiếp từ bản tóm tắt hội thoại; context mới bắt đầu từ bản tóm tắt task.</translation>
+            <source>The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer above it starts a new context from a summary of its task the next time the team wakes it.</source>
+            <translation>Leader và reviewer compact sau lượt kết thúc trên giới hạn context: hội thoại chạy tiếp từ một bản tóm tắt. Developer vượt giới hạn sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
         </message>
         <message>
             <source>When it applies</source>
