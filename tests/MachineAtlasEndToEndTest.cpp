@@ -60,7 +60,7 @@ QByteArray manifest(const QByteArray& title) {
            R"({"id":"home","title":"Home","url":"./screens/home.html"},)"
            R"({"id":"done","title":"Done","url":"./screens/done.html"}],)"
            R"("flows":[{"id":"main","title":"Main","nodes":[{"id":"a","screen":"home"},)"
-           R"({"id":"b","screen":"done"}],"edges":[{"from":"a","to":"b"}]}]})";
+           R"({"id":"b","screen":"done"}],"edges":[{"from":"a","to":"b","label":"Continue"}]}]})";
 }
 
 QByteArray page(const QByteArray& text) {
