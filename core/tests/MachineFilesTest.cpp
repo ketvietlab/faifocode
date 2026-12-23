@@ -254,6 +254,8 @@ class MachineFilesTest final : public QObject {
         // The folder is not on This Mac's disk; the panel takes it anyway.
         panel.setRootPath("/srv/repo");
         QCOMPARE(panel.rootPath(), QString("/srv/repo"));
+        // Another machine's path keeps its own separators.
+        QCOMPARE(panel.findChild<QWidget*>("explorerRoot")->toolTip(), QString("/srv/repo"));
         panel.resize(320, 480);
         panel.show();
 

@@ -292,6 +292,20 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(shownOrder(list), expected);
     }
 
+    // This computer's repository shows the path as the system writes it; another machine's
+    // path keeps its own. The key behind the group stays as given in both.
+    void repositoryPathHintsUseThisComputersSeparatorsOnly() {
+        const QString local = folder("local");
+        const QString remote = QStringLiteral("/srv/remote");
+        faifocode::SidebarRepositoryList list;
+        list.setRepositories({{.path = local, .name = "local", .pinnable = true},
+                              {.path = remote, .name = "remote"}});
+        QVERIFY(headerOf(list, local));
+        QVERIFY(headerOf(list, remote));
+        QCOMPARE(headerOf(list, local)->toolTip(), QDir::toNativeSeparators(local));
+        QCOMPARE(headerOf(list, remote)->toolTip(), remote);
+    }
+
     // Pinned repositories lead in pin order, then name; unpinning returns one to its place.
     // Pins survive a reload.
     void pinnedRepositoriesLeadInTheOrderTheyWerePinned() {
@@ -659,8 +673,8 @@ class SidebarRepositoryOrderTest final : public QObject {
 
         QTRY_VERIFY(headerOf(*list, origin) && headerOf(*list, execution));
         QVERIFY(!shownOrder(*list).contains(linkedPath));
-        QCOMPARE(headerOf(*list, origin)->toolTip(), origin);
-        QCOMPARE(headerOf(*list, execution)->toolTip(), execution);
+        QCOMPARE(headerOf(*list, origin)->toolTip(), QDir::toNativeSeparators(origin));
+        QCOMPARE(headerOf(*list, execution)->toolTip(), QDir::toNativeSeparators(execution));
         const auto soloGroup = [&](const QString& id) -> QString {
             for (auto* row : window.findChildren<QWidget*>("productConversationButton"))
                 if (row->property("conversationId").toString() == id)

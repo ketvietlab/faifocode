@@ -1164,8 +1164,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
   without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
-  `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
-  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
+  `FaifoCode.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
+  Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCode.exe` stays up, auto-starts
   `faifoengine.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
@@ -1176,12 +1176,22 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Connections and phone pairing with synthetic data, the Atlas list and Spotlight. The Attention
   and team pages were checked from their test captures. The title bar follows the app theme;
   Windows 10 and Server only repaint it on an activation change, which the app replays.
-  Not checked, and needing an interactive session on a real Windows machine: the Windows 11
-  frame, changing the display scale while running, several monitors, moving, snapping and
-  maximising, switching the Windows light/dark setting while running, typing through an input
-  method, an Agent Workspace turn with a provider, and an opened Atlas in its WebView.
-  Known display fault left open: the signed-out Connections illustration still shows the former
-  product name. Off macOS the app repaints its machine name and quick search keys.
+  Checked the same day on a Windows 10 22H2 machine over Remote Desktop (one monitor, 100%):
+  moving, resizing down to the minimum size, maximising, minimising and snapping by dragging and
+  with the Windows key and arrows; switching the Windows light/dark setting while the app runs;
+  typing Vietnamese with UniKey (VNI) in the editor, the message composer and a page inside the
+  Atlas WebView; installing KetAtlas from the app and using an opened Atlas in WebView2. Three
+  faults found there are fixed: opening an Atlas left the app's frame drawn inactive, after a
+  Windows theme change tooltips drew the system's text colour on the kit's panel, and the path
+  hints of the sidebar, explorer, source control and worktree menus used `/` instead of the
+  system's separators (another machine's paths are shown as that machine gives them).
+  Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
+  while running and several monitors (not possible in the Remote Desktop session), and an Agent
+  Workspace turn with a provider.
+  Known display faults left open: menu and tooltip popups have black corners (the kit's rounded
+  popups are not layered windows on Windows), and the signed-out Connections illustration still
+  shows the former product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  Off macOS the app repaints its machine name and quick search keys.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device

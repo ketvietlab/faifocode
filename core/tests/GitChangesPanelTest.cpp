@@ -6,6 +6,7 @@
 #include "FaifoControlRecipes.h"
 #include "FaifoSurfaceRecipes.h"
 #include <QAction>
+#include <QDir>
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
@@ -60,6 +61,7 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QVERIFY(tree);
     QCOMPARE(repository->text(), QStringLiteral("faifocode-desktop"));
     QCOMPARE(branch->text(), QStringLiteral("develop"));
+    QCOMPARE(branch->toolTip(), QDir::toNativeSeparators(snapshot.repositoryRoot));
     QCOMPARE(tree->topLevelItemCount(), 2);
 
     auto* changes = tree->topLevelItem(0);

@@ -343,7 +343,7 @@ void GitChangesPanel::setSnapshot(const GitSnapshot& snapshot) {
     repositorySummary_->show();
     repositoryLabel_->setText(QFileInfo(snapshot.repositoryRoot).fileName());
     branchLabel_->setText(snapshot.branch.isEmpty() ? snapshot.head.left(8) : snapshot.branch);
-    branchLabel_->setToolTip(snapshot.repositoryRoot);
+    branchLabel_->setToolTip(QDir::toNativeSeparators(snapshot.repositoryRoot));
 
     QVector<const GitFileStatus*> staged;
     QVector<const GitFileStatus*> unstaged;
@@ -434,7 +434,7 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
         item->setData(0, diffModeRole, static_cast<int>(mode));
         item->setData(0, untrackedRole, status.untracked);
         item->setData(0, revisionRole, status.revision);
-        item->setToolTip(0, absolutePath);
+        item->setToolTip(0, QDir::toNativeSeparators(absolutePath));
         item->setToolTip(1, mode == GitDiffMode::Staged ? QStringLiteral("Staged change")
                                                         : QStringLiteral("Working tree change"));
     };
@@ -461,7 +461,7 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
                 item->setData(0, kindRole, static_cast<int>(RowKind::Folder));
                 item->setData(0, depthRole, depth);
                 item->setData(0, folderKeyRole, groupKey + QLatin1Char(':') + childPath);
-                item->setToolTip(0, childPath);
+                item->setToolTip(0, QDir::toNativeSeparators(childPath));
                 addFolder(item, *folded, depth + 1, childPath);
             }
             for (const auto* status : node.files)
