@@ -32,8 +32,8 @@ faifo::Dialog* askForGroupName(QWidget* window, const int windows, const int tab
     layout->setSpacing(qRound(faifo::Appearance::instance().scaled(12)));
 
     auto* about = new QLabel(
-        QStringLiteral("Saves the place of %1 with %2, and their panes, folders, profiles and "
-                       "titles. Output and running commands are not saved.")
+        QStringLiteral("Saves the place of the open windows (%1, %2) and their panes, folders, "
+                       "profiles and titles. Output and running commands are not saved.")
             .arg(counted(windows, QStringLiteral("window")), counted(tabs, QStringLiteral("tab"))));
     about->setWordWrap(true);
     layout->addWidget(about);

@@ -602,6 +602,17 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/groups/SaveGroupDialog.cpp
+        src/terminal_app/groups/SaveGroupDialog.h
+        src/terminal_app/groups/TerminalWindowLayout.cpp
+        src/terminal_app/groups/TerminalWindowLayout.h
+        src/terminal_app/groups/TerminalWindowRestore.cpp
+        src/terminal_app/groups/TerminalWindows.cpp
+        src/terminal_app/groups/TerminalWindows.h
+        src/terminal_app/groups/WindowGroupStore.cpp
+        src/terminal_app/groups/WindowGroupStore.h
+        src/terminal_app/groups/WindowGroupsWindow.cpp
+        src/terminal_app/groups/WindowGroupsWindow.h
         src/terminal_app/inspector/ProcessListView.cpp
         src/terminal_app/inspector/ProcessListView.h
         src/terminal_app/inspector/TerminalInspector.cpp
@@ -1150,6 +1161,28 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_profile_app_tests
             faifocode_terminal_profile_app_tests)
         set_tests_properties(faifocode_terminal_profile_app_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_window_layout_tests tests/TerminalWindowLayoutTest.cpp)
+        target_link_libraries(faifocode_terminal_window_layout_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_window_layout_tests)
+        faifocode_cm_add_test(faifocode_terminal_window_layout_tests
+            faifocode_terminal_window_layout_tests)
+        set_tests_properties(faifocode_terminal_window_layout_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_window_groups_tests tests/TerminalWindowGroupsTest.cpp)
+        target_link_libraries(faifocode_terminal_window_groups_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_window_groups_tests)
+        faifocode_cm_add_test(faifocode_terminal_window_groups_tests
+            faifocode_terminal_window_groups_tests)
+        set_tests_properties(faifocode_terminal_window_groups_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
     endif()

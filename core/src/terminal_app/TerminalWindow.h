@@ -18,9 +18,11 @@ namespace faifocode {
 class SecureKeyboardEntry;
 class TerminalInspector;
 class TerminalPaneArea;
+class TerminalPaneTree;
 class TerminalTab;
 struct TerminalPaneSpec;
 struct TerminalProfile;
+struct TerminalWindowLayout;
 
 // A FaifoTerm window drawn with the Két Qt kit: document tabs with New tab, Find, Clear
 // scrollback and Restart beside them, status messages as Két toasts, and colours from Két DS
@@ -36,6 +38,12 @@ class TerminalWindow final : public QMainWindow {
     explicit TerminalWindow(const QString& workingDirectory, const QString& commandPath = {},
                             const QString& profileId = {},
                             SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
+
+    // A saved window (#612), all of its sessions new. A pane whose folder is gone opens in the home
+    // folder and says so. The caller places the window.
+    explicit TerminalWindow(const TerminalWindowLayout& saved,
+                            SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
+    [[nodiscard]] TerminalWindowLayout savedLayout() const;
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
@@ -61,6 +69,9 @@ class TerminalWindow final : public QMainWindow {
     void hideEvent(QHideEvent* event) override;
 
   private:
+    // Without a tab, for the constructors above.
+    TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent);
+    TerminalPaneArea* insertTab(TerminalPaneTree layout, const QString& commandPath = {});
     void createMenus();
     void createSecureEntryIndicator(QWidget* actions);
     void showSecureEntryHelp();
