@@ -36,9 +36,11 @@ const QVariantList models{
     QVariantMap{
         {"provider", "codex"}, {"model", "gpt-5"}, {"displayName", "GPT-5"}, {"isDefault", true}}};
 
+// By key, since the field reports only what is typed: Save turns on by it.
 void type(TeamContextLimitField* limit, const QString& number) {
     limit->choice()->setCurrentIndex(limit->choice()->count() - 1);
-    limit->field()->setText(number);
+    limit->field()->selectAll();
+    QTest::keyClicks(limit->field(), number);
 }
 
 void choose(TeamContextLimitField* limit, const QString& label) {
