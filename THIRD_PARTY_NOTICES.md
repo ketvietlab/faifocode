@@ -25,7 +25,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | FaifoTerm app icon (`core/assets/brand/faifoterm.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
-| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.2 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.2 | `Porto-Faifo-OFL-1.1.txt` |
 | Sparkle (macOS builds with in-app updates) | 2.10.0 — https://github.com/sparkle-project/Sparkle/releases/tag/2.10.0 | `Sparkle-MIT.txt` |
 
 | libdatachannel | 0.24.6 (`6b1e2e620f1e37f0eafeee702eaea0043cb305fd`) | `libdatachannel-MPL-2.0.txt` |

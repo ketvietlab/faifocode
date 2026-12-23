@@ -239,7 +239,8 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   developer, since the verdict, that names the commit handed back is refused with
   `verification_missing`: nobody else checks the fix. A `question` sent along is not a note. The host reads that the record is there
   and which commit it is about, not whether the checks were enough. The acceptance holds only while the setting is on and the
-  head is the one the findings were closed at. Anything but true or false is refused with
+  head is the one the findings were closed at: turning the setting off withdraws it, and turning
+  it on again does not restore it. Anything but true or false is refused with
   `invalid_payload`, by `team.create` before any member's conversation starts; a change is
   logged in Updates. New team shows the same checkbox as the Review settings, on by default.
 - A task takes its rounds and place when it **enters a round** (`round_limit`, `review_place` on the
@@ -377,8 +378,12 @@ Update written as `outside_lane` before T-10 still shows as a warning.
 `mergePolicy` is `leader` (default) or `user`. With `leader`, the leader merges a
 `ready` task whose dependencies are `done`. With `user`, a `ready` task raises a
 decision "Merge T-n?"; choosing "Let the leader merge this one" allows exactly that
-merge. Changing the setting takes effect for the next task that becomes `ready` and is
-logged. Merging the integration branch onward always stays with the user.
+merge. Changing the setting is logged and, since 2026-12-23 (the user's decision), also
+applies to the tasks that are already `ready`; before, it waited for the next one. Their
+reviews stand (ADR 0134). Every open merge decision is withdrawn, every permission for one
+merge ends, and each task that can be merged is offered again under the new setting. A
+leader that had been told to merge one is woken to hear that it may not. Merging the
+integration branch onward always stays with the user.
 
 ### 6. Tasks
 
@@ -918,7 +923,9 @@ conversation never reaches that point.
   fails with `interrupt_limit`.
 - The team keeps each member's context mark (`contexts`: its task, its native thread, and
   the conversation's turn count when it began) in the team document. Clients and `team_get`
-  do not need it; `team_get` leaves it out. A thread the team has not seen, such as one a
+  do not need it; `team_get` leaves it out. A reviewer's member entry instead names the
+  unfinished task its current context belongs to, if any, in `unfinished_review_task`: the usage
+  card reads it (ADR 0139). A thread the team has not seen, such as one a
   provider handoff began, is adopted as a new context, never reset.
 - The reset takes the provider handoff's path (`SessionHost::startFreshContext`): the
   conversation's transcript is written to its handoff directory, the old thread is kept in

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "terminal/TerminalCommandBlock.h"
 #include "ui/Theme.h"
+#include <QList>
 #include <QWidget>
 #include <memory>
 
@@ -25,6 +27,8 @@ class TerminalPanel final : public QWidget {
     void applyTheme(const ThemePalette& palette);
     void applyColorScheme(const ColorScheme& scheme);
     void setTypography(int fontSizePixels, int lineHeightPixels, const QString& fontFamily = {});
+    // What the host adds to the menu of a command, in every tab (TerminalView::setCommandActions).
+    void setCommandActions(const QList<TerminalCommandAction>& actions);
     [[nodiscard]] bool isSessionRunning() const;
     // Types `text` into the current tab without running it (TerminalTab::typeText).
     void typeText(const QString& text);
@@ -59,6 +63,7 @@ class TerminalPanel final : public QWidget {
     int lineHeightPixels_{22};
     QString fontFamily_;
     QString workingDirectory_;
+    QList<TerminalCommandAction> commandActions_;
 };
 
 } // namespace faifocode

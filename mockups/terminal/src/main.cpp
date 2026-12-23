@@ -11,6 +11,8 @@
 //   --narrow                        shrink the window to its smallest size
 //   --marks                         mark the demo's commands and bookmark two of them
 //   --profile=<id>                  the second tab's profile (standard, review, dev-server)
+//   --commands=<case>               run sample commands as blocks: overview, long, menu, tooltip,
+//                                   inexact or select
 //   --menu=<name>                   open that menu, such as terminalBookmarksMenu, newTabMenu,
 //                                   newWorktreeTabMenu or tabWorktreeMenu (the tab's own menu)
 //   --worktrees                     label five tabs with made-up repositories and folders
@@ -22,16 +24,28 @@
 //   --signal=<name>                 ask before Interrupt, Terminate or Kill in the Inspector
 //   --tab-title=<text>              name the tab in the Inspector
 //   --no-terminal                   the Inspector of a session without a terminal here
-//   --paste-question=<case>         ask before a paste: lines, control or long
+//   --save-group=<name>             ask for a group name; a taken one asks to replace it
+//   --groups=<view>                 the window groups: list, rename, delete or empty
+//   --lost-folder=<path>            say in the pane that its saved folder is gone
+//   --resumed                       the demo tab as Resume opens it, above a new prompt
+//   --resume-notice=<reason>        why the windows did not come back: crashed or damaged
+//   --paste-question=<case>         ask before a paste: lines, control, long or command
 //   --attention                     badges for a failed command, a successful one and the bell
 //   --command-notifications         open Shell > Command Notifications
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoStyle.h"
+#include "GroupMenu.h"
+#include "GroupsWindow.h"
 #include "InspectorWindow.h"
+#include "MockGroups.h"
 #include "MockLocations.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
+#include "ResumeNotice.h"
+#include "SaveGroupDialog.h"
 #include "TerminalMockWindow.h"
 #include "terminal/PasteQuestion.h"
 #include "terminal/TerminalSession.h"
@@ -41,10 +55,12 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFontDatabase>
+#include <QHelpEvent>
 #include <QIcon>
 #include <QLineEdit>
 #include <QMenu>
@@ -155,9 +171,63 @@ void askSamplePaste(TerminalMockWindow* window, const QString& sample) {
             text += QStringLiteral("INSERT INTO samples VALUES (%1);\n").arg(line);
         bracketedPaste = true;
     }
+    auto source = faifocode::PasteSource::Clipboard;
+    if (sample == QLatin1String("command")) {
+        text = QStringLiteral("for test in session view app; do\n"
+                              "    ctest --test-dir build -R terminal_$test\ndone");
+        source = faifocode::PasteSource::Command;
+    }
     const auto review = faifocode::paste_guard::review(text, bracketedPaste,
                                                        faifocode::PasteGuardSettings{}.lineLimit);
-    faifocode::askBeforePaste(window, text, review, [](faifocode::PasteChoice) {});
+    faifocode::askBeforePaste(window, text, review, [](faifocode::PasteChoice) {}, source);
+}
+
+// Shows a case of demo/commands.sh the way the pointer would.
+void showCommands(const faifocode::TerminalTab& tab, const QString& name) {
+    faifocode::TerminalView* view = tab.view();
+    auto* session = tab.findChild<faifocode::TerminalSession*>();
+    if (session == nullptr)
+        return;
+    if (name == QLatin1String("long")) {
+        view->verticalScrollBar()->setValue(session->historyLineCount() / 2);
+        return;
+    }
+    for (const faifocode::TerminalCommand& command : session->commands()) {
+        if (command.exitCode.value_or(0) == 0)
+            continue;
+        if (name == QLatin1String("select"))
+            view->selectCommandOutput(command.id);
+        // Its row in the window; nothing has scrolled in these cases.
+        const int height = (view->viewport()->height() - 16) / session->rows();
+        const QPoint at(5, 8 + command.promptRow * height + height / 2);
+        const QPoint global = view->viewport()->mapToGlobal(at);
+        if (name == QLatin1String("tooltip")) {
+            QHelpEvent help(QEvent::ToolTip, at, global);
+            QApplication::sendEvent(view->viewport(), &help);
+        } else if (name == QLatin1String("menu") || name == QLatin1String("inexact")) {
+            QContextMenuEvent press(QContextMenuEvent::Mouse, at, global);
+            QApplication::sendEvent(view->viewport(), &press);
+        }
+        return;
+    }
+}
+
+// The save dialog with `name` typed and, when that group exists, its question.
+void askToSaveGroup(TerminalMockWindow* window, const QString& name) {
+    faifo::Dialog* dialog = askForGroupName(window, 3, 5);
+    dialog->findChild<QLineEdit*>(QStringLiteral("groupName"))->setText(name);
+    if (!MockGroups::instance().idForName(name).isEmpty())
+        dialog->findChild<faifo::Button*>(QStringLiteral("saveGroup"))->click();
+}
+
+void showGroups(const QString& view) {
+    if (view == QLatin1String("empty"))
+        MockGroups::instance().clear();
+    GroupsWindow* groups = GroupsWindow::showWindow();
+    if (view == QLatin1String("rename"))
+        groups->startRename(QStringLiteral("servers"));
+    else if (view == QLatin1String("delete"))
+        groups->confirmRemoval(QStringLiteral("servers"));
 }
 
 } // namespace
@@ -183,6 +253,10 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("text"));
     const QCommandLineOption marks(QStringLiteral("marks"),
                                    QStringLiteral("Mark and bookmark the demo's commands."));
+    const QCommandLineOption commands(
+        QStringLiteral("commands"),
+        QStringLiteral("Run sample commands: overview, long, menu, tooltip, inexact or select."),
+        QStringLiteral("case"));
     const QCommandLineOption menu(QStringLiteral("menu"), QStringLiteral("Open a menu."),
                                   QStringLiteral("name"));
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
@@ -221,7 +295,7 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("text"));
     const QCommandLineOption pasteQuestion(
         QStringLiteral("paste-question"),
-        QStringLiteral("Ask before a sample paste: lines, control or long."),
+        QStringLiteral("Ask before a sample paste: lines, control, long or command."),
         QStringLiteral("case"));
     const QCommandLineOption attention(
         QStringLiteral("attention"),
@@ -232,17 +306,37 @@ int main(int argc, char* argv[]) {
         QStringLiteral("Open Shell > Command Notifications."));
     const QCommandLineOption narrow(QStringLiteral("narrow"),
                                     QStringLiteral("Shrink the window to its smallest size."));
+    const QCommandLineOption saveGroup(QStringLiteral("save-group"),
+                                       QStringLiteral("Save the windows as group <name>."),
+                                       QStringLiteral("name"));
+    const QCommandLineOption groups(
+        QStringLiteral("groups"),
+        QStringLiteral("Open the window groups: list, rename, delete or empty."),
+        QStringLiteral("view"));
+    const QCommandLineOption lostFolder(
+        QStringLiteral("lost-folder"),
+        QStringLiteral("Say in the pane that its saved folder <path> is gone."),
+        QStringLiteral("path"));
+    const QCommandLineOption resumed(
+        QStringLiteral("resumed"),
+        QStringLiteral("Show the demo tab as Resume opens it, above a new prompt."));
+    const QCommandLineOption resumeNotice(
+        QStringLiteral("resume-notice"),
+        QStringLiteral("Say why the windows did not come back: crashed or damaged."),
+        QStringLiteral("reason"));
     const QCommandLineOption noTerminal(
         QStringLiteral("no-terminal"),
         QStringLiteral("Show the Inspector of a session without a terminal here."));
     parser.addOptions({dark,       light,      zoom,
                        cwd,        demo,       find,
-                       marks,      secure,     appMenu,
-                       panes,      zoomed,     profile,
-                       narrow,     menu,       settings,
-                       scroll,     worktrees,  tab,
-                       tooltip,    inspector,  signalName,
+                       marks,      commands,   secure,
+                       appMenu,    panes,      zoomed,
+                       profile,    menu,       settings,
+                       scroll,     inspector,  signalName,
                        tabTitle,   noTerminal, pasteQuestion,
+                       saveGroup,  groups,     lostFolder,
+                       narrow,     worktrees,  tab,
+                       tooltip,    resumed,    resumeNotice,
                        screenshot, attention,  commandNotifications});
     parser.process(application);
 
@@ -277,13 +371,19 @@ int main(int argc, char* argv[]) {
             window->addTab(first);
             window->showLocation(location);
         }
+    } else if (parser.isSet(commands)) {
+        qputenv("FAIFOTERM_MOCK_COMMANDS", parser.value(commands).toUtf8());
+        window->addTab(first, extractDemoScript(QStringLiteral("commands")), parser.value(profile));
     } else if (parser.isSet(demo)) {
         if (parser.isSet(attention)) {
             window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("log")));
             window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("server")));
         }
         window->addTab(QDir::homePath());
-        window->addTab(first, extractDemoScript(), parser.value(profile));
+        window->addTab(first,
+                       extractDemoScript(parser.isSet(resumed) ? QStringLiteral("resumed")
+                                                               : QStringLiteral("demo")),
+                       parser.value(profile));
     } else {
         window->addTab(first, {}, parser.value(profile));
     }
@@ -318,6 +418,11 @@ int main(int argc, char* argv[]) {
         ProfilesWindow::showWindow(parser.value(settings));
     if (parser.isSet(marks))
         QTimer::singleShot(2500, window, [window] { markDemo(*window->currentTab()); });
+    if (parser.isSet(commands))
+        // The sample commands take about two seconds, and more on a busy computer.
+        QTimer::singleShot(5000, window, [window, name = parser.value(commands)] {
+            showCommands(*window->currentTab(), name);
+        });
     if (parser.isSet(menu)) {
         // The in-window menu bar, so a capture shows the menus where they open.
         window->menuBar()->setNativeMenuBar(false);
@@ -358,13 +463,24 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(commandNotifications))
         QTimer::singleShot(3000, window,
                            [window] { faifocode::showCommandNoticeSettings(window); });
+    if (const QString name = parser.value(saveGroup); !name.isEmpty())
+        QTimer::singleShot(3000, window, [window, name] { askToSaveGroup(window, name); });
+    if (const QString view = parser.value(groups); !view.isEmpty())
+        QTimer::singleShot(3000, window, [view] { showGroups(view); });
+    if (const QString folder = parser.value(lostFolder); !folder.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, folder] { showLostFolder(window->currentTab(), folder); });
+    if (const QString reason = parser.value(resumeNotice); !reason.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, reason] { showResumeNotice(window->currentTab(), reason); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(
-            4000, window,
+            parser.isSet(commands) ? 6000 : 4000, window,
             [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
                 QWidget* shown = window;
                 for (QWidget* top : QApplication::topLevelWidgets())
-                    if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                    if (qobject_cast<ProfilesWindow*>(top) != nullptr ||
+                        qobject_cast<GroupsWindow*>(top) != nullptr)
                         shown = top;
                 if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
                     area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());

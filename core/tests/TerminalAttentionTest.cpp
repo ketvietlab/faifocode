@@ -26,6 +26,7 @@
 #include <QtTest>
 
 #include <memory>
+#include <utility>
 
 namespace faifocode {
 namespace {
@@ -160,6 +161,22 @@ class TerminalAttentionTest final : public QObject {
         finish(first, 1, 10);
         QCOMPARE(onTab(window, 0), Attention::Failed);
         QCOMPARE(notifier_->posted.size(), 1);
+    }
+
+    void nothingForACommandWhoseTimeIsNotKnown() {
+        TerminalWindow window(folder_.path());
+        TerminalTab* first = window.currentTab();
+        window.addTab(folder_.path());
+        QVERIFY(activate(window));
+
+        TerminalCommand command;
+        command.exitCode = 1;
+        command.finishedAt = QDateTime::currentDateTimeUtc();
+        emit first->commandFinished(command);
+        command.startedAt = std::exchange(command.finishedAt, {}).addSecs(-60);
+        emit first->commandFinished(command);
+        QCOMPARE(onTab(window, 0), Attention::None);
+        QVERIFY(notifier_->posted.isEmpty());
     }
 
     void aWindowInTheBackgroundIsNotLookedAt() {

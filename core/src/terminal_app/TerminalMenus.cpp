@@ -1,6 +1,7 @@
 #include "terminal_app/TerminalWindow.h"
 
 #include "terminal/PasteSettingsForm.h"
+#include "terminal/TerminalCommandMenu.h"
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
@@ -122,7 +123,7 @@ void TerminalWindow::createMenus() {
     settingsAction->setObjectName(QStringLiteral("settingsAction"));
     settingsAction->setMenuRole(QAction::PreferencesRole);
     QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
-                              [] { QApplication::closeAllWindows(); });
+                              [] { QCoreApplication::quit(); });
     quitAction->setMenuRole(QAction::QuitRole);
     if (secureEntry_ != nullptr) {
         // macOS shows it in the application menu, where Terminal has it.
@@ -146,13 +147,12 @@ void TerminalWindow::createMenus() {
     editMenu->addSeparator();
     add(editMenu, QStringLiteral("Find…"), QKeySequence::Find, onView(&TerminalView::openSearch));
     editMenu->addSeparator();
-    addTerminalMarkMenus(
-        editMenu,
-        [this] {
-            const TerminalTab* tab = currentTab();
-            return tab == nullptr ? nullptr : tab->view();
-        },
-        true);
+    const auto currentView = [this] {
+        const TerminalTab* tab = currentTab();
+        return tab == nullptr ? nullptr : tab->view();
+    };
+    addTerminalMarkMenus(editMenu, currentView, true);
+    addTerminalCommandMenu(editMenu, currentView);
 
     QMenu* shellMenu = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shellMenu, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),
@@ -260,6 +260,7 @@ void TerminalWindow::createMenus() {
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    helpMenu->setObjectName(QStringLiteral("helpMenu")); // The Window menu goes before it.
     if (secureEntry_ != nullptr) {
         QAction* secureHelp = helpMenu->addAction(QStringLiteral("About Secure Keyboard Entry"));
         secureHelp->setObjectName(QStringLiteral("terminalSecureKeyboardEntryHelp"));
@@ -328,6 +329,8 @@ void TerminalWindow::showSecureEntryHelp() {
             "Screen-control and text-expansion tools cannot type into the terminal while it is "
             "on. Input methods that watch the keyboard, instead of being a macOS input source, "
             "may stop working too.\n\n"
+            "It does not stop AppleScript: apps you allow to control FaifoTerm, under Automation "
+            "in the Privacy & Security settings, can still read it and run commands.\n\n"
             "Turn it on or off with Secure Keyboard Entry in the FaifoTerm menu."));
 }
 

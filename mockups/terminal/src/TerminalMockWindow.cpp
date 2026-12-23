@@ -8,10 +8,12 @@
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
+#include "GroupMenu.h"
 #include "InspectorWindow.h"
 #include "MockProfiles.h"
 #include "ProfilePreview.h"
 #include "ProfilesWindow.h"
+#include "terminal/TerminalCommandMenu.h"
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -263,13 +265,12 @@ void TerminalMockWindow::createMenus() {
     add(edit, QStringLiteral("Find…"), QKeySequence::Find,
         onView(&faifocode::TerminalView::openSearch));
     edit->addSeparator();
-    faifocode::addTerminalMarkMenus(
-        edit,
-        [this] {
-            faifocode::TerminalTab* tab = currentTab();
-            return tab == nullptr ? nullptr : tab->view();
-        },
-        true);
+    const auto currentView = [this] {
+        faifocode::TerminalTab* tab = currentTab();
+        return tab == nullptr ? nullptr : tab->view();
+    };
+    faifocode::addTerminalMarkMenus(edit, currentView, true);
+    faifocode::addTerminalCommandMenu(edit, currentView);
 
     QMenu* shell = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shell, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),
@@ -358,6 +359,7 @@ void TerminalMockWindow::createMenus() {
                 [mode] { faifo::Appearance::instance().setMode(mode); });
     }
 
+    addGroupMenu(menuBar(), this);
     QMenu* help = menuBar()->addMenu(QStringLiteral("&Help"));
     QAction* secureHelp = help->addAction(QStringLiteral("About Secure Keyboard Entry"));
     secureHelp->setMenuRole(QAction::NoRole);
