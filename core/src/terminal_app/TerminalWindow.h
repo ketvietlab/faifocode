@@ -18,6 +18,7 @@ namespace faifocode {
 
 class SecureKeyboardEntry;
 class TabLocations;
+class TerminalAttention;
 class TerminalInspector;
 class TerminalPaneArea;
 class TerminalPaneTree;
@@ -95,6 +96,7 @@ class TerminalWindow final : public QMainWindow {
     // Without a tab, for the constructors above.
     TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent);
     TerminalPaneArea* insertTab(TerminalPaneTree layout, const QString& commandPath = {});
+    void createAttention();
     void createMenus();
     void createSecureEntryIndicator(QWidget* actions);
     void showSecureEntryHelp();
@@ -124,6 +126,7 @@ class TerminalWindow final : public QMainWindow {
     void updateZoomAction();
 
     QTabWidget* tabs_{nullptr};
+    TerminalAttention* attention_{nullptr};
     TabLocations* locations_{nullptr};
     TerminalInspector* inspector_{nullptr}; // Built the first time it opens.
     QString customTitle_;

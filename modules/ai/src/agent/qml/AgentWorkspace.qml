@@ -18,6 +18,7 @@ Item {
     property alias usageRingButton: composerArea.usageRingButton
     property alias modelPicker: modelPopup
     property alias imageViewer: imagePreview
+    property alias terminalPreview: terminalAttachmentPreview
     property alias limitsPopover: usageLimitsPopover
     function scheduleDraftSave() { composerDraftSaveTimer.restart() }
 
@@ -679,6 +680,10 @@ Item {
                 onClicked: setupGuideDialog.reject()
             }
         ]
+    }
+
+    TerminalAttachmentPreview {
+        id: terminalAttachmentPreview
     }
 
     UsageLimitsPopover {

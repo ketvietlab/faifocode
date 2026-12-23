@@ -789,6 +789,10 @@ commands backed by the active adapter's advertised capabilities. Encrypted
 attachments use bounded, individually durable command chunks and a locally
 validated staging journal; see
 [ADR 0007](decisions/0007-capability-configuration-and-attachment-staging.md).
+A staged text file reaches the provider as its own text block, quoted by
+`remote::quotedAttachment` exactly as the Agent Workspace quotes a local file: random
+tags the file cannot contain, its name on one line and its contents unchanged. This marks
+the file as quoted material; it is not a guarantee about what a model does with it.
 
 The 24-hour local staging expiry runs bounded passes at reopen, valid upload begin
 and idle maintenance: at most 32 manifests and 128 chunks share a 1-MiB mutation

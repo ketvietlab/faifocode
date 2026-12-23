@@ -1,4 +1,6 @@
 add_library(faifocode_remote STATIC
+    src/AttachmentQuote.cpp
+    src/AttachmentQuote.h
     src/DaemonCredentialFile.cpp
     src/DaemonCredentialFile.h
     src/DaemonPaths.cpp

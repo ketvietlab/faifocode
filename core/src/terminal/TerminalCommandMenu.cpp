@@ -55,6 +55,23 @@ void addTerminalCommandActions(QMenu* menu, TerminalView& view, const TerminalCo
             [action](TerminalView& v, const quint64 id) { v.runCommandAction(action, id); });
 }
 
+void addTerminalSelectionActions(QMenu* menu, TerminalView& view) {
+    const QList<TerminalSelectionAction>& actions = view.selectionActions();
+    if (actions.isEmpty())
+        return;
+    const bool enabled = view.selection().has_value();
+    for (const TerminalSelectionAction& action : actions) {
+        QAction* item = menu->addAction(action.text);
+        item->setObjectName(QStringLiteral("terminalHostSelectionAction"));
+        item->setEnabled(enabled);
+        QObject::connect(item, &QAction::triggered, menu,
+                         [target = QPointer<TerminalView>(&view), action] {
+                             if (target != nullptr)
+                                 target->runSelectionAction(action);
+                         });
+    }
+}
+
 void addTerminalCommandMenu(QMenu* menu, const std::function<TerminalView*()>& view) {
     QMenu* commands = menu->addMenu(QStringLiteral("Command"));
     commands->setObjectName(QStringLiteral("terminalCommandMenu"));

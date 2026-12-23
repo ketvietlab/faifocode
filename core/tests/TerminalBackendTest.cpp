@@ -8,12 +8,17 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/AttentionBadge.h"
+#include "terminal/notice/CommandNotice.h"
+#include "terminal/notice/DesktopNotifier.h"
 
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 
 #include <QHelpEvent>
 #include <QMenu>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
@@ -89,6 +94,20 @@ struct Remote final {
     RemoteBackend* backend{owned.get()};
 };
 
+class CountingNotifier final : public DesktopNotifier {
+  public:
+    void post(const QString&, const CommandNotice&) override { ++posted; }
+    void withdraw(const QString&) override {}
+
+    int posted{0};
+};
+
+Attention badgeOf(const QTabWidget* tabs, const int index) {
+    const auto* badge =
+        dynamic_cast<AttentionBadge*>(tabs->tabBar()->tabButton(index, QTabBar::LeftSide));
+    return badge == nullptr ? Attention::None : badge->attention();
+}
+
 // A command as a shell with integration prints it, up to its output.
 QByteArray startOf(const QByteArray& command) {
     return "\x1b]133;A\a$ \x1b]133;B\a" + command + "\r\n\x1b]133;C;cmdline_url=" + command + "\a";
@@ -102,6 +121,8 @@ class TerminalBackendTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoTermAppTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("TerminalBackendTest"));
 #if !defined(Q_OS_WIN)
         qputenv("SHELL", "/bin/sh");
 #endif
@@ -650,6 +671,50 @@ class TerminalBackendTest final : public QObject {
         emit remote.backend->replayReceived("three\r\n", {false, 24, 80});
         emit remote.backend->replayEnded();
         QCOMPARE(bell.size(), 1);
+    }
+
+    // It is not known how long a missed command ran, so it is not reported as a long one.
+    void missedOutputMakesOneBellBadgeAtMost() {
+        CountingNotifier notifier;
+        DesktopNotifier::setShared(&notifier);
+        CommandNoticeStore::shared().setSettings({CommandNoticeSettings::Mode::Notify, 1});
+        const auto restore = qScopeGuard([] {
+            DesktopNotifier::setShared(nullptr);
+            QSettings().clear();
+            CommandNoticeStore::shared().reload();
+        });
+        TerminalPanel panel(nullptr, [] {
+            Remote remote;
+            return std::unique_ptr<PtyBackend>(std::move(remote.owned));
+        });
+        panel.enableCommandNotices();
+        Remote missed;
+        Remote seen;
+        panel.open("/srv/one", std::move(missed.owned));
+        panel.open("/srv/two", std::move(seen.owned));
+        QTRY_COMPARE(seen.log->calls.size(), 1);
+        QTRY_COMPARE(missed.log->calls.size(), 1);
+        const auto* tabs = panel.findChild<QTabWidget*>("terminalPanelTabs");
+        for (RemoteBackend* backend : {missed.backend, seen.backend}) {
+            backend->finishStart();
+            emit backend->outputReceived(startOf("make"));
+        }
+        QTest::qWait(1100);
+
+        emit seen.backend->outputReceived(endAndPrompt);
+        QCOMPARE(badgeOf(tabs, 1), Attention::Succeeded);
+        QCOMPARE(notifier.posted, 1);
+        emit missed.backend->replayReceived(endAndPrompt, {false, 24, 80});
+        emit missed.backend->replayEnded();
+        QCOMPARE(badgeOf(tabs, 0), Attention::None);
+
+        emit missed.backend->replayReceived("old\a\r\n", {true, 24, 80});
+        emit missed.backend->replayEnded();
+        QCOMPARE(badgeOf(tabs, 0), Attention::None);
+        emit missed.backend->replayReceived("new\a\a\r\n", {false, 24, 80});
+        emit missed.backend->replayEnded();
+        QCOMPARE(badgeOf(tabs, 0), Attention::Bell);
+        QCOMPARE(notifier.posted, 1);
     }
 
     void startingOverNeverShowsAnEmptyScreen() {

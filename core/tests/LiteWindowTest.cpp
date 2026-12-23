@@ -10,6 +10,9 @@
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
 #include "terminal/TerminalPanel.h"
+#include "terminal/TerminalTab.h"
+#include "terminal/notice/AttentionBadge.h"
+#include "terminal/notice/DesktopNotifier.h"
 #include "ui/Theme.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/NavigationPanelWidth.h"
@@ -55,6 +58,18 @@ void write(const QString& path, const QByteArray& text) {
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     file.write(text);
 }
+
+class FakeNotifier final : public faifocode::DesktopNotifier {
+  public:
+    void post(const QString& id, const faifocode::CommandNotice& notice) override {
+        Q_UNUSED(notice)
+        posted.append(id);
+    }
+    void withdraw(const QString& id) override { withdrawn.append(id); }
+
+    QStringList posted;
+    QStringList withdrawn;
+};
 
 QAction* menuAction(QMainWindow& window, const QString& menuName, const QString& label) {
     for (auto* menu : window.menuBar()->actions()) {
@@ -535,6 +550,61 @@ class LiteWindowTest final : public QObject {
         QVERIFY(column->isAncestorOf(terminal));
         QVERIFY(
             !column->isAncestorOf(window.findChild<QTreeView*>(QStringLiteral("explorerTree"))));
+    }
+
+    // Only an application with a notifier has command notices: Lite on Linux.
+    void commandNoticesNeedANotifier() {
+        faifocode::TerminalCommand command;
+        command.exitCode = 1;
+        command.finishedAt = QDateTime::currentDateTimeUtc();
+        command.finishedAtIsExact = true;
+        command.startedAt = command.finishedAt.addSecs(-60);
+        const auto badge = [](const QTabWidget* tabs, const int index) {
+            return dynamic_cast<faifocode::AttentionBadge*>(
+                tabs->tabBar()->tabButton(index, QTabBar::LeftSide));
+        };
+        faifocode::ThemeManager theme(*qApp);
+        {
+            faifocode::MainWindow window(theme);
+            viewAction(window, QStringLiteral("Terminal"))->trigger();
+            auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("terminalPanelTabs"));
+            window.findChild<QAbstractButton*>(QStringLiteral("newTerminalTab"))->click();
+            emit qobject_cast<faifocode::TerminalTab*>(tabs->widget(0))->commandFinished(command);
+            QVERIFY(badge(tabs, 0) == nullptr);
+            activityButton(window, QStringLiteral("Settings"))->click();
+            QVERIFY(window.findChild<QWidget*>(QStringLiteral("commandNoticeMode")) == nullptr);
+        }
+
+        FakeNotifier notifier;
+        faifocode::DesktopNotifier::setShared(&notifier);
+        faifocode::MainWindow window(theme);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        auto* panel = window.findChild<faifocode::TerminalPanel*>();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("terminalPanelTabs"));
+        window.findChild<QAbstractButton*>(QStringLiteral("newTerminalTab"))->click();
+        QCOMPARE(tabs->currentIndex(), 1);
+        auto* first = qobject_cast<faifocode::TerminalTab*>(tabs->widget(0));
+
+        emit qobject_cast<faifocode::TerminalTab*>(tabs->widget(1))->commandFinished(command);
+        QVERIFY(notifier.posted.isEmpty());
+        emit first->commandFinished(command);
+        QVERIFY(badge(tabs, 0) != nullptr);
+        QCOMPARE(badge(tabs, 0)->attention(), faifocode::Attention::Failed);
+        QCOMPARE(notifier.posted.size(), 1);
+
+        // A click brings back the panel, with the tab in front.
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        QVERIFY(!panel->isVisible());
+        activityButton(window, QStringLiteral("Settings"))->click();
+        QVERIFY(window.findChild<QWidget*>(QStringLiteral("commandNoticeMode")) != nullptr);
+        emit notifier.activated(notifier.posted.constFirst());
+        QVERIFY(panel->isVisible());
+        QCOMPARE(tabs->currentIndex(), 0);
+        QVERIFY(badge(tabs, 0) == nullptr);
+        QCOMPARE(notifier.withdrawn, notifier.posted);
     }
 
     void oneStatusBarAndTabIcons() {

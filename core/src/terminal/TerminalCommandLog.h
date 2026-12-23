@@ -25,7 +25,10 @@ struct TerminalCommand final {
     // False when the start of the output left the scrollback, or none of it can be read now.
     bool outputIsComplete{false};
     QString command;
-    bool commandIsExact{false};  // False when it was read from the screen or cut
+    bool commandIsExact{false}; // False when it was read from the screen or cut
+    // The directory the shell had reported (OSC 7) when the command started. Empty when it had not,
+    // or when it was one of another computer.
+    QString directory;
     std::optional<int> exitCode; // Unset while running, and when the shell did not say
     // Invalid when not known: the command started while nobody read its terminal, on another
     // machine. finishedAt then only tells that it ended, and there is no duration.
@@ -69,6 +72,7 @@ class TerminalCommandLog final {
         int outputEndColumn{0};
         QString command;
         bool commandIsExact{false};
+        QString directory;
         std::optional<int> exitCode;
         QDateTime startedAt;
         QDateTime finishedAt;
@@ -83,6 +87,7 @@ class TerminalCommandLog final {
     // Where the text of the command starts, when the marks said so and nothing runs yet.
     [[nodiscard]] std::optional<Position> input() const;
     void outputStarted(Position at, const QString& command, bool commandIsExact,
+                       const QString& directory,
                        const QDateTime& startedAt = QDateTime::currentDateTimeUtc());
     void finished(Position at, std::optional<int> exitCode, bool timeIsExact = true);
     // Closes the running command without counting it among those that ended.

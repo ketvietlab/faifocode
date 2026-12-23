@@ -88,6 +88,9 @@ class GitService;
 class MarkdownPreviewPane;
 class TerminalPanel;
 class MachineTerminals;
+namespace terminal_attachment {
+struct Content;
+}
 class ThemeManager;
 class AtlasIndex;
 class AtlasTab;
@@ -394,6 +397,10 @@ class MainWindow final : public QMainWindow {
     TerminalPanel* openAgentTerminalTab(const QString& directory = {},
                                         const QString& terminalId = {});
     void showTerminalPanel();
+    // MainWindowTerminalSend.cpp: Send to Agent in the menus of a terminal.
+    void offerTerminalText(TerminalPanel* terminal);
+    void pickConversationForTerminalText(const terminal_attachment::Content& content);
+    void attachTerminalText(const QString& number, const terminal_attachment::Content& content);
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();

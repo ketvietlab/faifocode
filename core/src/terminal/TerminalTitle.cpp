@@ -34,11 +34,12 @@ bool TerminalTitleSettings::isChosen() const {
 QString terminalDrawableText(const QString& text) {
     QString drawable;
     drawable.reserve(text.size());
-    for (const QChar character : text) {
-        if (character.isSpace() || character.category() == QChar::Other_Control)
+    for (const char32_t character : text.toUcs4()) {
+        const QChar::Category category = QChar::category(character);
+        if (QChar::isSpace(character) || category == QChar::Other_Control)
             drawable.append(QLatin1Char(' '));
-        else if (character.category() != QChar::Other_Format)
-            drawable.append(character);
+        else if (category != QChar::Other_Format)
+            drawable.append(QChar::fromUcs4(character));
     }
     return drawable;
 }

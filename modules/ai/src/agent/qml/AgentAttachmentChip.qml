@@ -13,6 +13,10 @@ FocusScope {
     required property int index
     readonly property var root: workspace
     readonly property bool image: !!modelData.image
+    // Text of a terminal: its title is the command, while this app still knows it.
+    readonly property bool terminal: modelData.kind === "terminal"
+    readonly property string label: modelData.title || modelData.name || "Attachment"
+    readonly property bool previewable: image || terminal
     // This image's part of a message on its way to a remote host: {progress} or {error}.
     readonly property var sending: (agentHost.imageSend.images || {})[modelData.path] || ({})
     readonly property bool uploading: !!agentHost.imageSend.active && sending.progress !== undefined
@@ -22,11 +26,15 @@ FocusScope {
     readonly property bool hot: cardHover.hovered || activeFocus || removeAttachmentButton.hovered || uploading || sendError.length > 0
     // The extension as the card's type line ("PDF"); a name without one is a "File".
     readonly property string fileType: {
+        if (terminal)
+            return modelData.detail || "Terminal";
         const name = String(modelData.name || "");
         const dot = name.lastIndexOf(".");
         return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : "File";
     }
     readonly property string iconName: {
+        if (terminal)
+            return "terminal";
         const type = fileType.toLowerCase();
         if (["pdf", "md", "txt", "rtf", "doc", "docx", "csv", "tsv", "log"].indexOf(type) >= 0)
             return "file-text";
@@ -35,11 +43,11 @@ FocusScope {
         return "file";
     }
     objectName: "composerAttachmentChip"
-    width: image ? FaifoTheme.px(72, FaifoTheme.zoom) : FaifoTheme.px(208, FaifoTheme.zoom)
+    width: image ? FaifoTheme.px(72, FaifoTheme.zoom) : FaifoTheme.px(terminal ? 272 : 208, FaifoTheme.zoom)
     height: FaifoTheme.px(72, FaifoTheme.zoom)
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: image ? "Preview " + (modelData.name || "image") : (modelData.name || "Attachment") + ", " + fileType
+    Accessible.name: image ? "Preview " + (modelData.name || "image") : (terminal ? "Preview " : "") + label + ", " + fileType
     Accessible.description: sendError.length > 0 ? sendError + " Press Delete to remove"
                             : uploading ? "Sending, " + Math.round(sending.progress * 100) + "%. Press Delete to remove"
                             : "Press Delete to remove"
@@ -49,12 +57,16 @@ FocusScope {
             event.accepted = true;
             if (!locked)
                 agentHost.removeAttachment(index);
-        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) && image) {
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) && previewable) {
             event.accepted = true;
             previewAttachment();
         }
     }
     function previewAttachment() {
+        if (terminal) {
+            root.terminalPreview.show(modelData.path);
+            return;
+        }
         if (!modelData.image || !modelData.url)
             return;
         imagePreview.showImages([modelData.url], 0);
@@ -116,7 +128,8 @@ FocusScope {
                 Text {
                     objectName: "composerAttachmentName"
                     width: parent.width
-                    text: modelData.name || "Attachment"
+                    text: attachmentChip.label
+                    textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     color: FaifoTheme.t.textMain
                     font.family: FaifoTheme.fontFamily
@@ -127,6 +140,7 @@ FocusScope {
                     objectName: "composerAttachmentType"
                     width: parent.width
                     text: attachmentChip.fileType
+                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: FaifoTheme.t.textMuted
                     font.family: FaifoTheme.fontFamily
@@ -152,7 +166,7 @@ FocusScope {
         id: attachmentPreviewArea
         objectName: "composerAttachmentPreviewArea"
         anchors.fill: parent
-        enabled: attachmentChip.image
+        enabled: attachmentChip.previewable
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: attachmentChip.previewAttachment()
     }
@@ -190,6 +204,6 @@ FocusScope {
     FaifoToolTip {
         objectName: "ketToolTip"
         visible: cardHover.hovered && !removeAttachmentButton.hovered
-        text: attachmentChip.sendError.length > 0 ? attachmentChip.sendError : attachmentChip.image ? "Click to preview" : (modelData.name || "")
+        text: attachmentChip.sendError.length > 0 ? attachmentChip.sendError : attachmentChip.previewable ? "Click to preview" : (modelData.name || "")
     }
 }

@@ -48,18 +48,9 @@ void AgentWorkspaceView::dropSentAttachments(const QString& scope, const QVarian
         });
         return attachments;
     };
-    if (scope == composerScope_) {
-        attachments_ = unsent(attachments_);
-        attachmentDrafts_.insert(scope, attachments_);
-        emit attachmentsChanged();
-        saveAttachmentDraft(scope);
-        return;
-    }
-    const QVariantList remaining =
-        unsent(attachmentDrafts_.contains(scope) ? attachmentDrafts_.value(scope)
-                                                 : loadAttachmentDraft(scope));
-    attachmentDrafts_.insert(scope, remaining);
-    saveAttachmentDraft(scope, remaining);
+    setDraftAttachments(scope, unsent(draftAttachments(scope)));
+    for (const QVariant& attachment : sent)
+        terminal_attachment::remove(attachment.toMap().value(QStringLiteral("path")).toString());
 }
 
 bool AgentWorkspaceView::imageSendHolds(const QString& path) const {

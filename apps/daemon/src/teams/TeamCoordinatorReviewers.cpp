@@ -97,8 +97,11 @@ bool TeamCoordinator::closeMinorFixes(Team& team, Task& task, const QString& act
     applyMove(team, task, state::ready, actor,
               say(team.language, QT_TRANSLATE_NOOP("Team", "p2 findings fixed by the developer")),
               updates);
-    completion::seal(team, task, QStringLiteral("developer_verified_fix"), actor,
-                     host_->completionRepository(team, task));
+    // Without a record the task does not stay Ready: commit() blocks it.
+    if (!completion::seal(team, task, QStringLiteral("developer_verified_fix"), actor,
+                          host_->completionRepository(team, task).value_or(QString{})))
+        qWarning("Team %lld: %s was not accepted: not its developer's to close.",
+                 static_cast<long long>(team.id), qUtf8Printable(task.id));
     offerMerges(team, updates);
     return true;
 }

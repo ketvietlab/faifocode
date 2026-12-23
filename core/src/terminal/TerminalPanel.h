@@ -13,6 +13,7 @@ class QAbstractButton;
 
 namespace faifocode {
 
+class TerminalAttention;
 class TerminalTab;
 class TerminalView;
 struct ThemePalette;
@@ -37,6 +38,8 @@ class TerminalPanel final : public QWidget {
     void setTypography(int fontSizePixels, int lineHeightPixels, const QString& fontFamily = {});
     // What the host adds to the menu of a command, in every tab (TerminalView::setCommandActions).
     void setCommandActions(const QList<TerminalCommandAction>& actions);
+    // The same for the selection (TerminalView::setSelectionActions).
+    void setSelectionActions(const QList<TerminalSelectionAction>& actions);
     [[nodiscard]] bool isSessionRunning() const;
     // Types `text` into the current tab without running it (TerminalTab::typeText).
     void typeText(const QString& text);
@@ -48,10 +51,15 @@ class TerminalPanel final : public QWidget {
     // context menu and shortcuts.
     void setSingleSession(bool single);
     [[nodiscard]] bool isSingleSession() const { return singleSession_; }
+    // Badges and notifications for commands and bells the user missed (TerminalAttention). Off
+    // unless the window that holds the panel asks for them.
+    void enableCommandNotices();
 
   signals:
     void closeRequested();
     void statusMessageRequested(const QString& message);
+    // The user clicked a notification; its tab is already the current one.
+    void showRequested();
 
   private:
     TerminalTab* currentTab() const;
@@ -59,6 +67,7 @@ class TerminalPanel final : public QWidget {
     BackendFactory backends_;
     QTabWidget* tabs_{nullptr};
     QWidget* actions_{nullptr};
+    TerminalAttention* attention_{nullptr};
     bool singleSession_{false};
     ThemePalette palette_;
     std::shared_ptr<const ColorScheme> scheme_;
@@ -67,6 +76,7 @@ class TerminalPanel final : public QWidget {
     QString fontFamily_;
     QString workingDirectory_;
     QList<TerminalCommandAction> commandActions_;
+    QList<TerminalSelectionAction> selectionActions_;
 };
 
 } // namespace faifocode
