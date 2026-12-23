@@ -1720,13 +1720,12 @@ class TeamLeaderCheckoutTest final : public QObject {
         commitFile(publisher, "merged", "merged");
         git(publisher, {"push", "-q", "origin", "release/team"});
 
-        // The last fetch is recent, and the checkout has something to move to.
-        const auto synced = QDateTime::currentDateTimeUtc();
+        // The last fetch is recent, and the checkout has something to move to. Only the fetch:
+        // a sync would write too, and the turn would find the repository taken instead.
+        QCOMPARE(faifocode::daemon::team_git::fetchIntegration(
+                     {.repository = repository, .integrationBranch = "release/team"}),
+                 faifocode::daemon::team_git::IntegrationFetch::fetched);
         steered.hold("write");
-        syncIntegration(fixture);
-        QTRY_VERIFY(
-            faifocode::daemon::team_git::integrationFreshness(repository, "release/team").current >=
-            synced);
         const QByteArray note = "your checkout has origin/release/team as fetched";
         const auto told = logText(fixture.claudeLog).count(note);
         const auto first =
