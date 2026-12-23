@@ -1615,7 +1615,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QCOMPARE(answer->value("removed").toArray().size(), count);
         QCOMPARE(host_.removals.size(), count);
         QCOMPARE(together, 1);
-        const qint64 worked = qint64{busiest} * 1000 / CLOCKS_PER_SEC;
+        const qint64 worked = static_cast<qint64>(busiest / (CLOCKS_PER_SEC / 1000));
         qInfo("%d worktrees; the event loop was away for at most %lld ms and worked %lld ms", count,
               longest, worked);
         QVERIFY2(worked < 1000, qPrintable(QString::number(worked)));
