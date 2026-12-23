@@ -145,7 +145,7 @@ class TerminalCommandBlocksTest final : public QObject {
     void placesTheCommandWithoutReturn();
     void placesLinesAsOnePaste();
     void neverRunsTheLinesOfACommand();
-    void removesControlCharacters();
+    void refusesControlCharacters();
     void doesNotTrustAPasteModeAProgramLeftOn();
     void doesNotPlaceWhileACommandRuns();
     void doesNotPlaceAnInexactCommand();
@@ -336,7 +336,9 @@ void TerminalCommandBlocksTest::selectionEqualsTheCopy() {
 void TerminalCommandBlocksTest::marksEachCommandOnce() {
     TerminalSession session;
     session.resizeTerminal(20, 40);
-    session.feedOutput("a line\r\n\x1b]133;A\x07folder\r\n$ \x1b]133;B\x07ls");
+    session.feedOutput("a line\r\n\x1b]133;A\x07"
+                       "folder\r\n$ \x1b]133;B\x07"
+                       "ls");
     // Return marked the second row of the prompt.
     session.marks().add(
         {session.currentLine().value(), TerminalMarkKind::Mark, TerminalMarkOrigin::Prompt, {}});
@@ -456,7 +458,10 @@ void TerminalCommandBlocksTest::explainsABlockInTheToolTip() {
     view.show();
     session.feedOutput(block("make <all> & \"co\"", "a\r\nb\r\n", 2) + prompt);
     const auto toolTip = [&view](const QPoint& at) {
+        // Qt hides a tool tip a moment later.
         QToolTip::hideText();
+        if (!QTest::qWaitFor([] { return QToolTip::text().isEmpty(); }))
+            return QStringLiteral("(still shown)");
         QHelpEvent help(QEvent::ToolTip, at, view.viewport()->mapToGlobal(at));
         QApplication::sendEvent(view.viewport(), &help);
         return QToolTip::text();
@@ -617,7 +622,7 @@ void TerminalCommandBlocksTest::placesTheCommandWithoutReturn() {
     terminal.rerun("ls -la");
     QCOMPARE(terminal.takeSent(), QByteArray("ls -la"));
     // Line breaks at the end are Return as well.
-    terminal.rerun("make test\r\n\n");
+    terminal.rerun("make test\n\n");
     QVERIFY(terminal.question() == nullptr);
     QCOMPARE(terminal.takeSent(), QByteArray("make test"));
     // Tab would ask the shell to complete a name.
@@ -653,9 +658,10 @@ void TerminalCommandBlocksTest::neverRunsTheLinesOfACommand() {
     QCOMPARE(terminal.takeSent(), QByteArray("first second third"));
 
     // The shell took lines as text when the question opened, and no longer does.
-    PasteGuardSettings{}.save();
-    terminal.session.feedOutput("\r\n" + block("a\x01\nb", {}) + "\x1b[?2004h" + prompt);
+    PasteGuardSettings{.lineLimit = 1}.save();
+    terminal.session.feedOutput("\r\n" + block("a\nb", {}) + "\x1b[?2004h" + prompt);
     terminal.view->rerunCommand(terminal.session.commands().constLast().id);
+    QVERIFY(terminal.question() != nullptr);
     QVERIFY(terminal.button("pasteAccept")->isEnabled());
     terminal.session.feedOutput("\x1b[?2004l");
     terminal.button("pasteAccept")->click();
@@ -666,15 +672,24 @@ void TerminalCommandBlocksTest::neverRunsTheLinesOfACommand() {
     QCOMPARE(terminal.takeSent(), QByteArray());
 }
 
-void TerminalCommandBlocksTest::removesControlCharacters() {
+void TerminalCommandBlocksTest::refusesControlCharacters() {
     NEEDS_CAT();
     RunningPrompt terminal;
-    terminal.session.feedOutput(block("a\x1b[201~\nrm b\x03", {}) + "\x1b[?2004h" + prompt);
-    terminal.view->rerunCommand(terminal.session.commands().constFirst().id);
-    QCOMPARE(terminal.takeSent(), QByteArray());
-    QVERIFY(terminal.question() != nullptr); // The text will differ from the command, so it asks.
-    terminal.button("pasteAccept")->click();
-    QCOMPARE(terminal.takeSent(), QByteArray("\x1b[200~a[201~\nrm b\x1b[201~"));
+    // What is left without them is another command, so it is only there to copy.
+    for (const QByteArray& command :
+         {QByteArray("a\x1b[201~\nrm b"), QByteArray("a\x03"), QByteArray("a\rrm b")}) {
+        terminal.session.feedOutput("\r\n" + block(command, {}) + "\x1b[?2004h" + prompt);
+        const TerminalCommand last = terminal.session.commands().constLast();
+        QVERIFY(!last.commandIsExact);
+        QVERIFY(!terminal.view->canRerunCommand(last));
+        terminal.view->rerunCommand(last.id);
+        QVERIFY(terminal.question() == nullptr);
+        QCOMPARE(terminal.takeSent(), QByteArray());
+        terminal.view->copyCommand(last.id);
+        const QString text = QApplication::clipboard()->text();
+        QVERIFY(!text.isEmpty());
+        QCOMPARE(text, paste_guard::withoutControlCharacters(text));
+    }
 }
 
 void TerminalCommandBlocksTest::doesNotTrustAPasteModeAProgramLeftOn() {

@@ -269,7 +269,8 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(marks))
         QTimer::singleShot(2500, window, [window] { markDemo(*window->currentTab()); });
     if (parser.isSet(commands))
-        QTimer::singleShot(3200, window, [window, name = parser.value(commands)] {
+        // The sample commands take about two seconds, and more on a busy computer.
+        QTimer::singleShot(5000, window, [window, name = parser.value(commands)] {
             showCommands(*window->currentTab(), name);
         });
     if (parser.isSet(menu)) {
@@ -293,7 +294,7 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(
-            4000, window,
+            parser.isSet(commands) ? 6000 : 4000, window,
             [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
                 QWidget* shown = window;
                 for (QWidget* top : QApplication::topLevelWidgets())

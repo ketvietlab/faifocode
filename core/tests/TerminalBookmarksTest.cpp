@@ -511,12 +511,13 @@ void TerminalBookmarksTest::returnMarksThePromptLine() {
     tab.resize(500, 260);
     tab.show();
     tab.start();
-    qputenv("SHELL", oldShell);
     TerminalView* view = tab.view();
     auto* session = tab.findChild<TerminalSession*>();
     const auto screen = [view] { return view->visibleText(); };
     QVERIFY(session != nullptr);
+    // The tab starts its shell from the event loop. This one does not report its commands.
     QTRY_VERIFY_WITH_TIMEOUT(session->isRunning(), 5000);
+    qputenv("SHELL", oldShell);
     QTRY_VERIFY_WITH_TIMEOUT(!screen().trimmed().isEmpty(), 5000);
     qputenv("PS1", oldPrompt);
     QTest::keyClicks(view, QStringLiteral("echo a$((1+1))b"));
