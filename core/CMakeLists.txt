@@ -1004,6 +1004,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
 
+    add_executable(faifocode_command_notice_tests tests/CommandNoticeTest.cpp)
+    target_link_libraries(faifocode_command_notice_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_command_notice_tests)
+    faifocode_cm_add_test(faifocode_command_notice_tests faifocode_command_notice_tests)
+
     add_executable(faifocode_terminal_marks_tests tests/TerminalMarksTest.cpp)
     target_link_libraries(faifocode_terminal_marks_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_core
@@ -1102,6 +1109,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_pane_window_tests
             faifocode_terminal_pane_window_tests)
         set_tests_properties(faifocode_terminal_pane_window_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_attention_tests tests/TerminalAttentionTest.cpp)
+        target_link_libraries(faifocode_terminal_attention_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_attention_tests)
+        faifocode_cm_add_test(faifocode_terminal_attention_tests
+            faifocode_terminal_attention_tests)
+        set_tests_properties(faifocode_terminal_attention_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
