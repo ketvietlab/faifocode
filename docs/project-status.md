@@ -230,6 +230,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the leader immediately.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
+  Each role has its own context limit (ADR 0114 §11, ADR 0139): `leader_compact_tokens`,
+  `context_reset_tokens` (developers) and `reviewer_compact_tokens`, 0 for Native. A new team
+  gives its leader 150,000 tokens and the others Native; a team saved before the settings keeps
+  150,000 for every role. `team.create` and `team.update` take them.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
   left is moved on: an idle developer with a task in progress (or the reviewer with a
   task in review) is nudged once, an idle team wakes the leader with the open tasks at
