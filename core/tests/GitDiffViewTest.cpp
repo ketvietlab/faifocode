@@ -342,7 +342,9 @@ void GitDiffViewTest::theHeaderFitsANarrowPane() {
         QVERIFY(!button->toolTip().isEmpty());
     }
     const auto* path = header.findChild<QLabel*>(QStringLiteral("diffPath"));
-    QVERIFY(path && path->text().contains(QChar(0x2026)));
+    // Shortened, or left out when a wide font leaves it no room; the tool tip has all of it.
+    QVERIFY(path && path->text() != longPath);
+    QVERIFY(path->text().isEmpty() || path->text().contains(QChar(0x2026)));
     QCOMPARE(path->toolTip(), longPath);
     QCOMPARE(path->accessibleName(), longPath);
     // The bar is drawn in the theme's own surface.
