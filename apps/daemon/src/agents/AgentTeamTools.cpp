@@ -21,10 +21,9 @@ QJsonObject list(const QString& description) {
         {QStringLiteral("description"), description}};
 }
 
-QJsonObject choice(const QStringList& values, const QString& description) {
+QJsonObject choice(const QStringList& values) {
     return {{QStringLiteral("type"), QStringLiteral("string")},
-            {QStringLiteral("enum"), QJsonArray::fromStringList(values)},
-            {QStringLiteral("description"), description}};
+            {QStringLiteral("enum"), QJsonArray::fromStringList(values)}};
 }
 
 QJsonObject flag(const QString& description) {
@@ -45,23 +44,17 @@ QJsonObject records(const QJsonObject& properties, const QStringList& required,
 
 // ADR 0140: the places a member reports for a task, and the leader's record of cleaning them.
 QJsonObject placeProperties() {
-    return {
-        {QStringLiteral("machine"),
-         text(QStringLiteral("The short name of the machine. Default: local, the computer "
-                             "FaifoCode runs on."))},
-        {QStringLiteral("path"),
-         text(QStringLiteral("The absolute path on that machine, one exact folder; for a "
-                             "simulator its UDID."))},
-        {QStringLiteral("kind"),
-         choice({QStringLiteral("checkout"), QStringLiteral("build"), QStringLiteral("cache"),
-                 QStringLiteral("log"), QStringLiteral("temp"), QStringLiteral("simulator"),
-                 QStringLiteral("app")},
-                QStringLiteral("What it holds. A checkout with its build tree is a checkout; app "
-                               "is a packaged copy of an app."))},
-        {QStringLiteral("shared"),
-         flag(QStringLiteral("It existed before the task, or others use it too."))},
-        {QStringLiteral("reopen"),
-         flag(QStringLiteral("A place already cleaned is in use again."))}};
+    return {{QStringLiteral("machine"),
+             text(QStringLiteral("Its short name. Default: local, this computer."))},
+            {QStringLiteral("path"),
+             text(QStringLiteral("One exact absolute folder, or a simulator's UDID."))},
+            {QStringLiteral("kind"),
+             choice({QStringLiteral("checkout"), QStringLiteral("build"), QStringLiteral("cache"),
+                     QStringLiteral("log"), QStringLiteral("temp"), QStringLiteral("simulator"),
+                     QStringLiteral("app")})},
+            {QStringLiteral("shared"),
+             flag(QStringLiteral("It existed before the task, or others use it."))},
+            {QStringLiteral("reopen"), flag(QStringLiteral("A cleaned place is in use again."))}};
 }
 
 // ADR 2026-12-09: one step of a task, with its own criteria.
@@ -419,50 +412,35 @@ QJsonArray teamTools() {
              {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("note")}),
         tool(QStringLiteral("team_task_cleanup"),
              QStringLiteral(
-                 "Leader: clean up after tasks whose pull request is merged: the worktree, and "
-                 "the workplaces on this computer that are provably the task's own (its temporary "
-                 "folder, and folders and shut down simulators named after it). Give task_ids, or "
-                 "all_merged true for every merged task of the team with something left. Every "
-                 "check runs on every call: uncommitted or unpushed work, a running turn or job, "
-                 "a process using it, a shared place or an unclear owner keeps it, with the "
-                 "reason and what to do next. Logs stay 14 days. Workplaces on other machines are "
-                 "always kept. The answer gives the free disk space before and after, which other "
-                 "work changes too. Call again as often as you need; there is no force. "
-                 "Answers within about 20 seconds; what is still pending goes on, and calling "
-                 "again with it gives its outcome."),
-             {{QStringLiteral("task_ids"),
-               list(QStringLiteral("Merged tasks, such as T-3, up to 200. Not with all_merged."))},
+                 "Leader: remove the worktrees of merged tasks and what is provably theirs on this "
+                 "computer. Give task_ids or all_merged. Every call runs every check; what stays "
+                 "comes with the reason and what to do next. There is no force. Logs stay 14 days; "
+                 "other machines are never touched. Answers within about 20 seconds; call again "
+                 "with what is pending."),
+             {{QStringLiteral("task_ids"), list(QStringLiteral("Merged tasks, up to 200."))},
               {QStringLiteral("all_merged"),
-               flag(QStringLiteral("Every merged task whose worktree or local workplaces are "
-                                   "still there. Not with task_ids."))}}),
+               flag(QStringLiteral("Every merged task with something left."))}}),
         tool(QStringLiteral("team_task_places"),
              QStringLiteral(
-                 "Report where you worked on a task, for the leader to clean up after its merge: "
-                 "folders on any machine and iOS simulators you made. The task's owner, its "
-                 "reviewer and the leader may. Report a place when you make it, and at handoff set "
-                 "confirm, also when you used nothing but the task's worktree, which FaifoCode "
-                 "records itself. Reporting the same machine and path again updates it; places "
-                 "you leave out stay. Works on a done task too. Never put a password or token in "
+                 "Report the folders and iOS simulators you made for a task outside its worktree, "
+                 "on any machine, so the leader can clean them up after the merge. No secrets in "
                  "a path."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("places"),
                records(placeProperties(), {QStringLiteral("path"), QStringLiteral("kind")},
-                       QStringLiteral("Places to add or update."))},
+                       QStringLiteral("Added, or updated by machine and path."))},
               {QStringLiteral("withdraw"),
-               list(QStringLiteral("Ids of places reported by mistake, such as W-2."))},
+               list(QStringLiteral("Ids reported by mistake, such as W-2."))},
               {QStringLiteral("confirm"),
-               flag(QStringLiteral("The task's list now has every place you used."))},
+               flag(QStringLiteral("The list now has every place you used."))},
               {QStringLiteral("cleaned"),
-               records({{QStringLiteral("id"), text(QStringLiteral("The place, such as W-2."))},
+               records({{QStringLiteral("id"), text(QStringLiteral("Such as W-2."))},
                         {QStringLiteral("state"),
                          choice({QStringLiteral("removed"), QStringLiteral("kept"),
-                                 QStringLiteral("unreachable")},
-                                QStringLiteral("What came of it."))},
-                        {QStringLiteral("reason"),
-                         text(QStringLiteral("Needed unless it was removed."))}},
+                                 QStringLiteral("unreachable")})},
+                        {QStringLiteral("reason"), text(QStringLiteral("Needed unless removed."))}},
                        {QStringLiteral("id"), QStringLiteral("state")},
-                       QStringLiteral("Leader: places you cleaned yourself, such as on another "
-                                      "machine."))}},
+                       QStringLiteral("Places you cleaned yourself."))}},
              {QStringLiteral("task_id")}),
         tool(QStringLiteral("team_review_void"),
              QStringLiteral("Leader: void the last recorded review verdict of a task that should "
@@ -562,6 +540,8 @@ QJsonObject forRole(QJsonObject tool, const QString& role) {
     QStringList refused;
     if (name == QStringLiteral("team_status") && !leader)
         refused = {QStringLiteral("updates_before")};
+    if (name == QStringLiteral("team_task_places") && !leader)
+        refused = {QStringLiteral("cleaned")};
     if (name == QStringLiteral("team_task_update")) {
         refused = leader ? QStringList{QStringLiteral("state"), QStringLiteral("question"),
                                        QStringLiteral("head_commit"), QStringLiteral("met")}
