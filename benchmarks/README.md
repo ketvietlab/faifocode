@@ -14,7 +14,7 @@ Measure what the terminal costs while it runs, and compare with the baseline (se
 [Terminal](#terminal)):
 
 ```sh
-./benchmarks/run-terminal.sh --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
 ```
 
 Simulate five independent app processes, each retaining six conversations:
@@ -324,7 +324,7 @@ Compare on the machine, OS and Qt of the baseline, with nothing else running:
 
 ```sh
 # Run now and compare
-./benchmarks/run-terminal.sh --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
 # Compare two saved results without running anything
 python3 -I benchmarks/terminal-report.py after.txt --compare before.txt
 # A quick look at one workload
@@ -337,7 +337,7 @@ between runs:
 
 ```sh
 ./benchmarks/measure-terminal.sh --build-dir build/benchmark --output after.txt \
-    --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+    --compare benchmarks/results/raw-20261222-terminal-baseline.txt
 ```
 
 - Before each run it waits for a load below 2.5 with no build or test, for a whole minute.

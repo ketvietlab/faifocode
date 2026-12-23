@@ -1098,7 +1098,7 @@ compared with the committed baseline before it merges, on the baseline's machine
 else running:
 
 ```sh
-./benchmarks/run-terminal.sh --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
 ```
 
 It runs offscreen without a provider, takes about eight minutes and prints the change in CPU
