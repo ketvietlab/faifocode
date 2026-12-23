@@ -367,9 +367,11 @@ void SecureKeyboardEntryTest::panesOfOneWindowShareIt() {
     QWidget other;
     QVERIFY(activate(other));
     QCOMPARE(system.depth(), 0);
-    // Panes changed from the menus meanwhile take nothing.
+    // Panes that come and go meanwhile take nothing. The menu's Close Pane would close `other`.
     QVERIFY(trigger(window, QStringLiteral("Split Down")));
-    QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QCOMPARE(window.currentPanes()->panes().size(), 3);
+    QVERIFY(window.currentPanes()->closePane(window.currentTab()));
+    QCOMPARE(window.currentPanes()->panes().size(), 2);
     QCoreApplication::processEvents();
     QCOMPARE(system.enables, 1);
     QVERIFY(activate(window));
@@ -381,6 +383,7 @@ void SecureKeyboardEntryTest::panesOfOneWindowShareIt() {
     QCOMPARE(system.depth(), 1);
 
     QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QCOMPARE(window.currentPanes()->panes().size(), 1);
     QCoreApplication::processEvents();
     QCOMPARE(system.depth(), 1);
     // The last pane closes its tab, and the last tab its window.
