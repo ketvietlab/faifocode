@@ -589,6 +589,15 @@ class MachineAtlasTest final : public QObject {
 
         std::ignore = copies.watchSet("m", "/srv/repo", false, 100, 100);
         QVERIFY(!inside->followed());
+
+        // Followed again, they catch up with what was not reported meanwhile.
+        machine.files["two.html"] = "changed meanwhile";
+        QTest::qWait(250);
+        QCOMPARE(machine.count("fs.list_bundle"), asked + 2);
+        std::ignore = copies.watchSet("m", "/srv/repo", true, 100, 100);
+        QVERIFY(inside->followed() && outside->followed());
+        QTRY_COMPARE(machine.count("fs.list_bundle"), asked + 4);
+        QTRY_COMPARE(contents(inside->folder() + "/two.html"), QByteArray("changed meanwhile"));
     }
 
     // --- Listing -----------------------------------------------------------------------------

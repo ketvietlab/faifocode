@@ -405,7 +405,28 @@ class MachineAtlasEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(listed(), patience);
         QCOMPARE(tab->atlasPath(), largest.path);
         QVERIFY(note("four"));
+        if (!copy->followed()) {
+            // Too large to watch file by file, and Git reports only the checkout on screen: the
+            // tab says so, and Refresh shows the change.
+            auto* notice = tab->findChild<QWidget*>("atlasCopyNotice");
+            QVERIFY(notice != nullptr && !notice->isHidden());
+            QTest::qWait(3'000);
+            QCOMPARE(contents(copy->folder() + "/trial-note.txt"), QByteArray("three"));
+            auto* refresh = notice->findChild<QAbstractButton*>();
+            QVERIFY(refresh != nullptr);
+            refresh->click();
+        }
         QVERIFY(shows("four"));
+
+        // Back in its worktree it catches up and follows again.
+        QVERIFY(note("five"));
+        openConversation(window, worktree, "continue here");
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(shows("five"));
+        QTRY_VERIFY_WITH_TIMEOUT(copy->followed(), patience);
+        QVERIFY(note("six"));
+        QVERIFY(shows("six"));
     }
 
     void anOlderEngineIsNamed() {

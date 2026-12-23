@@ -81,6 +81,9 @@ void MachineAtlasCopy::setFollowed(const bool followed) {
     if (followed_ == followed)
         return;
     followed_ = followed;
+    // Nothing reported what changed until now, and the tab no longer says so.
+    if (followed && ready())
+        noteChanged();
     emit changed();
 }
 

@@ -192,7 +192,9 @@ files missing without saying so.
   bundle that does not fit what the table above allows is followed by the checkout's `git` notices
   when it lies in the window's checkout. Those notices also cover the list of bundles. When neither
   works (another checkout, a `limited` watch, or a daemon without one), the tab says that changes do
-  not show by themselves and has a Refresh button. The Atlas list of a machine always has one.
+  not show by themselves and has a Refresh button. Once one of them works again, the copy is compared
+  with the machine once, since nothing reported what changed before. The Atlas list of a machine
+  always has a Refresh button.
 - **`fs.parts/1`.** Files above 512 KiB, with its revision check, then the SHA-256 of the whole file.
 - **Machine images.** The same approach to private temporary files. The code is shared only if a
   common part becomes clear.
