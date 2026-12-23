@@ -570,7 +570,7 @@ class LiteWindowTest final : public QObject {
             window.findChild<QAbstractButton*>(QStringLiteral("newTerminalTab"))->click();
             emit qobject_cast<faifocode::TerminalTab*>(tabs->widget(0))->commandFinished(command);
             QVERIFY(badge(tabs, 0) == nullptr);
-            window.showSettings();
+            activityButton(window, QStringLiteral("Settings"))->click();
             QVERIFY(window.findChild<QWidget*>(QStringLiteral("commandNoticeMode")) == nullptr);
         }
 
@@ -597,7 +597,7 @@ class LiteWindowTest final : public QObject {
         // A click brings back the panel, with the tab in front.
         viewAction(window, QStringLiteral("Terminal"))->trigger();
         QVERIFY(!panel->isVisible());
-        window.showSettings();
+        activityButton(window, QStringLiteral("Settings"))->click();
         QVERIFY(window.findChild<QWidget*>(QStringLiteral("commandNoticeMode")) != nullptr);
         emit notifier.activated(notifier.posted.constFirst());
         QVERIFY(panel->isVisible());
