@@ -43,16 +43,17 @@ void MainWindow::setupMachineAtlas() {
     const auto find = [this](const QJsonObject& request, const QString& root,
                              const AtlasIndex::Found& found) {
         if (const auto reason = machineAtlasUnavailableReason(); !reason.isEmpty()) {
-            found({}, reason);
+            found({}, reason, false);
             return;
         }
         machine_.daemon->call(QStringLiteral("fs.find_bundles"), request, {}, -1,
                               [root, found, id = machine_.id, name = machine_.name](
                                   const QJsonObject& reply, const QString& error) {
                                   if (error.isEmpty())
-                                      found(machine_atlas::bundles(reply, root, id, name), {});
+                                      found(machine_atlas::bundles(reply, root, id, name), {},
+                                            reply.value("truncated").toBool());
                                   else
-                                      found({}, error);
+                                      found({}, error, false);
                               });
     };
     atlasIndex_->setMachine(machine_.name,
@@ -63,7 +64,7 @@ void MainWindow::setupMachineAtlas() {
         [find](const QString& manifest, const QString& root,
                const MachineAtlasResults::Answer& answer) {
             find({{"path", root}, {"manifest", manifest}}, root,
-                 [answer](const QVector<AtlasDescriptor>& found, const QString& error) {
+                 [answer](const QVector<AtlasDescriptor>& found, const QString& error, bool) {
                      answer(found.value(0),
                             error.isEmpty() && found.isEmpty()
                                 ? tr("Atlas manifest is missing, invalid or too large.")

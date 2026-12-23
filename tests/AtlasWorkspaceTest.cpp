@@ -10,6 +10,7 @@
 #include "app/MainWindow.h"
 #include "atlas/AtlasTab.h"
 #include "atlas/ManagedAtlasViewers.h"
+#include "machine/MachineAtlasCopies.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/AtlasIndex.h"
@@ -33,6 +34,8 @@
 #include <QScreen>
 #include <QSet>
 #include <QSettings>
+#include <QSignalSpy>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
@@ -762,6 +765,65 @@ class AtlasWorkspaceTest final : public QObject {
         if (const auto path = qEnvironmentVariable("FAIFOCODE_ATLAS_BUILDER_SCREENSHOT");
             !path.isEmpty())
             QVERIFY(builder.screen()->grabWindow(builder.winId()).save(path));
+    }
+
+    void theBuilderSaysThatACopyHasNoFolder() {
+        QStandardPaths::setTestModeEnabled(true);
+        const auto cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        const auto copiesPath = QDir(cache).filePath("machine-atlas");
+        // A file where the folder of the copies would be: it cannot be made.
+        QVERIFY(QDir().mkpath(cache));
+        QDir(copiesPath).removeRecursively();
+        QFile blocker(copiesPath);
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        // Whatever lies in the app's working folder is not the copy.
+        QTemporaryDir here;
+        QVERIFY(writeAtlas(here.filePath("atlas.json"), "Not this one"));
+        const auto before = QDir::currentPath();
+        // Any executable file: without a copy nothing starts it.
+        const auto cli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", QCoreApplication::applicationFilePath().toUtf8());
+        const auto restore = qScopeGuard([&] {
+            cli.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                         : qputenv("FAIFOCODE_KETATLAS_CLI", cli);
+            QDir::setCurrent(before);
+            QFile::remove(copiesPath);
+            QStandardPaths::setTestModeEnabled(false);
+        });
+        QVERIFY(QDir::setCurrent(here.path()));
+
+        auto* copies = faifocode::MachineAtlasCopies::instance();
+        copies->setRoute("m", [](const QString&, const QJsonObject&, const auto&) {});
+        copies->setConnected("m", true);
+        faifocode::AtlasIndex index;
+        index.setMachine("build box", [](const QString&, const auto&) {});
+        faifocode::AtlasBuilderTab builder(&index, "/srv/repo");
+        faifocode::AtlasDescriptor atlas;
+        atlas.directory = "/srv/repo/app.ketatlas";
+        atlas.path = atlas.directory + "/atlas.json";
+        atlas.workspaceRoot = "/srv/repo";
+        atlas.title = "App";
+        atlas.machineId = "m";
+        atlas.machineName = "build box";
+        builder.setActive(true);
+        builder.openExistingAtlas(atlas);
+        const auto copy = copies->find(atlas.atlasId());
+        QVERIFY(copy != nullptr);
+        QVERIFY(copy->folder().isEmpty());
+        QTRY_COMPARE(copy->status(), faifocode::MachineAtlasCopy::Status::Failed);
+        QTRY_VERIFY(
+            builder.findChild<QLabel*>("atlasStatus")->text().contains("could not be made"));
+
+        QSignalSpy titles(&builder, &faifocode::AtlasBuilderTab::titleChanged);
+        auto* refresh = builder.findChild<QTimer*>("atlasBuilderRefreshTimer");
+        QVERIFY(refresh != nullptr);
+        refresh->start(0);
+        QTRY_VERIFY(!refresh->isActive());
+        QVERIFY(titles.isEmpty());
+        QVERIFY(writeAtlas(here.filePath("later.json"), "Later"));
+        QTest::qWait(600); // Two looks of the Builder at its bundle.
+        QVERIFY(!refresh->isActive());
     }
 
     // #155 follow-up: an Atlas opened after choosing a zoom starts at it, not at 100%.

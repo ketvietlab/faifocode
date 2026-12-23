@@ -99,15 +99,19 @@ MachineAtlasCopies::WatchSet MachineAtlasCopies::watchSet(const QString& machine
     for (const auto& copy : of(machineId)) {
         const QString root = copy->atlas().directory;
         QSet<QString> directories{root};
+        const auto addWithParents = [&directories, &root](QString folder) {
+            for (; folder != QStringLiteral("."); folder = QFileInfo(folder).path())
+                directories.insert(root + u'/' + folder);
+        };
         QStringList files{copy->atlas().path};
         for (const auto& name : copy->files()) {
             const QString path = root + u'/' + name;
             if (path != copy->atlas().path)
                 files.append(path);
-            for (QString folder = QFileInfo(name).path(); folder != QStringLiteral(".");
-                 folder = QFileInfo(folder).path())
-                directories.insert(root + u'/' + folder);
+            addWithParents(QFileInfo(name).path());
         }
+        for (const auto& folder : copy->emptyFolders())
+            addWithParents(folder);
         const bool fits = set.directories.size() + directories.size() <= maximumDirectories &&
                           set.files.size() + files.size() <= maximumFiles;
         if (fits) {

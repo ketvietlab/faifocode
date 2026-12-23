@@ -106,7 +106,16 @@ void AtlasConversationPanel::render() {
     }
     count_->setText(
         tr("%1 Atlas%2").arg(localCount).arg(localCount == 1 ? QString{} : QStringLiteral("es")));
-    if (localCount == 0) {
+    const bool partial = index_->error().isEmpty() && index_->isPartial();
+    if (partial) {
+        auto* notAll = new QLabel(
+            tr("Not all Atlases in this worktree on %1 are listed.").arg(index_->machineName()),
+            rows_);
+        notAll->setObjectName(QStringLiteral("conversationAtlasPartial"));
+        notAll->setWordWrap(true);
+        rowsLayout_->addWidget(notAll);
+    }
+    if (localCount == 0 && !(partial && search_->text().isEmpty())) {
         // A machine's list takes a moment, and may not be there at all.
         const QString text = !index_->error().isEmpty() ? index_->error()
                              : !index_->isLoaded()

@@ -149,6 +149,26 @@ class OwnerAtlasBundlesTest final : public QObject {
         QCOMPARE(snapshot(), before);
     }
 
+    void namesTheFoldersWithoutFiles() {
+        const auto folders = [this](const OwnerAtlasBundles::Limits& limits = {}) {
+            const auto reply = run("fs.list_bundle", {{"path", bundle_}}, limits);
+            return code(reply).isEmpty() ? reply["empty_folders"].toArray()
+                                         : QJsonArray{code(reply)};
+        };
+        QCOMPARE(folders(), QJsonArray());
+        QVERIFY(QDir().mkpath(bundle_ + "/screens/later"));
+        QVERIFY(QDir().mkpath(bundle_ + "/assets/fonts"));
+        QVERIFY(QDir().mkpath(bundle_ + "/.hidden/inner"));
+        QVERIFY(writeFile(bundle_ + "/notes/.keep", "x"));
+        QCOMPARE(folders(), QJsonArray({"assets/fonts", "notes", "screens/later"}));
+        QVERIFY(writeFile(bundle_ + "/screens/later/first.html", "first"));
+        QCOMPARE(folders(), QJsonArray({"assets/fonts", "notes"}));
+        // Their names take their part of the reply.
+        OwnerAtlasBundles::Limits limits;
+        limits.nameBytes = 85;
+        QCOMPARE(folders(limits), QJsonArray({"too_large"}));
+    }
+
     void leavesOutLinksAndHiddenFiles() {
         QVERIFY(writeFile(base_ + "/secret.txt", "secret"));
         QVERIFY(writeFile(bundle_ + "/.env", "secret"));

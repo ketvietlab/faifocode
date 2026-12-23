@@ -545,7 +545,8 @@ void AtlasTab::populate() {
         if (file.path == selected)
             grid_->setCurrentItem(item);
     }
-    count_->setText(tr("%1 Atlases").arg(grid_->count()));
+    count_->setText(index_->isPartial() ? tr("%1 Atlases · Not all are listed").arg(grid_->count())
+                                        : tr("%1 Atlases").arg(grid_->count()));
     QTimer::singleShot(0, this, &AtlasTab::ensureVisibleThumbnails);
 }
 
@@ -598,7 +599,9 @@ void AtlasTab::ensureVisibleThumbnails() {
         const auto source = thumbnailSource(*match);
         if (source.path.isEmpty())
             continue;
-        const QImage image = thumbnails_.request(source);
+        const QImage image = thumbnails_.request(
+            source, match->onMachine() ? AtlasThumbnailCache::Origin::Machine
+                                       : AtlasThumbnailCache::Origin::ThisComputer);
         if (!image.isNull())
             item->setData(Qt::DecorationRole, QPixmap::fromImage(image));
     }

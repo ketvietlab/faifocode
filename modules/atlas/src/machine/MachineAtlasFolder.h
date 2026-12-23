@@ -27,7 +27,7 @@ class MachineAtlasFolder final {
     Q_DISABLE_COPY_MOVE(MachineAtlasFolder)
 
     [[nodiscard]] bool isValid() const { return lock_ != nullptr; }
-    // The folder KetAtlas serves.
+    // The folder KetAtlas serves; empty when this is not valid.
     [[nodiscard]] QString bundle() const;
     // Where file `number` of an update waits until all of the update has arrived.
     [[nodiscard]] QString arriving(int number) const;

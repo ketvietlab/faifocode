@@ -14,6 +14,9 @@ namespace faifocode::machine_atlas {
 [[nodiscard]] QString refusedNames(const QStringList& names, bool windows);
 [[nodiscard]] QString refusedNames(const QStringList& names);
 
+// Whether `name` stays below the bundle: no empty part, "..", dotfile or absolute path.
+[[nodiscard]] bool plainName(const QString& name);
+
 // The form in which such names are equal.
 [[nodiscard]] QString foldedName(const QString& name);
 

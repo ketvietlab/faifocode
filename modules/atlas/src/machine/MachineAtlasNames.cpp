@@ -13,14 +13,6 @@ QString translated(const char* text) {
     return QCoreApplication::translate("faifocode::MachineAtlasNames", text);
 }
 
-bool plain(const QString& name) {
-    const auto parts = name.split(u'/');
-    return !name.contains(QChar(0)) &&
-           std::none_of(parts.cbegin(), parts.cend(), [](const QString& part) {
-               return part.isEmpty() || part.startsWith(u'.');
-           });
-}
-
 bool windowsReads(const QString& part) {
     static const QSet<QString> devices{
         QStringLiteral("con"),  QStringLiteral("prn"),  QStringLiteral("aux"),
@@ -46,6 +38,14 @@ struct Taken final {
 
 } // namespace
 
+bool plainName(const QString& name) {
+    const auto parts = name.split(u'/');
+    return !name.contains(QChar(0)) &&
+           std::none_of(parts.cbegin(), parts.cend(), [](const QString& part) {
+               return part.isEmpty() || part.startsWith(u'.');
+           });
+}
+
 QString foldedName(const QString& name) {
     // Folding can leave a sequence that is not in normal form.
     return name.normalized(QString::NormalizationForm_D)
@@ -61,7 +61,7 @@ QString refusedNames(const QStringList& names, const bool windows) {
             .arg(first, second);
     };
     for (const auto& name : names) {
-        if (!plain(name))
+        if (!plainName(name))
             return translated("The machine named a file this computer does not copy: %1")
                 .arg(name.left(200));
         const auto parts = name.split(u'/');

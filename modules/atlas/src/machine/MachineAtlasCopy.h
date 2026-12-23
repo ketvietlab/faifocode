@@ -54,9 +54,10 @@ class MachineAtlasCopy final : public QObject {
     [[nodiscard]] const AtlasDescriptor& atlas() const { return atlas_; }
     [[nodiscard]] QString id() const { return atlas_.atlasId(); }
     // The copy's own manifest and folder, for a viewer. Its path is empty before the first copy
-    // and while the manifest is not valid.
+    // and while the manifest is not valid. A screen has a local path only for a file of the copy.
     [[nodiscard]] const AtlasDescriptor& served() const { return served_; }
-    // The folder of the copy, also while its manifest is not valid.
+    // The folder of the copy, also while its manifest is not valid. Empty when it could not be
+    // made; the status then becomes Failed.
     [[nodiscard]] QString folder() const { return folder_->bundle(); }
     // Whether a whole copy is here.
     [[nodiscard]] bool ready() const { return copiedAt_.isValid(); }
@@ -69,8 +70,10 @@ class MachineAtlasCopy final : public QObject {
     [[nodiscard]] int totalFiles() const { return total_; }
     // Links and other entries that are not plain files, which the copy does not have.
     [[nodiscard]] int leftOut() const { return leftOut_; }
-    // What the last listing named, for watching it on the machine.
+    // What the last listing named, for watching it on the machine: the files, and the folders
+    // that none of them is in.
     [[nodiscard]] QStringList files() const;
+    [[nodiscard]] const QStringList& emptyFolders() const { return emptyFolders_; }
 
     // Whether changes on the machine are reported at all; otherwise only refresh() finds them.
     [[nodiscard]] bool followed() const { return followed_; }
@@ -85,7 +88,7 @@ class MachineAtlasCopy final : public QObject {
   signals:
     void changed();        // status() or anything beside it.
     void contentChanged(); // The files of the copy.
-    void filesListed();    // files() may name others.
+    void filesListed();    // files() or emptyFolders() names others.
 
   private:
     struct Wanted final {
@@ -117,6 +120,7 @@ class MachineAtlasCopy final : public QObject {
     Timing timing_;
     std::unique_ptr<MachineAtlasFolder> folder_;
     MachineAtlasFiles wanted_;
+    QStringList emptyFolders_;
     QList<Wanted> waiting_;
     QHash<QString, QString> arrived_;
     QTimer next_;

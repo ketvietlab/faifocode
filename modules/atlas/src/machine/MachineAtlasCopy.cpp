@@ -15,6 +15,7 @@ namespace {
 
 // The same limits as the daemon's: this side does not rely on what the machine says about itself.
 constexpr int maximumFiles = 4'000;
+constexpr int maximumEntries = 20'000;
 constexpr qint64 maximumBytes = 64 * 1024 * 1024;
 constexpr qint64 maximumFileBytes = 16 * 1024 * 1024;
 constexpr int maximumBatchFiles = 64;
@@ -181,11 +182,20 @@ void MachineAtlasCopy::listed(const QJsonObject& result, const QString& error) {
         finish(Status::Failed, reason);
         return;
     }
+    // Only watched on the machine, never made here.
+    QStringList emptyFolders;
+    const auto folders = result.value("empty_folders").toArray();
+    for (const auto& value : folders)
+        if (const auto name = value.toString();
+            machine_atlas::plainName(name) && emptyFolders.size() < maximumEntries)
+            emptyFolders.append(name);
     const auto leftOut = result.value("left_out").toObject();
     leftOut_ = leftOut.value("links").toInt() + leftOut.value("other").toInt();
-    const bool otherFiles = QSet<QString>(names.cbegin(), names.cend()) !=
-                            QSet<QString>(wanted_.keyBegin(), wanted_.keyEnd());
+    const bool otherFiles =
+        emptyFolders != emptyFolders_ || QSet<QString>(names.cbegin(), names.cend()) !=
+                                             QSet<QString>(wanted_.keyBegin(), wanted_.keyEnd());
     wanted_ = files;
+    emptyFolders_ = emptyFolders;
     if (otherFiles)
         emit filesListed();
     // A manifest that is being replaced is not there for a moment.
@@ -354,9 +364,16 @@ void MachineAtlasCopy::install() {
         return;
     }
     copiedAt_ = QDateTime::currentDateTime();
-    if (differs)
+    if (differs) {
         served_ =
             AtlasIndex::readManifest(folder_->bundle() + u'/' + manifestName, folder_->bundle());
+        // The manifest is the machine's: "../" in a screen's address would lead to this disk.
+        const QString root = served_.directory + u'/';
+        for (auto& screen : served_.screens)
+            if (!screen.localPath.startsWith(root) ||
+                !wanted_.contains(screen.localPath.mid(root.size())))
+                screen.localPath.clear();
+    }
     const QPointer<MachineAtlasCopy> self(this);
     finish(Status::Current);
     if (self && differs)

@@ -1,6 +1,9 @@
 // Atlas bundles of a Linux machine on this computer: the copy that viewers read, over a fake
 // machine that answers fs.find_bundles, fs.list_bundle, fs.read_bundle and fs.read_part.
+#include "app/AtlasConversationPanel.h"
 #include "app/MachineAtlasResults.h"
+#include "atlas/AtlasTab.h"
+#include "atlas/AtlasThumbnailCache.h"
 #include "atlas/ManagedAtlasViewers.h"
 #include "machine/MachineAtlasCopies.h"
 #include "machine/MachineAtlasListing.h"
@@ -13,7 +16,10 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -28,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <tuple>
+#include <utility>
 
 using faifocode::AtlasDescriptor;
 using faifocode::AtlasIndex;
@@ -79,6 +86,7 @@ AtlasDescriptor atlasOn(const QString& machineId, const QString& directory = bun
 class FakeMachine final : public QObject {
   public:
     std::map<QString, QByteArray> files;
+    QStringList emptyFolders;
     QJsonObject leftOut;
     QStringList requests;
     QStringList read; // The names asked for, in order.
@@ -124,7 +132,10 @@ class FakeMachine final : public QObject {
             for (const auto& [name, bytes] : files)
                 listed.append(
                     QJsonObject{{"name", name}, {"size", bytes.size()}, {"sha256", digest(bytes)}});
-            return {{"ok", true}, {"files", listed}, {"left_out", leftOut}};
+            return {{"ok", true},
+                    {"files", listed},
+                    {"empty_folders", QJsonArray::fromStringList(emptyFolders)},
+                    {"left_out", leftOut}};
         }
         if (type == "fs.read_bundle") {
             QJsonArray all;
@@ -257,6 +268,14 @@ class MachineAtlasTest final : public QObject {
         QCOMPARE(contents(folder.bundle() + "/atlas.json"), QByteArray("2"));
         QVERIFY(!QFileInfo::exists(folder.bundle() + "/b"));
         QCOMPARE(folder.files().size(), 2);
+    }
+
+    void aFolderThatCannotBeMadeHasNoPath() {
+        QTemporaryDir parent;
+        QVERIFY(put(parent.filePath("taken"), "a file"));
+        const MachineAtlasFolder folder(parent.filePath("taken"));
+        QVERIFY(!folder.isValid());
+        QVERIFY(folder.bundle().isEmpty());
     }
 
     void onlyUnusedCopiesAreRemoved() {
@@ -518,6 +537,66 @@ class MachineAtlasTest final : public QObject {
         QCOMPARE(machine.count("fs.list_bundle"), 2);
     }
 
+    // --- Pictures of the library -------------------------------------------------------------
+
+    // The first screen's picture is read from this disk, and the machine writes its address.
+    void aPictureComesOnlyFromTheCopy_data() {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<bool>("drawn");
+        QTest::newRow("in the copy") << "shots/home.png" << true;
+        QTest::newRow("from the top") << "/shots/home.png" << true;
+        QTest::newRow("back into the copy") << "shots/../shots/home.png" << true;
+        QTest::newRow("above") << "../../../@/outside.png" << false;
+        QTest::newRow("above, encoded") << "%2e%2e/%2e%2e/%2e%2e/@/outside.png" << false;
+        QTest::newRow("above, from the top") << "/../../../@/outside.png" << false;
+        QTest::newRow("absolute, encoded") << "/%2F#/outside.png" << false;
+        QTest::newRow("file address") << "file:///#/outside.png" << false;
+        QTest::newRow("not listed") << "shots/other.png" << false;
+        QTest::newRow("vector") << "shots/names-another.svg" << false;
+        QTest::newRow("vector, other name") << "shots/names-another.png" << false;
+    }
+    void aPictureComesOnlyFromTheCopy() {
+        QFETCH(QString, url);
+        QFETCH(bool, drawn);
+        const auto cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        QVERIFY(QDir().mkpath(cache));
+        QTemporaryDir here(cache + "/here-XXXXXX"); // Beside the copies, so "../" reaches it.
+        QImage red(80, 60, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        const auto outside = here.filePath("outside.png");
+        QVERIFY(red.save(outside));
+        const QByteArray svg = "<svg xmlns='http://www.w3.org/2000/svg' "
+                               "xmlns:xlink='http://www.w3.org/1999/xlink' width='80' height='60'>"
+                               "<image width='80' height='60' xlink:href='" +
+                               outside.toUtf8() + "'/></svg>";
+        url.replace('@', QFileInfo(here.path()).fileName());
+        url.replace('#', here.path().mid(1));
+
+        const QJsonObject screen{{"id", "a"}, {"title", "A"}, {"url", url}};
+        const QJsonObject atlas{{"version", 1},
+                                {"title", "App"},
+                                {"screens", QJsonArray{screen}},
+                                {"flows", QJsonArray{}}};
+        FakeMachine machine;
+        machine.files = {{"atlas.json", QJsonDocument(atlas).toJson()},
+                         {"shots/home.png", contents(outside)},
+                         {"shots/names-another.svg", svg},
+                         {"shots/names-another.png", svg}};
+        MachineAtlasCopy copy(atlasOn("m"), machine.call(), quick);
+        QTRY_COMPARE(copy.status(), Status::Current);
+        QCOMPARE(copy.served().screens.size(), 1);
+        const auto path = copy.served().screens.constFirst().localPath;
+        QVERIFY(path.isEmpty() || path.startsWith(copy.served().directory + u'/'));
+        QVERIFY(!faifocode::AtlasThumbnailCache::cacheKey(copy.served()).contains("outside"));
+
+        faifocode::AtlasThumbnailCache thumbnails;
+        QSignalSpy ready(&thumbnails, &faifocode::AtlasThumbnailCache::thumbnailReady);
+        (void)thumbnails.request(copy.served(), faifocode::AtlasThumbnailCache::Origin::Machine);
+        QTRY_COMPARE(ready.size(), 1);
+        const auto picture = ready.constFirst().at(1).value<QImage>();
+        QCOMPARE(picture.pixelColor(picture.rect().center()) == QColor(Qt::red), drawn);
+    }
+
     // --- Shared copies -----------------------------------------------------------------------
 
     void viewsShareOneCopyAndTheLastOneRemovesIt() {
@@ -600,6 +679,39 @@ class MachineAtlasTest final : public QObject {
         QTRY_COMPARE(contents(inside->folder() + "/two.html"), QByteArray("changed meanwhile"));
     }
 
+    void aFolderWithoutFilesIsWatchedForItsFirst() {
+        FakeMachine machine;
+        machine.files = {{"atlas.json", manifest("App")}};
+        machine.emptyFolders = {"screens/later", "../outside", "/etc", ".git"};
+        MachineAtlasCopies copies;
+        copies.setRoute("m", machine.call());
+        copies.setConnected("m", true);
+        QSignalSpy watch(&copies, &MachineAtlasCopies::watchChanged);
+        const auto copy = copies.open(atlasOn("m"));
+        QTRY_COMPARE(copy->status(), Status::Current);
+        const auto folders = [&copies] {
+            return copies.watchSet("m", "/srv/repo", true, 100, 100).directories;
+        };
+        QCOMPARE(folders(),
+                 (QStringList{bundlePath, bundlePath + "/screens", bundlePath + "/screens/later"}));
+        QVERIFY(copy->followed());
+
+        // Only the folder reports it: a bundle that is followed ignores the Git notice.
+        machine.files["screens/later/first.html"] = "first";
+        machine.emptyFolders.clear();
+        copies.noteChanged("m", bundlePath + "/screens/later");
+        QTRY_COMPARE(contents(copy->folder() + "/screens/later/first.html"), QByteArray("first"));
+
+        // A new folder without files changes what is watched too.
+        watch.clear();
+        machine.emptyFolders = {"notes"};
+        copies.noteChanged("m", bundlePath);
+        QTRY_COMPARE(watch.size(), 1);
+        QVERIFY(folders().contains(bundlePath + "/notes"));
+        // They count towards the limit.
+        QVERIFY(copies.watchSet("m", "/srv/repo", true, 3, 100).directories.isEmpty());
+    }
+
     // --- Listing -----------------------------------------------------------------------------
 
     void onlyBundlesInsideTheWorktreeAreListed() {
@@ -646,14 +758,14 @@ class MachineAtlasTest final : public QObject {
         changed.clear();
         QVERIFY(index.isIndexing());
         QVERIFY(!index.isLoaded());
-        asked.takeFirst()({atlasOn("m")}, {});
+        asked.takeFirst()({atlasOn("m")}, {}, false);
         QCOMPARE(changed.size(), 1);
         QVERIFY(index.isLoaded());
         QCOMPARE(index.manifests().size(), 1);
 
         index.refresh();
         QTRY_COMPARE(asked.size(), 1);
-        asked.takeFirst()({}, "The connection was lost.");
+        asked.takeFirst()({}, "The connection was lost.", false);
         QCOMPARE(index.error(), "The connection was lost.");
         QCOMPARE(index.manifests().size(), 1);
         QVERIFY(index.manifests().constFirst().title != "Here");
@@ -663,12 +775,52 @@ class MachineAtlasTest final : public QObject {
         QTRY_COMPARE(asked.size(), 1);
         const auto late = asked.takeFirst();
         index.setRoot("/srv/other");
-        late({atlasOn("m"), atlasOn("m", "/srv/repo/b.ketatlas")}, {});
+        late({atlasOn("m"), atlasOn("m", "/srv/repo/b.ketatlas")}, {}, false);
         QVERIFY(index.manifests().isEmpty());
         QTRY_COMPARE(asked.size(), 1);
-        asked.takeFirst()({}, {});
+        asked.takeFirst()({}, {}, false);
         QVERIFY(index.isLoaded() && index.error().isEmpty());
         QVERIFY(index.manifests().isEmpty());
+    }
+
+    void aListThatIsNotCompleteSaysSo() {
+        AtlasIndex index;
+        QVector<AtlasDescriptor> listed{atlasOn("m")};
+        listed.first().relativePath = "design/app.ketatlas/atlas.json";
+        bool partial = true;
+        index.setMachine("build box", [&](const QString&, const AtlasIndex::Found& found) {
+            found(listed, {}, partial);
+        });
+        faifocode::AtlasTab library(&index);
+        faifocode::AtlasConversationPanel panel(&index);
+        const auto text = [](const QWidget& in, const char* name) {
+            const auto* label = in.findChild<QLabel*>(name);
+            return label != nullptr && !label->isHidden() ? label->text() : QString{};
+        };
+        const QString notAll = "Not all Atlases in this worktree on build box are listed.";
+        index.setRoot("/srv/repo");
+        QTRY_VERIFY(index.isPartial());
+        QVERIFY(text(library, "atlasCount").contains("Not all"));
+        QCOMPARE(text(library, "atlasLibraryFootnote"), notAll);
+        QTRY_COMPARE(text(panel, "conversationAtlasPartial"), notAll);
+
+        // Also when none of those it did list is shown.
+        const auto one = std::exchange(listed, {});
+        index.refresh();
+        QTRY_COMPARE(text(library, "atlasEmptyState"), notAll);
+        QCOMPARE(text(library, "atlasEmptyTitle"), "This list is not complete.");
+        QTRY_COMPARE(text(panel, "conversationAtlasPartial"), notAll);
+
+        // The same bundles without the cut are a change of their own.
+        listed = one;
+        index.refresh();
+        QTRY_COMPARE(text(library, "atlasLibraryFootnote"), notAll);
+        partial = false;
+        index.refresh();
+        QTRY_VERIFY(!index.isPartial());
+        QCOMPARE(text(library, "atlasCount"), "1 Atlases");
+        QVERIFY(text(library, "atlasLibraryFootnote").startsWith("Bundles in this worktree"));
+        QTRY_VERIFY(text(panel, "conversationAtlasPartial").isEmpty());
     }
 
     void aResultCardIsDrawnAtOnceAndToldLater() {

@@ -58,7 +58,8 @@ MachineAtlasFolder::~MachineAtlasFolder() {
 }
 
 QString MachineAtlasFolder::bundle() const {
-    return QDir(folder_->path()).filePath(QStringLiteral("bundle.ketatlas"));
+    return isValid() ? QDir(folder_->path()).filePath(QStringLiteral("bundle.ketatlas"))
+                     : QString{};
 }
 
 QString MachineAtlasFolder::arriving(const int number) const {

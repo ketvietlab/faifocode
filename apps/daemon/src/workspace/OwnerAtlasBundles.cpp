@@ -60,6 +60,8 @@ struct Entry final {
 struct Walk final {
     const OwnerAtlasBundles::Limits& limits;
     std::vector<Entry> files;
+    // Folders with nothing listed in them. A window watches them too: the first file may come.
+    QStringList emptyFolders;
     qint64 bytes{0};
     qsizetype nameBytes{0};
     int visited{0};
@@ -96,14 +98,26 @@ struct Walk final {
                                                 .arg(mebibytes(limits.bundleBytes))));
         return true;
     }
+    bool fitsReply(const QString& name) {
+        nameBytes += QJsonDocument(QJsonArray{name}).toJson(QJsonDocument::Compact).size();
+        return nameBytes <= limits.nameBytes ||
+               stop(failed("too_large", "The file names of this Atlas are too long to list."));
+    }
+    [[nodiscard]] size_t listed() const { return files.size() + size_t(emptyFolders.size()); }
+    // After the folder `prefix` was read; `before` is listed() from when that began.
+    bool leave(const QString& prefix, const size_t before) {
+        if (prefix.isEmpty() || listed() != before)
+            return true;
+        emptyFolders.append(prefix.chopped(1));
+        return fitsReply(emptyFolders.constLast());
+    }
     bool add(const QString& name, const qint64 size) {
         if (qsizetype(files.size()) == limits.files)
             return stop(failed("too_large", QStringLiteral("This Atlas has more than %1 files, the "
                                                            "most that open from a Linux machine.")
                                                 .arg(limits.files)));
-        nameBytes += QJsonDocument(QJsonArray{name}).toJson(QJsonDocument::Compact).size();
-        if (nameBytes > limits.nameBytes)
-            return stop(failed("too_large", "The file names of this Atlas are too long to list."));
+        if (!fitsReply(name))
+            return false;
         bytes += size;
         files.push_back({name, size});
         return fits(name, size, bytes);
@@ -160,6 +174,7 @@ class Bundle final {
             return walk.stop(unreadable(prefix.chopped(1)));
         }
         const auto closing = qScopeGuard([stream] { ::closedir(stream); });
+        const size_t before = walk.listed();
         while (const dirent* found = ::readdir(stream)) {
             const QByteArrayView raw(found->d_name);
             if (raw == "." || raw == "..")
@@ -197,7 +212,7 @@ class Bundle final {
                 ++(S_ISLNK(status.st_mode) ? walk.links : walk.other);
             }
         }
-        return true;
+        return walk.leave(prefix, before);
     }
 
     int descriptor_{-1};
@@ -228,6 +243,7 @@ class Bundle final {
     static bool enter(Walk& walk, const QString& folder, const QString& prefix, const int depth) {
         QDirIterator entries(folder,
                              QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+        const size_t before = walk.listed();
         while (entries.hasNext()) {
             const QFileInfo entry = entries.nextFileInfo();
             const QString name = prefix + entry.fileName();
@@ -248,7 +264,7 @@ class Bundle final {
                 ++walk.other;
             }
         }
-        return true;
+        return walk.leave(prefix, before);
     }
 
     QString path_;
@@ -275,6 +291,7 @@ QJsonObject list(const Bundle& bundle, const OwnerAtlasBundles::Limits& limits) 
         return walk.failure;
     std::sort(walk.files.begin(), walk.files.end(),
               [](const Entry& first, const Entry& second) { return first.name < second.name; });
+    walk.emptyFolders.sort();
     // Hashed only now that the whole bundle is known to be within the limits.
     QJsonArray listed;
     qint64 total = 0;
@@ -304,6 +321,7 @@ QJsonObject list(const Bundle& bundle, const OwnerAtlasBundles::Limits& limits) 
     }
     return {{"ok", true},
             {"files", listed},
+            {"empty_folders", QJsonArray::fromStringList(walk.emptyFolders)},
             {"size", total},
             {"left_out",
              QJsonObject{{"links", walk.links}, {"hidden", walk.hidden}, {"other", walk.other}}}};

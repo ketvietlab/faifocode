@@ -254,6 +254,7 @@ void AtlasIndex::setRoot(const QString& root) {
         manifests_.clear();
         error_.clear();
         loaded_ = false;
+        partial_ = false;
         finding_ = false; // The answer for the earlier root is dropped.
         pending_ = false;
         emit changed();
@@ -313,17 +314,20 @@ void AtlasIndex::refresh() {
 
 void AtlasIndex::askMachine() {
     finding_ = true;
-    finder_(root_, [self = QPointer<AtlasIndex>(this), generation = generation_](
-                       const QVector<AtlasDescriptor>& manifests, const QString& error) {
+    finder_(root_, [self = QPointer<AtlasIndex>(this),
+                    generation = generation_](const QVector<AtlasDescriptor>& manifests,
+                                              const QString& error, const bool partial) {
         if (!self || self->generation_ != generation)
             return;
         self->finding_ = false;
         const bool found = error.isEmpty();
-        const bool differs = self->error_ != error || (found && !self->loaded_) ||
-                             (found && self->manifests_ != manifests);
+        const bool differs =
+            self->error_ != error || (found && !self->loaded_) ||
+            (found && (self->manifests_ != manifests || self->partial_ != partial));
         self->error_ = error;
         if (found) {
             self->loaded_ = true;
+            self->partial_ = partial;
             self->manifests_ = manifests;
         }
         if (std::exchange(self->pending_, false))

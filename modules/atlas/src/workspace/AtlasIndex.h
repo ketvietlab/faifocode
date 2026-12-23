@@ -63,9 +63,10 @@ class AtlasIndex final : public QObject {
     explicit AtlasIndex(QObject* parent = nullptr);
     ~AtlasIndex() override;
 
-    // Finds the bundles of a folder on a Linux machine. An `error` keeps the list there is.
-    using Found =
-        std::function<void(const QVector<AtlasDescriptor>& manifests, const QString& error)>;
+    // Finds the bundles of a folder on a Linux machine. An `error` keeps the list there is;
+    // `partial` says that the machine has more than it listed.
+    using Found = std::function<void(const QVector<AtlasDescriptor>& manifests,
+                                     const QString& error, bool partial)>;
     using Finder = std::function<void(const QString& root, const Found& found)>;
     // From now on the root is on the machine `name`: it is asked through `finder`, never looked
     // up on this disk, and only refresh() reads it again. Set before setRoot().
@@ -81,6 +82,8 @@ class AtlasIndex final : public QObject {
     // Whether a machine's list has arrived for this root, and why the last request failed.
     bool isLoaded() const { return !finder_ || loaded_; }
     const QString& error() const { return error_; }
+    // Whether a machine's list leaves out some of its bundles.
+    bool isPartial() const { return partial_; }
     const QVector<AtlasDescriptor>& manifests() const { return manifests_; }
     QVector<AtlasDescriptor> atlases() const;
     const QString& workspaceRoot() const { return workspaceRoot_; }
@@ -141,6 +144,7 @@ class AtlasIndex final : public QObject {
     QString error_;
     bool finding_{false};
     bool loaded_{false};
+    bool partial_{false};
 };
 
 } // namespace faifocode

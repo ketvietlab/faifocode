@@ -73,7 +73,7 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
 | Request | Reply |
 | --- | --- |
 | `fs.find_bundles` `{path, manifest?}` | The checkout's bundles: relative path, title, description, flows, number of screens, and the manifest's size and time. With `manifest`, only that one, for a result card |
-| `fs.list_bundle` `{path}` | Every file of one bundle: relative name, size and SHA-256; and how many entries were left out |
+| `fs.list_bundle` `{path}` | Every file of one bundle: relative name, size and SHA-256; the folders without a file; and how many entries were left out |
 | `fs.read_bundle` `{path, files}` | The content of up to 64 small files, at most 512 KiB together. Each is named with its size and SHA-256 from the listing |
 
 - `fs.find_bundles` runs `AtlasIndex::scan`, which the daemon already links. Its Git ignore rules,
@@ -88,7 +88,8 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
   a bundle within the limits, and stops the same way if the files grow meanwhile. The walk also
   stops after 20,000 entries, counting those it leaves out, and below 32 folders.
 - Replies stay within the connection's 1 MiB frame: the names of a listing may take 448 KiB, and the
-  found bundles 768 KiB, after which the reply says that it is `truncated`.
+  found bundles 768 KiB, after which the reply says that it is `truncated`. The window then says that
+  not all Atlases are listed.
 - Scanning and hashing run off the daemon's main thread.
 
 On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on this machine."
@@ -129,6 +130,8 @@ On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on t
 - **A renderer never runs.** `atlas.renderer.json` names a command from the machine, and
   `ManagedAtlasViewers` would run it here. For a machine's bundle it neither offers "Run once" nor
   passes `--renderer`. [ADR 0128](0128-atlas-renderer-per-launch-consent.md) is unchanged.
+- A card's picture is the first screen, read from this disk. The manifest names it, so it is read only
+  when it is a file of the copy, and only in a format that cannot name other files (not SVG).
 - A machine path is never looked up on this disk. An Atlas gets two separate values: its identity
   (machine and path there) and the folder to serve.
 
@@ -188,7 +191,8 @@ files missing without saying so.
 - **`fs.watch/1`.** A connection has one watch set, and each request replaces all of it. The window's
   existing owner of that set therefore adds the open bundles to those of the Explorer and the editor.
   Atlas does not send `fs.watch` itself. A watched folder reports what is added, renamed or removed,
-  but not a file written in place, so the set names the files of a bundle as well as its folders. A
+  but not a file written in place, so the set names the files of a bundle as well as its folders,
+  also those that are still empty. A
   bundle that does not fit what the table above allows is followed by the checkout's `git` notices
   when it lies in the window's checkout. Those notices also cover the list of bundles. When neither
   works (another checkout, a `limited` watch, or a daemon without one), the tab says that changes do

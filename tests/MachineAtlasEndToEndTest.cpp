@@ -26,10 +26,13 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QtTest>
 
 #include <cstdio>
+#include <functional>
 #include <memory>
+#include <utility>
 
 // docs/decisions/2026-12-22-linux-machine-atlas.md: the Atlases of a Linux machine's window are
 // the machine's, shown from a copy that follows it. The daemon is a real faifoengine behind a
@@ -85,6 +88,60 @@ void screenshot(QWidget* widget, const QString& name) {
     shot.save(QDir(folder).filePath(name + ".png"));
 }
 
+// What the trial on a real host adds to a checkout that people use: a note in a bundle, and a
+// branch with its worktree. The names are this run's own, a name that is taken is left alone, and
+// only what was made here is removed again.
+class HostTrial final {
+  public:
+    using Run = std::function<bool(const QString& script)>;
+
+    HostTrial(Run run, QString worktree, const QString& bundle,
+              const QString& id = QUuid::createUuid().toString(QUuid::Id128).left(12))
+        : run_(std::move(run)), worktree_(std::move(worktree)), branch_("atlas-trial-" + id),
+          noteName_("trial-note-" + id + ".txt"), note_(bundle + u'/' + noteName_),
+          other_(worktree_ + "-atlas-trial-" + id) {}
+    ~HostTrial() {
+        if (noted_ && !run_(QStringLiteral("rm -f '%1'").arg(note_)))
+            qWarning() << "Left behind:" << note_;
+        if (added_ && !run_(QStringLiteral("git -C '%1' worktree remove --force '%2' && "
+                                           "git -C '%1' branch -q -D '%3'")
+                                .arg(worktree_, other_, branch_)))
+            qWarning() << "Left behind:" << other_ << branch_;
+    }
+    Q_DISABLE_COPY_MOVE(HostTrial)
+
+    [[nodiscard]] const QString& noteName() const { return noteName_; }
+    [[nodiscard]] const QString& otherWorktree() const { return other_; }
+
+    [[nodiscard]] bool note(const QByteArray& text) {
+        // The first one must make the file: `set -C` does not write over one.
+        const bool wrote = run_(QStringLiteral("%1printf %2 > '%3'")
+                                    .arg(noted_ ? QString{} : QStringLiteral("set -C; "),
+                                         QString::fromLatin1(text), note_));
+        noted_ = noted_ || wrote;
+        return wrote;
+    }
+    [[nodiscard]] bool addWorktree() {
+        added_ = run_(QStringLiteral("mkdir '%2' || exit 1; "
+                                     "git -C '%1' branch '%3' || { rmdir '%2'; exit 1; }; "
+                                     "git -C '%1' worktree add -q '%2' '%3' && exit 0; "
+                                     "git -C '%1' worktree remove --force '%2'; "
+                                     "git -C '%1' branch -q -D '%3'; rmdir '%2'; exit 1")
+                          .arg(worktree_, other_, branch_));
+        return added_;
+    }
+
+  private:
+    Run run_;
+    QString worktree_;
+    QString branch_;
+    QString noteName_;
+    QString note_;
+    QString other_;
+    bool noted_{false};
+    bool added_{false};
+};
+
 } // namespace
 
 class MachineAtlasEndToEndTest final : public QObject {
@@ -130,6 +187,7 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(put(bundle + "/atlas.json", manifest("Onboarding")));
         QVERIFY(put(bundle + "/screens/home.html", page("Home")));
         QVERIFY(put(bundle + "/screens/done.html", page("Done")));
+        QVERIFY(QDir().mkpath(bundle + "/screens/later"));
         // Nothing outside the bundle comes with it.
         QVERIFY(put(worktree + "/secret.txt", "not for the copy"));
         QVERIFY(QFile::link("../../../secret.txt", bundle + "/screens/linked.txt"));
@@ -227,6 +285,9 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(shows("screens/more/new.html", page("New")));
         QVERIFY(put(bundle + "/screens/more/new.html", page("Newer")));
         QVERIFY(shows("screens/more/new.html", page("Newer")));
+        // The first file of a folder that was there, empty, when the Atlas was opened.
+        QVERIFY(put(bundle + "/screens/later/first.html", page("First")));
+        QVERIFY(shows("screens/later/first.html", page("First")));
         QVERIFY(put(bundle + "/next.json", manifest("Onboarding 2")));
         QCOMPARE(std::rename(qPrintable(bundle + "/next.json"), qPrintable(bundle + "/atlas.json")),
                  0);
@@ -292,11 +353,83 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(put(bundle + "/screens/home.html", page("From the other worktree")));
         QVERIFY(shows("screens/home.html", page("From the other worktree")));
 
+        // More Atlases than one reply holds: the window says that some are missing.
+        QVERIFY(!index->isPartial());
+        const QByteArray description(2'000, 'd');
+        for (int number = 0; number < 400; ++number)
+            QVERIFY(put(other + QStringLiteral("/many/%1.ketatlas/atlas.json").arg(number),
+                        R"({"version":1,"title":"Many","description":")" + description +
+                            R"(","screens":[],"flows":[]})"));
+        index->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(index->isPartial(), patience);
+        QVERIFY(index->atlases().size() > 100 && index->atlases().size() < 401);
+
         // The machine got nothing but what this test wrote there.
         QCOMPARE(git(worktree, {"status", "--porcelain"}),
                  QByteArray("M design/app.ketatlas/screens/home.html"));
         // This Mac's window has none of it.
         QVERIFY(opened.mac->findChild<AtlasIndex*>()->atlases().isEmpty());
+    }
+
+    void theTrialRemovesOnlyWhatItMade() {
+#ifndef Q_OS_UNIX
+        QSKIP("The trial's scripts are for a Unix shell.");
+#else
+        QTemporaryDir base;
+        const QString worktree = base.filePath("repo");
+        const QString bundle = worktree + "/app.ketatlas";
+        const auto run = [](const QString& script) {
+            return QProcess::execute("sh", {"-c", script}) == 0;
+        };
+        QVERIFY(put(bundle + "/atlas.json", manifest("App")));
+        git(worktree, {"init", "-q", "-b", "main"});
+        git(worktree, {"add", "."});
+        git(worktree, {"commit", "-q", "-m", "App"});
+        const auto state = [&] {
+            return git(worktree, {"worktree", "list", "--porcelain"}) +
+                   git(worktree, {"for-each-ref"}) +
+                   git(worktree, {"status", "--porcelain", "-uall"});
+        };
+
+        // Someone else's note, worktree and branch have exactly these names.
+        const QString theirs = bundle + "/trial-note-same.txt";
+        const QString theirWorktree = worktree + "-atlas-trial-same";
+        QVERIFY(put(theirs, "theirs"));
+        git(worktree, {"worktree", "add", "-q", "-b", "atlas-trial-same", theirWorktree});
+        QVERIFY(put(theirWorktree + "/unsaved.txt", "theirs"));
+        auto before = state();
+        {
+            HostTrial trial(run, worktree, bundle, "same");
+            QVERIFY(!trial.note("mine"));
+            QVERIFY(!trial.addWorktree());
+        }
+        QCOMPARE(state(), before);
+        QCOMPARE(contents(theirs), QByteArray("theirs"));
+        QCOMPARE(contents(theirWorktree + "/unsaved.txt"), QByteArray("theirs"));
+
+        // Only the branch is taken: the folder made for it goes, the branch stays.
+        git(worktree, {"branch", "atlas-trial-branch"});
+        before = state();
+        {
+            HostTrial trial(run, worktree, bundle, "branch");
+            QVERIFY(!trial.addWorktree());
+        }
+        QCOMPARE(state(), before);
+        QVERIFY(!QFileInfo::exists(worktree + "-atlas-trial-branch"));
+
+        // With names of its own it leaves the checkout as it was.
+        {
+            HostTrial trial(run, worktree, bundle);
+            QVERIFY(trial.note("one"));
+            QVERIFY(trial.note("two"));
+            QCOMPARE(contents(bundle + u'/' + trial.noteName()), QByteArray("two"));
+            QVERIFY(trial.addWorktree());
+            QVERIFY(put(trial.otherWorktree() + "/trial.ketatlas/atlas.json", manifest("Trial")));
+            QVERIFY(state() != before);
+        }
+        QCOMPARE(state(), before);
+        QCOMPARE(contents(theirs), QByteArray("theirs"));
+#endif
     }
 
     // The same on a Linux host that is really elsewhere; skipped unless both are set:
@@ -359,13 +492,11 @@ class MachineAtlasEndToEndTest final : public QObject {
             qInfo() << "First view:" << timer.elapsed() << "ms";
         }
 
-        const auto note = [&](const QByteArray& text) {
-            return onHost(QStringLiteral("printf %1 > '%2/trial-note.txt'")
-                              .arg(QString::fromLatin1(text), largest.directory));
-        };
-        const auto shows = [&copy](const QByteArray& text) {
-            return QTest::qWaitFor(
-                [&] { return contents(copy->folder() + "/trial-note.txt") == text; }, patience);
+        HostTrial trial(onHost, worktree, largest.directory);
+        const auto note = [&trial](const QByteArray& text) { return trial.note(text); };
+        const auto shown = [&] { return contents(copy->folder() + u'/' + trial.noteName()); };
+        const auto shows = [&shown](const QByteArray& text) {
+            return QTest::qWaitFor([&] { return shown() == text; }, patience);
         };
         QVERIFY(note("one"));
         timer.start();
@@ -377,23 +508,17 @@ class MachineAtlasEndToEndTest final : public QObject {
         // Only the tunnel's own ssh processes name this file.
         QCOMPARE(QProcess::execute("pkill", {"-f", options.knownHostsFile}), 0);
         QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Offline, patience);
-        QCOMPARE(contents(copy->folder() + "/trial-note.txt"), QByteArray("two"));
+        QCOMPARE(shown(), QByteArray("two"));
         QVERIFY(note("three"));
         QVERIFY(shows("three"));
         QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Current, patience);
 
-        const QString other = worktree + "-trial";
-        const auto cleanUp = qScopeGuard([&] {
-            onHost(QStringLiteral("rm -f '%1/trial-note.txt'; git -C '%2' worktree remove --force "
-                                  "'%3'; git -C '%2' branch -D trial")
-                       .arg(largest.directory, worktree, other));
-        });
-        QVERIFY(onHost(QStringLiteral("git -C '%1' worktree add -q -b trial '%2' && "
-                                      "mkdir '%2/trial.ketatlas' && "
-                                      "printf %3 > '%2/trial.ketatlas/atlas.json'")
-                           .arg(worktree, other,
+        QVERIFY(trial.addWorktree());
+        QVERIFY(onHost(QStringLiteral("mkdir '%1/trial.ketatlas' && "
+                                      "printf %2 > '%1/trial.ketatlas/atlas.json'")
+                           .arg(trial.otherWorktree(),
                                 R"('{"version":1,"title":"Trial","screens":[],"flows":[]}')")));
-        openConversation(window, other, "continue there");
+        openConversation(window, trial.otherWorktree(), "continue there");
         if (QTest::currentTestFailed())
             return;
         const auto listed = [index] {
@@ -411,7 +536,7 @@ class MachineAtlasEndToEndTest final : public QObject {
             auto* notice = tab->findChild<QWidget*>("atlasCopyNotice");
             QVERIFY(notice != nullptr && !notice->isHidden());
             QTest::qWait(3'000);
-            QCOMPARE(contents(copy->folder() + "/trial-note.txt"), QByteArray("three"));
+            QCOMPARE(shown(), QByteArray("three"));
             auto* refresh = notice->findChild<QAbstractButton*>();
             QVERIFY(refresh != nullptr);
             refresh->click();
@@ -432,7 +557,7 @@ class MachineAtlasEndToEndTest final : public QObject {
     void anOlderEngineIsNamed() {
         AtlasIndex index;
         index.setMachine("build box", [](const QString&, const AtlasIndex::Found& found) {
-            found({}, "Update FaifoEngine on this machine.");
+            found({}, "Update FaifoEngine on this machine.", false);
         });
         AtlasTab library(&index);
         library.resize(900, 600);

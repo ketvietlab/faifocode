@@ -76,6 +76,8 @@ QPixmap networkPixmap(const QColor& color) {
 
 quint64 bundleFingerprint(const QString& directory) {
     quint64 fingerprint = 1469598103934665603ULL;
+    if (directory.isEmpty())
+        return fingerprint;
     QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
                          QDirIterator::Subdirectories);
     while (entries.hasNext()) {
@@ -459,11 +461,15 @@ void AtlasBuilderTab::updateGeometry() {
 
 void AtlasBuilderTab::watchBundle() {
     const auto directory = atlas_->servedDirectory();
-    QSet<QString> desired{directory};
-    QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                         QDirIterator::Subdirectories);
-    while (entries.hasNext())
-        desired.insert(entries.next());
+    QSet<QString> desired;
+    // Empty without a folder for a machine's copy; Qt would read it as the working folder.
+    if (!directory.isEmpty()) {
+        desired.insert(directory);
+        QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                             QDirIterator::Subdirectories);
+        while (entries.hasNext())
+            desired.insert(entries.next());
+    }
     const auto paths = bundleWatcher_.directories() + bundleWatcher_.files();
     const QSet<QString> current(paths.begin(), paths.end());
     const auto removed = current - desired;
@@ -481,6 +487,8 @@ void AtlasBuilderTab::watchBundle() {
 
 void AtlasBuilderTab::refreshPreview() {
     watchBundle(); // Also re-register files replaced by atomic saves/new directories.
+    if (atlas_->servedDirectory().isEmpty())
+        return;
     QFile manifest(QDir(atlas_->servedDirectory()).filePath(QStringLiteral("atlas.json")));
     if (!manifest.open(QIODevice::ReadOnly))
         return;

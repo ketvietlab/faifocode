@@ -111,17 +111,24 @@ void AtlasTab::updateMachineLibrary(const bool hasAtlases) {
     if (!index_->onMachine())
         return;
     const bool failed = !index_->error().isEmpty();
+    const bool partial = index_->isPartial();
+    const auto notAll =
+        tr("Not all Atlases in this worktree on %1 are listed.").arg(index_->machineName());
     if (auto* footnote = picker_->findChild<QLabel*>(QStringLiteral("atlasLibraryFootnote")))
         footnote->setText(failed ? index_->error()
-                                 : tr("Bundles in this worktree on %1").arg(index_->machineName()));
+                          : partial
+                              ? notAll
+                              : tr("Bundles in this worktree on %1").arg(index_->machineName()));
     if (hasAtlases)
         return;
     const bool loaded = index_->isLoaded() && !failed;
     if (auto* title = picker_->findChild<QLabel*>(QStringLiteral("atlasEmptyTitle")))
-        title->setText(failed   ? tr("The Atlases could not be read.")
-                       : loaded ? tr("Your first idea is waiting.")
-                                : tr("Reading Atlases on %1...").arg(index_->machineName()));
-    empty_->setText(failed   ? index_->error()
+        title->setText(failed    ? tr("The Atlases could not be read.")
+                       : partial ? tr("This list is not complete.")
+                       : loaded  ? tr("Your first idea is waiting.")
+                                 : tr("Reading Atlases on %1...").arg(index_->machineName()));
+    empty_->setText(failed    ? index_->error()
+                    : partial ? notAll
                     : loaded ? tr("Describe what you want to build. Your Agent will create screens "
                                   "and interactive flows in this workspace.")
                              : QString{});
