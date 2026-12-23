@@ -15,6 +15,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamMembersFields.h"
+#include "ui/Theme.h"
 
 #include <QApplication>
 #include <QDir>
@@ -87,9 +88,14 @@ QString misfit(const faifo::Dialog* dialog) {
         if (label && !label->wordWrap() && !label->text().isEmpty() &&
             label->width() < label->sizeHint().width())
             return QStringLiteral("cut short: %1").arg(label->text());
-        const auto* select = qobject_cast<const faifo::Select*>(child);
-        if (select && select->width() < qMin(select->sizeHint().width(), form->width() / 3))
-            return QStringLiteral("%1 is %2 wide").arg(select->objectName()).arg(select->width());
+    }
+    for (const char* name : {"teamLanguage", "teamPermissions"}) {
+        const auto* select = form->findChild<faifo::Select*>(QLatin1String(name));
+        QStringList labels;
+        for (int index = 0; index < select->count(); ++index)
+            labels.append(select->itemText(index));
+        if (select->width() < teamSelectWidth(labels, select->font()))
+            return QStringLiteral("a choice of %1 is cut").arg(select->objectName());
     }
     return {};
 }
@@ -244,6 +250,12 @@ class NewTeamFormTest final : public QObject {
         const QRect permissions = in(cell(form, "teamPermissions"), form);
         QCOMPARE(content.top() == branch.top(), columns > 1);
         QCOMPARE(permissions.top() == branch.top(), columns == 4);
+        // Their controls line up, whether or not the label has an info button.
+        const auto top = [form](const char* name) {
+            return in(form->findChild<QWidget*>(QLatin1String(name)), form).top();
+        };
+        QCOMPARE(top("teamIntegrationBranchField") - branch.top(),
+                 top("teamLanguage") - content.top());
         // Goal has the whole width whatever the columns are.
         QCOMPARE(in(form->goalField(), form).width(), form->width());
         // The buttons stay under the scrolled body, in the window.
@@ -368,6 +380,8 @@ class NewTeamFormTest final : public QObject {
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_CONTEXT_CAPTURE is not set.");
         auto& appearance = faifo::Appearance::instance();
+        // The app's own theme, which also draws the scroll bar.
+        ThemeManager theme(*qApp);
         QWidget window;
         const auto shoot = [&](const QString& name, const QSize& size, const qreal zoom,
                                const std::function<void(faifo::Dialog*)>& arrange = {}) {
@@ -407,6 +421,8 @@ class NewTeamFormTest final : public QObject {
         for (const auto& [mode, suffix] :
              {std::pair(faifo::Appearance::Mode::Light, QStringLiteral("light")),
               std::pair(faifo::Appearance::Mode::Dark, QStringLiteral("dark"))}) {
+            theme.setMode(suffix == QStringLiteral("dark") ? ThemeManager::Mode::Dark
+                                                           : ThemeManager::Mode::Light);
             appearance.setMode(mode);
             shoot(suffix, {1440, 900}, 1.0);
             shoot("full-" + suffix, tall, 1.0);
@@ -419,6 +435,7 @@ class NewTeamFormTest final : public QObject {
             teams_->setContextLimitsSupported(true);
         }
         shoot("invalid-narrow", {1024, 1980}, 1.25, invalid);
+        theme.setMode(ThemeManager::Mode::Light);
         appearance.setMode(faifo::Appearance::Mode::Light);
         shoot("narrow", {1024, 1980}, 1.25);
         shoot("small", {1024, 640}, 1.25, end);

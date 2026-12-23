@@ -62,6 +62,8 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
         rounds_->addItem(QString::number(value), value);
     roundsRow_ = new TeamField(tr("Review passes per PR"), rounds_, false);
     roundsRow_->setObjectName(QStringLiteral("teamReviewRoundsRow"));
+    // One digit: as wide as the other counts of the form.
+    roundsRow_->setControlWidth(72);
     grid->add(roundsRow_);
     place_->setObjectName(QStringLiteral("teamReviewPlace"));
     place_->setAccessibleName(tr("Review on"));

@@ -222,6 +222,15 @@ void setTeamInfo(QWidget* button, const QString& info) {
     button->setAccessibleDescription(info);
 }
 
+// The select measures itself with the font it had when its items came, and a fraction lost to the
+// zoom's rounding would cut the last letters.
+int teamSelectWidth(const QStringList& labels, const QFont& font) {
+    faifo::Select measured;
+    measured.setFont(font);
+    measured.addItems(labels);
+    return measured.sizeHint().width() + 1;
+}
+
 TeamField::TeamField(const QString& label, QWidget* control, const bool fill, QWidget* parent)
     : QWidget(parent), label_(new QLabel(label, this)), control_(control), note_(new QLabel(this)) {
     auto* column = new QVBoxLayout(this);
@@ -253,6 +262,8 @@ TeamField::TeamField(const QString& label, QWidget* control, const bool fill, QW
         row->addWidget(control_);
         row->addStretch(1);
         column->addLayout(row);
+        if (qobject_cast<faifo::Select*>(control_))
+            control_->installEventFilter(this);
     }
     note_->setObjectName(QStringLiteral("teamFieldNote"));
     note_->setWordWrap(true);
@@ -269,6 +280,31 @@ void TeamField::setInfo(const QString& name, const QString& info) {
     info_->setAccessibleName(name);
     setTeamInfo(info_, info);
     info_->show();
+}
+
+void TeamField::setControlWidth(const int width) {
+    controlWidth_ = width;
+    fitControl();
+}
+
+bool TeamField::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == control_ && event->type() == QEvent::FontChange)
+        fitControl();
+    return QWidget::eventFilter(watched, event);
+}
+
+void TeamField::fitControl() {
+    if (controlWidth_ > 0) {
+        control_->setFixedWidth(px(controlWidth_));
+        return;
+    }
+    const auto* select = qobject_cast<const faifo::Select*>(control_);
+    if (!select || select->sizePolicy().horizontalPolicy() != QSizePolicy::Maximum)
+        return;
+    QStringList labels;
+    for (int index = 0; index < select->count(); ++index)
+        labels.append(select->itemText(index));
+    control_->setFixedWidth(teamSelectWidth(labels, select->font()));
 }
 
 void TeamField::setHelp(const QString& help) {
@@ -297,6 +333,9 @@ void TeamField::applyMetrics() {
     const int gap = qRound(appearance.scaled(faifo::fieldRowRecipe(appearance.theme()).helpGap));
     layout()->setSpacing(gap);
     title_->setSpacing(gap);
+    // As tall with an info button as without, so the controls of a row line up.
+    label_->setMinimumHeight(px(20));
+    fitControl();
     updateGeometry();
 }
 
@@ -326,9 +365,9 @@ void TeamCheck::setDescription(const QString& description) {
 
 void TeamCheck::applyMetrics() {
     layout()->setSpacing(px(2));
-    // Under the box's words, past its indicator.
+    // Under the box's words, past its indicator and the kit's room for the focus ring.
     note_->setIndent(0);
-    note_->setContentsMargins(px(24), 0, 0, 0);
+    note_->setContentsMargins(px(24) + 2, 0, 0, 0);
 }
 
 } // namespace faifocode

@@ -212,10 +212,8 @@ QWidget* NewTeamForm::settings() {
 
     budget_ = team_budget::field(tr("Automatic turns"), nullptr);
     budget_->setObjectName(QStringLiteral("teamTurnBudgetField"));
-    const auto size = [field = budget_] { field->setFixedWidth(px(kBudgetWidth)); };
-    size();
-    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, budget_, size);
     auto* budget = addField(turnBudget, new TeamField(tr("Automatic turns"), budget_, false));
+    budget->setControlWidth(kBudgetWidth);
     budget->setHelp(tr("Then the team asks to continue."));
     budget->setInfo(tr("About automatic turns"),
                     tr("Turns members start on their own before the team asks you to continue. "

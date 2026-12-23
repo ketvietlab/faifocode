@@ -2,7 +2,7 @@
 
 #include <QLayout>
 #include <QList>
-#include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class QLabel;
@@ -58,6 +58,9 @@ void styleTeamFormText(QLabel* label, TeamFormText kind);
 [[nodiscard]] QWidget* teamInfoButton(const QString& name, const QString& info, QWidget* parent);
 void setTeamInfo(QWidget* button, const QString& info);
 
+// The width a kit select needs to show each of `labels` whole in `font`.
+[[nodiscard]] int teamSelectWidth(const QStringList& labels, const QFont& font);
+
 // One cell of the grid: the label above the control, then one line of help or the error in its
 // place. Unlike faifo::FieldRow it leaves the control its own width, so a number gets a box for
 // a number. What few people need goes behind the label's info button.
@@ -69,21 +72,28 @@ class TeamField final : public QWidget {
     TeamField(const QString& label, QWidget* control, bool fill, QWidget* parent = nullptr);
 
     void setInfo(const QString& name, const QString& info);
+    // Gives the control a width of its own, in unscaled pixels: a box for a number.
+    void setControlWidth(int width);
     void setHelp(const QString& help);
     void setError(const QString& error);
     [[nodiscard]] QString error() const { return error_; }
     [[nodiscard]] QString note() const;
     [[nodiscard]] QWidget* control() const { return control_; }
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
   private:
     void refresh();
     void applyMetrics();
+    void fitControl();
 
     QLabel* label_;
     QWidget* control_;
     QWidget* info_{nullptr};
     QLabel* note_;
     QLayout* title_;
+    int controlWidth_{0};
     QString help_;
     QString error_;
 };

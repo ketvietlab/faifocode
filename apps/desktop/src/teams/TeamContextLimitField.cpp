@@ -3,6 +3,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
+#include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
 
 #include <QAbstractItemView>
@@ -21,15 +22,10 @@ int numberWidth(const team_context::Kind kind) {
     return team_page::px(team_context::sized(kind) ? 96 : 72);
 }
 
-// The kit's select is as wide as its widest item. Every context size is as wide as the
-// leader's, whose marked default is the longest.
+// Every context size is as wide as the leader's, whose marked default is the longest.
 int choiceWidth(const team_context::Kind kind, const QFont& font) {
-    faifo::Select measured;
-    measured.setFont(font);
-    measured.addItems(
-        team_context::labels(team_context::sized(kind) ? team_context::Kind::Leader : kind));
-    // A fraction lost to the zoom's rounding must not cut the last letters.
-    return measured.sizeHint().width() + 1;
+    return teamSelectWidth(
+        team_context::labels(team_context::sized(kind) ? team_context::Kind::Leader : kind), font);
 }
 
 } // namespace
