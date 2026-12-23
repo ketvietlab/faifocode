@@ -5,12 +5,8 @@
 // fewer tokens. It informs only; the team can always be created.
 class QWidget;
 
-namespace faifo {
-class Banner;
-} // namespace faifo
-
 namespace faifocode {
 
-[[nodiscard]] faifo::Banner* teamEnterpriseNotice(QWidget* parent);
+[[nodiscard]] QWidget* teamEnterpriseNotice(QWidget* parent);
 
 } // namespace faifocode

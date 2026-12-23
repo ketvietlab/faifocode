@@ -11,7 +11,7 @@ QString tr(const char* text) { return QCoreApplication::translate("TeamEnterpris
 
 } // namespace
 
-faifo::Banner* teamEnterpriseNotice(QWidget* parent) {
+QWidget* teamEnterpriseNotice(QWidget* parent) {
     auto* notice = new faifo::Banner(
         faifo::BannerTone::Warning, tr("Teams are for enterprise-scale work"),
         tr("Planning, several agents and reviews can use a lot of your time and tokens. For a "
