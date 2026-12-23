@@ -1175,10 +1175,6 @@
             <translation>Khi nào có hiệu lực</translation>
         </message>
         <message>
-            <source>With no reviewer, the leader reviews each task itself.</source>
-            <translation>Không có reviewer thì leader tự review từng task.</translation>
-        </message>
-        <message>
             <source>context limits saved</source>
             <translation>đã lưu giới hạn context</translation>
         </message>

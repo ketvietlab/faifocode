@@ -2669,7 +2669,7 @@ Item {
         readonly property int mostDevelopers: 5
         readonly property int total: plan.leader.count + plan.developer.count + plan.reviewer.count
         readonly property string advice:
-            plan.reviewer.count === 0 ? screen.copy("With no reviewer, the leader reviews each task itself.") :
+            plan.reviewer.count === 0 ? "" :
             plan.developer.count > 3 && plan.reviewer.count < Fixtures.mostReviewers
                 ? screen.copy("One reviewer keeps up with two or three developers; with more, reviews queue. A second reviewer shortens the queue.")
             : plan.reviewer.count > 1 ? screen.copy("Each task in review goes to one of the two reviewers, so two tasks are reviewed at the same time.")
