@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QMainWindow>
 #include <QString>
 
@@ -47,8 +48,14 @@ class TerminalWindow final : public QMainWindow {
                             SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
     [[nodiscard]] TerminalWindowLayout savedLayout() const;
 
-    void addTab(const QString& workingDirectory, const QString& commandPath = {},
-                const QString& profileId = {});
+    TerminalPaneArea* addTab(const QString& workingDirectory, const QString& commandPath = {},
+                             const QString& profileId = {});
+    // From left to right.
+    [[nodiscard]] QList<TerminalPaneArea*> tabs() const;
+    // These end what runs in the tab or pane. The window closes with its last tab, and the tab
+    // with its last pane.
+    void closeTab(TerminalPaneArea* tab);
+    void closePane(TerminalTab* pane);
     // Changes a running pane: what it starts applies from its next start, the rest at once.
     void setTabProfile(TerminalTab* tab, const QString& profileId);
     // The session the menus and the Inspector act on: the focused pane of the current tab.
@@ -56,6 +63,7 @@ class TerminalWindow final : public QMainWindow {
     [[nodiscard]] TerminalPaneArea* currentPanes() const;
     // What names the current tab, not shortened: its place in Git, or its title.
     [[nodiscard]] QString currentTabTitle() const;
+    [[nodiscard]] QString tabTitle(const TerminalPaneArea* tab) const;
     // The user's own window title. Empty: the window is named after its current tab.
     [[nodiscard]] const QString& customTitle() const { return customTitle_; }
     void setCustomTitle(const QString& title);
@@ -91,8 +99,6 @@ class TerminalWindow final : public QMainWindow {
     TerminalTab* createPane(const TerminalPaneSpec& spec, const QString& commandPath,
                             QWidget* parent);
     void splitPane(Qt::Orientation orientation);
-    // Closes the tab with its last pane.
-    void closePane(TerminalTab* pane);
     void closeAfterExit(TerminalTab* pane, int exitCode);
     [[nodiscard]] TerminalPaneArea* panesAt(int index) const;
     [[nodiscard]] int indexOfPane(const TerminalTab* pane) const;

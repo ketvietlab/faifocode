@@ -205,6 +205,19 @@ class TerminalWindowGroupsTest final : public QObject {
         QCOMPARE(launches, 1);
     }
 
+    // A script may call before the app's own mark, or after it.
+    void finishesTheLaunchOnce() {
+        auto* app = static_cast<TerminalApplication*>(qApp);
+        int finished = 0;
+        app->setLaunchedHandler([&finished, app] {
+            ++finished;
+            app->finishLaunch(); // Opening windows may let the next event in.
+        });
+        app->finishLaunch();
+        app->finishLaunch();
+        QCOMPARE(finished, 1);
+    }
+
     void opensTheStartupGroup() {
         saveStartupGroupOfTwo();
         windows_->openAtLaunch();

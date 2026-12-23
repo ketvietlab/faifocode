@@ -4,7 +4,9 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTitle.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
+#include <QStringList>
 #include <QTimer>
 #include <QWidget>
 
@@ -23,6 +25,8 @@ class TerminalTab final : public QWidget {
     ~TerminalTab() override;
 
     [[nodiscard]] QString workingDirectory() const;
+    // Where the shell is now, or will start. Empty while it is on another computer.
+    [[nodiscard]] QString currentDirectory() const;
     [[nodiscard]] QString title() const;
     // How the user named the tab. A custom title stays when a program sets its own. In a
     // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
@@ -47,6 +51,13 @@ class TerminalTab final : public QWidget {
     // typed before the shell is ready waits for its prompt: sent earlier, the terminal echoes
     // it and the shell's line editor then draws it again.
     void typeText(const QString& text);
+    // Types `text` as a paste and presses Return, without a question: only for a caller that may
+    // run commands here. Several lines are sent whole; control characters must not be in it. A
+    // shell that is still starting gets it at its first prompt. False when none runs or starts.
+    bool runText(const QString& text);
+    // Text from runText() waits for the prompt, or was sent so recently that what it runs may not
+    // have started.
+    [[nodiscard]] bool isAboutToRun() const;
     void applyTheme(const ThemePalette& palette);
     void applyColorScheme(const ColorScheme& scheme);
     void setTypography(int fontSizePixels, int lineHeightPixels, const QString& fontFamily = {});
@@ -67,6 +78,7 @@ class TerminalTab final : public QWidget {
     void readRunningCommand();
     [[nodiscard]] QByteArray commandForPath(const QString& path);
     void typePendingTextWhenReady();
+    void sendRunText(const QString& text);
     [[nodiscard]] bool powerShellPromptVisible() const;
 
     TerminalSession session_;
@@ -77,6 +89,8 @@ class TerminalTab final : public QWidget {
     QString pendingCommandPath_;
     QByteArray pendingRun_; // A run command waiting for the shell's first prompt.
     QString pendingTypedText_;
+    QStringList pendingRunTexts_;
+    QDateTime runTextSentAt_; // Invalid once a command that started after it has ended.
     QTimer promptSettled_;
     QTimer runQuiet_;
     QTimer runDeadline_;
@@ -86,6 +100,7 @@ class TerminalTab final : public QWidget {
     TerminalTitleSource titleSource_;
     QString title_;
     bool started_{false};
+    bool starting_{false}; // start() was called and its shell does not run yet.
 };
 
 } // namespace faifocode

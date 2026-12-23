@@ -352,9 +352,12 @@ macOS also runs `faifocode_terminal_app_tests`,
 (`faifocode_terminal_tab_label_tests`, `faifocode_terminal_location_app_tests`), the split pane
 tests (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
 `faifocode_terminal_pane_window_tests`), the window group tests
-(`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`) and
+(`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`),
+`faifocode_terminal_scripting_tests` and
 `faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms. The last one
-counts fake secure input calls and never turns the real one on. Run the suite there with
+counts fake secure input calls and never turns the real one on. The scripting tests run real
+AppleScript that their process sends to itself, which needs no Automation permission; control
+from another app has to be checked by hand. Run the suite there with
 `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,

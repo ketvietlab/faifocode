@@ -20,6 +20,8 @@ class TerminalApplication final : public QApplication {
     // Runs once from the event loop, after the files the app was started to open have been handed
     // to the open-path handler. Set it before exec().
     void setLaunchedHandler(std::function<void()> handler);
+    // Runs that handler now if it has not run, for a script that comes before it.
+    void finishLaunch();
 
   protected:
     bool event(QEvent* event) override;
