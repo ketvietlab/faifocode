@@ -59,6 +59,9 @@ void WorktreeSetupHeld::add(const QJsonValue& place, const QString& machine) {
     action->setObjectName("worktreeSetupHeldWithdraw");
     connect(action, &QAbstractButton::clicked, this, [this, place] { withdraw_(place); });
     layout()->addWidget(row);
+    // A layout shows a widget added to a visible parent only later, a moment after the rows before
+    // it are gone.
+    row->show();
 }
 
 } // namespace faifocode
