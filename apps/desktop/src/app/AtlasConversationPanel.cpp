@@ -94,10 +94,10 @@ void AtlasConversationPanel::render() {
         delete item;
     }
     const auto viewers = ManagedAtlasViewers::instance()->viewers();
-    QSet<QString> localPaths;
+    QSet<QString> listed;
     int localCount = 0;
     for (const auto& atlas : index_->atlases()) {
-        localPaths.insert(atlas.path);
+        listed.insert(atlas.atlasId());
         if (!atlas.title.contains(search_->text(), Qt::CaseInsensitive) &&
             !atlas.relativePath.contains(search_->text(), Qt::CaseInsensitive))
             continue;
@@ -107,17 +107,20 @@ void AtlasConversationPanel::render() {
     count_->setText(
         tr("%1 Atlas%2").arg(localCount).arg(localCount == 1 ? QString{} : QStringLiteral("es")));
     if (localCount == 0) {
-        auto* empty =
-            new QLabel(search_->text().isEmpty()
-                           ? tr("No Atlases in this worktree. Ask your Agent to create one.")
-                           : tr("No Atlases match your search."),
-                       rows_);
+        // A machine's list takes a moment, and may not be there at all.
+        const QString text = !index_->error().isEmpty() ? index_->error()
+                             : !index_->isLoaded()
+                                 ? tr("Reading Atlases on %1...").arg(index_->machineName())
+                             : search_->text().isEmpty()
+                                 ? tr("No Atlases in this worktree. Ask your Agent to create one.")
+                                 : tr("No Atlases match your search.");
+        auto* empty = new QLabel(text, rows_);
         empty->setWordWrap(true);
         rowsLayout_->addWidget(empty);
     }
     bool headingAdded = false;
     for (const auto& viewer : viewers) {
-        if (localPaths.contains(viewer.atlas.path) ||
+        if (listed.contains(viewer.atlas.atlasId()) ||
             (!search_->text().isEmpty() &&
              !viewer.atlas.title.contains(search_->text(), Qt::CaseInsensitive)))
             continue;
@@ -145,22 +148,25 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     title->setWordWrap(true);
     body->addWidget(title);
     auto* stats =
-        new QLabel(tr("%1 flows · %2 screens").arg(atlas.flowCount).arg(atlas.screens.size()), row);
+        new QLabel(tr("%1 flows · %2 screens").arg(atlas.flowCount).arg(atlas.screenCount), row);
     stats->setObjectName(QStringLiteral("conversationAtlasStats"));
     stats->setProperty("atlasMeta", true);
     body->addWidget(stats);
-    auto* meta = new QLabel(elsewhere ? atlas.workspaceRoot : atlas.relativePath, row);
+    const QString root = atlas.onMachine()
+                             ? tr("%1 on %2").arg(atlas.workspaceRoot, atlas.machineName)
+                             : atlas.workspaceRoot;
+    auto* meta = new QLabel(elsewhere ? root : atlas.relativePath, row);
     meta->setProperty("atlasMeta", true);
     meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
     body->addWidget(meta);
     auto* actions = new QHBoxLayout;
     const auto viewers = ManagedAtlasViewers::instance()->viewers();
     auto viewer = std::find_if(viewers.begin(), viewers.end(), [&atlas](const auto& item) {
-        return item.atlas.path == atlas.path;
+        return item.atlas.atlasId() == atlas.atlasId();
     });
     const bool active = viewer != viewers.end();
     const bool ready = active && viewer->state == ManagedAtlasViewers::State::Running;
-    const auto error = ManagedAtlasViewers::instance()->errorFor(atlas.path);
+    const auto error = ManagedAtlasViewers::instance()->errorFor(atlas.atlasId());
     if (active) {
         auto* status = new faifo::Badge(
             ready                                                   ? tr("Running")
@@ -204,7 +210,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
         stop->setEnabled(viewer->state != ManagedAtlasViewers::State::Stopping);
         stop->setAccessibleName(tr("Stop viewer for %1").arg(atlas.title));
         connect(stop, &QAbstractButton::clicked, this,
-                [atlas] { ManagedAtlasViewers::instance()->stop(atlas.path); });
+                [atlas] { ManagedAtlasViewers::instance()->stop(atlas.atlasId()); });
         actions->addWidget(stop);
     }
     body->addLayout(actions);

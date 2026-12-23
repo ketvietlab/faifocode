@@ -107,6 +107,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     setWindowTitle(QStringLiteral("FaifoCode"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
+    if (machine_.isRemote())
+        setupMachineAtlas();
     refreshAtlasIndex();
     resize(1100, 720);
     setMinimumSize(680, 420);

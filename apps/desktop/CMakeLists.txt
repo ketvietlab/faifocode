@@ -315,6 +315,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/TranscriptFileType.h
     src/app/MainWindowAtlas.cpp
     src/app/MainWindowAtlasResults.cpp
+    src/app/MainWindowMachineAtlas.cpp
     src/app/MainWindowDefinition.cpp
     src/app/MainWindowDocuments.cpp
     src/app/MainWindowLayout.cpp
@@ -325,6 +326,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
+    src/app/MachineAtlasResults.cpp
     src/app/MachineWatch.cpp
     src/app/MachineSearch.cpp
     src/app/MachineSearchMatcher.cpp

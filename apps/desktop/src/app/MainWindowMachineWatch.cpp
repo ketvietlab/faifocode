@@ -53,6 +53,7 @@ void MainWindow::setupMachineWatch() {
     connect(machineFiles_, &MachineFileSystem::fileUsed, machineWatchTimer_,
             qOverload<>(&QTimer::start));
     connect(git_, &GitService::snapshotChanged, machineWatchTimer_, qOverload<>(&QTimer::start));
+    followMachineAtlases();
 }
 
 QList<EditorWidget*> MainWindow::machineEditors() const {
@@ -86,6 +87,7 @@ void MainWindow::updateMachineWatch() {
         files.append(view->filePath());
     machineWatch_->setFiles(files);
     machineWatch_->setCheckout(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_);
+    watchMachineAtlases();
 }
 
 // Reading a file waits for the machine with user input held back, so files are read one at a

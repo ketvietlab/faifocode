@@ -829,9 +829,13 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
                     .arg(value);
     } else if (mode == QStringLiteral("atlas-builder")) {
         QString preferredContext;
-        const QString atlasPath =
-            QFileInfo(options.value("atlasPath").toString()).canonicalFilePath();
-        const QString root = QFileInfo(session->path).canonicalFilePath();
+        // A machine's paths are only cleaned: this disk may have something else there.
+        const auto resolved = [this](const QString& path) {
+            return remoteHost_ && !path.isEmpty() ? QDir::cleanPath(path)
+                                                  : QFileInfo(path).canonicalFilePath();
+        };
+        const QString atlasPath = resolved(options.value("atlasPath").toString());
+        const QString root = resolved(session->path);
         const QString flowId = options.value("atlasFlowId").toString();
         const bool validFlowId =
             !flowId.isEmpty() && std::all_of(flowId.cbegin(), flowId.cend(), [](const QChar value) {

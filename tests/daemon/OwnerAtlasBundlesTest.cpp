@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
@@ -362,6 +363,7 @@ class OwnerAtlasBundlesTest final : public QObject {
         QVERIFY(protocol::features(protocol::currentMinor).contains("fs.bundles/1"));
         QCOMPARE(code(deferred("fs.list_bundle", {{"path", bundle_}}, "admin")),
                  QString("outside_workspace"));
+        QCOMPARE(QProcess::execute("git", {"-C", root_, "init", "-q"}), 0);
         QVERIFY(host.handleCommand(request("workspace.register", {{"path", root_}}), "admin")
                     .value("ok")
                     .toBool());
