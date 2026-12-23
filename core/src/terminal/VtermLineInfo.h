@@ -10,6 +10,9 @@ extern "C" {
 // vterm_state_get_lineinfo answers for the screen that shows, which may be the alternate one.
 int faifocode_vterm_primary_row_continues(const VTermState* state, int row);
 
+// Whether the parser is between two sequences, so bytes written now are not read as part of one.
+int faifocode_vterm_between_sequences(const VTerm* vt);
+
 #ifdef __cplusplus
 }
 #endif

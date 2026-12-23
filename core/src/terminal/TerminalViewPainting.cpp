@@ -73,6 +73,8 @@ void TerminalView::paintEvent(QPaintEvent* event) {
         }
     }
 
+    paintMarks(painter);
+
     const VTermPos cursor = session_.cursorPosition();
     const int cursorRow = cursorDisplayRow();
     int preeditCursorOffset = 0;

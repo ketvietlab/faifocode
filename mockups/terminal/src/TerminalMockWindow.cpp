@@ -7,9 +7,11 @@
 #include "FaifoProfile.h"
 #include "FaifoRecipes.h"
 #include "FaifoToast.h"
+#include "FaifoTokens.h"
 #include "MockProfiles.h"
 #include "ProfilePreview.h"
 #include "ProfilesWindow.h"
+#include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 
@@ -228,6 +230,14 @@ void TerminalMockWindow::createMenus() {
     edit->addSeparator();
     add(edit, QStringLiteral("Find…"), QKeySequence::Find,
         onView(&faifocode::TerminalView::openSearch));
+    edit->addSeparator();
+    faifocode::addTerminalMarkMenus(
+        edit,
+        [this] {
+            faifocode::TerminalTab* tab = currentTab();
+            return tab == nullptr ? nullptr : tab->view();
+        },
+        true);
 
     QMenu* shell = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shell, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),

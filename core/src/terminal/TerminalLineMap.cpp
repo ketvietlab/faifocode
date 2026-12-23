@@ -1,6 +1,7 @@
 #include "terminal/TerminalLineMap.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace faifocode {
 namespace {
@@ -14,6 +15,19 @@ int wrappedRows(const TerminalLineMap::Screen& screen, const int row) {
 }
 
 } // namespace
+
+TerminalLineMap TerminalLineMap::moved(const QVector<Block>& blocks) {
+    // Rows as wide as can be do not wrap, so a line keeps its distance to the start of its block.
+    constexpr int unlimited = std::numeric_limits<int>::max();
+    TerminalLineMap map;
+    map.fromColumns_ = unlimited;
+    map.toColumns_ = unlimited;
+    if (!blocks.isEmpty())
+        map.firstMoved_ = blocks.constFirst().from;
+    for (const Block& block : blocks)
+        map.lines_.append({block.from, unlimited, block.to, unlimited});
+    return map;
+}
 
 TerminalLineMap TerminalLineMap::erased(const qint64 firstLine) {
     TerminalLineMap map;
@@ -59,6 +73,8 @@ qint64 TerminalLineMap::map(const qint64 line, int* column) const {
         [](const qint64 value, const Wrapped& wrapped) { return value < wrapped.from; });
     // Blank rows below the last line that was kept fall off the screen; they stay at its end.
     const Wrapped& wrapped = after == lines_.cbegin() ? *after : *(after - 1);
+    if (wrapped.to < 0)
+        return -1;
     const qint64 offset =
         std::max<qint64>(0, line - wrapped.from) * fromColumns_ + (column != nullptr ? *column : 0);
     const qint64 row = offset / toColumns_;
