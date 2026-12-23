@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "FaifoCommandPalette.h"
 #include "FaifoDialog.h"
 #include "FaifoSegmentedControl.h"
@@ -11,6 +12,7 @@
 #include "SyntheticRelay.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/McpToolResultMedia.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MachineSearch.h"
 #include "app/MachineWindows.h"
@@ -18,6 +20,7 @@
 #include "app/SpotlightDialog.h"
 #include "control/RelayAccess.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -50,6 +53,7 @@
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -982,6 +986,109 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY2(mutations.first().at(1).toBool(), qPrintable(mutations.first().at(2).toString()));
         QCOMPARE(readNotes(), QByteArray("three\n"));
 
+        // ADR 0144: an image opens in the image view from the bytes the machine sent.
+        {
+            QImage picture(12, 8, QImage::Format_RGB32);
+            picture.fill(Qt::red);
+            QVERIFY(picture.save(worktree + "/shot.png"));
+            QFile broken(worktree + "/broken.png");
+            QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write("not a picture") > 0);
+            QFile binary(worktree + "/tool.bin");
+            QVERIFY(binary.open(QIODevice::WriteOnly) && binary.write(QByteArray("\x7f"
+                                                                                 "ELF\0\1\2\3",
+                                                                                 8)) == 8);
+        }
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("shot.png").isValid(), patience);
+        emit tree->clicked(fileRow("shot.png"));
+        QTRY_VERIFY_WITH_TIMEOUT(remote->findChild<ImageView*>() != nullptr, patience);
+        QCOMPARE(remote->findChild<ImageView*>()->imageSize(), QSize(12, 8));
+        // Its tab follows the file, as the text tabs do.
+        {
+            QImage larger(20, 10, QImage::Format_RGB32);
+            larger.fill(Qt::blue);
+            QVERIFY(larger.save(worktree + "/shot.png"));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(remote->findChild<ImageView*>()->imageSize(), QSize(20, 10),
+                                  patience);
+
+        // Links in the transcript open the machine's file at its line; the others say why not.
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
+        QVERIFY(machineFiles->write(worktree + "/lines.txt", "a\nb\nc\nd\n", {}, true).ok);
+        agent->openRelativeFile("lines.txt:3");
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("lines.txt") != nullptr, patience);
+        QCOMPARE(editorFor("lines.txt")->document().fileSystem(), machineFiles);
+        QTRY_COMPARE_WITH_TIMEOUT(editorFor("lines.txt")->currentLine(), 3, patience);
+        const auto refusedLink = [&](const QString& link, const QString& reason) {
+            messages.clear();
+            agent->openRelativeFile(link);
+            return QTest::qWaitFor(
+                [&] {
+                    return std::any_of(
+                        messages.cbegin(), messages.cend(),
+                        [&](const QString& message) { return message.contains(reason); });
+                },
+                patience);
+        };
+        QVERIFY2(refusedLink("/etc/hosts", "outside the worktrees"),
+                 qPrintable(messages.join(" | ")));
+        QVERIFY2(refusedLink("tool.bin", "not text or an image"), qPrintable(messages.join(" | ")));
+        QVERIFY2(refusedLink("gone.txt", "not found"), qPrintable(messages.join(" | ")));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(gitService->snapshot().files.cbegin(), gitService->snapshot().files.cend(),
+                        [](const auto& entry) { return entry.path == "lines.txt"; }),
+            patience);
+        agent->requestFileDiff("lines.txt");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                const auto views = remote->findChildren<GitDiffView*>();
+                return std::any_of(views.cbegin(), views.cend(), [&](const auto* diff) {
+                    return diff->filePath() == worktree + "/lines.txt";
+                });
+            }(),
+            patience);
+        // Discarded above, so it has no diff: the file opens, as it does for This Mac.
+        QTRY_VERIFY_WITH_TIMEOUT(!changed("notes.md"), patience);
+        const auto notesVisible = [&notesTabs] {
+            const auto editors = notesTabs();
+            return std::any_of(editors.cbegin(), editors.cend(),
+                               [](const auto* editor) { return editor->isVisible(); });
+        };
+        QVERIFY(!notesVisible());
+        agent->requestFileDiff("notes.md");
+        QTRY_VERIFY_WITH_TIMEOUT(notesVisible(), patience);
+
+        // Transcript images come through session.media.read of the real daemon.
+        const auto transcriptImage = [&](const QString& name) {
+            return agent->machineImage(mcp_media::machineImageSource(worktree + '/' + name));
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !transcriptImage("shot.png").value("source").toUrl().isEmpty(),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !transcriptImage("broken.png").value("reason").toString().isEmpty(), patience);
+
+        // The history is restored while the machine cannot read the worktree: the slot says so,
+        // and the image is back once the machine answers again.
+        auto* restored = remote->findChild<AgentSessionManager*>();
+        QVERIFY(restored != nullptr);
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
+        emit restored->messagesReset(worktree, {});
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
+        auto* client = remote->windowMachine().daemon.data();
+        QVERIFY(client != nullptr);
+        emit client->readyChanged(false);
+        emit client->readyChanged(true);
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !transcriptImage("shot.png").value("source").toUrl().isEmpty(),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(gitService->snapshot().isRepository() && changed("lines.txt"),
+                                 patience);
+
         // Search runs on the machine: its ignore rules hold, and a tab's unsaved text counts
         // instead of the file.
         const auto writeHere = [&worktree](const QString& name, const QByteArray& bytes) {
@@ -1104,6 +1211,9 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(replacement != nullptr);
         replacement->setText("pin");
         QStringList dialogs;
+        // A file that outgrew the limit since the search. Search itself stops at 5 MiB.
+        QVERIFY(writeHere("found/large.txt",
+                          "needle\n" + QByteArray(machineFiles->maximumFileBytes(), 'x')));
         QTimer answers;
         connect(&answers, &QTimer::timeout, this, [&dialogs] {
             auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
@@ -1127,6 +1237,18 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(readHere("found/a.txt"), QByteArray("one\nsome Needle here\n"));
         QCOMPARE(editorFor("a.txt")->text(), QByteArray("one\nsome pin here\n"));
         QVERIFY(readHere("found/large.txt").startsWith("needle\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
+        // Past one frame, but inside the limit, a file is read and saved in parts.
+        const QByteArray filler = QByteArray(600 * 1024, 'x') + "\n";
+        QVERIFY(writeHere("found/large.txt", "needle\n" + filler));
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "found/large.txt"}));
+        QCOMPARE(names(), QStringList{"found/large.txt"});
+        dialogs.clear();
+        answers.start(50);
+        emit search->replaceAllRequested();
+        answers.stop();
+        QCOMPARE(dialogs.size(), 1);
+        QCOMPARE(readHere("found/large.txt"), "pin\n" + filler);
         QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
         // With notes.md in two tabs, Replace All changes the tab that was searched. The text of
         // the other tab stays, whichever of them has unsaved text, and so does the file.
@@ -1521,6 +1643,111 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(addSecond());
         QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+
+        QVERIFY(addRepository(worktree));
+        // #637: a folder of This Mac may give two of the machine's worktrees one place here. The
+        // window still tells them apart, and a turn in one adds nothing to the other. This
+        // machine shares the disk, so the alias is made once its daemon has read both.
+        const QString secondPath = QFileInfo(second).canonicalFilePath();
+        const auto startTurn = [&](const QString& path, const QString& prompt) {
+            const auto started = std::make_shared<Started>();
+            backend->startTurn(
+                {}, -1, {{"worktree_path", path}, {"prompt", prompt}},
+                [started](const QJsonObject&, const QString& error) { *started = {true, error}; });
+            return QTest::qWaitFor([started] { return started->done; }, patience) &&
+                   started->error.isEmpty();
+        };
+        const auto openRow = [&](const QString& title) {
+            return QTest::qWaitFor(
+                [&] {
+                    for (auto* candidate : remote->findChildren<faifo::SidebarRow*>()) {
+                        if (!candidate->isVisibleTo(remote) || candidate->text() != title)
+                            continue;
+                        QTest::mouseClick(candidate, Qt::LeftButton);
+                        return true;
+                    }
+                    return false;
+                },
+                patience);
+        };
+        const auto shows = [&](const QString& text) {
+            const auto* model = agent->messageModel();
+            for (int index = 0; index < model->sourceCount(); ++index)
+                if (model->source(index).value("body").toString().contains(text))
+                    return true;
+            return false;
+        };
+        QVERIFY(startTurn(secondPath, QStringLiteral("in the second")));
+        QVERIFY(openRow(QStringLiteral("in the second")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), secondPath, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the second"), patience);
+        QVERIFY(QDir().rename(secondPath, secondPath + "-moved"));
+        QVERIFY(QFile::link(worktree, secondPath));
+        QCOMPARE(QFileInfo(secondPath).canonicalFilePath(), worktree);
+
+        // What the session layer reports for the first worktree stays out of the second's view.
+        auto* sessions = remote->findChild<AgentSessionManager*>();
+        QVERIFY(sessions != nullptr);
+        const int rowsBefore = agent->messageModel()->sourceCount();
+        const QVariantMap foreign{
+            {"kind", "assistant"}, {"body", "for the first"}, {"messageKey", "foreign"}};
+        emit sessions->messageAppended(worktree, rowsBefore, foreign);
+        QTest::qWait(100);
+        QVERIFY(!shows("for the first"));
+        emit sessions->messagesReset(worktree, {foreign});
+        QTest::qWait(100);
+        QVERIFY(!shows("for the first") && shows("in the second"));
+
+        QVERIFY(startTurn(worktree, QStringLiteral("in the first")));
+        QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("in the first")),
+                                 patience);
+        QTest::qWait(500);
+        QCOMPARE(agent->activePath(), secondPath);
+        QVERIFY(shows("in the second") && !shows("in the first"));
+        // Git there fails when the conversation opens and works again later, with no notice of
+        // either: the worktree is asked for again.
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
+        QVERIFY(openRow(QStringLiteral("in the first")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the first"), patience);
+        QVERIFY(!shows("in the second"));
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
+
+        // The agent moved and the machine cannot say where to: a path of the old worktree would now
+        // be read in the new one, so nothing is shown. The event is made here, with a revision
+        // the daemon has not reached; this conversation is not used again.
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            !transcriptImage("shot.png").value("source").toUrl().isEmpty(),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QString movedId;
+        for (const auto& value : restored->conversations(worktree))
+            if (const auto entry = value.toMap();
+                entry.value("id") == restored->activeConversationId(worktree))
+                movedId = entry.value("sessionId").toString();
+        QVERIFY(!movedId.isEmpty());
+        QVERIFY(QDir(worktree).rename(".git", ".git-away"));
+        emit client->eventReceived(
+            {{"session_id", movedId},
+             {"cursor", 1'000'000},
+             {"payload", QJsonObject{{"event_type", "conversation.context_changed"},
+                                     {"data", QJsonObject{{"context_revision", 2}}}}}});
+        QTRY_VERIFY2_WITH_TIMEOUT(
+            transcriptImage("shot.png").value("reason").toString().contains("which worktree"),
+            qPrintable(transcriptImage("shot.png").value("reason").toString()), patience);
+        QVERIFY(transcriptImage("shot.png").value("source").toUrl().isEmpty());
+        QVERIFY(QDir(worktree).rename(".git-away", ".git"));
+
+        QVERIFY(openRow(QStringLiteral("in the second")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), secondPath, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the second"), patience);
+        QVERIFY(!shows("in the first"));
+
+        // The folder is itself again: a worktree replaced by a link is not searched.
+        QVERIFY(QFile::remove(secondPath));
+        QVERIFY(QDir().rename(secondPath + "-moved", secondPath));
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
@@ -1953,10 +2180,19 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(deletion->findChild<QLabel*>("linkedWorktreePaths") == nullptr);
         deletion->reject();
 
-        // A new conversation starts in the repository, without the form that uses this Mac's git.
+        // A new conversation asks where, on the worktree on screen as in a This Mac window, and
+        // the machine says which worktrees the repository has.
         emit bar->newConversationRequested(repository);
-        QCOMPARE(agent->activePath(), repository);
-        QVERIFY(remote->findChild<faifo::Dialog*>("agentConversationDialogCard") == nullptr);
+        QPointer<AgentWorktreeDialog> form;
+        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
+                                 patience);
+        QTRY_COMPARE_WITH_TIMEOUT(form->selectedWorktreePath(), worktree, patience);
+        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        QVERIFY(start != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
+        start->click();
+        QTRY_VERIFY_WITH_TIMEOUT(form == nullptr, patience);
+        QCOMPARE(agent->activePath(), worktree);
 
         // Delete was opened while connected and confirmed while away: nothing is deleted, then or
         // once the machine is back.

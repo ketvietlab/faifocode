@@ -14,6 +14,7 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRoutingEvidence.h"
+#include "workspace/OwnerFileParts.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -1024,6 +1025,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool reviewScratchSweepPending_{false};
     QTemporaryDir attachmentDirectory_;
     McpMediaStore mediaStore_;
+    OwnerFileParts ownerFileParts_;
     // Whether each provider can start a turn (#170); observed failures persist next to the journal.
     ProviderReadiness readiness_;
     AgentBroker* agents_{nullptr};

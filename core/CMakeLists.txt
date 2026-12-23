@@ -336,6 +336,8 @@ add_library(faifocode_editor STATIC
     src/editor/SyntaxDefinition.h
     src/editor/ImageView.cpp
     src/editor/ImageView.h
+    src/editor/MachineImage.cpp
+    src/editor/MachineImage.h
 )
 target_link_libraries(faifocode_editor
     PUBLIC

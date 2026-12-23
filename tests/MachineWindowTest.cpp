@@ -3,7 +3,9 @@
 #include "FakeMachineBackend.h"
 #include "FakeRelayLink.h"
 #include "MachineHosts.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/McpToolResultMedia.h"
 #include "app/MainWindow.h"
 #include "control/ControlV2Client.h"
 #include "daemon/FakeSshLink.h"
@@ -15,6 +17,8 @@
 #include "remote/LinuxMachines.h"
 #include "remote/LinuxMachinesSection.h"
 #include "remote/RemoteControlView.h"
+#include "ssh/SshMachineBackend.h"
+#include "ssh/SshMachineStore.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 
@@ -26,6 +30,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <memory>
 
 namespace faifocode::remote {
 class RemoteControlTestAccess {
@@ -54,6 +60,96 @@ QStringList sidebarTitles(const MainWindow& window) {
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
 
+QJsonObject refusedListing(const QString& code) {
+    return {{"ok", false}, {"error_code", code}, {"error_message", "No worktrees now."}};
+}
+
+// The window of a machine whose daemon is a stand-in. It has three conversations, two of them in
+// one worktree, and cannot say yet which worktree their agents run in.
+struct AskedWindow {
+    static constexpr auto app = "/home/dev/app";
+    // Longer than the window waits between two questions.
+    static constexpr int nextQuestion = 3'500;
+
+    QTemporaryDir directory;
+    QString name{
+        QStringLiteral("faifocode-asked-window-%1").arg(QCoreApplication::applicationPid())};
+    remote::ssh::testing::FakeDaemon daemon{name};
+    std::unique_ptr<remote::ssh::SshMachineStore> store;
+    std::unique_ptr<remote::ssh::SshMachineBackend> backend;
+    ThemeManager theme{*qApp};
+    std::unique_ptr<MainWindow> window;
+
+    explicit AskedWindow(const QString& refusal) {
+        const auto session = [](const char* id, const char* path) {
+            return QJsonObject{{"session_id", id},
+                               {"worktree_path", path},
+                               {"session_generation", 1},
+                               {"state", "ready"},
+                               {"last_event_cursor", 1}};
+        };
+        daemon.answers["session.list"] = {
+            {"ok", true},
+            {"transcript_window_version", 1},
+            {"sessions", QJsonArray{session("one", app), session("two", app),
+                                    session("elsewhere", "/home/dev/other")}}};
+        // The history itself is not needed, only that reading it is over.
+        daemon.answers["session.transcript_window"] = {{"ok", false},
+                                                       {"error_message", "The disk is busy."}};
+        daemon.answers["session.worktrees"] = refusedListing(refusal);
+    }
+    bool start() {
+        const remote::ssh::SshTarget target{"devbox", "dev", 2222};
+        store = std::make_unique<remote::ssh::SshMachineStore>(directory.filePath("machines.json"));
+        if (!store->add(target))
+            return false;
+        backend = std::make_unique<remote::ssh::SshMachineBackend>(
+            target, store.get(), std::make_unique<remote::ssh::testing::FakeLink>(name));
+        backend->connectToHost();
+        if (!QTest::qWaitFor([this] { return backend->connectionState() == State::Connected; }))
+            return false;
+        window = std::make_unique<MainWindow>(
+            theme, WindowMachine{"fp-asked", "devbox", backend->daemonClient()});
+        window->show();
+        return open("one", app);
+    }
+    [[nodiscard]] AgentWorkspaceView& view() const {
+        return *window->findChild<AgentWorkspaceView*>("agentWorkspaceView");
+    }
+    // Opens a conversation and restores its history, which asks for the agent's worktree again.
+    // Returns once the image slot says why it is empty.
+    [[nodiscard]] bool open(const QString& session, const QString& path) const {
+        auto* manager = window->findChild<AgentSessionManager*>();
+        const auto id = [&] {
+            for (const auto& value : manager->conversations(path))
+                if (value.toMap().value("sessionId") == session)
+                    return value.toMap().value("id").toString();
+            return QString{};
+        };
+        if (!QTest::qWaitFor([&] { return !id().isEmpty(); }))
+            return false;
+        const QString conversation = id();
+        emit window->findChild<ActivityBar*>()->conversationRequested(path, conversation);
+        if (!QTest::qWaitFor([&] {
+                const auto history = manager->historyState(path);
+                return view().activePath() == path &&
+                       manager->activeConversationId(path) == conversation &&
+                       !history.value("error").toString().isEmpty() &&
+                       !history.value("loading").toBool();
+            }))
+            return false;
+        emit manager->messagesReset(path, {});
+        return QTest::qWaitFor([this] { return saysWhy(); });
+    }
+    [[nodiscard]] QVariantMap image() const {
+        return view().machineImage(mcp_media::machineImageSource(QString(app) + "/shot.png"));
+    }
+    [[nodiscard]] bool saysWhy() const {
+        return image().value("reason").toString().contains("which worktree");
+    }
+    [[nodiscard]] qsizetype questions() const { return daemon.requests.count("session.worktrees"); }
+};
+
 } // namespace
 
 // ADR 0119 in the window: the picker's machine drives the sidebar and the Agent Workspace, every
@@ -73,6 +169,9 @@ class MachineWindowTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 QDir(settings_.path()).filePath("conversation-worktrees.sqlite").toUtf8());
+        // Never the engine this computer may be running.
+        qputenv("FAIFOCODE_DAEMON_SOCKET", settings_.filePath("no-daemon").toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     }
 
     void thePickedMachineDrivesTheWindow() {
@@ -125,6 +224,77 @@ class MachineWindowTest final : public QObject {
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QTRY_VERIFY(!sidebarTitles(window).contains("Fix the build"));
         QCOMPARE(ssh.closed, (QStringList{"linux-1"}));
+    }
+
+    // Git on the machine fails for a moment: the slot says so at once, and the window asks again
+    // until there is an answer.
+    void theWorktreeIsAskedForUntilItIsKnown() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        const auto first = asked.questions();
+        QTRY_VERIFY(asked.questions() >= first + 2);
+        QVERIFY(asked.saysWhy());
+        asked.daemon.answers["session.worktrees"] = {{"ok", true},
+                                                     {"context_revision", 1},
+                                                     {"worktree_path", AskedWindow::app},
+                                                     {"current_branch", "main"}};
+        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+        QVERIFY(!asked.saysWhy());
+        const auto answered = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), answered);
+    }
+
+    // Any other refusal would be the same the next time.
+    void anotherErrorIsNotAskedAgain() {
+        AskedWindow asked("session_not_found");
+        QVERIFY(asked.start());
+        const auto refused = asked.questions();
+        QVERIFY(refused > 0);
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), refused);
+        QVERIFY(asked.saysWhy());
+    }
+
+    void anotherConversationEndsTheQuestions_data() {
+        QTest::addColumn<QString>("session");
+        QTest::addColumn<QString>("path");
+        QTest::newRow("same worktree") << "two" << AskedWindow::app;
+        QTest::newRow("another worktree") << "elsewhere" << "/home/dev/other";
+    }
+
+    // The conversation opened next is refused for good, so any later question is the first one's.
+    void anotherConversationEndsTheQuestions() {
+        QFETCH(QString, session);
+        QFETCH(QString, path);
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        const auto first = asked.questions();
+        QTRY_VERIFY(asked.questions() > first);
+        // The next question is now about two seconds away.
+        QTest::qWait(200);
+        asked.daemon.answers["session.worktrees"] = refusedListing("session_not_found");
+        const auto before = asked.questions();
+        QVERIFY(asked.open(session, path));
+        QTRY_VERIFY(asked.questions() > before);
+        QTest::qWait(200);
+        const auto opened = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), opened);
+    }
+
+    // The window waits 45 seconds for an answer, then leaves the reason in place.
+    void theQuestionsEndWithTheWait() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        QTest::qWait(40'000);
+        const auto late = asked.questions();
+        QTRY_VERIFY(asked.questions() > late);
+        QTest::qWait(6'000);
+        const auto last = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), last);
+        QVERIFY(asked.saysWhy());
     }
 
     void aMachineWithoutABackendShowsNoLocalLists() {

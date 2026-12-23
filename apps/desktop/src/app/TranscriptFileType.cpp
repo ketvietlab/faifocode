@@ -1,9 +1,11 @@
 #include "app/TranscriptFileType.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QRegularExpression>
 #include <QStringDecoder>
 #include <QUrl>
 
@@ -19,6 +21,16 @@ bool isNonTextFormat(const QMimeType& type) {
            !type.inherits("text/plain");
 }
 
+// "/C:/…", the path of a file URL, names drive C on Windows, not a folder of the current drive.
+QString fromRootedDrive(QString path) {
+#ifdef Q_OS_WIN
+    if (path.size() > 3 && path.at(0) == u'/' && path.at(1).isLetter() && path.at(2) == u':' &&
+        path.at(3) == u'/')
+        path.remove(0, 1);
+#endif
+    return path;
+}
+
 } // namespace
 
 bool isTranscriptTextFile(const QString& path) {
@@ -29,10 +41,12 @@ bool isTranscriptTextFile(const QString& path) {
         return false;
     // Bounded sniffing keeps activation independent of the full document size.
     const QByteArray sample = file.read(8192);
-    if (file.error() != QFileDevice::NoError)
-        return false;
+    return file.error() == QFileDevice::NoError && isTranscriptText(path, sample);
+}
+
+bool isTranscriptText(const QString& name, const QByteArray& sample) {
     const QMimeDatabase database;
-    if (isNonTextFormat(database.mimeTypeForFile(path, QMimeDatabase::MatchExtension)))
+    if (isNonTextFormat(database.mimeTypeForFile(name, QMimeDatabase::MatchExtension)))
         return false;
     if (sample.isEmpty())
         return true;
@@ -51,6 +65,28 @@ bool isTranscriptTextFile(const QString& path) {
             return false;
     }
     return true;
+}
+
+TranscriptFileLocation transcriptFileLocation(const QString& link) {
+    static const QRegularExpression position(QStringLiteral(R"(^(.+?):(\d+)(?::\d+)?$)"));
+    const auto match = position.match(link);
+    const auto decode = [](const QString& value) {
+        const QUrl url(value);
+        if (url.isLocalFile())
+            return url.toLocalFile();
+        // A drive path, a letter, ':' and a separator but not "://", is not a URL with a scheme.
+        // Only Windows finds it absolute.
+        static const QRegularExpression drivePath(QStringLiteral(R"(\A[A-Za-z]:(?!//)[\\/])"));
+        if (drivePath.match(value).hasMatch() && QDir::isAbsolutePath(value))
+            return QUrl::fromPercentEncoding(value.toUtf8());
+        return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};
+    };
+    if (match.hasMatch()) {
+        const auto path = fromRootedDrive(decode(match.captured(1)));
+        if (!path.isEmpty())
+            return {path, match.captured(2).toInt()};
+    }
+    return {fromRootedDrive(decode(link)), 0};
 }
 
 TranscriptFileAction transcriptFileAction(const QString& path) {

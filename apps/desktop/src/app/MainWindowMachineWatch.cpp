@@ -4,6 +4,7 @@
 
 #include "DaemonClient.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitService.h"
 
 #include <QPointer>
@@ -30,6 +31,8 @@ void MainWindow::setupMachineWatch() {
         emit machineFiles_->contentsUnknown();
         for (const auto* editor : machineEditors())
             machineChangedFiles_.insert(editor->document().filePath());
+        for (const auto* view : machineImageViews())
+            machineChangedFiles_.insert(view->filePath());
         machineFileTimer_->start();
     });
     connect(machineWatch_, &MachineWatch::unavailable, this,
@@ -64,10 +67,23 @@ QList<EditorWidget*> MainWindow::machineEditors() const {
     return editors;
 }
 
+QList<ImageView*> MainWindow::machineImageViews() const {
+    QList<ImageView*> views;
+    for (const auto* tabs : {tabs_, agentDetailTabs_}) {
+        for (int index = 0; tabs != nullptr && index < tabs->count(); ++index) {
+            if (auto* view = qobject_cast<ImageView*>(tabs->widget(index)))
+                views.append(view);
+        }
+    }
+    return views;
+}
+
 void MainWindow::updateMachineWatch() {
     QStringList files;
     for (const auto* editor : machineEditors())
         files.append(editor->document().filePath());
+    for (const auto* view : machineImageViews())
+        files.append(view->filePath());
     machineWatch_->setFiles(files);
     machineWatch_->setCheckout(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_);
 }
@@ -85,6 +101,10 @@ void MainWindow::refreshNextMachineFile() {
     for (auto* editor : machineEditors())
         if (editor->document().filePath() == path)
             editors.append(editor);
+    QList<QPointer<ImageView>> images;
+    for (auto* view : machineImageViews())
+        if (view->filePath() == path)
+            images.append(view);
     readingMachineFile_ = true;
     for (const auto& editor : std::as_const(editors)) {
         // A tab with unsaved text keeps it, and saving it asks first. An unloaded tab reads its
@@ -95,6 +115,10 @@ void MainWindow::refreshNextMachineFile() {
         // A file deleted on the machine keeps its last text.
         (void)editor->refreshFromDisk();
     }
+    // An image that is gone or no longer draws keeps its last picture, as on This Mac.
+    for (const auto& view : std::as_const(images))
+        if (view)
+            (void)view->reload();
     readingMachineFile_ = false;
     if (!machineChangedFiles_.isEmpty())
         machineFileTimer_->start();
