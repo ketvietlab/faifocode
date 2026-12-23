@@ -99,6 +99,21 @@ Also in FaifoTerm's own domain, and set from its menus:
   terminal. The Settings window does not hold it. See the
   [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
 
+## FaifoTerm window groups
+
+**Window > Save Windows as Group…** saves the open windows, **Open Window Group** opens a group
+beside the windows already open, and **Edit Window Groups…** renames and deletes groups and
+chooses the one that opens when FaifoTerm starts. That one does not open when FaifoTerm was
+started to open a file or folder.
+
+Groups are not in `QSettings` but in `window-groups.json`, in FaifoTerm's application data folder
+(`QStandardPaths::AppDataLocation`), which only the user can read. A group holds each window's
+place, screen, tabs, panes, profiles, folders and titles. It holds no output, running commands or
+environment. A damaged or edited file is copied to `window-groups.json.backup` before the next
+change, and a file from a newer FaifoTerm is never changed. The
+[decision](../../docs/decisions/2026-12-23-terminal-window-layout-format.md) has the format, its
+limits and its versions.
+
 ## Terminal paste
 
 The terminal asks before a risky paste: text with a line break while the program has not enabled

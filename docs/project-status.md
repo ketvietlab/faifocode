@@ -1329,8 +1329,13 @@ the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
 focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
-Titles are not saved yet (#613). Active process and Arguments in a title come from shell
-integration (#602).
+Titles are saved in window groups; keeping them across a restart is #613. Active process and
+Arguments in a title come from shell integration (#602).
+
+FaifoTerm saves its open windows as a window group and opens them again (#612), from the Window
+menu or at startup: place, screen, tabs, panes, profiles, folders and titles, without output or
+running commands. Resume (#613) will use the same
+[format](decisions/2026-12-23-terminal-window-layout-format.md).
 
 Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
 Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
