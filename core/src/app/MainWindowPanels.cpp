@@ -94,6 +94,8 @@ TerminalPanel* MainWindow::ensureTerminal() {
     connect(terminal_, &TerminalPanel::closeRequested, this, [this] { setTerminalVisible(false); });
     connect(terminal_, &TerminalPanel::statusMessageRequested, this,
             [this](const QString& message) { statusBar()->showMessage(message, 5000); });
+    connect(terminal_, &TerminalPanel::fileLinkActivated, this,
+            [this](const QString& path, const int line) { openDefinitionLocation(path, line); });
     return terminal_;
 }
 

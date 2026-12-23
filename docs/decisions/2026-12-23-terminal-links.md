@@ -55,8 +55,9 @@ itself at the last column, so each row boundary is also tried as the end of a fi
   look-alike letter in a host shows as `xn--`. A click before the card is there only shows it.
 - A link never runs a program. FaifoTerm gives a file to its default application, unless it is
   executable or of a type that a double click runs, installs or follows elsewhere. On macOS such a
-  file opens in the default text editor when it is text; anything else is refused with a message. The
-  desktop uses the file opening that transcripts use, which shows such files in the file manager.
+  file opens in the default text editor when it is text; anything else is refused with a message. Pro
+  uses the file opening that transcripts use, which shows such files in the file manager. Lite opens
+  every file in its own tabs, as its Explorer does, and hands nothing to the system.
 
 ## Consequences
 

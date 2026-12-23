@@ -10,6 +10,7 @@
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
 #include "terminal/TerminalPanel.h"
+#include "terminal/TerminalView.h"
 #include "ui/Theme.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/NavigationPanelWidth.h"
@@ -535,6 +536,38 @@ class LiteWindowTest final : public QObject {
         QVERIFY(column->isAncestorOf(terminal));
         QVERIFY(
             !column->isAncestorOf(window.findChild<QTreeView*>(QStringLiteral("explorerTree"))));
+    }
+
+    void aTerminalFileLinkOpensAtItsLine() {
+        const QString path =
+            QDir(workspace_.path()).canonicalPath() + QStringLiteral("/linked file.txt");
+        write(path, "one\ntwo\nthree\nfour\n");
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(workspace_.path());
+        window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        auto* view = window.findChild<faifocode::TerminalView*>();
+        QVERIFY(view != nullptr);
+        auto* tabs = window.findChild<QTabWidget*>();
+        const auto currentEditor = [tabs] {
+            return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+        };
+
+        emit view->fileLinkActivated(path, 3, 2);
+        QVERIFY(currentEditor() != nullptr);
+        QCOMPARE(currentEditor()->document().filePath(), path);
+        QCOMPARE(currentEditor()->currentLine(), 3);
+        const int count = tabs->count();
+
+        // The same file again goes to the new line in its tab; a link without a line only shows it.
+        emit view->fileLinkActivated(path, 2, 0);
+        QCOMPARE(currentEditor()->currentLine(), 2);
+        window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        emit view->fileLinkActivated(path, 0, 0);
+        QCOMPARE(currentEditor()->document().filePath(), path);
+        QCOMPARE(currentEditor()->currentLine(), 2);
+        QCOMPARE(tabs->count(), count);
     }
 
     void oneStatusBarAndTabIcons() {
