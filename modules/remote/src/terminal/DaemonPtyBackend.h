@@ -88,7 +88,7 @@ class DaemonPtyBackend final : public PtyBackend {
     qint64 consumed_{0}; // The offset of the next byte of output.
     qint64 acknowledged_{0};
     qint64 liveOffset_{0};
-    bool replaying_{false};
+    bool replaying_{false}; // Also while the first old byte is still to come.
     QTimer acknowledgement_;
 
     QByteArray input_;      // Not taken by the daemon yet.

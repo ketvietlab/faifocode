@@ -33,6 +33,11 @@ connected. The operations are named `pty.*` and advertised as the hello feature 
 daemons only. A window on a daemon without it keeps the terminal disabled with "Update FaifoEngine
 on this machine."
 
+The first daemons with `pty/1` ended a session for any client, also while another one was attached.
+Daemons that check it (section 3) advertise `pty.close_checked/1` as well, and the window needs
+both: without the check, a tab closed during an outage could end a shell that another window has
+taken since.
+
 Terminals on This Mac do not change: the app owns them, with no daemon in between.
 
 **This is not `terminal.watch/1`.** The phone design
@@ -161,7 +166,9 @@ again.
 
 **Replies are muted for old output.** Output can contain queries, such as the cursor position, that
 a parser answers by typing into the shell. The attach reply gives `live_offset`, and the client
-discards its parser's replies for bytes before it.
+discards its parser's replies for bytes before it. The window also offers no Re-run from the attach
+reply until that output has been read, however late its first bytes come: the prompt it shows until
+then is an old one.
 
 ### 7. The shell and its environment
 

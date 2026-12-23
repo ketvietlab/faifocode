@@ -2,6 +2,7 @@
 #include "terminal/DaemonPtyBackend.h"
 
 #include "DaemonClient.h"
+#include "terminal/TerminalSession.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -80,7 +81,7 @@ class FakeDaemon final : public QObject {
     bool listening{false};
     int connections{0};
     QStringList held;
-    QJsonArray features{"pty/1"};
+    QJsonArray features{"pty/1", "pty.close_checked/1"};
     // Merged into the answer of that type.
     QHash<QString, QJsonObject> answers;
     // How many bytes of input there is room for.
@@ -220,7 +221,10 @@ class DaemonPtyBackendTest final : public QObject {
         QTest::addColumn<QJsonObject>("answer");
         QTest::addColumn<QString>("reason");
         QTest::newRow("old daemon") << QJsonArray{} << QJsonObject{} << "Update FaifoEngine";
-        QTest::newRow("refused") << QJsonArray{"pty/1"}
+        // It would end a shell that another window has taken since.
+        QTest::newRow("daemon that closes for anyone")
+            << QJsonArray{"pty/1"} << QJsonObject{} << "Update FaifoEngine";
+        QTest::newRow("refused") << QJsonArray{"pty/1", "pty.close_checked/1"}
                                  << QJsonObject{{"ok", false},
                                                 {"error_code", "session_limit"},
                                                 {"error_message", "Close one first."}}
@@ -239,6 +243,7 @@ class DaemonPtyBackendTest final : public QObject {
         QVERIFY2(failed.first().first().toString().contains(reason),
                  qPrintable(failed.first().first().toString()));
         QVERIFY(!backend_->isRunning());
+        QCOMPARE(daemon_->count("pty.open"), answer.isEmpty() ? 0 : 1);
         QCOMPARE(daemon_->count("pty.close"), 0);
     }
 
@@ -321,8 +326,10 @@ class DaemonPtyBackendTest final : public QObject {
         daemon_->output(6, "gapslive");
         QTRY_COMPARE(output.size(), 2);
         QCOMPARE(output.last().first().toByteArray(), QByteArray("live"));
-        QCOMPARE(replay.size(), 1);
-        QCOMPARE(replay.first().first().toByteArray(), QByteArray("gaps"));
+        // The first one, without bytes, only says that old output is coming.
+        QCOMPARE(replay.size(), 2);
+        QCOMPARE(replay.first().first().toByteArray(), QByteArray());
+        QCOMPARE(replay.last().first().toByteArray(), QByteArray("gaps"));
         QCOMPARE(replayEnded.size(), 1);
         // Only the end of the paste that was cut off.
         QTRY_COMPARE(daemon_->input, QByteArray("\x1b[201~"));
@@ -348,10 +355,76 @@ class DaemonPtyBackendTest final : public QObject {
         daemon_->output(904, "new");
         QTRY_COMPARE(output.size(), 1);
         QCOMPARE(replayed, QByteArray("modes kept"));
-        QCOMPARE(replays.size(), 2);
-        QVERIFY(replays.at(0).reset && !replays.at(1).reset);
-        QCOMPARE(replays.at(1).columns, 80);
+        QCOMPARE(replays.size(), 3);
+        QVERIFY(!replays.at(0).reset && replays.at(1).reset && !replays.at(2).reset);
+        QCOMPARE(replays.at(2).columns, 80);
         QTRY_COMPARE(daemon_->sent("pty.ack").value(0).value("offset").toInteger(), 907);
+    }
+
+    // Re-run follows takesInput(). The prompt on the screen is an old one until then.
+    void noInputIsTakenBeforeLateOldOutput_data() {
+        QTest::addColumn<bool>("returns");
+        QTest::addColumn<bool>("reset");
+        QTest::newRow("back, missed output") << true << false;
+        QTest::newRow("back, from the start") << true << true;
+        QTest::newRow("new window, missed output") << false << false;
+        QTest::newRow("new window, from the start") << false << true;
+    }
+    void noInputIsTakenBeforeLateOldOutput() {
+        QFETCH(bool, returns);
+        QFETCH(bool, reset);
+        connectClient();
+        faifocode::TerminalSession session(
+            nullptr, std::make_unique<DaemonPtyBackend>(client_.get(), "box",
+                                                        returns ? QString() : QString("t1")));
+        QList<bool> whenTold;
+        const auto note = [&] { whenTold.append(session.takesInput()); };
+        connect(&session, &faifocode::TerminalSession::started, this, note);
+        connect(&session, &faifocode::TerminalSession::connectionRestored, this, note);
+        const QJsonObject old{{"reset", reset}, {"live_offset", 4}};
+        if (!returns)
+            daemon_->answers.insert("pty.attach", old);
+        QVERIFY(session.start("/srv/repo"));
+        QTRY_COMPARE(whenTold.size(), 1);
+        if (returns) {
+            QVERIFY(session.takesInput());
+            daemon_->answers.insert("pty.attach", old);
+            daemon_->drop();
+            QTRY_VERIFY(!session.takesInput());
+            daemon_->listen();
+            QTRY_COMPARE_WITH_TIMEOUT(whenTold.size(), 2, patience);
+        }
+        QVERIFY(!whenTold.last());
+        QTest::qWait(100);
+        QVERIFY(session.isRunning());
+        QVERIFY(!session.takesInput());
+
+        QJsonObject first;
+        if (reset)
+            first = {{"reset", true}, {"prologue", ""}, {"live_offset", 4}};
+        daemon_->output(0, "ol", first);
+        QTRY_VERIFY(session.cellAt(0, 1).chars[0] == uint32_t('l'));
+        QVERIFY(!session.takesInput());
+        daemon_->output(2, "d$");
+        QTRY_VERIFY(session.takesInput());
+    }
+
+    // The connection is lost again before the first old byte, and then there is none to read.
+    void oldOutputThatNeverComesDoesNotHoldInputBack() {
+        connectClient();
+        faifocode::TerminalSession session(
+            nullptr, std::make_unique<DaemonPtyBackend>(client_.get(), "box", "t1"));
+        QSignalSpy restored(&session, &faifocode::TerminalSession::connectionRestored);
+        QSignalSpy started(&session, &faifocode::TerminalSession::started);
+        daemon_->answers.insert("pty.attach", {{"reset", true}});
+        QVERIFY(session.start("/srv/repo"));
+        QTRY_COMPARE(started.size(), 1);
+        QVERIFY(!session.takesInput());
+        daemon_->answers.clear();
+        daemon_->drop();
+        daemon_->listen();
+        QTRY_COMPARE_WITH_TIMEOUT(restored.size(), 1, patience);
+        QVERIFY(session.takesInput());
     }
 
     void asksForEverythingWhenOutputIsMissing() {

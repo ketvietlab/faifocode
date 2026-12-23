@@ -959,10 +959,10 @@ The daemon of a Linux host runs shells for a machine window
 ([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
 (apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
 processes in it, and `TerminalHistory` the output that is kept. Hello offers
-`pty/1` on Linux only. The desktop's side is `DaemonPtyBackend`
-(modules/remote/src/terminal). `DaemonClient` sends `pty.*` outside its limit of
-16 calls in flight and never sends one again after a lost connection. The
-operations are accepted
+`pty/1` and `pty.close_checked/1` on Linux only; the desktop needs both. The
+desktop's side is `DaemonPtyBackend` (modules/remote/src/terminal).
+`DaemonClient` sends `pty.*` outside its limit of 16 calls in flight and never
+sends one again after a lost connection. The operations are accepted
 only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
 on another system answers `unsupported`.
 
@@ -998,8 +998,10 @@ on another system answers `unsupported`.
   attachment: it is known again by its `client_id` and a higher `attempt`. Only the
   user's choice sends `take_over`.
 - **Closing.** With an `attachment_id`, which may be empty, `pty.close` answers
-  `attached_elsewhere` while another client is attached. The desktop always sends
-  it, and waits for the answer to an attach on its way before it closes.
+  `attached_elsewhere` while another client is attached. A daemon with this check
+  advertises `pty.close_checked/1`; the first ones with `pty/1` lack it. The desktop
+  always sends the id, and waits for the answer to an attach on its way before it
+  closes.
 - **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
   stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
   connection send in turn, one event of at most 48 KiB at a time, and the one

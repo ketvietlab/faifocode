@@ -52,7 +52,9 @@ QString DaemonPtyBackend::unavailableReason(const DaemonClient* daemon,
                                             const QString& machineName) {
     if (daemon == nullptr || !daemon->isReady())
         return tr("%1 is not connected.").arg(machineName);
-    if (!daemon->hasFeature(QStringLiteral("pty/1")))
+    // The first daemons with pty/1 end a shell for whoever asks, even while another window has it.
+    if (!daemon->hasFeature(QStringLiteral("pty/1")) ||
+        !daemon->hasFeature(QStringLiteral("pty.close_checked/1")))
         return tr("Update FaifoEngine on this machine.");
     return {};
 }
@@ -150,11 +152,13 @@ void DaemonPtyBackend::attached(const QJsonObject& result) {
     const bool opened = terminalId_.isEmpty();
     const bool returned = state_ == State::Reconnecting;
     terminalId_ = result.value("terminal_id").toString();
-    attachmentId_ = result.value("attachment_id").toString();
+    const QString attachment = result.value("attachment_id").toString();
+    attachmentId_ = attachment;
     previousAttachmentId_.clear();
     shellPath_ = result.value("shell").toString();
     inputOffset_ = result.value("input_offset").toInteger();
     liveOffset_ = result.value("live_offset").toInteger();
+    const bool wasReplaying = std::exchange(replaying_, true);
     // A replay from the start announces its own offset with its first event.
     if (!result.value("reset").toBool()) {
         consumed_ = acknowledged_ = result.value("offset").toInteger();
@@ -167,6 +171,14 @@ void DaemonPtyBackend::attached(const QJsonObject& result) {
         write(QByteArrayLiteral("\x1b[201~"));
     }
     sendGrid();
+    // Told before the terminal is said to run, with no bytes yet: the first ones can take a while,
+    // and until they are read the prompt on the screen is an old one.
+    if (replaying_)
+        emit replayReceived({}, {});
+    else if (wasReplaying)
+        emit replayEnded();
+    if (attachmentId_ != attachment)
+        return;
     if (returned)
         emit connectionRestored();
     else

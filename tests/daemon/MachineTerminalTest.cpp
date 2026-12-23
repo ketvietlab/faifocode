@@ -237,6 +237,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(daemon.listening);
         Client owner(daemon.endpoint());
         QVERIFY(owner.hello_.value("features").toArray().contains("pty/1"));
+        QVERIFY(owner.hello_.value("features").toArray().contains("pty.close_checked/1"));
         const QJsonObject payload{{"path", daemon.root}, {"rows", 24}, {"columns", 80}};
         for (const char* type : {"pty.open", "pty.list", "pty.attach", "pty.write", "pty.close"}) {
             const auto request = envelope(QLatin1String(type), payload);
@@ -262,6 +263,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(plain.listen());
         Client other(plain.serverName());
         QVERIFY(!other.hello_.value("features").toArray().contains("pty/1"));
+        QVERIFY(!other.hello_.value("features").toArray().contains("pty.close_checked/1"));
         QCOMPARE(code(other.call("pty.open", payload)), QString("unsupported"));
     }
 
