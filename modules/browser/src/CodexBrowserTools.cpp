@@ -17,6 +17,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUrl>
 #include <QVersionNumber>
 
@@ -116,15 +117,25 @@ QJsonObject readObject(const QString& path) {
 bool writeObject(const QJsonObject& object, const QString& path) {
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
         return false;
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly))
-        return false;
-    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
-    if (file.commit())
-        return true;
-    qWarning("Browser tool settings were not saved: %s", qPrintable(file.errorString()));
-    return false;
+    const QByteArray data = QJsonDocument(object).toJson(QJsonDocument::Indented);
+    // Windows refuses to replace a file that anything has open, even only to read its
+    // attributes: the settings watcher woken by the temporary file, another process reading
+    // the settings, a virus scanner. Such handles close within milliseconds, so a failed
+    // replacement is tried again a few times.
+    for (int delay = 5;; delay *= 2) {
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        file.write(data);
+        if (file.commit())
+            return true;
+        if (delay > 320) {
+            qWarning("Browser tool settings were not saved: %s", qPrintable(file.errorString()));
+            return false;
+        }
+        QThread::msleep(delay);
+    }
 }
 
 } // namespace

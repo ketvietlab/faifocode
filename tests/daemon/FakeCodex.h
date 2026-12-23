@@ -62,8 +62,26 @@ def emit(value):
         print(json.dumps(value), flush=True)
 
 def log(value):
-    with open(log_path, 'a', encoding='utf-8') as output:
-        output.write(value + '\n')
+    # The catalog process and the per-conversation processes share this file and may log at
+    # once. A Windows append seeks to the end and then writes, so one line can overwrite
+    # another; a handle with only FILE_APPEND_DATA access appends atomically.
+    data = (value + os.linesep).encode('utf-8')
+    if os.name != 'nt':
+        with open(log_path, 'ab') as output:
+            output.write(data)
+        return
+    import ctypes, msvcrt
+    from ctypes import wintypes
+    create = ctypes.WinDLL('kernel32', use_last_error=True).CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    # FILE_APPEND_DATA, shared for read, write and delete, OPEN_ALWAYS.
+    handle = create(log_path, 0x0004, 0x0007, None, 4, 0x0080, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    with open(msvcrt.open_osfhandle(handle, 0), 'wb', buffering=0) as output:
+        output.write(data)
 
 log('args:' + json.dumps(sys.argv[1:]))
 default_mode_request_user_input = (

@@ -11,6 +11,15 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#if defined(Q_OS_WIN)
+#include <QRegularExpression>
+#include <QScopeGuard>
+#include <QThread>
+
+#include <memory>
+
+#include <qt_windows.h>
+#endif
 
 using namespace faifocode::browser_tools;
 
@@ -74,6 +83,7 @@ class CodexBrowserToolsTest final : public QObject {
     void normalizesOrigins();
     void tomlStringEscaping();
     void settingsRoundTripWithOwnerOnlyFile();
+    void savesSettingsWhileTheFileIsOpenElsewhere();
     void detectsPrerequisitesInOrder();
     void prerequisiteCacheKeyTracksInputsAndSurvivesSettingsSaves();
     void probesAtMostSixNodeCandidates();
@@ -242,6 +252,47 @@ void CodexBrowserToolsTest::settingsRoundTripWithOwnerOnlyFile() {
     qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", path.toUtf8());
     QCOMPARE(settingsFilePath(), path);
     qunsetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG");
+}
+
+void CodexBrowserToolsTest::savesSettingsWhileTheFileIsOpenElsewhere() {
+#if !defined(Q_OS_WIN)
+    QSKIP("Only Windows refuses to replace a file that is open.");
+#else
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("browser-tools.json"));
+    Settings settings;
+    QVERIFY(saveSettings(settings, path));
+    // The handle a stat holds: attributes only, sharing everything.
+    const QString native = QDir::toNativeSeparators(path);
+    const auto openElsewhere = [&native] {
+        return CreateFileW(reinterpret_cast<const wchar_t*>(native.utf16()), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    };
+
+    const HANDLE brief = openElsewhere();
+    QVERIFY(brief != INVALID_HANDLE_VALUE);
+    const std::unique_ptr<QThread> closer(QThread::create([brief] {
+        QThread::msleep(50);
+        CloseHandle(brief);
+    }));
+    closer->start();
+    settings.enabled = false;
+    const bool saved = saveSettings(settings, path);
+    QVERIFY(closer->wait());
+    QVERIFY(saved);
+    QVERIFY(!loadSettings(path).enabled);
+
+    // Still open after the last attempt: the save says so and leaves the old file alone.
+    const HANDLE held = openElsewhere();
+    QVERIFY(held != INVALID_HANDLE_VALUE);
+    const auto close = qScopeGuard([held] { CloseHandle(held); });
+    settings.enabled = true;
+    QTest::ignoreMessage(
+        QtWarningMsg, QRegularExpression(QStringLiteral("Browser tool settings were not saved")));
+    QVERIFY(!saveSettings(settings, path));
+    QVERIFY(!loadSettings(path).enabled);
+#endif
 }
 
 void CodexBrowserToolsTest::detectsPrerequisitesInOrder() {
