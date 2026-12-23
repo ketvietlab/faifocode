@@ -260,6 +260,7 @@ Item {
                 if (prompt.text.trim() === text) prompt.clear()
             } else if (root.drafts[scope] && root.drafts[scope].text.trim() === text) {
                 root.drafts[scope].text = ""
+                agentHost.saveComposerDraft(scope, "")
             }
         }
         function onAgentAvailableChanged() {
@@ -1559,7 +1560,7 @@ Item {
     }
 
     function submitCurrentPrompt() {
-        if (!agentHost.agentAvailable || agentHost.steeringPending || root.copilotUnavailable || agentHost.unsentTurn.id)
+        if (!agentHost.agentAvailable || agentHost.steeringPending || agentHost.imageSend.active || root.copilotUnavailable || agentHost.unsentTurn.id)
             return
         const bridge = agentHost.scheduleBridge
         if (bridge && bridge.scheduleSet && bridge.newConversation && !agentHost.sessionRunning) {
@@ -1580,7 +1581,7 @@ Item {
             const planPrompt = value.substring(slashCommand.label.length).trim()
             if (planPrompt.length === 0)
                 return
-            agentHost.submitConfiguredPrompt(planPrompt, {model: selectedModel, effort: selectedEffort, permission: permission, provider: selectedProvider, mode: "plan"})
+            agentHost.submitConfiguredPrompt(planPrompt, {model: selectedModel, effort: selectedEffort, permission: permission, provider: selectedProvider, mode: "plan", draft: value})
             if (agentHost.sessionRunning) {
                 prompt.clear()
                 revealLatestAfterSubmit()

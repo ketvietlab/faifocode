@@ -13,7 +13,7 @@ void NativeJobSupervisor::linuxTick() {
     const auto boundary = metadata_.value("linux_boundary").toObject();
     const bool stopped = process_.state() == QProcess::NotRunning && linuxBoundaryEmpty(boundary);
     if (finalized_) {
-        if (stopped && clock_.elapsed() - lastPulse_ >= NativeJobLeaseMs)
+        if (stopped && leaseNow() - lastPulse_ >= NativeJobLeaseMs)
             QCoreApplication::quit();
         return;
     }

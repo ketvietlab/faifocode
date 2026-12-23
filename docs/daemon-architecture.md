@@ -665,7 +665,27 @@ remain local-only and are rejected remotely.
 Read-only workspace files open each path component relative to the worktree
 root without following symlinks and require a regular file, so a component
 swapped for a link after validation cannot escape the worktree and FIFOs cannot
-block the daemon. `.git` is rejected case-insensitively.
+block the daemon. `.git` is rejected case-insensitively. On Windows, junctions and
+other reparse points that name another path count as symlinks (`core/PathLinks.h`),
+and what the system opens must also resolve inside the root, which covers Win32
+spellings of the same folder. Checking and opening are separate steps there, so
+Windows does not have the Unix guarantee against a component swapped in between.
+
+A file system can accept several spellings for one stored name: APFS does not tell names apart
+by case or Unicode normalisation. On macOS the secret, `.git` and ignore rules are therefore
+applied twice: to the requested path, and to the stored name the system reports for the handle
+that was opened (tree entries the same way). Git is asked about both the stored and the composed
+(NFC) form, and either being ignored withholds the file. A file the system cannot name is not
+read. The paths returned to the device are unchanged.
+A diff is made against a private copy of the bytes read from that checked handle, so Git does
+not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
+ignore rules before a file's matches count toward the limit.
+
+Windows applies the same two passes. A request segment that holds `:` or ends in a dot or a space
+is refused, because Win32 would open something else than it says. The stored name then comes
+from the handle that reads (`GetFinalPathNameByHandle`, on-disk names only, never the spelling
+used to open it), which expands 8.3 names and restores the on-disk case even when Git is set to
+compare case. Tree entries are judged the same way and a junction names itself.
 
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
@@ -682,6 +702,12 @@ walked without the ignore check. A diff covers exactly the requested file: the
 pathspec is literal, and the request fails as `invalid_path` when the path is a
 directory on disk, in the index or in `HEAD`.
 
+A workspace may be a folder below the top of its repository. A device then reads
+that folder alone and every path is relative to it: the modified list asks Git
+for that folder only, so a rename across its edge reads as an addition or a
+deletion, and patch headers omit the folders above it. The revision still follows
+the status of the whole repository, and hashes content below the folder only.
+
 Every git command on the read path runs with the hardened arguments and
 environment: no optional locks, fsmonitor and the untracked cache off, no pager,
 external diff, ssh command or credential helper, and inherited
@@ -695,6 +721,10 @@ after rehashing stat-dirty files even with optional locks off. As a result, Git 
 Remote worktree creation uses the same environment with fsmonitor off. Its
 checkout still runs the repository's hooks and filters, just as
 `git worktree add` does on this machine.
+The daemon adds one worktree to a repository at a time (`WorktreeAddition`), whether for a
+phone, a team's task or leader, or an agent job: an add reads every registered worktree, and
+git fails on an entry another add has half written. A git started outside the daemon can still
+meet one.
 A redelivered `session.create` (its acknowledgement was lost) answers with the
 result the first attempt journaled instead of running git again, so the phone
 never sees `branch_exists` for a conversation that started. Paired devices can
@@ -792,9 +822,17 @@ account's own access, not the paired-device view above: ignored and credential
 paths are listed and writes are allowed.
 
 - **Scope.** A path must be absolute and, once its nearest existing ancestor is
-  canonicalized, lie inside a registered worktree (`outside_workspace`), so `..`
-  and symlinks cannot leave it. A worktree's root cannot be renamed or removed
-  (`forbidden`).
+  resolved through every link (symlinks and, on Windows, junctions), lie inside a
+  registered worktree (`outside_workspace`), so `..` and links cannot leave it. A
+  link that leads nowhere is refused too, since a write would land at its target.
+  `fs.remove` and `fs.rename` also require the folder holding the named entry to
+  resolve inside, since an entry outside may itself be a link leading back in.
+  A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
+  no path that goes through a junction or ends at one, since Git walks into it.
+  On Windows `git add` and a working-tree `git diff` of a folder are refused
+  (`outside_workspace`) when a file Git would reach there lies behind a junction.
+  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
+  the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
@@ -802,9 +840,91 @@ paths are listed and writes are allowed.
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
-  on Linux).
+  on Linux). When the item is on another disk whose top folder the account
+  cannot write, the daemon copies it to the trash in the account's home and then
+  removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
+  and is refused when the item changes meanwhile or holds something that cannot
+  be copied. The original is first renamed to `.faifocode-trash-<id>` in its own
+  folder, so a program that writes to the old path cannot lose text in what is
+  being removed. Each entry is compared again right before it is removed. If one
+  changed, it and the rest get their name back, and the trash keeps the complete
+  copy. If something new has that name by then, the message gives the temporary
+  one. A program that already had a file open and writes between that comparison
+  and the removal is not detected.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
+
+### Owner search operations (ADR 0144 phase 3)
+
+A machine window's Search and Quick Open use `search.start`, `search.next` and
+`search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
+apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
+
+- **Start.** `search_id` is chosen by the client, so a request replayed after a
+  reconnect finds the search it began. `path` must be a registered worktree
+  (`outside_workspace`), and `kind` is `files` or `text`. A text search takes
+  `query`, `match_case`, `whole_word`, `regex`, `include` (globs, `!` excludes)
+  and `open_files`, the relative paths the client searches itself.
+- **Pages.** `search.next` takes a `cursor` and returns `items`, the next
+  `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
+  1 second when nothing is ready. The last page can be asked for again.
+- **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
+  match as `[line, column, length, preview]` and `more` when the file goes on in
+  the next item, or `{path, open}` for a file named in `open_files`.
+- **Scope.** The listing and matching are core's, on worker threads: what Git
+  ignores and anything behind a symlink is left out, and so are files over 5 MiB.
+- **Limits.** 50,000 files unless the client asks for more, up to 200,000;
+  10,000 matches; 32 MiB of results; 64 MiB of Git listing; 8 searches
+  (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
+  dropped (`search_expired`).
+
+### Terminals of a Linux machine
+
+The daemon of a Linux host runs shells for a machine window
+([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
+(apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
+processes in it, and `TerminalHistory` the output that is kept. Hello offers
+`pty/1` on Linux only, and no window uses it yet. The operations are accepted
+only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
+on another system answers `unsupported`.
+
+| Request | Payload | Reply |
+| --- | --- | --- |
+| `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
+| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
+| `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
+| `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
+| `pty.resize` | `terminal_id`, `attachment_id`, `rows`, `columns` | |
+| `pty.detach` | `terminal_id`, `attachment_id` | |
+| `pty.close` | `terminal_id` | Sent when the shell and its processes have ended |
+| `pty.list` | | `terminals`: `terminal_id`, `path`, `shell`, `started_at`, `attached`, `rows`, `columns`, `state`, `program` or `exit_code` and `signal` |
+
+| Event, to the attached client only | Payload besides `terminal_id` and `attachment_id` |
+| --- | --- |
+| `pty.output` | `offset`, `rows`, `columns`, `data` (base64); a full replay starts with `reset`, `prologue` and `live_offset` |
+| `pty.exited` | `offset` where the output ends, `exit_code`, `signal` |
+| `pty.detached` | `reason`: `taken_over` or `closed` |
+
+- **Scope.** `path` must resolve inside a registered worktree. It is where the
+  shell starts, not a sandbox.
+- **Errors.** `not_found`, `not_attached`, `attached_elsewhere`, `session_limit`,
+  `start_failed`, `terminal_exited`, `input_gap`, `input_full`, `input_too_large`,
+  `invalid_grid`, `invalid_request`, and those of `fs.*` for `path`.
+- **Reconnecting.** A client sends the `offset` it has consumed and its previous
+  attachment id. It gets the missing bytes, or a full replay when they are no
+  longer kept.
+- **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
+  stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
+  connection send in turn, one event of at most 48 KiB at a time, and the one
+  that sent longest ago goes first.
+- **Ending.** Closing sends SIGHUP to the terminal's processes and SIGKILL two
+  seconds later, except to those that ignore SIGHUP (`nohup`) or left the
+  session (`setsid`, tmux). A detached terminal with no program running closes
+  after 24 hours.
+- **Updates.** `daemon.prepare_upgrade` and `daemon.stop_if_idle` answer
+  `daemon_busy` with `open_terminals` while a shell runs.
+- **Privacy.** The shell's environment is built from an allowlist. Input, output
+  and environment are never logged or written to disk.
 
 ## Target structure
 
@@ -912,9 +1032,37 @@ differs from macOS/Linux:
   `nativeArguments`, and a path or argument containing quotes, percent signs or newlines is
   refused, not run. Cursor model ids, which reach that command line, must also match
   `[A-Za-z0-9][A-Za-z0-9._:/@+-]*`; the launch check reports a refusal as the provider error.
-- **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
-  group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
-  `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+- **Managed background process jobs.** `faifocode_job_executor` runs beside the daemon, outside
+  its job: the daemon permits breakaway only around the `CreateProcess` call that starts it
+  (`launchOutsideDaemonProcessTree`). The supervisor holds a kill-on-close job of its own and one
+  per workload, creates the workload suspended and resumes it once its identity is journaled, and
+  talks to the daemon over `\\.\pipe\faifocode-job-<hash>`. The client, supervisor, receipt and
+  protocol are those of macOS and Linux; the `*Windows.cpp` files under `runtime/executor` supply
+  identity, the launch gate, tracking and command resolution. Contract and limits:
+  [Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md).
+
+## Background commands on Linux
+
+A managed `process` task needs capabilities the Linux machine's administrator supplies
+(ADR 0127). FaifoEngine checks them before it accepts each task and never lowers host policy
+or falls back to a weaker boundary:
+
+- FaifoEngine runs as an ordinary account, not root.
+- That account has a running systemd user manager. On a machine nobody stays signed in to,
+  `loginctl enable-linger <account>` keeps one running.
+- cgroup v2 is mounted with `nsdelegate`, offers `cgroup.kill`, and is delegated to the
+  account's user services.
+- The kernel lets FaifoEngine create user, mount, PID and cgroup namespaces. Ubuntu 23.10 and
+  later can restrict this through AppArmor while
+  `kernel.apparmor_restrict_unprivileged_userns` is 1. An AppArmor profile that grants
+  `userns` to `faifocode_job_executor` alone is narrower than turning the restriction off for
+  every program; the runner package installs one for its own copy
+  (`packaging/linux/runner/faifocode-job-executor.apparmor`).
+
+Otherwise the start is refused with `containment_unavailable`, no task is created, and `error`
+says which of these is missing, followed by the probe's diagnostic if the probe ran
+(`linuxAccountRefusal`, `linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
+task with `runs_on` needs it on the runner instead.
 
 ## Background job cleanup
 
@@ -1127,6 +1275,16 @@ managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
 
+Both operations accept `keep_worktrees: true`, which keeps every linked worktree
+with its reason. A machine window always sends it (ADR 0144). The option is part of
+the plan, so a preview made with it cannot confirm a removal without it.
+
+A repository whose folder is gone, or is on a disk that is not connected, can still
+be removed: its conversations and teams are deleted as for any other, and since Git
+cannot list its worktrees, none is deleted. The folder is returned in
+`keep_worktrees` with that reason. If the folder comes back between the preview and
+the removal, the plan changes and needs a new confirmation.
+
 Git scans run on a dedicated worker and checkout deletion uses the existing
 worktree removal pool. After the scan,
 the host rechecks live activity and confirmed ownership before mutating metadata.
@@ -1272,7 +1430,9 @@ temporary directories, and a `PreToolUse` hook that refuses changes to the work.
 scratch directory lives only while the team has a review in flight for that reviewer
 or a turn of it runs (`SessionHostReviewScratch.cpp`): it is removed when the round
 ends, when the reviewer leaves its team or its conversation is deleted, and at startup
-for every entry under `review-scratch` that no review in flight uses. Review requests never join a
+for every entry under `review-scratch` that no review in flight uses. Links left inside
+it, junctions included, are removed without touching their targets, as for every other
+directory the daemon removes with its contents. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
 reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop
@@ -1380,7 +1540,9 @@ a fake future version or kills an existing daemon as an uninstall fallback.
 
 The daemon owns schedules that send a prompt at a time or on a recurrence, including
 while the desktop window is closed. `daemon.hello` minor 1 advertises `schedules/1`
-now that the handlers below are registered.
+now that the handlers below are registered. The same response carries `time_zone`, the
+daemon host's IANA zone id, for a client on another computer (ADR 0144); a rule always
+names its own zone in `time_zone` and never falls back to the host's.
 The shared documents are `faifocode::schedule::Schedule` and `Run` in
 `modules/remote/src/Schedule.h`, which the desktop includes through `faifocode_remote`.
 Wire names are snake_case. A schedule keeps its last 50 runs.

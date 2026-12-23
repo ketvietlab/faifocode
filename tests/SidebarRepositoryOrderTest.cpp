@@ -6,14 +6,18 @@
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "SidebarDestinations.h"
+#include "SidebarRepository.h"
+#include "TestSymlink.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "app/MainWindow.h"
+#include "core/PathLinks.h"
 #include "teams/TeamDirectory.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarRepositoryNames.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -33,7 +37,9 @@
 #include <QTest>
 #include <QTimeZone>
 
+#include <filesystem>
 #include <memory>
+#include <system_error>
 
 using faifocode::SidebarRepository;
 using faifocode::SidebarTeam;
@@ -108,6 +114,48 @@ class SidebarRepositoryOrderTest final : public QObject {
     }
 
   private slots:
+    void aPinOfAMovedRepositoryIsStillOnePin() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const QString first = folder(QStringLiteral("first"));
+        const QString real = folder(QStringLiteral("real"));
+        const QString moved = QDir(folders_->path()).filePath(QStringLiteral("moved"));
+        QCOMPARE(faifocode::test::createFolderLink(real, moved), QString{});
+        // Pinned before the folder moved and left a junction, then again at its new place.
+        QSettings().setValue(QStringLiteral("sidebar/pinnedRepositories"),
+                             QStringList({moved, first, real}));
+        faifocode::SidebarRepositoryPins pins;
+        pins.load();
+        const QString pinned = faifocode::followJunctions(real);
+        QCOMPARE(pins.order(pinned), 0);
+        QCOMPARE(pins.order(moved), 0);
+        QCOMPARE(pins.order(first), 1);
+        QCOMPARE(QSettings().value(QStringLiteral("sidebar/pinnedRepositories")).toStringList(),
+                 QStringList({pinned, faifocode::followJunctions(first)}));
+        QVERIFY(faifocode::path_links::removeRecursively(moved));
+    }
+
+    void aPinSavedInAnotherCaseIsStillOnePin() {
+#ifndef Q_OS_WIN
+        QSKIP("A symbolic link is already resolved by canonicalFilePath().");
+#endif
+        const QString parent = folder(QStringLiteral("parent"));
+        const QString real = folder(QStringLiteral("parent/real"));
+        const QString moved = QDir(folders_->path()).filePath(QStringLiteral("moved"));
+        QCOMPARE(faifocode::test::createFolderLink(parent, moved), QString{});
+        // Pinned under the old parent, in a case the folder no longer has.
+        QSettings().setValue(QStringLiteral("sidebar/pinnedRepositories"),
+                             QStringList({moved + QStringLiteral("/REAL"), real}));
+        faifocode::SidebarRepositoryPins pins;
+        pins.load();
+        const QString pinned = faifocode::followJunctions(real);
+        QCOMPARE(pins.order(pinned), 0);
+        QCOMPARE(QSettings().value(QStringLiteral("sidebar/pinnedRepositories")).toStringList(),
+                 QStringList({pinned}));
+        QVERIFY(faifocode::path_links::removeRecursively(moved));
+    }
+
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
         faifo::Style::install(*qApp);
@@ -316,6 +364,17 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(pin->text(), QStringLiteral("Unpin"));
         pin->trigger();
         QCOMPARE(shownOrder(list), (QStringList{other, "/remote/repo", shop}));
+
+        // A machine's repository can leave the list, and still has nothing to pin.
+        list.setRepositories({{.path = "/remote/repo", .name = "remote", .removable = true}});
+        list.setRepositoryRemovalAvailable(false);
+        QVERIFY(list.createRepositoryMenu("/remote/repo", &list) == nullptr);
+        list.setRepositoryRemovalAvailable(true);
+        menu.reset(list.createRepositoryMenu("/remote/repo", &list));
+        QVERIFY(menu);
+        QVERIFY(menu->findChild<QAction*>("productRepositoryRemoveAction"));
+        QVERIFY(!menu->findChild<QAction*>("productRepositoryPinAction"));
+        QVERIFY(!menu->findChild<QAction*>("productRepositoryAttentionAction"));
 
         // A pin by path does not reach a repository that cannot be pinned.
         const QString remote = folder("remote");
@@ -690,8 +749,14 @@ class SidebarRepositoryOrderTest final : public QObject {
         git(moved, {"init", "-q", "-b", "main"});
         git(moved, {"commit", "-q", "--allow-empty", "-m", "start"});
         const QString link = QDir(folders_->path()).filePath("before-move");
-        QVERIFY(QFile::link(moved, link));
-        QVERIFY(QFileInfo(link).canonicalFilePath() == moved);
+        // QFile::link makes a .lnk shortcut on Windows, not a folder link. A folder symlink
+        // there needs Developer Mode or an elevated account.
+        std::error_code linkError;
+        std::filesystem::create_directory_symlink(QDir::toNativeSeparators(moved).toStdU16String(),
+                                                  QDir::toNativeSeparators(link).toStdU16String(),
+                                                  linkError);
+        QVERIFY2(!linkError, linkError.message().c_str());
+        QCOMPARE(QFileInfo(link).canonicalFilePath(), moved);
         QJsonObject team{
             {"id", "9"},
             {"revision", 1},
@@ -769,6 +834,41 @@ class SidebarRepositoryOrderTest final : public QObject {
         auto* pane = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(pane);
         QVERIFY(!pane->isVisible());
+    }
+
+    void repositoriesOfOneNameSayWhereTheyAre() {
+        const auto names = [](const QStringList& paths) {
+            QVector<SidebarRepository> repositories;
+            for (const QString& path : paths)
+                repositories.append({.path = path, .name = QFileInfo(path).fileName()});
+            faifocode::distinguishSidebarRepositoryNames(repositories);
+            QStringList result;
+            for (const SidebarRepository& repository : std::as_const(repositories))
+                result.append(repository.name);
+            return result;
+        };
+        const QString dot = QString::fromUtf8(" \u00b7 ");
+        QCOMPARE(names({"/work/app", "/work/tools"}), QStringList({"app", "tools"}));
+        QCOMPARE(names({"/work/app", "/archive/App"}),
+                 QStringList({"app" + dot + "work", "App" + dot + "archive"}));
+        // The nearest folder is the same, so the next one tells them apart.
+        QCOMPARE(names({"/home/dev/app", "/disk/dev/app"}),
+                 QStringList({"app" + dot + "home", "app" + dot + "disk"}));
+        QCOMPARE(names({"/a/x/app", "/a/y/app", "/b/x/app"}),
+                 QStringList({"app" + dot + "/a/x", "app" + dot + "/a/y", "app" + dot + "/b/x"}));
+    }
+
+    void aRepositoryWithoutItsFolderIsMarked() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QVector<SidebarRepository> repositories{
+            {.path = directory.path(), .name = "here"},
+            {.path = directory.filePath("gone"), .name = "gone"},
+            {.path = {}, .name = "Other conversations"}};
+        faifocode::markMissingSidebarRepositories(repositories);
+        QCOMPARE(repositories.at(0).name, "here");
+        QCOMPARE(repositories.at(1).name, "gone (missing)");
+        QCOMPARE(repositories.at(2).name, "Other conversations");
     }
 };
 

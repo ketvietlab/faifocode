@@ -37,7 +37,11 @@ class CommandOutbox final {
     // Removes an entry that was never sent, without remembering it as completed.
     bool withdraw(const QString& id, QString* error = nullptr);
     // Removes the entry and remembers its id (the most recent 1024 ids are kept).
-    bool complete(const QString& id, QString* error = nullptr);
+    bool complete(const QString& id, QString* error = nullptr) {
+        return complete(QStringList{id}, error);
+    }
+    // The same for several commands, in one write: all of them or none.
+    bool complete(const QStringList& ids, QString* error = nullptr);
     // Atomically retire a pending command and persist its cleanup before it can be sent.
     bool replace(const QString& id, Route route, const QJsonObject& envelope,
                  QString* error = nullptr);

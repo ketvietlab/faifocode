@@ -2,8 +2,10 @@
 #include "FaifoDialog.h"
 #include "FaifoToast.h"
 #include "app/AgentWorktreeCreator.h"
+#include "app/AgentWorktreeDialog.h"
 #include "ui/Theme.h"
 #include <QAbstractButton>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -79,6 +81,84 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QCOMPARE(failed.size(), 1);
         QVERIFY(!git({"show-ref", "--verify", "refs/heads/relative"}));
         QCOMPARE(created.size(), 0);
+    }
+
+    // ADR 0144: with a machine set, the repository at the same path on this computer is neither
+    // read nor changed, and the branches offered are the machine's.
+    void aMachineCreatesTheWorktreeInsteadOfThisComputer() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString repository = temp.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        const auto output = [&](const QStringList& arguments) {
+            QProcess process;
+            process.start("git", QStringList{"-C", repository} + arguments);
+            process.waitForFinished(5000);
+            return process.readAllStandardOutput();
+        };
+        output({"init", "-q", "-b", "mac-only"});
+        output({"-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "-c",
+                "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "initial"});
+        const auto before = output({"for-each-ref"}) + output({"worktree", "list"});
+        QVERIFY(before.contains("mac-only"));
+
+        faifocode::AgentWorktreeCreator creator;
+        QSignalSpy created(&creator, &faifocode::AgentWorktreeCreator::created);
+        QSignalSpy failed(&creator, &faifocode::AgentWorktreeCreator::failed);
+        QSignalSpy removed(&creator, &faifocode::AgentWorktreeCreator::removed);
+        QStringList asked;
+        std::function<void(const QString&, const QString&)> answer;
+        creator.setMachine(
+            [&](const QString& path, const QString& branch, const QString& base, auto done) {
+                asked = {path, branch, base};
+                answer = done;
+            });
+        creator.create(repository, repository, "topic", "refs/heads/linux-only");
+        QCOMPARE(asked, (QStringList{repository, "topic", "refs/heads/linux-only"}));
+        QVERIFY(creator.isRunning());
+        answer("/srv/repo-topic", {});
+        QTRY_COMPARE(created.size(), 1);
+        QCOMPARE(created.first().at(0).toString(), QStringLiteral("/srv/repo-topic"));
+        QVERIFY(!creator.isRunning());
+        creator.create(repository, repository, "topic", "refs/heads/linux-only");
+        answer({}, "The branch exists.");
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.takeFirst().first().toString(), QStringLiteral("The branch exists."));
+        creator.remove(repository, repository);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(removed.size(), 0);
+        QVERIFY(QDir(repository).exists());
+        QCOMPARE(output({"for-each-ref"}) + output({"worktree", "list"}), before);
+
+        QWidget host;
+        host.resize(900, 720);
+        host.show();
+        faifocode::GitWorktree remote;
+        remote.path = "/srv/not-on-this-computer";
+        remote.branch = "linux-only";
+        remote.current = true;
+        QString source;
+        auto* form = new faifocode::AgentWorktreeDialog(
+            remote.path, nullptr, faifocode::AgentWorktreeDialog::Purpose::Conversation,
+            remote.path, {remote},
+            [&](const QString& root, std::function<void(const QByteArray&, bool)> done) {
+                source = root;
+                done("refs/heads/linux-only\t*\t\nrefs/remotes/origin/next\t \t\n", true);
+            });
+        QPointer<faifo::Dialog> card = form->present(&host);
+        auto* worktrees = form->findChild<QComboBox*>("worktreeBaseWorktree");
+        auto* branches = form->findChild<QComboBox*>("worktreeBaseBranch");
+        auto* confirm = card->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        QVERIFY(worktrees && branches && confirm);
+        QCOMPARE(source, remote.path);
+        QCOMPARE(form->selectedWorktreePath(), remote.path);
+        QVERIFY(confirm->isEnabled());
+        form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
+        QCOMPARE(branches->count(), 2);
+        QCOMPARE(form->baseBranch(), QStringLiteral("refs/heads/linux-only"));
+        form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/next");
+        QTRY_VERIFY(confirm->isEnabled());
+        card->reject();
     }
 
     void desktopRemovalChecksRemoteTrackingRefs() {

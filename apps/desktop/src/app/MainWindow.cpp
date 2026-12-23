@@ -1,9 +1,12 @@
 #include "app/MainWindow.h"
+
+#include "app/MachineSearch.h"
 #include "app/SettingsWorkspacePage.h"
 
 #include "app/RepositoryRouter.h"
 #include "app/SettingsWorkspacePage.h"
 #include "app/SpotlightDialog.h"
+#include "app/WorkspacePullRequestFeed.h"
 #include "atlas/AtlasTab.h"
 #include "editor/DiskChangePrompt.h"
 #include "editor/DocumentFormatControls.h"
@@ -440,9 +443,15 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
 
 MainWindow::~MainWindow() {
     leaveAttention();
+    // The daemon client goes with the child objects, and the feed then reports it gone.
+    if (pullRequestFeed_ != nullptr)
+        disconnect(pullRequestFeed_, nullptr, this, nullptr);
     // Stop the file index and workspace search workers first: they post results back to
     // this window, so they must finish before anything else is torn down.
     cancelWorkspaceSearch();
+    if (machineFileList_ != nullptr) {
+        machineFileList_->cancel();
+    }
     if (symbolIndexCancelled_ != nullptr) {
         symbolIndexCancelled_->store(true);
     }
@@ -579,6 +588,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
         fileContextRoot_.clear();
+        resetMachineSearch();
         git_->setWorkspacePath(workspaceRoot_);
         if (explorer_ != nullptr)
             explorer_->setRootPath(workspaceRoot_);

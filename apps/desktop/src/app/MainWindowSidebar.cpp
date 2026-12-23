@@ -8,6 +8,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/RepositoryRouter.h"
+#include "workspace/SidebarRepositoryNames.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -70,13 +71,13 @@ QString MainWindow::sidebarRepositoryForPath(const QString& path) {
         // Attach it to the repository that contains it or that it was named after
         // ("<repo>/.claude/worktrees/x", "<repo>-feature"); otherwise leave it out.
         QString owner;
+        const QString missing = followJunctions(normalized);
         for (const QString& root : std::as_const(sidebarRepositoryRoots_)) {
-            const bool nested = normalized.startsWith(root + QLatin1Char('/'));
+            const bool nested = missing.startsWith(root + QLatin1Char('/'));
             const bool sibling =
-                QFileInfo(root).absolutePath() == QFileInfo(normalized).absolutePath() &&
-                QFileInfo(normalized)
-                    .fileName()
-                    .startsWith(QFileInfo(root).fileName() + QLatin1Char('-'));
+                QFileInfo(root).absolutePath() == QFileInfo(missing).absolutePath() &&
+                QFileInfo(missing).fileName().startsWith(QFileInfo(root).fileName() +
+                                                         QLatin1Char('-'));
             if ((nested || sibling) && root.size() > owner.size())
                 owner = root;
         }
@@ -274,6 +275,8 @@ void MainWindow::refreshSidebarRepositories() {
              .teams = teamsByRepository.value(root),
              .pinnable = !root.isEmpty()});
     }
+    distinguishSidebarRepositoryNames(repositories);
+    markMissingSidebarRepositories(repositories);
     if (showsThisMac) {
         activityBar_->setRepositories(repositories);
         updateTeamRoles();
