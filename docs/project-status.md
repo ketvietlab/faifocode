@@ -1327,6 +1327,11 @@ FaifoTerm has its own Qt Widgets mock in `mockups/terminal` (ADR 0034).
 It compiles the shipped terminal from `core/src`, runs a real shell, and draws
 the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
+FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
+focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
+Titles are not saved yet (#613). Active process and Arguments in a title come from shell
+integration (#602).
+
 Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
 Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
 jump, select between marks and clear back to one, in the focused pane. FaifoTerm uses

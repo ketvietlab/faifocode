@@ -4,7 +4,9 @@
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include <QMainWindow>
+#include <QStringList>
 
+class InspectorWindow;
 class QAction;
 class QMenu;
 class QTabWidget;
@@ -17,6 +19,16 @@ namespace faifocode {
 class TerminalAttention;
 class TerminalTab;
 } // namespace faifocode
+
+// What the Inspector shows of the current tab.
+struct MockTabDetails final {
+    QString customTitle;
+    QString automaticTitle; // The tab's title without a custom one.
+    QString windowTitle;
+    QStringList titleParts;
+    QString dimensions;
+    QString profileId;
+};
 
 // A FaifoTerm window drawn with the Két Qt kit around the shipped terminal tab: the
 // menus and shortcuts of core/src/terminal_app/TerminalWindow, document tabs with find, clear
@@ -39,6 +51,15 @@ class TerminalMockWindow final : public QMainWindow {
     // What badges and pane marks look like: the other tabs and panes report a failed command, a
     // successful one and the bell, in turn.
     void showSampleAttention();
+
+    // The Inspector's side of the window (#610).
+    [[nodiscard]] MockTabDetails currentTabDetails() const;
+    void setTabTitle(const QString& title);
+    void setCustomTitle(const QString& title);
+    void setTitleParts(const QStringList& parts);
+    void setTabProfile(const QString& profileId);
+    InspectorWindow* showInspector();
+
     // Only the look: the mock never turns on the system's secure input.
     void setSecureKeyboardEntry(bool on);
     // The application menu, drawn by the kit because macOS draws the real one outside the window.
@@ -60,11 +81,15 @@ class TerminalMockWindow final : public QMainWindow {
     void applyTheme();
     void applyTypography(faifocode::TerminalTab* tab) const;
     void showStatus(const QString& message);
+    [[nodiscard]] QString titleOf(const faifocode::TerminalPaneArea* panes,
+                                  bool custom = true) const;
     void showSecureEntryHelp();
 
     QTabWidget* tabs_;
     faifocode::TerminalAttention* attention_;
     faifo::Button* showAllPanes_;
+    InspectorWindow* inspector_ = nullptr;
+    QString customTitle_; // The window's own title; empty follows the current tab.
     QWidget* secureIndicator_ = nullptr;
     QAction* aboutAction_ = nullptr;
     QAction* secureAction_ = nullptr;

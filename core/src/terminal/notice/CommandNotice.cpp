@@ -1,6 +1,7 @@
 #include "terminal/notice/CommandNotice.h"
 
-#include <QList>
+#include "terminal/TerminalTitle.h"
+
 #include <QSettings>
 
 #include <algorithm>
@@ -19,24 +20,12 @@ constexpr std::array<std::pair<CommandNoticeSettings::Mode, const char*>, 3> mod
     {CommandNoticeSettings::Mode::Notify, "notify"},
 }};
 
-// Line breaks become spaces; controls and the characters that hide text or turn it around go.
-QString oneLine(const QString& text) {
-    QList<char32_t> plain;
-    for (const uint character : text.toUcs4()) {
-        const QChar::Category category = QChar::category(character);
-        if (QChar::isSpace(character)) {
-            if (!plain.isEmpty() && plain.constLast() != U' ')
-                plain.append(U' ');
-        } else if (category != QChar::Other_Control && category != QChar::Other_Format) {
-            plain.append(character);
-        }
-        if (plain.size() > CommandNotice::maximumCommandLength) {
-            plain.resize(CommandNotice::maximumCommandLength - 1);
-            plain.append(U'\u2026');
-            break;
-        }
-    }
-    return QString::fromUcs4(plain.constData(), plain.size()).trimmed();
+// The command as a title shows it, ending in an ellipsis when it is cut.
+QString shortCommand(const QString& command) {
+    constexpr int limit = CommandNotice::maximumCommandLength;
+    // Two more, because a cut inside a surrogate pair gives back one less.
+    const QString text = terminalTitleText(command, limit + 2);
+    return text.size() <= limit ? text : terminalTitleText(text, limit - 1) + QChar(0x2026);
 }
 
 QString duration(const qint64 milliseconds) {
@@ -109,7 +98,7 @@ CommandNotice commandNotice(const TerminalCommand& command) {
     // Text that is not exact was read from the screen, where it can be output, or belongs to a
     // command the user kept out of the shell's history.
     if (command.commandIsExact)
-        notice.command = oneLine(command.command);
+        notice.command = shortCommand(command.command);
     if (!command.exitCode) {
         notice.title = CommandNoticeStore::tr("Command finished");
         notice.result = CommandNoticeStore::tr("Ran for %1").arg(time);

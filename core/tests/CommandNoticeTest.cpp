@@ -63,7 +63,8 @@ class CommandNoticeTest final : public QObject {
         QVERIFY(cut.endsWith(QChar(0x2026)));
         const QString emoji = shown(QStringLiteral("\U0001F680").repeated(400));
         QVERIFY(emoji.isValidUtf16());
-        QCOMPARE(emoji.toUcs4().size(), CommandNotice::maximumCommandLength);
+        QVERIFY(emoji.size() <= CommandNotice::maximumCommandLength);
+        QVERIFY(emoji.endsWith(QChar(0x2026)));
     }
 
     void leavesOutTextThatMayBeOutput() {

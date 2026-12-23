@@ -23,7 +23,8 @@ program, or a file shown with `cat`, can print them.
 - **A report may only become a mark or a notification.** Nothing is run, opened or sent because of
   one. A click brings its window, tab and pane to the front and does nothing else, and it counts
   only for an id this process made.
-- **The command is shown as data.** One line of plain text, at most 120 characters, without control
+- **The command is shown as data**, by the rule tab titles follow (`terminalTitleText()`). One line
+  of plain text, at most 120 characters, without control
   and direction characters. It is left out when the terminal had to read it from the screen, since
   it could then hold output. Output is never part of a notification. A Linux service may read the
   text as markup, so it is escaped for those that do.

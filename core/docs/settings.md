@@ -131,6 +131,30 @@ The shell has to report its commands (shell integration); a shell that does not 
 macOS asks for permission at the first notification. The rules for what a notification may show are
 in the [decision](../../docs/decisions/2026-12-23-terminal-command-notices.md).
 
+## Titles and the Inspector
+
+**Shell > Show Inspector** (`Cmd+I`) follows the window's active tab, and in a split
+tab its focused pane. Nothing in it is saved yet.
+
+A title typed for a tab stays when a program sets its own; clearing the field gives the title back
+to the program. The title and its parts belong to the tab: they stay whichever pane has the focus,
+while the program's title, folder, command and size shown are the focused pane's. A title typed
+for the window does the same against the active tab's title. **Show in
+the tab title** picks the parts beside it: the program's title (on by default), the working folder,
+the active process, its arguments and the terminal's size. Active process and Arguments come from
+the command the shell reports, never from the system's process list, so they need shell integration
+and are left out when no command runs. That text is untrusted: control characters are removed, its
+length is limited, leading `NAME=value` assignments are left out, and it is never written to
+settings or logs. An argument can still hold a secret, so both are off by default.
+
+The process list reads the system only while the Inspector is on screen, and at most once a second.
+Changing the tab or pane empties the list and waits for the next read, so it can take up to a second
+to fill. Hiding or closing the Inspector stops it. A session without a terminal on this computer,
+such as one whose shell has ended, has no process list and the Inspector says so. **Interrupt**, **Terminate** and **Kill** send
+SIGINT, SIGTERM and SIGKILL to the selected process alone after a confirmation. The pane's terminal
+is read again just before sending, and nothing is sent unless the same process (pid, start time and
+name) is still on it.
+
 ## Extending the dialog
 
 A consumer can subclass `SettingsPage`, buffer its values locally, and add the

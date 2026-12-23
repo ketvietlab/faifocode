@@ -84,7 +84,15 @@ Qt application shell
   tree alone. A pane hidden by a zoom keeps its size and its shell but does not
   paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
   tools act on, the focused pane, and `currentTabChanged()` reports another one.
-  `SecureKeyboardEntry` there is the only code that calls secure event input: it
+  `terminalTitle()` in `terminal_core` composes a title from its settings, the
+  program's title and the running command. The settings belong to the tab:
+  `TerminalPaneArea` keeps them and gives them to each of its panes, also to one
+  split later. The Inspector (`src/terminal_app/inspector`) finds what it shows only
+  through `currentTab()`, `currentPanes()` and `currentTabChanged()`, and reaches
+  processes only through `TerminalProcessSystem`: tests replace it, and
+  `signalTerminalProcess()` is the one path that sends a signal, after reading the
+  pane's terminal again.
+  `SecureKeyboardEntry` is the only code that calls secure event input: it
   holds it while the user's choice is on and a terminal window is active, whichever
   pane has the focus, and releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
