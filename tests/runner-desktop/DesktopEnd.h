@@ -117,6 +117,10 @@ class DesktopEnd {
     // error code (or the step that did not happen) in `code`.
     QString submit(const QString& shell, const QString& cwd, const QStringList& runsOn,
                    qint64 timeoutMs, const QMap<QString, QString>& env, QString* code);
+    // session.setup.<action> of the local user in the test conversation, answered as the host does.
+    QJsonObject setup(const QString& action, const QJsonObject& payload = {}) {
+        return command(QStringLiteral("session.setup.") + action, payload);
+    }
     // session.task.stop of the local user: the error code, or empty when the host took it.
     QString stop(const QString& taskId);
     [[nodiscard]] std::optional<faifocode::daemon::runner::jobs::RemoteJobRecord>

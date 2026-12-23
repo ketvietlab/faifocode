@@ -25,6 +25,8 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_idle_compaction_tests
     faifocode_read_marker_tests
     faifocode_leader_context_budget_tests
+    faifocode_worktree_setup_host_tests
+    faifocode_worktree_setup_team_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
     faifocode_daemon_context_relay_tests
@@ -143,6 +145,11 @@ qt_add_executable(faifocode_machine_backend_tests MachineBackendTest.cpp)
 target_link_libraries(faifocode_machine_backend_tests PRIVATE Qt6::Test faifocode_remote)
 faifocode_enable_warnings(faifocode_machine_backend_tests)
 add_test(NAME faifocode_machine_backend_tests COMMAND faifocode_machine_backend_tests)
+
+qt_add_executable(faifocode_attachment_quote_tests AttachmentQuoteTest.cpp)
+target_link_libraries(faifocode_attachment_quote_tests PRIVATE Qt6::Test faifocode_remote)
+faifocode_enable_warnings(faifocode_attachment_quote_tests)
+add_test(NAME faifocode_attachment_quote_tests COMMAND faifocode_attachment_quote_tests)
 
 faifocode_add_daemon_test(faifocode_headless_daemon_tests HeadlessDaemonTest.cpp)
 target_compile_definitions(faifocode_headless_daemon_tests PRIVATE
@@ -410,6 +417,21 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endforeach()
     endif()
 endif()
+# On-demand worktree setup: the plan and its script, then the host with real processes here
+# and a Runner the test plays, and a team whose worktrees are set up by themselves. Windows runs
+# what reads and refuses a setup; the cases that run one need /bin/sh.
+faifocode_add_daemon_test(faifocode_worktree_setup_plan_tests WorktreeSetupPlanTest.cpp)
+target_sources(faifocode_worktree_setup_plan_tests PRIVATE WorktreeSetupFixture.h)
+faifocode_add_daemon_test(faifocode_worktree_setup_host_tests WorktreeSetupHostTest.cpp)
+target_sources(faifocode_worktree_setup_host_tests PRIVATE
+    WorktreeSetupFixture.h ManagedTaskRemoteJoined.h RemoteJobsRunnerEnd.cpp
+    RemoteJobsRunnerEnd.h)
+target_link_libraries(faifocode_worktree_setup_host_tests PRIVATE
+    faifocode_runner_pairing faifocode_control_crypto_primitives)
+add_dependencies(faifocode_worktree_setup_host_tests faifocode_job_executor)
+faifocode_add_daemon_test(faifocode_worktree_setup_team_tests WorktreeSetupTeamTest.cpp)
+target_sources(faifocode_worktree_setup_team_tests PRIVATE WorktreeSetupFixture.h)
+add_dependencies(faifocode_worktree_setup_team_tests faifocode_job_executor)
 if(WIN32)
     # The MCP server against a pipe that reports its reply before the request's write.
     faifocode_add_daemon_test(faifocode_agent_mcp_pipe_tests AgentMcpPipeTest.cpp)
@@ -536,6 +558,13 @@ faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest
 # T-56: a team's language, its Updates, decisions and digests in it.
 faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)
+# ADR 0134: which changes of a team keep a Ready task's acceptance, and the stored record.
+faifocode_add_daemon_test(faifocode_team_acceptance_tests TeamAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_team_completion_read_tests TeamCompletionReadTest.cpp)
+faifocode_add_daemon_test(faifocode_team_acceptance_record_tests TeamAcceptanceRecordTest.cpp)
+target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
+    FAIFOCODE_DAEMON_SOURCE_DIR="${PROJECT_SOURCE_DIR}/apps/daemon/src"
+    FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.

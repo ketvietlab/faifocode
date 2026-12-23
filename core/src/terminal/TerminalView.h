@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal/TerminalCommandBlock.h"
 #include "terminal/TerminalMarks.h"
 #include "ui/Theme.h"
 
@@ -83,6 +84,27 @@ class TerminalView final : public QAbstractScrollArea {
     [[nodiscard]] static bool automaticallyMarksPromptLines();
     static void setAutomaticallyMarksPromptLines(bool automatic);
 
+    // Commands as blocks (TerminalViewCommands.cpp), known from the marks a shell prints. The
+    // command of the line the context menu was opened on; elsewhere the last one that starts at or
+    // above the selection, the line last jumped to, the cursor, or the top of a scrolled view.
+    [[nodiscard]] std::optional<TerminalCommand> currentCommand() const;
+    void copyCommand(quint64 id);
+    // What is left of the output, and a status message when its start is gone.
+    void copyCommandOutput(quint64 id);
+    void selectCommandOutput(quint64 id);
+    // Puts the command at the prompt, where the user can read it and press Return. Several lines
+    // go through the paste question unless the shell takes them as one paste.
+    void rerunCommand(quint64 id);
+    // Not while a command runs, and only when the shell itself named the command.
+    [[nodiscard]] bool canRerunCommand(const TerminalCommand& command) const;
+    [[nodiscard]] bool commandIsRunning() const;
+    // What the host adds to the menu of a command.
+    void setCommandActions(const QList<TerminalCommandAction>& actions);
+    [[nodiscard]] const QList<TerminalCommandAction>& commandActions() const noexcept {
+        return commandActions_;
+    }
+    void runCommandAction(const TerminalCommandAction& action, quint64 id);
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QString visibleText() const;
     [[nodiscard]] QString selectedText() const;
@@ -96,6 +118,7 @@ class TerminalView final : public QAbstractScrollArea {
 
   protected:
     bool event(QEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     // Tab and Shift+Tab belong to the shell (completion, reverse menus), not to focus
     // navigation; only the search bar moves focus with them.
@@ -142,8 +165,19 @@ class TerminalView final : public QAbstractScrollArea {
     void closeSearch();
     void markPromptLine();
     void addMark(const TerminalMark& mark);
-    void paintMarks(QPainter& painter) const;
+    void paintMarks(QPainter& painter, const QVector<TerminalCommand>& commands) const;
     void paintBookmark(QPainter& painter, const TerminalMark& bookmark, const QRectF& line) const;
+    void paintCommands(QPainter& painter, const QVector<TerminalCommand>& commands) const;
+    [[nodiscard]] QColor commandColor(const TerminalCommand& command) const;
+    [[nodiscard]] QFont noteFont() const;
+    // Where a note can go after the text of a row, up to the right margin.
+    [[nodiscard]] QRectF spaceAfterText(int absoluteRow) const;
+    // The duration at the end of the prompt's row; empty when the text leaves no room.
+    [[nodiscard]] QRectF commandLabelRect(const TerminalCommand& command) const;
+    [[nodiscard]] QString commandToolTip(const QPoint& position) const;
+    [[nodiscard]] bool promptIsFree() const;
+    void askThenPlace(const QString& command, bool runsLines);
+    void placeAtPrompt(QString command);
     [[nodiscard]] qint64 topLine() const;
     [[nodiscard]] bool jumpedLineIsCurrent() const;
     [[nodiscard]] std::pair<qint64, qint64> linesToMark() const;
@@ -202,6 +236,7 @@ class TerminalView final : public QAbstractScrollArea {
     std::optional<qint64> contextLine_;
     QPointer<faifo::Dialog> pasteQuestion_;
     TerminalLinkPointer* links_{nullptr};
+    QList<TerminalCommandAction> commandActions_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

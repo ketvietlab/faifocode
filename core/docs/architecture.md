@@ -44,14 +44,15 @@ Qt application shell
   and panel actions. `TerminalView` keeps each behaviour in its own file:
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
   `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
-  `TerminalViewMarks` and `TerminalViewContextMenu`; `TerminalView.cpp` has setup,
-  theme and geometry. Links are outside the view: `TerminalLinkFinder` reads one
-  line of the session, `TerminalLinkText` finds the names in it and
-  `TerminalLinkPolicy` decides what may open (all in `terminal_core`), while
-  `TerminalLinkPointer` handles the pointer, underline, card and click, and
-  `TerminalLinkOpener` hands a target to the system. `FaifoCodeCM::terminal`
-  remains a compatibility target for the complete UI. `TerminalSession` gives
-  each line an id that keeps naming the same text: `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow
+  `TerminalViewMarks`, `TerminalViewCommands` and `TerminalViewContextMenu`;
+  `TerminalView.cpp` has setup, theme and geometry. Links are outside the view:
+  `TerminalLinkFinder` reads one line of the session, `TerminalLinkText` finds the
+  names in it and `TerminalLinkPolicy` decides what may open (all in
+  `terminal_core`), while `TerminalLinkPointer` handles the pointer, underline, card
+  and click, and `TerminalLinkOpener` hands a target to the system.
+  `FaifoCodeCM::terminal` remains a compatibility target for the complete UI.
+  `TerminalSession` gives each line an id that keeps naming the same text: `lineAt`
+  and `rowOfLine` convert, and `linesMoved` reports a reflow
   after a resize, inserted or deleted lines and an erased screen. `TerminalMarks`
   holds the marks and bookmarks on those ids; `toJson` and `restore` save them
   with a tab's text, and each mark records whether the user, a Return at a prompt
@@ -66,7 +67,10 @@ Qt application shell
   quitting right after closing a terminal leaves no stray shell behind.
   `ShellIntegration` starts zsh, bash and fish with a script that marks prompts, commands
   and the directory; `TerminalSession` turns the marks into `commands()` and
-  `currentDirectory()` (see `docs/architecture.md`).
+  `currentDirectory()` (see `docs/architecture.md`). `TerminalViewCommands` shows
+  those commands as blocks and copies, selects or places them again. A host adds its
+  own items with `TerminalPanel::setCommandActions` or `TerminalView::setCommandActions`;
+  each receives a `TerminalCommandBlock` when the user chooses it.
 - `src/terminal_app` is the macOS-only standalone application shell. It owns
   windows, tabs, native menu actions, the profile Settings window, Finder open
   requests, and LaunchServices metadata, while reusing `terminal_core` and
@@ -90,6 +94,15 @@ Qt application shell
   processes only through `TerminalProcessSystem`: tests replace it, and
   `signalTerminalProcess()` is the one path that sends a signal, after reading the
   pane's terminal again.
+  Window groups are in `src/terminal_app/groups`. `TerminalWindows` opens every window, from
+  a group or not, and gives it the same `SecureKeyboardEntry` and Window menu.
+  `TerminalWindowLayout` is the saved form of the windows and places them on the screens it
+  is given; it has no widgets, and `WindowGroupStore` is the only code that reads and writes
+  the groups' file ([format](../../docs/decisions/2026-12-23-terminal-window-layout-format.md)).
+  Resume is in `src/terminal_app/resume`. `TerminalResume` decides when windows and text are
+  saved, restored and deleted; `ResumeFiles` is the only code that touches their files, and
+  `TerminalSession::savedText()` and `restoreText()` turn a terminal into text and back
+  ([storage](../../docs/decisions/2026-12-23-terminal-resume-storage.md)).
   `SecureKeyboardEntry` is the only code that calls secure event input: it
   holds it while the user's choice is on and a terminal window is active, whichever
   pane has the focus, and releases it on every other transition and at quit. The

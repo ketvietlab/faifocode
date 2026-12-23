@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
@@ -691,8 +692,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         // ADR 0144 "The new operations are for the owner only".
         if (!localClient(clientId))
             return error("forbidden", "File operations require the machine's local socket.");
-        result = OwnerWorkspaceFiles(journal_->worktreePaths())
-                     .handle(type, request.value("payload").toObject());
+        const OwnerWorkspaceFiles files(journal_->worktreePaths());
+        const auto payload = request.value("payload").toObject();
+        result = OwnerFileParts::handles(type)
+                     ? ownerFileParts_.handle(files, type, payload, clientId)
+                     : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -2235,6 +2239,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         sessionWorktreesDeferred(request, clientId, std::move(done));
         return;
     }
+    if (type.startsWith("session.setup.")) {
+        if (localClient(clientId) && ManagedTaskBridge::isSetupCommand(type))
+            setupCommand(request, std::move(done));
+        else
+            done(error("forbidden", "A worktree is set up from the local Desktop UI."));
+        return;
+    }
     if (isManagedTaskCommand(request.value("message_type").toString())) {
         managedTaskCommand(request, clientId, std::move(done));
         return;
@@ -3080,11 +3091,10 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         }
         claimed.append(attachment.id);
         if (attachment.mediaType == QStringLiteral("text/plain")) {
-            input.append(
-                QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                            {QStringLiteral("text"),
-                             QStringLiteral("Attached file: %1\n<attachment>\n%2\n</attachment>")
-                                 .arg(attachment.name, QString::fromUtf8(attachment.bytes))}});
+            input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                     {QStringLiteral("text"),
+                                      faifocode::remote::quotedAttachment(
+                                          attachment.name, QString::fromUtf8(attachment.bytes))}});
             continue;
         }
         QJsonObject stored =

@@ -4,6 +4,7 @@
 #include "runtime/WorkspacePullRequests.h"
 
 #include "protocol/DaemonProtocol.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
@@ -105,8 +106,7 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
             answer = team_git::createWorktree(team, task);
         QMetaObject::invokeMethod(
             guard,
-            [guard, teamId = team.id, syncError, done = std::move(done),
-             answer = std::move(answer)] {
+            [guard, teamId = team.id, syncError, done = std::move(done), answer] {
                 if (!guard)
                     return;
                 const auto* current = guard->teams_->team(teamId);
@@ -118,6 +118,19 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                         guard->noteLeaderCheckoutResult(*session, syncError);
                 }
                 done(answer);
+            },
+            Qt::QueuedConnection);
+        if (!answer.worktree)
+            return;
+        // Read after the answer, which it must not hold up, and before the git that moves the
+        // owner's conversation there: the assignment is sent after that and says what runs.
+        auto plan = std::make_shared<setup::SetupPlan>(setup::buildPlan(
+            {.worktree = answer.worktree->worktree, .baseCommit = answer.worktree->baseCommit}));
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, plan = std::move(plan)] {
+                if (guard && guard->managedTasks_)
+                    guard->managedTasks_->keepTeamSetup(plan);
             },
             Qt::QueuedConnection);
     });
@@ -248,6 +261,11 @@ QString SessionHost::taskCommit(const teams::Team& team, const teams::Task& task
     return team_git::taskCommit(team, task);
 }
 
+std::optional<bool> SessionHost::branchExists(const teams::Team& team,
+                                              const teams::Task& task) const {
+    return team_git::branchExists(team, task);
+}
+
 std::optional<QString> SessionHost::ownHead(const teams::Team& team,
                                             const teams::Task& task) const {
     return team_git::ownHead(team, task);
@@ -294,8 +312,9 @@ monitoredBranches(const teams::Team& team, const std::function<QString(const tea
 } // namespace
 
 void SessionHost::watchPullRequests(const teams::Team& team) {
-    const auto branches = monitoredBranches(
-        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); });
+    const auto branches = monitoredBranches(team, [this, &team](const teams::Task& task) {
+        return completionRepository(team, task).value_or(QString{});
+    });
     QSet<QString> routes;
     for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
         routes.insert(*it);
@@ -320,7 +339,10 @@ TeamPullRequestStreams* SessionHost::githubStreams() {
 void SessionHost::askPullRequests(const teams::Team& team, const QStringList& urls,
                                   teams::PullRequestsDone done) {
     auto branches = monitoredBranches(
-        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); },
+        team,
+        [this, &team](const teams::Task& task) {
+            return completionRepository(team, task).value_or(QString{});
+        },
         urls);
     QList<workspace_pull_requests::Link> links;
     if (workspacePullRequests_.contains(QStringLiteral("team:") + QString::number(team.id))) {
@@ -410,6 +432,19 @@ void SessionHost::agentMessageFailed(const AgentMessageRecord& message, const QS
     if (!team || team->member(message.toSession))
         return;
     teams_->outsideMessageFailed(message.fromSession, QLatin1Char('#') + message.toNumber, reason);
+}
+
+// The setup of a task's worktree starts with its assignment, however it was held before.
+void SessionHost::prepareAssignment(const teams::TeamMessage& message,
+                                    std::function<void(const QString&)> done) {
+    const auto* team = teams_ ? teams_->team(message.teamId) : nullptr;
+    const auto* task = team ? team->task(message.taskId) : nullptr;
+    if (!managedTasks_ || !task || task->owner != message.toSession || task->worktree.isEmpty()) {
+        done({});
+        return;
+    }
+    managedTasks_->startTeamSetup(message.toSession, task->worktree, task->baseCommit,
+                                  std::move(done));
 }
 
 QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {

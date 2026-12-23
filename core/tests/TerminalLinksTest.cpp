@@ -50,6 +50,7 @@ class TerminalLinksTest final : public QObject {
     void decidesAgainAtTheClick();
     void parsesHyperlinks_data();
     void parsesHyperlinks();
+    void readsWholeLinesInTheScrollback();
     void followsHyperlinks();
     void followsHyperlinksOnMovedLines();
     void forgetsOverwrittenHyperlinks();
@@ -407,6 +408,30 @@ void TerminalLinksTest::parsesHyperlinks() {
     if (usable)
         QCOMPARE(*parsed, target);
     QVERIFY(!parseHyperlink(text, true));
+}
+
+void TerminalLinksTest::readsWholeLinesInTheScrollback() {
+    TerminalSession session;
+    session.resizeTerminal(2, 30);
+    // The second address fills its row and ends there; the third wraps.
+    session.feedOutput("https://example.com/full/page\r\n"
+                       "https://example.com/123456789a\r\nnext\r\n"
+                       "https://example.com/123456789a/wrapped\r\n1\r\n2\r\n");
+    const auto addressAt = [&session](const int row) {
+        const auto found = findTerminalLink(session, row, 3);
+        return found ? found->decision.target.url.toString() : QString();
+    };
+    const auto check = [&] {
+        QCOMPARE(addressAt(0), QStringLiteral("https://example.com/full/page"));
+        QCOMPARE(addressAt(1), QStringLiteral("https://example.com/123456789a"));
+        QCOMPARE(addressAt(3), QStringLiteral("https://example.com/123456789a/wrapped"));
+    };
+    check();
+    // A narrower window shows only the start of these rows, but the addresses stay whole.
+    session.resizeTerminal(2, 22);
+    check();
+    const auto link = findTerminalLink(session, 0, 3);
+    QVERIFY(link && terminalLinkIsCurrent(session, *link));
 }
 
 void TerminalLinksTest::followsHyperlinks() {

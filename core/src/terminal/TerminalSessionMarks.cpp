@@ -72,7 +72,8 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
                                 mark.commandIsExact);
         break;
     case TerminalPromptMark::Kind::Finished:
-        commands_.finished(at, mark.exitCode);
+        commands_.finished(outputEnd(), mark.exitCode);
+        pasteModeLeftOn_ = bracketedPasteEnabled();
         break;
     }
 }
@@ -116,6 +117,8 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
     command.finishedAt = record.finishedAt;
     command.promptRow = rowOfLine(record.promptLine);
     qint64 end = record.outputEndLine;
+    command.outputEndColumn = record.outputEndColumn;
+    command.outputIsComplete = !alternateScreen_ && record.outputLine >= firstLine_;
     if (command.isRunning()) {
         const TerminalCommandLog::Position cursor = cursorLine();
         end = std::max(record.outputLine, cursor.column > 0 ? cursor.line + 1 : cursor.line);
@@ -131,6 +134,8 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
 void TerminalSession::forgetHistory() {
     firstLine_ += history_.size();
     history_.clear();
+    ++textRevision_;
+    scrollbackCleared_ = true;
 }
 
 TerminalLineMap::Screen TerminalSession::primaryScreen() const {
@@ -148,12 +153,19 @@ void TerminalSession::resizeScreen() {
     const qint64 firstLine = firstScreenLine();
     const TerminalLineMap::Screen before = primaryScreen();
     pushedRows_ = 0;
-    poppedRows_ = 0;
+    poppedRows_.clear();
+    continuationBeforeResize_ = before.continuation;
     resizing_ = true;
     vterm_set_size(terminal_, rows_, columns_);
     resizing_ = false;
+    continuationBeforeResize_.clear();
     const int pushed = std::exchange(pushedRows_, 0);
-    const int popped = std::exchange(poppedRows_, 0);
+    // The first row that came back is the lowest. libvterm took each for a line of its own.
+    const QVector<bool> poppedRows = std::exchange(poppedRows_, {});
+    const int popped = static_cast<int>(poppedRows.size());
+    for (int index = 0; index < popped; ++index)
+        if (poppedRows.at(index))
+            faifocode_vterm_continue_primary_row(vterm_obtain_state(terminal_), popped - index);
     noteMovedLines(TerminalLineMap::resized(firstLine, before, pushed, popped, primaryScreen()));
     alternateHyperlinks_.clear(); // Full-screen programs draw again.
     emitMarkChanges();
@@ -175,6 +187,8 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
                 return;
         }
     }
+    if (!history_.isEmpty())
+        history_.last().wraps = false;
     const TerminalLineMap map = TerminalLineMap::erased(firstScreenLine());
     commands_.moveLines(map);
     hyperlinks_.moveLines(map);
@@ -189,6 +203,7 @@ void TerminalSession::resetMarks() {
     commands_.clear();
     hyperlinks_.clear();
     alternateHyperlinks_.clear();
+    pasteModeLeftOn_ = false;
     movedLines_.clear();
     reportedDirectory_.reset();
     emitMarkChanges();
@@ -205,6 +220,7 @@ void TerminalSession::emitMarkChanges() {
     const QVector<TerminalLineMap> maps = std::exchange(movedLines_, {});
     for (const TerminalLineMap& map : maps)
         marks_.moveLines(map);
+    markCommands();
     marks_.dropBefore(firstLine_);
     const QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
     const bool changed = commands_.takeChanged();
@@ -219,6 +235,8 @@ void TerminalSession::emitMarkChanges() {
         emit commandsChanged();
     for (const TerminalCommandLog::Record& record : finished)
         emit commandFinished(describe(record));
+    if (std::exchange(scrollbackCleared_, false))
+        emit scrollbackCleared();
 }
 
 } // namespace faifocode

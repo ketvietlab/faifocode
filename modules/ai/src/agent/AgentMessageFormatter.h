@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
@@ -25,7 +27,8 @@ QVariantMap webSearchMessage(const QJsonObject& item, bool completed);
 QVariantMap commandMessage(const QString& command, const QString& state, const QString& itemId);
 QVariantMap commandMessage(const QJsonObject& item, bool completed);
 QVariantMap assistantFinalMessage(const QJsonObject& item, bool completed);
-QVariantMap activityMessage(const QJsonObject& item, bool completed);
+QVariantMap activityMessage(const QJsonObject& item, bool completed,
+                            mcp_media::Machine machine = mcp_media::Machine::This);
 bool mergeImageActivity(QVariantMap& existing, const QVariantMap& incoming, bool completed);
 QVariantList historyMessages(const QJsonArray& turns, QSet<QString>& seenTurns,
                              const QString& sessionId = {}, quint64 generation = 1);

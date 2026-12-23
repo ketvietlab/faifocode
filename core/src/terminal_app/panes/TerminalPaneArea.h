@@ -61,6 +61,8 @@ class TerminalPaneArea final : public QWidget {
     void focusedPaneChanged(faifocode::TerminalTab* pane);
     // Panes were added or removed, or the zoom changed.
     void arrangementChanged();
+    // Every pane has them already. A pane's title() need not have changed.
+    void titleSettingsChanged();
 
   protected:
     void paintEvent(QPaintEvent* event) override;

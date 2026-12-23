@@ -43,6 +43,8 @@ struct TeamConversation final {
     bool backgroundJobs{false};
     QString runState;
     QString lastTurnStartedAt;
+    // The native thread its provider resumes; empty before it names one.
+    QString thread;
 };
 
 // A task's own branch and worktree, cut from the integration branch (ADR 0114, point 1).
@@ -318,9 +320,16 @@ class TeamHostPort {
         (void)task;
         return {};
     }
-    // Opaque canonical origin, read from the execution repository by the host.
-    [[nodiscard]] virtual QString completionRepository(const Team&, const Task&) const {
-        return {};
+    // Opaque canonical origin, read from the execution repository by the host. Empty when git
+    // answered and the repository has no usable origin; nothing when git did not answer.
+    [[nodiscard]] virtual std::optional<QString> completionRepository(const Team&,
+                                                                      const Task&) const {
+        return QString{};
+    }
+    // Whether the task's branch is there, whatever it holds; nothing when git could not tell.
+    [[nodiscard]] virtual std::optional<bool> branchExists(const Team& team,
+                                                           const Task& task) const {
+        return taskCommit(team, task).isEmpty() ? std::nullopt : std::optional<bool>(true);
     }
     // T-38: the commit of the task's branch when it is the task's own (team_git::ownHead);
     // empty when it is not, nothing when git could not tell.
@@ -344,6 +353,14 @@ class TeamHostPort {
         (void)team;
         (void)task;
         return std::nullopt;
+    }
+    // Starts what belongs to an assignment before it is sent, such as the setup of the task's
+    // worktree, and answers what the assignment says of it. It may answer later: only messages
+    // to the same member wait for it.
+    virtual void prepareAssignment(const TeamMessage& message,
+                                   std::function<void(const QString&)> done) {
+        (void)message;
+        done({});
     }
     virtual QString postTeamMessage(const TeamMessage& message) {
         (void)message;
@@ -988,6 +1005,7 @@ class TeamCoordinator : public QObject {
     void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);
@@ -1002,6 +1020,19 @@ class TeamCoordinator : public QObject {
     void applyPullRequestLinks(qint64 teamId, const QHash<QString, QString>& links);
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
+    // What git says now about the work a ready task was accepted for (ADR 0134). A git that
+    // does not answer is not a git that answers something else: `unread` finishes nothing and
+    // is asked again, and only `changed` or another `head` withdraws the acceptance.
+    struct AcceptedWork {
+        QString head;        // Empty when git did not say.
+        bool changed{false}; // Another origin, changes that are not committed, or it is gone.
+        bool unread{false};
+        [[nodiscard]] bool movedFrom(const QString& accepted) const {
+            return !head.isEmpty() && head != accepted;
+        }
+    };
+    [[nodiscard]] AcceptedWork readAcceptedWork(const Team& team, const Task& task,
+                                                bool withCheckout) const;
     void invalidateAcceptance(Team& team, Task& task, const QString& reason,
                               QList<Update>& updates);
     void refreshAcceptances(Team& team, QList<Update>& updates);
@@ -1016,6 +1047,11 @@ class TeamCoordinator : public QObject {
     // Offers each Ready task whose dependencies are done for merging, once: an actionable
     // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision.
     void offerMerges(Team& team, QList<Update>& updates);
+    // Takes back every merge offer, permission and open merge decision of the tasks that are not
+    // done; their acceptances stay. True when there was an offer or a permission.
+    static bool withdrawMergeOffers(Team& team, const QString& reason);
+    // The same for one task, whose acceptance ends.
+    static void withdrawMergeOffer(Team& team, Task& task, const QString& reason);
     // Sends the next queued task to an idle reviewer (TeamCoordinatorReviews.cpp). The diff is
     // read through the host first, which may answer later; nothing of the team changes until
     // then, so a restart meanwhile leaves the task queued.
@@ -1223,6 +1259,8 @@ class TeamCoordinator : public QObject {
     bool deferSending_{false};
     bool outboxScheduled_{false};
     QSet<QString> outboxBackoff_;
+    // What each assignment in the outbox is to add, by entry; nothing until the host answered.
+    QHash<QString, std::optional<QString>> outboxPrepared_;
     QSet<qint64> planningMergeSubmissions_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};

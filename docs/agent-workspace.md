@@ -44,10 +44,10 @@ picker, the provider setup guides and the empty state name the machine. The
 header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
 switch stays on Chat. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
-(ADR 0144 phase 3; up to 512 KiB, no images yet). Search, Replace All and Quick Open
-work on the machine's checkout through its daemon's `search.*` operations; without
-`search/1` they ask to update FaifoEngine. Source Control, the terminal, Atlas,
-Changes, Teams, and a file link
+(ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
+diff links open the machine's files, never this computer's. Search, Replace All and Quick
+Open work on the machine's checkout through its daemon's `search.*` operations; without
+`search/1` they ask to update FaifoEngine. The terminal, Atlas and Teams
 refuse there with "Not available on Linux machines yet." until ADR 0144's later
 phases move them. Image attachments work there; see "Images on a Linux machine"
 under the composer's rules below.
@@ -1112,6 +1112,15 @@ models and modes depends on the installed daemon's Copilot adapter.
   drag/drop. Images use `localImage`; text file contents become reference context.
   The backend revalidates files on submission. Unsupported files are not silently
   sent as empty attachments. Attachment-only messages are supported.
+- A text file goes into the message as a quoted block (`remote::quotedAttachment`, which
+  the daemon also uses for files from other devices): its name on one line, a line that
+  says the contents are reference data, then the unchanged contents between two tags. The
+  tags carry a random code made for each file and absent from its name and contents, so a
+  file that contains a closing tag cannot end its block early and pass the rest off as the
+  user's words. Line breaks, control characters and invisible format characters in the name
+  become spaces. The 256 KiB message limit counts the whole block. The quoting shows the
+  model where the file starts and ends; it does not guarantee that a model never follows
+  instructions it reads in a file.
 - Images on a Linux machine: the daemon there cannot read this computer's files, so
   Send first puts the images in its staging store (`MachineImageStage`; ADR 0007) and
   then submits the message with their ids. A new conversation gets its identity from

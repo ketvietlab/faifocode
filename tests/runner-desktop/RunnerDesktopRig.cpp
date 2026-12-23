@@ -1,6 +1,8 @@
 #include "RunnerDesktopRig.h"
 
 #include "cloud-privacy/MemoryCredentials.h"
+#include "exec/LinuxPolicy.h"
+#include "exec/LinuxSystemHost.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -106,6 +108,28 @@ QByteArray sleepMarker() {
            QByteArray::number(QRandomGenerator::global()->bounded(100'000'000, 999'999'999));
 }
 
+QString skipReason() {
+#if !defined(Q_OS_LINUX)
+    return QStringLiteral("the runner contains jobs on Linux only");
+#elif !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
+    return QStringLiteral(
+        "the runner and desktop read FAIFOCODE_CONTROL_URL only in a remote demo build");
+#else
+    if (qEnvironmentVariable("FAIFOCODE_RUN_RUNNER_DESKTOP_E2E") != QStringLiteral("1"))
+        return QStringLiteral(
+            "set FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1 in a prepared Linux user session");
+    faifocode::runner::exec::LinuxSystemHost host(qEnvironmentVariable("XDG_RUNTIME_DIR"));
+    faifocode::runner::exec::LinuxPolicy policy(host, QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH));
+    std::optional<std::pair<bool, QString>> probed;
+    policy.probe([&](const bool ok, const QString& code) { probed = {ok, code}; });
+    if (!QTest::qWaitFor([&] { return probed.has_value(); }, 60'000))
+        return QStringLiteral("the job containment check did not answer");
+    return probed->first
+               ? QString()
+               : QStringLiteral("job containment is not available here: ") + probed->second;
+#endif
+}
+
 QStringList nonLoopbackTcp(const qint64 pid) {
     QStringList found;
     const QHash<QString, QString> rows = tcpRows();
@@ -130,7 +154,7 @@ QString rigTemplate() {
     return QDir(QStringLiteral(FAIFOCODE_E2E_ROOT)).filePath(QStringLiteral("rig-XXXXXX"));
 }
 
-Rig::Rig() : m_directory(rigTemplate()) {
+Rig::Rig(const QString& worktree) : m_directory(rigTemplate()) {
     if (!m_directory.isValid())
         return;
     // The daemon's credentials are one store per process: each scenario starts with none.
@@ -144,7 +168,9 @@ Rig::Rig() : m_directory(rigTemplate()) {
     relay.workspaceId = DesktopEnd::workspaceId;
     // Only the desktop approves.
     relay.approval = runner_app_test::FakeRelay::Approval::Never;
-    desktop = std::make_unique<DesktopEnd>(relay.url(), QDir(root).filePath("desktop"), root);
+    const QString workspace = worktree.isEmpty() ? root : QDir(root).filePath(worktree);
+    QDir().mkpath(workspace);
+    desktop = std::make_unique<DesktopEnd>(relay.url(), QDir(root).filePath("desktop"), workspace);
     auto& keys = relay.desktop(DesktopEnd::machineId);
     keys.keyVersion = 1;
     keys.signingPublicKey = desktop->signingPublicKey();
@@ -322,6 +348,18 @@ QString Rig::problems(const QStringList& jobData) const {
     for (const QString& secret : relay.secrets())
         if (!secret.isEmpty() && printed.contains(secret.toUtf8()))
             return QStringLiteral("the runner printed a credential");
+    return {};
+}
+
+QString Rig::leftovers(const QList<QByteArray>& markers, const QStringList& units,
+                       const QStringList& jobData) const {
+    if (const QString problem = problems(jobData); !problem.isEmpty())
+        return problem;
+    for (const QByteArray& marker : markers)
+        if (!QTest::qWaitFor([&] { return processesWith(marker) == 0; }, 10'000))
+            return QStringLiteral("a process of the job is left: ") + QString::fromLatin1(marker);
+    if (!QTest::qWaitFor([&] { return jobUnits() == units; }, 10'000))
+        return QStringLiteral("job units are left: ") + jobUnits().join(QStringLiteral(", "));
     return {};
 }
 

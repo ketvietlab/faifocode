@@ -6,7 +6,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <cstring>
 
 namespace faifocode {
 namespace {
@@ -54,6 +53,7 @@ TerminalSession::TerminalSession(QObject* parent)
         emitContentChangedWhenReady();
     });
 
+    connect(&marks_, &TerminalMarks::changed, this, [this] { ++textRevision_; });
     connect(&process_, &PtyProcess::outputReceived, this, [this](const QByteArray& bytes) {
         emit outputReceived(bytes);
         feedOutput(bytes);
@@ -172,9 +172,6 @@ void TerminalSession::reset() {
 }
 
 void TerminalSession::clearScrollback() {
-    if (history_.isEmpty()) {
-        return;
-    }
     forgetHistory();
     emitMarkChanges();
     emit contentChanged();
@@ -242,6 +239,7 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
     if (bytes.isEmpty()) {
         return;
     }
+    ++textRevision_;
     trackSynchronizedOutput(bytes);
     vterm_input_write(terminal_, bytes.constData(), static_cast<size_t>(bytes.size()));
     vterm_screen_flush_damage(screen_);
@@ -258,7 +256,7 @@ VTermScreenCell TerminalSession::cellAt(const int absoluteRow, const int column)
         return cell;
     }
     if (!alternateScreen_ && absoluteRow < history_.size()) {
-        const QVector<VTermScreenCell>& line = history_.at(absoluteRow);
+        const QVector<VTermScreenCell>& line = history_.at(absoluteRow).cells;
         return column < line.size() ? line.at(column) : cell;
     }
     const int screenRow = alternateScreen_ ? absoluteRow : absoluteRow - history_.size();
@@ -405,44 +403,6 @@ int TerminalSession::bellCallback(void* user) {
 }
 
 int TerminalSession::resizeCallback(int, int, void*) { return 1; }
-
-int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
-                                            void* user) {
-    auto* session = static_cast<TerminalSession*>(user);
-    if (!session->keepScrolledRows_) {
-        return 1;
-    }
-    QVector<VTermScreenCell> line(columns);
-    std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    session->history_.append(std::move(line));
-    ++session->pushedRows_;
-    session->trimHistory();
-    return 1;
-}
-
-int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* cells, void* user) {
-    auto* session = static_cast<TerminalSession*>(user);
-    if (session->history_.isEmpty()) {
-        return 0;
-    }
-    const QVector<VTermScreenCell> line = session->history_.takeLast();
-    ++session->poppedRows_;
-    const int kept = std::min(columns, static_cast<int>(line.size()));
-    std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    std::memcpy(cells, line.constData(), static_cast<size_t>(kept) * sizeof(VTermScreenCell));
-    // libvterm steps over the row by cell width; a width of 0 would never reach its end.
-    for (int column = kept; column < columns; ++column) {
-        cells[column].width = 1;
-        cells[column].fg.type = VTERM_COLOR_DEFAULT_FG;
-        cells[column].bg.type = VTERM_COLOR_DEFAULT_BG;
-    }
-    return 1;
-}
-
-int TerminalSession::scrollbackClearCallback(void* user) {
-    static_cast<TerminalSession*>(user)->forgetHistory();
-    return 1;
-}
 
 void TerminalSession::trackSynchronizedOutput(const QByteArray& bytes) {
     static const QByteArray beginSequence("\x1b[?2026h");

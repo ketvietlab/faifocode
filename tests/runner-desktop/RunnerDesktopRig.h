@@ -22,6 +22,9 @@ using RemoteJobRecord = faifocode::daemon::runner::jobs::RemoteJobRecord;
 [[nodiscard]] QStringList jobUnits();
 // A fresh marker for a job's `exec sleep 4000.<digits>`: digits only, so sleep accepts it.
 [[nodiscard]] QByteArray sleepMarker();
+// Why the scenarios cannot run on this machine, with the runner's own containment checks as `run`
+// makes them before taking a job; empty when they can.
+[[nodiscard]] QString skipReason();
 // TCP connections of `pid` to anything but the loopback address, as "local remote".
 [[nodiscard]] QStringList nonLoopbackTcp(qint64 pid);
 
@@ -29,7 +32,9 @@ using RemoteJobRecord = faifocode::daemon::runner::jobs::RemoteJobRecord;
 // a directory of the build tree that goes with it.
 class Rig {
   public:
-    Rig();
+    // The test conversation works in `worktree`, a directory below the rig; in the rig itself
+    // when empty.
+    explicit Rig(const QString& worktree = {});
     ~Rig();
     Rig(const Rig&) = delete;
     Rig& operator=(const Rig&) = delete;
@@ -70,6 +75,10 @@ class Rig {
     // no host other than the loopback, only host candidates, and no job data in the runner's
     // output. Answers the first problem, or empty.
     [[nodiscard]] QString problems(const QStringList& jobData) const;
+    // The same, and nothing of a job is left on this machine: no process with one of `markers`,
+    // and no job units but `units`. Answers the first problem, or empty.
+    [[nodiscard]] QString leftovers(const QList<QByteArray>& markers, const QStringList& units,
+                                    const QStringList& jobData) const;
     // The Relay's requests as "METHOD path" and its violations, for a failure message.
     [[nodiscard]] QString trail() const;
     // Signaling messages the runner or desktop sent with this type.

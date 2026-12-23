@@ -49,6 +49,8 @@ MachineConversationSession::MachineConversationSession(remote::MachineBackend* b
                 if (state == State::Connected && previous != State::Connected && open_)
                     load();
                 emit changed();
+                if (state == State::Connected && previous != State::Connected)
+                    emit reconnected();
             });
     connect(backend, &QObject::destroyed, this, &MachineConversationSession::changed);
 }
@@ -61,6 +63,16 @@ MachineConversationSession::guarded(std::function<void(const QJsonObject&, const
         if (self != nullptr)
             done(result, error);
     };
+}
+
+void MachineConversationSession::readMedia(const QJsonObject& request,
+                                           remote::MachineBackend::Callback done) {
+    // Reading while away would only wait for a deadline; reconnected() asks again.
+    if (backend_ == nullptr || backend_->connectionState() != State::Connected) {
+        done({}, tr("The other computer is not connected."));
+        return;
+    }
+    backend_->readMedia(sessionId_, generation_, request, guarded(std::move(done)));
 }
 
 void MachineConversationSession::setRunning(const bool running) {

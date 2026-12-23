@@ -112,20 +112,6 @@ std::optional<TerminalHyperlink> TerminalSession::hyperlinkAt(const int absolute
                              cellsBetween(found->first, found->last)};
 }
 
-bool TerminalSession::rowContinues(const int absoluteRow) const {
-    if (absoluteRow <= 0 || absoluteRow >= contentLineCount())
-        return false;
-    if (alternateScreen_)
-        return vterm_state_get_lineinfo(vterm_obtain_state(terminal_), absoluteRow)->continuation !=
-               0U;
-    const int screenRow = absoluteRow - static_cast<int>(history_.size());
-    if (screenRow >= 0)
-        return faifocode_vterm_primary_row_continues(vterm_obtain_state(terminal_), screenRow) != 0;
-    // The history does not say, but a row that is written to its end usually continues.
-    const QVector<VTermScreenCell>& above = history_.at(absoluteRow - 1);
-    return !above.isEmpty() && above.constLast().chars[0] != 0U;
-}
-
 TerminalWrappedLine TerminalSession::wrappedLineAt(const int absoluteRow) const {
     TerminalWrappedLine line;
     if (absoluteRow < 0 || absoluteRow >= contentLineCount())
@@ -138,15 +124,8 @@ TerminalWrappedLine TerminalSession::wrappedLineAt(const int absoluteRow) const 
         ++last;
     for (int row = first; row <= last; ++row) {
         QVector<int> columns;
-        QString text = textInColumns(row, 0, columns_ - 1, &columns);
-        if (row == last) {
-            while (text.endsWith(QLatin1Char(' ')))
-                text.chop(1);
-        } else if (isWide(cellAt(row + 1, 0)) && cellAt(row, columns_ - 1).chars[0] == 0U) {
-            // The blank is where the double-width character did not fit.
-            text.chop(1);
-        }
-        columns.resize(text.size());
+        // To the end of a row that is wider than the window, so no name is read cut short.
+        const QString text = printedRow(row, 0, -1, row != last, &columns);
         line.rowStarts.append(line.text.size());
         line.text += text;
         line.columns += columns;

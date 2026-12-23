@@ -3,7 +3,6 @@
 #include "terminal/TerminalSession.h"
 #include "ui/MessageDialog.h"
 
-#include <QApplication>
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
@@ -174,7 +173,7 @@ void TerminalView::clearToPreviousMark() {
     session_.removeLinesBeforeCursor(*mark);
 }
 
-void TerminalView::paintMarks(QPainter& painter) const {
+void TerminalView::paintMarks(QPainter& painter, const QVector<TerminalCommand>& commands) const {
     const QList<TerminalMark>& marks = session_.marks().all();
     if (marks.isEmpty() || session_.alternateScreen())
         return;
@@ -195,6 +194,12 @@ void TerminalView::paintMarks(QPainter& painter) const {
         // The ribbon of a bookmark on the same line takes the bracket's place.
         if (const auto following = std::next(mark);
             following != marks.cend() && following->line == mark->line)
+            continue;
+        // So does the state of a command that starts here.
+        if (std::any_of(commands.cbegin(), commands.cend(),
+                        [absoluteRow = historyOffset() + row](const TerminalCommand& command) {
+                            return command.promptRow == absoluteRow;
+                        }))
             continue;
         QColor color = mark->line == current ? cursorColor_ : foreground_;
         if (mark->line != current)
@@ -220,28 +225,27 @@ void TerminalView::paintBookmark(QPainter& painter, const TerminalMark& bookmark
                                 {5.0, line.bottom() - inset - 3},
                                 {2.0, line.bottom() - inset}});
     ribbon.closeSubpath();
+    painter.fillRect(QRectF(0, line.top(), leftPadding_, line.height()), background_);
     painter.fillPath(ribbon, cursorColor_);
     if (bookmark.name.isEmpty())
         return;
 
     // The name goes in the space the line's text leaves at its end, never over the text.
-    const int row = session_.rowOfLine(bookmark.line);
-    int columns = session_.columns();
-    while (columns > 0 && session_.cellAt(row, columns - 1).chars[0] == 0U)
-        --columns;
+    QRectF space = spaceAfterText(session_.rowOfLine(bookmark.line));
+    const std::optional<TerminalCommand> command = session_.commandAtLine(bookmark.line);
+    if (command && command->promptRow == session_.rowOfLine(bookmark.line))
+        if (const QRectF taken = commandLabelRect(*command); !taken.isEmpty())
+            space.setRight(taken.left() - cellWidth_);
     constexpr int padding = 6;
     constexpr int minimumWidth = 36;
-    QFont nameFont = QApplication::font();
-    nameFont.setPixelSize(std::max(8, font().pixelSize() - 2));
+    const QFont nameFont = noteFont();
     const QFontMetrics metrics(nameFont);
-    const int space =
-        static_cast<int>(line.right()) - leftPadding_ * 2 - columns * cellWidth_ - cellWidth_;
-    if (space < minimumWidth)
+    if (space.width() < minimumWidth)
         return;
-    const QString name = metrics.elidedText(bookmark.name, Qt::ElideRight, space - padding * 2);
+    const QString name = metrics.elidedText(bookmark.name, Qt::ElideRight,
+                                            static_cast<int>(space.width()) - padding * 2);
     const qreal width = metrics.horizontalAdvance(name) + padding * 2;
-    const QRectF label(line.right() - leftPadding_ - width, line.top() + 2, width,
-                       line.height() - 4);
+    const QRectF label(space.right() - width, line.top() + 2, width, line.height() - 4);
     QColor fill = cursorColor_;
     fill.setAlpha(46);
     QPainterPath shape;

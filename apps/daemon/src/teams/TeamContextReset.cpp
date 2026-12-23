@@ -259,6 +259,16 @@ void keepParked(const Team& team, const Member& member, QHash<QString, ParkedCon
     }
 }
 
+QString unfinishedReviewTask(const Team& team, const QString& sessionId, const QString& thread) {
+    const Member* member = team.member(sessionId);
+    const auto context = team.contexts.constFind(sessionId);
+    if (!member || member->role != role::reviewer || context == team.contexts.cend() ||
+        (!context->thread.isEmpty() && context->thread != thread))
+        return {};
+    const Task* task = team.task(context->task);
+    return task && task->state != state::done ? task->id : QString{};
+}
+
 QString resumeNote(const Team& team, const Member& member, const QString& taskId) {
     const Task* task = taskId.isEmpty() ? nullptr : team.task(taskId);
     if (!task)

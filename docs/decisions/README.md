@@ -63,6 +63,7 @@ decision, retain the old record and link both documents.
 - [Google Antigravity runs through its own ACP server](2026-12-17-google-antigravity-provider.md)
 - [What the host adds to a leader's context](2026-12-21-leader-context-overhead.md)
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
+- [A worktree is set up on request](2026-12-22-worktree-setup-on-demand.md)
 - [Attention: one list of what waits for the user](2026-12-22-desktop-attention.md)
 - [Terminal shell integration: marks from the shell, as untrusted annotations](2026-12-22-terminal-shell-integration.md)
 - [Terminal links: found under the pointer, opened by one rule](2026-12-23-terminal-links.md)
@@ -70,3 +71,5 @@ decision, retain the old record and link both documents.
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
 - [Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md)
 - [FaifoTerm offers Secure Keyboard Entry on macOS](2026-12-22-terminal-secure-keyboard-entry.md)
+- [FaifoTerm saves windows in one versioned layout format](2026-12-23-terminal-window-layout-format.md)
+- [FaifoTerm is automated with AppleScript only](2026-12-23-terminal-automation.md)

@@ -283,6 +283,13 @@ add_library(faifocode_desktop_shell STATIC
     src/app/AtlasConversationPanel.h
     src/app/ExecutionWorktreeDialog.cpp
     src/app/ExecutionWorktreeDialog.h
+    src/app/WorktreeSetupDialog.cpp
+    src/app/WorktreeSetupDialog.h
+    src/app/WorktreeSetupForm.h
+    src/app/WorktreeSetupHeld.cpp
+    src/app/WorktreeSetupHeld.h
+    src/app/WorktreeSetupText.cpp
+    src/app/WorktreeSetupText.h
     src/app/AgentWorktreeDialog.cpp
     src/app/AgentWorktreeDialog.h
     src/app/MainWindowAppearance.cpp
@@ -326,6 +333,9 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineLinks.cpp
+    src/app/MachineTranscriptLink.cpp
+    src/app/MachineTranscriptLink.h
     src/app/MainWindowMachineWatch.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp

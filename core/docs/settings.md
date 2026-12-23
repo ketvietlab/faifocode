@@ -27,7 +27,7 @@ for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 `terminal/automaticallyMarkPromptLines` (default on) is not part of
 `AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
 in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
-so a change applies to every open terminal at once.
+so a change applies to every open terminal at once. Commands that the shell reports are always marked.
 
 ## Shell integration
 
@@ -67,6 +67,7 @@ profile has these fields:
 | `cursorShape` | `block`, `bar` or `underline` | `block` |
 | `cursorBlink` | Whether the cursor blinks | `true` |
 | `scrollbackLines` | 0 to 50,000, kept in memory | 5,000 |
+| `restoreScrollback` | Whether Resume saves the text and marks of its terminals | `true` |
 | `command` | Run by the login shell; empty starts that shell | empty |
 | `environment` | `NAME=value` entries, set before the shell reads its startup files | none |
 | `startFolder` | `currentTab`, `home` or `custom` | `currentTab` |
@@ -99,6 +100,37 @@ Also in FaifoTerm's own domain, and set from its menus:
   terminal. The Settings window does not hold it. See the
   [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
 
+## FaifoTerm window groups
+
+**Window > Save Windows as Group…** saves the open windows, **Open Window Group** opens a group
+beside the windows already open, and **Edit Window Groups…** renames and deletes groups and
+chooses the one that opens when FaifoTerm starts. That one does not open when FaifoTerm was
+started to open a file or folder.
+
+Groups are not in `QSettings` but in `window-groups.json`, in FaifoTerm's application data folder
+(`QStandardPaths::AppDataLocation`), which only the user can read. A group holds each window's
+place, screen, tabs, panes, profiles, folders and titles. It holds no output, running commands or
+environment. A damaged or edited file is copied to `window-groups.json.backup` before the next
+change, and a file from a newer FaifoTerm is never changed. The
+[decision](../../docs/decisions/2026-12-23-terminal-window-layout-format.md) has the format, its
+limits and its versions.
+
+## FaifoTerm Resume
+
+FaifoTerm opens the windows that were open when it last ran, with their text above new shells in
+the same folders. `terminal/resume` (boolean, `true` by default) is **Reopen windows when FaifoTerm
+starts** at the bottom of the Settings window; turning it off deletes everything that was saved.
+**Restore scrollback** in a profile (`restoreScrollback`) does the same for the text of that
+profile's terminals.
+
+The windows and the text are not in `QSettings` but in the folder `resume` in FaifoTerm's
+application data folder, which only the user can read and Time Machine leaves out. Text is saved
+when FaifoTerm quits and every five minutes, without colors, up to 1 MiB for each terminal. Clear
+Scrollback, Restart Session, `clear` and closing the terminal delete its saved text. Closing the
+last window deletes everything. Text shown while Secure Keyboard Entry is on is saved too. The
+[decision](../../docs/decisions/2026-12-23-terminal-resume-storage.md) has the files, their limits
+and what happens to damaged ones.
+
 ## Terminal paste
 
 The terminal asks before a risky paste: text with a line break while the program has not enabled
@@ -120,7 +152,9 @@ say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` h
 tab its focused pane. Nothing in it is saved yet.
 
 A title typed for a tab stays when a program sets its own; clearing the field gives the title back
-to the program. The title and its parts belong to the tab: they stay whichever pane has the focus,
+to the program, or in a Git repository to the
+[repository and branch](../../docs/git.md#faifoterm-tabs), which name the tab while the title is
+empty and only the program's title is picked. The title and its parts belong to the tab: they stay whichever pane has the focus,
 while the program's title, folder, command and size shown are the focused pane's. A title typed
 for the window does the same against the active tab's title. **Show in
 the tab title** picks the parts beside it: the program's title (on by default), the working folder,

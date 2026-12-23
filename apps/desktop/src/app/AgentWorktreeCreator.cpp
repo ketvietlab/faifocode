@@ -16,6 +16,24 @@ namespace faifocode {
 namespace {
 constexpr qsizetype maximumOutputBytes = 64 * 1024;
 constexpr int creationTimeoutMs = 30'000;
+constexpr int baseTimeoutMs = 5'000;
+
+// The output of one quick git call; empty when it failed. Blocking: off the GUI thread only.
+QString gitLine(const QString& program, const QProcessEnvironment& environment,
+                const QString& directory, const QStringList& arguments) {
+    QProcess process;
+    process.setProcessEnvironment(environment);
+    process.setWorkingDirectory(directory);
+    process.start(program, arguments);
+    if (!process.waitForFinished(baseTimeoutMs)) {
+        process.kill();
+        process.waitForFinished(1000);
+        return {};
+    }
+    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0
+               ? QString::fromUtf8(process.readAllStandardOutput()).trimmed()
+               : QString();
+}
 } // namespace
 
 AgentWorktreeCreator::AgentWorktreeCreator(QObject* parent) : QObject(parent) {
@@ -122,6 +140,8 @@ void AgentWorktreeCreator::create(const QString& repositoryPath, const QString& 
         return;
     }
 
+    repositoryPath_ = repositoryPath;
+    baseBranch_ = base;
     output_.clear();
     pruning_ = false;
     timedOut_ = false;
@@ -157,12 +177,13 @@ void AgentWorktreeCreator::finish(const bool succeeded, const QString& fallbackE
     }
 
     timeout_.stop();
+    if (succeeded && !pruning_) {
+        recordBase();
+        return;
+    }
     active_ = false;
     if (succeeded) {
-        if (pruning_)
-            emit pruned();
-        else
-            emit created(targetPath_, branchName_);
+        emit pruned();
         return;
     }
 
@@ -174,6 +195,29 @@ void AgentWorktreeCreator::finish(const bool succeeded, const QString& fallbackE
                                         : fallbackError;
     }
     emit failed(error);
+}
+
+void AgentWorktreeCreator::recordBase() {
+    auto* watcher = new QFutureWatcher<void>(this);
+    connect(watcher, &QFutureWatcher<void>::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        active_ = false;
+        emit created(targetPath_, branchName_);
+    });
+    watcher->setFuture(
+        QtConcurrent::run([git = process_.program(), environment = process_.processEnvironment(),
+                           repository = repositoryPath_, base = baseBranch_, branch = branchName_] {
+            // HEAD names the branch checked out where the worktree was asked for; a commit or a
+            // tag names no branch and is not recorded.
+            const QString ref = gitLine(
+                git, environment, repository,
+                {QStringLiteral("rev-parse"), QStringLiteral("--symbolic-full-name"), base});
+            if (ref.startsWith(QStringLiteral("refs/heads/")) ||
+                ref.startsWith(QStringLiteral("refs/remotes/")))
+                gitLine(git, environment, repository,
+                        {QStringLiteral("config"), QStringLiteral("--local"),
+                         QStringLiteral("branch.%1.faifocode-base").arg(branch), ref});
+        }));
 }
 
 void AgentWorktreeCreator::remove(const QString& repositoryPath, const QString& worktreePath,
