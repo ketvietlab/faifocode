@@ -143,22 +143,6 @@ class RunnerSetupTest final : public QObject {
         QVERIFY(!output.contains("ran-"));
         QVERIFY(output.contains("tool-made\nmodule-two\n"));
 
-        // The record it keeps loses its end, as with a full disk: nothing counts as done.
-        QStringList records;
-        QDirIterator kept(rig.runner->workDirectory(), {".setup-state"}, QDir::Files | QDir::Hidden,
-                          QDirIterator::Subdirectories);
-        while (kept.hasNext())
-            records.append(kept.next());
-        QCOMPARE(records.size(), 1);
-        QVERIFY(QFile::resize(records.first(), QFileInfo(records.first()).size() - 1));
-        const QString cut = begin(rig);
-        QVERIFY(!cut.isEmpty());
-        record = rig.waitTerminal(cut, 60'000);
-        QVERIFY(record);
-        output = rig.desktop->output(cut);
-        QVERIFY2(record->state == state::completed, output.constData());
-        QVERIFY2(output.contains("reused 0/2"), output.constData());
-
         const QString fresh = begin(rig, true);
         QVERIFY(!fresh.isEmpty());
         record = rig.waitTerminal(fresh, 60'000);
@@ -167,6 +151,41 @@ class RunnerSetupTest final : public QObject {
         QVERIFY2(record->state == state::completed, output.constData());
         QVERIFY2(output.contains("reused 0/2"), output.constData());
         QVERIFY(output.contains("ran-modified\n") && output.contains("ran-install\n"));
+        verifyClean(rig, {}, m_unitsBefore);
+        QVERIFY(limit.within());
+    }
+
+    // 120 s: the record the runner keeps loses its end, as with a full disk. Nothing counts as
+    // done. Its own scenario: the Relay lets a runner connect only so often in a minute.
+    void aRecordCutShortIsNotReused() {
+        const Limit limit(120'000);
+        Rig rig(QStringLiteral("repo-1"));
+        QVERIFY(rig.ready());
+        QVERIFY(!rig.pairAndRun().isEmpty());
+        QVERIFY(!rig.repository(files()).isEmpty());
+        const QString first = begin(rig);
+        QVERIFY(!first.isEmpty());
+        auto record = rig.waitTerminal(first, 60'000);
+        QVERIFY(record);
+        QByteArray output = rig.desktop->output(first);
+        QVERIFY2(record->state == state::completed, output.constData());
+
+        QStringList records;
+        QDirIterator kept(rig.runner->workDirectory(), {".setup-state"}, QDir::Files | QDir::Hidden,
+                          QDirIterator::Subdirectories);
+        while (kept.hasNext())
+            records.append(kept.next());
+        QCOMPARE(records.size(), 1);
+        QVERIFY(QFile::resize(records.first(), QFileInfo(records.first()).size() - 1));
+
+        const QString second = begin(rig);
+        QVERIFY(!second.isEmpty());
+        record = rig.waitTerminal(second, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(second);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 0/2"), output.constData());
+        QVERIFY(output.contains("ran-install\n"));
         verifyClean(rig, {}, m_unitsBefore);
         QVERIFY(limit.within());
     }
