@@ -155,12 +155,16 @@ struct AskedWindow {
         if (!QTest::qWaitFor([this] { return view().executionCheckoutKnown(); }))
             return false;
         daemon.answers["session.worktrees"] = refusedListing(refusal);
+        reportMove(2);
+        return QTest::qWaitFor([this] { return saysWhy(); });
+    }
+    // The machine reports that the shown agent moved.
+    void reportMove(const int revision) const {
         emit backend->daemonClient()->eventReceived(
             {{"session_id", "one"},
-             {"cursor", 1'000},
+             {"cursor", 1'000 + revision},
              {"payload", QJsonObject{{"event_type", "conversation.context_changed"},
-                                     {"data", QJsonObject{{"context_revision", 2}}}}}});
-        return QTest::qWaitFor([this] { return saysWhy(); });
+                                     {"data", QJsonObject{{"context_revision", revision}}}}}});
     }
     [[nodiscard]] QVariantMap image() const {
         return view().machineImage(mcp_media::machineImageSource(QString(app) + "/shot.png"));
@@ -281,6 +285,51 @@ class MachineWindowTest final : public QObject {
         QCOMPARE(asked.questions(), answered);
     }
 
+    // The answer about the second move is slower than the next question about the first.
+    void aSecondMoveEndsTheQuestionsAboutTheFirst() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        QVERIFY(asked.moveAgent("worktree_unavailable"));
+        const auto moved = asked.questions();
+        QTRY_VERIFY(asked.questions() > moved);
+        // The next question is now about two seconds away.
+        asked.daemon.heldOperation = "session.worktrees";
+        const auto first = asked.questions();
+        asked.reportMove(3);
+        QTRY_COMPARE(asked.daemon.held.size(), 1);
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), first + 1);
+        const QString target = QStringLiteral("/home/dev/app-fix");
+        asked.answerWith(target, 3);
+        asked.daemon.release();
+        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+        QCOMPARE(asked.view().executionPath(), target);
+    }
+
+    // The machine refuses the first move only after it reported the second.
+    void aLateRefusalOfTheFirstMoveStartsNoQuestions() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        asked.answerWith(AskedWindow::app, 1);
+        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+        asked.daemon.heldOperation = "session.worktrees";
+        asked.reportMove(2);
+        QTRY_COMPARE(asked.daemon.held.size(), 1);
+        asked.reportMove(3);
+        QTRY_COMPARE(asked.daemon.held.size(), 2);
+        const auto both = asked.questions();
+        const auto [socket, request] = asked.daemon.held.takeFirst();
+        QVERIFY(socket);
+        remote::ssh::testing::FakeDaemon::answer(socket, request,
+                                                 refusedListing("worktree_unavailable"));
+        QTRY_VERIFY(asked.saysWhy());
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), both);
+        asked.answerWith("/home/dev/app-fix", 3);
+        asked.daemon.release();
+        QTRY_VERIFY(asked.view().executionCheckoutKnown());
+    }
+
     void anotherErrorAfterAMoveIsNotAskedAgain() {
         AskedWindow asked("worktree_unavailable");
         QVERIFY(asked.start());
@@ -351,6 +400,22 @@ class MachineWindowTest final : public QObject {
         QTRY_VERIFY(asked.questions() > late);
         QTest::qWait(6'000);
         const auto last = asked.questions();
+        QTest::qWait(AskedWindow::nextQuestion);
+        QCOMPARE(asked.questions(), last);
+        QVERIFY(asked.saysWhy());
+    }
+
+    // The window is busy when the next question is due, until after the 45 seconds.
+    void aLateQuestionIsNotAsked() {
+        AskedWindow asked("worktree_unavailable");
+        QVERIFY(asked.start());
+        QTest::qWait(35'000);
+        const auto before = asked.questions();
+        QTRY_VERIFY(asked.questions() > before);
+        // Long enough for the refusal to arrive, which sets the time of the next question.
+        QTest::qWait(300);
+        const auto last = asked.questions();
+        QTest::qSleep(11'000);
         QTest::qWait(AskedWindow::nextQuestion);
         QCOMPARE(asked.questions(), last);
         QVERIFY(asked.saysWhy());

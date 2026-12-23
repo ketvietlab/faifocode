@@ -148,6 +148,10 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                                                  revision);
                 }
             });
+    connect(server_, &CodexAppServer::executionContextMoved, this, [this](const QString& id) {
+        if (const auto session = sessionForThread(id); remoteHost_ && session)
+            emit executionContextMoved(session->path, session->id);
+    });
     connect(server_, &CodexAppServer::executionContextUnavailable, this,
             [this](const QString& id, const qint64 revision, const QString& errorCode) {
                 const auto session = sessionForThread(id);

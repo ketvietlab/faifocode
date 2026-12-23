@@ -186,6 +186,8 @@ class AgentSessionManager final : public QObject {
     void executionContextChanged(const QString& path, const QString& conversation,
                                  const QString& branch, const QString& executionPath,
                                  qint64 revision);
+    // Another machine's conversation moved, and the machine is asked where to.
+    void executionContextMoved(const QString& path, const QString& conversation);
     // Another machine's conversation moved, and the machine could not say where to.
     void executionContextUnavailable(const QString& path, const QString& conversation,
                                      const QString& errorCode);

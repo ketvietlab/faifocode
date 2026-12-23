@@ -141,7 +141,10 @@ class CodexAppServer final : public QObject {
     void daemonSessionDiscovered(const QJsonObject& session);
     void executionContextChanged(const QString& sessionId, const QString& branch,
                                  const QString& executionPath, qint64 revision);
-    // The conversation moved at `revision` and FaifoEngine could not say where to.
+    // The conversation moved, and FaifoEngine is now asked where to.
+    void executionContextMoved(const QString& sessionId);
+    // The conversation moved at `revision` and FaifoEngine could not say where to. There is no
+    // code when it has moved again since: only the question about that move counts.
     void executionContextUnavailable(const QString& sessionId, qint64 revision,
                                      const QString& errorCode);
     void daemonSessionDeleted(const QString& sessionId, qint64 generation);

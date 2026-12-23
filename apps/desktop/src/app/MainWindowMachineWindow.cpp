@@ -149,10 +149,21 @@ void MainWindow::readExecutionCheckout(const QString& path) {
     if (machine_.isRemote())
         agentWorkspace_->setExecutionCheckoutPending();
     askExecutionCheckout(path, read, QDeadlineTimer(checkoutMilliseconds));
+    limitExecutionCheckoutWait(read);
+}
+
+void MainWindow::limitExecutionCheckoutWait(const quint64 read) {
     // The request waits for a lost connection without a limit of its own.
     if (machine_.isRemote())
         QTimer::singleShot(checkoutMilliseconds, this,
                            [this, read] { executionCheckoutUnanswered(read); });
+}
+
+void MainWindow::executionCheckoutMoving() {
+    const quint64 read = ++executionCheckoutRead_;
+    // This also ended the limit on a wait the image slots may still be in.
+    if (!agentWorkspace_->executionCheckoutKnown())
+        limitExecutionCheckoutWait(read);
 }
 
 void MainWindow::executionCheckoutMoved(const QString& path, const QString& errorCode) {
@@ -182,8 +193,9 @@ void MainWindow::executionCheckoutRefused(const QString& path, const quint64 rea
         deadline.remainingTime() <= checkoutRetryMilliseconds)
         return;
     QTimer::singleShot(checkoutRetryMilliseconds, this, [this, path, read, deadline] {
-        if (executionCheckoutRead_ == read && agentWorkspace_->activePath() == path &&
-            !agentWorkspace_->executionCheckoutKnown())
+        // A busy window can run this long after it was due.
+        if (!deadline.hasExpired() && executionCheckoutRead_ == read &&
+            agentWorkspace_->activePath() == path && !agentWorkspace_->executionCheckoutKnown())
             askExecutionCheckout(path, read, deadline);
     });
 }

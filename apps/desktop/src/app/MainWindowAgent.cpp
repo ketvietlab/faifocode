@@ -235,6 +235,12 @@ void MainWindow::ensureAgentWorkspace() {
                     agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
                 }
             });
+    connect(agentManager_, &AgentSessionManager::executionContextMoved, this,
+            [this](const QString& path, const QString& conversation) {
+                if (agentWorkspace_->activePath() == path &&
+                    agentManager_->activeConversationId(path) == conversation)
+                    executionCheckoutMoving();
+            });
     connect(agentManager_, &AgentSessionManager::executionContextUnavailable, this,
             [this](const QString& path, const QString& conversation, const QString& errorCode) {
                 if (agentWorkspace_->activePath() != path ||

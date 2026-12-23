@@ -203,14 +203,18 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     }
     if (type == "conversation.context_changed") {
         found->contextRevision = data.value("context_revision").toInteger(found->contextRevision);
+        const qint64 revision = found->contextRevision;
         emit notificationReceived("daemon/decisionSettled", {{"threadId", sessionId}});
+        emit executionContextMoved(sessionId);
         executionWorktreeCommand(
             sessionId, "session.worktrees", {{"limit", 1}},
-            [this, sessionId, revision = found->contextRevision](const QJsonObject& reply,
-                                                                 const QString& error) {
-                if (!error.isEmpty())
-                    emit executionContextUnavailable(sessionId, revision,
-                                                     reply.value("error_code").toString());
+            [this, sessionId, revision](const QJsonObject& reply, const QString& error) {
+                if (error.isEmpty())
+                    return;
+                const bool movedAgain = daemonSessions_.value(sessionId).contextRevision > revision;
+                emit executionContextUnavailable(sessionId, revision,
+                                                 movedAgain ? QString{}
+                                                            : reply.value("error_code").toString());
             });
         return;
     }
