@@ -11,6 +11,7 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 
 #include <QAbstractEventDispatcher>
 #include <QAccessible>
@@ -310,6 +311,30 @@ class WindowsTitleBarTest final : public QObject {
             ++checked;
         }
         QVERIFY2(checked > 20, qPrintable(QString::number(checked)));
+    }
+
+    void windowButtonsGoUnderADialogsBackdrop() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* buttons = captions(window);
+        QVERIFY(buttons);
+        const auto surface = [buttons] { return buttons->grab().toImage().pixelColor(2, 2); };
+        const QColor plain = surface();
+
+        auto* dialog = new faifo::Dialog(QStringLiteral("Probe"), &window);
+        dialog->open();
+        QTRY_VERIFY(surface().lightness() < plain.lightness());
+        dialog->reject();
+        QTRY_COMPARE(surface(), plain);
+
+        // Destroyed while open, it takes its backdrop with it.
+        dialog->open();
+        QTRY_VERIFY(surface() != plain);
+        delete dialog;
+        QTRY_COMPARE(surface(), plain);
     }
 
     // The window buttons are outside the client area, so their clicks are queued window messages,

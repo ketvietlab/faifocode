@@ -5,10 +5,13 @@
 #include "ui/TitleBand.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoDialog.h"
 
 #include <QApplication>
 #include <QMainWindow>
 #include <QWindow>
+
+#include <algorithm>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -58,8 +61,28 @@ WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, takeRoom);
     connect(header, &OneBandHeader::changed, this, [this] { place(); });
     connect(header, &OneBandHeader::endSurfaceChanged, buttons_, &CaptionButtons::setOnTabRow);
+    qApp->installEventFilter(this);
     takeRoom();
     place();
+}
+
+bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
+    const auto type = event->type();
+    if (type != QEvent::Show && type != QEvent::Hide)
+        return false;
+    // A dialog drawn inside this window covers the band; the buttons stack above it.
+    if (auto* dialog = qobject_cast<faifo::Dialog*>(watched);
+        dialog && dialog->window() == window_) {
+        connect(dialog, &QObject::destroyed, this, &WindowsTitleBar::dimUnderDialogs,
+                Qt::UniqueConnection);
+        dimUnderDialogs();
+    }
+    return false;
+}
+
+void WindowsTitleBar::dimUnderDialogs() {
+    const auto dialogs = window_->findChildren<faifo::Dialog*>();
+    buttons_->setDimmed(std::ranges::any_of(dialogs, &QWidget::isVisible));
 }
 
 void WindowsTitleBar::place() {

@@ -30,9 +30,11 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     [[nodiscard]] CaptionButtons* buttons() const { return buttons_; }
 
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void place();
+    void dimUnderDialogs();
 
     QMainWindow* window_;
     CaptionButtons* buttons_;

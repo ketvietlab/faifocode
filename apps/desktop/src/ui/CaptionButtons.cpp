@@ -124,6 +124,15 @@ void CaptionButtons::setOnTabRow(const bool onTabRow) {
         each->update();
 }
 
+void CaptionButtons::setDimmed(const bool dimmed) {
+    if (dimmed == dimmed_)
+        return;
+    dimmed_ = dimmed;
+    update();
+    for (auto* each : {minimize_, maximize_, close_})
+        each->update();
+}
+
 void CaptionButtons::paintEvent(QPaintEvent*) {
     // The surface of the row this sits at the end of, and the rule beneath it.
     const auto theme = faifo::Appearance::instance().theme();
@@ -137,6 +146,8 @@ void CaptionButtons::paintEvent(QPaintEvent*) {
     }
     painter.fillRect(rect(), surface);
     painter.fillRect(QRect(0, height() - 1, width(), 1), rule);
+    if (dimmed_)
+        painter.fillRect(rect(), faifo::modalBackdrop(theme));
 }
 
 void CaptionButtons::resizeEvent(QResizeEvent* event) {

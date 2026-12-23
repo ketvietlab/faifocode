@@ -50,6 +50,9 @@ class CaptionButtons final : public QWidget {
     void setMaximized(bool maximized);
     // Over a tab widget's row the buttons take its panel surface instead of the page's.
     void setOnTabRow(bool onTabRow);
+    // Under a dialog's backdrop, as the band beside them is. The glyphs keep their ink: the
+    // buttons still work.
+    void setDimmed(bool dimmed);
 
   protected:
     void paintEvent(QPaintEvent* event) override;
@@ -60,6 +63,7 @@ class CaptionButtons final : public QWidget {
     CaptionButton* maximize_;
     CaptionButton* close_;
     bool onTabRow_{false};
+    bool dimmed_{false};
 };
 
 // Three lines (☰): the kit has no menu glyph yet. The kit's buttons tint it like their own.
