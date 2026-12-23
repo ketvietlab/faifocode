@@ -12,8 +12,9 @@ namespace faifocode {
 class TerminalSession;
 
 // Says over a terminal of another machine why it takes no input: it is opening, its connection was
-// lost, or it is gone. It lies over the top rows and not above them, since a change of the grid
-// would make a full-screen program draw everything again.
+// lost, or it is gone. It lies over some rows and not beside them, since a change of the grid
+// would make a full-screen program draw everything again. Those are the rows away from the cursor,
+// so the latest output can still be read.
 class TerminalNotice final : public QWidget {
     Q_OBJECT
 
@@ -34,6 +35,7 @@ class TerminalNotice final : public QWidget {
     void dismiss();
     void place();
 
+    const TerminalSession& session_;
     faifo::Banner* banner_{nullptr};
     QString machine_;
     // A short wait is not worth a notice that flashes.

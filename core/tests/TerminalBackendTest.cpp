@@ -401,8 +401,23 @@ class TerminalBackendTest final : public QObject {
         // It lies over the terminal, whose grid stays as it was.
         QCOMPARE(tab.view()->geometry(), view);
         QCOMPARE(tab.title(), QString("repo"));
+        QCOMPARE(notice->y(), 0);
         emit remote.backend->connectionRestored();
         QVERIFY(!notice->isVisible());
+
+        // The rows at the cursor can still be read, wherever it is.
+        emit remote.backend->outputReceived("latest");
+        emit remote.backend->connectionLost();
+        QTRY_VERIFY(notice->isVisible());
+        QCOMPARE(notice->geometry().bottom(), tab.rect().bottom());
+        QVERIFY(notice->y() > tab.height() / 2);
+        emit remote.backend->connectionRestored();
+        emit remote.backend->outputReceived("\x1b[999;1Hlatest");
+        emit remote.backend->connectionLost();
+        QTRY_VERIFY(notice->isVisible());
+        QCOMPARE(notice->y(), 0);
+        QVERIFY(notice->height() < tab.height() / 2);
+        emit remote.backend->connectionRestored();
 
         // A connection that is back at once shows nothing.
         emit remote.backend->connectionLost();

@@ -18,7 +18,8 @@ constexpr int waitingDelayMs = 600;
 } // namespace
 
 TerminalNotice::TerminalNotice(TerminalSession& session, QWidget& over)
-    : QWidget(&over), banner_(new faifo::Banner(faifo::BannerTone::Info, {}, {}, this)),
+    : QWidget(&over), session_(session),
+      banner_(new faifo::Banner(faifo::BannerTone::Info, {}, {}, this)),
       machine_(session.machineName()) {
     setObjectName(QStringLiteral("terminalNotice"));
     auto* layout = new QVBoxLayout(this);
@@ -96,7 +97,10 @@ void TerminalNotice::dismiss() {
 void TerminalNotice::place() {
     const int width = parentWidget()->width();
     const int height = hasHeightForWidth() ? heightForWidth(width) : sizeHint().height();
-    setGeometry(0, 0, width, height);
+    // An untouched screen has nothing to keep free.
+    const VTermPos cursor = session_.cursorPosition();
+    const bool textAbove = (cursor.row > 0 || cursor.col > 0) && cursor.row < session_.rows() / 2;
+    setGeometry(0, textAbove ? parentWidget()->height() - height : 0, width, height);
 }
 
 bool TerminalNotice::eventFilter(QObject* watched, QEvent* event) {
