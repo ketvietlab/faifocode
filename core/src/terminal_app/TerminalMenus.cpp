@@ -257,6 +257,7 @@ void TerminalWindow::createMenus() {
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    helpMenu->setObjectName(QStringLiteral("helpMenu")); // The Window menu goes before it.
     if (secureEntry_ != nullptr) {
         QAction* secureHelp = helpMenu->addAction(QStringLiteral("About Secure Keyboard Entry"));
         secureHelp->setObjectName(QStringLiteral("terminalSecureKeyboardEntryHelp"));

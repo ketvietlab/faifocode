@@ -86,6 +86,11 @@ Qt application shell
   processes only through `TerminalProcessSystem`: tests replace it, and
   `signalTerminalProcess()` is the one path that sends a signal, after reading the
   pane's terminal again.
+  Window groups are in `src/terminal_app/groups`. `TerminalWindows` opens every window, from
+  a group or not, and gives it the same `SecureKeyboardEntry` and Window menu.
+  `TerminalWindowLayout` is the saved form of the windows and places them on the screens it
+  is given; it has no widgets, and `WindowGroupStore` is the only code that reads and writes
+  the groups' file ([format](../../docs/decisions/2026-12-23-terminal-window-layout-format.md)).
   `SecureKeyboardEntry` is the only code that calls secure event input: it
   holds it while the user's choice is on and a terminal window is active, whichever
   pane has the focus, and releases it on every other transition and at quit. The

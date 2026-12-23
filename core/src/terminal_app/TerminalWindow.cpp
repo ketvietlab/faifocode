@@ -56,6 +56,16 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
                                const QString& profileId, SecureKeyboardEntry* secureEntry,
                                QWidget* parent)
+    : TerminalWindow(secureEntry, parent) {
+    const QByteArray savedGeometry =
+        QSettings().value(QStringLiteral("window/geometry")).toByteArray();
+    if (!savedGeometry.isEmpty()) {
+        restoreGeometry(savedGeometry);
+    }
+    addTab(workingDirectory, commandPath, profileId);
+}
+
+TerminalWindow::TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent)
     : QMainWindow(parent), tabs_(new QTabWidget(this)),
       locations_(new TabLocations(tabs_, TabLocations::sharedReader(), this)),
       secureEntry_(secureEntry) {
@@ -118,12 +128,6 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     createMenus();
     createTabMenu();
 
-    const QByteArray savedGeometry =
-        QSettings().value(QStringLiteral("window/geometry")).toByteArray();
-    if (!savedGeometry.isEmpty()) {
-        restoreGeometry(savedGeometry);
-    }
-
     connect(terminalSchemes(), &ThemeSchemeController::applied, this,
             &TerminalWindow::applyProfiles);
     connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, this,
@@ -151,8 +155,6 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
             openTab();
         }
     });
-
-    addTab(workingDirectory, commandPath, profileId);
 }
 
 void TerminalWindow::closeEvent(QCloseEvent* event) {
@@ -212,6 +214,10 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
     const TerminalProfile& profile = TerminalProfileStore::shared().profile(profileId);
     const QString directory =
         workingDirectory.isEmpty() ? profile.directoryFor(workingDirectory_) : workingDirectory;
+    insertTab(TerminalPaneTree(TerminalPaneSpec{directory, profile.id}), commandPath);
+}
+
+TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QString& commandPath) {
     // Only the first pane runs the file; those split from it are new shells.
     auto* panes = new TerminalPaneArea(
         {[this, command = commandPath](const TerminalPaneSpec& spec, QWidget* parent) mutable {
@@ -220,7 +226,7 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
          [](const TerminalTab& pane) {
              return TerminalPaneSpec{pane.workingDirectory(), pane.profileId()};
          }},
-        TerminalPaneSpec{directory, profile.id}, tabs_);
+        std::move(layout), tabs_);
     connect(panes, &TerminalPaneArea::focusedPaneChanged, this, [this, panes] {
         locations_->showPane(panes, panes->focusedPane());
         if (panes != currentPanes())
@@ -237,6 +243,7 @@ void TerminalWindow::addTab(const QString& workingDirectory, const QString& comm
     workingDirectory_ = panes->focusedPane()->workingDirectory();
     panes->start();
     updateWindowTitle();
+    return panes;
 }
 
 TerminalTab* TerminalWindow::createPane(const TerminalPaneSpec& spec, const QString& commandPath,

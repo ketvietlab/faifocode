@@ -35,6 +35,9 @@ What the mock owns:
   lists the repository's worktrees; the tab's context menu adds Copy Path and Reveal in Finder;
 - the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
   with made-up processes; its signals ask first and change only the made-up list;
+- window groups (#612): the Window menu saves the open windows as a group, opens one and lists them
+  in `GroupsWindow` to rename, delete or open at startup. The groups are made up and stay in memory,
+  and opening one only says so. A pane whose saved folder is gone says it above its text;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -73,10 +76,13 @@ FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
+FaifoTermMock --demo --save-group=Work --screenshot=save.png      # a name not in use has no question
+FaifoTermMock --groups=list --screenshot=groups.png               # or rename, delete, empty
+FaifoTermMock --lost-folder=~/projects/old-api --screenshot=lost.png
 FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
-`--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the
+`--menu` also takes `newWindowMenu`, `newTabMenu` and `openGroupMenu`; it draws the menu bar in the window, so the
 capture shows where the menus open.
 
 `--paste-question` opens the shipped question before a risky paste

@@ -22,14 +22,23 @@
 //   --signal=<name>                 ask before Interrupt, Terminate or Kill in the Inspector
 //   --tab-title=<text>              name the tab in the Inspector
 //   --no-terminal                   the Inspector of a session without a terminal here
+//   --save-group=<name>             ask for a group name; a taken one asks to replace it
+//   --groups=<view>                 the window groups: list, rename, delete or empty
+//   --lost-folder=<path>            say in the pane that its saved folder is gone
 //   --paste-question=<case>         ask before a paste: lines, control or long
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoStyle.h"
+#include "GroupMenu.h"
+#include "GroupsWindow.h"
 #include "InspectorWindow.h"
+#include "MockGroups.h"
 #include "MockLocations.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
+#include "SaveGroupDialog.h"
 #include "TerminalMockWindow.h"
 #include "terminal/PasteQuestion.h"
 #include "terminal/TerminalSession.h"
@@ -157,6 +166,24 @@ void askSamplePaste(TerminalMockWindow* window, const QString& sample) {
     faifocode::askBeforePaste(window, text, review, [](faifocode::PasteChoice) {});
 }
 
+// The save dialog with `name` typed and, when that group exists, its question.
+void askToSaveGroup(TerminalMockWindow* window, const QString& name) {
+    faifo::Dialog* dialog = askForGroupName(window, 3, 5);
+    dialog->findChild<QLineEdit*>(QStringLiteral("groupName"))->setText(name);
+    if (!MockGroups::instance().idForName(name).isEmpty())
+        dialog->findChild<faifo::Button*>(QStringLiteral("saveGroup"))->click();
+}
+
+void showGroups(const QString& view) {
+    if (view == QLatin1String("empty"))
+        MockGroups::instance().clear();
+    GroupsWindow* groups = GroupsWindow::showWindow();
+    if (view == QLatin1String("rename"))
+        groups->startRename(QStringLiteral("servers"));
+    else if (view == QLatin1String("delete"))
+        groups->confirmRemoval(QStringLiteral("servers"));
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -222,14 +249,25 @@ int main(int argc, char* argv[]) {
         QStringLiteral("case"));
     const QCommandLineOption narrow(QStringLiteral("narrow"),
                                     QStringLiteral("Shrink the window to its smallest size."));
+    const QCommandLineOption saveGroup(QStringLiteral("save-group"),
+                                       QStringLiteral("Save the windows as group <name>."),
+                                       QStringLiteral("name"));
+    const QCommandLineOption groups(
+        QStringLiteral("groups"),
+        QStringLiteral("Open the window groups: list, rename, delete or empty."),
+        QStringLiteral("view"));
+    const QCommandLineOption lostFolder(
+        QStringLiteral("lost-folder"),
+        QStringLiteral("Say in the pane that its saved folder <path> is gone."),
+        QStringLiteral("path"));
     const QCommandLineOption noTerminal(
         QStringLiteral("no-terminal"),
         QStringLiteral("Show the Inspector of a session without a terminal here."));
-    parser.addOptions({dark,       light,     zoom,       cwd,           demo,
-                       find,       marks,     secure,     appMenu,       panes,
-                       zoomed,     profile,   narrow,     menu,          settings,
-                       scroll,     worktrees, tab,        tooltip,       inspector,
-                       signalName, tabTitle,  noTerminal, pasteQuestion, screenshot});
+    parser.addOptions({dark,       light,         zoom,      cwd,       demo,       find,
+                       marks,      secure,        appMenu,   panes,     zoomed,     profile,
+                       menu,       settings,      scroll,    inspector, signalName, tabTitle,
+                       noTerminal, pasteQuestion, saveGroup, groups,    lostFolder, narrow,
+                       worktrees,  tab,           tooltip,   screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -332,13 +370,21 @@ int main(int argc, char* argv[]) {
     }
     if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
         QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
+    if (const QString name = parser.value(saveGroup); !name.isEmpty())
+        QTimer::singleShot(3000, window, [window, name] { askToSaveGroup(window, name); });
+    if (const QString view = parser.value(groups); !view.isEmpty())
+        QTimer::singleShot(3000, window, [view] { showGroups(view); });
+    if (const QString folder = parser.value(lostFolder); !folder.isEmpty())
+        QTimer::singleShot(1000, window,
+                           [window, folder] { showLostFolder(window->currentTab(), folder); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(
             4000, window,
             [window, file, toEnd = parser.isSet(scroll), drawMenu = parser.isSet(appMenu)] {
                 QWidget* shown = window;
                 for (QWidget* top : QApplication::topLevelWidgets())
-                    if (qobject_cast<ProfilesWindow*>(top) != nullptr)
+                    if (qobject_cast<ProfilesWindow*>(top) != nullptr ||
+                        qobject_cast<GroupsWindow*>(top) != nullptr)
                         shown = top;
                 if (auto* area = shown->findChild<QScrollArea*>(); area != nullptr && toEnd)
                     area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
