@@ -349,6 +349,38 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QVERIFY(QFileInfo(added.path + "/notes.md").isFile());
     }
 
+    // Recording it follows `git worktree add`, whose reserve does not cover it.
+    void aNewWorktreesBaseIsRecordedInTheTimeLeft() {
+        QCOMPARE(baseRecordMilliseconds(QDeadlineTimer(QDeadlineTimer::Forever)), 5'000);
+        QCOMPARE(baseRecordMilliseconds(QDeadlineTimer(30'000)), 5'000);
+        const int some = baseRecordMilliseconds(QDeadlineTimer(7'000));
+        QVERIFY2(some > 0 && some <= 3'000, qPrintable(QString::number(some)));
+        QCOMPARE(baseRecordMilliseconds(QDeadlineTimer(4'000)), 0);
+        QCOMPARE(baseRecordMilliseconds(QDeadlineTimer(0)), 0);
+
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        const QString base = QStringLiteral("refs/heads/") +
+                             QString::fromUtf8(git.read({"branch", "--show-current"})).trimmed();
+        const auto added =
+            addWorktreeFromRef(git.root, git.root, "topic/base", base, QDeadlineTimer(59'000));
+        QCOMPARE(added.errorCode, QString());
+        QCOMPARE(
+            QString::fromUtf8(git.read({"config", "--get", "branch.topic/base.faifocode-base"}))
+                .trimmed(),
+            base);
+        // A Git that hangs while recording does not hold the answer.
+        QVERIFY(git.delay("config", 20));
+        QElapsedTimer waited;
+        waited.start();
+        const auto unrecorded = addWorktreeFromRef(git.root, git.root, "topic/unrecorded", base,
+                                                   QDeadlineTimer(59'000));
+        QCOMPARE(unrecorded.errorCode, QString());
+        QVERIFY(QFileInfo(unrecorded.path).isDir());
+        QVERIFY2(waited.elapsed() < 15'000, qPrintable(QString::number(waited.elapsed())));
+    }
+
     // It is never still being written when the client gives up.
     void aNewWorktreeStartsOnlyWithItsWholeTimeLeft() {
         SlowGit git;

@@ -132,8 +132,9 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   and the desktop listens for 60. The daemon keeps 34 seconds free for it. When its
   turn, or another worktree being added to the same repository, leaves less than
   that, the answer is `git_expired` and nothing is created. So Git is never still
-  writing a worktree that the window has reported as failed. Other commands in the
-  checkout do not wait for it.
+  writing a worktree that the window has reported as failed. The base branch is
+  recorded afterwards in the time that remains; without it, the worktree's setup is
+  read from the default branch. Other commands in the checkout do not wait for it.
 - **Never run later.** A command answered with `git_busy` or `git_expired` has not
   run and will not. When a connection closes, its waiting commands are dropped; those
   the same client sent on a newer connection are not. The desktop does not send

@@ -121,6 +121,15 @@ bool validNewBranchName(const QString& name) {
            !forbidden.match(name).hasMatch();
 }
 
+int baseRecordMilliseconds(const QDeadlineTimer answerBy) {
+    constexpr int mostMs = 5'000;
+    // runGit waits up to 3 s for Git to start and 1 s for it to stop.
+    constexpr int startAndStopMs = 4'000;
+    return answerBy.isForever()
+               ? mostMs
+               : int(std::clamp<qint64>(answerBy.remainingTime() - startAndStopMs, 0, mostMs));
+}
+
 QString newWorktreePath(const QString& repository, const QString& branch) {
     QString directory = branch.trimmed();
     directory.replace(QLatin1Char('/'), QLatin1Char('-'));
@@ -191,10 +200,11 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         return added;
     }
     // The branch that was chosen, which the worktree's setup is read from (setup::baseRefs).
-    (void)runGit(repository,
-                 {QStringLiteral("config"), QStringLiteral("--local"),
-                  QStringLiteral("branch.%1.faifocode-base").arg(branch), baseRef},
-                 5'000);
+    if (const int recordMs = baseRecordMilliseconds(answerBy); recordMs > 0)
+        (void)runGit(repository,
+                     {QStringLiteral("config"), QStringLiteral("--local"),
+                      QStringLiteral("branch.%1.faifocode-base").arg(branch), baseRef},
+                     recordMs);
     added.path = QFileInfo(target).canonicalFilePath();
     return added;
 }
