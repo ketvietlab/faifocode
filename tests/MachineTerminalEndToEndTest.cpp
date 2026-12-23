@@ -66,12 +66,6 @@ class MachineTerminalEndToEndTest final : public QObject {
         QCoreApplication::setOrganizationName(QStringLiteral("FaifoCode Tests"));
         QCoreApplication::setApplicationName(QStringLiteral("Machine Terminal"));
         qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
-        // A prompt that is the same on every computer.
-        QFile profile(home_.filePath(".bashrc"));
-        QVERIFY(profile.open(QIODevice::WriteOnly));
-        profile.write("PS1='ready> '\n");
-        profile.close();
-        QVERIFY(QFile::copy(home_.filePath(".bashrc"), home_.filePath(".bash_profile")));
     }
 
     void init() {
@@ -88,7 +82,6 @@ class MachineTerminalEndToEndTest final : public QObject {
                  0);
         daemon_ = std::make_unique<LoopbackDaemon>(*fixture_);
         daemon_->variables.insert("HOME", home_.path());
-        daemon_->variables.insert("SHELL", "/bin/bash");
         QVERIFY(daemon_->start());
         SshMachineStore saved(fixture_->path("machines.json"));
         QVERIFY(saved.add({"fixture", {}, 0}));
@@ -136,6 +129,12 @@ class MachineTerminalEndToEndTest final : public QObject {
         if (!remote_->windowMachine().daemon->hasFeature("pty/1"))
             QSKIP("The daemon runs terminals on Linux only.");
         toggleTerminal();
+        // The daemon starts the account's own shell. Whatever that is and says, go on in a bash
+        // with a known prompt that writes no history.
+        QTRY_VERIFY_WITH_TIMEOUT(tab() != nullptr && tab()->isRunning() &&
+                                     !tab()->view()->visibleText().trimmed().isEmpty(),
+                                 patience);
+        run("exec env HISTFILE= PS1='rea''dy> ' bash --norc --noprofile");
         QTRY_VERIFY_WITH_TIMEOUT(shows("ready>"), patience);
         run("echo $((40+2)) in $PWD");
         QTRY_VERIFY_WITH_TIMEOUT(shows("42 in " + worktree_), patience);
