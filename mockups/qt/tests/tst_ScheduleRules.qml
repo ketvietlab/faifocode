@@ -21,6 +21,29 @@ TestCase {
         verify(Rules.startError("2026-11-14", "25:00", "Asia/Ho_Chi_Minh") !== "")
         compare(Rules.startError("2026-11-13", "08:01", "UTC"), "")
     }
+    function test_problems_name_their_field() {
+        const zone = "Asia/Ho_Chi_Minh"
+        compare(Rules.startProblems("2026-11-13", "15:01", zone), { date: "", time: "" })
+        const passed = Rules.startProblems("2026-11-13", "14:59", zone)
+        compare(passed.date, ""); verify(passed.time.includes("1 minute"))
+        const yesterday = Rules.startProblems("2026-11-12", "22:00", zone)
+        verify(yesterday.date.includes("1 minute")); compare(yesterday.time, "")
+        verify(Rules.startProblems("2026-12-20", "08:00", zone).date.includes("30 days"))
+        const both = Rules.startProblems("2026-02-30", "25:00", zone)
+        verify(both.date.includes("valid date")); verify(both.time.includes("valid time"))
+        // Whatever the whole start refuses, one of its fields says.
+        for (const date of ["2026-11-12", "2026-11-13", "2026-11-14", "2026-12-13", "2026-12-14", "x"])
+            for (const time of ["00:00", "14:59", "15:01", "23:59", "24:00"])
+                for (const place of Rules.zones) {
+                    const found = Rules.startProblems(date, time, place)
+                    compare(found.date + found.time !== "", Rules.startError(date, time, place) !== "")
+                }
+        compare(Rules.repeatProblems(draft()), { time: "", days: "", hours: "" })
+        verify(Rules.repeatProblems(draft({ time: "25:00" })).time.includes("valid time"))
+        verify(Rules.repeatProblems(draft({ rule: 3, days: [] })).days.includes("weekday"))
+        verify(Rules.repeatProblems(draft({ rule: 4, hours: "0" })).hours.includes("hours"))
+        compare(Rules.repeatProblems(draft({ rule: 1, hours: "0" })).hours, "")
+    }
     function test_required_prompt_and_weekly_days() {
         verify(Rules.error(draft({ prompt: "   " })).includes("Prompt"))
         verify(Rules.error(draft({ name: " " })).includes("Name"))

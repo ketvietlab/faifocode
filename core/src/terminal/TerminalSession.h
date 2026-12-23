@@ -48,7 +48,11 @@ class TerminalSession final : public QObject {
     void sendKey(VTermKey key, VTermModifier modifiers);
     void sendCodepoint(uint character, VTermModifier modifiers);
     void sendBytes(const QByteArray& bytes);
+    // Sends the text as a paste, always without its control characters (PasteGuard). It does not
+    // ask; TerminalView does that for text the user pastes.
     void sendPaste(const QString& text);
+    // Whether the program has enabled bracketed paste (DECSET 2004).
+    [[nodiscard]] bool bracketedPasteEnabled();
     void sendMouseMove(int row, int column, VTermModifier modifiers);
     void sendMouseButton(int button, bool pressed, VTermModifier modifiers);
     void setFocused(bool focused);
@@ -111,6 +115,8 @@ class TerminalSession final : public QObject {
     bool synchronizedOutput_{false};
     bool contentChangePending_{false};
     QByteArray synchronizedOutputScan_;
+    // While set, what libvterm would send is stored here instead.
+    QByteArray* capturedOutput_{nullptr};
 };
 
 } // namespace faifocode

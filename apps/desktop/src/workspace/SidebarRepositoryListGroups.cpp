@@ -9,6 +9,7 @@
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
+#include <QDir>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -115,7 +116,9 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     // The repository is the root: its chevron folds it, + offers what it can start.
     auto* header = new faifo::SidebarRepositoryHeader(repository.name, group);
     header->setObjectName(QStringLiteral("productRepositoryGroupButton"));
-    header->setToolTip(repository.path);
+    // Only a repository of this computer has this computer's separators.
+    header->setToolTip(repository.pinnable ? QDir::toNativeSeparators(repository.path)
+                                           : repository.path);
     connect(header, &QAbstractButton::clicked, this,
             [this, path = repository.path] { onRepositoryHeaderClicked(path); });
     auto* create = header->action();

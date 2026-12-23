@@ -118,7 +118,14 @@ core target. The local slice includes:
   Codex `thread/name/set` synchronization and normalized title-update replay;
 - durable sidebar read markers through `session.mark_seen` (`last_seen_cursor` in
   the journal; `session.list` exposes both `last_event_cursor` and
-  `last_seen_cursor` so Desktop can restore unread completed conversations);
+  `last_seen_cursor` so Desktop can restore unread completed conversations).
+  The marker never moves back and never passes something the user has not seen.
+  It does run on over the daemon's own bookkeeping (`storage/ReadMarker.h`: a
+  rename, usage rows, a work report, background job state): events of these types
+  that directly follow the cursor a client marks, and those recorded while the
+  conversation is read. Every other type, including one added later, leaves the
+  conversation unread. Marking seeks the `events` primary key from the marker and
+  reads at most 512 rows;
 - the "Waiting for you" flag (`awaiting_reply` in the journal, `session.list`
   and `turn.completed`, cleared by a new message, a new turn or
   `session.mark_done`; set by the `request_user_decision` MCP tool or a final
@@ -827,12 +834,19 @@ paths are listed and writes are allowed.
   link that leads nowhere is refused too, since a write would land at its target.
   `fs.remove` and `fs.rename` also require the folder holding the named entry to
   resolve inside, since an entry outside may itself be a link leading back in.
-  A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
-  no path that goes through a junction or ends at one, since Git walks into it.
-  On Windows `git add` and a working-tree `git diff` of a folder are refused
-  (`outside_workspace`) when a file Git would reach there lies behind a junction.
-  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
-  the file the shortcut names.
+  A worktree's root cannot be renamed or removed (`forbidden`).
+- **Replaced roots.** Worktrees are registered by their resolved path. One that no
+  longer resolves to itself, or is a link itself, is left out of the scope: files,
+  watches and new terminals there answer `outside_workspace`, as search already did.
+  A checkout that moved and left a link behind looks the same on disk, so it has to
+  be added again where it is now; its conversations keep working meanwhile. On
+  Windows a root that is a junction is refused too, but a folder *above* the root
+  that is replaced by a junction after registration is not detected.
+- **Git paths.** Git commands take no path that goes through a junction or ends at
+  one, since Git walks into it. On Windows `git add` and a working-tree `git diff`
+  of a folder are refused (`outside_workspace`) when a file Git would reach there
+  lies behind a junction. A Windows `.lnk` shortcut cannot be saved (`unwritable`):
+  saving would replace the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
@@ -851,8 +865,55 @@ paths are listed and writes are allowed.
   copy. If something new has that name by then, the message gives the temporary
   one. A program that already had a file open and writes between that comparison
   and the removal is not detected.
-- **No watch.** Nothing reports changes made on the machine; the Explorer lists
-  again after the window's own operations and on Refresh.
+
+### Owner file watch (ADR 0144)
+
+`fs.watch` `{path, directories, files, git, reread}` reports changes made on the machine
+to the connection that asked, under the hello feature `fs.watch/1`
+(`OwnerWorkspaceWatch`). It is accepted on the local socket only; Control v2 gets
+`forbidden`. Paths follow the scope rule above, and those outside it are left out. They
+are checked again each time a folder is about to be watched, since a folder may have been
+replaced by a link meanwhile: one that leads out of the checkouts is not followed.
+
+- **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
+  end of the connection clears it.
+- **Added entries.** The window reads an entry before it asks to watch it. The daemon
+  remembers where each entry led and its file number, size and times when this
+  connection read it with `fs.read` or `fs.list`. An entry the request adds is reported
+  once when they differ, however late the request arrives and also when its folder was
+  watched already. So is one that was not read on this connection, or was written within
+  two seconds of being read, since file times can be that coarse. `reread` leaves that
+  out: the window reads everything after the reply, as it does on a new connection.
+- **No answer.** The window sends a request again five seconds after it went unanswered
+  on a live connection. One that does not fit a frame is not sent, since that would end
+  the connection: the window sends `fs.unwatch` and falls back to Refresh.
+- **`fs.changed`** `{path, directories, files, git}` names what to read again. It
+  carries no content. Changes are gathered until they pause for 200 ms, for one
+  second at most. They stay gathered while the connection has more queued than the mark
+  at which the daemon stops reading its requests, so a client that stopped reading gets
+  one notice later instead of a full queue.
+- **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
+  status is covered: `watching`, `limited` or `unavailable`.
+- **Git.** The Git directory and every folder Git does not ignore are watched. The
+  folders are found off the main thread; links and nested repositories are left out.
+- **Limits.** 2,000 shown folders, 1,000 files and 8,192 folders per checkout, and
+  16,384 watches for the daemon. When the shown items do not fit, or inotify
+  refuses them, the request fails with `watch_limit` and nothing stays watched.
+  Otherwise the state is `limited`: the checkout's other folders give way first, then
+  its Git directory.
+- **The way to an entry.** Every folder inside the checkouts that holds a step of an
+  entry's path is watched too, a link's target included. When a step is replaced, the
+  entry is resolved and watched again, and reported when it leads elsewhere. These
+  folders count as shown ones for the limits. An added entry that leads nowhere inside
+  is reported once, since it may have been inside when it was read.
+- **Replaced checkout.** On Linux a checkout whose root is moved away or replaced by a
+  link is let go at once and its state becomes `unavailable`. Without inotify (a daemon
+  on macOS) nothing reports that, so the state stays `watching` until the next request;
+  changes made where the link leads are not reported on either.
+- **Overflow.** When inotify drops events, every watched path is registered again, since
+  its folder may have been replaced, and everything in the set is reported.
+- **Elsewhere.** Off Linux the daemon uses `QFileSystemWatcher`, which does not
+  see writes to files that are not open in the window.
 
 ### Owner search operations (ADR 0144 phase 3)
 
@@ -1387,7 +1448,9 @@ aliases, five digits once half are held, 30-day quarantine after deletion) and
 generation, answers `agents.whoami/list/send/inbox`, delivers queued messages
 when a receiver becomes idle (or steers an `urgent` one), turns a final answer
 into the reply and applies the hop, chain and hourly limits, the per-sender
-backlog and the per-turn delivery budget. `SessionHost`
+backlog and the per-turn delivery budget. An `urgent` message to a turn that is being
+stopped waits for its end; once the provider refused every interrupt of that stop, the
+turn takes the message as a steer again. `SessionHost`
 implements its narrow `AgentHostPort` in `SessionHostAgents.cpp`: an agent turn
 journals `user.message` with `origin: "agent"`, and `agent_message.state`
 reports a message the conversation sent (`sent`, with its delivery) or answered

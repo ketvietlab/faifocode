@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QProcess>
 #include <QQmlComponent>
@@ -43,6 +44,17 @@
 
 #include <algorithm>
 #include <memory>
+
+namespace {
+// The daemon writes its token before it opens the journal and listens, which takes seconds
+// on a busy machine, so the token file does not say the endpoint is up. A client made before
+// then only retries, each time after a longer delay.
+bool daemonListens(const QString& socket) {
+    QLocalSocket probe;
+    probe.connectToServer(socket);
+    return probe.waitForConnected(100);
+}
+} // namespace
 
 class TranscriptFileOpeningTest final : public QObject {
     Q_OBJECT
@@ -459,7 +471,8 @@ QtObject {
                 daemon.waitForFinished(2000);
             }
         });
-        QTRY_VERIFY2(QFile::exists(token), daemon.readAllStandardError().constData());
+        QTRY_VERIFY2_WITH_TIMEOUT(daemonListens(socket), daemon.readAllStandardError().constData(),
+                                  30000);
         qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
         qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON));
@@ -738,6 +751,9 @@ QtObject {
                                     &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
                 QSignalSpy rawRequests(workspace,
                                        &faifocode::AgentWorkspaceView::fileOpenRequested);
+                // Every message, not the one still showing: a window that resyncs after the
+                // daemon restarts moves to the conversation's checkout and says so over it.
+                QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
                 const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
                 QVERIFY(tabs);
                 const auto currentEditor = [&] {
@@ -761,7 +777,13 @@ QtObject {
                     continue;
                 }
                 if (outcome == ReadOutcome::Missing) {
-                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("File not found"));
+                    const auto reportedMissing = [&messages] {
+                        return std::any_of(
+                            messages.cbegin(), messages.cend(), [](const auto& message) {
+                                return message.at(0).toString().startsWith("File not found:");
+                            });
+                    };
+                    QTRY_VERIFY(reportedMissing());
                     QCOMPARE(tabs->currentWidget(), previousTab);
                     QCOMPARE(tabs->count(), tabCount);
                     QCOMPARE(opened_.size(), urlCount);
@@ -968,6 +990,8 @@ QtObject {
         QVERIFY(daemon.waitForFinished(5000));
         startDaemon();
         QVERIFY(daemon.waitForStarted());
+        QTRY_VERIFY2_WITH_TIMEOUT(daemonListens(socket), daemon.readAllStandardError().constData(),
+                                  30000);
         faifocode::remote::DaemonClient restartedClient;
         QTRY_VERIFY(restartedClient.isReady());
         QJsonArray restartedReadEvents;

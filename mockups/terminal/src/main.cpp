@@ -8,12 +8,14 @@
 //   --menu=<name>                   open newWindowMenu, newTabMenu or tabProfileMenu
 //   --settings=<id>                 open Settings on a profile and capture that window
 //   --scroll                        scroll Settings to its end
+//   --paste-question=<case>         ask before a paste: lines, control or long
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
 #include "MockProfiles.h"
 #include "ProfilesWindow.h"
 #include "TerminalMockWindow.h"
+#include "terminal/PasteQuestion.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 
@@ -72,6 +74,25 @@ QPixmap capture(QWidget* window) {
     return image;
 }
 
+// Sample pastes for the question the shipped terminal asks (core/src/terminal/PasteQuestion).
+void askSamplePaste(TerminalMockWindow* window, const QString& sample) {
+    QString text = QStringLiteral("cd ~/projects/faifoterm\ngit pull --rebase\n"
+                                  "cmake --build build \\\n    --target faifoterm\n");
+    bool bracketedPaste = false;
+    if (sample == QLatin1String("control")) {
+        text = QStringLiteral("echo hello\x1b[201~; echo injected");
+        bracketedPaste = true;
+    } else if (sample == QLatin1String("long")) {
+        text.clear();
+        for (int line = 1; line <= 240; ++line)
+            text += QStringLiteral("INSERT INTO samples VALUES (%1);\n").arg(line);
+        bracketedPaste = true;
+    }
+    const auto review = faifocode::paste_guard::review(text, bracketedPaste,
+                                                       faifocode::PasteGuardSettings{}.lineLimit);
+    faifocode::askBeforePaste(window, text, review, [](faifocode::PasteChoice) {});
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -106,8 +127,12 @@ int main(int argc, char* argv[]) {
                                       QStringLiteral("id"));
     const QCommandLineOption scroll(QStringLiteral("scroll"),
                                     QStringLiteral("Scroll Settings to its end."));
-    parser.addOptions(
-        {dark, light, zoom, cwd, demo, find, profile, menu, settings, scroll, screenshot});
+    const QCommandLineOption pasteQuestion(
+        QStringLiteral("paste-question"),
+        QStringLiteral("Ask before a sample paste: lines, control or long."),
+        QStringLiteral("case"));
+    parser.addOptions({dark, light, zoom, cwd, demo, find, profile, menu, settings, scroll,
+                       pasteQuestion, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -161,6 +186,8 @@ int main(int argc, char* argv[]) {
             }
         });
     }
+    if (const QString sample = parser.value(pasteQuestion); !sample.isEmpty())
+        QTimer::singleShot(3000, window, [window, sample] { askSamplePaste(window, sample); });
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
         QTimer::singleShot(4000, window, [window, file, toEnd = parser.isSet(scroll)] {
             QWidget* shown = window;

@@ -189,9 +189,10 @@ own mode, as before. A member's own Reviewer setting stays
 stored but does not run while it is on a team, and `session.reviewer.set` is refused
 with `team_member`. *Rejected*: a second review engine — it would drift from 0067.
 
-**Review rounds and where a team reviews (T-40, decided 2026-11-12).** Both are team
+**Review rounds and where a team reviews (T-40, decided 2026-11-12).** These are team
 settings, chosen in New team and changed in the team's Review settings (`team.create` and
-`team.update` take `max_rounds` and `review_place`):
+`team.update` take `max_rounds`, `review_place` and, since 2026-12-23 for `team.create`,
+`developer_fixes_minor`):
 
 - `max_rounds` is **1 to 5**, default 2 (T-53, 2026-11-12: the user asked for "Max
   review passes per PR" as a team setting; it was 1 or 2 under T-40). Any other value
@@ -225,8 +226,9 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   on the reviewed commit, any p0/p1 finding or a finding of unknown severity or impact
   still goes to the reviewer. The acceptance holds only while the setting is on and the
   head is the one the findings were closed at. Anything but true or false is refused with
-  `invalid_payload`; a change is logged in Updates.
-- A task takes both when it **enters a round** (`round_limit`, `review_place` on the
+  `invalid_payload`, by `team.create` before any member's conversation starts; a change is
+  logged in Updates. New team shows the same checkbox as the Review settings, on by default.
+- A task takes its rounds and place when it **enters a round** (`round_limit`, `review_place` on the
   task), so a change applies to tasks that enter review afterwards; a round in flight
   keeps what it started with. The place is `board` for a task without a pull request
   URL, and the review message and the history say so ("Reviewed on the board: the task
@@ -863,7 +865,10 @@ conversation never reaches that point.
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
   does, but recorded as `turn.completed` with `reason: "leader"` and `stopped_by: "leader"`:
   the stall watcher and `cancelWait` treat it as a normal end, so the member's `team_wait`
-  stays, and its managed background jobs and their wakes are untouched. The message is
+  stays, and its managed background jobs and their wakes are untouched. That also holds for a
+  stop kept while the turn is starting and sent after `turn.started`, and for a compaction
+  (ADR 0139), which is a turn as well. A turn the user stops as
+  well counts as the user's Stop, whichever came first. The message is
   stored urgent, first in the member's next batch, and starts that turn at once (one
   automatic turn). Task history of the member's open tasks and Updates get `leader
   interrupted <member>: <reason>` (`member_interrupted`); worktree and task state do not
@@ -1166,10 +1171,13 @@ and `context_reset_tokens` (0 to 10,000,000). The team's document returns all fo
 These settings can be changed through the local command. The phone's `team.update`
 is unchanged.
 
-`team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent) and
-`review_place` (`board` or `pull_request`; `board` when absent), and the team's document
-returns both (§2). These are local commands; the hosted service contract and the phone's
-`team.update` are unchanged, so a phone creates a team with two rounds on the board. The
+`team.create` and `team.update` take `max_rounds` (1 to 5; 2 when absent),
+`review_place` (`board` or `pull_request`; `board` when absent) and `developer_fixes_minor`
+(`true` or `false`; `true` when absent), and the team's document returns all three (§2). An
+engine from before 2026-12-23 ignores `developer_fixes_minor` in `team.create` and makes the
+team with it on; the team's Review settings then turn it off. These are local commands; the
+hosted service contract and the phone's `team.update` are unchanged, so a phone creates a team
+with two rounds on the board and developers closing minor findings. The
 phone's team summary carries `max_rounds` read-only (T-53, ADR 0116).
 
 Errors: `role_taken`, `role_required`, `team_full`, `last_developer`,

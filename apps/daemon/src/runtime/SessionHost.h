@@ -77,6 +77,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     using CommandCallback = std::function<void(const QJsonObject&)>;
 
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
+    // Whether `clientId` came over the owner's local socket, not the hosted service.
+    [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // The registered checkouts the owner's fs.* and git.run operations may reach.
+    [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
     // refused the text. A phone clears its draft on success, so "accepted" before the provider
     // answers lost the text whenever the provider then refused it. A steer whose provider never
@@ -203,10 +207,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
         // A Stop can arrive while an adapter is still creating its provider-native session.
-        // Keep it until that adapter has actually started the prompt.
+        // Keep it until that adapter has actually started the prompt and the Stop is sent.
         bool interruptPending{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
+        // Which Stop that is, and how many of its interrupts the provider has not refused.
+        quint64 stopId{0};
+        int openInterrupts{0};
         // Who asked for that Stop when it was not a client: "leader" (ADR 0114 §11).
         QString stoppedBy;
         // #125: this turn's last answer, and whether the agent asked the user to decide.
@@ -509,6 +516,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // ADR 0114 §11 (SessionHostTeamInterrupt.cpp): team_member_interrupt of the leader.
     [[nodiscard]] QJsonObject teamMemberInterrupt(const QString& leaderSession,
                                                   const QJsonObject& payload);
+    // The answer to one turn/interrupt of the session's Stop. Once the provider refused every
+    // interrupt of that Stop, the turn is running again.
+    [[nodiscard]] ProviderAdapter::Callback interruptReply(Session& session);
+    void endRefusedStop(Session& session);
+    // Sends the Stop that was kept while the turn was starting, for whoever asked for it.
+    void sendKeptStop(Session& session);
     // A turn.completed payload; it takes the session's pending Stop and carries the work report
     // the turn ended with (ADR 0106).
     [[nodiscard]] QJsonObject turnCompletion(Session& session, const QString& status);
@@ -983,6 +996,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] std::optional<bool> sessionCompactSupport(const StoredSession& stored) const;
     void announceCompactSupport(const QString& sessionId);
     void markCompactionSeen(Session& session);
+    // SessionHostReadMarker.cpp: a read conversation stays read past the daemon's bookkeeping.
+    void keepReadPast(Session& session, const QString& type, qint64 cursor);
     [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
     QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.
