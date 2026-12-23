@@ -45,6 +45,8 @@ struct Verdict final {
     bool ready{false};
     // The reviewer gave no usable severities, also when asked for them.
     bool ungraded{false};
+    // The task names no full commit, so no severity can be bound to what was reviewed.
+    bool unknownCommit{false};
     // Every finding is p2 or nit, and the developer's fix makes the task ready by itself.
     bool developerCloses{false};
     QString reply;

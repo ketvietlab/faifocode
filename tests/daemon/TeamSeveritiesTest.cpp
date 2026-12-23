@@ -90,6 +90,23 @@ class TeamSeveritiesTest final : public QObject {
         host_.heads[task().branch] = head;
         return teams_->moveTask(team_, id_, state::inReview, "dev1");
     }
+    // Finishes the review in flight and hands a new task to review, with the settings the team
+    // has now.
+    void startOver(const QString& url = {}) {
+        answer("Fine.\nVerdict: no findings");
+        QVERIFY(teams_
+                    ->createTask(team_, {.title = "Total", .lane = "Web", .criteria = {"Adds"}},
+                                 "lead", &id_)
+                    .ok());
+        QVERIFY(teams_->assignTask(team_, id_, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
+        if (!url.isEmpty())
+            QVERIFY(teams_->updateTask(team_, id_, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(met(true));
+        // Each commit belongs to one task.
+        QVERIFY(handBack(QString(40, QLatin1Char('b'))).ok());
+        QCOMPARE(task().state, state::inReview);
+    }
     int updates(const QString& kind, const QString& text = {}) const {
         int found = 0;
         for (const auto& update : journal_->teamUpdates(team_, false, 200))
@@ -402,9 +419,7 @@ class TeamSeveritiesTest final : public QObject {
     // On a pull request the verdict is its one comment; the severities are the board's.
     void aPullRequestGetsTheVerdictOnce() {
         QVERIFY(teams_->update(team_, {{"review_place", "pull_request"}}, "user").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->updateTask(team_, id_, {{"pull_request", pullRequest}}, "lead").ok());
-        QVERIFY(handBack(reviewed_).ok());
+        startOver(pullRequest);
         const auto before = asked();
         answer(prose);
         QCOMPARE(host_.comments.size(), 1);
@@ -416,6 +431,23 @@ class TeamSeveritiesTest final : public QObject {
         QCOMPARE(host_.comments.size(), 1);
         QVERIFY(last("verdict")->data.value("comment_url").toString().startsWith(pullRequest));
         QCOMPARE(task().state, state::inProgress);
+    }
+
+    // Work handed over by its pull request alone names no commit a severity could be bound to:
+    // nobody is asked for one, and the line says why the finding blocks.
+    void aTaskWithoutAFullCommitIsNotAsked() {
+        startOver(pullRequest);
+        answer("Verdict: findings", "turn_interrupted");
+        host_.heads[task().branch] = task().baseCommit;
+        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        QVERIFY(task().headCommit.isEmpty());
+        const auto before = asked();
+        answer(block({finding()}) + "\n" + prose);
+        QCOMPARE(asked(), before);
+        QCOMPARE(task().state, state::inProgress);
+        QVERIFY(task().reviewFindings->legacy);
+        QCOMPARE(updates("verdict", "names no full commit"), 1);
     }
 
     void anUnreadableBranchKeepsTheVerdictAndAChangedOneVoidsTheRound() {
@@ -478,19 +510,7 @@ class TeamSeveritiesTest final : public QObject {
     // The last allowed pass leaves none for the fix, which needs none.
     void theLastPassStillSendsAMinorFixToReady() {
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
-        QString other;
-        QVERIFY(teams_
-                    ->createTask(team_, {.title = "Total", .lane = "Web", .criteria = {"Adds"}},
-                                 "lead", &other)
-                    .ok());
-        // A fresh task, so the pass it takes is its first and last.
-        QVERIFY(teams_->moveTask(team_, id_, state::blocked, "dev1", "later").ok());
-        QVERIFY(teams_->assignTask(team_, other, "dev1", "lead").ok());
-        id_ = other;
-        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
-        QVERIFY(met(true));
-        QVERIFY(handBack(reviewed_).ok());
+        startOver();
         QVERIFY(sentTo("rev").last().body.contains("last review pass"));
         answer(prose);
         // A requirement is not kept on the task at the limit, so somebody has to fix it.
@@ -532,7 +552,7 @@ class TeamSeveritiesTest final : public QObject {
 
     // The real broker: a question it cannot deliver ends, and the team hears of it.
     void aQuestionTheBrokerCannotDeliverReachesTheTeam() {
-        Fixture fixture;
+        agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         // A Codex conversation without Full access cannot review.
         const QString reviewer = fixture.start("codex", "reviewer");
@@ -540,7 +560,8 @@ class TeamSeveritiesTest final : public QObject {
         FakeHost board;
         for (const QString& id : {"lead", "dev1", "dev2"})
             board.add(id);
-        board.add(reviewer);
+        // It could review when the team was made.
+        board.add(reviewer, "claude");
         fixture.host.reset();
         qint64 teamId = 0;
         QString taskId;

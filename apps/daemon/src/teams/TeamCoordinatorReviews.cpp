@@ -516,7 +516,9 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                 cleanVerdict = acceptedAtLimit = true;
             }
         // Asked and still not readable: minor findings block too, and the team is told why.
-        const bool ungraded = kept && task->reviewFindings && task->reviewFindings->legacy;
+        const bool unstructured = task->reviewFindings && task->reviewFindings->legacy;
+        const bool ungraded = kept && unstructured;
+        const bool unknownCommit = unstructured && !review_policy::revision(task->headCommit);
         // Findings the developer closes by fixing them need no further pass, so they go back to
         // it at the limit too instead of waiting for the leader.
         const bool byDeveloper =
@@ -537,6 +539,7 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                                              .atLimit = atLimit,
                                              .ready = cleanVerdict,
                                              .ungraded = ungraded,
+                                             .unknownCommit = unknownCommit,
                                              .developerCloses = byDeveloper,
                                              .reply = text,
                                              .language = team->language}),

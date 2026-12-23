@@ -1058,9 +1058,8 @@ class TeamCoordinator : public QObject {
     severitiesOf(const UngradedVerdict& verdict, const QString& answer, const Task& task,
                  const QString& reviewer);
     // After a restart: whether the request bound to the slot can still reach its reviewer.
-    [[nodiscard]] static bool
-    severitiesStillComing(const Team& team, const ReviewSlot& slot,
-                          const std::optional<AgentMessageRecord>& request);
+    [[nodiscard]] static bool severitiesStillComing(const Team& team, const ReviewSlot& slot,
+                                                    const QString& requestState);
     // T-40: records the answer of the review bound to `messageId`, with the comment its
     // findings left on the pull request when it was reviewed there. A verdict without readable
     // severities is kept and its reviewer asked for them once; that answer records it.

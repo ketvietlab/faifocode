@@ -155,7 +155,8 @@ void TeamCoordinator::load() {
             if (slot.ungraded) {
                 // The verdict is known; only its severities were asked for. Unless that
                 // request can still be answered, the verdict is recorded without them.
-                if (severitiesStillComing(*this->team(id), slot, request))
+                if (severitiesStillComing(*this->team(id), slot,
+                                          request ? request->state : QString{}))
                     continue;
             } else if (!request || request->kind != QStringLiteral("review") ||
                        !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||

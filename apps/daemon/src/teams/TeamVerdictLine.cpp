@@ -134,6 +134,12 @@ QString text(const Verdict& verdict) {
                                       " The reviewer gave no usable severities, also when asked "
                                       "again, so every finding blocks, minor ones too, and the fix "
                                       "needs another review."));
+    if (verdict.unknownCommit)
+        line +=
+            say(verdict.language,
+                QT_TRANSLATE_NOOP("Team", " The task names no full commit, so severities cannot be "
+                                          "used: every finding blocks, minor ones too, and the fix "
+                                          "needs another review."));
     if (verdict.developerCloses)
         return line +
                say(verdict.language,

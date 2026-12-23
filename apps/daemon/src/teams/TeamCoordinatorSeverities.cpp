@@ -96,10 +96,9 @@ std::optional<review_policy::Record> TeamCoordinator::severitiesOf(const Ungrade
 }
 
 bool TeamCoordinator::severitiesStillComing(const Team& team, const ReviewSlot& slot,
-                                            const std::optional<AgentMessageRecord>& request) {
-    if (request)
-        return request->state == QStringLiteral("queued") ||
-               request->state == QStringLiteral("held");
+                                            const QString& requestState) {
+    if (!requestState.isEmpty())
+        return requestState == QStringLiteral("queued") || requestState == QStringLiteral("held");
     // Not sent yet: it waits in the outbox, or for a paused team to go on.
     const auto waits = [&slot](const QJsonArray& messages) {
         return std::any_of(messages.cbegin(), messages.cend(), [&slot](const QJsonValue& value) {

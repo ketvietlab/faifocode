@@ -79,8 +79,9 @@ means, and a verdict that still comes without a readable one is asked for it:
   on the pull request has its verdict posted once; the answer is not a second comment.
 - It applies to findings without a block, with a malformed one or with two, and to `no
   findings` with a malformed one (an empty list then answers it). `No findings` without a
-  block is clean and is not asked. A verdict whose task has no full commit is not asked:
-  no severity can be bound to it.
+  block is clean and is not asked. A verdict whose task names no full
+  commit (work handed over by its pull request alone) is not asked: no severity can be
+  bound to it. Every finding blocks as before, and the verdict's line says so.
 - A valid answer grades the kept verdict, as if the block had been in it. The answer cannot
   soften the verdict: it is unusable when it holds fewer p0, p1 or unknown findings than the
   verdict's prose counts High or its unreadable block graded so, or fewer mandatory ones.
