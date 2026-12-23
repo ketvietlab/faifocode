@@ -275,6 +275,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 turnContextTokens{-1};
         bool nativeCompactedThisTurn{false};
         qint64 postTurnCompactionCursor{0};
+        // The context size of the turn that cursor is for.
+        qint64 postTurnContextTokens{-1};
         bool lastTurnCompacted{false};
         // The last session.compact_support this daemon announced for the conversation.
         bool announcedCompactSupport{false};

@@ -511,6 +511,9 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         if (const auto invalid = teams::rules::validReviewPlace(
                 payload.value(QStringLiteral("review_place")), &draft.reviewPlace))
             return failure(invalid->code, invalid->message);
+    // A client that sends none of these (an older app, a phone) gets a new team's defaults.
+    if (const auto invalid = teams::rules::readContextLimits(payload, draft))
+        return failure(invalid->code, invalid->message);
     // T-2: a team whose members all run on one provider has that provider as its own.
     draft.provider = members.first().provider;
     for (const MemberPlan& member : std::as_const(members))

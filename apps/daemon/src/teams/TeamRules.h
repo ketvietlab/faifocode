@@ -79,6 +79,12 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
 // from context_reset::minimumIdleMinutes to maximumIdleMinutes.
 [[nodiscard]] std::optional<TeamError> validContextResetIdleMinutes(const QJsonValue& value,
                                                                     int* minutes);
+// The context settings team.create and team.update share: context_reset_turns,
+// context_reset_idle_minutes, and the size limit of each role (context_reset_tokens for the
+// developers, leader_compact_tokens, reviewer_compact_tokens), which is 0 (Native), a whole
+// number from context_reset::minimumContextTokens to maximumContextTokens, or the value the
+// team already has. Sets those present on `team`; after a refusal some may be set.
+[[nodiscard]] std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& team);
 // T-56: a team's language is one team_language supports.
 [[nodiscard]] std::optional<TeamError> validLanguage(const QString& language);
 // ADR 0116 §4: a change that carries `expected_revision` is refused with stale_team when the
