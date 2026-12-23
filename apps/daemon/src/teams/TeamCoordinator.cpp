@@ -777,16 +777,22 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                         TeamError{QStringLiteral("invalid_payload"),
                                   QStringLiteral("Who merges tasks is \"leader\" or \"user\".")}};
         }
-        if (policy != team->mergePolicy)
-            updates.append(
-                {.kind = QStringLiteral("merge_policy"),
-                 .text = policy == role::leader
-                             ? say(team->language,
-                                   QT_TRANSLATE_NOOP("Team", "The leader merges reviewed tasks."))
-                             : say(team->language,
-                                   QT_TRANSLATE_NOOP("Team", "The user merges reviewed tasks.")),
-                 .data = {{QStringLiteral("from"), team->mergePolicy},
-                          {QStringLiteral("to"), policy}}});
+        if (policy != team->mergePolicy) {
+            const QString text =
+                policy == role::leader
+                    ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The leader merges reviewed tasks."))
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The user merges reviewed tasks."));
+            // It applies to the tasks that wait for their merge too (ADR 0114 §5). A leader told
+            // to merge one must hear that it may not any more.
+            const bool withdrawn = withdrawMergeOffers(*team, text);
+            updates.append({.kind = QStringLiteral("merge_policy"),
+                            .text = text,
+                            .actionable = withdrawn && policy != role::leader,
+                            .data = {{QStringLiteral("from"), team->mergePolicy},
+                                     {QStringLiteral("to"), policy}}});
+        }
         team->mergePolicy = policy;
     }
     if (changes.contains(QStringLiteral("leader_writes_requirements")))
@@ -892,6 +898,9 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                                       QT_TRANSLATE_NOOP("Team", "Automatic turns resumed."))});
         }
     }
+    // After every other change: a task the same update withdraws is not offered.
+    if (before.mergePolicy != team->mergePolicy)
+        offerMerges(*team, updates);
     const bool resumed = before.paused && !team->paused;
     const bool planned = before.planning && !team->planning;
     const bool opened = !before.planning && team->planning;

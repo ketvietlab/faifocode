@@ -23,7 +23,8 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates) {
             (task.reviewFindings && review_policy::blocks(*task.reviewFindings)))
             continue;
         task.mergeOffered = true;
-        // The setting at the moment the task can be merged applies (ADR 0114 §5).
+        // The setting of now applies: a change of it withdraws every offer, and update()
+        // offers the tasks again (ADR 0114 §5).
         if (team.mergePolicy == QStringLiteral("user")) {
             const QString leaderMerges = say(team.language, leaderMergesSource);
             raiseDecision(
@@ -67,6 +68,24 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates) {
                  .actor = QStringLiteral("daemon")});
         }
     }
+}
+
+bool TeamCoordinator::withdrawMergeOffers(Team& team, const QString& reason) {
+    bool withdrawn = false;
+    for (Task& task : team.tasks) {
+        if (task.state == state::done)
+            continue;
+        withdrawn = withdrawn || task.mergeOffered || task.leaderMayMerge;
+        task.mergeOffered = false;
+        task.leaderMayMerge = false;
+    }
+    for (Decision& decision : team.decisions)
+        if (decision.kind == QStringLiteral("merge") && decision.state == QStringLiteral("open")) {
+            decision.state = QStringLiteral("withdrawn");
+            decision.reason = reason;
+            decision.answeredAt = nowIso();
+        }
+    return withdrawn;
 }
 
 void TeamCoordinator::checkMerged(const qint64 teamId) {

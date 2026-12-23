@@ -1040,6 +1040,9 @@ class TeamCoordinator : public QObject {
     // Offers each Ready task whose dependencies are done for merging, once: an actionable
     // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision.
     void offerMerges(Team& team, QList<Update>& updates);
+    // Takes back every merge offer, permission and open merge decision of the tasks that are not
+    // done; their acceptances stay. True when there was an offer or a permission.
+    static bool withdrawMergeOffers(Team& team, const QString& reason);
     // Sends the next queued task to an idle reviewer (TeamCoordinatorReviews.cpp). The diff is
     // read through the host first, which may answer later; nothing of the team changes until
     // then, so a restart meanwhile leaves the task queued.

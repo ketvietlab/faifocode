@@ -328,6 +328,11 @@ class TeamAcceptanceTest final : public QObject {
         setting("the leader's compaction threshold changes", {{"leader_compact_tokens", 150000}});
         setting("the reviewers' compaction threshold changes",
                 {{"reviewer_compact_tokens", 150000}});
+        setting("the user is to merge", {{"merge_policy", "user"}});
+        add("the user is to merge, then the leader again", [this] {
+            TEAM_OK(set({{"merge_policy", "user"}}));
+            TEAM_OK(set({{"merge_policy", "leader"}}));
+        });
         setting("planning starts", {{"planning", true}});
         setting("the team is paused", {{"paused", true}});
         add("the team is paused and resumed", [this] {

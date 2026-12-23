@@ -378,8 +378,12 @@ Update written as `outside_lane` before T-10 still shows as a warning.
 `mergePolicy` is `leader` (default) or `user`. With `leader`, the leader merges a
 `ready` task whose dependencies are `done`. With `user`, a `ready` task raises a
 decision "Merge T-n?"; choosing "Let the leader merge this one" allows exactly that
-merge. Changing the setting takes effect for the next task that becomes `ready` and is
-logged. Merging the integration branch onward always stays with the user.
+merge. Changing the setting is logged and, since 2026-12-23 (the user's decision), also
+applies to the tasks that are already `ready`; before, it waited for the next one. Their
+reviews stand (ADR 0134). Every open merge decision is withdrawn, every permission for one
+merge ends, and each task that can be merged is offered again under the new setting. A
+leader that had been told to merge one is woken to hear that it may not. Merging the
+integration branch onward always stays with the user.
 
 ### 6. Tasks
 

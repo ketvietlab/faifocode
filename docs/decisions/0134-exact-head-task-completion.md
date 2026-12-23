@@ -112,7 +112,7 @@ receipts keep their digest and stay as strict as before.
 | Team name, goal, language, limits, review place, planning, context threshold | Kept |
 | Paused, resumed, stopped at the turn budget | Kept; work merged meanwhile is still finished |
 | `developer_fixes_minor` is turned off | `developer_verified_fix` is lost, and turning it on again does not restore it; other sources are kept |
-| `merge_policy` changes | Kept |
+| `merge_policy` changes | Kept. Merge offers, open merge decisions and permissions are withdrawn, and the task is offered again under the new setting (ADR 0114 §5) |
 | A question is asked, answered or withdrawn; a note, a pull request | Kept |
 | A checkbox is cleared | Kept after a review round; lost for the other sources |
 | Title, description, criteria, steps or dependency list change | Lost |
