@@ -3,6 +3,7 @@
 // work alone, through team_task_cleanup (ADR 0140). Nothing here pauses a team or removes a
 // worktree on its own.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamWorkplaces.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -314,6 +315,7 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
         return;
     }
     removed->worktree.clear();
+    workplaces::worktreeRemoved(*removed, path, actor);
     if (!removed->mergedWorktreeCleanup.isEmpty()) {
         removed->mergedWorktreeCleanup.insert(QStringLiteral("state"), QStringLiteral("removed"));
         removed->mergedWorktreeCleanup.remove(QStringLiteral("reason"));

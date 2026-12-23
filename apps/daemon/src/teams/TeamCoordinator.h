@@ -857,6 +857,10 @@ class TeamCoordinator : public QObject {
     // Under the 30 seconds an agent's tool call may take.
     static constexpr int defaultMergedCleanupWaitMs = 20'000;
     void setMergedCleanupWait(int milliseconds) { mergedCleanupWait_ = milliseconds; }
+    // ADR 0140 (TeamWorkplaces.cpp): where the task's owner, its reviewer and the leader worked.
+    // `changes` has places, withdraw, confirm and the leader's cleaned; all of it or nothing.
+    TeamResult reportPlaces(qint64 teamId, const QString& taskId, const QJsonObject& changes,
+                            const QString& actor);
     // The done tasks whose merged work still has its worktree.
     [[nodiscard]] static QStringList mergedWorktreesLeft(const Team& team);
     // {run, active: [{task_id, state: queued|removing}], last: {run, removed, kept, notes,

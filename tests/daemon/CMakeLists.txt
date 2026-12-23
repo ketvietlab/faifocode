@@ -534,6 +534,7 @@ faifocode_add_daemon_test(faifocode_team_schedule_start_tests TeamScheduleStartT
 faifocode_add_daemon_test(faifocode_team_title_tests TeamTitleTest.cpp)
 faifocode_add_daemon_test(faifocode_team_reply_tests TeamReplyTest.cpp)
 faifocode_add_daemon_test(faifocode_team_stall_tests TeamStallTest.cpp)
+faifocode_add_daemon_test(faifocode_team_workplaces_tests TeamWorkplacesTest.cpp)
 faifocode_add_daemon_test(faifocode_team_wait_tests TeamWaitTest.cpp)
 faifocode_add_daemon_test(faifocode_team_digest_actor_tests TeamDigestActorTest.cpp)
 # ADR 2026-12-21: the host's share of a leader's context, part by part.

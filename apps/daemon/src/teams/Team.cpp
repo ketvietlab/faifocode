@@ -105,6 +105,9 @@ Task taskFromJson(const QJsonObject& json) {
     task.acceptance = completion::fromJson(json.value(QStringLiteral("completion_acceptance")));
     task.mergedWorktreeCleanup =
         mergedCleanupFromJson(json.value(QStringLiteral("merged_worktree_cleanup")).toObject());
+    task.workplaces = json.value(QStringLiteral("workplaces")).toArray();
+    task.workplacesConfirmed = json.value(QStringLiteral("workplaces_confirmed")).toObject();
+    task.workplacesNumbered = json.value(QStringLiteral("workplaces_numbered")).toInt();
     if (task.routingDecision && (task.routingDecision->taskId != task.id ||
                                  task.routingDecision->route == risk::Route::LeaderDirect))
         task.routingDecision.reset();
@@ -478,6 +481,11 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("completion_acceptance"), completion::toJson(*task.acceptance));
     if (!task.mergedWorktreeCleanup.isEmpty())
         json.insert(QStringLiteral("merged_worktree_cleanup"), task.mergedWorktreeCleanup);
+    if (task.workplacesNumbered > 0) {
+        json.insert(QStringLiteral("workplaces"), task.workplaces);
+        json.insert(QStringLiteral("workplaces_confirmed"), task.workplacesConfirmed);
+        json.insert(QStringLiteral("workplaces_numbered"), task.workplacesNumbered);
+    }
     if (task.arbitratedRound > 0) {
         json.insert(QStringLiteral("arbitrated_round"), task.arbitratedRound);
         json.insert(QStringLiteral("arbitration_head"), task.arbitrationHead);

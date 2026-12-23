@@ -21,6 +21,44 @@ QJsonObject list(const QString& description) {
         {QStringLiteral("description"), description}};
 }
 
+QJsonObject choice(const QStringList& values, const QString& description) {
+    return {{QStringLiteral("type"), QStringLiteral("string")},
+            {QStringLiteral("enum"), QJsonArray::fromStringList(values)},
+            {QStringLiteral("description"), description}};
+}
+
+QJsonObject records(const QJsonObject& properties, const QStringList& required,
+                    const QString& description) {
+    return {{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("maxItems"), 50},
+            {QStringLiteral("items"),
+             QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                         {QStringLiteral("properties"), properties},
+                         {QStringLiteral("required"), QJsonArray::fromStringList(required)}}},
+            {QStringLiteral("description"), description}};
+}
+
+// ADR 0140: the places a member reports for a task, and the leader's record of cleaning them.
+QJsonObject placeProperties() {
+    return {
+        {QStringLiteral("machine"),
+         text(QStringLiteral("The short name of the machine. Default: local, the computer "
+                             "FaifoCode runs on."))},
+        {QStringLiteral("path"),
+         text(QStringLiteral("The absolute path on that machine, one exact folder; for a "
+                             "simulator its UDID."))},
+        {QStringLiteral("kind"),
+         choice({QStringLiteral("checkout"), QStringLiteral("build"), QStringLiteral("cache"),
+                 QStringLiteral("log"), QStringLiteral("temp"), QStringLiteral("simulator"),
+                 QStringLiteral("app")},
+                QStringLiteral("What it holds. A checkout with its build tree is a checkout; app "
+                               "is a packaged copy of an app."))},
+        {QStringLiteral("shared"),
+         flag(QStringLiteral("It existed before the task, or others use it too."))},
+        {QStringLiteral("reopen"),
+         flag(QStringLiteral("A place already cleaned is in use again."))}};
+}
+
 // ADR 2026-12-09: one step of a task, with its own criteria.
 QJsonObject stepProperties() {
     return {{QStringLiteral("title"), text(QStringLiteral("What the step delivers."))},
@@ -80,6 +118,7 @@ const QStringList& names() {
                                    QStringLiteral("team_task_fold"),
                                    QStringLiteral("team_task_close"),
                                    QStringLiteral("team_task_cleanup"),
+                                   QStringLiteral("team_task_places"),
                                    QStringLiteral("team_review_void"),
                                    QStringLiteral("team_review_decide"),
                                    QStringLiteral("team_lane_set"),
@@ -392,6 +431,35 @@ QJsonArray teamTools() {
               {QStringLiteral("all_merged"),
                flag(QStringLiteral("Every merged task whose worktree is still on disk. Not with "
                                    "task_ids."))}}),
+        tool(QStringLiteral("team_task_places"),
+             QStringLiteral(
+                 "Report where you worked on a task, for the leader to clean up after its merge: "
+                 "folders on any machine and iOS simulators you made. The task's owner, its "
+                 "reviewer and the leader may. Report a place when you make it, and at handoff set "
+                 "confirm, also when you used nothing but the task's worktree, which FaifoCode "
+                 "records itself. Reporting the same machine and path again updates it; places "
+                 "you leave out stay. Works on a done task too. Never put a password or token in "
+                 "a path."),
+             {{QStringLiteral("task_id"), taskId},
+              {QStringLiteral("places"),
+               records(placeProperties(), {QStringLiteral("path"), QStringLiteral("kind")},
+                       QStringLiteral("Places to add or update."))},
+              {QStringLiteral("withdraw"),
+               list(QStringLiteral("Ids of places reported by mistake, such as W-2."))},
+              {QStringLiteral("confirm"),
+               flag(QStringLiteral("The task's list now has every place you used."))},
+              {QStringLiteral("cleaned"),
+               records({{QStringLiteral("id"), text(QStringLiteral("The place, such as W-2."))},
+                        {QStringLiteral("state"),
+                         choice({QStringLiteral("removed"), QStringLiteral("kept"),
+                                 QStringLiteral("unreachable")},
+                                QStringLiteral("What came of it."))},
+                        {QStringLiteral("reason"),
+                         text(QStringLiteral("Needed unless it was removed."))}},
+                       {QStringLiteral("id"), QStringLiteral("state")},
+                       QStringLiteral("Leader: places you cleaned yourself, such as on another "
+                                      "machine."))}},
+             {QStringLiteral("task_id")}),
         tool(QStringLiteral("team_review_void"),
              QStringLiteral("Leader: void the last recorded review verdict of a task that should "
                             "not have counted. The round counter goes back by one and the task "

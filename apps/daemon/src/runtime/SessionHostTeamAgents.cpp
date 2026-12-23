@@ -4,6 +4,7 @@
 
 #include "agents/AgentInstructions.h"
 #include "teams/TeamAgentTasks.h"
+#include "teams/TeamWorkplaces.h"
 
 namespace faifocode::daemon {
 namespace {
@@ -257,6 +258,8 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                      payload.value(QStringLiteral("history_limit")).toInt(teams::agentHistoryPage),
                      teams_->wholeHistoryEntries(teamId, taskId))}};
     }
+    if (operation == QStringLiteral("team_task_places"))
+        return answer(teams_->reportPlaces(teamId, taskId, payload, sessionId), taskId);
     if (operation == QStringLiteral("team_wait")) {
         if (role == teams::role::reviewer)
             return onlyFor(QStringLiteral("the leader and developers"), operation);
@@ -316,11 +319,24 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                 !result.ok())
                 return answer(result, taskId);
         const QString state = payload.value(QStringLiteral("state")).toString();
-        if (!state.isEmpty() && state != team->task(taskId)->state)
-            return answer(teams_->moveTask(teamId, taskId, state, sessionId,
-                                           payload.value(QStringLiteral("question")).toString(),
-                                           payload.value(QStringLiteral("head_commit")).toString()),
-                          taskId);
+        if (!state.isEmpty() && state != team->task(taskId)->state) {
+            QJsonObject moved =
+                answer(teams_->moveTask(teamId, taskId, state, sessionId,
+                                        payload.value(QStringLiteral("question")).toString(),
+                                        payload.value(QStringLiteral("head_commit")).toString()),
+                       taskId);
+            // Said, not refused: a handoff does not wait for a list.
+            if (moved.value(QStringLiteral("ok")).toBool() && state == teams::state::inReview &&
+                teams::workplaces::unconfirmed(*teams_->team(teamId)->task(taskId))
+                    .contains(sessionId))
+                moved.insert(QStringLiteral("reminder"),
+                             QStringLiteral("You have not said where you worked. Call "
+                                            "team_task_places with every folder and simulator you "
+                                            "made for %1 and confirm true, also when there is "
+                                            "none.")
+                                 .arg(taskId));
+            return moved;
+        }
         return answer({.teamId = teamId}, taskId);
     }
     if (role != teams::role::leader)

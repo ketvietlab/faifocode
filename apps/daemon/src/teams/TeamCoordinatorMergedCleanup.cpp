@@ -7,6 +7,7 @@
 //   kept     a check refused, with the reason; the next call checks again
 //   removed  gone
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamWorkplaces.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -319,6 +320,25 @@ void TeamCoordinator::answerMergedCleanup(const std::shared_ptr<MergedCleanupCal
                        {QStringLiteral("kept"), call->kept},
                        {QStringLiteral("refused"), call->refused},
                        {QStringLiteral("pending"), call->pending}};
+    // Whom to ask what else there is: a list nobody confirmed is not the whole list.
+    QJsonArray notReported;
+    const Team* team = this->team(call->teamId);
+    for (const QJsonArray& tasks : {call->removed, call->kept}) {
+        for (const QJsonValue& value : tasks) {
+            const QString id = value.toObject().value(QStringLiteral("task_id")).toString();
+            const Task* task = team ? team->task(id) : nullptr;
+            QStringList names;
+            for (const QString& session : task ? workplaces::unconfirmed(*task) : QStringList{})
+                if (const Member* member = team->member(session))
+                    names.append(member->name);
+            if (!names.isEmpty())
+                notReported.append(
+                    QJsonObject{{QStringLiteral("task_id"), id},
+                                {QStringLiteral("members"), QJsonArray::fromStringList(names)}});
+        }
+    }
+    if (!notReported.isEmpty())
+        answer.insert(QStringLiteral("not_reported"), notReported);
     if (!call->pending.isEmpty())
         answer.insert(QStringLiteral("note"),
                       QStringLiteral("Pending worktrees are still being removed. Call "

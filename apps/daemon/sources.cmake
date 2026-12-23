@@ -271,6 +271,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamRules.cpp
     src/teams/TeamRules.h
     src/teams/TeamSteps.cpp
+    src/teams/TeamWorkplaces.cpp
+    src/teams/TeamWorkplaces.h
     src/teams/TeamSteps.h
     src/teams/TeamAgentTasks.cpp
     src/teams/TeamAgentTasks.h
