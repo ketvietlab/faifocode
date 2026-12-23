@@ -194,10 +194,10 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
         return;
     QWidget* holder = tabs->property("captionReserve").value<QWidget*>();
     if (holder == nullptr) {
-        if (room <= 0)
-            return;
         // The corner keeps its own actions; the holder adds the room after them.
         QWidget* corner = tabs->cornerWidget(Qt::TopRightCorner);
+        if (room <= 0 && corner == nullptr)
+            return;
         holder = new TabRowEnd(tabs);
         holder->setObjectName(QStringLiteral("captionReserve"));
         auto* layout = new QHBoxLayout(holder);
@@ -214,14 +214,17 @@ void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
         watchForDrag(tabs->tabBar());
         watchForDrag(tabs);
     }
-    const int height = room > 0 ? TitleBand::bandHeight(faifo::Appearance::instance().zoom()) : 0;
+    const int band = room > 0 ? TitleBand::bandHeight(faifo::Appearance::instance().zoom()) : 0;
+    // QTabWidget puts a corner at the row's bottom at its own height: the holder is as tall as
+    // the row, below the band too, so its actions sit in the row's middle.
+    const int height = band > 0 ? band : tabs->tabBar()->sizeHint().height();
     const QMargins margins(0, 0, room, 0);
     if (holder->layout()->contentsMargins() == margins && holder->minimumHeight() == height &&
-        tabs->tabBar()->minimumHeight() == height)
+        tabs->tabBar()->minimumHeight() == band)
         return;
     holder->layout()->setContentsMargins(margins);
     holder->setMinimumHeight(height);
-    tabs->tabBar()->setMinimumHeight(height);
+    tabs->tabBar()->setMinimumHeight(band);
     // QTabWidget lays out its corner and tab bar again only when told its hints changed. It
     // hides the corner it replaces even when that is the holder itself.
     tabs->setCornerWidget(holder, Qt::TopRightCorner);

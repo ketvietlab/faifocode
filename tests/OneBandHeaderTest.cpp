@@ -385,7 +385,14 @@ class OneBandHeaderTest final : public QObject {
             // In the middle of its row. With the sidebar shown the row is the band, so it is
             // clear of the window buttons; without it the row is under the band.
             const QRect row = inWindow(tabs->tabBar());
-            QVERIFY(qAbs(inWindow(add).center().y() - row.center().y()) <= 2);
+            const QByteArray where = QStringLiteral("round %1, add %2+%3, row %4+%5")
+                                         .arg(round)
+                                         .arg(inWindow(add).top())
+                                         .arg(inWindow(add).height())
+                                         .arg(row.top())
+                                         .arg(row.height())
+                                         .toUtf8();
+            QVERIFY2(qAbs(inWindow(add).center().y() - row.center().y()) <= 2, where);
             QVERIFY(inWindow(add).bottom() <= row.bottom());
             if (toggle->text() == QStringLiteral("Hide Sidebar")) {
                 QCOMPARE(row.top(), 0);
