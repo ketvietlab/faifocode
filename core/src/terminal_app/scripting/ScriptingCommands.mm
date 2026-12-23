@@ -76,7 +76,7 @@ id answer(NSScriptCommand* command, id result, const ScriptError& error) {
         return answer(self, opened == nullptr ? nil : tabOf(opened), error);
     }
     TerminalWindow* window =
-        [chosen isKindOfClass:FaifoTermWindow.class] ? [chosen window] : nullptr;
+        [chosen isKindOfClass:FaifoTermWindow.class] ? ((FaifoTermWindow*)chosen).window : nullptr;
     TerminalPaneArea* tab =
         window == nullptr ? nullptr : scripting->createTab(*window, startOf(self), error);
     return answer(

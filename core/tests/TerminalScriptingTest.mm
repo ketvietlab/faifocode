@@ -32,7 +32,7 @@ namespace {
 
 QString textOf(NSAppleEventDescriptor* value) {
     if (value.descriptorType != typeAEList)
-        return QString::fromNSString(value.stringValue ?: @"");
+        return QString::fromNSString(value.stringValue);
     QStringList items;
     for (NSInteger index = 1; index <= value.numberOfItems; ++index)
         items.append(textOf([value descriptorAtIndex:index]));
@@ -54,7 +54,7 @@ QString script(const QString& lines) {
             return textOf(answer);
         return QStringLiteral("error %1: %2")
             .arg([error[NSAppleScriptErrorNumber] intValue])
-            .arg(QString::fromNSString(error[NSAppleScriptErrorMessage] ?: @""));
+            .arg(QString::fromNSString(error[NSAppleScriptErrorMessage]));
     }
 }
 
