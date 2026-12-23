@@ -335,8 +335,15 @@ void MainWindow::createActions() {
     editMenu->addSeparator();
     auto* settingsAction = editMenu->addAction(QStringLiteral("Settings…"));
     settingsAction->setMenuRole(QAction::PreferencesRole);
+    settingsAction->setObjectName(QStringLiteral("settingsAction"));
     settingsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
     connect(settingsAction, &QAction::triggered, this, &MainWindow::showSettings);
+    // The sidebar's user menu names the same keys, also after they change.
+    const auto nameKeys = [this, settingsAction] {
+        activityBar_->setSettingsShortcut(settingsAction->shortcut());
+    };
+    connect(settingsAction, &QAction::changed, activityBar_, nameKeys);
+    nameKeys();
     // ApplicationSpecificRole moves this into the macOS application menu, under About.
     auto* updatesAction = editMenu->addAction(QStringLiteral("Check for Updates…"));
     updatesAction->setObjectName(QStringLiteral("checkForUpdatesAction"));
@@ -607,6 +614,7 @@ void MainWindow::createActions() {
     fullScreenAction_->setShortcut(QKeySequence::FullScreen);
     connect(fullScreenAction_, &QAction::toggled, this, &MainWindow::setFullScreen);
     distractionFreeAction_ = viewMenu->addAction(QStringLiteral("Distraction-Free Mode"));
+    distractionFreeAction_->setObjectName(QStringLiteral("distractionFreeAction"));
     distractionFreeAction_->setCheckable(true);
     distractionFreeAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+K, Z")));
     connect(distractionFreeAction_, &QAction::toggled, this, &MainWindow::setDistractionFree);

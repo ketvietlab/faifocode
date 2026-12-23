@@ -76,8 +76,7 @@ class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
 class TitleBand;
-class AppMenu;
-class WindowsTitleBar;
+class OneBandHeader;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -737,8 +736,8 @@ class MainWindow final : public QMainWindow {
     // stands in for the title bar.
     TitleBand* productBand_{nullptr};
     // Both null outside the Windows layout.
-    WindowsTitleBar* windowsTitleBar_{nullptr};
-    AppMenu* appMenu_{nullptr};
+    // Set in the menu layout only.
+    OneBandHeader* header_{nullptr};
     // Each conversation's view other than Chat, by conversationViewKey(), for this session.
     QHash<QString, conversation_view::View> conversationViews_;
     QString conversationViewKey_;

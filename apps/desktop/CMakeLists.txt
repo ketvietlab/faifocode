@@ -41,6 +41,8 @@ add_library(faifocode_desktop_support STATIC
     src/ui/AppMenu.h
     src/ui/CaptionButtons.cpp
     src/ui/CaptionButtons.h
+    src/ui/OneBandHeader.cpp
+    src/ui/OneBandHeader.h
     src/ui/WindowsTitleBar.cpp
     src/ui/WindowsTitleBar.h
     src/remote/RemoteControlView.cpp

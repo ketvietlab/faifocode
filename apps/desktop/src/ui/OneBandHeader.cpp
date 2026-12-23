@@ -1,0 +1,209 @@
+#include "ui/OneBandHeader.h"
+
+#include "agent/AgentWorkspaceView.h"
+#include "ui/AppMenu.h"
+#include "ui/MacTitleBar.h"
+#include "ui/TitleBand.h"
+#include "ui/WindowsTitleBar.h"
+
+#include "FaifoAppearance.h"
+
+#include <QApplication>
+#include <QHBoxLayout>
+#include <QMainWindow>
+#include <QMouseEvent>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QTimer>
+#include <QWindow>
+
+namespace faifocode {
+namespace {
+std::optional<HeaderStyle> chosenStyle;
+
+// The only place that asks which platform this is; everything else reads style().
+HeaderStyle platformStyle() {
+    if (WindowsTitleBar::available())
+        return HeaderStyle::MenuBand;
+    return mac_title_bar::supported() ? HeaderStyle::MacBand : HeaderStyle::System;
+}
+
+// The empty space of a tab row moves the window, as the rest of the band does.
+class TabRowDrag final : public QObject {
+  public:
+    TabRowDrag(const OneBandHeader* header, QObject* parent) : QObject(parent), header_(header) {}
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget == nullptr)
+            return false;
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick: {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            pressing_ = false;
+            if (mouse->button() != Qt::LeftButton ||
+                !header_->isDragArea(widget->mapTo(widget->window(), mouse->position().toPoint())))
+                return false;
+            if (event->type() == QEvent::MouseButtonDblClick) {
+                OneBandHeader::toggleMaximized(widget->window()->windowHandle());
+                return true;
+            }
+            pressed_ = mouse->position().toPoint();
+            pressing_ = true;
+            return false;
+        }
+        case QEvent::MouseMove: {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            if (pressing_ && (mouse->position().toPoint() - pressed_).manhattanLength() >=
+                                 QApplication::startDragDistance()) {
+                pressing_ = false;
+                if (QWindow* handle = widget->window()->windowHandle())
+                    handle->startSystemMove();
+                return true;
+            }
+            return false;
+        }
+        case QEvent::MouseButtonRelease:
+            pressing_ = false;
+            return false;
+        default:
+            return false;
+        }
+    }
+
+  private:
+    const OneBandHeader* header_;
+    QPoint pressed_;
+    bool pressing_{false};
+};
+} // namespace
+
+HeaderStyle OneBandHeader::style() {
+    return chosenStyle.has_value() ? *chosenStyle : platformStyle();
+}
+
+void OneBandHeader::setStyle(const std::optional<HeaderStyle> style) { chosenStyle = style; }
+
+void OneBandHeader::toggleMaximized(QWindow* window) {
+    if (window == nullptr)
+        return;
+    if (window->windowStates().testFlag(Qt::WindowMaximized))
+        window->showNormal();
+    else
+        window->showMaximized();
+}
+
+OneBandHeader::OneBandHeader(QMainWindow* window)
+    : QObject(window), window_(window), appMenu_(new AppMenu(window)) {
+    qApp->installEventFilter(this);
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            [this] { schedule(); });
+}
+
+void OneBandHeader::setButtonsRoom(const int left, const int right) {
+    if (left == leftRoom_ && right == rightRoom_)
+        return;
+    leftRoom_ = left;
+    rightRoom_ = right;
+    // The bands and the sidebar place their controls after the buttons at the left.
+    TitleBand::setWindowButtonsRight(left);
+    emit roomChanged();
+    schedule();
+}
+
+int OneBandHeader::leftRoom() const { return window_->isFullScreen() ? 0 : leftRoom_; }
+
+int OneBandHeader::rightRoom() const { return window_->isFullScreen() ? 0 : rightRoom_; }
+
+bool OneBandHeader::isDragArea(const QPoint& position) const {
+    const int height = TitleBand::bandHeight(faifo::Appearance::instance().zoom());
+    if (position.y() < 0 || position.y() >= height || position.x() < leftRoom() ||
+        position.x() >= window_->width() - rightRoom())
+        return false;
+    const QWidget* hit = window_->childAt(position);
+    if (hit == nullptr || qobject_cast<const TitleBand*>(hit) != nullptr ||
+        hit->objectName() == QStringLiteral("captionReserve"))
+        return true;
+    if (const auto* bar = qobject_cast<const QTabBar*>(hit))
+        return bar->tabAt(bar->mapFrom(window_, position)) < 0;
+    // A tab widget's own area: only its top row, not the pane below it.
+    if (const auto* tabs = qobject_cast<const QTabWidget*>(hit))
+        return tabs->mapFrom(window_, position).y() < tabs->tabBar()->geometry().bottom();
+    // A conversation header is QML in a window of its own: its view answers for its items.
+    for (const auto* view : window_->findChildren<AgentWorkspaceView*>()) {
+        if (view->headerDragAreaAt(position))
+            return true;
+    }
+    return false;
+}
+
+void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
+    if (tabs == nullptr)
+        return;
+    QWidget* holder = tabs->property("captionReserve").value<QWidget*>();
+    if (holder == nullptr) {
+        if (room <= 0)
+            return;
+        // The corner keeps its own actions; the holder adds the room after them.
+        QWidget* corner = tabs->cornerWidget(Qt::TopRightCorner);
+        holder = new QWidget(tabs);
+        holder->setObjectName(QStringLiteral("captionReserve"));
+        auto* layout = new QHBoxLayout(holder);
+        layout->setSpacing(0);
+        layout->setContentsMargins(0, 0, 0, 0);
+        if (corner != nullptr) {
+            layout->addWidget(corner, 0, Qt::AlignVCenter);
+            corner->show();
+        }
+        tabs->setCornerWidget(holder, Qt::TopRightCorner);
+        holder->show();
+        tabs->setProperty("captionReserve", QVariant::fromValue(holder));
+        auto* drag = new TabRowDrag(this, holder);
+        holder->installEventFilter(drag);
+        tabs->tabBar()->installEventFilter(drag);
+        tabs->installEventFilter(drag);
+    }
+    const int height = room > 0 ? TitleBand::bandHeight(faifo::Appearance::instance().zoom()) : 0;
+    const QMargins margins(0, 0, room, 0);
+    if (holder->layout()->contentsMargins() == margins && holder->minimumHeight() == height &&
+        tabs->tabBar()->minimumHeight() == height)
+        return;
+    holder->layout()->setContentsMargins(margins);
+    holder->setMinimumHeight(height);
+    tabs->tabBar()->setMinimumHeight(height);
+    // QTabWidget lays out its corner and tab bar again only when told its hints changed.
+    tabs->setCornerWidget(holder, Qt::TopRightCorner);
+}
+
+void OneBandHeader::schedule() {
+    if (scheduled_)
+        return;
+    scheduled_ = true;
+    QTimer::singleShot(0, this, [this] {
+        scheduled_ = false;
+        emit changed();
+    });
+}
+
+bool OneBandHeader::eventFilter(QObject* watched, QEvent* event) {
+    switch (event->type()) {
+    case QEvent::Show:
+    case QEvent::Hide:
+    case QEvent::Resize:
+    case QEvent::WindowStateChange: {
+        const auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget != nullptr && widget->window() == window_ &&
+            (buttons_ == nullptr || (widget != buttons_ && !buttons_->isAncestorOf(widget)))) {
+            schedule();
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+} // namespace faifocode

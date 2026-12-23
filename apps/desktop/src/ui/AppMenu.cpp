@@ -29,7 +29,8 @@ QMenu* AppMenu::menu() const { return menu_; }
 
 void AppMenu::open() {
     const qreal zoom = faifo::Appearance::instance().zoom();
-    open(QPoint(qRound(faifo::Appearance::scale(8, zoom)), TitleBand::bandHeight(zoom)));
+    const qreal room = window_->isFullScreen() ? 0 : TitleBand::windowButtonsRight();
+    open(QPoint(qRound(TitleBand::toggleLeft(zoom, room)), TitleBand::bandHeight(zoom)));
 }
 
 void AppMenu::open(const QPoint& position) {

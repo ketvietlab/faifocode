@@ -1,17 +1,13 @@
 #include "ui/WindowsTitleBar.h"
 
 #include "ui/CaptionButtons.h"
+#include "ui/OneBandHeader.h"
 #include "ui/TitleBand.h"
 
 #include "FaifoAppearance.h"
 
 #include <QApplication>
-#include <QHBoxLayout>
 #include <QMainWindow>
-#include <QMouseEvent>
-#include <QTabBar>
-#include <QTabWidget>
-#include <QTimer>
 #include <QWindow>
 
 #ifdef Q_OS_WIN
@@ -20,97 +16,25 @@
 #endif
 
 namespace faifocode {
-namespace {
-bool forced = false;
 
-// The empty space of a tab row moves the window, as the rest of the band does.
-class TabRowDrag final : public QObject {
-  public:
-    explicit TabRowDrag(QObject* parent) : QObject(parent) {}
-
-  protected:
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        auto* widget = qobject_cast<QWidget*>(watched);
-        if (widget == nullptr)
-            return false;
-        switch (event->type()) {
-        case QEvent::MouseButtonPress:
-        case QEvent::MouseButtonDblClick: {
-            auto* mouse = static_cast<QMouseEvent*>(event);
-            pressing_ = false;
-            if (mouse->button() != Qt::LeftButton || !empty(widget, mouse->position().toPoint()))
-                return false;
-            if (event->type() == QEvent::MouseButtonDblClick) {
-                WindowsTitleBar::toggleMaximized(widget->window()->windowHandle());
-                return true;
-            }
-            pressed_ = mouse->position().toPoint();
-            pressing_ = true;
-            return false;
-        }
-        case QEvent::MouseMove: {
-            auto* mouse = static_cast<QMouseEvent*>(event);
-            if (pressing_ && (mouse->position().toPoint() - pressed_).manhattanLength() >=
-                                 QApplication::startDragDistance()) {
-                pressing_ = false;
-                if (QWindow* handle = widget->window()->windowHandle())
-                    handle->startSystemMove();
-                return true;
-            }
-            return false;
-        }
-        case QEvent::MouseButtonRelease:
-            pressing_ = false;
-            return false;
-        default:
-            return false;
-        }
-    }
-
-  private:
-    [[nodiscard]] static bool empty(QWidget* widget, const QPoint& position) {
-        if (const auto* bar = qobject_cast<QTabBar*>(widget))
-            return bar->tabAt(position) < 0 && widget->childAt(position) == nullptr;
-        // A tab widget's own area: only its top row, not the pane below it.
-        if (const auto* tabs = qobject_cast<QTabWidget*>(widget))
-            return position.y() < tabs->tabBar()->geometry().bottom() &&
-                   widget->childAt(position) == nullptr;
-        return widget->childAt(position) == nullptr;
-    }
-
-    QPoint pressed_;
-    bool pressing_{false};
-};
-} // namespace
-
-bool WindowsTitleBar::wanted() {
+bool WindowsTitleBar::available() {
 #ifdef Q_OS_WIN
-    if (QGuiApplication::platformName() == QStringLiteral("windows"))
-        return true;
+    return QGuiApplication::platformName() == QStringLiteral("windows");
+#else
+    return false;
 #endif
-    return forced;
 }
 
-void WindowsTitleBar::setForced(const bool value) { forced = value; }
-
-void WindowsTitleBar::toggleMaximized(QWindow* window) {
-    if (window == nullptr)
-        return;
-    if (window->windowStates().testFlag(Qt::WindowMaximized))
-        window->showNormal();
-    else
-        window->showMaximized();
-}
-
-WindowsTitleBar::WindowsTitleBar(QMainWindow* window)
+WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
     : QObject(window), window_(window), buttons_(new CaptionButtons(window)) {
+    header->setButtonsWidget(buttons_);
     window_->setWindowFlags(window_->windowFlags() | Qt::ExpandedClientAreaHint |
                             Qt::NoTitleBarBackgroundHint);
     window_->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
     connect(buttons_->minimizeButton(), &QAbstractButton::clicked, window_,
             &QWidget::showMinimized);
     connect(buttons_->maximizeButton(), &QAbstractButton::clicked, this,
-            [this] { toggleMaximized(window_->windowHandle()); });
+            [this] { OneBandHeader::toggleMaximized(window_->windowHandle()); });
     connect(buttons_->closeButton(), &QAbstractButton::clicked, window_, &QWidget::close);
 #ifdef Q_OS_WIN
     if (QGuiApplication::platformName() == QStringLiteral("windows")) {
@@ -127,65 +51,14 @@ WindowsTitleBar::WindowsTitleBar(QMainWindow* window)
         qApp->installNativeEventFilter(this);
     }
 #endif
-    qApp->installEventFilter(this);
-    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
-            [this] { schedule(); });
+    // The buttons sit at the right and follow what is shown, the window's size and the zoom.
+    const auto takeRoom = [header] {
+        header->setButtonsRoom(0, CaptionButtons::widthFor(faifo::Appearance::instance().zoom()));
+    };
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, takeRoom);
+    connect(header, &OneBandHeader::changed, this, [this] { place(); });
+    takeRoom();
     place();
-}
-
-int WindowsTitleBar::reserved() const {
-    return window_->isFullScreen() ? 0
-                                   : CaptionButtons::widthFor(faifo::Appearance::instance().zoom());
-}
-
-void WindowsTitleBar::reserveTabRow(QTabWidget* tabs, const int reserved) {
-    if (tabs == nullptr)
-        return;
-    QWidget* holder = tabs->property("captionReserve").value<QWidget*>();
-    if (holder == nullptr) {
-        if (reserved <= 0)
-            return;
-        // The corner keeps its own actions; the holder adds the room after them.
-        QWidget* corner = tabs->cornerWidget(Qt::TopRightCorner);
-        holder = new QWidget(tabs);
-        holder->setObjectName(QStringLiteral("captionReserve"));
-        auto* layout = new QHBoxLayout(holder);
-        layout->setSpacing(0);
-        layout->setContentsMargins(0, 0, 0, 0);
-        if (corner != nullptr) {
-            layout->addWidget(corner, 0, Qt::AlignVCenter);
-            corner->show();
-        }
-        tabs->setCornerWidget(holder, Qt::TopRightCorner);
-        holder->show();
-        tabs->setProperty("captionReserve", QVariant::fromValue(holder));
-        auto* drag = new TabRowDrag(holder);
-        holder->installEventFilter(drag);
-        tabs->tabBar()->installEventFilter(drag);
-        tabs->installEventFilter(drag);
-    }
-    const int height =
-        reserved > 0 ? TitleBand::bandHeight(faifo::Appearance::instance().zoom()) : 0;
-    const QMargins margins(0, 0, reserved, 0);
-    if (holder->layout()->contentsMargins() == margins && holder->minimumHeight() == height &&
-        tabs->tabBar()->minimumHeight() == height)
-        return;
-    holder->layout()->setContentsMargins(margins);
-    holder->setMinimumHeight(height);
-    tabs->tabBar()->setMinimumHeight(height);
-    // QTabWidget lays out its corner and tab bar again only when told its hints changed.
-    tabs->setCornerWidget(holder, Qt::TopRightCorner);
-}
-
-void WindowsTitleBar::schedule() {
-    if (scheduled_)
-        return;
-    scheduled_ = true;
-    QTimer::singleShot(0, this, [this] {
-        scheduled_ = false;
-        emit layoutChanged();
-        place();
-    });
 }
 
 void WindowsTitleBar::place() {
@@ -204,25 +77,6 @@ void WindowsTitleBar::place() {
             ShowWindow(overlay, SW_HIDE);
     }
 #endif
-}
-
-bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
-    switch (event->type()) {
-    case QEvent::Show:
-    case QEvent::Hide:
-    case QEvent::Resize:
-    case QEvent::WindowStateChange: {
-        const auto* widget = qobject_cast<QWidget*>(watched);
-        if (widget != nullptr && widget->window() == window_ && widget != buttons_ &&
-            !buttons_->isAncestorOf(widget)) {
-            schedule();
-        }
-        break;
-    }
-    default:
-        break;
-    }
-    return QObject::eventFilter(watched, event);
 }
 
 #ifdef Q_OS_WIN
@@ -333,7 +187,7 @@ bool WindowsTitleBar::nativeEventFilter(const QByteArray&, void* message, qintpt
         if (msg->wParam != HTMAXBUTTON)
             return false;
         setHover(false, false);
-        toggleMaximized(window_->windowHandle());
+        OneBandHeader::toggleMaximized(window_->windowHandle());
         return answer(0);
     case WM_SYSCOMMAND:
         // Alt on its own opens the app menu; without this Windows enters its own menu mode.

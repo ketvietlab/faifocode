@@ -2,7 +2,7 @@
 
 #include "ui/CaptionButtons.h"
 #include "ui/MacTitleBar.h"
-#include "ui/WindowsTitleBar.h"
+#include "ui/OneBandHeader.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
@@ -17,14 +17,12 @@
 namespace faifocode {
 namespace {
 qreal buttonsRight = 0;
-bool windowsBand = false;
+bool menuLayout = false;
 } // namespace
 
-void TitleBand::setWindowsLayout(const bool enabled) { windowsBand = enabled; }
+void TitleBand::setMenuLayout(const bool enabled) { menuLayout = enabled; }
 
-bool TitleBand::windowsLayout() { return windowsBand; }
-
-bool TitleBand::movable() { return buttonsRight > 0 || windowsBand; }
+bool TitleBand::movable() { return buttonsRight > 0 || menuLayout; }
 
 void TitleBand::setWindowButtonsRight(const qreal points) { buttonsRight = qMax<qreal>(0, points); }
 
@@ -53,7 +51,7 @@ void TitleBand::setWindowButtonsShown(const bool shown) {
 qreal TitleBand::toggleX() const {
     const qreal zoom = faifo::Appearance::instance().zoom();
     const qreal x = toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0);
-    if (!windowsBand)
+    if (!menuLayout)
         return x;
     return x + menu_->sizeHint().width() + qRound(faifo::Appearance::scale(2, zoom));
 }
@@ -85,11 +83,18 @@ TitleBand::TitleBand(const Surface surface, QWidget* parent)
     toggle_->setObjectName(QStringLiteral("sidebarToggle"));
     connect(toggle_, &QAbstractButton::clicked, this, &TitleBand::sidebarToggleClicked);
     menu_->setObjectName(QStringLiteral("appMenuButton"));
+    // Reached with Tab; a click leaves the keyboard where it was, so Esc returns there.
+    menu_->setFocusPolicy(Qt::TabFocus);
     connect(menu_, &QAbstractButton::clicked, this, &TitleBand::menuRequested);
     auto& appearance = faifo::Appearance::instance();
     connect(&appearance, &faifo::Appearance::zoomChanged, this, [this] { relayout(); });
     connect(&appearance, &faifo::Appearance::themeChanged, this, [this] { update(); });
     relayout();
+}
+
+void TitleBand::refresh() {
+    relayout();
+    emit toggleMoved();
 }
 
 void TitleBand::setSidebarOpen(const bool open) {
@@ -105,8 +110,9 @@ void TitleBand::relayout() {
     toggle_->move(qRound(toggleX()) - origin, (height() - toggle_->height()) / 2);
     toggle_->setVisible(leadingControls_);
     menu_->resize(menu_->sizeHint());
-    menu_->move(qRound(toggleLeft(zoom, 0)) - origin, (height() - menu_->height()) / 2);
-    menu_->setVisible(windowsBand && leadingControls_);
+    menu_->move(qRound(toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0)) - origin,
+                (height() - menu_->height()) / 2);
+    menu_->setVisible(menuLayout && leadingControls_);
     if (trailing_ != nullptr) {
         trailing_->resize(trailing_->sizeHint());
         trailing_->move(width() - qRound(faifo::Appearance::scale(trailingMargin_, zoom)) -
@@ -148,8 +154,8 @@ void TitleBand::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void TitleBand::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && windowsBand)
-        WindowsTitleBar::toggleMaximized(window()->windowHandle());
+    if (event->button() == Qt::LeftButton && menuLayout)
+        OneBandHeader::toggleMaximized(window()->windowHandle());
     else if (event->button() == Qt::LeftButton && buttonsRight > 0)
         mac_title_bar::doubleClicked(window()->windowHandle());
     QWidget::mouseDoubleClickEvent(event);

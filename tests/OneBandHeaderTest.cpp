@@ -1,0 +1,362 @@
+#include "ui/OneBandHeader.h"
+#include "SidebarDestinations.h"
+#include "TitleBandTestSupport.h"
+#include "ui/AppMenu.h"
+#include "ui/Theme.h"
+#include "workspace/ActivityBar.h"
+
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
+
+#include <QAction>
+#include <QMenu>
+#include <QMenuBar>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace faifocode;
+using namespace title_band_test;
+
+namespace {
+QAction* action(const MainWindow& window, const char* name) {
+    return window.findChild<QAction*>(QString::fromLatin1(name));
+}
+
+QRect itemRect(const MainWindow& window, const char* name) {
+    for (const auto& control : headerControls(window)) {
+        if (control.name == QString::fromLatin1(name))
+            return control.rect;
+    }
+    return {};
+}
+
+int bandHeight() { return TitleBand::bandHeight(faifo::Appearance::instance().zoom()); }
+
+// The points of the band's middle line where isDragArea() is not what the controls say.
+QString dragMismatches(const MainWindow& window, const OneBandHeader& header) {
+    const QList<Control> found = controls(window);
+    const int y = bandHeight() / 2;
+    QStringList wrong;
+    for (int x = 1; x < window.width(); x += 4) {
+        const QPoint point(x, y);
+        QString control;
+        for (const auto& each : found) {
+            if (each.rect.contains(point))
+                control = each.name;
+        }
+        const bool underWindowButtons =
+            x < header.leftRoom() || x >= window.width() - header.rightRoom();
+        if (header.isDragArea(point) != (control.isEmpty() && !underWindowButtons))
+            wrong.append(QStringLiteral("%1 %2").arg(x).arg(control));
+    }
+    return wrong.join(QStringLiteral(", "));
+}
+
+// Controls of the band whose clicks land elsewhere somewhere on their area.
+QString coveredControls(const MainWindow& window) {
+    QStringList covered;
+    for (const auto* button : window.findChildren<QAbstractButton*>()) {
+        if (!button->isVisible() || !button->isEnabled() || button->window() != &window)
+            continue;
+        const QRect rect = inWindow(button);
+        if (rect.bottom() >= bandHeight() || shownInWindow(button) != rect)
+            continue;
+        const QRect inner = rect.adjusted(2, 2, -2, -2);
+        for (const QPoint& point : {inner.topLeft(), inner.topRight(), inner.center(),
+                                    inner.bottomLeft(), inner.bottomRight()}) {
+            const QWidget* hit = window.childAt(point);
+            if (hit != button && (hit == nullptr || !button->isAncestorOf(hit))) {
+                covered.append(button->objectName().isEmpty() ? button->text()
+                                                              : button->objectName());
+                break;
+            }
+        }
+    }
+    return covered.join(QStringLiteral(", "));
+}
+} // namespace
+
+// The parts of the one-band header that any platform shares. The menu layout is chosen at
+// run time here, so this runs on macOS and Linux as it does on Windows.
+class OneBandHeaderTest final : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir settings_, repository_;
+
+    // Shows the screen a data row names; false when it could not be opened.
+    static bool openScreen(MainWindow& window, const QString& screen) {
+        const auto trigger = [&window](const char* name) {
+            QAction* each = action(window, name);
+            if (each == nullptr || !each->isEnabled())
+                return false;
+            each->trigger();
+            return true;
+        };
+        if (screen == QStringLiteral("explorer"))
+            return true;
+        if (screen == QStringLiteral("atlas"))
+            return trigger("newAtlasTabAction") && trigger("newAtlasTabAction");
+        if (screen == QStringLiteral("connections"))
+            return trigger("connectionsAction");
+        if (screen == QStringLiteral("attention"))
+            return trigger("attentionAction");
+        if (screen == QStringLiteral("settings"))
+            return trigger("settingsAction");
+        if (screen == QStringLiteral("source control"))
+            return trigger("sourceControlAction");
+        if (screen == QStringLiteral("distraction-free")) {
+            auto* each = window.findChild<QAction*>(QStringLiteral("distractionFreeAction"));
+            if (each == nullptr)
+                return false;
+            each->trigger();
+            return true;
+        }
+        if (!sidebar_destinations::openAgentWorkspace(window))
+            return false;
+        if (screen == QStringLiteral("conversation"))
+            return true;
+        if (screen == QStringLiteral("editor view"))
+            return trigger("editorViewAction");
+        if (screen == QStringLiteral("git view"))
+            return trigger("gitViewAction");
+        if (screen == QStringLiteral("compact"))
+            return trigger("compactConversationWindowAction");
+        return false;
+    }
+
+    static void settle() { QTest::qWait(50); }
+
+  private slots:
+    void initTestCase() {
+        QVERIFY(settings_.isValid() && repository_.isValid());
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeOneBandHeaderTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                settings_.filePath("worktrees.sqlite").toUtf8());
+    }
+    void init() {
+        QSettings().clear();
+        OneBandHeader::setStyle(HeaderStyle::MenuBand);
+    }
+    void cleanupTestCase() {
+        OneBandHeader::setStyle(std::nullopt);
+        TitleBand::setMenuLayout(false);
+        TitleBand::setWindowButtonsRight(0);
+    }
+
+    void systemStyleBringsBackTheTitleBarAndMenuBar() {
+        OneBandHeader::setStyle(HeaderStyle::System);
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(!window.windowFlags().testAnyFlags(Qt::ExpandedClientAreaHint |
+                                                   Qt::NoTitleBarBackgroundHint));
+        QTRY_VERIFY(window.menuBar()->isNativeMenuBar() || window.menuBar()->height() > 0);
+        QVERIFY(window.menuBar()->styleSheet().isEmpty());
+        QVERIFY(window.findChild<OneBandHeader*>() == nullptr);
+        QVERIFY(window.findChild<AppMenu*>() == nullptr);
+        QVERIFY(captions(window) == nullptr);
+        QVERIFY(!window.findChild<ActivityBar*>()->titleBand()->menuButton()->isVisible());
+    }
+
+    void roomAtEitherEndMovesTheControlsWhileOpen() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1200, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* header = window.findChild<OneBandHeader*>();
+        auto* sidebar = window.findChild<ActivityBar*>();
+        QVERIFY(header && sidebar);
+        TitleBand* band = sidebar->titleBand();
+        QAction* toggle = action(window, "toggleSidebarAction");
+        QVERIFY(toggle);
+
+        // Buttons at the left: ☰ and the sidebar toggle start after them.
+        header->setButtonsRoom(120, 0);
+        QTRY_VERIFY(inWindow(band->menuButton()).left() >= 120);
+        QVERIFY(inWindow(band->sidebarToggle()).left() > inWindow(band->menuButton()).right());
+        QTRY_VERIFY(inWindow(band->sidebarToggle()).right() < sidebar->width());
+        toggle->trigger();
+        QTRY_VERIFY(productBand(window)->menuButton()->isVisible());
+        QTRY_VERIFY(inWindow(productBand(window)->menuButton()).left() >= 120);
+
+        toggle->trigger();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        QTRY_VERIFY(headerItem(window, "agentWorkspaceHeader"));
+        toggle->trigger();
+        QTRY_VERIFY(itemRect(window, "headerMenuButton").left() >= 120);
+        QVERIFY(itemRect(window, "headerSidebarToggle").left() >
+                itemRect(window, "headerMenuButton").right());
+
+        // Moved to the right while open: the header's left is free again and its right is kept.
+        header->setButtonsRoom(0, 150);
+        QTRY_VERIFY(itemRect(window, "headerMenuButton").left() < 20);
+        QQuickItem* conversation = headerItem(window, "agentWorkspaceHeader");
+        QTRY_COMPARE(conversation->property("trailing").toInt(), 150);
+        QTRY_COMPARE(controlsIn(window, QRect(window.width() - 150, 0, 150, bandHeight())),
+                     QString());
+    }
+
+    void dragAreaIsTheEmptyBand_data() {
+        QTest::addColumn<QString>("screen");
+        QTest::addColumn<bool>("sidebar");
+        for (const char* screen : {"explorer", "conversation", "editor view", "git view", "atlas",
+                                   "connections", "attention", "settings"}) {
+            QTest::newRow(screen) << QString::fromLatin1(screen) << true;
+            QTest::addRow("%s, sidebar hidden", screen) << QString::fromLatin1(screen) << false;
+        }
+    }
+
+    void dragAreaIsTheEmptyBand() {
+        QFETCH(QString, screen);
+        QFETCH(bool, sidebar);
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1200, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(openScreen(window, screen));
+        if (!sidebar)
+            action(window, "toggleSidebarAction")->trigger();
+        settle();
+        auto* header = window.findChild<OneBandHeader*>();
+        QVERIFY(header);
+        QTRY_COMPARE(dragMismatches(window, *header), QString());
+        QVERIFY(!header->isDragArea({window.width() / 2, bandHeight() + 4}));
+        QVERIFY(!header->isDragArea({window.width() - 5, bandHeight() / 2}));
+    }
+
+    void doubleClickOnEmptyBandMaximizesAndRestores() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1100, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        TitleBand* band = productBand(window);
+        QTRY_VERIFY(band->isVisible());
+        const auto doubleClick = [band] {
+            QTest::mouseDClick(band, Qt::LeftButton, {}, {band->width() / 2, band->height() / 2});
+        };
+        doubleClick();
+        QTRY_VERIFY(window.isMaximized());
+        doubleClick();
+        QTRY_VERIFY(!window.isMaximized());
+
+        QVERIFY(openScreen(window, QStringLiteral("atlas")));
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("atlasWorkspaceTabs"));
+        QVERIFY(tabs);
+        QTRY_VERIFY(tabs->isVisible());
+        settle();
+        QTabBar* bar = tabs->tabBar();
+        const QPoint after(bar->tabRect(bar->count() - 1).right() + 40, bar->height() / 2);
+        QVERIFY(bar->rect().contains(after));
+        QTest::mouseDClick(bar, Qt::LeftButton, {}, after);
+        QTRY_VERIFY(window.isMaximized());
+    }
+
+    void noControlSitsUnderTheWindowButtons_data() {
+        QTest::addColumn<QString>("screen");
+        QTest::addColumn<int>("zoom");
+        for (const char* screen :
+             {"explorer", "conversation", "editor view", "git view", "atlas", "connections",
+              "attention", "settings", "source control", "compact", "distraction-free"}) {
+            for (const int zoom : {90, 100, 110, 125})
+                QTest::addRow("%s at %d%%", screen, zoom) << QString::fromLatin1(screen) << zoom;
+        }
+    }
+
+    // At the narrowest window, with the sidebar shown and then hidden.
+    void noControlSitsUnderTheWindowButtons() {
+        QFETCH(QString, screen);
+        QFETCH(int, zoom);
+        ThemeManager theme(*qApp);
+        theme.setInterfaceScale(14, zoom);
+        const auto reset = qScopeGuard([&theme] { theme.setInterfaceScale(14, 100); });
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(window.minimumWidth(), 600);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(openScreen(window, screen));
+        for (int round = 0; round < 2; ++round) {
+            settle();
+            QTRY_COMPARE(underButtons(window), QString());
+            QTRY_COMPARE(coveredControls(window), QString());
+            QAction* toggle = action(window, "toggleSidebarAction");
+            if (toggle == nullptr || !toggle->isEnabled())
+                break;
+            toggle->trigger();
+        }
+    }
+
+    void fullScreenGivesTheRoomBack() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* header = window.findChild<OneBandHeader*>();
+        QVERIFY(header && header->rightRoom() > 0);
+        window.showFullScreen();
+        QTRY_VERIFY(!captions(window)->isVisible());
+        QCOMPARE(header->rightRoom(), 0);
+        QCOMPARE(window.centralWidget()->mapTo(&window, QPoint()).y(), 0);
+        window.showNormal();
+        QTRY_VERIFY(captions(window)->isVisible());
+        QVERIFY(header->rightRoom() > 0);
+    }
+
+    void windowButtonsFollowTheAppTheme() {
+        ThemeManager theme(*qApp);
+        theme.setMode(ThemeManager::Mode::Light);
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        CaptionButtons* buttons = captions(window);
+        QVERIFY(buttons);
+        // The corner of the minimize button is background, its middle row has the glyph.
+        const auto lightness = [buttons] {
+            return buttons->grab().toImage().pixelColor(1, 1).lightness();
+        };
+        QTRY_VERIFY(lightness() > 180);
+        theme.setMode(ThemeManager::Mode::Dark);
+        QTRY_VERIFY(lightness() < 80);
+        theme.setMode(ThemeManager::Mode::Light);
+        QTRY_VERIFY(lightness() > 180);
+    }
+
+    void userMenuShowsTheSettingsKeysAndTheWholeName() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        auto* entry = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
+        auto* settings = action(window, "settingsAction");
+        auto* account = window.findChild<QAction*>(QStringLiteral("productAccountAction"));
+        QVERIFY(entry && settings && account);
+        const auto shown = [](const QString& keys) {
+            return QStringLiteral("Settings\t") +
+                   QKeySequence(keys).toString(QKeySequence::NativeText);
+        };
+        QCOMPARE(entry->text(), shown(QStringLiteral("Ctrl+,")));
+        settings->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+S")));
+        QCOMPARE(entry->text(), shown(QStringLiteral("Ctrl+Alt+S")));
+        settings->setShortcut({});
+        QCOMPARE(entry->text(), QStringLiteral("Settings"));
+        // A doubled ampersand is the one a menu draws.
+        QCOMPARE(account->text(), QStringLiteral("Account && devices"));
+    }
+};
+
+QTEST_MAIN(OneBandHeaderTest)
+#include "OneBandHeaderTest.moc"

@@ -92,6 +92,8 @@ faifocode_add_gui_test(faifocode_window_chrome_tests WindowChromeTest.cpp)
 target_link_libraries(faifocode_window_chrome_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_windows_title_bar_tests WindowsTitleBarTest.cpp)
 target_link_libraries(faifocode_windows_title_bar_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_one_band_header_tests OneBandHeaderTest.cpp)
+target_link_libraries(faifocode_one_band_header_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 if(WIN32)
     # Window messages need the Windows platform plugin; -platform outranks the offscreen
     # override. The case never shows its window.

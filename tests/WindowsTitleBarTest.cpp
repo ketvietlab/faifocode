@@ -1,9 +1,10 @@
-#include "ui/WindowsTitleBar.h"
 #include "SidebarDestinations.h"
+#include "TitleBandTestSupport.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
 #include "ui/AppMenu.h"
 #include "ui/CaptionButtons.h"
+#include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
@@ -12,6 +13,7 @@
 #include "FaifoButton.h"
 
 #include <QAbstractEventDispatcher>
+#include <QAccessible>
 #include <QAction>
 #include <QMenu>
 #include <QMenuBar>
@@ -36,63 +38,11 @@ QT_END_NAMESPACE
 #endif
 
 using namespace faifocode;
+using namespace title_band_test;
 
 namespace {
-QRect inWindow(const QWidget* widget) {
-    return {widget->mapTo(widget->window(), QPoint()), widget->size()};
-}
-
-// What of a widget can show: its rectangle clipped by every parent below the window.
-QRect shownInWindow(const QWidget* widget) {
-    QRect rect = inWindow(widget);
-    for (const auto* parent = widget->parentWidget(); parent != nullptr && !parent->isWindow();
-         parent = parent->parentWidget())
-        rect &= inWindow(parent);
-    return rect;
-}
-
-CaptionButtons* captions(const MainWindow& window) {
-    return window.findChild<CaptionButtons*>(QStringLiteral("captionButtons"));
-}
-
-TitleBand* productBand(const MainWindow& window) {
-    return window.findChild<TitleBand*>(QStringLiteral("productTitleBand"));
-}
-
 QAction* action(const MainWindow& window, const char* name) {
     return window.findChild<QAction*>(QString::fromLatin1(name));
-}
-
-QQuickItem* headerItem(const MainWindow& window, const char* name) {
-    auto* view = window.findChild<AgentWorkspaceView*>();
-    if (view == nullptr || view->quickView()->rootObject() == nullptr)
-        return nullptr;
-    return view->quickView()->rootObject()->findChild<QQuickItem*>(QString::fromLatin1(name));
-}
-
-// Every visible control of the window that reaches into the area of the window buttons.
-QString underButtons(const MainWindow& window) {
-    const auto* buttons = captions(window);
-    const QRect reserved = inWindow(buttons);
-    QStringList found;
-    for (const auto* widget : window.findChildren<QWidget*>()) {
-        if (!widget->isVisible() || widget == buttons || buttons->isAncestorOf(widget) ||
-            widget->window() != &window)
-            continue;
-        if (const auto* bar = qobject_cast<const QTabBar*>(widget)) {
-            for (int index = 0; index < bar->count(); ++index) {
-                const QRect tab = bar->tabRect(index).translated(inWindow(bar).topLeft());
-                if (tab.intersected(inWindow(bar)).intersects(reserved))
-                    found.append(QStringLiteral("tab %1").arg(bar->tabText(index)));
-            }
-            continue;
-        }
-        if (qobject_cast<const QAbstractButton*>(widget) != nullptr &&
-            shownInWindow(widget).intersects(reserved))
-            found.append(widget->objectName().isEmpty() ? widget->metaObject()->className()
-                                                        : widget->objectName());
-    }
-    return found.join(QStringLiteral(", "));
 }
 
 // Records a menu action's shortcut instead of running it.
@@ -135,15 +85,15 @@ class WindowsTitleBarTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 settings_.filePath("worktrees.sqlite").toUtf8());
-        WindowsTitleBar::setForced(true);
+        OneBandHeader::setStyle(HeaderStyle::MenuBand);
 #ifdef Q_OS_MACOS
         qt_set_sequence_auto_mnemonic(true); // off by default on macOS
 #endif
     }
     void init() { QSettings().clear(); }
     void cleanupTestCase() {
-        WindowsTitleBar::setForced(false);
-        TitleBand::setWindowsLayout(false);
+        OneBandHeader::setStyle(std::nullopt);
+        TitleBand::setMenuLayout(false);
     }
 
     void oneBandHoldsTheMenuButtonAndWindowButtons() {
@@ -244,7 +194,14 @@ class WindowsTitleBarTest final : public QObject {
             QVERIFY(QTest::qWaitForWindowActive(&window));
         };
 
-        window.findChild<ActivityBar*>()->titleBand()->menuButton()->click();
+        auto* button = window.findChild<ActivityBar*>()->titleBand()->menuButton();
+        auto* named = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(named);
+        QCOMPARE(named->text(QAccessible::Name), QStringLiteral("Menu"));
+
+        // A click opens the menu without taking the keyboard, so Esc leaves it where it was.
+        QWidget* before = QApplication::focusWidget();
+        QTest::mouseClick(button, Qt::LeftButton);
         QTRY_VERIFY(appMenu->menu() && appMenu->menu()->isVisible());
         QStringList titles;
         for (const auto* each : appMenu->menu()->actions())
@@ -257,6 +214,7 @@ class WindowsTitleBarTest final : public QObject {
         // The menu bar's own menus, not copies of them.
         QCOMPARE(appMenu->menu()->actions(), window.menuBar()->actions());
         close();
+        QTRY_COMPARE(QApplication::focusWidget(), before);
 
         // F10 highlights File; Right opens it, Esc steps back out and returns the focus.
         QWidget* focused = QApplication::focusWidget();
@@ -311,6 +269,10 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(qobject_cast<QMenu*>(QApplication::activePopupWidget()));
         auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
         QCOMPARE(menu->title(), title);
+        // It hangs below the band, not over ☰ and the window's top edge.
+        QTRY_VERIFY(menu->mapToGlobal(QPoint()).y() >=
+                    window.mapToGlobal(QPoint()).y() +
+                        TitleBand::bandHeight(faifo::Appearance::instance().zoom()));
         QTest::keyClick(menu, Qt::Key_Escape);
         QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
     }
