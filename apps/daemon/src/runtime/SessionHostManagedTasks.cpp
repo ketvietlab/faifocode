@@ -74,6 +74,17 @@ void SessionHost::managedTaskCommand(const QJsonObject& request, const QString& 
     managedTasks_->command(request, clientId, std::move(done), agentCaller, std::move(origin));
 }
 
+// Setups are started by a person in the local Desktop UI: agents and remote devices have no way
+// to approve a repository's commands.
+void SessionHost::setupCommand(const QJsonObject& request, CommandCallback done) {
+    if (managedTasks_)
+        managedTasks_->setupCommand(request, std::move(done));
+    else
+        done({{"ok", false},
+              {"error_code", "registry_unavailable"},
+              {"error_message", "Managed background tasks are unavailable."}});
+}
+
 bool SessionHost::managedTaskPermission(const QJsonValue& requestId, const QJsonObject& result) {
     return managedTasks_ && managedTasks_->permission(requestId, result);
 }

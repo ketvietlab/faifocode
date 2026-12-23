@@ -270,7 +270,8 @@ void TeamCoordinator::sendFromOutbox() {
             if (waiting.contains(session))
                 continue;
             if (outboxBackoff_.contains(entry.value("id").toString()) ||
-                resumeWaitsForOtherTask(*team, entry) || holdForQuiet(*team, entry)) {
+                resumeWaitsForOtherTask(*team, entry) || waitsForPreparation(*team, entry) ||
+                holdForQuiet(*team, entry)) {
                 waiting.insert(session);
                 continue;
             }
@@ -452,6 +453,28 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     return true;
 }
 
+// The host may have to read before it knows what an assignment says. The entry stays stored
+// meanwhile; the member's later messages wait behind it, other members' do not.
+bool TeamCoordinator::waitsForPreparation(const Team& team, const QJsonObject& entry) {
+    const TeamMessage message = heldMessage(team, entry);
+    if (message.kind != QStringLiteral("assignment"))
+        return false;
+    if (const auto asked = outboxPrepared_.constFind(message.id); asked != outboxPrepared_.cend())
+        return !asked->has_value();
+    // Sent before, or no longer to be sent: nothing starts for it.
+    if (!stillDelivers(team.id, message) || host_->teamMessagePosted(message.id))
+        return false;
+    outboxPrepared_.insert(message.id, std::nullopt);
+    host_->prepareAssignment(
+        message, [self = QPointer<TeamCoordinator>(this), id = message.id](const QString& said) {
+            if (!self)
+                return;
+            self->outboxPrepared_.insert(id, said);
+            self->scheduleOutbox();
+        });
+    return !outboxPrepared_.value(message.id).has_value();
+}
+
 void TeamCoordinator::retryOutboxEntry(const QString& id) {
     outboxBackoff_.insert(id);
     QTimer::singleShot(5000, this, [this, id] {
@@ -466,7 +489,8 @@ void TeamCoordinator::retryOutboxEntry(const QString& id) {
 void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& entry,
                                         const bool deliver) {
     if (const Team* team = this->team(teamId); team && deliver) {
-        const TeamMessage message = heldMessage(*team, entry);
+        TeamMessage message = heldMessage(*team, entry);
+        message.body += outboxPrepared_.value(message.id).value_or(QString());
         const bool posted = message.planningAssignment && host_->teamMessagePosted(message.id);
         if (const QString error = posted ? QString{} : host_->postTeamMessage(message);
             !error.isEmpty()) {
@@ -491,6 +515,7 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
             return;
         }
     }
+    outboxPrepared_.remove(entry.value(QStringLiteral("id")).toString());
     Team* current = mutableTeam(teamId);
     if (current) {
         const Team before = *current;

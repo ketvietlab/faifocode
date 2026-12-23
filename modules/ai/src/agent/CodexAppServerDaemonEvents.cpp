@@ -409,7 +409,7 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         const auto kind = data.value("kind");
         const auto title = kind == "background_task_attention" ||
                                    kind == "background_wake_failed" ||
-                                   kind == "background_wake_held"
+                                   kind == "background_wake_held" || kind == "worktree_setup"
                                ? presentation.value("title").toString()
                                : agent_message::agentMessageNoticeTitle();
         emit notificationReceived(

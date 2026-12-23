@@ -21,7 +21,11 @@ inline constexpr char claimNext[] =
     "json_extract(j.record,'$.created_at')+json_extract(j.record,'$.timeout_ms')>? AND "
     "(SELECT count(*) FROM managed_jobs active WHERE active.holds_slot=1 "
     "AND active.root_session_id=j.root_session_id AND "
-    "active.root_generation=j.root_generation)<? "
+    "active.root_generation=j.root_generation)<? AND "
+    // One worktree setup at a time on this machine, whichever conversation asked for it.
+    "(json_extract(j.record,'$.execution.worktree_setup') IS NULL OR "
+    "NOT EXISTS(SELECT 1 FROM managed_jobs setup WHERE setup.holds_slot=1 "
+    "AND json_extract(setup.record,'$.execution.worktree_setup') IS NOT NULL)) "
     "ORDER BY j.sequence LIMIT 1";
 
 // Accepted wakes, after a rowid, through managed_job_wakes_state.

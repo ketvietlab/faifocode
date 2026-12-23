@@ -290,8 +290,11 @@ void MainWindow::ensureAgentWorkspace() {
                             [window = QPointer(this)](const QString& worktree) {
                                 return window ? window->machineRepositoryOf(worktree) : QString{};
                             })
-                      : std::function<QString(const QString&)>{});
+                      : std::function<QString(const QString&)>{},
+            [this] { showWorktreeSetup(); });
     });
+    connect(agentWorkspace_, &AgentWorkspaceView::worktreeSetupRequested, this,
+            &MainWindow::showWorktreeSetup);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
             [this] { agentWorkspace_->setExecutionBranch({}); });
 

@@ -276,6 +276,9 @@ class AgentWorkspaceView final : public QWidget {
         return executionPath_.isEmpty() ? activePath() : executionPath_;
     }
     Q_INVOKABLE void requestExecutionWorktree() { emit executionWorktreeRequested(); }
+    Q_INVOKABLE void requestWorktreeSetup(const QString& taskId) {
+        emit worktreeSetupRequested(taskId);
+    }
     Q_INVOKABLE void requestConversationWorktree(const QString& id) {
         if (!id.isEmpty())
             emit conversationWorktreeRequested(id);
@@ -728,6 +731,7 @@ class AgentWorkspaceView final : public QWidget {
     void modelsChanged();
     void skillsChanged();
     void executionWorktreeRequested();
+    void worktreeSetupRequested(const QString& taskId);
     void conversationWorktreeRequested(const QString& conversationId);
     void executionBranchChanged();
     void modelsRequested();

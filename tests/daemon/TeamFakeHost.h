@@ -31,6 +31,15 @@ class FakeHost final : public TeamHostPort {
         if (onScheduledTeamMayStart)
             onScheduledTeamMayStart(teamId);
     }
+    // Keeps an assignment waiting until its `done` is called; without it, nothing is prepared.
+    std::function<void(const TeamMessage&, std::function<void(const QString&)>)> onPrepare;
+    void prepareAssignment(const TeamMessage& message,
+                           std::function<void(const QString&)> done) override {
+        if (onPrepare)
+            onPrepare(message, std::move(done));
+        else
+            done({});
+    }
     bool countPostedTurns{true};
     std::optional<TeamConversation> teamConversation(const QString& sessionId) const override {
         const auto it = conversations.constFind(sessionId);

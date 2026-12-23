@@ -320,12 +320,34 @@ class PathCase final {
 };
 
 // Waits until nothing is on its way any more.
-void settle(Reports& reports) {
+void waitForQuiet(const Reports& reports) {
     for (int before = -1; before != reports.count;) {
         before = reports.count;
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
     }
+}
+
+void settle(Reports& reports) {
+    waitForQuiet(reports);
     reports.clear();
+}
+
+// Waits until the watch has seen a write in a folder that is watched for Git only; `reports` must
+// be clear before the write. macOS holds events back for half a second, longer when it is busy,
+// and says only that something in the folder changed. An event that comes after the next request
+// would then report everything that request shows.
+bool waitForWriteSeen(const Reports& reports) {
+#ifdef Q_OS_WIN
+    // Nothing reports a write to a file that is not open here, so there is no event to wait for.
+    QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+    return true;
+#else
+    if (!QTest::qWaitFor([&reports] { return reports.git; }, patience))
+        return false;
+    // One write can come as two events.
+    waitForQuiet(reports);
+    return true;
+#endif
 }
 
 class Client final {
@@ -688,7 +710,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
 
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         QVERIFY(reports.files.isEmpty() && reports.directories.isEmpty());
         QVERIFY(ask({root, root + "/src"}, {}));
         QVERIFY(ask({root, root + "/src"}, {file}));
@@ -705,8 +727,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QVERIFY(old.setFileTime(QDateTime::currentDateTime().addDays(-1),
                                     QFileDevice::FileModificationTime));
         }
+        reports.clear();
         QCOMPARE(QProcess::execute("mv", {prepared, file}), 0);
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         reports.clear();
         QVERIFY(ask({root, root + "/src"}, {file}));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
@@ -715,8 +738,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
         QVERIFY(writeFile(root + "/src/other.h", "\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
-        reports.clear();
+        settle(reports);
         QVERIFY(ask({root, root + "/src"}, {file}));
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
         QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
@@ -795,8 +817,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
         for (const auto& path : {folder, changed, kept})
             watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        reports.clear();
         QVERIFY(writeFile(changed, "int main() { return 2; }\n"));
-        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(waitForWriteSeen(reports));
         reports.clear();
         QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
                     .value("ok")
