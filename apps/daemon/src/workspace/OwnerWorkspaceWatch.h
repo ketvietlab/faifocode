@@ -64,6 +64,8 @@ class OwnerWorkspaceWatch final : public QObject {
     void setReady(std::function<bool()> ready) { ready_ = std::move(ready); }
     // Runs after the entries were resolved and before their folders are watched; tests only.
     void setBeforeArmForTest(std::function<void()> hook) { beforeArm_ = std::move(hook); }
+    // Runs before each folder is watched; tests only.
+    void setBeforeAddForTest(std::function<void()> hook) { beforeAdd_ = std::move(hook); }
 
   signals:
     void notice(const QString& type, const QJsonObject& payload);
@@ -106,6 +108,7 @@ class OwnerWorkspaceWatch final : public QObject {
 
     std::function<bool()> ready_;
     std::function<void()> beforeArm_;
+    std::function<void()> beforeAdd_;
     std::unique_ptr<DirectoryWatcher> watcher_;
     // The checkouts as the last request found them.
     OwnerWorkspaceFiles access_{QStringList{}};

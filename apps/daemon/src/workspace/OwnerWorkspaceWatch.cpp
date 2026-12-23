@@ -309,6 +309,8 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
         // that holds it, instead of being watched at its new place under the old path.
         missing.sort();
         for (const auto& directory : std::as_const(missing)) {
+            if (beforeAdd_)
+                beforeAdd_();
             if (!leadsInside(directory))
                 continue;
             const auto outcome = watcher_->add(directory);
