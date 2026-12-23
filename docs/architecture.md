@@ -653,12 +653,15 @@ split in two:
 - `OneBandHeader` holds what any platform can share. The same `TitleBand` is led by a ☰ button
   and the sidebar toggle; the screen's own row (the conversation header, the content tabs beside
   Chat, or the Atlas tabs) sits in the band. The window buttons may take room at either end
-  (`setButtonsRoom`, changeable while the window is open), and each row that reaches them keeps
-  it clear (`updateTopBand`, `reserveTabRow`). `isDragArea` says whether a point of the band is
-  empty, which moves the window, or a control. The menu bar stays on the window with no height,
-  so shortcuts, Alt mnemonics, the command palette and schedules keep one source; ☰, a lone Alt
-  and F10 open the same menus in a popup (`ui/AppMenu`). The band's buttons hold the keyboard
-  only when Tab or a shortcut takes it there.
+  (`setButtonsRoom`, changeable while the window is open), and each row that reaches them keeps it
+  clear (`updateTopBand`, `reserveTabRow`). `isDragArea` says whether a point of the band is
+  empty, which moves the window, or a control; a modal's backdrop over the band moves it too
+  (`addDragSurface`), and a tall dialog stops below the band. A narrow conversation header keeps
+  clear of the window buttons by showing its view switch as icons and dropping pane actions from
+  the right, which the menus still have. The menu bar stays on the window with no height, so
+  shortcuts, Alt mnemonics, the command palette and schedules keep one source; ☰, a lone Alt and
+  F10 open the same menus in a popup (`ui/AppMenu`). The band's buttons hold the keyboard only
+  when Tab or a shortcut takes it there.
 - `WindowsTitleBar` is the Windows frame: Qt's window flags keep the borders and shadow, and it
   draws Minimize, Maximize and Close at the top right and answers the native hit tests, for the
   top resize edge and for Maximize (`HTMAXBUTTON`, which Snap Layouts needs). The buttons are
