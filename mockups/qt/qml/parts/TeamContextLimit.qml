@@ -6,7 +6,8 @@ import FaifoCodeMock
 import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
-// One context limit: a few usual values, Off, or a number typed beside the choice.
+// One context limit: a few usual values, Native or Off, or a number typed beside the choice.
+// Both controls keep the width their content needs, and every context size has the same one.
 Item {
     id: limit
 
@@ -16,10 +17,9 @@ Item {
     // What the team has now; load() starts a draft from it.
     property int saved: rules.standard
     readonly property var rules: Context.kinds[kind]
-    readonly property bool custom: choice.currentIndex === rules.choices.length + 1
-    // The draft: 0 is the Off choice, -1 is not a usable number.
-    readonly property int value: custom ? Context.parse(field.text)
-        : choice.currentIndex === rules.choices.length ? 0 : rules.choices[Math.max(0, choice.currentIndex)]
+    readonly property bool custom: choice.currentIndex === rules.choices.length
+    // The draft: 0 is the Native or Off choice, -1 is not a usable number.
+    readonly property int value: custom ? Context.parse(field.text) : rules.choices[Math.max(0, choice.currentIndex)]
     readonly property bool valid: Context.valid(kind, value, saved)
     // An unfinished number is not an error yet: it shows after a pause, on leaving the field,
     // or when the form is submitted.
@@ -35,41 +35,43 @@ Item {
         pause.stop()
         checked = false
         const listed = rules.choices.indexOf(value)
-        field.text = Context.grouped(value > 0 ? value : rules.standard)
-        choice.currentIndex = value === 0 ? rules.choices.length : listed >= 0 ? listed : rules.choices.length + 1
+        field.text = Context.grouped(value > 0 ? value : rules.suggested)
+        choice.currentIndex = listed >= 0 ? listed : rules.choices.length
     }
     // Chooses Custom… and types `text`, as a user would (review captures).
     function enter(text) {
-        choice.currentIndex = rules.choices.length + 1
+        choice.currentIndex = rules.choices.length
         field.text = text
         checked = true
     }
 
+    readonly property real fieldWidth: px(Context.sized(kind) ? 96 : 72)
+    implicitWidth: choice.fit + px(8) + fieldWidth
     implicitHeight: choice.implicitHeight
     onValidChanged: if (valid) checked = false
 
     Timer { id: pause; interval: 700; onTriggered: limit.checked = true }
 
     RowLayout {
-        anchors.fill: parent
+        width: Math.min(parent.width, choice.fit + (limit.custom ? spacing + limit.fieldWidth : 0))
+        height: parent.height
         spacing: limit.px(8)
 
-        FaifoSelect {
+        TeamFitSelect {
             id: choice
             property bool picked: false
             objectName: limit.objectName + "Choice"
             Layout.fillWidth: true
             Accessible.name: limit.name
-            model: limit.rules.choices.map(value => limit.copy(limit.rules.unit).arg(Context.grouped(value))
-                                                    + (value === limit.rules.standard ? limit.copy(" (default)") : ""))
-                .concat([limit.copy("Off"), limit.copy("Custom…")])
+            model: Context.labels(limit.copy, limit.kind)
+            measured: Context.labels(limit.copy, Context.sized(limit.kind) ? "leader" : limit.kind)
             onActivated: index => {
                 pause.stop()
                 limit.checked = false
                 picked = true
                 // A number typed before stays; otherwise the field starts from what the team has.
-                if (index === limit.rules.choices.length + 1 && Context.parse(field.text) < 0)
-                    field.text = Context.grouped(limit.saved > 0 ? limit.saved : limit.rules.standard)
+                if (index === limit.rules.choices.length && Context.parse(field.text) < 0)
+                    field.text = Context.grouped(limit.saved > 0 ? limit.saved : limit.rules.suggested)
             }
             // Choosing Custom… from the open list goes on to the number. Arrow keys on the closed
             // control only change the value, so they leave the focus where it is.
@@ -86,7 +88,7 @@ Item {
             id: field
             objectName: limit.objectName + "Field"
             visible: limit.custom
-            Layout.preferredWidth: limit.px(112)
+            Layout.preferredWidth: limit.fieldWidth
             Accessible.name: limit.copy("%1, custom value").arg(limit.name)
             Accessible.description: limit.error !== "" ? limit.error : limit.range
             inputMethodHints: Qt.ImhDigitsOnly

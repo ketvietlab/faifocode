@@ -32,7 +32,9 @@ class TeamCopyCatalogTest(unittest.TestCase):
                  MOCK / "qml/parts/TeamMembersFields.qml",
                  MOCK / "qml/parts/TeamContextLimit.qml",
                  MOCK / "qml/parts/EpicSteps.qml",
-                 MOCK / "qml/schedules/TeamSchedules.qml"]
+                 MOCK / "qml/schedules/TeamSchedules.qml",
+                 MOCK / "qml/schedules/TeamStartFields.qml",
+                 MOCK / "qml/schedules/ScheduleRepeatFields.qml"]
         sources = set()
         for path in paths:
             text = path.read_text()
