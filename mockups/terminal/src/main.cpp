@@ -166,6 +166,8 @@ void pointAtLink(const TerminalMockWindow* window, const QString& text, const bo
                                       row * cursor.height() + cursor.height() / 2);
     const QPoint global = view->viewport()->mapToGlobal(at);
     QCursor::setPos(global);
+    // Moving the cursor queues a move without Cmd, which would undo the one below.
+    QApplication::processEvents();
     QMouseEvent move(QEvent::MouseMove, at, global, Qt::NoButton, Qt::NoButton,
                      Qt::ControlModifier);
     QApplication::sendEvent(view->viewport(), &move);
