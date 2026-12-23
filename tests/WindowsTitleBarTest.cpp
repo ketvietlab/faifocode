@@ -1,6 +1,7 @@
 #include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/Keymap.h"
 #include "app/MainWindow.h"
 #include "ui/AppMenu.h"
 #include "ui/CaptionButtons.h"
@@ -285,7 +286,15 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_VERIFY(QApplication::activePopupWidget() == nullptr);
     }
 
+    void everyMenuShortcutStillFires_data() {
+        QTest::addColumn<int>("preset");
+        for (const auto preset : keymap::presets)
+            QTest::newRow(qPrintable(keymap::presetKey(preset))) << int(preset);
+    }
+
     void everyMenuShortcutStillFires() {
+        QFETCH(int, preset);
+        keymap::savePreset(keymap::Preset(preset));
         ThemeManager theme(*qApp);
         MainWindow window(theme);
         window.openFolder(repository_.path());

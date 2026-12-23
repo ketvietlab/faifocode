@@ -1196,7 +1196,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   frame checks above were made on the native title bar. The band was checked on the same
   Windows 10 machine over Remote Desktop: moving, double-click maximise and restore, resizing
   from the four edges, snapping by dragging and with the Windows key and arrows, the minimise
-  and close buttons, opening menus with Alt and F10, interface zoom 80%, 100% and 150%, full
+  and close buttons, opening menus with Alt and F10, interface zoom 90%, 100% and 125%, full
   screen, distraction-free and the compact window, and switching the app to dark while Windows
   stayed light. The menu and header tooltip no longer have black corners.
   Not checked: the Snap Layouts flyout and the Windows 11 frame.
