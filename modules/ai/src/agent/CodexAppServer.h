@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/CallbackGuard.h"
+
 #include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
@@ -52,6 +54,8 @@ class CodexAppServer final : public QObject {
     [[nodiscard]] bool isReady() const noexcept;
     [[nodiscard]] QString executable() const;
     [[nodiscard]] bool usesDaemon() const noexcept { return daemonMode_; }
+    // The daemon connection, shared with the machine's backend; null in direct mode.
+    [[nodiscard]] remote::DaemonClient* daemonClient() const noexcept;
     [[nodiscard]] QVariantMap backgroundTaskAccess() const;
     [[nodiscard]] bool hasCompactWindowSupport() const noexcept;
     [[nodiscard]] bool hasArchiveSupport() const noexcept;
@@ -93,6 +97,11 @@ class CodexAppServer final : public QObject {
     [[nodiscard]] bool hasDaemonSession(const QString& sessionId) const {
         return daemonSessions_.contains(sessionId);
     }
+    [[nodiscard]] qint64 daemonSessionGeneration(const QString& sessionId) const {
+        return daemonSessions_.value(sessionId).generation;
+    }
+    // A conversation that never started on the daemon and that nothing will continue.
+    void forgetDaemonSession(const QString& sessionId);
     void markDaemonSessionSeen(const QString& sessionId, qint64 cursor, ResponseCallback callback);
     void setDaemonSessionArchived(const QString& sessionId, bool archived,
                                   ResponseCallback callback);
@@ -118,6 +127,9 @@ class CodexAppServer final : public QObject {
     static QVariantList permissionProfiles();
     static QVariantList permissionProfilesFor(const QString& provider);
     static QJsonObject permissionParams(const QString& profile, bool turn);
+    // The options session.start_turn and session.prepare carry, in the daemon's names.
+    static QJsonObject daemonTurnOptions(const QString& model, const QString& effort,
+                                         const QString& sandboxType, const QString& provider);
 
   signals:
     void readyChanged(bool ready);
@@ -159,6 +171,10 @@ class CodexAppServer final : public QObject {
     void setupProcessTransport();
     void setupDaemonTransport(remote::DaemonClient* machineDaemon = nullptr);
     void daemonCall(const QString& method, const QJsonObject& params, ResponseCallback callback);
+    // DaemonClient::call for this server. The client outlives it in a machine window and still
+    // answers or fails what is open, so every call to the daemon goes through here.
+    void requestDaemon(const QString& type, const QJsonObject& payload, const QString& sessionId,
+                       qint64 generation, ResponseCallback callback, const QString& messageId = {});
     void refreshDaemonSessions();
     void readDaemonSessionCatalogPage(quint64 epoch, ResponseCallback callback);
     void applyDaemonTombstones(const QJsonArray& tombstones);
@@ -211,6 +227,7 @@ class CodexAppServer final : public QObject {
     bool daemonHasLargeEvents_{false};
     // Owned (This Mac) or shared (a machine window); cleared if a shared client goes away.
     QPointer<remote::DaemonClient> daemon_;
+    CallbackGuard daemonCalls_;
     // Set for good by setupDaemonTransport(): a shared client that went away leaves the server
     // in daemon mode with no daemon, so its calls fail instead of starting a provider process.
     bool daemonMode_{false};

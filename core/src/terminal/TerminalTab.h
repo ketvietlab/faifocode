@@ -24,7 +24,8 @@ class TerminalTab final : public QWidget {
 
     [[nodiscard]] QString workingDirectory() const;
     [[nodiscard]] QString title() const;
-    // How the user named the tab. A custom title stays when a program sets its own.
+    // How the user named the tab. A custom title stays when a program sets its own. In a
+    // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
     [[nodiscard]] const TerminalTitleSettings& titleSettings() const { return titleSettings_; }
     void setTitleSettings(const TerminalTitleSettings& settings);
     // The title without the custom text, for a field that offers to replace it.

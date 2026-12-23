@@ -70,7 +70,7 @@ add_library(faifocode_ui STATIC
     src/ui/AboutDialog.cpp
     src/ui/AboutDialog.h
 )
-target_link_libraries(faifocode_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
+target_link_libraries(faifocode_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Svg PUBLIC FaifoQt::Tokens FaifoQt::Icons FaifoQt::Widgets)
 set(faifocode_about_identity "${CMAKE_CURRENT_BINARY_DIR}/generated/AboutSourceIdentity.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_target(faifocode_about_source_identity
@@ -132,6 +132,8 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
+    src/core/PathLinks.cpp
+    src/core/PathLinks.h
     src/core/WorkspaceFileSystem.h
     src/core/ProductData.cpp
     src/core/ProductData.h
@@ -160,6 +162,18 @@ target_include_directories(faifocode_git PUBLIC
 faifocode_enable_warnings(faifocode_git)
 add_library(FaifoCodeCM::git ALIAS faifocode_git)
 
+# Listing and searching a workspace's files, without widgets: the panels here and Pro's daemon
+# (for a machine window) share one implementation.
+add_library(faifocode_workspace_search STATIC
+    src/workspace/WorkspaceFileIndex.cpp
+    src/workspace/WorkspaceFileIndex.h
+    src/workspace/WorkspaceSearch.cpp
+    src/workspace/WorkspaceSearch.h
+)
+target_link_libraries(faifocode_workspace_search PUBLIC faifocode_core)
+faifocode_enable_warnings(faifocode_workspace_search)
+add_library(FaifoCodeCM::workspace_search ALIAS faifocode_workspace_search)
+
 add_library(faifocode_workspace STATIC
     src/workspace/ExplorerPanel.cpp
     src/workspace/ExplorerPanelRows.cpp
@@ -175,14 +189,11 @@ add_library(faifocode_workspace STATIC
     src/workspace/QuickOpenPopup.h
     src/workspace/SearchPanel.cpp
     src/workspace/SearchPanel.h
-    src/workspace/WorkspaceFileIndex.cpp
     src/workspace/WorkspaceFileTreeModel.cpp
     src/workspace/WorkspaceFileTreeModel.h
-    src/workspace/WorkspaceFileIndex.h
-    src/workspace/WorkspaceSearch.cpp
-    src/workspace/WorkspaceSearch.h
 )
-target_link_libraries(faifocode_workspace PUBLIC Qt6::Widgets faifocode_core faifocode_ui)
+target_link_libraries(faifocode_workspace PUBLIC Qt6::Widgets faifocode_core faifocode_ui
+    faifocode_workspace_search)
 target_include_directories(faifocode_workspace PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -190,6 +201,8 @@ faifocode_enable_warnings(faifocode_workspace)
 add_library(FaifoCodeCM::workspace ALIAS faifocode_workspace)
 
 add_library(faifocode_terminal_core STATIC
+    src/terminal/PasteGuard.cpp
+    src/terminal/PasteGuard.h
     src/terminal/PtyBackend.h
     src/terminal/RunCommand.cpp
     src/terminal/RunCommand.h
@@ -239,6 +252,10 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/PasteQuestion.cpp
+    src/terminal/PasteQuestion.h
+    src/terminal/PasteSettingsForm.cpp
+    src/terminal/PasteSettingsForm.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -420,7 +437,7 @@ add_library(faifocode_settings_ui STATIC
     src/app/SettingsFontNames.h
 )
 target_link_libraries(faifocode_settings_ui PUBLIC Qt6::Widgets faifocode_editor faifocode_ui
-    PRIVATE faifocode_vscode_import faifocode_jetbrains_import)
+    PRIVATE faifocode_terminal_ui faifocode_vscode_import faifocode_jetbrains_import)
 target_include_directories(faifocode_settings_ui PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -583,6 +600,10 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/inspector/TerminalInspector.h
         src/terminal_app/inspector/TerminalProcesses.cpp
         src/terminal_app/inspector/TerminalProcesses.h
+        src/terminal_app/panes/TerminalPaneArea.cpp
+        src/terminal_app/panes/TerminalPaneArea.h
+        src/terminal_app/panes/TerminalPaneTree.cpp
+        src/terminal_app/panes/TerminalPaneTree.h
         src/terminal_app/settings/ProfileColors.cpp
         src/terminal_app/settings/ProfileColors.h
         src/terminal_app/settings/ProfileForm.cpp
@@ -731,6 +752,12 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_cm_add_test(faifocode_scheme_manager_tests faifocode_scheme_manager_tests)
     set_tests_properties(faifocode_scheme_manager_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(faifocode_lsp_definition_tests tests/LspDefinitionClientTest.cpp)
+    target_link_libraries(faifocode_lsp_definition_tests PRIVATE Qt6::Test faifocode_editor)
+    faifocode_enable_warnings(faifocode_lsp_definition_tests)
+    faifocode_cm_add_test(faifocode_lsp_definition_tests faifocode_lsp_definition_tests)
+    set_tests_properties(faifocode_lsp_definition_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_executable(faifocode_image_view_tests tests/ImageViewTest.cpp)
     target_link_libraries(faifocode_image_view_tests PRIVATE Qt6::Test faifocode_editor)
     faifocode_enable_warnings(faifocode_image_view_tests)
@@ -810,7 +837,8 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
         FILES
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-logo-dark.svg"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-logo-light.svg"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifotext-mark-256.png"
     )
     faifocode_enable_warnings(faifocode_brand_lockup_tests)
@@ -896,8 +924,18 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_cm_add_test(faifocode_workspace_tests faifocode_workspace_tests)
     set_tests_properties(faifocode_workspace_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(faifocode_path_links_tests tests/PathLinksTest.cpp)
+    target_link_libraries(faifocode_path_links_tests PRIVATE Qt6::Test faifocode_workspace)
+    faifocode_enable_warnings(faifocode_path_links_tests)
+
+    faifocode_cm_add_test(faifocode_path_links_tests faifocode_path_links_tests)
+    set_tests_properties(faifocode_path_links_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
     add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
-    target_link_libraries(faifocode_machine_files_tests PRIVATE Qt6::Test faifocode_workspace)
+    target_link_libraries(faifocode_machine_files_tests
+        PRIVATE Qt6::Test faifocode_git_ui faifocode_workspace)
     faifocode_enable_warnings(faifocode_machine_files_tests)
 
     faifocode_cm_add_test(faifocode_machine_files_tests faifocode_machine_files_tests)
@@ -949,6 +987,14 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_title_tests)
     faifocode_cm_add_test(faifocode_terminal_title_tests faifocode_terminal_title_tests)
 
+    add_executable(faifocode_paste_guard_tests tests/PasteGuardTest.cpp)
+    target_link_libraries(faifocode_paste_guard_tests PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
+    faifocode_enable_warnings(faifocode_paste_guard_tests)
+    faifocode_cm_add_test(faifocode_paste_guard_tests faifocode_paste_guard_tests)
+    set_tests_properties(faifocode_paste_guard_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
     add_executable(faifocode_pty_backend_tests tests/PtyBackendTest.cpp)
     target_link_libraries(faifocode_pty_backend_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_core
@@ -996,6 +1042,25 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
     endif()
 
+    add_executable(faifocode_terminal_wide_character_tests tests/TerminalWideCharacterTest.cpp)
+    target_link_libraries(faifocode_terminal_wide_character_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_wide_character_tests)
+    faifocode_cm_add_test(faifocode_terminal_wide_character_tests
+        faifocode_terminal_wide_character_tests)
+    set_tests_properties(faifocode_terminal_wide_character_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    if(WIN32)
+        # The offscreen platform does not look for the fonts Windows has. Without any font Qt draws
+        # every character as a box, blanks too, and this test compares drawn cells.
+        file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" windows_fonts)
+        set_property(TEST faifocode_terminal_wide_character_tests APPEND PROPERTY
+            ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
+        )
+    endif()
+
     if(APPLE AND TARGET faifocode_terminal_app_ui)
         add_executable(faifocode_terminal_app_tests tests/TerminalAppTest.cpp)
         faifocode_cm_add_bundled_fonts(faifocode_terminal_app_tests faifocode_bundled_fonts)
@@ -1016,6 +1081,36 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_inspector_tests
             faifocode_terminal_inspector_tests)
         set_tests_properties(faifocode_terminal_inspector_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_pane_tree_tests tests/TerminalPaneTreeTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_tree_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_tree_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_tree_tests
+            faifocode_terminal_pane_tree_tests)
+
+        add_executable(faifocode_terminal_pane_area_tests tests/TerminalPaneAreaTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_area_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_area_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_area_tests
+            faifocode_terminal_pane_area_tests)
+        set_tests_properties(faifocode_terminal_pane_area_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_pane_window_tests tests/TerminalPaneWindowTest.cpp)
+        target_link_libraries(faifocode_terminal_pane_window_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_pane_window_tests)
+        faifocode_cm_add_test(faifocode_terminal_pane_window_tests
+            faifocode_terminal_pane_window_tests)
+        set_tests_properties(faifocode_terminal_pane_window_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 

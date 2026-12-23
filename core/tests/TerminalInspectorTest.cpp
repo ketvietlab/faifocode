@@ -6,6 +6,7 @@
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/inspector/ProcessListView.h"
 #include "terminal_app/inspector/TerminalProcesses.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
@@ -206,12 +207,69 @@ class TerminalInspectorTest final : public QObject {
         QCOMPARE(tabs->tabText(1), QStringLiteral("Two"));
     }
 
+    // The title is the tab's; the processes and the information are the focused pane's.
+    void followsTheFocusedPane() {
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        FakeSystem system;
+        TerminalInspector inspector(&window, system);
+        inspector.show();
+        TerminalTab* first = window.currentTab();
+        QTRY_VERIFY(!first->session().terminalDevice().isEmpty());
+        auto* title = named<faifo::TextField>(inspector, "inspectorTabTitle");
+        const auto* tabs = window.findChild<QTabWidget*>();
+        const auto* device = value(inspector, QStringLiteral("TTY"));
+        type(title, QStringLiteral("API server"));
+
+        TerminalTab* second = window.currentPanes()->split(Qt::Horizontal);
+        QVERIFY(second != nullptr);
+        QCOMPARE(window.currentTab(), second);
+        QTRY_VERIFY(!second->session().terminalDevice().isEmpty());
+        QVERIFY(first->session().terminalDevice() != second->session().terminalDevice());
+        QTRY_COMPARE(device->text(), second->session().terminalDevice());
+        QTRY_COMPARE(system.reads.constLast(), second->session().terminalDevice());
+        QCOMPARE(tabs->tabText(0), QStringLiteral("API server"));
+        QCOMPARE(title->text(), QStringLiteral("API server"));
+
+        // Renamed from one pane, the tab keeps the name in the other and after one closes.
+        type(title, QStringLiteral("Web"));
+        feed(second, "\x1b]0;by a program\x07");
+        window.currentPanes()->focusPane(first);
+        QCOMPARE(device->text(), first->session().terminalDevice());
+        QCOMPARE(system.reads.constLast(), first->session().terminalDevice());
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Web"));
+        QVERIFY(window.currentPanes()->closePane(first));
+        QCOMPARE(window.currentTab(), second);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Web"));
+        QCOMPARE(device->text(), second->session().terminalDevice());
+        type(title, {});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("by a program"));
+    }
+
+    // A pane closed under its question leaves nothing to signal.
+    void sendsNothingToAClosedPane() {
+        TerminalWindow window(QDir::tempPath());
+        window.show();
+        FakeSystem system;
+        TerminalInspector inspector(&window, system);
+        inspector.show();
+        TerminalTab* asked = window.currentPanes()->split(Qt::Horizontal);
+        QVERIFY(asked != nullptr);
+        auto* list = named<ProcessListView>(inspector, "inspectorProcesses");
+        QTRY_COMPARE(list->count(), 2);
+        list->setCurrentRow(1);
+        named<faifo::Button>(inspector, "inspectorKill")->click();
+        QVERIFY(window.currentPanes()->closePane(asked));
+        answer(inspector, QStringLiteral("Kill"));
+        QVERIFY(system.sent.isEmpty());
+    }
+
     void readsProcessesOnlyWhileItIsShown() {
         TerminalWindow window(QDir::tempPath());
         window.show();
         QTRY_VERIFY(!window.currentTab()->session().terminalDevice().isEmpty());
         // The parts that name the running command read the shell's report, not the system.
-        window.currentTab()->setTitleSettings(
+        window.currentPanes()->setTitleSettings(
             {.customTitle = {},
              .parts = TerminalTitlePart::ActiveProcess | TerminalTitlePart::Arguments});
         FakeSystem system;

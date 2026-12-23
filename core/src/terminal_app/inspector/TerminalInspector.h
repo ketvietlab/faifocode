@@ -25,9 +25,10 @@ class ProcessListView;
 class TerminalTab;
 class TerminalWindow;
 
-// The Inspector (Command+I) of a FaifoTerm window: how its current tab is named, what runs in it
-// and what it is. It follows the window through currentTab() and currentTabChanged() only.
-// Processes are read while it can be seen, never more than once a second for one tab; hidden,
+// The Inspector (Command+I) of a FaifoTerm window: how its current tab is named, and what runs in
+// that tab's focused pane and what it is. It follows the window through currentTab(),
+// currentPanes() and currentTabChanged() only.
+// Processes are read while it can be seen, never more than once a second for one pane; hidden,
 // closed or fully covered, it reads nothing and has no timer running.
 class TerminalInspector final : public QWidget {
     Q_OBJECT
@@ -60,7 +61,7 @@ class TerminalInspector final : public QWidget {
 
     TerminalWindow* window_;
     TerminalProcessSystem& system_;
-    QPointer<TerminalTab> tab_; // The one shown.
+    QPointer<TerminalTab> tab_; // The pane shown.
     QMetaObject::Connection titleConnection_;
     QTimer timer_; // Single shot: each read plans the next one.
     QElapsedTimer sinceRead_;

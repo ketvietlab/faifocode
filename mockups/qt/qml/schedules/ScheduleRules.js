@@ -22,15 +22,33 @@ function startError(date, time, zone) {
     if (at > now + 30 * 86400000) return "Choose a start time within the next 30 days."
     return ""
 }
+// The same rules for a form that shows each problem under the field it is about.
+function validTime(time) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(time) }
+function startProblems(date, time, zone) {
+    var problems = { date: "", time: "" }
+    if (!isFinite(timestamp(date, "00:00", zone))) problems.date = "Enter a valid date (YYYY-MM-DD)"
+    if (!validTime(time)) problems.time = "Enter a valid time (HH:mm)"
+    if (problems.date || problems.time) return problems
+    // Only today's date can still be right with a time that has passed.
+    var text = startError(date, time, zone)
+    var today = new Date(now + offsets[Math.max(0, zones.indexOf(zone))] * 3600000).toISOString().slice(0, 10)
+    problems[date === today ? "time" : "date"] = text
+    return problems
+}
+function repeatProblems(draft) {
+    return {
+        time: validTime(draft.time) ? "" : "Enter a valid time (HH:mm)",
+        days: draft.rule === 3 && draft.days.length === 0 ? "Choose at least one weekday" : "",
+        hours: draft.rule === 4 && (!/^\d+$/.test(String(draft.hours)) || Number(draft.hours) < 1 || Number(draft.hours) > 168)
+            ? "Enter a whole number of hours from 1 to 168" : ""
+    }
+}
 function error(draft) {
     if (!draft.name.trim()) return "Name is required"
     if (!draft.prompt.trim()) return "Prompt is required"
     if (draft.rule === 0) return startError(draft.date, draft.time, draft.zone)
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.time)) return "Enter a valid time (HH:mm)"
-    if (draft.rule === 3 && draft.days.length === 0) return "Choose at least one weekday"
-    if (draft.rule === 4 && (!/^\d+$/.test(String(draft.hours)) || Number(draft.hours) < 1 || Number(draft.hours) > 168))
-        return "Enter a whole number of hours from 1 to 168"
-    return ""
+    var problems = repeatProblems(draft)
+    return problems.time || problems.days || problems.hours
 }
 function next(d) {
     if (d.rule === 0) return timestamp(d.date, d.time, d.zone)

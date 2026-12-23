@@ -1998,7 +1998,8 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
     QTRY_VERIFY(popup->property("y").toDouble() + popup->property("height").toDouble() <=
                 view.height());
     QTest::qWait(100);
-    QVERIFY(view.quickView()->grabWindow().save("/tmp/faifocode-claude-usage.png"));
+    QVERIFY(
+        view.quickView()->grabWindow().save(QDir::temp().filePath("faifocode-claude-usage.png")));
     faifocode::ThemeManager theme(*qApp);
     theme.previewMode(faifocode::ThemeManager::Mode::Light);
     view.applyTheme(theme.palette());
@@ -2009,7 +2010,8 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
     content->setProperty(
         "contentY", qMax(0.0, content->property("contentHeight").toDouble() - content->height()));
     QTest::qWait(100);
-    QVERIFY(view.quickView()->grabWindow().save("/tmp/faifocode-claude-usage-light.png"));
+    QVERIFY(view.quickView()->grabWindow().save(
+        QDir::temp().filePath("faifocode-claude-usage-light.png")));
     view.setClaudeUsageRequester(
         [](faifocode::AgentWorkspaceView::UsageReply reply) { reply({}, "Admin access denied"); });
     auto* refresh = findVisualItem(content, "claudeAccountRefresh");

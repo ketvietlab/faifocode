@@ -16,6 +16,8 @@ class MachineAttachmentUpload final : public QObject {
     void start(QString name, QString mediaType, QByteArray bytes);
     void cancel();
     [[nodiscard]] QString attachmentId() const { return id_; }
+    // The daemon's code for the failure `finished` reports; empty when it gave none.
+    [[nodiscard]] QString errorCode() const { return errorCode_; }
     [[nodiscard]] bool ready() const { return ready_; }
     [[nodiscard]] bool terminal() const { return done_; }
   signals:
@@ -27,7 +29,7 @@ class MachineAttachmentUpload final : public QObject {
     void accept(const QJsonObject& result, const QString& error);
     void fail(const QString& error);
     QPointer<MachineBackend> backend_;
-    QString sessionId_, id_, name_, mediaType_, queuedCommand_;
+    QString sessionId_, id_, name_, mediaType_, queuedCommand_, errorCode_;
     QByteArray bytes_;
     qint64 generation_;
     int step_{-1}, chunk_{0};

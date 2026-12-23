@@ -386,7 +386,13 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     connect(&process_, &AtlasProcess::ready, this, [this](const QUrl& url) {
         auto target = url;
         target.setQuery(savedQuery_);
+#if defined(Q_OS_WIN)
+        // A child from the start: on Windows, turning a top-level window into a child, as the
+        // container would otherwise do, activates it and leaves the app's frame inactive.
+        browser_ = new QWebView(window()->windowHandle());
+#else
         browser_ = new QWebView;
+#endif
         browserContainer_ = QWidget::createWindowContainer(browser_, pages_);
         pages_->addWidget(browserContainer_);
         pages_->setCurrentWidget(browserContainer_);

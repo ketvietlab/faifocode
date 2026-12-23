@@ -1,5 +1,6 @@
 #include "providers/updates/AgentUpdater.h"
 
+#include "core/PathLinks.h"
 #include "providers/updates/AgentUpdatePlan.h"
 
 #include <QDir>
@@ -307,8 +308,9 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
                                   const QString& version, const Next& next) {
     const QDir root(options_.sidecarRoot);
     const QString staging = root.filePath(version + QStringLiteral(".partial"));
-    QDir(staging).removeRecursively();
-    if (!QDir().mkpath(staging)) {
+    // A staging folder left behind may be a link, and filling it would replace files where the
+    // link leads: nothing is written unless the old one is gone.
+    if (!path_links::removeRecursively(staging) || !QDir().mkpath(staging)) {
         qWarning("agent updates: cannot create the Claude sidecar's update folder");
         next();
         return;
@@ -316,7 +318,7 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
     for (const QString& name : sidecarSourceFiles(bundledDirectory)) {
         if (!copyFile(QDir(bundledDirectory).filePath(name), QDir(staging).filePath(name))) {
             qWarning("agent updates: cannot copy the Claude sidecar's %s", qUtf8Printable(name));
-            QDir(staging).removeRecursively();
+            path_links::removeRecursively(staging);
             next();
             return;
         }
@@ -334,7 +336,7 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
             const auto fail = [&](const QString& why) {
                 qWarning("agent updates: Claude Agent SDK %s not installed: %s",
                          qUtf8Printable(version), qUtf8Printable(why));
-                QDir(staging).removeRecursively();
+                path_links::removeRecursively(staging);
                 next();
             };
             if (install.exitCode != 0) {
@@ -356,7 +358,7 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
             }
             const QString target = root.filePath(version);
             // A copy of this version made from an older app's sidecar files is replaced.
-            QDir(target).removeRecursively();
+            path_links::removeRecursively(target);
             if (!QDir().rename(staging, target)) {
                 fail(QStringLiteral("the folder could not be moved into place"));
                 return;
@@ -395,7 +397,7 @@ void AgentUpdater::pruneSidecars(const QString& keep, const QString& previous) {
     }
     for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         if (name != keep && name != previous && name != running)
-            QDir(root.filePath(name)).removeRecursively();
+            path_links::removeRecursively(root.filePath(name));
     }
 }
 

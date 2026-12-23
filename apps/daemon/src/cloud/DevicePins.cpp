@@ -1,5 +1,6 @@
 #include "cloud/DevicePins.h"
 
+#include "ThisMachine.h"
 #include "cloud/CloudCrypto.h"
 #include "cloud/CredentialStore.h"
 
@@ -181,11 +182,12 @@ QString DevicePins::refusal(const QString& deviceId, const int keyVersion,
     if (!readError.isEmpty())
         return readError;
     if (devices.isEmpty())
-        return QStringLiteral("this Mac trusts no device; pair it again");
+        return QStringLiteral("this %1 trusts no device; pair it again")
+            .arg(faifocode::remote::machineNoun());
     const QString pinned = devices.value(pinKey(deviceId, keyVersion)).toString();
     if (pinned.isEmpty())
-        return QStringLiteral("no pin for this device among the %1 this Mac trusts")
-            .arg(devices.size());
+        return QStringLiteral("no pin for this device among the %1 this %2 trusts")
+            .arg(QString::number(devices.size()), faifocode::remote::machineNoun());
     return pinned == fingerprint(keys) ? QString{}
                                        : QStringLiteral("its keys are not the ones pinned");
 }

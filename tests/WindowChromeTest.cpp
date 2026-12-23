@@ -67,8 +67,12 @@ class WindowChromeTest final : public QObject {
 
         auto* action = sidebarAction(window);
         QVERIFY(action);
+#ifdef Q_OS_MACOS
         QCOMPARE(action->shortcut(),
                  QKeySequence(Qt::MetaModifier | Qt::ControlModifier | Qt::Key_S));
+#else
+        QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+B")));
+#endif
         QCOMPARE(action->text(), QStringLiteral("Hide Sidebar"));
         auto* sidebar = window.findChild<ActivityBar*>();
         auto* sidebarBand = sidebar->titleBand();
@@ -124,7 +128,8 @@ class WindowChromeTest final : public QObject {
         QTRY_COMPARE(windowX(view), 0);
         QCOMPARE(qRound(toggle->x()), toggleLeft());
         QVERIFY(header->property("contentStart").toReal() >= toggle->x() + toggle->width());
-        QCOMPARE(toggle->property("text").toString(), QStringLiteral("Show sidebar"));
+        // The menu layout follows the name with the keys.
+        QVERIFY(toggle->property("text").toString().startsWith(QStringLiteral("Show sidebar")));
 
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QVERIFY(window.findChild<ActivityBar*>()->isVisible());

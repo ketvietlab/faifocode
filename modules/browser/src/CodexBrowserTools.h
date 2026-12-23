@@ -1,11 +1,14 @@
 #pragma once
 
 #include <QDateTime>
+#include <QFileDevice>
 #include <QString>
 #include <QStringList>
 
 #include <functional>
 #include <optional>
+
+class QSaveFile;
 
 // FaifoCode browser tools for Codex (docs/decisions/0008): launches the apps/browser MCP facade
 // (bundled runtime or source checkout) as a Codex MCP server. On by default, all origins allowed,
@@ -61,7 +64,11 @@ struct Probes final {
 [[nodiscard]] QString settingsFilePath();
 [[nodiscard]] QString defaultArtifactsDirectory();
 [[nodiscard]] Settings loadSettings(const QString& path = settingsFilePath());
-bool saveSettings(const Settings& settings, const QString& path = settingsFilePath());
+// Puts the written `file` in place of the settings file, answering NoError or why not. The save
+// functions use QSaveFile::commit; tests stand in for a replacement that Windows refuses.
+using SettingsCommit = std::function<QFileDevice::FileError(QSaveFile& file)>;
+bool saveSettings(const Settings& settings, const QString& path = settingsFilePath(),
+                  const SettingsCommit& commit = {});
 
 // "*" (all origins; any "*" entry wins), or comma-separated http(s) origins and "loopback",
 // normalized (lower-case, no trailing slash, IPv6 brackets kept). Empty becomes "loopback".
@@ -89,7 +96,8 @@ struct PrerequisiteCache final {
 [[nodiscard]] std::optional<PrerequisiteCache>
 loadPrerequisiteCache(const QString& path = settingsFilePath());
 bool savePrerequisiteCache(const QString& key, const Prerequisites& result,
-                           const QString& path = settingsFilePath());
+                           const QString& path = settingsFilePath(),
+                           const SettingsCommit& commit = {});
 [[nodiscard]] Prerequisites detectPrerequisites(const Settings& settings,
                                                 const QString& searchStart,
                                                 const Probes& probes = systemProbes());

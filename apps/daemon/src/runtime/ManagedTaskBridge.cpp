@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskBridge.h"
+#include "core/PathLinks.h"
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
@@ -86,9 +87,14 @@ bool ManagedTaskBridge::initialize(QString* error) {
         memoryDirectory_ = std::make_unique<QTemporaryDir>();
         directory = QFileInfo(memoryDirectory_->path()).canonicalFilePath();
     }
+#ifdef Q_OS_WIN
+    const QString executorName = QStringLiteral("/faifocode_job_executor.exe");
+#else
+    const QString executorName = QStringLiteral("/faifocode_job_executor");
+#endif
     runtime_ = std::make_unique<ManagedTaskRuntime>(
         ledger_, directory + "/background-jobs",
-        QCoreApplication::applicationDirPath() + "/faifocode_job_executor", this);
+        QCoreApplication::applicationDirPath() + executorName, this);
     runtime_->setCallbacks([this](const QJsonObject& task) { changed(task); },
                            [this](const QJsonObject& task, const QJsonObject& execution) {
                                requestPermission(task, execution);
@@ -274,7 +280,8 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                                current->stored.effort,
                                [cwd](const QString& candidate) {
                                    return !cwd.isEmpty() &&
-                                          (candidate == cwd || candidate.startsWith(cwd + '/'));
+                                          (candidate == cwd || candidate.startsWith(cwd + '/')) &&
+                                          path_links::resolvesInside(candidate, cwd);
                                },
                                {}};
     context.executionPolicy = policy;

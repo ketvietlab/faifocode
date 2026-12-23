@@ -61,6 +61,8 @@ class WorkspaceFileTreeModel final : public QAbstractItemModel {
     [[nodiscard]] QString pathOf(const Node* node) const;
     [[nodiscard]] Node* nodeFor(const QString& path) const;
     void load(Node* node);
+    // Tells the file system which folders' entries the tree holds.
+    void reportShown();
     void apply(Node* node, std::vector<Entry> entries);
 
     QPointer<WorkspaceFileSystem> fileSystem_;

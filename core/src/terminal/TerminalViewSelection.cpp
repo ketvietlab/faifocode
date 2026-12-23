@@ -1,22 +1,65 @@
 #include "terminal/TerminalView.h"
 
+#include "FaifoDialog.h"
+#include "terminal/PasteQuestion.h"
 #include "terminal/TerminalSession.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QMouseEvent>
 #include <QStringList>
+#include <QVector>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <utility>
 
 namespace faifocode {
 
+// The question belongs to the window, so it would outlive a closed tab. Deleting it sends no
+// answer and, unlike reject(), gives no focus back to a view that is going away.
+TerminalView::~TerminalView() { delete pasteQuestion_.data(); }
+
 void TerminalView::pasteClipboard() {
+    if (pasteQuestion_ != nullptr)
+        return;
+    const QString text = QApplication::clipboard()->text();
+    const PasteGuardSettings settings = PasteGuardSettings::load();
+    const PasteReview review =
+        paste_guard::review(text, session_.bracketedPasteEnabled(), settings.lineLimit);
+    if (settings.ask && review.risky())
+        askThenPaste(text, review.runsLines, settings.lineLimit);
+    else
+        paste(text);
+}
+
+void TerminalView::paste(const QString& text) {
     forgetTypedText();
-    session_.sendPaste(QApplication::clipboard()->text());
+    session_.sendPaste(text);
+}
+
+void TerminalView::askThenPaste(const QString& text, const bool runsLines, const int lineLimit) {
+    pasteQuestion_ = askBeforePaste(
+        this, text, paste_guard::review(text, !runsLines, lineLimit),
+        [view = QPointer<TerminalView>(this), text, runsLines, lineLimit](PasteChoice choice) {
+            if (view == nullptr)
+                return;
+            view->pasteQuestion_.clear();
+            if (choice == PasteChoice::PasteAsOneLine) {
+                view->paste(paste_guard::asOneLine(text));
+            } else if (choice == PasteChoice::Paste) {
+                // The program may have ended while the question was open. If line breaks would
+                // run now and the question did not say so, ask again.
+                const bool runsNow =
+                    paste_guard::hasLineBreak(text) && !view->session_.bracketedPasteEnabled();
+                if (runsNow && !runsLines)
+                    view->askThenPaste(text, true, lineLimit);
+                else
+                    view->paste(text);
+            }
+        });
 }
 
 void TerminalView::copySelection() {
@@ -64,11 +107,7 @@ QString TerminalView::selectedText() const {
     for (int row = first.row; row <= last.row; ++row) {
         const int firstColumn = row == first.row ? first.column : 0;
         const int lastColumn = row == last.row ? last.column : session_.columns() - 1;
-        QString line;
-        for (int column = firstColumn; column <= lastColumn; ++column) {
-            const QString cellText = session_.textForCell(session_.cellAt(row, column));
-            line.append(cellText.isEmpty() ? QStringLiteral(" ") : cellText);
-        }
+        QString line = session_.textInColumns(row, firstColumn, lastColumn);
         while (line.endsWith(QLatin1Char(' '))) {
             line.chop(1);
         }
@@ -168,15 +207,23 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     const CellPosition position = positionForPoint(event->position().toPoint());
-    const QString line = session_.lineText(position.row, false);
-    int first = std::clamp(position.column, 0, std::max(0, static_cast<int>(line.size()) - 1));
-    int last = first;
+    QVector<int> columns;
+    const QString line = session_.textInColumns(position.row, 0, session_.columns() - 1, &columns);
+    if (line.isEmpty()) {
+        event->accept();
+        return;
+    }
+    // Characters and columns differ after a double-width character, an emoji or a combining mark.
+    const auto next = std::upper_bound(columns.cbegin(), columns.cend(), position.column);
+    qsizetype first = std::max<qsizetype>(0, std::distance(columns.cbegin(), next) - 1);
+    qsizetype last = first;
     const auto isWord = [](const QChar character) {
-        return character.isLetterOrNumber() || character == QLatin1Char('_') ||
-               character == QLatin1Char('-') || character == QLatin1Char('.') ||
-               character == QLatin1Char('/') || character == QLatin1Char('~');
+        return character.isLetterOrNumber() || character.isMark() ||
+               character == QLatin1Char('_') || character == QLatin1Char('-') ||
+               character == QLatin1Char('.') || character == QLatin1Char('/') ||
+               character == QLatin1Char('~');
     };
-    const bool word = !line.isEmpty() && isWord(line.at(first));
+    const bool word = isWord(line.at(first));
     while (first > 0 && (isWord(line.at(first - 1)) == word) && !line.at(first - 1).isSpace()) {
         --first;
     }
@@ -184,8 +231,8 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event) {
            !line.at(last + 1).isSpace()) {
         ++last;
     }
-    selectionAnchor_ = CellPosition{position.row, first};
-    selectionHead_ = CellPosition{position.row, last};
+    selectionAnchor_ = CellPosition{position.row, columns.at(first)};
+    selectionHead_ = CellPosition{position.row, columns.at(last)};
     selectionActive_ = true;
     selecting_ = false;
     viewport()->update();
@@ -237,23 +284,6 @@ TerminalView::CellPosition TerminalView::viewportPositionForPoint(const QPoint& 
     const int column =
         std::clamp((point.x() - leftPadding_) / cellWidth_, 0, std::max(0, session_.columns() - 1));
     return CellPosition{displayRow, column};
-}
-
-bool TerminalView::cellIsSelected(const int absoluteRow, const int column) const {
-    if (!selectionActive_) {
-        return false;
-    }
-    CellPosition first = selectionAnchor_;
-    CellPosition last = selectionHead_;
-    if (positionLess(last, first)) {
-        std::swap(first, last);
-    }
-    const CellPosition cell{absoluteRow, column};
-    return !positionLess(cell, first) && !positionLess(last, cell);
-}
-
-bool TerminalView::positionLess(const CellPosition left, const CellPosition right) noexcept {
-    return left.row < right.row || (left.row == right.row && left.column < right.column);
 }
 
 } // namespace faifocode

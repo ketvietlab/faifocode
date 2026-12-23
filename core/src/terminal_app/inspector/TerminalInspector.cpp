@@ -4,6 +4,7 @@
 #include "terminal/TerminalTab.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/inspector/ProcessListView.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/settings/ProfilesWindow.h"
 
 #include "FaifoAppearance.h"
@@ -238,7 +239,10 @@ void TerminalInspector::showTab() {
         sinceRead_.invalidate();
         processes_->setProcesses({});
         // Also while the field is being edited: what was typed is already saved on the last tab.
-        tabTitle_->setText(tab == nullptr ? QString() : tab->titleSettings().customTitle);
+        const QString custom =
+            tab == nullptr ? QString() : window_->currentPanes()->titleSettings().customTitle;
+        if (tabTitle_->text() != custom) // Another pane of the same tab keeps the cursor.
+            tabTitle_->setText(custom);
         if (tab != nullptr)
             titleConnection_ =
                 connect(tab, &TerminalTab::titleChanged, this, &TerminalInspector::showTitles);
@@ -250,7 +254,7 @@ void TerminalInspector::showTab() {
 
 void TerminalInspector::showTitles() {
     const TerminalTitleSettings settings =
-        tab_ == nullptr ? TerminalTitleSettings() : tab_->titleSettings();
+        tab_ == nullptr ? TerminalTitleSettings() : window_->currentPanes()->titleSettings();
     showText(tabTitle_, settings.customTitle);
     tabTitle_->setPlaceholderText(tab_ == nullptr ? QString() : tab_->automaticTitle());
     showText(windowTitle_, window_->customTitle());
@@ -268,7 +272,7 @@ void TerminalInspector::saveTitle() {
     settings.parts = {};
     for (qsizetype index = 0; index < parts_.size(); ++index)
         settings.parts.setFlag(titleParts.at(size_t(index)).part, parts_.at(index)->isChecked());
-    tab_->setTitleSettings(settings);
+    window_->currentPanes()->setTitleSettings(settings);
     showTitles();
 }
 
@@ -351,7 +355,7 @@ void TerminalInspector::confirmSignal(const int signal) {
     QString text =
         QStringLiteral("Process %1. %2").arg(process.pid).arg(QString::fromLatin1(action->effect));
     if (process.sessionLeader)
-        text += QStringLiteral(" It is this tab's shell, so the tab's session ends with it.");
+        text += QStringLiteral(" It is the shell of this session, so the session ends with it.");
     auto* body = new QLabel(text);
     body->setTextFormat(Qt::PlainText);
     body->setWordWrap(true);

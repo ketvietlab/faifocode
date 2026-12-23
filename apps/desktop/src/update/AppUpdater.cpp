@@ -1,7 +1,9 @@
 #include "update/AppUpdater.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QPointer>
+#include <QUrl>
 
 namespace faifocode {
 
@@ -34,21 +36,34 @@ bool updaterAllowed() {
 // Used when no feed is compiled in, or on platforms without Sparkle: never contacts a server.
 class DisabledAppUpdater final : public AppUpdater {
   public:
-    using AppUpdater::AppUpdater;
+    explicit DisabledAppUpdater(QObject* parent, ExternalUpdates source = ExternalUpdates::None)
+        : AppUpdater(parent), source_(source) {}
 
     [[nodiscard]] bool isConfigured() const override { return false; }
+    [[nodiscard]] ExternalUpdates externalUpdates() const override { return source_; }
     [[nodiscard]] bool canCheckForUpdates() const override { return false; }
-    void checkForUpdates() override {}
+    void checkForUpdates() override {
+        if (source_ == ExternalUpdates::MicrosoftStore)
+            QDesktopServices::openUrl(
+                QUrl(QStringLiteral("ms-windows-store://downloadsandupdates")));
+    }
     [[nodiscard]] bool automaticallyChecksForUpdates() const override { return false; }
     void setAutomaticallyChecksForUpdates(bool) override {}
     [[nodiscard]] bool automaticallyDownloadsUpdates() const override { return false; }
     void setAutomaticallyDownloadsUpdates(bool) override {}
     [[nodiscard]] QDateTime lastUpdateCheck() const override { return {}; }
+
+  private:
+    ExternalUpdates source_;
 };
 
-#ifndef FAIFOCODE_HAS_SPARKLE
+#if !defined(FAIFOCODE_HAS_SPARKLE) && !defined(Q_OS_WIN)
 AppUpdater* createPlatformAppUpdater(QObject* parent) { return new DisabledAppUpdater(parent); }
 #endif
+
+AppUpdater* AppUpdater::createExternal(const ExternalUpdates source, QObject* parent) {
+    return new DisabledAppUpdater(parent, source);
+}
 
 AppUpdater::AppUpdater(QObject* parent) : QObject(parent) {}
 

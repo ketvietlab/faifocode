@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
-// Renders the approved FaifoCode brand rasters from the 1024 px mark and Porto Faifo Sans Bold.
+// Renders the FaifoCode icon from its drawing, the FaifoText icon and lockup from its 1024 px mark
+// and Porto Faifo Sans Bold, and pictures of the drawn FaifoCode logo.
 //
 //   swift render-brand.swift mark <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
-//   swift render-brand.swift icon <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
-//   swift render-brand.swift lockup <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <size> <light|dark> <out.png>
+//   swift render-brand.swift icon lite <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
+//   swift render-brand.swift icon pro <icon.svg> <PortoFaifoSans-Bold.ttf> <side> <out.png>
+//   swift render-brand.swift lockup lite <mark.png> <PortoFaifoSans-Bold.ttf> <size> <light|dark> <out.png>
+//   swift render-brand.swift logo pro <logo.svg> <PortoFaifoSans-Bold.ttf> <height> <out.png>
 //
-// The geometry is the one of mockups/qt/qml/parts/BrandLockup.qml: the mark is 1.45× the
-// wordmark pixel size, the gap is 0.12× the mark, "Text" or "Code" uses the
-// accent-text blue (#1238DB light, #9EB5FF dark). An icon is the mark on the white tile of the
-// mock's Brand screen, inside the macOS icon grid (an 824 px tile on a 1024 px canvas). Jay
-// decided (2026-11-12) that app icons carry no "Pro": both editions get the same icon, and the
-// edition argument of `icon` is accepted only so callers name what they export.
+// The lockup's geometry is the one of core/src/ui/BrandLockup: the mark is 1.45× the
+// wordmark pixel size, the gap is 0.12× the mark, "Text" uses the accent-text blue
+// (#1238DB light, #9EB5FF dark). An icon is a tile inside the
+// macOS icon grid (824 px on a 1024 px canvas). FaifoCode's drawing fills its tile; FaifoText's
+// mark stands on a white one. No app icon carries "Pro" (Jay, 2026-11-12).
 import AppKit
 import CoreText
 
@@ -99,18 +101,31 @@ case "icon":
         // Shadow offsets ignore the flipped CTM: a negative height falls below the tile.
         shadow.shadowOffset = NSSize(width: 0, height: -10)
         shadow.set()
-        rgb(0xFFFFFF).setFill()
+        (edition == "pro" ? rgb(0x020C57) : rgb(0xFFFFFF)).setFill()
         tilePath.fill()
         NSGraphicsContext.restoreGraphicsState()
+        if edition == "pro" {
+            // The drawing is a full square, ground included; the tile gives it its corners.
+            tilePath.addClip()
+            drawMark(in: tile)
+            return
+        }
         rgb(0xD9D9E0).setStroke()
         tilePath.lineWidth = 4
         tilePath.stroke()
-        // The mock's 60 pt tile insets the mark by 4 pt on each side.
+        // The mark stands 4/60 of the tile inside it.
         let inset = tile.width * 4 / 60
-        // Both iconmarks use the same tile and inset.
         drawMark(in: tile.insetBy(dx: inset, dy: inset))
     }, args[6])
+case "logo":
+    guard let height = Int(args[5]), height > 0 else { fail("height must be a positive integer") }
+    let width = Int(ceil(CGFloat(height) * mark.size.width / mark.size.height))
+    // NSImage keeps the SVG as vectors, so this draws the curves at the final size.
+    write(bitmap(width, height) { _ in
+        drawMark(in: CGRect(x: 0, y: 0, width: width, height: height))
+    }, args[6])
 case "lockup":
+    guard edition == "lite" else { fail("the FaifoCode logo is a drawing: use the logo kind") }
     guard args.count >= 8, let size = Double(args[5]).map({ CGFloat($0) }), size > 0 else {
         fail("lockup needs <size> <light|dark> <out.png>")
     }
@@ -120,7 +135,7 @@ case "lockup":
     let font = wordmarkBold(size)
     let kern = -size * 0.015
     let word = NSMutableAttributedString(attributedString: attributed("Faifo", font, text, kern: kern))
-    word.append(attributed(edition == "pro" ? "Code" : "Text", font, brand, kern: kern))
+    word.append(attributed("Text", font, brand, kern: kern))
     let wordSize = word.size()
     let markSide = size * 1.45
     let wordX = markSide * 1.12

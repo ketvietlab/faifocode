@@ -64,13 +64,22 @@ Qt application shell
   `terminal_core` without colors or fonts of their own types; `TerminalTab`
   takes the profile's launch options and scrollback, and the window draws its
   colors and text because both also depend on the app
-  ([settings](settings.md#faifoterm-profiles)).
-  `terminalTitle()` in `terminal_core` composes a tab's title from its settings, the
-  program's title and the running command. The Inspector (`src/terminal_app/inspector`)
-  finds its tab only through `TerminalWindow::currentTab()` and `currentTabChanged()`,
-  and reaches processes only through `TerminalProcessSystem`: tests replace it, and
-  `signalTerminalProcess()` is the one path that sends a signal, after reading the tab's
-  terminal again. The
+  ([settings](settings.md#faifoterm-profiles)). A tab's page is a
+  `TerminalPaneArea` (`src/terminal_app/panes`), which lays out one `TerminalTab`
+  per pane after a `TerminalPaneTree`. The tree has no widgets: it holds the splits
+  with their shares, each pane's folder and profile, and the focused and zoomed
+  pane, and reads and writes itself as versioned JSON, so a saved layout is the
+  tree alone. A pane hidden by a zoom keeps its size and its shell but does not
+  paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
+  tools act on, the focused pane, and `currentTabChanged()` reports another one.
+  `terminalTitle()` in `terminal_core` composes a title from its settings, the
+  program's title and the running command. The settings belong to the tab:
+  `TerminalPaneArea` keeps them and gives them to each of its panes, also to one
+  split later. The Inspector (`src/terminal_app/inspector`) finds what it shows only
+  through `currentTab()`, `currentPanes()` and `currentTabChanged()`, and reaches
+  processes only through `TerminalProcessSystem`: tests replace it, and
+  `signalTerminalProcess()` is the one path that sends a signal, after reading the
+  pane's terminal again. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

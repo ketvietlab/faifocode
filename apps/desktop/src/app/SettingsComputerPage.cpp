@@ -5,6 +5,7 @@
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
+#include "ThisMachine.h"
 
 #include "ComputerToolLaunch.h"
 #include "app/SettingsRows.h"
@@ -108,7 +109,8 @@ SettingsComputerPage::SettingsComputerPage(QString settingsPath, QString applica
         tr("Screenshots show only the apps you approved; other apps and FaifoCode stay hidden. "
            "Agents work in the background without taking your pointer. Press Stop on the banner, "
            "or Esc in an approved app, to stop: the agent loses its approvals and must ask again. "
-           "Turns started from your phone cannot control this Mac."),
+           "Turns started from your phone cannot control this %1.")
+            .arg(faifocode::remote::machineNoun()),
         QStringLiteral("settingsWorkspaceHelp"), this));
 
     section(tr("macOS permissions"));

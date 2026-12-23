@@ -82,6 +82,9 @@ void SearchViewTest::searchesTextLineByLine() {
     QCOMPARE(matches.at(1).line, 2);
     QCOMPARE(matches.at(1).column, 6);
     QCOMPARE(faifocode::searchText(QStringLiteral("one one one"), expression, 2).size(), 2);
+    const std::atomic_bool cancelled{true};
+    QVERIFY(
+        faifocode::searchText(QStringLiteral("one\none"), expression, 10, &cancelled).isEmpty());
 }
 
 void SearchViewTest::replacesTextLineByLine() {
