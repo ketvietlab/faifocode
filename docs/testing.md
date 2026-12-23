@@ -2918,6 +2918,11 @@ test output.
 What the daemon tests learned about Windows, for the next fixture:
 
 - A test that edits the Python source of a fixture edits `scriptSourcePath()`, not the launcher.
+- A blocking `QLocalSocket` client reads what the socket already holds before it calls
+  `waitForReadyRead()`. When Windows reports the reply before the write,
+  `waitForBytesWritten()` takes the reply off the pipe, and `waitForReadyRead()` then waits for
+  bytes that never come. The MCP server sat out its 30 s limit this way and sent the request
+  again. `AgentMcpPipeTest` (Windows only) forces that order.
 - A test that connects again after the daemon refused a client uses a new `QLocalSocket`, not the
   aborted one: on Windows, an aborted `QLocalSocket` that reconnects at once connects but never gets
   a reply, while a new object against the same server does (3 of 3 runs hang when reused, 0 of 4
