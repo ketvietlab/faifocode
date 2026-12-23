@@ -119,7 +119,8 @@ void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
     snapshot.files = {{QStringLiteral("src/notes.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')}};
     faifocode::GitChangesPanel panel;
     panel.setSnapshot(snapshot);
-    panel.resize(panel.minimumWidth(), 560);
+    // Tall enough for a wide font at the largest zoom step here: this checks the narrow width.
+    panel.resize(panel.minimumWidth(), 900);
     panel.show();
     QTest::qWait(50);
     auto* notice = panel.findChild<QWidget*>(QStringLiteral("gitStatusOutdated"));
