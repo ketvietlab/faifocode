@@ -123,10 +123,10 @@ never hidden, and it never reads This Mac.
      window, nor a machine's in a This Mac window.
    - **Paths and drafts.** Repository paths are compared lexically, and the
      repository of the worktree on screen comes from the machine's worktree
-     list. A new conversation starts in the repository; the form that lists
-     and creates worktrees uses this Mac's `git` and does not open. Unsent
-     decision answers are stored per machine, because each daemon numbers its
-     own teams.
+     list. The form that lists and creates worktrees asks the machine's daemon
+     (`git.worktrees/1`); without it, a new conversation starts in the
+     repository. Unsent decision answers are stored per machine, because each
+     daemon numbers its own teams.
    - **Away.** The last known teams stay visible and read-only. A change is
      refused, also one confirmed in a dialog that was already open; it is never
      queued for the reconnection.
