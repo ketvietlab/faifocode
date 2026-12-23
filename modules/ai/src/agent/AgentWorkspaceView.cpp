@@ -1075,7 +1075,11 @@ void AgentWorkspaceView::saveAttachmentDraft(const QString& scope,
         settings.remove(key);
         return;
     }
-    settings.setValue(key, attachments.mid(0, 16));
+    QVariantList saved;
+    for (const QVariant& attachment :
+         attachments.first(std::min<qsizetype>(attachments.size(), 16)))
+        saved.append(terminal_attachment::forDraft(attachment));
+    settings.setValue(key, saved);
 }
 
 QVariantList AgentWorkspaceView::loadAttachmentDraft(const QString& scope) const {

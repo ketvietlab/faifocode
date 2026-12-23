@@ -226,6 +226,9 @@ class AgentSessionManager final : public QObject {
     void activityChanged();
     void ownedWorktreesChanged(const QString& worktreePath);
     void errorOccurred(const QString& message);
+    // A deleted conversation left the list, wherever it was deleted; also when a saved list is
+    // restored after that.
+    void conversationForgotten(const QString& worktreePath, const QString& conversationId);
     void conversationDeletionFinished(const QString& worktreePath, const QString& conversationId,
                                       const QString& error);
     // forkId is empty when the fork failed; error then says why.
@@ -243,6 +246,9 @@ class AgentSessionManager final : public QObject {
     // The machine took the message with these attachments, so its draft can go.
     void imageSendAccepted(const QString& worktreePath, const QString& conversationId,
                            const QVariantList& attachments);
+    // The host answered a submitted message, or the user discarded it unsent. Also comes when a
+    // running turn fails, so only the answer after a submission counts.
+    void submissionSettled(const QString& worktreePath, const QString& conversationId, bool failed);
 
   private:
     struct Session;

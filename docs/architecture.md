@@ -164,13 +164,26 @@ Qt application shell
     are not kept and while the alternate screen shows. A command has its record, with its text, from
     the moment it starts: `commandsChanged` tells so, and `isRunning()` holds until `commandFinished`,
     which also comes when the next prompt or the end of the shell is all that says it ended.
+  - `commandBlock(id)`: a command with the text of its output as it was printed, read when asked for.
+    `outputIsComplete` is false when its start left the scrollback. `TerminalPanel::setCommandActions`
+    and `TerminalView::setCommandActions` let a host add items to a command's menu; each gets that
+    block after the user chose it, and must treat it as untrusted text. `command.directory` is what
+    the shell had reported when the command started; empty means it reported nothing, and it is never
+    guessed from where the shell was started.
+  - `TerminalView::selection()`: the selected text, with its command only when the whole selection is
+    inside that command's output. `setSelectionActions` on the panel or the view adds a host's items
+    for it to the context menu. FaifoCode Pro uses both for Send to Agent
+    ([Agent Workspace](agent-workspace.md#text-from-a-terminal)); Lite and FaifoTerm add nothing.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
   records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
-  `core/resources/shell-integration`.
+  `core/resources/shell-integration`. `core/src/terminal/notice` turns finished commands and bells
+  into badges and notifications for FaifoTerm and for FaifoText on Linux
+  ([ADR](decisions/2026-12-23-terminal-command-notices.md)). A `TerminalPanel` has them only after
+  `enableCommandNotices()`, which Pro does not call.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a

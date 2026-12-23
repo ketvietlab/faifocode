@@ -2,8 +2,10 @@
 #include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "ui/Theme.h"
 
 #include <QAccessible>
+#include <QApplication>
 #include <QQuickView>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -218,42 +220,164 @@ void AgentWorkspaceViewTest::composerNamesTheTeamsProviderSwitch() {
     QCOMPARE(root->property("selectedProvider").toString(), QStringLiteral("claude"));
 }
 
-// ADR 0139: a leader's conversation compacts after a turn above 150K tokens, which the usage
-// popover says beside or instead of the provider's own automatic compaction.
-void AgentWorkspaceViewTest::leaderUsageNamesPostTurnCompaction() {
+// ADR 0139, ADR 0114 §11: the usage popover names the limit the team holds this member to, beside
+// or instead of the provider's own automatic compaction, by what happens at it.
+void AgentWorkspaceViewTest::usageNamesTheTeamMembersLimit_data() {
+    QTest::addColumn<QString>("role");
+    QTest::addColumn<QString>("provider");
+    QTest::addColumn<int>("limit");
+    QTest::addColumn<QString>("alone");
+    QTest::addColumn<QString>("withPercent");
+    const QString managed = QStringLiteral("Context compaction is managed by the provider");
+    const QString percent = QStringLiteral("Compacts automatically at 90%");
+    const QString after = QStringLiteral("Compacts after a turn that ends above ");
+    const QString fresh = QStringLiteral(", the team's next message starts a new context");
+    QTest::newRow("no team") << "" << "codex" << 0 << managed << percent;
+    QTest::newRow("leader") << "leader" << "codex" << 150000 << after + "150K tokens"
+                            << percent + " and after a turn above 150K tokens";
+    QTest::newRow("leader, Claude") << "leader" << "claude" << 200000 << after + "200K tokens"
+                                    << percent + " and after a turn above 200K tokens";
+    QTest::newRow("leader, exact") << "leader" << "codex" << 123456 << after + "123,456 tokens"
+                                   << percent + " and after a turn above 123,456 tokens";
+    QTest::newRow("leader, a million") << "leader" << "codex" << 1000000 << after + "1M tokens"
+                                       << percent + " and after a turn above 1M tokens";
+    QTest::newRow("leader, Native") << "leader" << "codex" << 0 << managed << percent;
+    // The daemon compacts after a turn on Codex and Claude only.
+    QTest::newRow("leader, Copilot") << "leader" << "copilot" << 150000 << managed << percent;
+    QTest::newRow("reviewer") << "reviewer" << "claude" << 300000
+                              << "Compacts after a review turn that ends above 300K tokens"
+                              << percent + " and after a review turn above 300K tokens";
+    QTest::newRow("reviewer, Native") << "reviewer" << "claude" << 0 << managed << percent;
+    QTest::newRow("reviewer, Copilot") << "reviewer" << "copilot" << 300000 << managed << percent;
+    QTest::newRow("developer") << "developer" << "codex" << 200000
+                               << managed + ". From 200K tokens" + fresh
+                               << percent + ". From 200K tokens" + fresh;
+    // A new context is the daemon's own doing, on any provider that reports its size.
+    QTest::newRow("developer, Copilot")
+        << "developer" << "copilot" << 200000 << managed + ". From 200K tokens" + fresh
+        << percent + ". From 200K tokens" + fresh;
+    QTest::newRow("developer, Native") << "developer" << "codex" << 0 << managed << percent;
+}
+
+void AgentWorkspaceViewTest::usageNamesTheTeamMembersLimit() {
+    QFETCH(QString, role);
+    QFETCH(QString, provider);
+    QFETCH(int, limit);
+    QFETCH(QString, alone);
+    QFETCH(QString, withPercent);
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
-    view.setConversations({conversation("s-lead")});
-    view.setUsageSnapshot(
-        {{"provider", "codex"},
-         {"context", QVariantMap{{"available", true},
-                                 {"usedTokens", 336000},
-                                 {"limitTokens", 475000}}}});
+    QVariantMap active = conversation("s-member");
+    active.insert("provider", provider);
+    view.setConversations({active});
+    view.setConversationConfiguration({{"provider", provider}});
+    if (!role.isEmpty())
+        view.setTeamRoles(
+            {{"s-member",
+              QVariantMap{{"team_id", "7"}, {"role", role}, {"context_limit", limit}}}});
+    QVariantMap context{{"available", true}, {"usedTokens", 90000}, {"limitTokens", 475000}};
+    view.setUsageSnapshot({{"provider", provider}, {"context", context}});
     view.resize(900, 680);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
+    QTRY_COMPARE(root->property("usageProvider").toString(), provider);
     auto* popup = root->findChild<QObject*>("usageLimitsPopover");
     QVERIFY(popup);
-    QCOMPARE(popup->property("compactionText").toString(),
-             QStringLiteral("Context compaction is managed by the provider"));
+    QTRY_COMPARE(popup->property("compactionText").toString(), alone);
+    context.insert("autoCompactPercent", 90);
+    view.setUsageSnapshot({{"provider", provider}, {"context", context}});
+    QTRY_COMPARE(popup->property("compactionText").toString(), withPercent);
+}
 
-    view.setTeamRoles({{"s-lead", leaderRole()}});
-    QTRY_COMPARE(popup->property("compactionText").toString(),
-                 QStringLiteral("Compacts after a turn that ends above 150K tokens"));
-    view.setUsageSnapshot(
-        {{"provider", "codex"},
-         {"context", QVariantMap{{"available", true},
-                                 {"usedTokens", 336000},
-                                 {"limitTokens", 475000},
-                                 {"autoCompactPercent", 90}}}});
-    QTRY_COMPARE(popup->property("compactionText").toString(),
-                 QStringLiteral("Compacts automatically at 90% and after a turn above 150K tokens"));
+// The open card follows a limit changed in the team's Context… dialog and the conversation shown.
+void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit_data() {
+    QTest::addColumn<bool>("dark");
+    QTest::newRow("light") << false;
+    QTest::newRow("dark") << true;
+}
 
-    QVariantMap developer = leaderRole();
-    developer.insert("role", "developer");
-    view.setTeamRoles({{"s-lead", developer}});
-    QTRY_COMPARE(popup->property("compactionText").toString(),
-                 QStringLiteral("Compacts automatically at 90%"));
+void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit() {
+    QFETCH(bool, dark);
+    faifocode::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
+    const auto mode = theme.mode();
+    const auto restoreMode = qScopeGuard([&theme, mode] { theme.setMode(mode); });
+    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                       : faifocode::ThemeManager::Mode::Light);
+    const auto zoom = faifo::Appearance::instance().zoom();
+    const auto restore = qScopeGuard([zoom] { faifo::Appearance::instance().setZoom(zoom); });
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(theme.palette());
+    view.setAgentAvailable(true);
+    const auto show = [&view](const QString& session) {
+        QVariantList rows;
+        for (const QString& each : {QStringLiteral("s-lead"), QStringLiteral("s-dev")}) {
+            QVariantMap row = conversation(each);
+            row.insert("active", each == session);
+            rows.append(row);
+        }
+        view.setConversations(rows);
+    };
+    const auto limits = [&view](const int leader, const int developer) {
+        QVariantMap lead = leaderRole();
+        lead.insert("context_limit", leader);
+        view.setTeamRoles(
+            {{"s-lead", lead},
+             {"s-dev",
+              QVariantMap{{"team_id", "7"}, {"role", "developer"}, {"context_limit", developer}}}});
+    };
+    show("s-lead");
+    limits(150000, 123456);
+    view.setUsageSnapshot({{"provider", "codex"},
+                           {"context", QVariantMap{{"available", true},
+                                                   {"usedTokens", 336000},
+                                                   {"limitTokens", 475000},
+                                                   {"autoCompactPercent", 90}}}});
+    view.resize(900, 680);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* popup = view.quickView()->rootObject()->findChild<QObject*>("usageLimitsPopover");
+    QVERIFY(popup);
+    QVERIFY(QMetaObject::invokeMethod(popup, "toggleFromAnchor"));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto* content = qvariant_cast<QQuickItem*>(popup->property("contentItem"));
+    QQuickItem* line = nullptr;
+    QTRY_VERIFY((line = findVisibleItem(content, "contextCompactionText")));
+    const auto text = [line] { return line->property("text").toString(); };
+    // Every line is drawn, inside the card.
+    const auto whole = [line, content] {
+        const QRectF drawn = line->mapRectToItem(content, line->boundingRect());
+        return !line->property("truncated").toBool() &&
+               line->property("contentWidth").toReal() <= line->width() + 0.5 &&
+               line->property("contentHeight").toReal() <= line->height() + 0.5 &&
+               drawn.left() >= 0 && drawn.right() <= content->width() &&
+               drawn.bottom() <= content->height();
+    };
+    const QString capture = qEnvironmentVariable("FAIFOCODE_USAGE_LIMIT_CAPTURE");
+    const auto save = [&](const QString& name) {
+        if (capture.isEmpty())
+            return true;
+        QTest::qWait(300);
+        return view.quickView()->grabWindow().save(
+            QStringLiteral("%1/%2-%3.png").arg(capture, name, dark ? "dark" : "light"));
+    };
+    QTRY_COMPARE(text(), "Compacts automatically at 90% and after a turn above 150K tokens");
+    QTRY_VERIFY(whole());
+    QVERIFY(save("leader"));
+    limits(200000, 123456);
+    QTRY_COMPARE(text(), "Compacts automatically at 90% and after a turn above 200K tokens");
+    limits(0, 123456);
+    QTRY_COMPARE(text(), "Compacts automatically at 90%");
+
+    // The longest text, at the largest zoom as well.
+    show("s-dev");
+    const QString developer = "Compacts automatically at 90%. From 123,456 tokens, the team's next "
+                              "message starts a new context";
+    QTRY_COMPARE(text(), developer);
+    QTRY_VERIFY(whole());
+    QVERIFY(save("developer"));
+    faifo::Appearance::instance().setZoom(1.5);
+    QTRY_VERIFY(whole());
+    QVERIFY(save("developer-zoom"));
 }

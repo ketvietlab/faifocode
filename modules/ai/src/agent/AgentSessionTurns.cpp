@@ -218,6 +218,7 @@ void AgentSessionManager::actOnUnsentTurn(const QString& worktreePath, const QSt
     if (!retry) {
         session->unsentTurn = {};
         session->unsentTurnError.clear();
+        emit submissionSettled(session->path, session->id, false);
         emit sessionStateChanged(session->path, session->title, session->status, session->running);
         return;
     }
@@ -280,6 +281,7 @@ void AgentSessionManager::dispatchTurn(const SessionPtr& session, const QJsonObj
             }
             if (staged && session->imageSend == staged)
                 acceptImageSend(session);
+            emit submissionSettled(session->path, session->id, false);
             if (retrying) {
                 session->unsentTurn = {};
                 session->unsentTurnError.clear();

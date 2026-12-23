@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
@@ -3093,11 +3094,10 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         }
         claimed.append(attachment.id);
         if (attachment.mediaType == QStringLiteral("text/plain")) {
-            input.append(
-                QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                            {QStringLiteral("text"),
-                             QStringLiteral("Attached file: %1\n<attachment>\n%2\n</attachment>")
-                                 .arg(attachment.name, QString::fromUtf8(attachment.bytes))}});
+            input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                     {QStringLiteral("text"),
+                                      faifocode::remote::quotedAttachment(
+                                          attachment.name, QString::fromUtf8(attachment.bytes))}});
             continue;
         }
         QJsonObject stored =

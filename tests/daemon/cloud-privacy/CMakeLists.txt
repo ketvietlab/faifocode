@@ -22,6 +22,7 @@ list(TRANSFORM FAIFOCODE_BROWSER_TOOLS_SOURCES PREPEND "${REPO}/modules/browser/
 add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_CORE_SOURCES}
   "${REPO}/core/src/core/ProductData.cpp"
   ${FAIFOCODE_BROWSER_TOOLS_SOURCES} "${REPO}/modules/remote/src/DaemonPaths.cpp"
+  "${REPO}/modules/remote/src/AttachmentQuote.cpp"
   "${REPO}/modules/remote/src/SidebarRepository.cpp"
   "${REPO}/modules/remote/src/TeamLanguage.cpp"
   "${REPO}/modules/remote/src/TranscriptVisibility.cpp"

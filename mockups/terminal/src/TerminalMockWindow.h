@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #pragma once
 
+#include "MockLocations.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include <QMainWindow>
@@ -16,8 +17,9 @@ class Button;
 }
 
 namespace faifocode {
+class TerminalAttention;
 class TerminalTab;
-}
+} // namespace faifocode
 
 // What the Inspector shows of the current tab.
 struct MockTabDetails final {
@@ -41,11 +43,17 @@ class TerminalMockWindow final : public QMainWindow {
     // An empty profile id opens the default profile.
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
+    // Labels the newest tab with a made-up location instead of its shell's title.
+    void showLocation(const MockLocation& location);
     // Splits the focused pane; the new one runs `commandPath`.
     void splitPane(Qt::Orientation orientation, const QString& commandPath = {});
     // The focused pane of the current tab: what the menus act on.
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
     [[nodiscard]] faifocode::TerminalPaneArea* currentPanes() const;
+
+    // What badges and pane marks look like: the other tabs and panes report a failed command, a
+    // successful one and the bell, in turn.
+    void showSampleAttention();
 
     // The Inspector's side of the window (#610).
     [[nodiscard]] MockTabDetails currentTabDetails() const;
@@ -70,6 +78,8 @@ class TerminalMockWindow final : public QMainWindow {
     void closePane();
     // Lists the profiles after the menu's own entries, again whenever they change.
     template <typename Chosen> void listProfiles(QMenu* menu, bool markCurrent, Chosen chosen);
+    void listWorktrees(QMenu* menu);
+    [[nodiscard]] QMenu* createTabMenu();
     void closeTab(int index);
     void activateAdjacentTab(int delta);
     void changeFontSize(int delta);
@@ -81,6 +91,7 @@ class TerminalMockWindow final : public QMainWindow {
     void showSecureEntryHelp();
 
     QTabWidget* tabs_;
+    faifocode::TerminalAttention* attention_;
     faifo::Button* showAllPanes_;
     InspectorWindow* inspector_ = nullptr;
     QString customTitle_; // The window's own title; empty follows the current tab.
