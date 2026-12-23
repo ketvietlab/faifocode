@@ -146,6 +146,23 @@ application keeps its own values, and a change applies to the next paste.
 Control characters other than tab and line breaks are removed from every paste, whatever these keys
 say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` holds the rules.
 
+## Command notices
+
+A command that finishes while its tab or window is not in use puts a badge on the tab and sends a
+system notification with the command, its exit code and how long it ran. The bell puts a badge there
+too. FaifoTerm changes this in **Shell > Command Notifications…**, FaifoText on Linux on the
+**Terminal** page of Settings. FaifoText on macOS and Windows and FaifoCode do not have it. A change
+applies at once.
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `terminal/commandNotice` | `notify` for a badge and a notification, `badge`, or `off` | `notify` |
+| `terminal/commandNoticeSeconds` | Seconds a command must have run, 1 to 3,600 | `10` |
+
+The shell has to report its commands (shell integration); a shell that does not still has the bell.
+macOS asks for permission at the first notification. The rules for what a notification may show are
+in the [decision](../../docs/decisions/2026-12-23-terminal-command-notices.md).
+
 ## Titles and the Inspector
 
 **Shell > Show Inspector** (`Cmd+I`) follows the window's active tab, and in a split

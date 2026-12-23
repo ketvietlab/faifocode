@@ -25,6 +25,7 @@ void TerminalView::contextMenuEvent(QContextMenuEvent* event) {
         menu.addAction(QStringLiteral("Paste"), this, &TerminalView::pasteClipboard);
     pasteAction->setEnabled(session_.isRunning() && !QApplication::clipboard()->text().isEmpty());
     menu.addAction(QStringLiteral("Select All"), this, &TerminalView::selectAll);
+    addTerminalSelectionActions(&menu, *this);
     menu.addSeparator();
     menu.addAction(QStringLiteral("Find…"), this, &TerminalView::openSearch);
     menu.addAction(QStringLiteral("Clear Scrollback"), this, &TerminalView::clearScrollback);

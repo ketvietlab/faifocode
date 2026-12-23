@@ -46,7 +46,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             [this](const TerminalCommand& command) {
                 if (command.startedAt >= runTextSentAt_)
                     runTextSentAt_ = {};
-                emit commandFinished();
+                emit commandFinished(command);
             });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
@@ -122,6 +122,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         refreshTitle();
         emit exited(exitCode);
     });
+    connect(&session_, &TerminalSession::bellRequested, this, &TerminalTab::bellRequested);
     connect(&session_, &TerminalSession::commandsChanged, this, [this] {
         readRunningCommand();
         refreshTitle();

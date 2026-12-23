@@ -38,7 +38,16 @@ SpotlightDialog::SpotlightDialog(QWidget* parent)
                     }
                 }
             });
+    emptyTitle_ = tr("No matching files or Atlases");
+    emptyMessage_ = tr("Try a file name or path in this repository.");
     filter();
+}
+void SpotlightDialog::setTexts(const QString& placeholder, const QString& emptyTitle,
+                               const QString& emptyMessage) {
+    query_->setAccessibleName(placeholder);
+    palette_->setPlaceholderText(placeholder);
+    emptyTitle_ = emptyTitle;
+    emptyMessage_ = emptyMessage;
 }
 void SpotlightDialog::setEntries(const QVector<SpotlightEntry>& entries) {
     entries_ = entries;
@@ -109,12 +118,14 @@ void SpotlightDialog::filter() {
             groups.append({category, {}});
         groups.last().items.append(
             {entry.id, entry.title, entry.subtitle,
-             faifo::Icons::codeForLucide(entry.kind == "atlas" ? u"network" : u"file-code")});
+             faifo::Icons::codeForLucide(entry.kind == "atlas"          ? u"network"
+                                         : entry.kind == "conversation" ? u"bot"
+                                                                        : u"file-code")});
     }
-    palette_->setEmptyText(tr("No matching files or Atlases"),
-                           unavailable > 0 ? tr("Matching entries are unavailable. Refresh the "
-                                                "repository index or restore their files.")
-                                           : tr("Try a file name or path in this repository."));
+    palette_->setEmptyText(emptyTitle_, unavailable > 0
+                                            ? tr("Matching entries are unavailable. Refresh the "
+                                                 "repository index or restore their files.")
+                                            : emptyMessage_);
     palette_->setGroups(groups);
 }
 } // namespace faifocode

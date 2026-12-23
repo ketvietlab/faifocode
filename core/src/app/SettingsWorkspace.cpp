@@ -9,7 +9,6 @@
 #include "app/PixelSelect.h"
 #include "app/SettingsAppearancePreview.h"
 #include "app/SettingsDialog.h"
-#include "terminal/PasteSettingsForm.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
@@ -84,19 +83,6 @@ void fitSelect(QWidget* control) {
     chrome_geometry::fixedWidth(control, 200);
 }
 
-// A section's title and intro, as each mock page starts.
-QVBoxLayout* sectionLayout(QWidget* page, const QString& title, const QString& intro) {
-    auto* layout = new QVBoxLayout(page);
-    chrome_geometry::margins(layout, 0, 0, 8, 24);
-    chrome_geometry::spacing(layout, 0);
-    layout->addWidget(
-        SettingsWorkspace::label(title, QStringLiteral("settingsWorkspaceSectionTitle"), page));
-    chrome_geometry::addSpacing(layout, 7);
-    layout->addWidget(
-        SettingsWorkspace::label(intro, QStringLiteral("settingsWorkspaceIntro"), page));
-    return layout;
-}
-
 void addSubheading(QVBoxLayout* layout, const QString& text, QWidget* parent) {
     layout->addWidget(
         SettingsWorkspace::label(text, QStringLiteral("settingsWorkspaceSubheading"), parent));
@@ -116,6 +102,17 @@ QLabel* SettingsWorkspace::label(const QString& text, const QString& objectName,
     value->setObjectName(objectName);
     value->setWordWrap(true);
     return value;
+}
+
+QVBoxLayout* SettingsWorkspace::sectionLayout(QWidget* page, const QString& title,
+                                              const QString& intro) {
+    auto* layout = new QVBoxLayout(page);
+    chrome_geometry::margins(layout, 0, 0, 8, 24);
+    chrome_geometry::spacing(layout, 0);
+    layout->addWidget(label(title, QStringLiteral("settingsWorkspaceSectionTitle"), page));
+    chrome_geometry::addSpacing(layout, 7);
+    layout->addWidget(label(intro, QStringLiteral("settingsWorkspaceIntro"), page));
+    return layout;
 }
 
 SettingsWorkspace::SettingsWorkspace(SettingsDialog* dialog, const QString& shortcut,
@@ -336,20 +333,6 @@ QWidget* SettingsWorkspace::createTypography(const QString& interfaceFont) {
     }
     layout->addStretch(1);
     return typography;
-}
-
-QWidget* SettingsWorkspace::createTerminal() {
-    auto* terminal = new QWidget(pages_);
-    terminal->setObjectName(QStringLiteral("settingsWorkspaceTerminal"));
-    auto* layout =
-        sectionLayout(terminal, tr("Terminal"), tr("Check a paste before it reaches the shell."));
-    chrome_geometry::addSpacing(layout, 25);
-    auto* paste = new PasteSettingsForm(terminal);
-    layout->addWidget(paste);
-    layout->addStretch(1);
-    if (auto* reset = dialog_->findChild<QAbstractButton*>(QStringLiteral("settingsResetButton")))
-        connect(reset, &QAbstractButton::clicked, paste, &PasteSettingsForm::resetToDefaults);
-    return terminal;
 }
 
 void SettingsWorkspace::addTypographyRow(const int row, const QString& title, const QString& help,

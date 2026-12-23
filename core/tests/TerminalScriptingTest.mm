@@ -334,15 +334,20 @@ class TerminalScriptingTest final : public QObject {
         window->resize(1000, 700);
         QCOMPARE(script(QStringLiteral("set oldPane to current pane of tab 1 of window 1\n"
                                        "set p to split tab 1 of window 1 direction down\n"
-                                       "do script \"echo $((40+2))\" in p\n"
+                                       "do script \"echo typed-below-$((40+2))\" in p\n"
                                        "return {count panes of tab 1 of window 1, "
                                        "p is current pane of tab 1 of window 1, oldPane is p}")),
                  QStringLiteral("2|true|false"));
-        QTRY_VERIFY_WITH_TIMEOUT(script(QStringLiteral("contents of pane 2 of tab 1 of window 1"))
-                                     .contains(QLatin1String("\n42")),
-                                 15000);
-        QVERIFY(!script(QStringLiteral("contents of pane 1 of tab 1 of window 1"))
-                     .contains(QLatin1String("42")));
+        const auto contents = [](int pane) {
+            return script(QStringLiteral("contents of pane %1 of tab 1 of window 1").arg(pane));
+        };
+        const auto shown = [&] {
+            return QStringLiteral("pane 1:\n%1\npane 2:\n%2").arg(contents(1), contents(2));
+        };
+        // Only the output has the sum. The prompt can hold any number, as in the computer's name.
+        QTRY_VERIFY2_WITH_TIMEOUT(contents(2).contains(QLatin1String("typed-below-42")),
+                                  qPrintable(shown()), 15000);
+        QVERIFY2(!contents(1).contains(QLatin1String("typed-below-")), qPrintable(shown()));
         QCOMPARE(script(QStringLiteral("close pane 2 of tab 1 of window 1\n"
                                        "count panes of tab 1 of window 1")),
                  QStringLiteral("1"));

@@ -3,6 +3,7 @@
 #include "FaifoIcons.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/TerminalAttention.h"
 #include "ui/theme/ColorScheme.h"
 #include <QDir>
 #include <QHBoxLayout>
@@ -83,6 +84,7 @@ void TerminalPanel::addTab(bool startSession) {
         tab->applyTheme(palette_);
     tab->setTypography(fontSizePixels_, lineHeightPixels_, fontFamily_);
     tab->view()->setCommandActions(commandActions_);
+    tab->view()->setSelectionActions(selectionActions_);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setTabToolTip(index, tab->workingDirectory());
     tabs_->setCurrentIndex(index);
@@ -93,6 +95,8 @@ void TerminalPanel::addTab(bool startSession) {
         if (index >= 0)
             tabs_->setTabText(index, title);
     });
+    if (attention_)
+        attention_->watch(tab);
     if (startSession)
         tab->start();
 }
@@ -119,6 +123,22 @@ void TerminalPanel::setSingleSession(const bool single) {
     singleSession_ = single;
     tabs_->tabBar()->setVisible(!single);
     actions_->setVisible(!single);
+}
+
+void TerminalPanel::enableCommandNotices() {
+    if (attention_)
+        return;
+    const auto tabOf = [](QWidget* page) { return qobject_cast<TerminalTab*>(page); };
+    attention_ = new TerminalAttention(
+        tabs_,
+        {[tabOf](QWidget* page) { return QList<TerminalTab*>{tabOf(page)}; }, tabOf,
+         [this](TerminalTab* tab) {
+             tabs_->setCurrentWidget(tab);
+             emit showRequested();
+         }},
+        this);
+    for (int i = 0; i < tabs_->count(); ++i)
+        attention_->watch(tabOf(tabs_->widget(i)));
 }
 
 void TerminalPanel::focusTerminal() {
@@ -161,6 +181,12 @@ void TerminalPanel::setCommandActions(const QList<TerminalCommandAction>& action
     for (int i = 0; i < tabs_->count(); ++i)
         if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(i)))
             tab->view()->setCommandActions(actions);
+}
+void TerminalPanel::setSelectionActions(const QList<TerminalSelectionAction>& actions) {
+    selectionActions_ = actions;
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(i)))
+            tab->view()->setSelectionActions(actions);
 }
 bool TerminalPanel::isSessionRunning() const {
     for (int i = 0; i < tabs_->count(); ++i)
