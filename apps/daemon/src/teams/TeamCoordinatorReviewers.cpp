@@ -7,6 +7,8 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 #include <utility>
 
@@ -40,11 +42,40 @@ void TeamCoordinator::queueReview(Team& team, const Task& task) {
         team.reviewQueue.append(task.id);
 }
 
+bool TeamCoordinator::developerCloses(const Team& team, const Task& task) {
+    const Member* developer = team.member(task.owner);
+    return team.developerFixesMinor && developer && developer->role == role::developer &&
+           task.round >= 1 && task.reviewFindings &&
+           review_policy::developerFixable(*task.reviewFindings);
+}
+
+bool TeamCoordinator::fixVerified(const Team& team, const Task& task) const {
+    static const QRegularExpression commits(QStringLiteral("\\b[0-9a-f]{7,40}\\b"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression word(QStringLiteral("\\p{L}"));
+    // A commit alone records no check.
+    const auto names = [&task](QString text) {
+        bool named = false;
+        for (auto it = commits.globalMatch(text); it.hasNext() && !named;)
+            named = task.headCommit.startsWith(it.next().captured(), Qt::CaseInsensitive);
+        return named && text.remove(commits).contains(word);
+    };
+    // Only a recorded note counts: team_task_update records its note just before it moves the
+    // task, while the question it also takes is kept nowhere when a task goes to review.
+    for (qsizetype index = task.history.size() - 1; index >= 0; --index) {
+        const HistoryEntry& entry = task.history.at(index);
+        if (entry.kind == QStringLiteral("verdict"))
+            return false;
+        if (entry.kind == QStringLiteral("note") && entry.actor == task.owner &&
+            names(wholeHistoryText(team.id, task.id, index).value_or(entry.text)))
+            return true;
+    }
+    return false;
+}
+
 bool TeamCoordinator::closeMinorFixes(Team& team, Task& task, const QString& actor,
                                       QList<Update>& updates) {
-    const Member* developer = team.member(actor);
-    if (!team.developerFixesMinor || task.owner != actor || !developer ||
-        developer->role != role::developer || task.round < 1 || !task.reviewFindings)
+    if (task.owner != actor || !developerCloses(team, task))
         return false;
     const QString at = nowIso();
     const auto fixed =
@@ -79,6 +110,8 @@ void TeamCoordinator::dropReview(Team& team, const QString& taskId) {
         if (slot.reviewing == taskId) {
             slot.reviewing.clear();
             slot.message.clear();
+            slot.ungraded.reset();
+            slot.posting.reset();
         }
     }
 }

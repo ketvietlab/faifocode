@@ -53,12 +53,17 @@ class TeamVerdictTest final : public QObject {
         return count;
     }
     // A task blocked by the round limit: two rounds of findings.
-    QString blockedByTheLimit() {
+    // Without severities, or with them for a test that counts what the reviewer was sent.
+    QString blockedByTheLimit(const bool withSeverities = false) {
+        const auto verdict = [withSeverities](const QString& text) {
+            return withSeverities ? graded(text) : text;
+        };
         const QString id = inReview("Cart", "dev1");
-        finishReview(*teams_, "rev", "web/cart.txt:3 high: wrong.\nVerdict: findings", false);
+        finishReview(*teams_, "rev", verdict("web/cart.txt:3 high: wrong.\nVerdict: findings"),
+                     false);
         if (!teams_->moveTask(team_, id, state::inReview, "dev1").ok())
             return {};
-        finishReview(*teams_, "rev", "Still wrong.\nVerdict: findings", false);
+        finishReview(*teams_, "rev", verdict("Still wrong.\nVerdict: findings"), false);
         return task(id).state == state::blocked ? id : QString{};
     }
     void reload() {
@@ -147,7 +152,7 @@ class TeamVerdictTest final : public QObject {
     // Criteria 3 and 5: voiding the second round of findings leaves the round limit without a
     // commit; the task is reviewed again as round 2.
     void theLeaderVoidsARoundBlockedByTheLimit() {
-        const QString id = blockedByTheLimit();
+        const QString id = blockedByTheLimit(true);
         QVERIFY(!id.isEmpty());
         QCOMPARE(task(id).round, 2);
         const QString head = task(id).headCommit;
@@ -214,7 +219,7 @@ class TeamVerdictTest final : public QObject {
         const QString request = firstReviews(team()).message;
         QVERIFY(!teams_->acceptReview(team_, first, "external URL", "approved", "lead").ok());
         QCOMPARE(firstReviews(team()).message, request);
-        teams_->reviewFinished("rev", request, "Verdict: findings", false);
+        teams_->reviewFinished("rev", request, graded("Verdict: findings"), false);
         QCOMPARE(task(first).state, state::inProgress);
         QCOMPARE(task(second).state, state::inReview);
     }
