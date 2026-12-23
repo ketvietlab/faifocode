@@ -457,7 +457,7 @@ void TerminalLinksTest::followsHyperlinks() {
 
 void TerminalLinksTest::followsHyperlinksOnMovedLines() {
     TerminalSession session;
-    session.resize(20, 6);
+    session.resizeTerminal(6, 20);
     session.feedOutput("one\r\n" + link("https://example.com/1", "click") + "\r\nend");
     QVERIFY(session.hyperlinkAt(1, 0));
 
