@@ -46,6 +46,8 @@ bool TerminalSession::removeLinesBeforeCursor(const qint64 line) {
         history_.remove(start - firstLine_, top - start);
         noteMovedLines(TerminalLineMap::moved({{start, -1}, {top, start}}));
     }
+    if (start <= top && !history_.isEmpty())
+        history_.last().wraps = false;
     emitMarkChanges();
     emit contentChanged();
     return true;
@@ -61,6 +63,12 @@ int TerminalSession::moveRectCallback(const VTermRect destination, const VTermRe
     auto* session = static_cast<TerminalSession*>(user);
     const int pushed = std::exchange(session->pushedRows_, 0);
     const int up = source.start_row - destination.start_row;
+    // Of rows that scroll together only the last still has its flag when it is pushed. A row that
+    // is written to its end usually wraps.
+    for (int above = 2; above <= pushed && above <= session->history_.size(); ++above) {
+        HistoryRow& row = session->history_[session->history_.size() - above];
+        row.wraps = !row.cells.isEmpty() && row.cells.constLast().chars[0] != 0U;
+    }
     // 1 means handled: every change redraws the view, so libvterm need not report the damage.
     if (session->alternateScreen_ || up == 0 || destination.start_col != 0 ||
         destination.end_col != session->columns_)

@@ -61,8 +61,9 @@ Porto Faifo archives.
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
 FaifoTermMock --demo --light --marks --menu=terminalBookmarksMenu --screenshot=bookmarks.png
+FaifoTermMock --commands=overview --light --screenshot=commands.png  # see below for the other cases
 FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
-FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
+FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long, command
 FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
@@ -74,6 +75,12 @@ capture shows where the menus open.
 
 `--paste-question` opens the shipped question before a risky paste
 (`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
+
+`--commands` runs `demo/commands.sh`, which prints commands with the marks of shell integration, so
+the shipped terminal shows them as blocks: `overview` (succeeded, failed and running), `long` (a
+block longer than the window), `menu` and `tooltip` (on the failed one), `inexact` (the menu when
+the shell did not name the command) and `select` (Select Output). `--menu=terminalCommandMenu`
+opens the same items in the Edit menu.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. `--marks` adds a mark and two bookmarks to its commands; `--menu` then also takes

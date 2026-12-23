@@ -7,7 +7,6 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QMouseEvent>
-#include <QStringList>
 #include <QVector>
 #include <QWheelEvent>
 
@@ -103,17 +102,9 @@ QString TerminalView::selectedText() const {
         std::swap(first, last);
     }
 
-    QStringList lines;
-    for (int row = first.row; row <= last.row; ++row) {
-        const int firstColumn = row == first.row ? first.column : 0;
-        const int lastColumn = row == last.row ? last.column : session_.columns() - 1;
-        QString line = session_.textInColumns(row, firstColumn, lastColumn);
-        while (line.endsWith(QLatin1Char(' '))) {
-            line.chop(1);
-        }
-        lines.append(line);
-    }
-    return lines.join(QLatin1Char('\n'));
+    // A selection up to the window's edge has the whole row, also one that was wider.
+    const bool toEnd = last.column >= session_.columns() - 1;
+    return session_.printedText(first.row, first.column, last.row, toEnd ? -1 : last.column);
 }
 
 bool TerminalView::hasSelection() const noexcept { return selectionActive_; }

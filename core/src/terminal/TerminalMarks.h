@@ -44,6 +44,9 @@ class TerminalMarks final : public QObject {
     // Adding to a line that has this kind keeps one: a bookmark takes a new name, and a mark from
     // a command or the user replaces the origin of an automatic one.
     void add(TerminalMark mark);
+    // Marks the prompt of a command, in place of the marks that Return left from `first` up to, but
+    // not including, `end`: a prompt or a command can take several lines.
+    void addCommand(qint64 line, qint64 first, qint64 end);
     // Removes marks and bookmarks from `first` to `last`, both included.
     void remove(qint64 first, qint64 last);
     void clear();

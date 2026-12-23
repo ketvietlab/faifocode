@@ -53,7 +53,7 @@ endif()
 
 FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
-# libvterm's upstream is archived, so compile copies of screen.c with five resize fixes and of
+# libvterm's upstream is archived, so compile copies of screen.c with seven resize fixes and of
 # state.c with a text fix. The pinned upstream files stay untouched in the shared dependency cache.
 file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
 file(READ "${libvterm_SOURCE_DIR}/src/state.c" libvterm_state)
@@ -91,6 +91,24 @@ faifocode_fix_libvterm(screen
 faifocode_fix_libvterm(screen
     "if(old_cursor.row == old_row && old_cursor.col >= old_col) {"
     "if(old_row <= old_row_end && old_cursor.row == old_row && old_cursor.col >= old_col) { /* FaifoCode: this line's rows (core/cmake/Dependencies.cmake) */")
+# Of a wrapped line that no longer fits at the top, the same function sends only the first row to the
+# scrollback and drops the others. Send the whole line.
+faifocode_fix_libvterm(screen
+    "      break;
+    }
+
+    for(new_row = new_row_start, old_row = old_row_start;"
+    "      old_row = old_row_end; /* FaifoCode: the whole line (core/cmake/Dependencies.cmake) */
+      break;
+    }
+
+    for(new_row = new_row_start, old_row = old_row_start;")
+# The rows that line leaves free may stay blank, since the scrollback only gives back rows that fit.
+# The screen then moves up by them, and a cursor at the top would leave it.
+faifocode_fix_libvterm(screen
+    "new_cursor.row -= (new_row + 1);"
+    "new_cursor.row -= (new_row + 1);
+    if(new_cursor.row < 0) new_cursor.row = 0; /* FaifoCode: stay on the screen (core/cmake/Dependencies.cmake) */")
 # Rows of the primary screen that a resize moves to the scrollback are read from the screen that
 # shows. Behind vim that is the alternate one, so its text replaced the shell's output. resize()
 # sets the buffer again when it is done.

@@ -1,5 +1,6 @@
 #include "terminal/TerminalView.h"
 
+#include "terminal/TerminalCommandMenu.h"
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalSession.h"
 
@@ -30,6 +31,10 @@ void TerminalView::contextMenuEvent(QContextMenuEvent* event) {
     if (!session_.alternateScreen()) {
         menu.addSeparator();
         contextLine_ = topLine() + viewportPositionForPoint(event->pos()).row;
+        if (const std::optional<TerminalCommand> command = currentCommand()) {
+            addTerminalCommandActions(&menu, *this, *command);
+            menu.addSeparator();
+        }
         addTerminalMarkMenus(&menu, [this] { return this; }, false);
     }
     menu.addSeparator();
