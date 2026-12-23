@@ -88,6 +88,17 @@ and scrollback at once; the command and environment apply from the next start or
 not saved. A file opened with FaifoTerm runs in the login shell even when the profile has a
 command; **Restart Session** on that tab then starts the profile's command.
 
+## Other FaifoTerm settings
+
+Also in FaifoTerm's own domain, and set from its menus:
+
+- `appearance/theme` and `appearance/interfaceZoom`;
+- `terminal/secureKeyboardEntry` (macOS, off by default): Secure Keyboard Entry in the
+  FaifoTerm menu. While it is on and a FaifoTerm terminal window is active, other apps cannot
+  read what is typed, and screen-control and text-expansion tools cannot type into the
+  terminal. The Settings window does not hold it. See the
+  [decision](../../docs/decisions/2026-12-22-terminal-secure-keyboard-entry.md).
+
 ## Terminal paste
 
 The terminal asks before a risky paste: text with a line break while the program has not enabled

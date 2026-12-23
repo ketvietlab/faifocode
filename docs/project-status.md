@@ -1335,6 +1335,10 @@ pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor
 the others. Marks last as long as the session; saving them with a tab's
 text is #613 and marking from shell integration is #603.
 
+FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
+application menu, a lock in the tab strip while it is on, and secure event input
+held only while a terminal window is active. The embedded panel does not have it.
+
 Core links the Két Qt kit (`FaifoQt::Tokens`, `Icons`, `Widgets`) into `faifocode_ui`
 and requires Qt 6.8 (ADR 0035). FaifoTerm's window is the first shipped UI
 drawn by it (#146): `faifo::Style`, the FaifoCode profile and `faifo::Appearance` replace
