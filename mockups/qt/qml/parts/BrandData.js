@@ -1,43 +1,42 @@
 // SPDX-License-Identifier: MPL-2.0
 .pragma library
 
-// The branding data: the lockup (BrandLockup.qml) draws from it, and the Brand screen lists
-// it for copying.
+// The branding data: the logo (BrandLockup.qml) draws from it, and the Brand screen lists it
+// for copying.
 var name = "FaifoCode"
 var editions = { lite: "FaifoCode", pro: "FaifoCode Pro" }
 
-// The wordmark: the first part in the text colour, the second in the accent.
-var wordmark = {
-    parts: ["Faifo", "Code"],
-    font: "Porto Faifo Sans",
-    weight: 700,
-    letterSpacing: -0.015,  // of the wordmark size
-    markScale: 1.45,        // mark height, times the wordmark size
-    markGap: 0.12,          // space after the mark, times the mark height
-    badge: { text: "Pro", textScale: 0.6, border: 1.5, radius: 0.25, gap: 0.3 }
+// The logo is one drawn word with no mark: the letters of the FaifoApp logo, whose bridge is the
+// bar of the e. It fills a box `boxScale` times the size of the type it stands beside.
+var logo = { width: 446.64, height: 101, boxScale: 1.45 }
+var logoAssets = [
+    { file: "core/assets/brand/faifocode-logo-light.svg", ground: "Light grounds" },
+    { file: "core/assets/brand/faifocode-logo-dark.svg", ground: "Dark grounds" }
+]
+function logoSource(dark) {
+    return "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-logo-" + (dark ? "dark" : "light") + ".svg"
 }
 
-// Colours of the lockup, light and dark. The accent is the kit's accent-text token; in the
-// app the text is the theme's main text colour, and these are the Brand screen's specimens.
+// Colours of the drawing, light and dark, and the grounds of the Brand screen's specimens.
 var colours = [
-    { id: "accent", label: "Accent (Code, Pro badge)", light: "#1238DB", dark: "#9EB5FF" },
-    { id: "text", label: "Wordmark text (Faifo)", light: "#202024", dark: "#F5F5F7" },
+    { id: "ink", label: "Faifo", light: "#020C57", dark: "#FFFFFF" },
+    { id: "accent", label: "Code", light: "#003BEC", dark: "#3563FF" },
+    { id: "bridge", label: "Bridge in the e", light: "#3F8BFC", dark: "#01C6FC" },
     { id: "background", label: "Specimen background", light: "#FFFFFF", dark: "#17171C" }
 ]
 
-// The mark, unchanged by the rename. Trademark, all rights reserved (TRADEMARKS.md).
+// The mark stays on the application icons only. Trademark, all rights reserved (TRADEMARKS.md).
 var markAssets = [
     { file: "assets/faifocode-mark-v2.png", size: "1024 × 1024" },
     { file: "assets/faifocode-mark-v2-128.png", size: "128 × 128" },
     { file: "assets/faifocode-mark-v2-64.png", size: "64 × 64" }
 ]
-var markSource = "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"
-var rights = "The mark, its derivatives and the lockups are trademarks, all rights reserved; " +
+var rights = "The logo, the mark and its derivatives are trademarks, all rights reserved; " +
              "no licence is granted."
 
 function asJson() {
     return JSON.stringify({
-        name: name, editions: editions, wordmark: wordmark,
+        name: name, editions: editions, logo: logo, logoAssets: logoAssets,
         colours: colours, markAssets: markAssets, rights: rights
     }, null, 2)
 }

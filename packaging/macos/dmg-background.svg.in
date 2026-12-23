@@ -36,8 +36,8 @@
   <circle cx="90" cy="42" r="92" fill="#456dff" opacity="0.09" filter="url(#blur)"/>
   <circle cx="590" cy="390" r="120" fill="#263f95" opacity="0.11" filter="url(#blur)"/>
 
-  <!-- The approved FaifoCode lockup (assets/icons/generate-app-icons.sh renders it in
-       Porto Faifo Sans Bold, which sips cannot load), embedded at configure time. -->
+  <!-- The FaifoCode logo, rendered by assets/icons/generate-app-icons.sh and embedded at
+       configure time. -->
   <image x="28" y="20" width="@FAIFOCODE_DMG_LOCKUP_WIDTH@" height="@FAIFOCODE_DMG_LOCKUP_HEIGHT@"
          href="data:image/png;base64,@FAIFOCODE_DMG_LOCKUP_BASE64@"/>
 

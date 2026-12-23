@@ -18,6 +18,8 @@ reviewers can see the product as shipped. Publishing them grants no licence:
 - The current names **FaifoCode**, **FaifoText** and **FaifoTerm**, and the
   earlier names **FaifoCode Pro**, **ketPlus**, **ketPlus Pro**, **KétPlus**, **KétPlus Pro** and **KetPlus**
   used for the same product.
+- The FaifoCode logo: the drawn word in `core/assets/brand/faifocode-logo-light.svg` and
+  `core/assets/brand/faifocode-logo-dark.svg`, and every image drawn from it.
 - The FaifoCode mark: `mockups/qt/assets/faifocode-mark-v2.png` and its derivatives
   `mockups/qt/assets/faifocode-mark-v2-64.png` and `mockups/qt/assets/faifocode-mark-v2-128.png`.
 - The FaifoText mark in `core/assets/brand/faifotext-mark.png` and its wordmarks and application icons.

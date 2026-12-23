@@ -28,17 +28,16 @@ Basic.ScrollView {
                     x: 24; y: 24
                     spacing: 20
                     Text {
-                        text: "Brand · " + (panel.modelData ? "Dark" : "Light") + " · Lite / iOS & Pro"
+                        text: "Brand · " + (panel.modelData ? "Dark" : "Light") + " · desktop and iOS"
                         color: panel.modelData ? "#F5F5F7" : "#202024"
                         font.family: FaifoTheme.fontFamily; font.pixelSize: 18
                     }
                     Repeater {
                         model: [17, 32, 64]
-                        RowLayout {
+                        BrandLockup {
                             required property int modelData
-                            spacing: 32
-                            BrandLockup { size: modelData; dark: panel.modelData; textColor: panel.modelData ? "#F5F5F7" : "#202024" }
-                            BrandLockup { edition: "pro"; size: modelData; dark: panel.modelData; textColor: panel.modelData ? "#F5F5F7" : "#202024" }
+                            size: modelData
+                            dark: panel.modelData
                         }
                     }
                     RowLayout {
@@ -74,7 +73,7 @@ Basic.ScrollView {
                 }
             }
         }
-        // The branding data the lockups are drawn from, each value ready to copy.
+        // The branding data the logo is drawn from, each value ready to copy.
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: brandData.implicitHeight + 48
@@ -99,17 +98,9 @@ Basic.ScrollView {
                     model: [
                         { label: "Name", value: Brand.name },
                         { label: "Editions", value: Brand.editions.lite + " · " + Brand.editions.pro },
-                        { label: "Wordmark", value: "“" + Brand.wordmark.parts[0] + "” in the text colour, “"
-                                                    + Brand.wordmark.parts[1] + "” in the accent" },
-                        { label: "Typeface", value: Brand.wordmark.font + ", weight " + Brand.wordmark.weight
-                                                    + ", letter spacing " + (Brand.wordmark.letterSpacing * 100).toFixed(1)
-                                                    + "% of the size" },
-                        { label: "Proportions", value: "mark " + Brand.wordmark.markScale + "× the wordmark size, gap "
-                                                       + Brand.wordmark.markGap + "× the mark; "
-                                                       + Brand.wordmark.badge.text + " badge text "
-                                                       + Brand.wordmark.badge.textScale + "×, border "
-                                                       + Brand.wordmark.badge.border + " px, radius "
-                                                       + Brand.wordmark.badge.radius * 100 + "% of its height" }
+                        { label: "Proportions", value: "Drawing " + Brand.logo.width + " × " + Brand.logo.height
+                                                       + ", " + Brand.logo.boxScale
+                                                       + "× as high as the size of the type beside it" }
                     ]
                     DataRow { required property var modelData; label: modelData.label; value: modelData.value }
                 }
@@ -123,10 +114,18 @@ Basic.ScrollView {
                     }
                 }
                 Repeater {
+                    model: Brand.logoAssets
+                    DataRow {
+                        required property var modelData
+                        label: "Logo · " + modelData.ground
+                        value: modelData.file
+                    }
+                }
+                Repeater {
                     model: Brand.markAssets
                     DataRow {
                         required property var modelData
-                        label: "Mark · " + modelData.size
+                        label: "Icon mark · " + modelData.size
                         value: "mockups/qt/" + modelData.file
                     }
                 }

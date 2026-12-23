@@ -23,7 +23,7 @@ elseif(APPLE)
     set(faifocode_dmg_background
         "${CMAKE_CURRENT_BINARY_DIR}/dmg-background.tiff"
     )
-    # sips renders SVG without app fonts, so the lockup arrives as a pre-rendered @2x PNG.
+    # sips does not draw an SVG inside an SVG, so the logo arrives as a pre-rendered @2x PNG.
     set(faifocode_dmg_lockup "${CMAKE_CURRENT_SOURCE_DIR}/macos/dmg-lockup.png")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${faifocode_dmg_lockup}")
     execute_process(
