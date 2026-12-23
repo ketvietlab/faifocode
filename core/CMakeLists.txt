@@ -227,6 +227,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalTitle.cpp
+    src/terminal/TerminalTitle.h
 )
 qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
     PREFIX "/shell-integration"
@@ -600,6 +602,12 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/inspector/ProcessListView.cpp
+        src/terminal_app/inspector/ProcessListView.h
+        src/terminal_app/inspector/TerminalInspector.cpp
+        src/terminal_app/inspector/TerminalInspector.h
+        src/terminal_app/inspector/TerminalProcesses.cpp
+        src/terminal_app/inspector/TerminalProcesses.h
         src/terminal_app/panes/TerminalPaneArea.cpp
         src/terminal_app/panes/TerminalPaneArea.h
         src/terminal_app/panes/TerminalPaneTree.cpp
@@ -982,6 +990,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_profile_tests)
     faifocode_cm_add_test(faifocode_terminal_profile_tests faifocode_terminal_profile_tests)
 
+    add_executable(faifocode_terminal_title_tests tests/TerminalTitleTest.cpp)
+    target_link_libraries(faifocode_terminal_title_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_title_tests)
+    faifocode_cm_add_test(faifocode_terminal_title_tests faifocode_terminal_title_tests)
+
     add_executable(faifocode_paste_guard_tests tests/PasteGuardTest.cpp)
     target_link_libraries(faifocode_paste_guard_tests PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
     faifocode_enable_warnings(faifocode_paste_guard_tests)
@@ -1084,6 +1099,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
         set_tests_properties(faifocode_terminal_app_tests faifocode_secure_keyboard_entry_tests
             PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_inspector_tests tests/TerminalInspectorTest.cpp)
+        target_link_libraries(faifocode_terminal_inspector_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_inspector_tests)
+        faifocode_cm_add_test(faifocode_terminal_inspector_tests
+            faifocode_terminal_inspector_tests)
+        set_tests_properties(faifocode_terminal_inspector_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
         add_executable(faifocode_terminal_pane_tree_tests tests/TerminalPaneTreeTest.cpp)

@@ -25,6 +25,9 @@ class PtyBackend : public QObject {
 
     [[nodiscard]] virtual bool isRunning() const noexcept = 0;
     [[nodiscard]] QString shellPath() const { return shellPath_; }
+    // The running terminal's device, such as /dev/ttys012. Empty when none runs, and on Windows,
+    // which has no such device.
+    [[nodiscard]] virtual QString terminalDevice() const { return {}; }
 
     // What the next start() runs.
     void setLaunch(const TerminalLaunch& launch) { launch_ = launch; }

@@ -29,6 +29,8 @@ What the mock owns:
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
   the profile's id, so renaming or reordering keeps it. The shipped view draws a blinking block
   cursor only, so another cursor shape shows in the preview but not in the mock's tabs;
+- the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
+  with made-up processes; its signals ask first and change only the made-up list;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -67,6 +69,7 @@ FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
+FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
 `--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the

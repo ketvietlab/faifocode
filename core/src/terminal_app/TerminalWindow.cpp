@@ -5,6 +5,7 @@
 #include "terminal/TerminalView.h"
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
+#include "terminal_app/inspector/TerminalInspector.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 #include "ui/theme/ThemeSchemeController.h"
 
@@ -16,6 +17,7 @@
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QPainter>
+#include <QScreen>
 #include <QSettings>
 #include <QTabBar>
 #include <QTabWidget>
@@ -347,9 +349,38 @@ void TerminalWindow::updateZoomAction() {
 
 void TerminalWindow::updateWindowTitle() {
     const TerminalTab* tab = currentTab();
-    const QString title = tab == nullptr ? QStringLiteral("FaifoTerm")
-                                         : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
+    const QString title = !customTitle_.isEmpty() ? customTitle_
+                          : tab == nullptr ? QStringLiteral("FaifoTerm")
+                                           : QStringLiteral("%1 — FaifoTerm").arg(tab->title());
     setWindowTitle(title);
+}
+
+void TerminalWindow::setCustomTitle(const QString& title) {
+    customTitle_ = terminalTitleText(title);
+    updateWindowTitle();
+}
+
+void TerminalWindow::toggleInspector() {
+    if (inspectorVisible()) {
+        inspector_->close();
+        return;
+    }
+    if (inspector_ == nullptr) {
+        inspector_ = new TerminalInspector(this);
+        // Beside the window, or over its edge when the screen ends there.
+        const QRect available = screen()->availableGeometry();
+        const QRect frame = frameGeometry();
+        inspector_->move(qMin(frame.right() + 12, available.right() - inspector_->width()),
+                         qBound(available.top(), frame.top(),
+                                qMax(available.top(), available.bottom() - inspector_->height())));
+    }
+    inspector_->show();
+    inspector_->raise();
+    inspector_->activateWindow();
+}
+
+bool TerminalWindow::inspectorVisible() const {
+    return inspector_ != nullptr && inspector_->isVisible();
 }
 
 TerminalTab* TerminalWindow::currentTab() const {
