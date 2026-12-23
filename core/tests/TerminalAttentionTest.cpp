@@ -190,6 +190,34 @@ class TerminalAttentionTest final : public QObject {
         QCOMPARE(onTab(window, 0), Attention::None);
     }
 
+    void aBellBadgesATabThatWasSeenAndLeft() {
+        TerminalWindow window(folder_.path());
+        TerminalTab* left = window.currentTab();
+        QVERIFY(activate(window));
+        trigger(window, QStringLiteral("Split Right"));
+        window.addTab(folder_.path());
+
+        // The bell rings, then the tab is looked at, but not this pane of it.
+        emit left->bellRequested();
+        QCOMPARE(onTab(window, 0), Attention::Bell);
+        tabsOf(window)->setCurrentIndex(0);
+        QCOMPARE(onPane(left), Attention::Bell);
+        tabsOf(window)->setCurrentIndex(1);
+        QCOMPARE(onTab(window, 0), Attention::None);
+        emit left->bellRequested();
+        QCOMPARE(onTab(window, 0), Attention::Bell);
+
+        // The same with the result of a command, which stays what the pane shows.
+        finish(left, 1);
+        tabsOf(window)->setCurrentIndex(0);
+        tabsOf(window)->setCurrentIndex(1);
+        QCOMPARE(onTab(window, 0), Attention::None);
+        emit left->bellRequested();
+        QCOMPARE(onTab(window, 0), Attention::Failed);
+        QCOMPARE(onPane(left), Attention::Failed);
+        QCOMPARE(notifier_->posted.size(), 1);
+    }
+
     void aPaneOfTheOpenTabIsMarkedInPlace() {
         TerminalWindow window(folder_.path());
         TerminalTab* left = window.currentTab();

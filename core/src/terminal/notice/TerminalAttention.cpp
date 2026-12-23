@@ -79,16 +79,20 @@ void TerminalAttention::commandFinished(TerminalTab* pane, const TerminalCommand
 }
 
 void TerminalAttention::bellRang(TerminalTab* pane) {
-    Watched& watched = watched_[pane];
-    // The result of a command says more than a bell, and a second bell says nothing new.
-    if (watched.attention != Attention::None ||
-        CommandNoticeStore::shared().settings().mode == CommandNoticeSettings::Mode::Off)
+    if (CommandNoticeStore::shared().settings().mode == CommandNoticeSettings::Mode::Off)
         return;
     QWidget* page = pageOf(pane);
     if (page == nullptr || isLookedAt(page, pane))
         return;
-    watched.attention = Attention::Bell;
-    watched.seenWithTab = isLookedAt(page) && !pane->isHidden();
+    Watched& watched = watched_[pane];
+    const bool seenWithTab = isLookedAt(page) && !pane->isHidden();
+    // A second bell says nothing new, unless the tab was looked at and left since the first.
+    if (watched.attention != Attention::None && watched.seenWithTab == seenWithTab)
+        return;
+    // The result of a command says more than a bell.
+    if (watched.attention == Attention::None)
+        watched.attention = Attention::Bell;
+    watched.seenWithTab = seenWithTab;
     show();
 }
 
