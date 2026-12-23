@@ -512,9 +512,12 @@ class WorktreeSetupTeamTest final : public QObject {
     }
     void anAssignmentAfterARestartSaysWhetherTheSetupRuns() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
-        REQUIRE_LOCAL_JOBS();
         QFETCH(QByteArray, config);
         QFETCH(bool, approved);
+        // The other rows start no job.
+        if (approved) {
+            REQUIRE_LOCAL_JOBS();
+        }
         Rig r(config == "-" ? QByteArray() : config, "ask", 2);
         if (config == "-")
             QVERIFY(git(r.f.repository, {"rm", "-q", ".faifocode/worktree.yaml"}) &&
