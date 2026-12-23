@@ -1,5 +1,6 @@
 #include "terminal/TerminalView.h"
 
+#include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalSession.h"
 
 #include <QAction>
@@ -26,9 +27,15 @@ void TerminalView::contextMenuEvent(QContextMenuEvent* event) {
     menu.addSeparator();
     menu.addAction(QStringLiteral("Find…"), this, &TerminalView::openSearch);
     menu.addAction(QStringLiteral("Clear Scrollback"), this, &TerminalView::clearScrollback);
+    if (!session_.alternateScreen()) {
+        menu.addSeparator();
+        contextLine_ = topLine() + viewportPositionForPoint(event->pos()).row;
+        addTerminalMarkMenus(&menu, [this] { return this; }, false);
+    }
     menu.addSeparator();
     menu.addAction(QStringLiteral("Restart Terminal"), this, [this] { restart(); });
     menu.exec(event->globalPos());
+    contextLine_.reset();
 }
 
 } // namespace faifocode
