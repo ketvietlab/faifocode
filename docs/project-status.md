@@ -306,7 +306,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
   leader's digest under `mergePolicy` `leader`, as a "Merge T-n?" decision under
-  `user` — and becomes Done when the integration branch contains its branch
+  `user`, and again when that setting changes — and becomes Done when the integration branch contains its branch
   (`git merge-base --is-ancestor`, checked after every member's turn and on
   `team.get`), also for a merge made by hand.
   Repository ([ADR 0123](decisions/0123-team-and-task-repository.md)): the user (Team page,
@@ -348,7 +348,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (`leader_compact_tokens`, `reviewer_compact_tokens`, `context_reset_tokens` for the developers;
   0 is Native, no limit of the team's own) start at 150,000 for the leader and Native for the
   others. Team actions › Context… changes them later with the developers' turns and rest, and can
-  restore the defaults; it says when the team's `context_reset` rule leaves the developers' limits
+  restore the defaults, and the usage card names the limit in effect for the open member; the
+  dialog says when the team's `context_reset` rule leaves the developers' limits
   without effect (`never`) or a change of task without a new context (`threshold`). An engine
   that does not advertise `teams.context_limits/1` still creates and edits teams; both places then
   say that limits are unavailable and send none of the new ones.
@@ -861,9 +862,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   switch between turns by starting a fresh context in the new worktree, pointed at the
   transcript. Installed-device acceptance requires the updated daemon.
 
-- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.1
+- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.2
   TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback
-  stack; Porto Faifo Mono 1.1.1 (Regular/Medium) is embedded and registered beside it
+  stack; Porto Faifo Mono 1.1.2 (Regular/Medium) is embedded and registered beside it
   for code and the terminal. Both are SIL OFL 1.1. Core's
   `faifocode_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
   release archives by SHA-256; font files stay in compiled resources and their
@@ -1340,25 +1341,46 @@ the window, colours and Porto Faifo Mono type from the Faifo Qt kit.
 
 FaifoTerm's Inspector (`Cmd+I`, #610) edits tab and window titles, lists the processes on the
 focused pane's terminal with confirmed signals, and shows its TTY, shell, size, scrollback and profile.
-Titles are saved in window groups; keeping them across a restart is #613. Active process and
+Titles are saved in window groups and across a restart. Active process and
 Arguments in a title come from shell integration (#602).
 
 FaifoTerm saves its open windows as a window group and opens them again (#612), from the Window
 menu or at startup: place, screen, tabs, panes, profiles, folders and titles, without output or
-running commands. Resume (#613) will use the same
-[format](decisions/2026-12-23-terminal-window-layout-format.md).
+running commands ([format](decisions/2026-12-23-terminal-window-layout-format.md)).
+
+FaifoTerm reopens its windows after it quits, is updated or crashes (#613), with each terminal's
+text, marks and bookmarks above a new shell in the same folder. Colors and running programs do not
+come back. Settings turns it off, for everything or for the text of one profile; the text stays
+on this computer ([storage](decisions/2026-12-23-terminal-resume-storage.md)).
 
 Terminals have marks and bookmarks (#604): Return at a prompt marks its line, and the
 Marks and Bookmarks menus (Edit in FaifoTerm, the context menu everywhere) mark, name,
 jump, select between marks and clear back to one, in the focused pane. FaifoTerm uses
 macOS Terminal's shortcuts, except for jumping between bookmarks: ⌥⌘↑ and ⌥⌘↓ select a
 pane. The embedded panel only has ⌘↑ and ⌘↓ on macOS, because the editor's menus hold
-the others. Marks last as long as the session; saving them with a tab's
-text is #613 and marking from shell integration is #603.
+the others. FaifoTerm saves marks with a terminal's text (#613); in the embedded panel they last as
+long as the session.
+
+With shell integration, terminals show each command as a block (#603): a sign in the gutter for
+running, succeeded or failed, a line along its output, and its duration at the end of the prompt's
+row; the tooltip adds the exit code. The context menu, and Edit > Command in FaifoTerm, copy the
+command, copy or select its exact output, or place the command at the prompt again without running
+it. Each command is also a mark for the jumps above, whatever the setting for Return says. Without
+shell integration nothing is drawn. Text that Resume brings back is only text: its commands keep
+their marks but are no longer blocks. A host can add
+items for a command and for the selection. FaifoCode Pro adds **Send to Agent…** and **Send Selection
+to Agent…** to its embedded terminals (#606): the user picks a conversation, the text waits in its
+composer as an attachment, and nothing is sent until the user presses Send. Lite and FaifoTerm have
+neither.
 
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
+
+FaifoTerm and, on Linux, FaifoText's terminal panel tell when a command of at least 10 s ends out of
+sight (#605): a badge on the tab, a mark on an unfocused pane and a system notification that leads
+back to it. The bell makes a badge. A setting chooses badge only or nothing, and the time. The CPU
+comparison with the #600 baseline is still to be done.
 
 FaifoTerm can be scripted with AppleScript on macOS (#616), and from Shortcuts through its Run
 AppleScript action: windows, tabs, panes, commands and window groups

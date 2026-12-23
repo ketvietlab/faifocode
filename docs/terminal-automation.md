@@ -109,6 +109,8 @@ A folder is a file reference or a full path, which may start with `~`.
 - A new shell gets the command at its first prompt. One that shows none gets it after three
   seconds at most.
 - A reference to something that was closed is an error; it never becomes the next tab.
+- When a script starts FaifoTerm, the windows of the last time are open before its first command
+  runs. What a script closes does not come back the next time, and its saved text is deleted.
 
 | Error | Meaning |
 | --- | --- |

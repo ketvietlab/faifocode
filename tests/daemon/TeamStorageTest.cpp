@@ -97,14 +97,15 @@ class TeamStorageTest final : public QObject {
     // The pull request `url` of the task is merged at the accepted head into integration.
     void merged(const QString& id, const QString& url) {
         const Task& task = get(id);
-        host_.pullRequests.insert(url, {.state = QStringLiteral("merged"),
-                                        .mergeCommit = evidence,
-                                        .error = {},
-                                        .headCommit = task.headCommit,
-                                        .headBranch = task.branch,
-                                        .baseBranch = taskScope(team(), task).integrationBranch,
-                                        .url = url,
-                                        .repositoryId = host_.completionRepository(team(), task)});
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"),
+                  .mergeCommit = evidence,
+                  .error = {},
+                  .headCommit = task.headCommit,
+                  .headBranch = task.branch,
+                  .baseBranch = taskScope(team(), task).integrationBranch,
+                  .url = url,
+                  .repositoryId = host_.completionRepository(team(), task).value_or(QString{})});
     }
     const Team& team() { return *teams_->team(team_); }
     const Task& get(const QString& id) { return *team().task(id); }
@@ -1567,7 +1568,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
     void aRecoveredBacklogContinuesPastTheRequestLimit() {
         constexpr int count = 201;
         Team backlog = team();
-        const auto origin = host_.completionRepository(backlog, Task{});
+        const auto origin = host_.completionRepository(backlog, Task{}).value_or(QString{});
         for (int number = 1; number <= count; ++number) {
             auto& task = backlog.tasks.emplaceBack();
             task.id = QStringLiteral("T-%1").arg(number);

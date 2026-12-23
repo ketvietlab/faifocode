@@ -133,8 +133,12 @@ TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& tas
                 {"follow_up", "merge_into_integration_after_acceptance"}});
     QList<Update> updates;
     applyMove(*team, *task, state::ready, actor, "bounded findings verified by leader", updates);
-    completion::seal(*team, *task, "leader_targeted_verification", actor,
-                     host_->completionRepository(*team, *task));
+    if (!completion::seal(*team, *task, "leader_targeted_verification", actor,
+                          host_->completionRepository(*team, *task).value_or(QString{}))) {
+        *team = before;
+        return refused("role_forbidden",
+                       "Only the leader, and not on its own task, accepts it this way.");
+    }
     offerMerges(*team, updates);
     if (auto error = commit(*team, before, actor, updates))
         return {.error = error, .teamId = teamId};
@@ -249,7 +253,12 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
               user ? QStringLiteral("findings closed by the user")
                    : QStringLiteral("findings closed by the leader"),
               updates);
-    completion::seal(team, *task, route, actor, host_->completionRepository(team, *task));
+    if (!completion::seal(team, *task, route, actor,
+                          host_->completionRepository(team, *task).value_or(QString{}))) {
+        team = before;
+        return refused("role_forbidden",
+                       "Only the user, or the leader on another's task, closes its findings.");
+    }
     offerMerges(team, updates);
     if (auto error = commit(team, before, actor, updates))
         return {.error = error, .teamId = teamId};

@@ -40,6 +40,12 @@ void TerminalApplication::setLaunchedHandler(std::function<void()> handler) {
     launchedHandler_ = std::move(handler);
 }
 
+void TerminalApplication::setQuitHandlers(std::function<void()> quitting,
+                                          std::function<void()> cancelled) {
+    quittingHandler_ = std::move(quitting);
+    quitCancelledHandler_ = std::move(cancelled);
+}
+
 void TerminalApplication::launched() {
     QMetaObject::invokeMethod(this, [this] { finishLaunch(); }, Qt::QueuedConnection);
 }
@@ -75,6 +81,14 @@ bool TerminalApplication::event(QEvent* event) {
             }
             return true;
         }
+    }
+    if (event->type() == QEvent::Quit) {
+        if (quittingHandler_)
+            quittingHandler_();
+        const bool handled = QApplication::event(event); // Closes the windows.
+        if (!event->isAccepted() && quitCancelledHandler_)
+            quitCancelledHandler_();
+        return handled;
     }
     return QApplication::event(event);
 }

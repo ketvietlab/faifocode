@@ -57,6 +57,8 @@ qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
     src/ProfilePreview.h
     src/ProfilesWindow.cpp
     src/ProfilesWindow.h
+    src/ResumeNotice.cpp
+    src/ResumeNotice.h
     src/SaveGroupDialog.cpp
     src/SaveGroupDialog.h
     src/TerminalMockWindow.cpp
@@ -68,7 +70,7 @@ qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
 )
 set_target_properties(faifocode_terminal_mock PROPERTIES OUTPUT_NAME "FaifoTermMock")
 
-# Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
+# Porto Faifo Sans and Mono 1.1.2 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
 # fetches.
 get_property(porto_faifo_sans_dir GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_SANS_DIR)
 qt_add_resources(faifocode_terminal_mock terminal_mock_fonts
@@ -93,7 +95,7 @@ qt_add_resources(faifocode_terminal_mock terminal_mock_assets
 )
 qt_add_resources(faifocode_terminal_mock terminal_mock_demo
     PREFIX "/"
-    FILES demo/demo.sh demo/server.sh demo/log.sh
+    FILES demo/commands.sh demo/demo.sh demo/resumed.sh demo/server.sh demo/log.sh
 )
 
 target_compile_definitions(faifocode_terminal_mock PRIVATE PROJECT_VERSION="${PROJECT_VERSION}")

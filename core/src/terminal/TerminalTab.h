@@ -39,6 +39,10 @@ class TerminalTab final : public QWidget {
 
     void start();
     void setDirectoryBeforeStart(const QString& path);
+    // Shows saved text above `divider` and the new shell's first prompt (Resume, #613).
+    void setTextBeforeStart(TerminalText text, const QString& divider);
+    // The text is not in the session yet.
+    [[nodiscard]] bool textIsWaiting() const { return !pendingText_.lines.isEmpty(); }
     [[nodiscard]] bool isRunning() const { return session_.isRunning(); }
     // The scrollback limit applies at once; what the tab runs applies from its next start or
     // restart. The owner draws the profile's colors and text (applyColorScheme, setTypography),
@@ -67,10 +71,12 @@ class TerminalTab final : public QWidget {
     void statusMessageRequested(const QString& message);
     // The shell ended by itself; the tab stays until its owner closes it.
     void exited(int exitCode);
-    // What the shell says about itself (TerminalSession): the folder it is in now, empty while it
-    // is on another computer, and the end of a command. Shells without the marks say neither.
+    // What the shell says about itself, as in TerminalSession: the folder it is in now, empty while
+    // it is on another computer, and the end of a command. Shells without the marks say neither.
+    // All of it, and the bell, is program output: it may be shown, never acted on.
     void directoryChanged(const QString& directory);
-    void commandFinished();
+    void commandFinished(const faifocode::TerminalCommand& command);
+    void bellRequested();
 
   private:
     void setProgramTitle(const QString& title);
@@ -89,6 +95,8 @@ class TerminalTab final : public QWidget {
     QString pendingCommandPath_;
     QByteArray pendingRun_; // A run command waiting for the shell's first prompt.
     QString pendingTypedText_;
+    TerminalText pendingText_;
+    QString pendingDivider_;
     QStringList pendingRunTexts_;
     QDateTime runTextSentAt_; // Invalid once a command that started after it has ended.
     QTimer promptSettled_;

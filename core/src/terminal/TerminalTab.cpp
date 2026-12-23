@@ -46,7 +46,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             [this](const TerminalCommand& command) {
                 if (command.startedAt >= runTextSentAt_)
                     runTextSentAt_ = {};
-                emit commandFinished();
+                emit commandFinished(command);
             });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
@@ -122,6 +122,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         refreshTitle();
         emit exited(exitCode);
     });
+    connect(&session_, &TerminalSession::bellRequested, this, &TerminalTab::bellRequested);
     connect(&session_, &TerminalSession::commandsChanged, this, [this] {
         readRunningCommand();
         refreshTitle();
@@ -173,6 +174,13 @@ void TerminalTab::setDirectoryBeforeStart(const QString& path) {
     setProgramTitle({});
 }
 
+void TerminalTab::setTextBeforeStart(TerminalText text, const QString& divider) {
+    if (session_.isRunning())
+        return;
+    pendingText_ = std::move(text);
+    pendingDivider_ = divider;
+}
+
 void TerminalTab::start() {
     if (started_) {
         terminal_->setFocus(Qt::ShortcutFocusReason);
@@ -187,6 +195,7 @@ void TerminalTab::start() {
         if (!pendingCommandPath_.isEmpty())
             launch.command.clear();
         session_.setLaunch(launch);
+        session_.restoreText(std::exchange(pendingText_, {}), pendingDivider_);
         terminal_->start(workingDirectory_);
         if (!session_.isRunning())
             pendingRunTexts_.clear();

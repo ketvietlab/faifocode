@@ -91,14 +91,15 @@ class TeamDoneTest final : public QObject {
         for (const Task& task : team().tasks)
             if (task.pullRequest == url) {
                 host_.pullRequests.insert(
-                    url, {.state = QStringLiteral("merged"),
-                          .mergeCommit = mergeCommit,
-                          .error = {},
-                          .headCommit = task.headCommit,
-                          .headBranch = task.branch,
-                          .baseBranch = taskScope(team(), task).integrationBranch,
-                          .url = url,
-                          .repositoryId = host_.completionRepository(team(), task)});
+                    url,
+                    {.state = QStringLiteral("merged"),
+                     .mergeCommit = mergeCommit,
+                     .error = {},
+                     .headCommit = task.headCommit,
+                     .headBranch = task.branch,
+                     .baseBranch = taskScope(team(), task).integrationBranch,
+                     .url = url,
+                     .repositoryId = host_.completionRepository(team(), task).value_or(QString{})});
                 return;
             }
     }
@@ -290,6 +291,36 @@ class TeamDoneTest final : public QObject {
             teams_->answerDecision(team_, asked.first(), decision->choices.first(), "user").ok());
         QCOMPARE(get(id).state, state::done);
         QCOMPARE(history(id, "user_completion_override").size(), 1);
+    }
+
+    // The dependent keeps its review, so nothing else would offer its merge afterwards.
+    void aReadyDependentIsOfferedWhenTheUserClosesWhatItWaitedFor() {
+        const QString first = task("Api");
+        const QString second = task("Cart");
+        recordPullRequest(first);
+        bringTo(first, state::ready);
+        bringTo(second, state::inProgress);
+        QVERIFY(
+            teams_->updateTask(team_, second, {{"depends_on", QJsonArray{first}}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, second, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(second).state, state::ready);
+        QVERIFY(!get(second).mergeOffered);
+        merge();
+        host_.pullRequests[pullRequest].headCommit = QStringLiteral("f").repeated(40);
+        teams_->checkPullRequests(team_);
+        QString asked;
+        for (const Decision& decision : team().decisions)
+            if (decision.kind == decision_kind::mergedUnverified)
+                asked = decision.id;
+        QVERIFY(!asked.isEmpty());
+        QVERIFY(!get(second).mergeOffered);
+        QVERIFY(
+            teams_->answerDecision(team_, asked, team().decision(asked)->choices.first(), "user")
+                .ok());
+        QCOMPARE(get(first).state, state::done);
+        QCOMPARE(get(second).state, state::ready);
+        QVERIFY(get(second).mergeOffered);
     }
 
     void keepingAnUnverifiedMergeOpenIsNotAskedAgain() {

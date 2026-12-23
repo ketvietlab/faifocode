@@ -163,6 +163,18 @@ bool TerminalArrangement::fitsLimits() const {
            });
 }
 
+void TerminalArrangement::changePanes(const std::function<void(TerminalPaneSpec&)>& change) {
+    for (TerminalWindowLayout& window : windows) {
+        for (TerminalTabLayout& tab : window.tabs) {
+            for (const int pane : tab.panes.panes()) {
+                TerminalPaneSpec spec = tab.panes.spec(pane);
+                change(spec);
+                tab.panes.setSpec(pane, spec);
+            }
+        }
+    }
+}
+
 QJsonObject TerminalArrangement::toJson() const {
     QJsonArray items;
     for (const TerminalWindowLayout& window : windows)

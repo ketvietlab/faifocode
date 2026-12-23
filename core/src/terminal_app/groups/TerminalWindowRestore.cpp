@@ -4,11 +4,8 @@
 #include "terminal/TerminalView.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/groups/TerminalWindowLayout.h"
+#include "terminal_app/panes/PaneNotice.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
-
-#include "FaifoAppearance.h"
-#include "FaifoBanner.h"
-#include "FaifoButton.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -16,7 +13,6 @@
 #include <QScreen>
 #include <QTabWidget>
 #include <QTimer>
-#include <QVBoxLayout>
 
 namespace faifocode {
 namespace {
@@ -27,25 +23,12 @@ bool canOpenFolder(const QString& path) {
     return info.isAbsolute() && info.isDir() && info.isExecutable();
 }
 
-// Says above the pane's text that it is not where it was saved. It stays until it is dismissed.
+// Says above the pane's text that it is not where it was saved.
 void showLostFolder(TerminalTab* pane, const QString& folder) {
-    auto* notice = new QWidget(pane);
-    notice->setObjectName(QStringLiteral("lostFolderNotice"));
-    const int margin = qRound(faifo::Appearance::instance().scaled(8));
-    auto* margins = new QVBoxLayout(notice);
-    margins->setContentsMargins(margin, margin, margin, 0);
-    auto* banner =
-        new faifo::Banner(faifo::BannerTone::Warning, QStringLiteral("The saved folder is gone"),
-                          QStringLiteral("%1 could not be opened, so this is your home folder.")
-                              .arg(terminalTitleText(folder, 200)));
-    margins->addWidget(banner);
-    QObject::connect(banner->setAction(QStringLiteral("Dismiss")), &QAbstractButton::clicked, pane,
-                     [notice, pane] {
-                         notice->hide();
-                         notice->deleteLater();
-                         pane->view()->setFocus(Qt::OtherFocusReason);
-                     });
-    qobject_cast<QVBoxLayout*>(pane->layout())->insertWidget(0, notice);
+    showPaneNotice(pane, QStringLiteral("lostFolderNotice"),
+                   QStringLiteral("The saved folder is gone"),
+                   QStringLiteral("%1 could not be opened, so this is your home folder.")
+                       .arg(terminalTitleText(folder, 200)));
 }
 
 } // namespace
@@ -111,6 +94,25 @@ TerminalWindowLayout TerminalWindow::savedLayout() const {
         saved.tabs.append({std::move(layout), area->titleSettings()});
     }
     return saved;
+}
+
+QList<TerminalTab*> TerminalWindow::panes() const {
+    QList<TerminalTab*> all;
+    for (int index = 0; index < tabs_->count(); ++index)
+        all.append(panesAt(index)->panes());
+    return all;
+}
+
+void TerminalWindow::sizeHiddenPanes() {
+    const int current = tabs_->currentIndex();
+    for (int index = 0; index < tabs_->count(); ++index) {
+        tabs_->setCurrentIndex(index);
+        if (TerminalPaneArea* panes = panesAt(index); panes->isZoomed()) {
+            panes->setZoomed(false);
+            panes->setZoomed(true);
+        }
+    }
+    tabs_->setCurrentIndex(current);
 }
 
 } // namespace faifocode

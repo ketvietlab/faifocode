@@ -20,6 +20,8 @@ with full Vietnamese coverage and no Reserved Font Name.
   Porto Faifo Mono 1.1.1 (Regular, Medium) from the official release archives, pinned by
   SHA-256 in `core/cmake/BundledFonts.cmake`. KÉT Sans and KÉT Sans Mono are no longer
   shipped, and `core/assets/fonts` is removed.
+  Update (2026-12-23): Sans and Mono are pinned at 1.1.2, with the same faces and the same
+  licence text. Porto Faifo Symbols (in FaifoQt) and the approved lockups stay on 1.1.1.
 - Porto Faifo Sans is the interface face for widgets, QML and the drawn wordmark
   (`BrandLockup`). Porto Faifo Mono is the default editor, diff and terminal face, drawn at
   its Regular weight. The kit's FaifoCode profile names it first (faifo-qt).

@@ -140,6 +140,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
     bool pauseRequested = false;
     bool resetStall = false;
     bool wakeStalledLeader = false;
+    bool finished = false;
     const Member* leader = team->memberWithRole(role::leader);
     const QString leaderSession = leader ? leader->sessionId : QString{};
     const QString language = team->language;
@@ -202,7 +203,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         } else if (kind == decision_kind::mergedUnverified) {
             // The user takes the merged pull request as the task's completion.
             if (Task* merged = team->task(taskId);
-                merged && merged->state != state::done && chose(0))
+                merged && merged->state != state::done && chose(0)) {
                 finishTask(*team, *merged, QStringLiteral("user"),
                            say(language, QT_TRANSLATE_NOOP("Team", "The user closed it after its "
                                                                    "pull request was merged (%1)."))
@@ -214,6 +215,8 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                             {QStringLiteral("decision_id"), decisionId},
                             {QStringLiteral("pull_request"), merged->pullRequest}},
                            updates);
+                finished = true;
+            }
         } else if (kind == QStringLiteral("merge")) {
             // ADR 0114 §5: the user allows exactly this merge.
             if (Task* ready = team->task(taskId); ready && chose(1))
@@ -281,6 +284,9 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         if (applied.size() != 1)
             leaderTask.clear();
     }
+    // A Ready task that waited for a task closed here keeps its review, so it is offered now.
+    if (finished)
+        offerMerges(*team, updates);
     if (auto failed = commit(*team, before, actor, updates, batch))
         return {.error = failed};
     if (accepted)

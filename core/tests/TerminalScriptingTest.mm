@@ -6,10 +6,12 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
+#include "terminal_app/TerminalApplication.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
+#include "terminal_app/resume/TerminalResume.h"
 #include "terminal_app/scripting/ScriptingBridge.h"
 #include "terminal_app/scripting/TerminalScripting.h"
 
@@ -18,6 +20,9 @@
 
 #include <QApplication>
 #include <QDialog>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
 #include <QMenu>
 #include <QPointer>
 #include <QSettings>
@@ -25,6 +30,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
 
 namespace faifocode {
@@ -66,6 +73,28 @@ QByteArray received(const QSignalSpy& input) {
         bytes += arguments.constFirst().toByteArray();
     return bytes;
 }
+
+bool allRun(const TerminalWindow* window) {
+    const QList<TerminalTab*> panes = window->panes();
+    return std::all_of(panes.begin(), panes.end(),
+                       [](const TerminalTab* pane) { return pane->isRunning(); });
+}
+
+// Refuses to close its window, and says when it was asked.
+class KeepsOpen final : public QObject {
+  public:
+    explicit KeepsOpen(std::function<void()> asked) : asked_(std::move(asked)) {}
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::Close)
+            return QObject::eventFilter(watched, event);
+        asked_();
+        event->ignore();
+        return true;
+    }
+
+  private:
+    std::function<void()> asked_;
+};
 
 } // namespace
 
@@ -305,15 +334,20 @@ class TerminalScriptingTest final : public QObject {
         window->resize(1000, 700);
         QCOMPARE(script(QStringLiteral("set oldPane to current pane of tab 1 of window 1\n"
                                        "set p to split tab 1 of window 1 direction down\n"
-                                       "do script \"echo $((40+2))\" in p\n"
+                                       "do script \"echo typed-below-$((40+2))\" in p\n"
                                        "return {count panes of tab 1 of window 1, "
                                        "p is current pane of tab 1 of window 1, oldPane is p}")),
                  QStringLiteral("2|true|false"));
-        QTRY_VERIFY_WITH_TIMEOUT(script(QStringLiteral("contents of pane 2 of tab 1 of window 1"))
-                                     .contains(QLatin1String("\n42")),
-                                 15000);
-        QVERIFY(!script(QStringLiteral("contents of pane 1 of tab 1 of window 1"))
-                     .contains(QLatin1String("42")));
+        const auto contents = [](int pane) {
+            return script(QStringLiteral("contents of pane %1 of tab 1 of window 1").arg(pane));
+        };
+        const auto shown = [&] {
+            return QStringLiteral("pane 1:\n%1\npane 2:\n%2").arg(contents(1), contents(2));
+        };
+        // Only the output has the sum. The prompt can hold any number, as in the computer's name.
+        QTRY_VERIFY2_WITH_TIMEOUT(contents(2).contains(QLatin1String("typed-below-42")),
+                                  qPrintable(shown()), 15000);
+        QVERIFY2(!contents(1).contains(QLatin1String("typed-below-")), qPrintable(shown()));
         QCOMPARE(script(QStringLiteral("close pane 2 of tab 1 of window 1\n"
                                        "count panes of tab 1 of window 1")),
                  QStringLiteral("1"));
@@ -443,7 +477,139 @@ class TerminalScriptingTest final : public QObject {
         store.update(TerminalProfile(profile));
     }
 
+    // Resume (#613) opens the saved windows when the app starts, also when a script starts it.
+    void aScriptThatOpensTheAppRunsAfterTheSavedWindows() {
+        {
+            TerminalResume before(*windows_, resumeFolder());
+            before.openAtLaunch();
+            TerminalWindow* window = windows_->windows().constFirst();
+            QTRY_VERIFY(allRun(window));
+            sessionOf(window->currentTab())->feedOutput("\r\nearlier\r\n");
+            before.saveBeforeQuit();
+            window->close();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+        QCOMPARE(textsWith("earlier"), 1);
+
+        auto* app = static_cast<TerminalApplication*>(qApp);
+        TerminalResume resume(*windows_, resumeFolder());
+        int starts = 0;
+        app->setLaunchedHandler([&] {
+            ++starts;
+            resume.openAtLaunch();
+        });
+        TerminalScripting scripting(*windows_, *groups_, [app] { app->finishLaunch(); });
+        setScriptingTarget(&scripting);
+        const auto reset = qScopeGuard([app] {
+            setScriptingTarget(nullptr);
+            app->setLaunchedHandler({});
+        });
+        QCOMPARE(script(QStringLiteral("do script \"echo after-$((40+2))\" in window 1\n"
+                                       "return count windows")),
+                 QStringLiteral("1"));
+        app->finishLaunch(); // macOS reports the launch only after the script's first call.
+        QCOMPARE(starts, 1);
+        const auto lines = [] {
+            return script(QStringLiteral("history of tab 1 of window 1")).split(QLatin1Char('\n'));
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(lines().contains(QStringLiteral("after-42")), 15000);
+        const QStringList shown = lines();
+        const QStringList dividers = shown.filter(QStringLiteral("Session restored"));
+        QCOMPARE(dividers.size(), 1);
+        const qsizetype divider = shown.indexOf(dividers.constFirst());
+        QVERIFY(shown.contains(QStringLiteral("earlier")));
+        QVERIFY(shown.indexOf(QStringLiteral("earlier")) < divider);
+        QVERIFY(divider < shown.indexOf(QStringLiteral("after-42")));
+        QCOMPARE(windows_->windows().size(), 1);
+    }
+
+    void whatAScriptClosesIsNotSaved_data() {
+        QTest::addColumn<QString>("closed");
+        QTest::addColumn<int>("secretPane");
+        QTest::addColumn<int>("left");
+        QTest::newRow("pane") << QStringLiteral("pane 2 of tab 1 of ") << 1 << 3;
+        QTest::newRow("tab") << QStringLiteral("tab 2 of ") << 2 << 3;
+        QTest::newRow("window") << QString() << 0 << 1;
+    }
+
+    void whatAScriptClosesIsNotSaved() {
+        QFETCH(QString, closed);
+        QFETCH(int, secretPane);
+        QFETCH(int, left);
+        TerminalResume resume(*windows_, resumeFolder());
+        TerminalWindow* other = windows_->open();
+        TerminalWindow* window = windows_->open();
+        window->resize(1000, 700);
+        QVERIFY(window->currentPanes()->split(Qt::Horizontal) != nullptr);
+        window->addTab({});
+        resume.openAtLaunch();
+        QTRY_VERIFY(allRun(other) && allRun(window));
+        const QList<TerminalTab*> panes = window->panes();
+        QCOMPARE(panes.size(), 3);
+        for (const TerminalTab* pane : panes + other->panes())
+            sessionOf(pane)->feedOutput("\r\nkept\r\n");
+        sessionOf(panes.at(secretPane))->feedOutput("the secret\r\n");
+        resume.takeSnapshot();
+        QTRY_COMPARE(textsWith("kept"), 4);
+        QCOMPARE(textsWith("the secret"), 1);
+        QCOMPARE(script(QStringLiteral("close %1window id %2\nreturn 1")
+                            .arg(closed)
+                            .arg(TerminalScripting::idOf(window))),
+                 QStringLiteral("1"));
+        QTRY_COMPARE(textsWith("the secret"), 0);
+        QCOMPARE(textsWith("kept"), left);
+    }
+
+    // Only AppKit with Qt's application delegate turns the event into a request to quit. Run this
+    // one with QT_QPA_PLATFORM=cocoa in a login session.
+    void quittingByScriptSavesBeforeTheFirstWindowCloses() {
+        if (QGuiApplication::platformName() != QLatin1String("cocoa"))
+            QSKIP("Needs the cocoa platform.");
+        TerminalResume resume(*windows_, resumeFolder());
+        resume.openAtLaunch();
+        TerminalWindow* window = windows_->windows().constFirst();
+        QTRY_VERIFY(allRun(window));
+        sessionOf(window->currentTab())->feedOutput("\r\nearlier\r\n");
+        auto* app = static_cast<TerminalApplication*>(qApp);
+        int cancelled = 0;
+        app->setQuitHandlers([&] { resume.saveBeforeQuit(); },
+                             [&] {
+                                 ++cancelled;
+                                 resume.quitCancelled();
+                             });
+        const auto reset = qScopeGuard([app] { app->setQuitHandlers({}, {}); });
+        QCOMPARE(textsWith("earlier"), 0);
+        // The test goes on, because the window stays.
+        int savedWhenAsked = -1;
+        KeepsOpen refuses([&] { savedWhenAsked = textsWith("earlier"); });
+        window->installEventFilter(&refuses);
+        QEventLoop loop; // Without one, AppKit would end the process.
+        QTimer::singleShot(0, &loop, [] { script(QStringLiteral("quit")); });
+        QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+        loop.exec();
+        QCOMPARE(savedWhenAsked, 1);
+        QCOMPARE(cancelled, 1);
+        QCOMPARE(windows_->windows().size(), 1);
+        window->removeEventFilter(&refuses);
+    }
+
   private:
+    [[nodiscard]] QString resumeFolder() const {
+        return folder_->filePath(QStringLiteral("resume"));
+    }
+
+    // How many saved terminals hold `text`.
+    [[nodiscard]] int textsWith(const QByteArray& text) const {
+        const QDir folder(resumeFolder());
+        int count = 0;
+        for (const QString& name : folder.entryList({QStringLiteral("*.json")}, QDir::Files)) {
+            QFile file(folder.filePath(name));
+            if (file.open(QIODevice::ReadOnly) && file.readAll().contains(text))
+                ++count;
+        }
+        return count;
+    }
+
     std::unique_ptr<QTemporaryDir> folder_;
     std::unique_ptr<WindowGroupStore> groups_;
     std::unique_ptr<TerminalWindows> windows_;
@@ -453,5 +619,10 @@ class TerminalScriptingTest final : public QObject {
 
 } // namespace faifocode
 
-QTEST_MAIN(faifocode::TerminalScriptingTest)
+int main(int argc, char* argv[]) {
+    faifocode::TerminalApplication app(argc, argv);
+    faifocode::TerminalScriptingTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "TerminalScriptingTest.moc"

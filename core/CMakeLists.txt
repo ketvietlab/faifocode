@@ -216,6 +216,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/PtyProcess.h
     src/terminal/ShellIntegration.cpp
     src/terminal/ShellIntegration.h
+    src/terminal/TerminalCommandBlock.cpp
+    src/terminal/TerminalCommandBlock.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
     src/terminal/TerminalLineMap.cpp
@@ -231,8 +233,16 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalProfileStore.h
     src/terminal/TerminalSession.cpp
     src/terminal/TerminalSession.h
+    src/terminal/TerminalSessionCommands.cpp
+    src/terminal/TerminalSessionHistory.cpp
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalSessionText.cpp
+    src/terminal/TerminalText.h
+    src/terminal/notice/CommandNotice.cpp
+    src/terminal/notice/CommandNotice.h
+    src/terminal/notice/DesktopNotifier.cpp
+    src/terminal/notice/DesktopNotifier.h
     src/terminal/TerminalTitle.cpp
     src/terminal/TerminalTitle.h
 )
@@ -261,6 +271,8 @@ faifocode_enable_warnings(faifocode_terminal_core)
 add_library(FaifoCodeCM::terminal_core ALIAS faifocode_terminal_core)
 
 add_library(faifocode_terminal_ui STATIC
+    src/terminal/TerminalCommandMenu.cpp
+    src/terminal/TerminalCommandMenu.h
     src/terminal/TerminalMarkMenus.cpp
     src/terminal/TerminalMarkMenus.h
     src/terminal/PasteQuestion.cpp
@@ -273,6 +285,7 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalPanel.h
     src/terminal/TerminalView.cpp
     src/terminal/TerminalView.h
+    src/terminal/TerminalViewCommands.cpp
     src/terminal/TerminalViewContextMenu.cpp
     src/terminal/TerminalViewInput.cpp
     src/terminal/TerminalViewMarks.cpp
@@ -280,6 +293,12 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalViewSearch.cpp
     src/terminal/TerminalViewSelection.cpp
     src/terminal/TerminalColorScheme.cpp
+    src/terminal/notice/AttentionBadge.cpp
+    src/terminal/notice/AttentionBadge.h
+    src/terminal/notice/CommandNoticeForm.cpp
+    src/terminal/notice/CommandNoticeForm.h
+    src/terminal/notice/TerminalAttention.cpp
+    src/terminal/notice/TerminalAttention.h
 )
 target_link_libraries(faifocode_terminal_ui
     PUBLIC Qt6::Widgets faifocode_terminal_core faifocode_ui
@@ -450,6 +469,7 @@ add_library(faifocode_settings_ui STATIC
     src/app/SettingsDialog.h
     src/app/SettingsWorkspace.cpp
     src/app/SettingsWorkspace.h
+    src/app/SettingsWorkspaceTerminal.cpp
     src/app/SettingsFontNames.h
 )
 target_link_libraries(faifocode_settings_ui PUBLIC Qt6::Widgets faifocode_editor faifocode_ui
@@ -513,6 +533,20 @@ if(FAIFOCODE_CM_BUILD_APP)
         ${faifocode_platform_sources}
     )
     target_link_libraries(faifocode_cm PRIVATE ${faifocode_lite_window_libraries} faifocode_core)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Notifications through the desktop's service. Only this application posts any.
+        find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+        add_library(faifocode_freedesktop_notifier STATIC
+            src/app/FreedesktopNotifier.cpp
+            src/app/FreedesktopNotifier.h
+        )
+        target_link_libraries(faifocode_freedesktop_notifier
+            PUBLIC FaifoCodeCM::terminal_core
+            PRIVATE Qt6::DBus Qt6::Gui
+        )
+        faifocode_enable_warnings(faifocode_freedesktop_notifier)
+        target_link_libraries(faifocode_cm PRIVATE faifocode_freedesktop_notifier)
+    endif()
     target_compile_definitions(faifocode_cm PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"
     )
@@ -642,10 +676,18 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/inspector/TerminalInspector.h
         src/terminal_app/inspector/TerminalProcesses.cpp
         src/terminal_app/inspector/TerminalProcesses.h
+        src/terminal_app/panes/PaneNotice.cpp
+        src/terminal_app/panes/PaneNotice.h
         src/terminal_app/panes/TerminalPaneArea.cpp
         src/terminal_app/panes/TerminalPaneArea.h
         src/terminal_app/panes/TerminalPaneTree.cpp
         src/terminal_app/panes/TerminalPaneTree.h
+        src/terminal_app/resume/ResumeFiles.cpp
+        src/terminal_app/resume/ResumeFiles.h
+        src/terminal_app/resume/ResumeSettings.cpp
+        src/terminal_app/resume/ResumeSettings.h
+        src/terminal_app/resume/TerminalResume.cpp
+        src/terminal_app/resume/TerminalResume.h
         src/terminal_app/settings/ProfileColors.cpp
         src/terminal_app/settings/ProfileColors.h
         src/terminal_app/settings/ProfileForm.cpp
@@ -682,7 +724,11 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
     faifocode_enable_warnings(faifocode_terminal_app_ui)
 
+    set_source_files_properties(src/terminal_app/MacDesktopNotifier.mm
+        PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     qt_add_executable(faifocode_terminal_app MACOSX_BUNDLE
+        src/terminal_app/MacDesktopNotifier.h
+        src/terminal_app/MacDesktopNotifier.mm
         src/terminal_app/main.cpp
         "${faifocode_terminal_app_icon}"
         "${faifocode_terminal_app_dictionary}"
@@ -692,6 +738,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
             Qt6::Widgets
             faifocode_terminal_app_ui
             faifocode_core
+            "-framework Foundation"
+            "-framework UserNotifications"
     )
     target_compile_definitions(faifocode_terminal_app PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"
@@ -1060,6 +1108,24 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
 
+    add_executable(faifocode_command_notice_tests tests/CommandNoticeTest.cpp)
+    target_link_libraries(faifocode_command_notice_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_command_notice_tests)
+    faifocode_cm_add_test(faifocode_command_notice_tests faifocode_command_notice_tests)
+
+    add_executable(faifocode_terminal_command_blocks_tests tests/TerminalCommandBlocksTest.cpp)
+    target_link_libraries(faifocode_terminal_command_blocks_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_command_blocks_tests)
+    faifocode_cm_add_test(faifocode_terminal_command_blocks_tests
+        faifocode_terminal_command_blocks_tests)
+    set_tests_properties(faifocode_terminal_command_blocks_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
     add_executable(faifocode_terminal_bookmarks_tests tests/TerminalBookmarksTest.cpp)
     target_link_libraries(faifocode_terminal_bookmarks_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
@@ -1076,6 +1142,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_terminal_marks_tests)
     faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    add_executable(faifocode_terminal_saved_text_tests tests/TerminalSavedTextTest.cpp)
+    target_link_libraries(faifocode_terminal_saved_text_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_saved_text_tests)
+    faifocode_cm_add_test(faifocode_terminal_saved_text_tests faifocode_terminal_saved_text_tests)
 
     if(NOT WIN32)
         add_executable(faifocode_shell_integration_tests tests/ShellIntegrationTest.cpp)
@@ -1190,6 +1263,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
+        add_executable(faifocode_terminal_attention_tests tests/TerminalAttentionTest.cpp)
+        target_link_libraries(faifocode_terminal_attention_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_attention_tests)
+        faifocode_cm_add_test(faifocode_terminal_attention_tests
+            faifocode_terminal_attention_tests)
+        set_tests_properties(faifocode_terminal_attention_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
         add_executable(faifocode_terminal_profile_app_tests tests/TerminalProfileAppTest.cpp)
         target_link_libraries(faifocode_terminal_profile_app_tests
             PRIVATE Qt6::Test faifocode_terminal_app_ui
@@ -1220,6 +1304,28 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_window_groups_tests
             faifocode_terminal_window_groups_tests)
         set_tests_properties(faifocode_terminal_window_groups_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_resume_files_tests tests/TerminalResumeFilesTest.cpp)
+        target_link_libraries(faifocode_terminal_resume_files_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_resume_files_tests)
+        faifocode_cm_add_test(faifocode_terminal_resume_files_tests
+            faifocode_terminal_resume_files_tests)
+        set_tests_properties(faifocode_terminal_resume_files_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        )
+
+        add_executable(faifocode_terminal_resume_tests tests/TerminalResumeTest.cpp)
+        target_link_libraries(faifocode_terminal_resume_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_resume_tests)
+        faifocode_cm_add_test(faifocode_terminal_resume_tests
+            faifocode_terminal_resume_tests)
+        set_tests_properties(faifocode_terminal_resume_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
@@ -1360,5 +1466,18 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         set_tests_properties(faifocode_lite_window_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         )
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_executable(faifocode_freedesktop_notifier_tests
+                tests/FreedesktopNotifierTest.cpp)
+            target_link_libraries(faifocode_freedesktop_notifier_tests
+                PRIVATE Qt6::Test Qt6::DBus Qt6::Gui faifocode_freedesktop_notifier
+            )
+            faifocode_enable_warnings(faifocode_freedesktop_notifier_tests)
+            faifocode_cm_add_test(faifocode_freedesktop_notifier_tests
+                faifocode_freedesktop_notifier_tests)
+            set_tests_properties(faifocode_freedesktop_notifier_tests PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            )
+        endif()
     endif()
 endif()

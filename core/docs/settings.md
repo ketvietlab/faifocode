@@ -27,7 +27,7 @@ for `appearanceSettingsSaved`, and apply the complete snapshot atomically.
 `terminal/automaticallyMarkPromptLines` (default on) is not part of
 `AppearanceSettings` and has no row in the dialog: Automatically Mark Prompt Lines
 in a terminal's Marks menu writes it. Each terminal reads it when Return is pressed,
-so a change applies to every open terminal at once.
+so a change applies to every open terminal at once. Commands that the shell reports are always marked.
 
 ## Shell integration
 
@@ -67,6 +67,7 @@ profile has these fields:
 | `cursorShape` | `block`, `bar` or `underline` | `block` |
 | `cursorBlink` | Whether the cursor blinks | `true` |
 | `scrollbackLines` | 0 to 50,000, kept in memory | 5,000 |
+| `restoreScrollback` | Whether Resume saves the text and marks of its terminals | `true` |
 | `command` | Run by the login shell; empty starts that shell | empty |
 | `environment` | `NAME=value` entries, set before the shell reads its startup files | none |
 | `startFolder` | `currentTab`, `home` or `custom` | `currentTab` |
@@ -114,6 +115,22 @@ change, and a file from a newer FaifoTerm is never changed. The
 [decision](../../docs/decisions/2026-12-23-terminal-window-layout-format.md) has the format, its
 limits and its versions.
 
+## FaifoTerm Resume
+
+FaifoTerm opens the windows that were open when it last ran, with their text above new shells in
+the same folders. `terminal/resume` (boolean, `true` by default) is **Reopen windows when FaifoTerm
+starts** at the bottom of the Settings window; turning it off deletes everything that was saved.
+**Restore scrollback** in a profile (`restoreScrollback`) does the same for the text of that
+profile's terminals.
+
+The windows and the text are not in `QSettings` but in the folder `resume` in FaifoTerm's
+application data folder, which only the user can read and Time Machine leaves out. Text is saved
+when FaifoTerm quits and every five minutes, without colors, up to 1 MiB for each terminal. Clear
+Scrollback, Restart Session, `clear` and closing the terminal delete its saved text. Closing the
+last window deletes everything. Text shown while Secure Keyboard Entry is on is saved too. The
+[decision](../../docs/decisions/2026-12-23-terminal-resume-storage.md) has the files, their limits
+and what happens to damaged ones.
+
 ## Terminal paste
 
 The terminal asks before a risky paste: text with a line break while the program has not enabled
@@ -128,6 +145,23 @@ application keeps its own values, and a change applies to the next paste.
 
 Control characters other than tab and line breaks are removed from every paste, whatever these keys
 say: they can end a bracketed paste early. `PasteGuard` in `core/src/terminal` holds the rules.
+
+## Command notices
+
+A command that finishes while its tab or window is not in use puts a badge on the tab and sends a
+system notification with the command, its exit code and how long it ran. The bell puts a badge there
+too. FaifoTerm changes this in **Shell > Command Notifications…**, FaifoText on Linux on the
+**Terminal** page of Settings. FaifoText on macOS and Windows and FaifoCode do not have it. A change
+applies at once.
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `terminal/commandNotice` | `notify` for a badge and a notification, `badge`, or `off` | `notify` |
+| `terminal/commandNoticeSeconds` | Seconds a command must have run, 1 to 3,600 | `10` |
+
+The shell has to report its commands (shell integration); a shell that does not still has the bell.
+macOS asks for permission at the first notification. The rules for what a notification may show are
+in the [decision](../../docs/decisions/2026-12-23-terminal-command-notices.md).
 
 ## Titles and the Inspector
 

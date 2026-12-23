@@ -70,5 +70,6 @@ decision, retain the old record and link both documents.
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
 - [Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md)
 - [FaifoTerm offers Secure Keyboard Entry on macOS](2026-12-22-terminal-secure-keyboard-entry.md)
+- [Badges and notifications for commands that finish out of sight](2026-12-23-terminal-command-notices.md)
 - [FaifoTerm saves windows in one versioned layout format](2026-12-23-terminal-window-layout-format.md)
 - [FaifoTerm is automated with AppleScript only](2026-12-23-terminal-automation.md)
