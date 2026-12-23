@@ -68,7 +68,7 @@ qt_add_executable(faifocode_terminal_mock MACOSX_BUNDLE
 )
 set_target_properties(faifocode_terminal_mock PROPERTIES OUTPUT_NAME "FaifoTermMock")
 
-# Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
+# Porto Faifo Sans and Mono 1.1.2 (SIL OFL 1.1), the release archives core/cmake/BundledFonts.cmake
 # fetches.
 get_property(porto_faifo_sans_dir GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_SANS_DIR)
 qt_add_resources(faifocode_terminal_mock terminal_mock_fonts
