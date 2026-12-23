@@ -38,6 +38,10 @@ What the mock owns:
 - window groups (#612): the Window menu saves the open windows as a group, opens one and lists them
   in `GroupsWindow` to rename, delete or open at startup. The groups are made up and stay in memory,
   and opening one only says so. A pane whose saved folder is gone says it above its text;
+- Resume (#613): `--resumed` shows a pane as it comes back, its saved text without colours above
+  "Session restored" and a new prompt. Settings has "Reopen windows when FaifoTerm starts" below the
+  profiles and "Restore scrollback" in each profile. `--resume-notice` shows what a new window says
+  when the saved windows did not open. Nothing is saved;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -79,6 +83,8 @@ FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=men
 FaifoTermMock --demo --save-group=Work --screenshot=save.png      # a name not in use has no question
 FaifoTermMock --groups=list --screenshot=groups.png               # or rename, delete, empty
 FaifoTermMock --lost-folder=~/projects/old-api --screenshot=lost.png
+FaifoTermMock --demo --resumed --marks --screenshot=resumed.png
+FaifoTermMock --resume-notice=crashed --screenshot=notice.png     # or damaged
 FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
