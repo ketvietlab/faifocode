@@ -11,11 +11,15 @@ Column {
     property bool compact: false
     property var copy: source => source
     property int selection: 0
+    // Set by the form that owns these fields; reset() leaves it alone, so a binding stays.
+    property bool tried: false
     property alias time: timeField.text
     property alias hours: hoursField.text
     property var days: [1,2,3,4,5]
     readonly property string zone: Rules.zones[zonePicker.currentIndex]
     readonly property var draft: ({ rule: selection, time: time, zone: zone, hours: hours, days: days })
+    readonly property var found: Rules.repeatProblems(draft)
+    readonly property var problems: tried && selection > 0 ? found : ({ time: "", days: "", hours: "" })
     spacing: FaifoTheme.px(8, FaifoTheme.zoom)
     function setZone(zone) { zonePicker.currentIndex = Math.max(0, Rules.zones.indexOf(zone)) }
     function reset() { selection = 0; time = "08:00"; hours = "4"; days = [1,2,3,4,5]; zonePicker.currentIndex = 0 }
@@ -49,24 +53,49 @@ Column {
                 }
             }
         }
+        ScheduleText {
+            objectName: "repeatDaysError"
+            visible: fields.problems.days !== ""; width: parent.width
+            text: fields.problems.days; color: FaifoTheme.t.danger
+            font.pixelSize: FaifoTheme.fieldRowRecipe(FaifoTheme.dark, FaifoTheme.zoom).helpPixels
+            Accessible.role: Accessible.AlertMessage
+        }
         FaifoFieldRow {
-            width: parent.width; visible: fields.selection === 4; stacked: fields.compact; label: "Every N hours"
+            objectName: "repeatHoursRow"
+            width: parent.width; visible: fields.selection === 4; stacked: fields.compact; label: "Every N hours"; error: fields.problems.hours
             Item {
                 implicitHeight: hoursField.implicitHeight
-                FaifoTextField { id: hoursField; width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "4"; Accessible.name: "Hours between runs" }
+                FaifoTextField {
+                    id: hoursField; objectName: "repeatHours"
+                    width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "4"
+                    invalid: fields.problems.hours !== ""
+                    Accessible.name: "Hours between runs"; Accessible.description: fields.problems.hours
+                }
             }
         }
         FaifoFieldRow {
-            width: parent.width; stacked: fields.compact; label: "Time"
+            objectName: "repeatTimeRow"
+            width: parent.width; stacked: fields.compact; label: "Time"; error: fields.problems.time
             Item {
                 implicitHeight: timeField.implicitHeight
-                FaifoTextField { id: timeField; width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "08:00"; Accessible.name: "Repeat time" }
+                FaifoTextField {
+                    id: timeField; objectName: "repeatTime"
+                    width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "08:00"
+                    invalid: fields.problems.time !== ""
+                    Accessible.name: "Repeat time"; Accessible.description: fields.problems.time
+                }
             }
         }
         FaifoFieldRow {
             width: parent.width; stacked: fields.compact; label: "Time zone"
             FaifoSelect { id: zonePicker; width: parent.width; model: Rules.zones; Accessible.name: "Repeat time zone" }
         }
-        ScheduleText { width: parent.width; text: Rules.liveSummary(fields.draft); color: FaifoTheme.t.accentText; font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom) }
+        // No next run is promised for a time or an interval that cannot be saved.
+        ScheduleText {
+            objectName: "repeatSummary"
+            visible: fields.found.time === "" && fields.found.hours === "" && fields.problems.days === ""
+            width: parent.width; text: Rules.liveSummary(fields.draft)
+            color: FaifoTheme.t.accentText; font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
+        }
     }
 }

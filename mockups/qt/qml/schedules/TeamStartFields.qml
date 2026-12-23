@@ -12,13 +12,15 @@ Column {
     property bool showStartChoice: true
     property var copy: source => source
     property bool scheduled: false
+    // Set by the form that owns these fields; reset() leaves it alone, so a binding stays.
     property bool tried: false
     property alias date: dateField.text
     property alias time: timeField.text
     readonly property string zone: Rules.zones[zoneField.currentIndex]
     readonly property string problem: scheduled ? Rules.startError(date, time, zone) : ""
+    readonly property var problems: tried && scheduled ? Rules.startProblems(date, time, zone) : ({ date: "", time: "" })
     spacing: FaifoTheme.px(8, FaifoTheme.zoom)
-    function reset() { scheduled = false; date = "2026-11-13"; time = "22:00"; zoneField.currentIndex = 0; tried = false }
+    function reset() { scheduled = false; date = "2026-11-13"; time = "22:00"; zoneField.currentIndex = 0 }
     function setZone(zone) { zoneField.currentIndex = Math.max(0, Rules.zones.indexOf(zone)) }
     function preset(tomorrow) { scheduled = true; date = tomorrow ? "2026-11-14" : "2026-11-13"; time = tomorrow ? "08:00" : "22:00" }
     TeamField {
@@ -45,28 +47,42 @@ Column {
             FaifoButton { controlSize: fields.showStartChoice ? FaifoTheme.ControlSize.Small : FaifoTheme.ControlSize.Medium; text: "Custom"; onClicked: dateField.forceActiveFocus() }
         }
         FaifoFieldRow {
-            width: parent.width; stacked: fields.showStartChoice; label: "Date"; help: "YYYY-MM-DD · 1 minute to 30 days from now"
+            objectName: "startDateRow"
+            width: parent.width; stacked: fields.showStartChoice; label: "Date"; error: fields.problems.date; help: "YYYY-MM-DD · 1 minute to 30 days from now"
             Item {
                 implicitHeight: dateField.implicitHeight
-                FaifoTextField { id: dateField; width: fields.showStartChoice ? FaifoTheme.px(112, FaifoTheme.zoom) : parent.width; text: "2026-11-13"; Accessible.name: "Start date" }
+                FaifoTextField {
+                    id: dateField; objectName: "startDate"
+                    width: fields.showStartChoice ? FaifoTheme.px(112, FaifoTheme.zoom) : parent.width; text: "2026-11-13"
+                    invalid: fields.problems.date !== ""
+                    Accessible.name: "Start date"; Accessible.description: fields.problems.date
+                }
             }
         }
         FaifoFieldRow {
-            width: parent.width; stacked: fields.showStartChoice; label: "Time"
+            objectName: "startTimeRow"
+            width: parent.width; stacked: fields.showStartChoice; label: "Time"; error: fields.problems.time
             Item {
                 implicitHeight: timeField.implicitHeight
-                FaifoTextField { id: timeField; width: fields.showStartChoice ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "22:00"; Accessible.name: "Start time" }
+                FaifoTextField {
+                    id: timeField; objectName: "startTime"
+                    width: fields.showStartChoice ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "22:00"
+                    invalid: fields.problems.time !== ""
+                    Accessible.name: "Start time"; Accessible.description: fields.problems.time
+                }
             }
         }
         FaifoFieldRow {
             width: parent.width; stacked: fields.showStartChoice; label: "Time zone"
             FaifoSelect { id: zoneField; width: parent.width; model: Rules.zones; Accessible.name: "Start time zone" }
         }
+        // Only a start that can happen is promised.
         ScheduleText {
+            objectName: "startSummary"
+            visible: fields.problem === ""
             width: parent.width
-            text: fields.tried && fields.problem ? fields.problem : "→ " + fields.startHint + fields.time
-            color: fields.tried && fields.problem ? FaifoTheme.t.danger : FaifoTheme.t.textSecondary
-            Accessible.role: fields.tried && fields.problem ? Accessible.AlertMessage : Accessible.StaticText
+            text: "→ " + fields.startHint + fields.time
+            color: FaifoTheme.t.textSecondary
         }
     }
 }

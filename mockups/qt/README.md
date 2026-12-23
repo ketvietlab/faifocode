@@ -346,8 +346,9 @@ Team pages expose manage-only Schedules; a waiting team uses a separate, inactiv
 Workspace states: `schedule-new` (default Send now), `schedule-repeat` (explicit Repeat example), `schedule-at`, `schedule-more`, `schedule-weekly`,
 `schedule-ready`, `schedule-existing`, `scheduled` and `schedule-failure`. Team states:
 `scheduled` (waiting) and `recurring` (active history). New team dialogs use
-`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members` or
-`new-team-start-invalid`.
+`--open=new-team`, `new-team-scheduled`, `new-team-repeat`, `new-team-members`,
+`new-team-start-invalid` or `new-team-repeat-invalid`. A wrong start or repeat says so under its own
+field, and no start or next run is shown for it.
 
 All scheduling UI and synthetic samples are English. The fixture clock is **13 November
 2026, 15:00 Asia/Ho_Chi_Minh**. Three fixed-offset zones make previews reproducible.
@@ -461,8 +462,8 @@ A concept, not built in the app: several conversations that share one goal. Agen
   provider runs it, is the only one. Any role can take Native, a usual value or a typed one. The
   words keep two things apart: with a limit the leader and the reviewers *compact* after a turn that
   ends above it, and a developer at or above it *starts a new context* the next time the team wakes
-  it. The developers' turns (12) and rest (60 minutes) do that too, with Native as with a limit, and
-  the forms say so. New team has each role's limit in its Members row, right of the model and effort
+  it. The developers' turns (12) and rest (60 minutes, when the context holds at least 50,000
+  tokens) do that too, with Native as with a limit, and the forms say so. New team has each role's limit in its Members row, right of the model and effort
   (under them in a narrow dialog); with no reviewer (0) the reviewer's is disabled and says the
   leader reviews. Team actions › Context… changes them later and adds the turns and rest, whose 0 is
   *Off*. See "Context limits" below for its states.

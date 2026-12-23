@@ -1211,8 +1211,8 @@
             <translation>Native: không có mức của team, chỉ có Auto-compact của từng hội thoại.</translation>
         </message>
         <message>
-            <source>Developers also start a new context after %1 turns or %2 minutes of rest.</source>
-            <translation>Developer còn mở context mới sau %1 lượt hoặc %2 phút nghỉ.</translation>
+            <source>Developers also start a new context after %1 turns, or after %2 minutes of rest when the context holds at least 50,000 tokens.</source>
+            <translation>Developer còn mở context mới sau %1 lượt, hoặc sau %2 phút nghỉ khi context có ít nhất 50,000 token.</translation>
         </message>
         <message>
             <source>Reviewed tasks merge here; only you merge it onward.</source>

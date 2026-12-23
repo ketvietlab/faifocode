@@ -476,14 +476,15 @@ Item {
             teamGoal.text = "Make the first workspace easier to find"
             planFirst.checked = name === "planning-create"
         }
-        else if (["new-team-scheduled", "new-team-start-invalid", "new-team-repeat", "new-team-members"].includes(name)) {
+        else if (["new-team-scheduled", "new-team-start-invalid", "new-team-repeat", "new-team-repeat-invalid", "new-team-members"].includes(name)) {
             startNewTeam("")
             teamName.text = "Website"
             teamGoal.text = "Write a new post for the website"
             teamStart.preset(false)
             if (name === "new-team-repeat") teamStart.previewRepeat()
             if (name === "new-team-members") { teamStart.previewRepeat(); Qt.callLater(() => newTeamBody.scrollToEnd()) }
-            if (name === "new-team-start-invalid") { teamStart.date = "2026-11-13"; teamStart.time = "14:59"; teamStart.tried = true }
+            if (name === "new-team-start-invalid") { teamStart.date = "2026-11-13"; teamStart.time = "14:59"; newTeamDialog.tried = true }
+            if (name === "new-team-repeat-invalid") { teamStart.previewRepeat(4); teamStart.repeatTime = "25:00"; teamStart.repeatHours = "0"; newTeamDialog.tried = true }
         }
         else if (name === "new-team")
             startNewTeam("")
@@ -2848,6 +2849,7 @@ Item {
                     Layout.columnSpan: teamGrid.cells(2)
                     Layout.preferredWidth: teamGrid.span(2)
                     Layout.alignment: Qt.AlignTop
+                    tried: newTeamDialog.tried
                     goal: teamGoal.text
                     language: screen.teamLanguage
                 }
@@ -2876,7 +2878,6 @@ Item {
                 variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     newTeamDialog.tried = true
-                    teamStart.tried = true
                     const name = teamName.text.trim()
                     const contextValid = newTeamMembers.check()
                     if (name === "" || !contextValid || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))

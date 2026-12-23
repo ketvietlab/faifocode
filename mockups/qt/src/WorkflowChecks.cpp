@@ -1081,6 +1081,8 @@ void checkNewTeamContext(Driver& d) {
         d.require(fields && textFits(fields, fields), step);
     };
     fits("the defaults fit");
+    d.require(d.text("newTeamContextNote").contains(QLatin1String("at least 50,000 tokens")),
+              "the note says when rest counts");
     checkNewTeamForm(d);
     for (const char* name : {"newTeamContext-developerChoice", "newTeamContext-reviewerChoice"})
         d.require(d.find(name)->property("displayText").toString() ==
@@ -1135,6 +1137,72 @@ void checkNewTeamContext(Driver& d) {
               "a chosen size, Native and the developers' turns and rest are kept");
 }
 
+// New team's start and repeat: Create refuses a wrong one, says why under the field it is about,
+// moves nothing in the other column, and promises no start or next run that cannot happen.
+void checkNewTeamSchedule(Driver& d) {
+    d.waitFor("startTime");
+    const auto* body = d.find("newTeamBody");
+    d.require(body, "newTeamBody");
+    if (!d.passed())
+        return;
+    const auto enter = [&d](const char* name, const char* text) {
+        d.focus(name);
+        d.key(Qt::Key_A, Qt::ControlModifier);
+        d.type(text);
+    };
+    const auto refused = [&d, body](const char* row, const char* field, const char* error) {
+        d.click("newTeamCreate");
+        QTest::qWait(20);
+        const auto* item = d.find(row);
+        d.require(item && item->property("error").toString().contains(QLatin1String(error)), row);
+        d.require(d.find(field) && d.find(field)->property("invalid").toBool(), field);
+        d.require(textFits(body, body), error);
+    };
+    const auto clear = [&d](const char* row) {
+        d.require(d.find(row) && d.find(row)->property("error").toString().isEmpty(), row);
+    };
+    const auto place = [&d, body](const char* name) {
+        const auto* item = d.find(name);
+        return item ? item->mapToItem(body, QPointF(0, 0)) +
+                          QPointF(0, body->property("contentY").toReal())
+                    : QPointF();
+    };
+    d.require(d.find("startSummary") && d.find("repeatSummary"), "a valid schedule is summed up");
+
+    const QPointF repeatTime = place("repeatTime");
+    enter("startTime", "14:59");
+    d.require(!d.find("startSummary"), "a start that has passed is not promised");
+    refused("startTimeRow", "startTime", "at least 1 minute from now");
+    clear("startDateRow");
+    clear("repeatTimeRow");
+    if (body->width() >= 900)
+        d.require(place("repeatTime") == repeatTime, "the start's error moves nothing beside it");
+    enter("startTime", "22:00");
+    clear("startTimeRow");
+    enter("startDate", "2026-11-12");
+    refused("startDateRow", "startDate", "at least 1 minute from now");
+    clear("startTimeRow");
+    enter("startDate", "2026-11-13");
+
+    enter("repeatTime", "25:00");
+    refused("repeatTimeRow", "repeatTime", "valid time");
+    clear("startTimeRow");
+    d.require(!d.find("repeatSummary"), "no next run at a wrong time");
+    enter("repeatTime", "08:00");
+    // Three down from every day: every N hours.
+    d.focus("newTeamRepeat");
+    for (int i = 0; i < 3; ++i)
+        d.key(Qt::Key_Down);
+    enter("repeatHours", "0");
+    refused("repeatHoursRow", "repeatHours", "from 1 to 168");
+    clear("repeatTimeRow");
+    d.require(!d.find("repeatSummary"), "no next run every 0 hours");
+    enter("repeatHours", "4");
+    d.require(d.find("repeatSummary"), "a corrected repeat is summed up");
+    d.click("newTeamCreate");
+    d.waitFor("newTeamCreate", false);
+}
+
 // A Vietnamese team's New team or Context… (`--state=vi --open=…`): longer words, same columns.
 void checkVietnameseForms(Driver& d) {
     for (const char* name : {"newTeamBody", "teamContextBody"})
@@ -1158,6 +1226,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/rewind"), checkRewind},
         {QStringLiteral("teams/team-context"), checkTeamContext},
         {QStringLiteral("teams/new-team-context"), checkNewTeamContext},
+        {QStringLiteral("teams/new-team-repeat"), checkNewTeamSchedule},
         {QStringLiteral("teams/vi"), checkVietnameseForms},
     };
     const Check check = checks.value(screen + QLatin1Char('/') + state);

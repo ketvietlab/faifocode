@@ -3,19 +3,22 @@
 A proposal for review. The app has no control for the context limits yet and gives the leader,
 the developers and the reviewers 150,000 tokens each. **Native as the default of developers and
 reviewers is a proposed default, not what the app does today.** The leader stays at 150,000, and the
-developers' turns (12) and rest (60 minutes) stay as they are; both also count with Native.
+developers' turns (12) and rest (60 minutes, when the context holds at least 50,000 tokens) stay as
+they are; both also count with Native.
 
 Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
 are 1440 × 900 at zoom 1.
 
-New team, `--screen=teams --open=<state>`; the whole form is in view, and only the three errors of
-`new-team-invalid-*` make it scroll:
+New team, `--screen=teams --open=<state>`; the whole form is in view, and only the errors of
+`new-team-invalid-*` and the schedule's own fields make it scroll:
 
 | Files | State | Shows |
 |---|---|---|
 | `new-team-*` | `new-team-context` | The defaults: short fields in four columns, developers and reviewers on Native |
 | `new-team-custom-*` | `new-team-context-custom` | A typed limit and its range |
 | `new-team-invalid-*` | `new-team-context-invalid` | No name, too few automatic turns and a refused limit, each under its own field |
+| `new-team-start-invalid-light` | `new-team-start-invalid` | A start that has passed, under Time; no start is promised |
+| `new-team-repeat-invalid-light` | `new-team-repeat-invalid` | A refused interval and repeat time, each under its own field |
 | `new-team-native-*` | `new-team-context-native` | Every role on Native |
 | `new-team-no-reviewer-*` | `new-team-context-no-reviewer` | No reviewer: its model and limit are disabled |
 

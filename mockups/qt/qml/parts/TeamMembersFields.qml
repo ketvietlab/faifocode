@@ -198,7 +198,7 @@ Column {
         objectName: "newTeamContextNote"
         width: parent.width
         text: (fields.anyNative ? fields.copy("Native: no team limit, only each conversation's Auto-compact.") + " " : "")
-              + fields.copy("Developers also start a new context after %1 turns or %2 minutes of rest.")
+              + fields.copy("Developers also start a new context after %1 turns, or after %2 minutes of rest when the context holds at least 50,000 tokens.")
                     .arg(Context.kinds.turns.standard).arg(Context.kinds.idle.standard)
     }
     Caption {
