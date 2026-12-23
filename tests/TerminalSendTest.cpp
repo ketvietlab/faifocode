@@ -150,6 +150,23 @@ class TerminalSendTest final : public QObject {
         QVERIFY(preview->property("shownText").toString().contains(QStringLiteral("| broken")));
     }
 
+    void aDeletedConversationLosesItsText() {
+        discover("one", first_, "4821", "Fix the filter");
+        discover("two", second_, "5302", "Write the docs");
+        openTerminal();
+        send();
+        if (QTest::currentTestFailed())
+            return;
+        emit picker() -> entryActivated(QStringLiteral("5302"));
+        QTRY_COMPARE(view()->attachments().size(), 1);
+        const QString file =
+            view()->attachments().constFirst().toMap().value(QStringLiteral("path")).toString();
+        QVERIFY(QFileInfo::exists(file));
+        emit window_->findChild<CodexAppServer*>()->daemonSessionDeleted(QStringLiteral("two"), 1);
+        QTRY_VERIFY(!QFileInfo::exists(file));
+        QCOMPARE(view()->attachments().size(), 0);
+    }
+
     void aConversationThatClosedGetsNothing() {
         discover("one", first_, "4821", "Fix the filter");
         openTerminal();

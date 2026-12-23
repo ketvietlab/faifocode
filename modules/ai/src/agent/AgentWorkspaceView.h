@@ -413,6 +413,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE QString terminalAttachmentText(const QString& path) const;
     // The host took the message, or it `failed` and its terminal text goes back to the draft.
     void settleSubmission(const QString& path, const QString& conversationId, bool failed);
+    // The conversation is gone, so nobody can send or remove what its draft had attached.
+    void dropConversationAttachments(const QString& path, const QString& conversationId);
     Q_INVOKABLE void submitConfiguredPrompt(const QString& prompt, const QVariantMap& options);
     explicit AgentWorkspaceView(QWidget* parent = nullptr);
     ~AgentWorkspaceView() override;

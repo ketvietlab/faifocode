@@ -226,6 +226,9 @@ class AgentSessionManager final : public QObject {
     void activityChanged();
     void ownedWorktreesChanged(const QString& worktreePath);
     void errorOccurred(const QString& message);
+    // A deleted conversation left the list, wherever it was deleted; also when a saved list is
+    // restored after that.
+    void conversationForgotten(const QString& worktreePath, const QString& conversationId);
     void conversationDeletionFinished(const QString& worktreePath, const QString& conversationId,
                                       const QString& error);
     // forkId is empty when the fork failed; error then says why.

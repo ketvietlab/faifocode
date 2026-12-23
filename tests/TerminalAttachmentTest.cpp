@@ -87,6 +87,8 @@ struct Composer final {
                          });
         QObject::connect(&manager, &AgentSessionManager::submissionSettled, &view,
                          &AgentWorkspaceView::settleSubmission);
+        QObject::connect(&manager, &AgentSessionManager::conversationForgotten, &view,
+                         &AgentWorkspaceView::dropConversationAttachments);
         QObject::connect(
             &manager, &AgentSessionManager::sessionStateChanged, &view,
             [this](const QString&, const QString& title, const QString& status,
@@ -211,17 +213,39 @@ class TerminalAttachmentTest final : public QObject {
         QVERIFY(text.contains(QStringLiteral("| see \\@secret and me@host\n")));
         QVERIFY(text.contains(QStringLiteral("| a\\u{202E}b\\u{200B}c\td\n")));
         QVERIFY(text.contains(QStringLiteral("\\@ stands for a plain @.")));
-        QVERIFY(text.contains(QStringLiteral("stands for one invisible character")));
-        // A real backslash stays, so undoing \\@ gives back what was printed.
+        QVERIFY(text.contains(QStringLiteral("stands for one character that is invisible")));
+        // What a program printed cannot pass for one of these spellings.
         const QString real =
-            terminal_attachment::fromBlock(block(QStringLiteral("x"), QStringLiteral("a\\@b")))
+            terminal_attachment::fromBlock(
+                block(QStringLiteral("x"),
+                      QStringLiteral("a\\@b\n\\u{202E}\nC:\\users\\me \\\\host\\")))
                 .text;
-        QVERIFY(real.contains(QStringLiteral("| a\\\\@b\n")));
+        QVERIFY(real.contains(QStringLiteral("| a\\u{5C}\\@b\n| \\u{5C}u{202E}\n")));
+        QVERIFY(real.contains(QStringLiteral("| C:\\users\\me \\\\host\\\n")));
         // Explained only when it happened.
         const QString plain =
             terminal_attachment::fromBlock(block(QStringLiteral("x"), QStringLiteral("me@host")))
                 .text;
         QVERIFY(!plain.contains(QStringLiteral("stands for")));
+    }
+
+    void explainsOnlyWhatIsStillThere() {
+        // The first line left out at either end fits as printed, but not once its @ is marked.
+        QStringList lines(40, QLatin1Char('@') + QString(1379, QLatin1Char('y')));
+        lines.prepend(QString(15000, QLatin1Char('x')));
+        lines.append(QString(47768, QLatin1Char('z')));
+        const auto content = terminal_attachment::fromBlock(
+            block(QStringLiteral("x"), lines.join(QLatin1Char('\n'))));
+        QVERIFY(content.text.contains(QStringLiteral("[40 lines left out here]")));
+        QVERIFY(!content.text.contains(QStringLiteral("stands for")));
+    }
+
+    void aLongLineOfMarksStaysInTheLimit() {
+        const auto content = terminal_attachment::fromBlock(
+            block(QStringLiteral("x"), QStringLiteral("\\@").repeated(100000)));
+        const auto size = quotedOutputOf(content.text).toUtf8().size();
+        QVERIFY(size < terminal_attachment::maximumOutputBytes + 300);
+        QVERIFY(size > terminal_attachment::maximumOutputBytes / 2);
     }
 
     void leavesOutTheMiddle() {
@@ -408,6 +432,48 @@ class TerminalAttachmentTest final : public QObject {
             QVERIFY2(!line.contains(QStringLiteral("attachment")) &&
                          !line.contains(QStringLiteral("Ignore")),
                      qPrintable(line));
+    }
+
+    void deletingTheConversationRemovesTheText() {
+        Composer composer;
+        const QString deleted = composer.id();
+        for (const QString& id : {deleted, QStringLiteral("other")})
+            QCOMPARE(composer.view.attachTerminalText(composer.path, id,
+                                                      {QStringLiteral("| body"), {}, {}}),
+                     QString());
+        QCOMPARE(savedFiles().size(), 2);
+        QVERIFY(composer.manager.deleteConversation(composer.path, deleted));
+        QVERIFY(composer.view.attachments().isEmpty());
+        QCOMPARE(savedFiles().size(), 1);
+        // The draft is gone too, and only that one.
+        openConversation(composer.view, composer.path, deleted);
+        QVERIFY(composer.view.attachments().isEmpty());
+        openConversation(composer.view, composer.path, QStringLiteral("other"));
+        QCOMPARE(composer.view.attachments().size(), 1);
+        QSettings settings;
+        settings.beginGroup(QStringLiteral("agent/composerAttachmentDrafts"));
+        QCOMPARE(settings.childKeys().size(), 1);
+    }
+
+    // Deleted on another device while the app was closed: the host says so at the next start.
+    void aConversationDeletedMeanwhileLosesItsText() {
+        Composer before;
+        before.view.submitConfiguredPrompt(QStringLiteral("Hello"), {});
+        QTRY_VERIFY(before.received().contains("Hello"));
+        QCOMPARE(before.view.attachTerminalText(before.path, before.id(),
+                                                {QStringLiteral("| body"), {}, {}}),
+                 QString());
+        QCOMPARE(savedFiles().size(), 1);
+
+        CodexAppServer server(fixtureName(before.file("fake-codex")));
+        AgentSessionManager manager(&server);
+        AgentWorkspaceView view;
+        connect(&manager, &AgentSessionManager::conversationForgotten, &view,
+                &AgentWorkspaceView::dropConversationAttachments);
+        emit server.daemonSessionDeleted(QStringLiteral("thread"), 1);
+        QCOMPARE(savedFiles().size(), 1);
+        manager.activate(before.path);
+        QCOMPARE(savedFiles().size(), 0);
     }
 
     void aRefusedMessageKeepsTheText() {

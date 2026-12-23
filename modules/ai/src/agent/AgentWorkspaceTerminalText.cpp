@@ -54,4 +54,15 @@ void AgentWorkspaceView::settleSubmission(const QString& path, const QString& co
         terminal_attachment::remove(attachment.toMap().value(QStringLiteral("path")).toString());
 }
 
+void AgentWorkspaceView::dropConversationAttachments(const QString& path,
+                                                     const QString& conversationId) {
+    const QString scope = path + QLatin1Char(':') + conversationId;
+    const QVariantList dropped = draftAttachments(scope) + submittedTerminalText_.take(scope);
+    if (dropped.isEmpty())
+        return;
+    setDraftAttachments(scope, {});
+    for (const QVariant& attachment : dropped)
+        terminal_attachment::remove(attachment.toMap().value(QStringLiteral("path")).toString());
+}
+
 } // namespace faifocode

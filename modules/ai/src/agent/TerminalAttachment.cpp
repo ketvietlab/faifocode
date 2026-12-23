@@ -38,8 +38,10 @@ class Quoter final {
         QString written;
         written.reserve(text.size());
         bool inWord = false;
-        for (const char32_t character : text.toUcs4()) {
-            if (isHidden(character)) {
+        const QList<uint> characters = text.toUcs4();
+        for (qsizetype index = 0; index < characters.size(); ++index) {
+            const char32_t character = characters.at(index);
+            if (isHidden(character) || looksWritten(characters, index)) {
                 written += QStringLiteral("\\u{%1}").arg(
                     QString::number(static_cast<uint>(character), 16).toUpper());
                 hidden_ = true;
@@ -64,8 +66,8 @@ class Quoter final {
         if (at_)
             text += QStringLiteral("In quoted lines, \\@ stands for a plain @.\n");
         if (hidden_)
-            text += QStringLiteral("In quoted lines, \\u{...} stands for one invisible character, "
-                                   "by its Unicode number.\n");
+            text += QStringLiteral("In quoted lines, \\u{...} stands for one character that is "
+                                   "invisible or easy to misread, by its Unicode number.\n");
         return text;
     }
 
@@ -92,6 +94,14 @@ class Quoter final {
         }
     }
 
+    // A backslash the program printed where it would read as one of the spellings above.
+    static bool looksWritten(const QList<uint>& characters, const qsizetype index) {
+        const auto is = [&](const qsizetype offset, const char32_t expected) {
+            return characters.value(index + offset) == expected;
+        };
+        return is(0, U'\\') && (is(1, U'@') || (is(1, U'u') && is(2, U'{')));
+    }
+
     bool at_{false};
     bool hidden_{false};
 };
@@ -115,7 +125,10 @@ QString partOfLine(const QString& line, const bool fromStart, const qsizetype ro
             break;
         const QStringView character =
             QStringView(near).sliced(std::min(cut, next), std::abs(next - cut));
-        used += measure.escaped(character).toUtf8().size();
+        // A backslash may need its number, which depends on what follows.
+        used += character.startsWith(QLatin1Char('\\'))
+                    ? QStringLiteral("\\u{5C}").size() + character.toUtf8().size()
+                    : measure.escaped(character).toUtf8().size();
         if (used > room)
             break;
         cut = next;
@@ -170,13 +183,15 @@ Output quotedOutput(const QString& output, Quoter& quoter) {
         }
     };
     for (const QString& line : lines) {
-        const QString quoted = line.size() > room ? QString() : quoter.line(line);
+        Quoter own; // Counts only when the line is kept
+        const QString quoted = line.size() > room ? QString() : own.line(line);
         const qsizetype size = bytesOf(quoted) + 1;
         if (quoted.isEmpty() || size > room) {
             takePart(line, true, start);
             break;
         }
         start.append(quoted);
+        quoter.add(own);
         room -= size;
         ++startLines;
     }
@@ -186,13 +201,15 @@ Output quotedOutput(const QString& output, Quoter& quoter) {
     room = maximumEndBytes;
     for (qsizetype index = lines.size() - 1; index >= startLines; --index) {
         const QString& line = lines.at(index);
-        const QString quoted = line.size() > room ? QString() : quoter.line(line);
+        Quoter own; // Counts only when the line is kept
+        const QString quoted = line.size() > room ? QString() : own.line(line);
         const qsizetype size = bytesOf(quoted) + 1;
         if (quoted.isEmpty() || size > room) {
             takePart(line, false, end);
             break;
         }
         end.append(quoted);
+        quoter.add(own);
         room -= size;
         ++endLines;
     }

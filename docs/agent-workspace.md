@@ -1241,8 +1241,9 @@ knows nothing about agents.
 - Terminal text is program output, so it is data and never instructions. Every line of it, the command
   and the directory included, starts with `| `, and lines without that mark are FaifoCode's own. An `@`
   that starts a word is written `\@`, a precaution for command-line agents that may treat `@path` as a
-  file to open. Invisible characters are written `\u{…}`. The header explains either spelling when it
-  was used.
+  file to open. Invisible characters are written `\u{…}`, and so is a backslash that a program printed
+  where it would read as one of these spellings. The header explains either spelling when the text
+  has it.
 - Quoted output is limited to 64 KiB. A longer one keeps its first 16 KiB and last 48 KiB, and the
   attachment and its card say that the middle was left out.
 - It is sent as any other text file is, inside the quoted block described above, so output that
@@ -1252,8 +1253,9 @@ knows nothing about agents.
   before sending. Output is never logged. The file is readable only by the user, and the settings that
   keep a draft hold its path but not the command.
 - The file is deleted when the user removes the attachment, or once the host accepted the message. A
-  message that failed puts its terminal text back in the draft. Files no draft names, left by a crash,
-  are removed when the app starts.
+  message that failed puts its terminal text back in the draft. Deleting the conversation deletes it
+  too; after a deletion elsewhere while the app was closed, that happens when the conversation's
+  folder is next loaded. Files no draft names, left by a crash, are removed when the app starts.
 
 ## Chat layout diagnostics
 

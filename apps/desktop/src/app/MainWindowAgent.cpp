@@ -497,6 +497,8 @@ void MainWindow::ensureAgentWorkspace() {
             &AgentWorkspaceView::acceptImageSend);
     connect(agentManager_, &AgentSessionManager::submissionSettled, agentWorkspace_,
             &AgentWorkspaceView::settleSubmission);
+    connect(agentManager_, &AgentSessionManager::conversationForgotten, agentWorkspace_,
+            &AgentWorkspaceView::dropConversationAttachments);
     connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
             [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
