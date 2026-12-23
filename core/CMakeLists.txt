@@ -233,6 +233,8 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalSessionText.cpp
+    src/terminal/TerminalText.h
     src/terminal/TerminalTitle.cpp
     src/terminal/TerminalTitle.h
 )
@@ -635,10 +637,18 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/inspector/TerminalInspector.h
         src/terminal_app/inspector/TerminalProcesses.cpp
         src/terminal_app/inspector/TerminalProcesses.h
+        src/terminal_app/panes/PaneNotice.cpp
+        src/terminal_app/panes/PaneNotice.h
         src/terminal_app/panes/TerminalPaneArea.cpp
         src/terminal_app/panes/TerminalPaneArea.h
         src/terminal_app/panes/TerminalPaneTree.cpp
         src/terminal_app/panes/TerminalPaneTree.h
+        src/terminal_app/resume/ResumeFiles.cpp
+        src/terminal_app/resume/ResumeFiles.h
+        src/terminal_app/resume/ResumeSettings.cpp
+        src/terminal_app/resume/ResumeSettings.h
+        src/terminal_app/resume/TerminalResume.cpp
+        src/terminal_app/resume/TerminalResume.h
         src/terminal_app/settings/ProfileColors.cpp
         src/terminal_app/settings/ProfileColors.h
         src/terminal_app/settings/ProfileForm.cpp
@@ -1055,6 +1065,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_terminal_marks_tests)
     faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
 
+    add_executable(faifocode_terminal_saved_text_tests tests/TerminalSavedTextTest.cpp)
+    target_link_libraries(faifocode_terminal_saved_text_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_core
+    )
+    faifocode_enable_warnings(faifocode_terminal_saved_text_tests)
+    faifocode_cm_add_test(faifocode_terminal_saved_text_tests faifocode_terminal_saved_text_tests)
+
     if(NOT WIN32)
         add_executable(faifocode_shell_integration_tests tests/ShellIntegrationTest.cpp)
         target_link_libraries(faifocode_shell_integration_tests
@@ -1198,6 +1215,28 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_window_groups_tests
             faifocode_terminal_window_groups_tests)
         set_tests_properties(faifocode_terminal_window_groups_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_resume_files_tests tests/TerminalResumeFilesTest.cpp)
+        target_link_libraries(faifocode_terminal_resume_files_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_resume_files_tests)
+        faifocode_cm_add_test(faifocode_terminal_resume_files_tests
+            faifocode_terminal_resume_files_tests)
+        set_tests_properties(faifocode_terminal_resume_files_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        )
+
+        add_executable(faifocode_terminal_resume_tests tests/TerminalResumeTest.cpp)
+        target_link_libraries(faifocode_terminal_resume_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_resume_tests)
+        faifocode_cm_add_test(faifocode_terminal_resume_tests
+            faifocode_terminal_resume_tests)
+        set_tests_properties(faifocode_terminal_resume_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 

@@ -9,6 +9,7 @@
 #include <QRect>
 #include <QString>
 
+#include <functional>
 #include <optional>
 
 namespace faifocode {
@@ -54,6 +55,9 @@ struct TerminalArrangement final {
     [[nodiscard]] QString summary() const; // Such as "2 windows, 5 tabs".
     // False when fromJson() would leave something out.
     [[nodiscard]] bool fitsLimits() const;
+
+    // Window by window, tab by tab and in reading order, as TerminalWindow::panes() lists them.
+    void changePanes(const std::function<void(TerminalPaneSpec&)>& change);
 
     [[nodiscard]] QJsonObject toJson() const;
     // Reads what it can of a file that may be damaged or edited: values that make no sense are

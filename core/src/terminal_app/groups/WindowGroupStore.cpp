@@ -187,6 +187,8 @@ void WindowGroupStore::readGroups(const QJsonObject& root) {
                          TerminalArrangement::fromJson(json)};
         if (item.arrangement.windows.isEmpty())
             continue;
+        // What a terminal showed belongs to Resume alone.
+        item.arrangement.changePanes([](TerminalPaneSpec& pane) { pane.savedText.clear(); });
         if (item.name.isEmpty())
             item.name = QStringLiteral("Window group");
         // An id that cannot be used is derived from the entry's place, so it stays the same until

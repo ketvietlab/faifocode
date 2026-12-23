@@ -3,6 +3,7 @@
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
+#include "terminal_app/resume/TerminalResume.h"
 #include "ui/BundledFonts.h"
 
 #include "FaifoProfile.h"
@@ -45,7 +46,10 @@ int main(int argc, char* argv[]) {
     faifocode::WindowGroupStore groups;
     faifocode::TerminalWindows windows(groups, secureEntry.get());
     app.setOpenPathHandler([&windows](const QString& path) { windows.openPath(path); });
-    app.setLaunchedHandler([&windows] { windows.openAtLaunch(); });
+    faifocode::TerminalResume resume(windows);
+    app.setLaunchedHandler([&resume] { resume.openAtLaunch(); });
+    app.setQuitHandlers([&resume] { resume.saveBeforeQuit(); },
+                        [&resume] { resume.quitCancelled(); });
 
     const QStringList arguments = QCoreApplication::arguments();
     for (qsizetype index = 1; index < arguments.size(); ++index) {

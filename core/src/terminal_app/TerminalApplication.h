@@ -20,6 +20,10 @@ class TerminalApplication final : public QApplication {
     // Runs once from the event loop, after the files the app was started to open have been handed
     // to the open-path handler. Set it before exec().
     void setLaunchedHandler(std::function<void()> handler);
+    // Every way to quit the app arrives here: the menu, the Dock, logging out, an update, and the
+    // last window closing. `quitting` runs before the first window is asked to close, and
+    // `cancelled` when one of them refused and the app goes on.
+    void setQuitHandlers(std::function<void()> quitting, std::function<void()> cancelled);
 
   protected:
     bool event(QEvent* event) override;
@@ -29,6 +33,8 @@ class TerminalApplication final : public QApplication {
 
     OpenPathHandler openPathHandler_;
     std::function<void()> launchedHandler_;
+    std::function<void()> quittingHandler_;
+    std::function<void()> quitCancelledHandler_;
     QStringList pendingPaths_;
 };
 
