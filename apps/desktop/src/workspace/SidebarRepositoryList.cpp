@@ -1,9 +1,11 @@
 #include "workspace/SidebarRepositoryList.h"
+
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "SidebarRepository.h"
 #include "attention/AttentionBadge.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
@@ -95,7 +97,8 @@ SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
     : QWidget(parent), layout_(new QVBoxLayout(this)) {
     chrome_geometry::margins(layout_, 0, 0, 0, 0);
     chrome_geometry::spacing(layout_, 0);
-    const QStringList collapsed = QSettings().value(kCollapsedSetting).toStringList();
+    const QStringList collapsed =
+        followJunctions(QSettings().value(kCollapsedSetting).toStringList());
     collapsedPaths_ = QSet<QString>(collapsed.cbegin(), collapsed.cend());
     pins_.load();
     filterEmpty_ = new QLabel(sidebar_filter::text(sidebar_filter::empty), this);

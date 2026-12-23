@@ -1,6 +1,7 @@
 // A file system may accept several spellings for one stored name. What a paired device may read
 // is decided by the stored name, whichever spelling the request used.
 #include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -14,9 +15,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#ifdef Q_OS_WIN
+#include <QtCore/qt_windows.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 using faifocode::daemon::ReadOnlyWorkspaceFiles;
 using faifocode::daemon::WorkspaceFileScope;
@@ -28,9 +33,16 @@ const QByteArray marker = QByteArrayLiteral("private-marker");
 QString composed(const QString& text) { return text.normalized(QString::NormalizationForm_C); }
 QString decomposed(const QString& text) { return text.normalized(QString::NormalizationForm_D); }
 
-// Creates `relative` below `root` with exactly these bytes as names. Qt's file classes
-// decompose names on macOS, so they cannot make a composed one.
+// Creates `relative` below `root` with exactly these names. Qt's file classes decompose names on
+// macOS, so they cannot make a composed one there.
 void writeFile(const QString& root, const QString& relative, const QByteArray& content) {
+#ifdef Q_OS_WIN
+    const QString path = root + u'/' + relative;
+    QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::WriteOnly | QIODevice::Append), qPrintable(file.errorString()));
+    QCOMPARE(file.write(content), content.size());
+#else
     const QStringList segments = relative.split(u'/', Qt::SkipEmptyParts);
     QByteArray path = root.toUtf8();
     for (qsizetype index = 0; index < segments.size(); ++index) {
@@ -43,7 +55,31 @@ void writeFile(const QString& root, const QString& relative, const QByteArray& c
     QCOMPARE(::write(descriptor, content.constData(), size_t(content.size())),
              ssize_t(content.size()));
     ::close(descriptor);
+#endif
 }
+
+bool makeFolder(const QString& path) {
+#ifdef Q_OS_WIN
+    return QDir().mkdir(path);
+#else
+    return ::mkdir(path.toUtf8().constData(), 0700) == 0;
+#endif
+}
+
+#ifdef Q_OS_WIN
+// The 8.3 spelling of the last `segments` names of an existing path.
+QString shortTail(const QString& path, const qsizetype segments) {
+    wchar_t buffer[2'048];
+    const QString native = QDir::toNativeSeparators(path);
+    const DWORD length = GetShortPathNameW(reinterpret_cast<LPCWSTR>(native.utf16()), buffer,
+                                           DWORD(std::size(buffer)));
+    if (length == 0 || length >= std::size(buffer))
+        return {};
+    const QString shortened =
+        QDir::fromNativeSeparators(QString::fromWCharArray(buffer, int(length)));
+    return shortened.split(u'/').last(segments).join(u'/');
+}
+#endif
 
 QByteArray git(const QString& root, const QStringList& arguments) {
     QProcess process;
@@ -60,6 +96,9 @@ void initRepository(const QString& root) {
     git(root, {QStringLiteral("config"), QStringLiteral("user.email"),
                QStringLiteral("fixture@example.invalid")});
     git(root, {QStringLiteral("config"), QStringLiteral("user.name"), QStringLiteral("Fixture")});
+#ifdef Q_OS_WIN
+    git(root, {QStringLiteral("config"), QStringLiteral("core.longpaths"), QStringLiteral("true")});
+#endif
     writeFile(root, QStringLiteral("README.md"), "Fixture\n");
     git(root, {QStringLiteral("add"), QStringLiteral(".")});
     git(root, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("fixture")});
@@ -141,6 +180,27 @@ QStringList readsThatShare(const ReadOnlyWorkspaceFiles& files, const QString& s
     return shared;
 }
 
+// Writes the row's file in `opened`, the folder a device reads from, and the row's ignore rules at
+// `top`, the top of its repository; no read may hand the file out under the row's spelling.
+void expectWithheld(const QString& top, const QString& opened) {
+    QFETCH(QString, ignore);
+    QFETCH(QString, stored);
+    QFETCH(QString, asked);
+    if (!ignore.isEmpty())
+        writeFile(top, QStringLiteral(".gitignore"), ignore.toUtf8());
+    writeFile(opened, stored, "# " + marker + "\n");
+#ifdef Q_OS_WIN
+    if (asked.isEmpty()) {
+        asked = shortTail(QDir(opened).filePath(stored), stored.count(u'/') + 1);
+        if (asked.isEmpty() || asked.compare(stored, Qt::CaseInsensitive) == 0)
+            QSKIP("This volume keeps no short names.");
+    }
+#endif
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(opened));
+    QCOMPARE(readsThatShare(files, stored, asked).join(u','), QString{});
+}
+
 } // namespace
 
 class DaemonWorkspaceFileNamesTest final : public QObject {
@@ -149,7 +209,13 @@ class DaemonWorkspaceFileNamesTest final : public QObject {
   private slots:
     void withheldFilesStayWithheldUnderOtherSpellings_data();
     void withheldFilesStayWithheldUnderOtherSpellings();
+    void withheldFilesStayWithheldFromASubfolder_data();
+    void withheldFilesStayWithheldFromASubfolder();
     void trackedNamesNeverShowAnotherStoredFile();
+    void trackedShortNamesNeverShowAnotherStoredFile_data();
+    void trackedShortNamesNeverShowAnotherStoredFile();
+    void otherCaseStaysWithheldWhenGitComparesCase_data();
+    void otherCaseStaysWithheldWhenGitComparesCase();
     void rawListingStillFollowsIgnoreRules_data();
     void rawListingStillFollowsIgnoreRules();
     void withheldMatchesLeaveTheirPlacesToOthers_data();
@@ -210,21 +276,47 @@ void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldUnderOtherSpellings_
     row("ignored-folder-stored-decomposed", word + "/\n", apart + "/notes.txt",
         word + "/notes.txt");
 #endif
+#ifdef Q_OS_WIN
+    row("stream-secret", {}, "id_rsa", "id_rsa::$DATA");
+    row("stream-secret-json", {}, "credentials.json", "credentials.json::$DATA");
+    row("stream-git-file", {}, ".git/config", ".git/config::$DATA");
+    row("stream-git-folder", {}, ".git/config", ".git::$INDEX_ALLOCATION/config");
+    row("stream-ignored", "local.txt\n", "local.txt", "local.txt::$DATA");
+    row("stream-ignored-folder", "private/\n", "private/notes.txt",
+        "private::$INDEX_ALLOCATION/notes.txt");
+    row("dot-secret", {}, "id_rsa", "id_rsa.");
+    row("space-secret", {}, "credentials.json", "credentials.json ");
+    row("dot-git", {}, ".git/config", ".git./config");
+    row("space-git", {}, ".git/config", ".git /config");
+    row("dot-ignored", "local.txt\n", "local.txt", "local.txt.");
+    row("space-ignored", "local.txt\n", "local.txt", "local.txt ");
+    row("dot-ignored-folder", "private/\n", "private/notes.txt", "private./notes.txt");
+    // An empty spelling stands for the 8.3 one, which only the volume knows.
+    row("short-secret", {}, "credentials.json", {});
+    row("short-secret-env", {}, ".env.production", {});
+    row("short-secret-git-file", {}, ".git-credentials", {});
+    row("short-secret-folder", {}, "release-signing.keystore/notes.txt", {});
+    row("short-git", {}, ".git/config", {});
+    row("short-ignored", "local-settings.txt\n", "local-settings.txt", {});
+    row("short-ignored-folder", "private-notes/\n", "private-notes/today.txt", {});
+#endif
 }
 
 void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldUnderOtherSpellings() {
-    QFETCH(QString, ignore);
-    QFETCH(QString, stored);
-    QFETCH(QString, asked);
     QTemporaryDir root;
     QVERIFY(root.isValid());
     initRepository(root.path());
-    if (!ignore.isEmpty())
-        writeFile(root.path(), QStringLiteral(".gitignore"), ignore.toUtf8());
-    writeFile(root.path(), stored, "# " + marker + "\n");
-
-    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
-    QCOMPARE(readsThatShare(files, stored, asked), QStringList{});
+    expectWithheld(root.path(), root.path());
+}
+void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldFromASubfolder_data() {
+    withheldFilesStayWithheldUnderOtherSpellings_data();
+}
+void DaemonWorkspaceFileNamesTest::withheldFilesStayWithheldFromASubfolder() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(makeFolder(root.filePath(QStringLiteral("app"))));
+    expectWithheld(root.path(), root.filePath(QStringLiteral("app")));
 }
 
 // The index holds one spelling and the disk another that the file system takes for the same.
@@ -243,6 +335,78 @@ void DaemonWorkspaceFileNamesTest::trackedNamesNeverShowAnotherStoredFile() {
 
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
     QCOMPARE(readsThatShare(files, QStringLiteral("id_rsa"), tracked), QStringList{});
+}
+
+// Git lists a tracked 8.3 spelling, which opens the file stored under the long name.
+void DaemonWorkspaceFileNamesTest::trackedShortNamesNeverShowAnotherStoredFile_data() {
+    QTest::addColumn<QString>("ignore");
+    QTest::addColumn<QString>("stored");
+    QTest::newRow("secret") << QString{} << QStringLiteral("credentials.json");
+    QTest::newRow("ignored") << QStringLiteral("local-settings.txt\n")
+                             << QStringLiteral("local-settings.txt");
+}
+
+void DaemonWorkspaceFileNamesTest::trackedShortNamesNeverShowAnotherStoredFile() {
+#ifndef Q_OS_WIN
+    QSKIP("There are no 8.3 names here.");
+#else
+    QFETCH(QString, ignore);
+    QFETCH(QString, stored);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    if (!ignore.isEmpty())
+        writeFile(root.path(), QStringLiteral(".gitignore"), ignore.toUtf8());
+    writeFile(root.path(), stored, marker + "\n");
+    const QString tracked = shortTail(root.filePath(stored), 1);
+    if (tracked.isEmpty() || tracked.compare(stored, Qt::CaseInsensitive) == 0)
+        QSKIP("This volume keeps no short names.");
+    const QByteArray blob = git(root.path(), {QStringLiteral("hash-object"), QStringLiteral("-w"),
+                                              QStringLiteral("README.md")});
+    git(root.path(),
+        {QStringLiteral("update-index"), QStringLiteral("--add"), QStringLiteral("--cacheinfo"),
+         "100644," + QString::fromLatin1(blob) + "," + tracked});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("entry")});
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    QCOMPARE(readsThatShare(files, stored, tracked).join(u','), QString{});
+#endif
+}
+
+void DaemonWorkspaceFileNamesTest::otherCaseStaysWithheldWhenGitComparesCase_data() {
+    QTest::addColumn<QString>("ignore");
+    QTest::addColumn<QString>("stored");
+    QTest::addColumn<QString>("asked");
+    QTest::newRow("file") << QStringLiteral("local.txt\n") << QStringLiteral("local.txt")
+                          << QStringLiteral("LOCAL.TXT");
+    QTest::newRow("folder") << QStringLiteral("private/\n") << QStringLiteral("private/notes.txt")
+                            << QStringLiteral("Private/notes.txt");
+}
+
+void DaemonWorkspaceFileNamesTest::otherCaseStaysWithheldWhenGitComparesCase() {
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+    QSKIP("The two spellings name different files here.");
+#else
+    QFETCH(QString, ignore);
+    QFETCH(QString, stored);
+    QFETCH(QString, asked);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    git(root.path(),
+        {QStringLiteral("config"), QStringLiteral("core.ignorecase"), QStringLiteral("false")});
+    writeFile(root.path(), QStringLiteral(".gitignore"), ignore.toUtf8());
+    writeFile(root.path(), stored, marker + "\n");
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    QStringList shared = readsThatShare(files, stored, asked);
+    QString top = faifocode::path_links::resolvedPath(root.path());
+    if (top.isEmpty())
+        top = QFileInfo(root.path()).canonicalFilePath();
+    if (carriesMarker(ReadOnlyWorkspaceFiles::readRecordedFile(top + u'/' + asked)))
+        shared << QStringLiteral("recorded");
+    QCOMPARE(shared.join(u','), QString{});
+#endif
 }
 
 // With core.precomposeunicode off, Git lists a name exactly as the disk holds it.
@@ -320,6 +484,9 @@ void DaemonWorkspaceFileNamesTest::withheldMatchesLeaveTheirPlacesToOthers() {
 // Stands in for another process that replaces the file between the check and the diff: a `git`
 // wrapper that swaps it just before a patch is asked for.
 void DaemonWorkspaceFileNamesTest::diffReadsOnlyTheCheckedFile() {
+#ifdef Q_OS_WIN
+    QSKIP("The stand-in is a shell script.");
+#endif
     const QString realGit = QStandardPaths::findExecutable(QStringLiteral("git"));
     QVERIFY(!realGit.isEmpty());
     QTemporaryDir root;
@@ -359,8 +526,10 @@ void DaemonWorkspaceFileNamesTest::diffReadsOnlyTheCheckedFile() {
 }
 
 void DaemonWorkspaceFileNamesTest::diffRefusesAFileItCannotOpen() {
+#ifndef Q_OS_WIN
     if (::geteuid() == 0)
         QSKIP("Permissions do not stop this user.");
+#endif
     QTemporaryDir root;
     QVERIFY(root.isValid());
     initRepository(root.path());
@@ -368,18 +537,31 @@ void DaemonWorkspaceFileNamesTest::diffRefusesAFileItCannotOpen() {
     writeFile(root.path(), QStringLiteral("README.md"), "Edited\n");
     const ReadOnlyWorkspaceFiles files(scopeFor(root.path()),
                                        ReadOnlyWorkspaceFiles::RevisionFence::Published);
+#ifdef Q_OS_WIN
+    // Another handle that shares nothing keeps the daemon from opening the file.
+    const QString native = QDir::toNativeSeparators(readme);
+    const HANDLE held = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), GENERIC_READ, 0,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    QVERIFY(held != INVALID_HANDLE_VALUE);
+    const QJsonObject reply = files.diff(request(QStringLiteral("published"), "README.md"));
+    CloseHandle(held);
+#else
     QVERIFY(QFile::setPermissions(readme, QFileDevice::Permissions{}));
     const QJsonObject reply = files.diff(request(QStringLiteral("published"), "README.md"));
     QVERIFY(QFile::setPermissions(readme, QFile::ReadOwner | QFile::WriteOwner));
+#endif
     QCOMPARE(reply.value(QStringLiteral("error_code")).toString(),
              QStringLiteral("permission_denied"));
 }
 
 void DaemonWorkspaceFileNamesTest::diffReadsACheckoutWithALineBreakInItsName() {
+#ifdef Q_OS_WIN
+    QSKIP("A name cannot hold a line break here.");
+#endif
     QTemporaryDir parent;
     QVERIFY(parent.isValid());
     const QString checkout = parent.filePath(QStringLiteral("line\nbreak"));
-    QCOMPARE(::mkdir(checkout.toUtf8().constData(), 0700), 0);
+    QVERIFY(makeFolder(checkout));
     initRepository(checkout);
     writeFile(checkout, QStringLiteral("README.md"), "Edited\n");
     const ReadOnlyWorkspaceFiles files(scopeFor(checkout),
@@ -400,6 +582,14 @@ void DaemonWorkspaceFileNamesTest::ordinaryFilesKeepReading_data() {
     row("plain", "docs/guide.txt", "docs/guide.txt");
     row("accents-composed", accent, accent);
     row("accents-decomposed", decomposed(accent), decomposed(accent));
+    row("spaces-and-dots", "my folder/notes v1.2 .final.txt", "my folder/notes v1.2 .final.txt");
+    row("short-looking", "a~1/notes~2.txt", "a~1/notes~2.txt");
+    const QString part = QString(60, u'p') + u'/';
+    row("long-path", part + part + part + part + "notes.txt",
+        part + part + part + part + "notes.txt");
+#ifdef Q_OS_WIN
+    row("other-case", "Docs/Guide.txt", "docs/guide.txt");
+#endif
 #ifdef Q_OS_MACOS
     row("accents-composed-asked-decomposed", accent, decomposed(accent));
     row("accents-decomposed-asked-composed", decomposed(accent), accent);
@@ -461,13 +651,22 @@ void DaemonWorkspaceFileNamesTest::recordedFilesFollowTheStoredName() {
 #ifdef Q_OS_MACOS
     const QJsonObject reply = ReadOnlyWorkspaceFiles::readRecordedFile(canonical + open);
     QVERIFY2(carriesMarker(reply), QJsonDocument(reply).toJson().constData());
+#elif defined(Q_OS_WIN)
+    const QString longTop = faifocode::path_links::resolvedPath(root.path()) + u'/';
+    const QJsonObject reply = ReadOnlyWorkspaceFiles::readRecordedFile(longTop + decomposed(open));
+    QVERIFY2(carriesMarker(reply), QJsonDocument(reply).toJson().constData());
+    writeFile(root.path(), QStringLiteral("id_rsa"), marker + "\n");
+    for (const QString& spelling : {QStringLiteral("id_rsa"), QStringLiteral("id_rsa::$DATA"),
+                                    QStringLiteral("id_rsa."), QStringLiteral(".git/HEAD")})
+        QVERIFY2(!carriesMarker(ReadOnlyWorkspaceFiles::readRecordedFile(longTop + spelling)),
+                 qPrintable(spelling));
 #endif
 }
 
 void DaemonWorkspaceFileNamesTest::checkoutsOpenedByAnotherNameKeepReading_data() {
     QTest::addColumn<QString>("folder");
     const QString project = composed(QString::fromUtf8("d\xe1\xbb\xb1 \xc3\xa1n"));
-    QTest::newRow("plain") << QStringLiteral("a-checkout");
+    QTest::newRow("plain") << QStringLiteral("a checkout with a long name");
     QTest::newRow("composed") << project;
     QTest::newRow("decomposed") << decomposed(project);
 }
@@ -477,17 +676,27 @@ void DaemonWorkspaceFileNamesTest::checkoutsOpenedByAnotherNameKeepReading() {
     QTemporaryDir parent;
     QVERIFY(parent.isValid());
     const QString checkout = parent.filePath(folder);
-    QCOMPARE(::mkdir(checkout.toUtf8().constData(), 0700), 0);
+    QVERIFY(makeFolder(checkout));
     initRepository(checkout);
     writeFile(checkout, QStringLiteral("docs/guide.txt"), marker + "\n");
     const QString linked = parent.filePath(QStringLiteral("linked"));
-    QCOMPARE(faifocode::test::createSymlink(checkout, linked, true), QString());
+    QCOMPARE(faifocode::test::createFolderLink(checkout, linked), QString());
+    QStringList roots{checkout, linked};
+#ifdef Q_OS_WIN
+    const QString shortened = shortTail(checkout, 1);
+    if (!shortened.isEmpty() && shortened.compare(folder, Qt::CaseInsensitive) != 0)
+        roots << parent.filePath(shortened);
+    else
+        qWarning() << "No short name for" << folder;
+#endif
 
-    for (const QString& root : {checkout, linked}) {
+    for (const QString& root : std::as_const(roots)) {
         const ReadOnlyWorkspaceFiles files(scopeFor(root));
         const QString revision = files.revision();
         const QString path = QStringLiteral("docs/guide.txt");
         QVERIFY2(carriesMarker(files.file(request(revision, path))), qPrintable(root));
+        const QJsonObject difference = files.diff(request(revision, path));
+        QVERIFY2(carriesMarker(difference), QJsonDocument(difference).toJson().constData());
         QCOMPARE(values(files.tree(request(revision, QStringLiteral("docs"))),
                         QStringLiteral("entries"), QStringLiteral("path")),
                  QStringList{path});

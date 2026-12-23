@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskRuntime.h"
+#include "TaskCommands.h"
 #include "runtime/executor/NativeJobLease.h"
 #include "storage/BackgroundTaskLedger.h"
 
@@ -13,6 +14,9 @@
 #include <QtTest>
 #include <cerrno>
 #include <csignal>
+#if defined(Q_OS_WIN)
+#include <qt_windows.h>
+#endif
 
 using namespace faifocode::daemon;
 
@@ -25,6 +29,14 @@ struct ManagedTaskRuntimeTestAccess {
 } // namespace faifocode::daemon
 
 namespace {
+// What cleanup of a finished run ends in: an empty job object proves it on Windows, while a
+// process group elsewhere allows only a best effort.
+#if defined(Q_OS_WIN)
+constexpr auto finishedRunCleanup = "verified";
+#else
+constexpr auto finishedRunCleanup = "best_effort_complete";
+#endif
+
 class Fixture final {
   public:
     QTemporaryDir directory;
@@ -181,9 +193,10 @@ class ManagedTaskRuntimeTest final : public QObject {
             QVERIFY(query.exec("CREATE TRIGGER fail_terminal BEFORE UPDATE ON managed_jobs "
                                "WHEN new.state='completed' BEGIN "
                                "SELECT RAISE(ABORT,'injected terminal write failure'); END"));
-            const auto start = fixture.start(
-                fixture.intent(),
-                fixture.execution({"/bin/sh", "-c", "printf X >> once; printf result"}));
+            const auto start =
+                fixture.start(fixture.intent(), fixture.execution(task_commands::script(
+                                                    "printf X >> once; printf result",
+                                                    {"append", "once", "X", "print", "result"})));
             const auto id = start.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
             fixture.runtime->permissionResolved(id, true);
@@ -223,7 +236,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QString error;
             QVERIFY(fixture.initialize(&error));
             const auto first =
-                fixture.start(fixture.intent(), fixture.execution({"/bin/sleep", "60"}));
+                fixture.start(fixture.intent(), fixture.execution(task_commands::sleepFor(60)));
             const auto id = first.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
             fixture.runtime->permissionResolved(id, true);
@@ -239,7 +252,7 @@ class ManagedTaskRuntimeTest final : public QObject {
                          .value("revision"),
                      stoppingRevision);
             QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "cancelled", 5000);
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
             QCOMPARE(fixture.get(id).value("output_size").toInteger(), 0);
             QCOMPARE(fixture.get(id).value("completion").toObject().value("status"), "suppressed");
             const auto terminalRevision = fixture.get(id).value("revision");
@@ -261,10 +274,11 @@ class ManagedTaskRuntimeTest final : public QObject {
             Fixture fixture;
             connection = fixture.connection;
             QString error;
-            QVERIFY2(fixture.initialize(&error, QStringLiteral("/usr/bin/false")),
+            QVERIFY2(fixture.initialize(&error, task_commands::failingProgram()),
                      qPrintable(error));
             const auto request = fixture.intent();
-            const auto reply = fixture.start(request, fixture.execution({"/usr/bin/true"}));
+            const auto reply =
+                fixture.start(request, fixture.execution({task_commands::succeedingProgram()}));
             QVERIFY(reply.value("ok").toBool());
             const auto id = reply.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
@@ -288,10 +302,11 @@ class ManagedTaskRuntimeTest final : public QObject {
             Fixture fixture;
             connection = fixture.connection;
             QString error;
-            QVERIFY2(fixture.initialize(&error, QStringLiteral("/usr/bin/false")),
+            QVERIFY2(fixture.initialize(&error, task_commands::failingProgram()),
                      qPrintable(error));
             const auto request = fixture.intent();
-            const auto reply = fixture.start(request, fixture.execution({"/usr/bin/true"}));
+            const auto reply =
+                fixture.start(request, fixture.execution({task_commands::succeedingProgram()}));
             QVERIFY(reply.value("ok").toBool());
             const auto id = reply.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
@@ -359,9 +374,10 @@ class ManagedTaskRuntimeTest final : public QObject {
             connection = fixture.connection;
             QString error;
             QVERIFY(fixture.initialize(&error));
-            const auto first =
-                fixture.start(fixture.intent(),
-                              fixture.execution({"/bin/sh", "-c", "printf X >> once; sleep 2"}));
+            const auto first = fixture.start(
+                fixture.intent(),
+                fixture.execution(task_commands::script("printf X >> once; sleep 2",
+                                                        {"append", "once", "X", "sleep", "2"})));
             const auto id = first.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
             fixture.runtime->permissionResolved(id, true);
@@ -384,7 +400,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QFile marker(fixture.path() + "/once");
             QVERIFY(marker.open(QIODevice::ReadOnly));
             QCOMPARE(marker.readAll(), QByteArray("X"));
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
         }
         QSqlDatabase::removeDatabase(connection);
     }
@@ -397,7 +413,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QString error;
             QVERIFY2(fixture.initialize(&error), qPrintable(error));
             const auto request = fixture.intent();
-            const auto spec = fixture.execution({"/usr/bin/printf", "hello"});
+            const auto spec = fixture.execution(task_commands::print("hello"));
             const auto reply = fixture.start(request, spec);
             QVERIFY(reply.value("ok").toBool());
             const auto id = reply.value("task").toObject().value("task_id").toString();
@@ -413,7 +429,7 @@ class ManagedTaskRuntimeTest final : public QObject {
                                      10000);
             QVERIFY2(fixture.get(id).value("state") == "completed",
                      qPrintable(QString::fromUtf8(QJsonDocument(fixture.get(id)).toJson())));
-            QCOMPARE(fixture.get(id).value("cleanup_status"), "best_effort_complete");
+            QCOMPARE(fixture.get(id).value("cleanup_status"), finishedRunCleanup);
             QCOMPARE(fixture.get(id).value("completion").toObject().value("status"), "pending");
             const auto output = fixture.runtime->output(id, request.owner);
             QVERIFY(output.value("ok").toBool());
@@ -436,7 +452,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             connection = fixture.connection;
             QString error;
             QVERIFY(fixture.initialize(&error));
-            const auto spec = fixture.execution({"/bin/sleep", "60"});
+            const auto spec = fixture.execution(task_commands::sleepFor(60));
             const auto first = fixture.start(fixture.intent(), spec);
             const auto id = first.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
@@ -545,6 +561,8 @@ class ManagedTaskRuntimeTest final : public QObject {
         }
         QSqlDatabase::removeDatabase(connection);
     }
+// macOS only: it reads and signals POSIX process groups. A Windows supervisor holds its job in a
+// job object, which NativeJobWindowsTest covers.
 #ifdef Q_OS_MACOS
     // A lost supervisor whose job group is verified empty ends interrupted with verified
     // cleanup, through the runtime's own event path (observeProcess) and with no
@@ -690,20 +708,31 @@ class ManagedTaskRuntimeTest final : public QObject {
             connection = fixture.connection;
             QString error;
             QVERIFY(fixture.initialize(&error));
-            const auto started =
-                fixture.start(fixture.intent(), fixture.execution({"/bin/sh", "-c", "sleep 60"}));
+            const auto started = fixture.start(
+                fixture.intent(),
+                fixture.execution(task_commands::script("sleep 60", {"sleep", "60"})));
             const auto id = started.value("task").toObject().value("task_id").toString();
             QTRY_COMPARE(fixture.permissionRequests, 1);
             fixture.runtime->permissionResolved(id, true);
             QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "running", 6000);
-            const auto group = fixture.get(id)
-                                   .value("execution_identity")
-                                   .toObject()
-                                   .value("root_identity")
-                                   .toObject()
-                                   .value("process_group")
-                                   .toInteger();
+            const auto identity = fixture.get(id).value("execution_identity").toObject();
+#if defined(Q_OS_WIN)
+            // The observed receipt below is made up, so the real command still runs: ending its
+            // supervisor closes the job object that holds it.
+            const auto supervisor =
+                identity.value("supervisor_identity").toObject().value("pid").toInteger();
+            QVERIFY(supervisor > 1);
+            const auto cleanup = qScopeGuard([&] {
+                if (auto* process = ::OpenProcess(PROCESS_TERMINATE, FALSE, DWORD(supervisor))) {
+                    ::TerminateProcess(process, 1);
+                    ::CloseHandle(process);
+                }
+            });
+#else
+            const auto group =
+                identity.value("root_identity").toObject().value("process_group").toInteger();
             const auto cleanup = qScopeGuard([&] { ::kill(-pid_t(group), SIGKILL); });
+#endif
             fixture.runtime->setCleanupWindow(0);
             QJsonObject receipt{{"event", "done"},
                                 {"state", "needs_attention"},

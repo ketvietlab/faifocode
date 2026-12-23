@@ -748,7 +748,10 @@ current-window value.
   order; the highlighted repository is the open conversation's group. Desktop
   resolves that recorded repository, and a team's, to its canonical path before
   grouping, so a repository that moved and left a link at its old path keeps one
-  group. The sidebar loads conversations at window start in every mode: the agent
+  group. On Windows that includes an NTFS junction between local drives, in
+  Desktop and in FaifoEngine: stored paths are followed when they are read and
+  never rewritten, and file operations keep the path as written. The sidebar
+  loads conversations at window start in every mode: the agent
   pane is created hidden for it and is shown only when opened. The daemon treats a
   turn's `worktree_path` that resolves to the session's recorded worktree as the
   same checkout and keeps the recorded path, under which provider history was

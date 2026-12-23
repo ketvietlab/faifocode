@@ -10,6 +10,13 @@ Run the complete suite from the repository root:
 ./benchmarks/run.sh
 ```
 
+Measure what the terminal costs while it runs, and compare with the baseline (see
+[Terminal](#terminal)):
+
+```sh
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
+```
+
 Simulate five independent app processes, each retaining six conversations:
 
 ```sh
@@ -282,3 +289,80 @@ markers. It excludes writes and instrumentation clock reads. For aggregate
 `strace -c` counts, compare a snapshot-only run with `--mode noop` on the same
 fixture and the same file-syscall filter. The no-op mode performs only setup
 and teardown.
+
+## Terminal
+
+`run-terminal.sh` drives the real `TerminalSession`, `TerminalView` and `TerminalPanel`
+offscreen, with the font and style of the standalone terminal. It builds
+`faifocode_terminal_benchmark` in Release (configuring `build/benchmark` when it is
+missing), runs every workload three times in whole rounds, each in a fresh process, and
+prints one table of medians. It needs no display, no provider and no input, and takes about
+eight minutes, six of them idle runs.
+
+| Workload | What it does |
+| --- | --- |
+| `throughput-plain` | 150,000 log lines (11 MB) in 16 KiB reads |
+| `throughput-ansi` | 40,000 lines (12 MB) of 16, 256 and 24-bit colours, bold and underline |
+| `throughput-unicode` | 80,000 lines (10 MB) of Vietnamese (composed and combining), CJK and emoji |
+| `scrollback-append` | 60,000 single-line writes with the scrollback at its limit |
+| `scrollback-scroll` | up and down the full scrollback, 15 lines a step, painting each step |
+| `resize-burst` | 240 window sizes with a full scrollback, painting each |
+| `find-full` | 15 searches over the full scrollback (many, few, no matches) and 200 Next steps |
+| `idle-1` | one focused shell at its prompt for 60 s, cursor blinking |
+| `idle-10` | ten shells in the tabs of one panel for 60 s, one visible |
+
+Columns: CPU is user + system time of the benchmark process; the shells' own CPU time is
+not included, so check it separately when a change makes the shell do more. Wakeups are
+interrupt wakeups on macOS and voluntary context switches elsewhere. M instr. is retired
+instructions (macOS only, 0 elsewhere). It moves much less than CPU time with clock speed
+and load: when CPU time rises and instructions do not, suspect the machine and run again.
+CPU spread is how much more CPU time the slowest run used than the fastest. Wall time of
+`find-full` includes the find bar's 80 ms typing delay. Idle shells start with an empty home
+directory, so personal start-up files do not count.
+
+Compare on the machine, OS and Qt of the baseline, with nothing else running:
+
+```sh
+# Run now and compare
+./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
+# Compare two saved results without running anything
+python3 -I benchmarks/terminal-report.py after.txt --compare before.txt
+# A quick look at one workload
+./benchmarks/run-terminal.sh --runs 1 --workloads "throughput-ansi find-full"
+```
+
+On a machine that other work shares, `measure-terminal.sh` collects the runs one at a time
+(macOS only). It takes a build tree whose benchmark is already built, so nothing compiles
+between runs:
+
+```sh
+./benchmarks/measure-terminal.sh --build-dir build/benchmark --output after.txt \
+    --compare benchmarks/results/raw-20261222-terminal-baseline.txt
+```
+
+- Before each run it waits for a load below 2.5 with no build or test, for a whole minute.
+- During a run it looks every 3 seconds. One sample with a build, a test, or two or more cores of
+  other work drops the run, and it is measured again.
+- It keeps the first three clean runs, not the best three, and takes their medians. They need
+  not follow each other. The raw file has the binary's SHA-256, the time and load of each run
+  and the number of dropped runs.
+- It exits with 3 when the clean runs of a workload differ by more than 7% CPU: a 15% gate
+  cannot tell a real change from noise that wide.
+- Clean runs wait in `after.txt.runs`. Started again with the same arguments, it continues from
+  them; it refuses runs of another binary.
+- `--queue-lock FILE` names the `lockf` file of a build queue whose jobs wait while a process
+  called `run-terminal.sh` exists. The queue is held, for ten minutes at most, once no other
+  build runs.
+
+The recorded commit is the one checked out in the source tree of the binary, so build first and
+leave that tree alone until the runs are done.
+
+The comparison prints the change of every workload, marks each with 15% or more CPU time
+over the baseline, and each idle workload with 15% or more wakeups. It warns when hardware,
+OS, Qt or the work done differ. On another machine, build the baseline commit there and
+record both results instead of comparing with the committed file.
+
+**CPU gate (epic #599):** every sub-issue of the epic runs this comparison and posts the
+table. 15% or more CPU time on any workload, or any sustained CPU in an idle terminal above
+the baseline, means stop and ask the owner before continuing. The script marks; it does not
+fail.

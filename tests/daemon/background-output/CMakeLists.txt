@@ -185,6 +185,15 @@ if(WIN32 AND TARGET faifocode_daemon_core AND TARGET faifocode_job_client)
     add_dependencies(faifocode_native_job_windows_tests
         faifocode_job_executor faifocode_native_job_windows_fixture)
     add_test(NAME faifocode_native_job_windows_tests COMMAND faifocode_native_job_windows_tests)
+
+    add_executable(faifocode_managed_task_runtime_tests ../ManagedTaskRuntimeTest.cpp)
+    target_link_libraries(faifocode_managed_task_runtime_tests PRIVATE
+        faifocode_daemon_core faifocode_job_client Qt6::Test)
+    target_compile_definitions(faifocode_managed_task_runtime_tests PRIVATE
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_managed_task_runtime_tests
+        faifocode_job_executor faifocode_task_command_fixture)
+    add_test(NAME faifocode_managed_task_runtime_tests COMMAND faifocode_managed_task_runtime_tests)
 endif()
 
 # Area label inside the FaifoCode build (cmake/TestLabels.cmake); a standalone build has none.
