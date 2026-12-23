@@ -9,15 +9,21 @@ class QCloseEvent;
 class QMenu;
 class QTabWidget;
 
+namespace faifo {
+class Button;
+}
+
 namespace faifocode {
 
+class TerminalPaneArea;
 class TerminalTab;
+struct TerminalPaneSpec;
 struct TerminalProfile;
 
 // A FaifoTerm window drawn with the Két Qt kit: document tabs with New tab, Find, Clear
 // scrollback and Restart beside them, status messages as Két toasts, and colours from Két DS
-// tokens. Each tab follows its own profile (TerminalProfileStore). faifo::Style must be installed
-// on the application.
+// tokens. A tab holds one or more panes (TerminalPaneArea), and each pane is a session that follows
+// its own profile (TerminalProfileStore). faifo::Style must be installed on the application.
 class TerminalWindow final : public QMainWindow {
     Q_OBJECT
 
@@ -28,12 +34,16 @@ class TerminalWindow final : public QMainWindow {
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {},
                 const QString& profileId = {});
-    // Changes a running tab: what it starts applies from its next start, the rest at once.
+    // Changes a running pane: what it starts applies from its next start, the rest at once.
     void setTabProfile(TerminalTab* tab, const QString& profileId);
+    // The session the menus act on: the focused pane of the current tab.
     [[nodiscard]] TerminalTab* currentTab() const;
+    [[nodiscard]] TerminalPaneArea* currentPanes() const;
 
   signals:
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
+    // currentTab() is another session now: another tab, or another pane of the same tab.
+    void currentTabChanged();
 
   protected:
     void closeEvent(QCloseEvent* event) override;
@@ -42,9 +52,17 @@ class TerminalWindow final : public QMainWindow {
     void createMenus();
     void listProfiles(QMenu* menu, bool markCurrent,
                       const std::function<void(const QString&)>& chosen);
+    void createPaneMenu(QMenu* viewMenu);
     void openTab(const QString& profileId = {});
     void closeTab(int index);
-    void closeAfterExit(TerminalTab* tab, int exitCode);
+    TerminalTab* createPane(const TerminalPaneSpec& spec, const QString& commandPath,
+                            QWidget* parent);
+    void splitPane(Qt::Orientation orientation);
+    // Closes the tab with its last pane.
+    void closePane(TerminalTab* pane);
+    void closeAfterExit(TerminalTab* pane, int exitCode);
+    [[nodiscard]] TerminalPaneArea* panesAt(int index) const;
+    [[nodiscard]] int indexOfPane(const TerminalTab* pane) const;
     void activateAdjacentTab(int delta);
     void applyProfiles();
     void applyProfile(TerminalTab* tab, const TerminalProfile& profile) const;
@@ -52,9 +70,13 @@ class TerminalWindow final : public QMainWindow {
     void restartSession();
     void changeFontSize(int delta);
     void showStatus(const QString& message);
+    // A tab and its window are named after the focused pane.
+    void updateTabTitle(int index);
     void updateWindowTitle();
+    void updateZoomAction();
 
     QTabWidget* tabs_{nullptr};
+    faifo::Button* showAllPanes_{nullptr};
     QString workingDirectory_;
     int zoomPixels_{0}; // Bigger and Smaller Text, over each profile's size.
 };

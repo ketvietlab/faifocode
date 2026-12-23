@@ -270,8 +270,10 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 `faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
-macOS also runs `faifocode_terminal_app_tests` and
-`faifocode_terminal_profile_app_tests`, which are built only on Apple platforms.
+macOS also runs `faifocode_terminal_app_tests`,
+`faifocode_terminal_profile_app_tests` and the split pane tests
+(`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
+`faifocode_terminal_pane_window_tests`), which are built only on Apple platforms.
 Run the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
