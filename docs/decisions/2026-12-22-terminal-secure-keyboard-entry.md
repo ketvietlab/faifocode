@@ -22,7 +22,8 @@ enable without its disable leaves the whole session in secure input.
   application is active and the focused window is a `TerminalWindow`. It releases it when
   another app, a dialog, a file panel or the Settings window takes over, when the window or the
   app hides, and when it quits. What is typed into Settings, such as a profile's environment, is
-  therefore not covered.
+  therefore not covered. Panes belong to their window: splitting, moving between panes, zooming
+  and closing a pane while others remain neither release nor retake it.
 - **One flag, not a counter.** The class remembers whether it holds secure input and calls the
   system only when that changes, so repeated activations cannot stack. A refused enable is not
   paid back; a refused disable is tried again on the next change. After `aboutToQuit` it takes

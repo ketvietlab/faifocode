@@ -85,7 +85,8 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     if (secureEntry_ != nullptr) {
         createSecureEntryIndicator(actions);
     }
-    // Only while a pane is zoomed: it says that others are hidden and brings them back.
+    // Only while a pane is zoomed: it says that others are hidden and brings them back. It goes
+    // before the Secure Keyboard Entry lock, which so keeps its place.
     showAllPanes_ = new faifo::Button({}, faifo::ButtonVariant::Secondary, actions);
     showAllPanes_->setObjectName(QStringLiteral("showAllPanesButton"));
     showAllPanes_->setControlSize(faifo::ControlSize::Small);

@@ -83,7 +83,8 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     for (QWidget* button : {static_cast<QWidget*>(newTab), static_cast<QWidget*>(find),
                             static_cast<QWidget*>(clear), static_cast<QWidget*>(restart)})
         actionsLayout->addWidget(button);
-    // While Secure Keyboard Entry is on, a labelled lock leads the actions; it opens the help.
+    // While Secure Keyboard Entry is on, a labelled lock sits before the actions and opens the
+    // help.
     auto* secure =
         new faifo::Button(QStringLiteral("Secure"), faifo::ButtonVariant::Secondary, actions);
     secure->setControlSize(faifo::ControlSize::Small);

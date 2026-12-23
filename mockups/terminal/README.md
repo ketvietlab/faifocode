@@ -22,7 +22,7 @@ What the mock owns:
   Pane. The panes themselves are the app's (`core/src/terminal_app/panes`): an accent frame marks the
   focused one, and while a pane is zoomed the tab strip offers **Show all panes**;
 - Secure Keyboard Entry: the item in the application menu, the labelled lock in
-  the tab strip's actions while it is on, and the help it opens. The mock
+  the tab strip while it is on, after **Show all panes**, and the help it opens. The mock
   only shows the look and never turns on the system's secure input;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
   selected profile's form and its preview; File > New Window and New Tab list the profiles and
@@ -76,8 +76,8 @@ capture shows where the menus open.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. `--app-menu` draws the application menu into the capture with the
-kit, because macOS draws the real one outside the window. The prompt and tab titles come from your own shell, so captures
-show your user and host name: do not commit them. For a capture that can be shared, run with
+kit, because macOS draws the real one outside the window. The prompt and tab titles
+come from your own shell, so captures show your user and host name: do not commit them. For a capture that can be shared, run with
 `SHELL=/bin/sh` and a `HOME` whose `.profile` sets `PS1='$ '`.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the

@@ -1,5 +1,7 @@
 #include "terminal_app/SecureKeyboardEntry.h"
+#include "terminal/TerminalTab.h"
 #include "terminal_app/TerminalWindow.h"
+#include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/settings/ProfilesWindow.h"
 
 #include "FaifoDialog.h"
@@ -61,6 +63,22 @@ QWidget* secureIndicator(const TerminalWindow& window) {
     return window.findChild<QWidget*>(QStringLiteral("terminalSecureIndicator"));
 }
 
+bool trigger(const TerminalWindow& window, const QString& text) {
+    for (QAction* action : window.findChildren<QAction*>()) {
+        if (action->text() == text) {
+            action->trigger();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool activate(QWidget& window) {
+    window.show();
+    window.activateWindow();
+    return QTest::qWaitForWindowActive(&window);
+}
+
 } // namespace
 
 class SecureKeyboardEntryTest final : public QObject {
@@ -76,6 +94,8 @@ class SecureKeyboardEntryTest final : public QObject {
     void remembersTheChoice();
     void followsTheActiveTerminalWindow();
     void settingsWindowDoesNotHoldIt();
+    void panesOfOneWindowShareIt();
+    void indicatorSitsBesideShowAllPanes();
     void everyWindowShowsTheSameState();
     void saysWhenTheSystemRefuses();
     void hidesEverythingWithoutSystemSupport();
@@ -230,11 +250,6 @@ void SecureKeyboardEntryTest::followsTheActiveTerminalWindow() {
     TerminalWindow second(QDir::tempPath(), {}, {}, &entry);
     first.setAttribute(Qt::WA_DeleteOnClose, false);
     second.setAttribute(Qt::WA_DeleteOnClose, false);
-    const auto activate = [](QWidget& window) {
-        window.show();
-        window.activateWindow();
-        return QTest::qWaitForWindowActive(&window);
-    };
     QVERIFY(activate(first));
     QCOMPARE(system.depth(), 1);
     QVERIFY(activate(second));
@@ -270,11 +285,6 @@ void SecureKeyboardEntryTest::settingsWindowDoesNotHoldIt() {
     followTerminalWindows(entry);
     TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
     window.setAttribute(Qt::WA_DeleteOnClose, false);
-    const auto activate = [&window] {
-        window.show();
-        window.activateWindow();
-        return QTest::qWaitForWindowActive(&window);
-    };
     const auto openSettings = [&window]() -> QPointer<ProfilesWindow> {
         window.findChild<QAction*>(QStringLiteral("settingsAction"))->trigger();
         for (QWidget* top : QApplication::topLevelWidgets()) {
@@ -285,7 +295,7 @@ void SecureKeyboardEntryTest::settingsWindowDoesNotHoldIt() {
         }
         return {};
     };
-    QVERIFY(activate());
+    QVERIFY(activate(window));
     QCOMPARE(system.depth(), 1);
 
     const QPointer<ProfilesWindow> settings = openSettings();
@@ -300,7 +310,7 @@ void SecureKeyboardEntryTest::settingsWindowDoesNotHoldIt() {
     secureAction(window)->trigger();
     QVERIFY(entry.isOn());
     QCOMPARE(system.enables, 1);
-    QVERIFY(activate());
+    QVERIFY(activate(window));
     QCOMPARE(system.depth(), 1);
 
     // Closing the terminal window behind Settings owes nothing either.
@@ -314,6 +324,100 @@ void SecureKeyboardEntryTest::settingsWindowDoesNotHoldIt() {
     QCOMPARE(system.disables, 2);
     QVERIFY(system.highest <= 1);
     QCOMPARE(system.lowest, 0);
+}
+
+void SecureKeyboardEntryTest::panesOfOneWindowShareIt() {
+    FakeSystem system;
+    SecureKeyboardEntry entry(system.calls());
+    entry.setOn(true);
+    followTerminalWindows(entry);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
+    window.setAttribute(Qt::WA_DeleteOnClose, false);
+    QVERIFY(activate(window));
+    QCOMPARE(system.depth(), 1);
+
+    // Nothing inside the window may release it and take it again: a key typed in between would
+    // be readable. So the calls are counted, not only their balance.
+    const auto untouched = [&system] {
+        QCoreApplication::processEvents();
+        return system.enables == 1 && system.disables == 0;
+    };
+    const TerminalTab* left = window.currentTab();
+    QVERIFY(trigger(window, QStringLiteral("Split Right")));
+    const TerminalTab* right = window.currentTab();
+    QVERIFY(right != left);
+    QVERIFY(untouched());
+    QVERIFY(trigger(window, QStringLiteral("Split Down")));
+    QCOMPARE(window.currentPanes()->panes().size(), 3);
+    QVERIFY(untouched());
+    QVERIFY(trigger(window, QStringLiteral("Left")));
+    QCOMPARE(window.currentTab(), left);
+    QVERIFY(untouched());
+    QVERIFY(trigger(window, QStringLiteral("Zoom Pane")));
+    QVERIFY(window.currentPanes()->isZoomed());
+    QVERIFY(untouched());
+    QVERIFY(trigger(window, QStringLiteral("Zoom Pane")));
+    QVERIFY(!window.currentPanes()->isZoomed());
+    QVERIFY(untouched());
+    QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QCOMPARE(window.currentPanes()->panes().size(), 2);
+    QVERIFY(untouched());
+
+    // A split window lets go like any other: to another window, on hide and on close.
+    QWidget other;
+    QVERIFY(activate(other));
+    QCOMPARE(system.depth(), 0);
+    // Panes changed from the menus meanwhile take nothing.
+    QVERIFY(trigger(window, QStringLiteral("Split Down")));
+    QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QCoreApplication::processEvents();
+    QCOMPARE(system.enables, 1);
+    QVERIFY(activate(window));
+    QCOMPARE(system.depth(), 1);
+    other.close();
+    window.hide();
+    QCOMPARE(system.depth(), 0);
+    QVERIFY(activate(window));
+    QCOMPARE(system.depth(), 1);
+
+    QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QCoreApplication::processEvents();
+    QCOMPARE(system.depth(), 1);
+    // The last pane closes its tab, and the last tab its window.
+    QVERIFY(trigger(window, QStringLiteral("Close Pane")));
+    QVERIFY(!window.isVisible());
+    QCOMPARE(system.depth(), 0);
+    QCOMPARE(system.enables, 3);
+    QVERIFY(system.highest <= 1);
+    QCOMPARE(system.lowest, 0);
+}
+
+void SecureKeyboardEntryTest::indicatorSitsBesideShowAllPanes() {
+    FakeSystem system;
+    SecureKeyboardEntry entry(system.calls());
+    entry.setOn(true);
+    TerminalWindow window(QDir::tempPath(), {}, {}, &entry);
+    QVERIFY(activate(window));
+    QVERIFY(trigger(window, QStringLiteral("Split Right")));
+    QVERIFY(trigger(window, QStringLiteral("Zoom Pane")));
+    window.resize(window.minimumSize());
+    const auto* showAll = window.findChild<QWidget*>(QStringLiteral("showAllPanesButton"));
+    const QWidget* indicator = secureIndicator(window);
+    QVERIFY(showAll != nullptr && showAll->isVisible() && indicator->isVisible());
+    // Both keep their full label, one after the other, inside the tab strip's actions.
+    QTRY_COMPARE(showAll->width(), showAll->sizeHint().width());
+    QTRY_COMPARE(indicator->width(), indicator->sizeHint().width());
+    QTRY_VERIFY(showAll->geometry().right() < indicator->geometry().left());
+    const QWidget* actions = indicator->parentWidget();
+    QCOMPARE(showAll->parentWidget(), actions);
+    QVERIFY(actions->rect().contains(showAll->geometry() | indicator->geometry()));
+    QVERIFY(window.rect().contains(QRect(actions->mapTo(&window, QPoint()), actions->size())));
+
+    // The lock stays where it is when the button beside it goes.
+    const int lock = indicator->mapTo(&window, QPoint()).x();
+    QVERIFY(trigger(window, QStringLiteral("Zoom Pane")));
+    QVERIFY(!showAll->isVisible());
+    QTRY_COMPARE(indicator->mapTo(&window, QPoint()).x(), lock);
 }
 
 void SecureKeyboardEntryTest::everyWindowShowsTheSameState() {
