@@ -652,11 +652,19 @@ KetAtlas lane opt-in and report its skip separately.
 
 ## New team dialog layout
 
-`faifocode_team_dialogs_tests` uses a fake daemon and renders the real Qt form. Its
-geometry cases cover two columns at 1280 × 900 and 1024 × 420, a single column at
-480 × 640, English and Vietnamese, visible footer buttons, compact wrapped help,
-and keyboard access through both columns. Existing cases resize and zoom the
-open dialog through 100%, 125% and 150%. `faifocode_team_goal_form_tests` covers
+`faifocode_new_team_form_tests` uses a fake daemon and renders the real Qt form. It covers four
+columns at 1280 × 900 and 1024 × 420, two at 700 × 640 and one at 360 × 640, in English and
+Vietnamese; every control inside the form and every line of text shown while an open dialog is
+resized and zoomed through 100%, 125% and 150%; Tab in reading order; and the context limits sent
+with the defaults, with chosen values, refused in place, and left out for an engine without
+`teams.context_limits/1`. `faifocode_team_form_fields_tests` covers the grid, the fields with their
+info buttons (tooltip by keyboard) and the Members table; `faifocode_team_context_settings_tests`
+covers Team actions › Context…: what `team.update` sends, Restore defaults, a refused number, a
+failed save that keeps the draft, and an older engine. For PNGs of both dialogs in light, dark,
+narrow and zoomed, set `FAIFOCODE_TEAM_CONTEXT_CAPTURE` to a local directory and run
+`captureForReview` in the first and the last of these. The mock's are in
+`mockups/qt/evidence/team-context`. `faifocode_team_dialogs_tests` covers the other values New team
+sends, its defaults and Add member. `faifocode_team_goal_form_tests` covers
 mentions, multiline entry and submit shortcuts; `faifocode_team_page_language_tests`
 covers language behavior. No provider or real team is started. The notice at the top (what a
 team is for) is checked for its place, its text for a screen reader, every line shown at each
@@ -670,11 +678,6 @@ developers (T-4) is covered there too: the count offered, the prefilled names an
 rows kept when the count changes, refused duplicates and the `developers` payload;
 `faifocode_team_protocol_tests` covers the daemon side (one change, refusals before any
 conversation starts, a conversation that cannot start leaving none).
-
-For local PNGs and geometry logs, run `faifocode_team_dialogs_tests
-columnsReflowAndKeepTheFooterReachable` with `QT_QPA_PLATFORM=offscreen`,
-`FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1` and `FAIFOCODE_T15_CAPTURE` set to a local output
-directory. Keep generated captures out of the source tree.
 
 `faifocode_team_provider_dialog_tests` (T-3) renders Change provider… against a fake
 daemon: the provider select and its company-first labels, every member checked by

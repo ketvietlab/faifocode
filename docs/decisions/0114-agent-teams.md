@@ -683,7 +683,7 @@ The goal is the leader's main input, so it is written like a brief, not a title.
   - A mention starts at the start of the goal, after a space, or after an opening
     bracket or quote, so an e-mail address is not one.
 - **The field.** New team uses the kit's multi-line field (`faifo::TextArea`). It shows
-  six lines, grows to fourteen, then scrolls. Return starts a new line, and
+  three lines (six until 2026-12-23), grows to fourteen, then scrolls. Return starts a new line, and
   Cmd/Ctrl+Return creates the team. Typing `@` opens the composer's conversation picker
   and inserts the mention as one token. A number no conversation has is marked, and the
   form names it before the team can start.

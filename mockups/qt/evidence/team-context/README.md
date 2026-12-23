@@ -1,10 +1,10 @@
 # New team, and a team's context limits
 
-A proposal for review. The app has no control for the context limits yet and gives the leader,
-the developers and the reviewers 150,000 tokens each. **Native as the default of developers and
-reviewers is a proposed default, not what the app does today.** The leader stays at 150,000, and the
-developers' turns (12) and rest (60 minutes, when the context holds at least 50,000 tokens) stay as
-they are; both also count with Native.
+The approved design. The app has it in New team and in Team actions › Context…: a new team starts
+with the leader at 150,000 tokens and the developers and reviewers on Native, and a team made before
+the limits keeps 150,000 for each role until someone changes it. The developers' turns (12) and rest
+(60 minutes, when the context holds at least 50,000 tokens) stay as they are; both also count with
+Native.
 
 Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
 are 1440 × 900 at zoom 1 unless a height is given.

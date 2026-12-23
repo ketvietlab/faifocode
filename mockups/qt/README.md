@@ -456,8 +456,9 @@ A concept, not built in the app: several conversations that share one goal. Agen
   queue and offers a second reviewer (`teams/large`). With two, each task in review goes to one
   of them. The page shows what each one reviews and its queue (`teams/two-reviewers`). New team
   chooses none, one or two; Add a member adds the second (`--open=add-reviewer`).
-- **Context limits** (a proposal: the app has no control for them yet, and gives all three roles
-  150,000 tokens). The leader's limit is 150,000 tokens unless changed. Developers and reviewers
+- **Context limits** (in the app too: `TeamContextSettings`, `TeamMembersFields`). In a new team the
+  leader's limit is 150,000 tokens unless changed; a team made before the limits keeps 150,000 for
+  each role. Developers and reviewers
   start on *Native*: the team sets no limit, and each conversation's own Auto-compact, as its
   provider runs it, is the only one. Any role can take Native, a usual value or a typed one. The
   words keep two things apart: with a limit the leader and the reviewers *compact* after a turn that
