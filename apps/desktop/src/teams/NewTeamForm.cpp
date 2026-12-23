@@ -389,7 +389,8 @@ void NewTeamForm::setError(const QString& key, const QString& message) {
 }
 
 void NewTeamForm::clearErrors() {
-    for (const QString& key : errors_.keys())
+    const QStringList keys = errors_.keys();
+    for (const QString& key : keys)
         setError(key, {});
 }
 

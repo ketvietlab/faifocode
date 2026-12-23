@@ -11,7 +11,6 @@
 #include "FaifoEmptyState.h"
 #include "FaifoExpandableText.h"
 #include "FaifoMarkdownView.h"
-#include "FaifoSegmentedControl.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "FaifoTextArea.h"
@@ -1041,7 +1040,7 @@ class TeamPageTest final : public QObject {
                                               {"displayName", "Opus"},
                                               {"isDefault", true}}};
         auto* create = NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
-        auto* count = create->findChild<faifo::SegmentedControl*>("teamReviewerCount");
+        auto* count = create->findChild<faifo::Select*>("teamReviewerCount");
         QTRY_VERIFY(count && count->isVisible());
         count->setCurrentIndex(2);
         QApplication::processEvents();

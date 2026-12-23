@@ -292,6 +292,9 @@ target_link_libraries(faifocode_team_context_settings_tests PRIVATE Qt6::Test
 # The parts of New team's form: its columns, fields and members table.
 faifocode_add_gui_test(faifocode_team_form_fields_tests TeamFormFieldsTest.cpp)
 target_link_libraries(faifocode_team_form_fields_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# New team's whole form: its columns, keyboard order and the context limits it sends.
+faifocode_add_gui_test(faifocode_new_team_form_tests NewTeamFormTest.cpp)
+target_link_libraries(faifocode_new_team_form_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 # T-90 (ADR 0123): the team's Repository settings.
 faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySettingsTest.cpp)
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test
