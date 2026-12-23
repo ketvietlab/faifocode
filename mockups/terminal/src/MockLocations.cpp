@@ -56,8 +56,6 @@ QString checkoutText(const MockLocation& location) {
 }
 
 QString tabText(const MockLocation& location) {
-    if (!location.customTitle.isEmpty())
-        return location.customTitle;
     if (location.repository.isEmpty())
         return QFileInfo(location.path).fileName();
     return QStringLiteral("%1 · %2").arg(shortened(location.repository, 24),

@@ -46,6 +46,8 @@ class TerminalWindow final : public QMainWindow {
     // The session the menus and the Inspector act on: the focused pane of the current tab.
     [[nodiscard]] TerminalTab* currentTab() const;
     [[nodiscard]] TerminalPaneArea* currentPanes() const;
+    // What names the current tab, not shortened: its place in Git, or its title.
+    [[nodiscard]] QString currentTabTitle() const;
     // The user's own window title. Empty: the window is named after its current tab.
     [[nodiscard]] const QString& customTitle() const { return customTitle_; }
     void setCustomTitle(const QString& title);
@@ -56,6 +58,7 @@ class TerminalWindow final : public QMainWindow {
     void newWindowRequested(const QString& workingDirectory, const QString& profileId);
     // currentTab() is another session now: another tab, or another pane of the same tab.
     void currentTabChanged();
+    void currentTabTitleChanged();
 
   protected:
     void closeEvent(QCloseEvent* event) override;

@@ -82,10 +82,14 @@ instead of a dialog.
 A FaifoTerm tab in a Git repository shows `repository · branch`, followed by the folder name in
 parentheses for a linked worktree, and a dot when there are uncommitted changes. A detached `HEAD`
 shows its short commit instead of a branch. The tooltip has the full path. A tab outside any
-repository keeps its folder's name, and a title the user gave a tab always wins. Long names are
-shortened in the middle until the label fits a fixed width, because branches often differ only at
-their end. While the shell is on another computer, over `ssh` for example, the tab shows the shell's
+repository keeps its folder's name. Long names are shortened in the middle until the label fits a
+fixed width, because branches often differ only at their end. While the shell is on another computer, over `ssh` for example, the tab shows the shell's
 own title and asks Git nothing.
+
+A title the user gave the tab in the [Inspector](../core/docs/settings.md#titles-and-the-inspector)
+always wins, and so do the parts picked under **Show in the tab title** once they differ from the
+default. The dot goes with the label it belongs to. Clearing the title and going back to the default
+parts brings the label back at once. A shell that ended shows how it ended.
 
 Moving inside a checkout keeps the label until Git answers, also when the shell reached the checkout
 through a symbolic link. Leaving the checkout shows the shell's title at once.

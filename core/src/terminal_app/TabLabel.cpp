@@ -1,5 +1,7 @@
 #include "terminal_app/TabLabel.h"
 
+#include "terminal/TerminalTitle.h"
+
 #include <QDir>
 
 namespace faifocode {
@@ -24,23 +26,26 @@ QString shortened(const QString& name, const qsizetype limit) {
 
 QString branchName(const QString& branch, const QString& head) {
     if (!branch.isEmpty())
-        return plainName(branch);
+        return branch;
     // A detached HEAD has no branch, so its commit stands in.
     return head.startsWith(QLatin1Char('(')) ? QString() : head.left(7);
 }
 
-QString toolTipFor(const TabFacts& facts) {
-    QStringList lines{plainName(
-        facts.directory.isEmpty() ? facts.shellTitle : QDir::toNativeSeparators(facts.directory))};
+QString toolTipFor(const TabFacts& facts, const bool withTitle) {
+    QStringList lines;
+    if (withTitle || facts.directory.isEmpty())
+        lines << facts.title;
+    if (!facts.directory.isEmpty())
+        lines << QDir::toNativeSeparators(facts.directory);
     const GitLocation& location = facts.location;
     if (location.isRepository()) {
         const QString branch = branchName(location.branch, location.head);
-        QString place = plainName(location.repository);
+        QString place = location.repository;
         if (!branch.isEmpty())
             place += QStringLiteral(" · ") + branch;
         lines << place;
         if (!location.worktree.isEmpty())
-            lines << QStringLiteral("Linked worktree %1").arg(plainName(location.worktree));
+            lines << QStringLiteral("Linked worktree %1").arg(location.worktree);
         if (!location.statusKnown)
             lines << QStringLiteral("Git did not report the branch and changes");
         else if (location.dirty)
@@ -51,31 +56,21 @@ QString toolTipFor(const TabFacts& facts) {
 
 QString checkoutNameWithin(const QString& branch, const QString& head, const QString& worktree,
                            const qsizetype limit) {
-    const QString name = shortened(branchName(branch, head), limit);
+    const QString name = shortened(terminalTitleText(branchName(branch, head)), limit);
     if (worktree.isEmpty())
         return name;
-    const QString folder = shortened(plainName(worktree), limit);
+    const QString folder = shortened(terminalTitleText(worktree), limit);
     return name.isEmpty() ? folder : QStringLiteral("%1 (%2)").arg(name, folder);
 }
 
 QString repositoryTitle(const GitLocation& location, const qsizetype limit) {
     const QString checkout =
         checkoutNameWithin(location.branch, location.head, location.worktree, limit);
-    const QString repository = shortened(plainName(location.repository), limit);
+    const QString repository = shortened(terminalTitleText(location.repository), limit);
     return checkout.isEmpty() ? repository : repository + QStringLiteral(" · ") + checkout;
 }
 
 } // namespace
-
-QString plainName(const QString& name) {
-    QString plain;
-    plain.reserve(name.size());
-    for (const QChar character : name)
-        if (character.category() != QChar::Other_Control &&
-            character.category() != QChar::Other_Format)
-            plain.append(character);
-    return plain;
-}
 
 QString menuEscaped(QString text) { return text.replace(QLatin1Char('&'), QStringLiteral("&&")); }
 
@@ -87,22 +82,22 @@ TabLabel tabLabel(const TabFacts& facts, const std::function<bool(const QString&
     TabLabel label;
     const GitLocation& location = facts.location;
     const auto tooWide = [&fits](const QString& text) { return fits && !fits(text); };
+    const bool showsPlace = location.isRepository() && !facts.titleChosen && !facts.ended;
     QString text;
-    if (!facts.customTitle.isEmpty()) {
-        text = label.title = plainName(facts.customTitle).left(longestTitle);
-    } else if (location.isRepository() && !facts.ended) {
+    if (showsPlace) {
         text = label.title = repositoryTitle(location, longestName);
         for (qsizetype limit = longestName - 1; limit >= shortestName && tooWide(text); --limit)
             text = repositoryTitle(location, limit);
         label.dirty = location.dirty;
     } else {
-        text = label.title = plainName(facts.shellTitle).left(longestTitle);
+        label.title = facts.title;
+        text = shortened(facts.title, longestTitle);
     }
     // A long title, or wide letters.
     for (qsizetype limit = text.size() - 1; limit >= shortestName && tooWide(text); --limit)
         text = shortened(text, limit);
     label.text = menuEscaped(text);
-    label.toolTip = toolTipFor(facts);
+    label.toolTip = toolTipFor(facts, !showsPlace && text != label.title);
     label.accessibleName =
         label.dirty ? QStringLiteral("%1, uncommitted changes").arg(label.title) : label.title;
     return label;
@@ -110,7 +105,7 @@ TabLabel tabLabel(const TabFacts& facts, const std::function<bool(const QString&
 
 QString literalToolTip(QStringList lines) {
     for (QString& line : lines)
-        line = line.toHtmlEscaped();
+        line = terminalDrawableText(line).toHtmlEscaped();
     // Rich text on purpose: Qt would guess it from a folder named like a tag.
     return QStringLiteral("<p style='white-space:pre'>%1</p>")
         .arg(lines.join(QStringLiteral("<br>")));

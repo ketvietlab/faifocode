@@ -243,12 +243,6 @@ void TerminalTab::setTitleSettings(const TerminalTitleSettings& settings) {
     refreshTitle();
 }
 
-QString TerminalTab::automaticTitle() const {
-    TerminalTitleSettings settings = titleSettings_;
-    settings.customTitle.clear();
-    return terminalTitle(settings, titleSource_);
-}
-
 // From the shell's marks, so it needs shell integration and never asks the system. The text is
 // program output and may hold a secret: it is only read for a title that shows it, and not kept.
 void TerminalTab::readRunningCommand() {

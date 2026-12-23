@@ -30,9 +30,9 @@ class TerminalTabLabelTest final : public QObject {
     void init();
 
     void namesTheRepositoryAndBranch();
-    void aCustomTitleWins();
+    void aChosenTitleWins();
     void showsHowTheShellEnded();
-    void outsideARepositoryShowsTheShellTitle();
+    void outsideARepositoryShowsTheTitle();
     void shortensLongNames();
     void fitsTheRoomATabHas();
     void namesCannotHideOrInject();
@@ -114,7 +114,7 @@ qsizetype TerminalTabLabelTest::callCount() const {
 namespace {
 
 TabFacts linkedCheckout() {
-    return {.shellTitle = QStringLiteral("zsh"),
+    return {.title = QStringLiteral("zsh"),
             .directory = QStringLiteral("/work/harbor-login/src"),
             .location = {.path = QStringLiteral("/work/harbor-login/src"),
                          .root = QStringLiteral("/work/harbor-login"),
@@ -152,27 +152,37 @@ void TerminalTabLabelTest::namesTheRepositoryAndBranch() {
     QCOMPARE(tabLabel(facts).text, QStringLiteral("harbor"));
 }
 
-void TerminalTabLabelTest::aCustomTitleWins() {
+void TerminalTabLabelTest::aChosenTitleWins() {
     TabFacts facts = linkedCheckout();
-    facts.customTitle = QStringLiteral("Dev server");
-    TabLabel label = tabLabel(facts);
+    facts.title = QStringLiteral("Dev server");
+    facts.titleChosen = true;
+    const TabLabel label = tabLabel(facts);
     QCOMPARE(label.text, QStringLiteral("Dev server"));
     QVERIFY(!label.dirty);
     QVERIFY(label.toolTip.contains(QStringLiteral("/work/harbor-login/src")));
-    facts.ended = true;
-    QCOMPARE(tabLabel(facts).text, QStringLiteral("Dev server"));
+    QVERIFY(!label.toolTip.contains(QStringLiteral("Dev server")));
+
+    // One too long for a tab is whole in the window's title and in the tooltip.
+    facts.title = QStringLiteral("Dev server — harbor-login — npm run dev — 120 × 32");
+    const TabLabel cut = tabLabel(facts);
+    QCOMPARE(cut.text.size(), 32);
+    QVERIFY(cut.text.startsWith(QStringLiteral("Dev server")));
+    QVERIFY(cut.text.endsWith(QStringLiteral("120 × 32")));
+    QCOMPARE(cut.title, facts.title);
+    QVERIFY(cut.toolTip.contains(facts.title));
+    QVERIFY(cut.toolTip.contains(QStringLiteral("/work/harbor-login/src")));
 }
 
 void TerminalTabLabelTest::showsHowTheShellEnded() {
     TabFacts facts = linkedCheckout();
-    facts.shellTitle = QStringLiteral("Exited (1)");
+    facts.title = QStringLiteral("Exited (1)");
     facts.ended = true;
     QCOMPARE(tabLabel(facts).text, QStringLiteral("Exited (1)"));
     QVERIFY(!tabLabel(facts).dirty);
 }
 
-void TerminalTabLabelTest::outsideARepositoryShowsTheShellTitle() {
-    const TabFacts facts{.shellTitle = QStringLiteral("Notes"),
+void TerminalTabLabelTest::outsideARepositoryShowsTheTitle() {
+    const TabFacts facts{.title = QStringLiteral("Notes"),
                          .directory = QStringLiteral("/work/Notes")};
     const TabLabel label = tabLabel(facts);
     QCOMPARE(label.text, QStringLiteral("Notes"));
@@ -205,9 +215,10 @@ void TerminalTabLabelTest::fitsTheRoomATabHas() {
     QCOMPARE(label.title, tabLabel(facts).title);
 
     QCOMPARE(tabLabel(facts, atMost(12)).text.size(), 12);
-    facts.customTitle = QStringLiteral("A long title of the user's own");
+    facts.title = QStringLiteral("A long title of the user's own");
+    facts.titleChosen = true;
     QCOMPARE(tabLabel(facts, atMost(20)).text.size(), 20);
-    QCOMPARE(tabLabel(facts, atMost(40)).text, facts.customTitle);
+    QCOMPARE(tabLabel(facts, atMost(40)).text, facts.title);
 }
 
 void TerminalTabLabelTest::namesCannotHideOrInject() {
@@ -230,7 +241,7 @@ void TerminalTabLabelTest::followsTheFolderAndCommands() {
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
     locations.showPane(page, page);
-    locations.setShellTitle(page, QStringLiteral("harbor"));
+    locations.setTitle(page, QStringLiteral("harbor"));
     locations.setDirectory(page, root_);
     QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
     QVERIFY(tabs.tabIcon(0).isNull());
@@ -257,16 +268,18 @@ void TerminalTabLabelTest::followsTheFolderAndCommands() {
     QVERIFY(tabs.tabIcon(0).isNull());
     QVERIFY(tabs.tabToolTip(0).contains(linked_));
 
-    locations.setCustomTitle(page, QStringLiteral("Dev server"));
+    locations.setTitle(page, QStringLiteral("Dev server"));
+    QCOMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+    locations.setTitleChosen(page, true);
     QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
     locations.commandFinished(page);
     QTest::qWait(500);
     QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
-    locations.setCustomTitle(page, {});
+    locations.setTitleChosen(page, false);
     QCOMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
 
     // Outside a repository the shell's own title is back at once.
-    locations.setShellTitle(page, QStringLiteral("tmp"));
+    locations.setTitle(page, QStringLiteral("tmp"));
     locations.setDirectory(page, base_);
     QCOMPARE(tabs.tabText(0), QStringLiteral("tmp"));
 }
@@ -282,7 +295,7 @@ void TerminalTabLabelTest::keepsItsLabelInsideALinkedFolder() {
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
     locations.showPane(page, page);
-    locations.setShellTitle(page, QStringLiteral("shell"));
+    locations.setTitle(page, QStringLiteral("shell"));
     const QString inMain = QStringLiteral("harbor · main");
     locations.setDirectory(page, alias + QStringLiteral("/src"));
     QTRY_COMPARE(tabs.tabText(0), inMain);
@@ -314,7 +327,7 @@ void TerminalTabLabelTest::staysUsableWhileGitHangs() {
     beat.start(5);
     sinceBeat.start();
 
-    locations.setShellTitle(page, QStringLiteral("slow"));
+    locations.setTitle(page, QStringLiteral("slow"));
     locations.setDirectory(page, base_ + QStringLiteral("/slow"));
     for (int finished = 0; finished < 10; ++finished) {
         locations.commandFinished(page);
@@ -359,7 +372,7 @@ void TerminalTabLabelTest::showingAnotherPaneAsksNothing() {
     auto* right = new QWidget(page);
     tabs.addTab(page, QStringLiteral("zsh"));
     for (QWidget* pane : {left, right})
-        locations.setShellTitle(pane, QStringLiteral("zsh"));
+        locations.setTitle(pane, QStringLiteral("zsh"));
     locations.setDirectory(left, root_);
     locations.setDirectory(right, linked_);
     const QString inLinked = QStringLiteral("harbor · feature/login (harbor-login)");
@@ -375,13 +388,15 @@ void TerminalTabLabelTest::showingAnotherPaneAsksNothing() {
     QCOMPARE(tabs.tabText(0), inLinked);
     QCOMPARE(locations.directory(page), linked_);
 
-    // A pane behind the shown one changes nothing on the tab, and the user's title fits them all.
-    locations.setShellTitle(left, QStringLiteral("editor"));
+    // A pane behind the shown one changes nothing on the tab, and the user's choice covers them
+    // all.
+    locations.setTitle(left, QStringLiteral("editor"));
     QCOMPARE(tabs.tabText(0), inLinked);
-    locations.setCustomTitle(page, QStringLiteral("Dev server"));
+    locations.setTitleChosen(page, true);
+    QCOMPARE(tabs.tabText(0), QStringLiteral("zsh"));
     locations.showPane(page, left);
-    QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
-    locations.setCustomTitle(page, {});
+    QCOMPARE(tabs.tabText(0), QStringLiteral("editor"));
+    locations.setTitleChosen(page, false);
     QCOMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
     QTest::qWait(300);
     QCOMPARE(callCount(), calls);
@@ -403,7 +418,7 @@ void TerminalTabLabelTest::aPaneBehindChangesNothing() {
     tabs.addTab(page, QStringLiteral("zsh"));
     tabs.addTab(other, QStringLiteral("zsh"));
     for (QWidget* pane : {shown, behind, other})
-        locations.setShellTitle(pane, QStringLiteral("zsh"));
+        locations.setTitle(pane, QStringLiteral("zsh"));
     QSignalSpy answers(&reader, &GitLocationReader::located);
     locations.setDirectory(shown, root_);
     locations.setDirectory(behind, root_);
@@ -450,7 +465,7 @@ void TerminalTabLabelTest::anUnknownFolderShowsTheShellTitle() {
     auto* page = new QWidget;
     tabs.addTab(page, QStringLiteral("zsh"));
     locations.showPane(page, page);
-    locations.setShellTitle(page, QStringLiteral("user on elsewhere"));
+    locations.setTitle(page, QStringLiteral("user on elsewhere"));
     locations.setDirectory(page, root_);
     QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
 
@@ -476,8 +491,7 @@ void TerminalTabLabelTest::keepsLabelsWithinTheWidestTab() {
     tabs.addTab(page, QStringLiteral("zsh"));
     locations.showPane(page, page);
     const QString wide(30, QLatin1Char('W'));
-    locations.setShellTitle(page, QStringLiteral("zsh"));
-    locations.setCustomTitle(page, wide);
+    locations.setTitle(page, wide);
     const QString text = tabs.tabText(0);
     QVERIFY2(text.size() < wide.size() && text.contains(QChar(0x2026)), qPrintable(text));
     QCOMPARE(locations.label(page).title, wide);

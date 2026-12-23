@@ -1,13 +1,16 @@
+#include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/WorktreeMenu.h"
+#include "terminal_app/inspector/TerminalInspector.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoProfile.h"
 #include "FaifoStyle.h"
+#include "FaifoTextField.h"
 
 #include <QAction>
 #include <QApplication>
@@ -20,6 +23,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleOptionTab>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -33,6 +37,16 @@ QAction* actionNamed(const QMenu* menu, const QString& text) {
         if (action->text() == text)
             return action;
     return nullptr;
+}
+
+// The text the style is given to draw, which Qt may have cut.
+QString drawnText(QTabBar* bar, const int index) {
+    struct Bar final : QTabBar {
+        using QTabBar::initStyleOption;
+    };
+    QStyleOptionTab option;
+    (bar->*&Bar::initStyleOption)(&option, index);
+    return option.text;
 }
 
 } // namespace
@@ -100,7 +114,92 @@ class TerminalLocationAppTest final : public QObject {
         QVERIFY(tabs->tabToolTip(0).contains(linked_.toHtmlEscaped()));
 
         // Every letter has room: the style gets the title as it is.
-        QCOMPARE(tabs->elideMode(), Qt::ElideNone);
+        QCOMPARE(drawnText(tabs->tabBar(), 0), tabs->tabText(0));
+    }
+
+    void theUsersTitleWinsOverTheCheckout() {
+        TerminalWindow window(root_);
+        window.show();
+        auto* tabs = window.findChild<QTabWidget*>();
+        const QString inMain = QStringLiteral("harbor · main");
+        QTRY_COMPARE(tabs->tabText(0), inMain);
+        TerminalTab* tab = window.currentTab();
+        QTRY_VERIFY(tab->isRunning());
+        TerminalPaneArea* panes = window.currentPanes();
+
+        // A program's title alone does not replace the checkout.
+        feed(tab, "\x1b]0;editor\x07");
+        QTRY_COMPARE(tab->title(), QStringLiteral("editor"));
+        QCOMPARE(tabs->tabText(0), inMain);
+
+        panes->setTitleSettings({.customTitle = QStringLiteral("API server")});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("API server"));
+        QCOMPARE(drawnText(tabs->tabBar(), 0), QStringLiteral("API server"));
+        QCOMPARE(window.windowTitle(), QStringLiteral("API server — FaifoTerm"));
+        QVERIFY(tabs->tabToolTip(0).contains(root_.toHtmlEscaped()));
+        panes->setTitleSettings({});
+        QCOMPARE(tabs->tabText(0), inMain);
+        QCOMPARE(window.windowTitle(), QStringLiteral("harbor · main — FaifoTerm"));
+
+        // Also a title equal to the program's, which leaves the pane's title as it was.
+        panes->setTitleSettings({.customTitle = QStringLiteral("editor")});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("editor"));
+        panes->setTitleSettings({});
+        QCOMPARE(tabs->tabText(0), inMain);
+    }
+
+    void theChosenPartsWinOverTheCheckout() {
+        using enum TerminalTitlePart;
+        TerminalWindow window(root_);
+        window.show();
+        const auto* tabs = window.findChild<QTabWidget*>();
+        const QString inMain = QStringLiteral("harbor · main");
+        QTRY_COMPARE(tabs->tabText(0), inMain);
+        TerminalTab* tab = window.currentTab();
+        QTRY_VERIFY(tab->isRunning());
+        feed(tab, "\x1b]0;editor\x07");
+        QTRY_COMPARE(tab->title(), QStringLiteral("editor"));
+
+        TerminalPaneArea* panes = window.currentPanes();
+        panes->setTitleSettings({.customTitle = {}, .parts = ProgramTitle | WorkingFolder});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("editor — harbor"));
+        panes->setTitleSettings({.customTitle = {}, .parts = WorkingFolder});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("harbor"));
+        panes->setTitleSettings({.customTitle = {}, .parts = ProgramTitle});
+        QCOMPARE(tabs->tabText(0), inMain);
+    }
+
+    void anEndedShellKeepsSayingSo() {
+        TerminalWindow window(root_);
+        window.show();
+        const auto* tabs = window.findChild<QTabWidget*>();
+        QTRY_COMPARE(tabs->tabText(0), QStringLiteral("harbor · main"));
+        QTRY_VERIFY(window.currentTab()->isRunning());
+        run(window, QStringLiteral("exit 3"));
+        const QString ended = QStringLiteral("Exited (3)");
+        QTRY_COMPARE(tabs->tabText(0), ended);
+        window.currentPanes()->setTitleSettings({.customTitle = QStringLiteral("API")});
+        QCOMPARE(tabs->tabText(0), QStringLiteral("API — Exited (3)"));
+        window.currentPanes()->setTitleSettings({});
+        QCOMPARE(tabs->tabText(0), ended);
+    }
+
+    // The empty title field says what the tab is called without a title of the user's own.
+    void theInspectorOffersTheCheckout() {
+        TerminalWindow window(root_);
+        window.show();
+        const auto* tabs = window.findChild<QTabWidget*>();
+        TerminalInspector inspector(&window);
+        inspector.show();
+        auto* field = inspector.findChild<faifo::TextField*>(QStringLiteral("inspectorTabTitle"));
+        QVERIFY(field != nullptr);
+        QTRY_COMPARE(field->placeholderText(), QStringLiteral("harbor · main"));
+        for (const QString& title : {QStringLiteral("API server"), QString()}) {
+            field->setText(title);
+            emit field->textEdited(title);
+        }
+        QCOMPARE(tabs->tabText(0), QStringLiteral("harbor · main"));
+        QCOMPARE(field->placeholderText(), QStringLiteral("harbor · main"));
     }
 
     void aFolderOutsideARepositoryKeepsItsName() {
@@ -274,6 +373,10 @@ class TerminalLocationAppTest final : public QObject {
     }
 
   private:
+    static void feed(TerminalTab* tab, const QByteArray& output) {
+        const_cast<TerminalSession&>(tab->session()).feedOutput(output);
+    }
+
     static void run(const TerminalWindow& window, const QString& command) {
         TerminalView* view = window.currentTab()->view();
         QTest::keyClicks(view, command);

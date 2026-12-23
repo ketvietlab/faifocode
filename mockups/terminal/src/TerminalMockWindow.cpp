@@ -57,6 +57,13 @@ faifo::IconButton* actionButton(const QString& code, const QString& label, QWidg
     return button;
 }
 
+const QStringList defaultParts{QStringLiteral("Program's title")};
+
+bool choseParts(const QWidget* panes) {
+    const QVariant saved = panes->property("titleParts");
+    return saved.isValid() && saved.toStringList() != defaultParts;
+}
+
 } // namespace
 
 TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent)
@@ -406,13 +413,14 @@ QMenu* TerminalMockWindow::createTabMenu() {
 
 void TerminalMockWindow::showLocation(const MockLocation& location) {
     const int index = tabs_->count() - 1;
-    tabs_->widget(index)->setProperty("locationPath", location.path);
-    tabs_->setTabText(index, mock_locations::tabText(location));
+    QWidget* panes = tabs_->widget(index);
+    panes->setProperty("locationPath", location.path);
+    panes->setProperty("locationText", mock_locations::tabText(location));
+    panes->setProperty("locationDirty", location.dirty);
+    if (!location.customTitle.isEmpty())
+        panes->setProperty("customTitle", location.customTitle);
+    showTitles();
     tabs_->setTabToolTip(index, mock_locations::toolTip(location));
-    // A renamed tab shows its title alone; its tooltip still has the location.
-    tabs_->setTabIcon(index, location.dirty && location.customTitle.isEmpty()
-                                 ? faifo::Icons::icon(QStringLiteral("dot"))
-                                 : QIcon());
 }
 
 faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::TerminalPaneSpec& spec,
@@ -519,15 +527,19 @@ void TerminalMockWindow::showStatus(const QString& message) {
     faifo::Toast::showMessage(this, message);
 }
 
-// A title the user set replaces the one a program sets; the chosen parts follow it.
+// A title the user set replaces the one a program sets; the chosen parts follow it. Until the user
+// chooses either, a repository names its tab.
 QString TerminalMockWindow::titleOf(const faifocode::TerminalPaneArea* panes,
                                     const bool custom) const {
     const faifocode::TerminalTab* tab = panes->focusedPane();
+    const QString own = custom ? panes->property("customTitle").toString() : QString();
+    if (const QString location = panes->property("locationText").toString();
+        !location.isEmpty() && own.isEmpty() && !choseParts(panes))
+        return location;
     const QVariant saved = panes->property("titleParts");
-    const QStringList chosen =
-        saved.isValid() ? saved.toStringList() : QStringList{QStringLiteral("Program's title")};
+    const QStringList chosen = saved.isValid() ? saved.toStringList() : defaultParts;
     QStringList shown;
-    if (const QString own = panes->property("customTitle").toString(); custom && !own.isEmpty())
+    if (!own.isEmpty())
         shown.append(own);
     else if (chosen.contains(QStringLiteral("Program's title")))
         shown.append(tab->title());
@@ -575,9 +587,17 @@ void TerminalMockWindow::showSecureEntryHelp() {
 void TerminalMockWindow::showTitles() {
     for (int index = 0; index < tabs_->count(); ++index) {
         const auto* panes = qobject_cast<faifocode::TerminalPaneArea*>(tabs_->widget(index));
-        if (panes->property("locationPath").isValid())
-            continue;
         const QString title = titleOf(panes);
+        if (panes->property("locationPath").isValid()) {
+            // Its tooltip keeps the location, also when the user names the tab.
+            const bool named =
+                choseParts(panes) || !panes->property("customTitle").toString().isEmpty();
+            tabs_->setTabText(index, title);
+            tabs_->setTabIcon(index, !named && panes->property("locationDirty").toBool()
+                                         ? faifo::Icons::icon(QStringLiteral("dot"))
+                                         : QIcon());
+            continue;
+        }
         tabs_->setTabText(index, title.left(32));
         tabs_->setTabToolTip(index, title);
     }
@@ -601,7 +621,7 @@ MockTabDetails TerminalMockWindow::currentTabDetails() const {
     return {panes->property("customTitle").toString(),
             titleOf(panes, false),
             customTitle_,
-            parts.isValid() ? parts.toStringList() : QStringList{QStringLiteral("Program's title")},
+            parts.isValid() ? parts.toStringList() : defaultParts,
             QStringLiteral("120 columns × 32 rows"),
             MockProfiles::instance().profile(tab->property("profileId").toString()).id};
 }

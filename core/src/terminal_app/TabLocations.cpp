@@ -98,9 +98,9 @@ void TabLocations::commandFinished(QWidget* pane) {
         reader_->locate(known->key, known->facts.directory);
 }
 
-void TabLocations::setShellTitle(QWidget* pane, const QString& title, const bool ended) {
+void TabLocations::setTitle(QWidget* pane, const QString& title, const bool ended) {
     Pane& known = paneFor(pane);
-    known.facts.shellTitle = title;
+    known.facts.title = title;
     known.facts.ended = ended;
     updateTabOf(pane);
 }
@@ -110,8 +110,8 @@ void TabLocations::showPane(QWidget* page, QWidget* pane) {
     update(tabs_->indexOf(page));
 }
 
-void TabLocations::setCustomTitle(QWidget* page, const QString& title) {
-    tabFor(page).customTitle = title.simplified();
+void TabLocations::setTitleChosen(QWidget* page, const bool chosen) {
+    tabFor(page).titleChosen = chosen;
     update(tabs_->indexOf(page));
 }
 
@@ -161,7 +161,7 @@ void TabLocations::update(const int index) {
     if (pane == panes_.cend())
         return;
     TabFacts facts = pane->facts;
-    facts.customTitle = tab->customTitle;
+    facts.titleChosen = tab->titleChosen;
     const TabLabel label = tabLabel(facts, [this](const QString& text) { return fits(text); });
     if (label == tab->label)
         return;

@@ -23,15 +23,17 @@ class TabLocations final : public QObject {
     ~TabLocations() override;
 
     // Later calls with the same folder do nothing. An empty path means the folder is not on this
-    // computer, or not known: the tab then shows its shell's title.
+    // computer, or not known: the tab then shows the pane's title.
     void setDirectory(QWidget* pane, const QString& directory);
     void commandFinished(QWidget* pane);
-    void setShellTitle(QWidget* pane, const QString& title, bool ended = false);
+    // TerminalTab::title(), and whether it says how the shell ended.
+    void setTitle(QWidget* pane, const QString& title, bool ended = false);
     // The tab of `page` is labelled after `pane` from now on. It has no label before the first
     // call.
     void showPane(QWidget* page, QWidget* pane);
-    // The tab's own title, whichever pane it shows. An empty one returns it to its label.
-    void setCustomTitle(QWidget* page, const QString& title);
+    // Whether the user chose the titles of this tab's panes (TerminalTitleSettings::isChosen).
+    // They then name the tab instead of its place in Git.
+    void setTitleChosen(QWidget* page, bool chosen);
 
     [[nodiscard]] QString directory(const QWidget* page) const;
     [[nodiscard]] TabLabel label(const QWidget* page) const;
@@ -45,11 +47,11 @@ class TabLocations final : public QObject {
   private:
     struct Pane {
         quint64 key{0};
-        TabFacts facts; // Without a custom title, which belongs to the tab.
+        TabFacts facts; // Without titleChosen, which belongs to the tab.
     };
     struct Tab {
         const QWidget* pane{nullptr}; // Only a key into panes_: it may be gone already.
-        QString customTitle;
+        bool titleChosen{false};
         TabLabel label;
     };
 

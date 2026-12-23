@@ -28,8 +28,8 @@ class TerminalTab final : public QWidget {
     // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
     [[nodiscard]] const TerminalTitleSettings& titleSettings() const { return titleSettings_; }
     void setTitleSettings(const TerminalTitleSettings& settings);
-    // The title without the custom text, for a field that offers to replace it.
-    [[nodiscard]] QString automaticTitle() const;
+    // The shell ended and was not started again: title() then says how.
+    [[nodiscard]] bool hasExited() const { return titleSource_.exitCode.has_value(); }
     [[nodiscard]] const TerminalSession& session() const { return session_; }
     [[nodiscard]] TerminalView* view() const noexcept;
 
