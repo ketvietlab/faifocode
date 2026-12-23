@@ -60,7 +60,7 @@ class Rig final {
             {
                 const QMutexLocker lock(&mutex_);
                 started_.append(name);
-                roots_ = roots;
+                roots_.insert(name, roots);
                 timeLeft_.insert(name, answerBy.remainingTime());
             }
             gate(name)->acquire();
@@ -103,9 +103,10 @@ class Rig final {
         return started_;
     }
 
-    QStringList roots() const {
+    // The checkouts the command was given. The others can start later and be given older ones.
+    QStringList roots(const QString& name) const {
         const QMutexLocker lock(&mutex_);
-        return roots_;
+        return roots_.value(name);
     }
 
     // How long the command had for its answer when it started.
@@ -126,7 +127,7 @@ class Rig final {
     QStringList sent_;
     mutable QMutex mutex_;
     QStringList started_;
-    QStringList roots_;
+    QHash<QString, QStringList> roots_;
     QHash<QString, qint64> timeLeft_;
     QHash<QString, std::shared_ptr<QSemaphore>> gates_;
 };
@@ -756,7 +757,7 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         rig.registered = {"/b"};
         rig.finish("slot0");
         QTRY_VERIFY(rig.started().contains("waiting"));
-        QCOMPARE(rig.roots(), QStringList{"/b"});
+        QCOMPARE(rig.roots("waiting"), QStringList{"/b"});
     }
 };
 
