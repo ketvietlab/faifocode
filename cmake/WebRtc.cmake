@@ -23,7 +23,9 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # - OpenSSL's per-thread error queue is emptied before SSL_read and SSL_write, or an error
 #   left by closing one link closes another one (also in 0.25.0);
 # - SctpTransport creation is serialised, or applying the answer while DTLS connects creates
-#   two and the link closes (upstream a915a0616c).
+#   two and the link closes (upstream a915a0616c);
+# - Configuration::receiveGate stops the reading from SCTP and resumeReceive() goes on, so that a
+#   full link slows its peer down without holding one of the library's threads.
 # usrsctp (SctpRetransmissionTest): a send timer restarted while its handler waits for the
 # association lock is counted once, or later data can be left without a retransmission
 # timer and the link stalls for good.
@@ -38,8 +40,10 @@ FetchContent_Declare(faifocode_libdatachannel
     GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
     GIT_SUBMODULES_RECURSE OFF
     GIT_CONFIG core.autocrlf=false
-    PATCH_COMMAND "${GIT_EXECUTABLE}" checkout --quiet -- src/impl/dtlstransport.cpp
+    PATCH_COMMAND "${GIT_EXECUTABLE}" checkout --quiet -- include/rtc/configuration.hpp
+                  include/rtc/peerconnection.hpp src/peerconnection.cpp src/impl/dtlstransport.cpp
                   src/impl/peerconnection.cpp src/impl/peerconnection.hpp
+                  src/impl/sctptransport.cpp src/impl/sctptransport.hpp
         COMMAND "${GIT_EXECUTABLE}" apply --ignore-space-change
                 "${CMAKE_CURRENT_LIST_DIR}/patches/libdatachannel-transports.patch"
         COMMAND "${GIT_EXECUTABLE}" -C deps/usrsctp checkout --quiet --

@@ -12,10 +12,13 @@
 #include <QUdpSocket>
 #include <QtEndian>
 #include <QtTest>
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <openssl/err.h>
@@ -390,12 +393,13 @@ class PeerLinkTest final : public QObject {
             return sent;
         };
         QVERIFY(flood());
+        QCOMPARE(pair->answerer.queuedMessages(), 64);
         QVERIFY(pair->offerer.buffered(Channel::Bulk) > 0); // the sender had to wait
         QTRY_COMPARE_WITH_TIMEOUT(received.size(), count, 10'000);
         for (int i = 0; i < count; ++i)
             QCOMPARE(received.at(i), QByteArray(size, char(i)));
         QCOMPARE(offererClosed.count() + answererClosed.count(), 0);
-        // Closing while the library waits for this thread must not wait for it in turn.
+        // Closing a full link, which reads nothing, must not wait for anything either.
         QVERIFY(flood());
         pair->answerer.close();
         QCOMPARE(answererClosed.count(), 1);
@@ -412,17 +416,17 @@ class PeerLinkTest final : public QObject {
         for (int i = 0; i < 256; ++i)
             QVERIFY(pair->offerer.send({Channel::Bulk, QByteArray(32 * 1024, 'x'), true}));
         QThread::msleep(1000);
-        pair.reset(); // a library thread is waiting for this one
+        pair.reset(); // full, and not reading from SCTP
         QTest::qWait(300);
     }
 
-    // An answering link sets the callback of a channel on the Qt thread, after the channel
-    // opened: what arrived meanwhile is delivered there, while more arrives.
-    void messagesThatArrivedBeforeTheCallbackWasSetAreDelivered() {
+    // An answering link hears of its channels before its thread does. What arrives before that
+    // thread takes them counts against the same bound, and all of it is delivered.
+    void messagesThatArrivedBeforeTheLinkThreadTookTheChannelsStayBounded() {
         constexpr int count = 1000;
         WebRtcPeerLink answerer;
         QObject relay; // takes the calls of the library's threads to this one
-        // Holds back the link's own thread until a message arrived, so the channels wait for it.
+        // Holds back the link's own thread until it took a message, so that they pile up.
         struct SlowThread final : QObject {
             bool slow = true;
             bool eventFilter(QObject*, QEvent* event) override {
@@ -434,8 +438,10 @@ class PeerLinkTest final : public QObject {
         answerer.installEventFilter(&filter);
         QSignalSpy closed(&answerer, &PeerLink::closed);
         int received = 0;
+        int queued = 0; // the most the link held for its thread
         connect(&answerer, &PeerLink::received, &relay, [&] {
             filter.slow = false;
+            queued = std::max(queued, answerer.queuedMessages());
             ++received;
         });
         rtc::Configuration config;
@@ -471,6 +477,7 @@ class PeerLinkTest final : public QObject {
         sender.setLocalDescription(rtc::Description::Type::Offer);
         QTRY_COMPARE_WITH_TIMEOUT(received, count, 20'000);
         QCOMPARE(closed.count(), 0);
+        QVERIFY2(queued > 32 && queued <= 64, qPrintable(QString::number(queued)));
         sender.resetCallbacks();
         control->resetCallbacks();
     }
@@ -483,18 +490,26 @@ class PeerLinkTest final : public QObject {
         QCOMPARE(getrlimit(RLIMIT_NOFILE, &files), 0);
         const auto restoreFiles = qScopeGuard([files] { setrlimit(RLIMIT_NOFILE, &files); });
         rlimit more = files;
-        more.rlim_cur = 4096;
+        more.rlim_cur = std::min<rlim_t>(4096, files.rlim_max);
         QCOMPARE(setrlimit(RLIMIT_NOFILE, &more), 0);
+        // Leaves descriptors for the links and everything else this process opens.
+        const int sockets =
+            int(std::min<rlim_t>(more.rlim_cur - std::min<rlim_t>(more.rlim_cur, 256), 1500));
+        QVERIFY2(sockets >= 250, "this case needs a limit of at least 506 open files");
+#else
+        constexpr int sockets = 1500;
 #endif
+        // Fewer held ports are hit less often, so more links are made: as many hits are expected.
+        const int links = 150 * 1500 / sockets;
         std::vector<std::unique_ptr<QUdpSocket>> holders;
         std::set<int> held;
-        for (int i = 0; i < 1500; ++i) {
+        for (int i = 0; i < sockets; ++i) {
             auto socket = std::make_unique<QUdpSocket>();
             QVERIFY2(socket->bind(QHostAddress::AnyIPv4, 0), qPrintable(socket->errorString()));
             held.insert(socket->localPort());
             holders.push_back(std::move(socket));
         }
-        for (int i = 0; i < 150; ++i) {
+        for (int i = 0; i < links; ++i) {
             WebRtcPeerLink link;
             QSignalSpy candidates(&link, &WebRtcPeerLink::localCandidate);
             QVERIFY(link.offer({}));
@@ -735,6 +750,37 @@ class PeerLinkTest final : public QObject {
             closed() > 0 || (offererOpened.count() == 1 && answererOpened.count() == 1), 10'000);
         QCOMPARE(closed(), 0);
         QVERIFY(planted.load() >= 2); // both transports read with an error waiting
+    }
+
+    // A full link holds none of the library's threads. Making a link needs one of them, for its
+    // certificate, while the caller waits, so this would never return otherwise. Keep it last: it
+    // restarts the library with the fewest threads it accepts.
+    void aNewLinkOpensWhileOtherLinksAreFull() {
+        using namespace std::chrono_literals;
+        QTest::qWait(300); // links of earlier cases finish closing
+        QVERIFY(rtc::Cleanup().wait_for(10s) == std::future_status::ready);
+        rtc::SetThreadPoolSize(2);
+        const auto restore = qScopeGuard([] { rtc::SetThreadPoolSize(0); });
+        std::array<Pair, 2> full;
+        for (auto& pair : full) {
+            QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
+            QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
+            QVERIFY(pair.offerer.offer({}));
+            QTRY_VERIFY_WITH_TIMEOUT(offererOpened.count() == 1 && answererOpened.count() == 1,
+                                     10'000);
+        }
+        for (auto& pair : full)
+            for (int i = 0; i < 128; ++i)
+                QVERIFY(pair.offerer.send({Channel::Bulk, QByteArray(32 * 1024, 'x'), true}));
+        QThread::msleep(1000); // nothing is taken meanwhile
+        for (auto& pair : full)
+            QCOMPARE(pair.answerer.queuedMessages(), 64);
+        Pair fresh;
+        QSignalSpy opened(&fresh.offerer, &PeerLink::opened);
+        QVERIFY(fresh.offerer.offer({}));
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 10'000);
+        for (auto& pair : full)
+            QTRY_COMPARE_WITH_TIMEOUT(pair.answererInbox.packets.size(), 128, 10'000);
     }
 };
 

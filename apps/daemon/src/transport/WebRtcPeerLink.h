@@ -27,6 +27,8 @@ class WebRtcPeerLink final : public PeerLink {
     static QString normalizedFingerprint(const QString& fingerprint);
     bool send(const Packet& packet) override;
     quint64 buffered(Channel channel) const override;
+    // Received messages waiting for this object's thread; the link stops reading at 64.
+    int queuedMessages() const;
     void close() override;
 
   signals:

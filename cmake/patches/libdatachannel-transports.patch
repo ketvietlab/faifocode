@@ -1,5 +1,32 @@
+diff --git a/include/rtc/configuration.hpp b/include/rtc/configuration.hpp
+index f2cb135..7e08487 100644
+--- a/include/rtc/configuration.hpp
++++ b/include/rtc/configuration.hpp
+@@ -89,6 +89,10 @@ struct RTC_CPP_EXPORT Configuration {
+ 	// Local maximum message size for Data Channels
+ 	optional<size_t> maxMessageSize;
+ 
++	// Asked on a library thread before each read from SCTP. While it returns false nothing more
++	// is read, so the send window of the peer closes; PeerConnection::resumeReceive() reads again.
++	std::function<bool()> receiveGate;
++
+ 	// Certificates and private keys
+ 	optional<string> certificatePemFile;
+ 	optional<string> keyPemFile;
+diff --git a/include/rtc/peerconnection.hpp b/include/rtc/peerconnection.hpp
+index f7a76a1..9ba5633 100644
+--- a/include/rtc/peerconnection.hpp
++++ b/include/rtc/peerconnection.hpp
+@@ -100,6 +100,7 @@ public:
+ 	void gatherLocalCandidates(std::vector<IceServer> additionalIceServers = {});
+ 	void setRemoteDescription(Description description);
+ 	void addRemoteCandidate(Candidate candidate);
++	void resumeReceive(); // after Configuration::receiveGate refused
+ 
+ 	// For specific use cases only
+ 	Description createOffer();
 diff --git a/src/impl/dtlstransport.cpp b/src/impl/dtlstransport.cpp
-index 9bfa1bf1..51227e32 100644
+index 9bfa1bf..51227e3 100644
 --- a/src/impl/dtlstransport.cpp
 +++ b/src/impl/dtlstransport.cpp
 @@ -856,16 +856,23 @@ DtlsTransport::~DtlsTransport() {
@@ -51,7 +78,7 @@ index 9bfa1bf1..51227e32 100644
  					err = SSL_get_error(mSsl, ret);
  				}
 diff --git a/src/impl/peerconnection.cpp b/src/impl/peerconnection.cpp
-index d920e913..1073b243 100644
+index d920e91..6df73a1 100644
 --- a/src/impl/peerconnection.cpp
 +++ b/src/impl/peerconnection.cpp
 @@ -304,6 +304,10 @@ shared_ptr<DtlsTransport> PeerConnection::initDtlsTransport() {
@@ -65,7 +92,19 @@ index d920e913..1073b243 100644
  		if (auto transport = std::atomic_load(&mSctpTransport))
  			return transport;
  
-@@ -1163,6 +1167,8 @@ void PeerConnection::processRemoteDescription(Description description) {
+@@ -465,6 +469,11 @@ bool PeerConnection::checkFingerprint(const std::string &fingerprint) {
+ 	return false;
+ }
+ 
++void PeerConnection::resumeReceive() {
++	if (auto transport = std::atomic_load(&mSctpTransport))
++		transport->resumeRecv();
++}
++
+ void PeerConnection::forwardMessage(message_ptr message) {
+ 	if (!message) {
+ 		remoteCloseDataChannels();
+@@ -1163,6 +1172,8 @@ void PeerConnection::processRemoteDescription(Description description) {
  		mRemoteDescription->addCandidates(std::move(existingCandidates));
  	}
  
@@ -75,10 +114,18 @@ index d920e913..1073b243 100644
  	if (!dtlsTransport) {
  		// ICE might have connected before the remote fingerprint was committed.
 diff --git a/src/impl/peerconnection.hpp b/src/impl/peerconnection.hpp
-index 79f191a1..7b54cf85 100644
+index 79f191a..f1ac0b2 100644
 --- a/src/impl/peerconnection.hpp
 +++ b/src/impl/peerconnection.hpp
-@@ -154,6 +154,7 @@ private:
+@@ -67,6 +67,7 @@ struct PeerConnection : std::enable_shared_from_this<PeerConnection> {
+ 	void openDataChannels();
+ 	void closeDataChannels();
+ 	void remoteCloseDataChannels();
++	void resumeReceive();
+ 
+ 	shared_ptr<Track> emplaceTrack(Description::Media description);
+ 	void iterateTracks(std::function<void(shared_ptr<Track> track)> func);
+@@ -154,6 +155,7 @@ private:
  	shared_ptr<IceTransport> mIceTransport;
  	shared_ptr<DtlsTransport> mDtlsTransport;
  	std::mutex mDtlsTransportInitMutex;
@@ -86,3 +133,59 @@ index 79f191a1..7b54cf85 100644
  	shared_ptr<SctpTransport> mSctpTransport;
  
  	std::unordered_map<uint16_t, weak_ptr<DataChannel>> mDataChannels; // by stream ID
+diff --git a/src/impl/sctptransport.cpp b/src/impl/sctptransport.cpp
+index 552ee94..5a385e6 100644
+--- a/src/impl/sctptransport.cpp
++++ b/src/impl/sctptransport.cpp
+@@ -160,7 +160,7 @@ SctpTransport::SctpTransport(shared_ptr<Transport> lower, const Configuration &c
+                              state_callback stateChangeCallback)
+     : Transport(lower, std::move(stateChangeCallback)),
+       mMaxMessageSize(config.maxMessageSize.value_or(DEFAULT_LOCAL_MAX_MESSAGE_SIZE)),
+-      mPorts(std::move(ports)), mSendQueue(0, message_size_func),
++      mReceiveGate(config.receiveGate), mPorts(std::move(ports)), mSendQueue(0, message_size_func),
+       mBufferedAmountCallback(std::move(bufferedAmountCallback)) {
+ 	onRecv(std::move(recvCallback));
+ 
+@@ -478,7 +478,8 @@ void SctpTransport::doRecv() {
+ 	std::lock_guard lock(mRecvMutex);
+ 	--mPendingRecvCount;
+ 	try {
+-		while (state() != State::Disconnected && state() != State::Failed) {
++		while (state() != State::Disconnected && state() != State::Failed &&
++		       (!mReceiveGate || mReceiveGate())) {
+ 			const size_t bufferSize = 65536;
+ 			byte buffer[bufferSize];
+ 			socklen_t fromlen = 0;
+diff --git a/src/impl/sctptransport.hpp b/src/impl/sctptransport.hpp
+index 769b505..57aa153 100644
+--- a/src/impl/sctptransport.hpp
++++ b/src/impl/sctptransport.hpp
+@@ -51,6 +51,7 @@ public:
+ 	bool flush();
+ 	void closeStream(unsigned int stream);
+ 	void close();
++	void resumeRecv() { enqueueRecv(); } // after the receive gate refused
+ 
+ 	unsigned int maxStream() const;
+ 
+@@ -97,6 +98,7 @@ private:
+ 	void processNotification(const union sctp_notification *notify, size_t len);
+ 
+ 	const size_t mMaxMessageSize;
++	const std::function<bool()> mReceiveGate;
+ 	const Ports mPorts;
+ 	struct socket *mSock;
+ 	std::optional<uint16_t> mNegotiatedStreamsCount;
+diff --git a/src/peerconnection.cpp b/src/peerconnection.cpp
+index 135f458..a596e5e 100644
+--- a/src/peerconnection.cpp
++++ b/src/peerconnection.cpp
+@@ -47,6 +47,8 @@ PeerConnection::~PeerConnection() {
+ 
+ void PeerConnection::close() { impl()->close(); }
+ 
++void PeerConnection::resumeReceive() { impl()->resumeReceive(); }
++
+ const Configuration *PeerConnection::config() const { return &impl()->config; }
+ 
+ PeerConnection::State PeerConnection::state() const { return impl()->state; }
