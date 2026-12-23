@@ -45,16 +45,14 @@ QJsonObject records(const QJsonObject& properties, const QStringList& required,
 // ADR 0140: the places a member reports for a task, and the leader's record of cleaning them.
 QJsonObject placeProperties() {
     return {{QStringLiteral("machine"),
-             text(QStringLiteral("Its short name. Default: local, this computer."))},
-            {QStringLiteral("path"),
-             text(QStringLiteral("One exact absolute folder, or a simulator's UDID."))},
+             text(QStringLiteral("Short name. Default: local, this computer."))},
+            {QStringLiteral("path"), text(QStringLiteral("Absolute folder, or simulator UDID."))},
             {QStringLiteral("kind"),
              choice({QStringLiteral("checkout"), QStringLiteral("build"), QStringLiteral("cache"),
                      QStringLiteral("log"), QStringLiteral("temp"), QStringLiteral("simulator"),
                      QStringLiteral("app")})},
-            {QStringLiteral("shared"),
-             flag(QStringLiteral("It existed before the task, or others use it."))},
-            {QStringLiteral("reopen"), flag(QStringLiteral("A cleaned place is in use again."))}};
+            {QStringLiteral("shared"), flag(QStringLiteral("Existed before, or others use it."))},
+            {QStringLiteral("reopen"), flag(QStringLiteral("In use again after cleaning."))}};
 }
 
 // ADR 2026-12-09: one step of a task, with its own criteria.
@@ -422,17 +420,14 @@ QJsonArray teamTools() {
                flag(QStringLiteral("Every merged task with something left."))}}),
         tool(QStringLiteral("team_task_places"),
              QStringLiteral(
-                 "Report the folders and iOS simulators you made for a task outside its worktree, "
-                 "on any machine, so the leader can clean them up after the merge. No secrets in "
-                 "a path."),
+                 "Report folders and iOS simulators you made outside the task's worktree, on any "
+                 "machine, for the leader to clean up. No secrets in a path."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("places"),
                records(placeProperties(), {QStringLiteral("path"), QStringLiteral("kind")},
-                       QStringLiteral("Added, or updated by machine and path."))},
-              {QStringLiteral("withdraw"),
-               list(QStringLiteral("Ids reported by mistake, such as W-2."))},
-              {QStringLiteral("confirm"),
-               flag(QStringLiteral("The list now has every place you used."))},
+                       QStringLiteral("Added or updated."))},
+              {QStringLiteral("withdraw"), list(QStringLiteral("Ids reported by mistake."))},
+              {QStringLiteral("confirm"), flag(QStringLiteral("The list is complete."))},
               {QStringLiteral("cleaned"),
                records({{QStringLiteral("id"), text(QStringLiteral("Such as W-2."))},
                         {QStringLiteral("state"),
