@@ -1783,10 +1783,6 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString before = ref(checkout, "HEAD");
         commitFile(publisher, "merged", "merged");
         git(publisher, {"push", "-q", "origin", "release/team"});
-        // The fetch made with the checkout no longer counts as this turn's.
-        QTest::qWait(faifocode::daemon::team_git::preparationLastsMs + 500);
-
-        steered.hold("fetch");
         const QString developer = created.value("team")
                                       .toObject()
                                       .value("members")
@@ -1795,18 +1791,20 @@ class TeamLeaderCheckoutTest final : public QObject {
                                       .toObject()
                                       .value("session_id")
                                       .toString();
-        const auto sent = fixture.agents(developer, "agents.send",
-                                         {{"to", "leader"}, {"text", "The cart is merged."}});
-        QVERIFY2(sent.value("ok").toBool(), qPrintable(text(sent)));
-        QTRY_VERIFY(steered.started("fetch"));
-        QCOMPARE(fixture.count(leader, "user.message"), 1);
+        const auto send = [&](const QString& message) {
+            const auto sent =
+                fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", message}});
+            QVERIFY2(sent.value("ok").toBool(), qPrintable(text(sent)));
+        };
 
+        steered.hold("fetch");
         const auto reply = sendTurn(fixture, turnRequest(leader, "needs-approval", 2));
         QTRY_VERIFY(reply->has_value());
         QVERIFY2((*reply)->value("ok").toBool(), qPrintable(text(**reply)));
         QCOMPARE(fixture.count(leader, "user.message"), 2);
         // The turn is told what it runs on.
         QTRY_VERIFY(logText(fixture.claudeLog).contains("your checkout has origin/release/team"));
+        QTRY_VERIFY(steered.started("fetch"));
         QJsonArray pending;
         QTRY_VERIFY(
             (pending = fixture.host
@@ -1823,6 +1821,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(ref(checkout, "HEAD"), before);
         QVERIFY(!QFileInfo::exists(QDir(checkout).filePath("merged")));
 
+        send("The cart is merged.");
         const auto resolved = localOwnerRequest(
             fixture.host.get(),
             request("approval.resolve",
@@ -1836,6 +1835,20 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(QFileInfo::exists(QDir(checkout).filePath("merged")));
         QCOMPARE(executionOf(fixture, leader).worktreePath, checkout);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 3, 20000);
+
+        // A message that starts a turn itself waits for a fetch that is recent enough.
+        commitFile(publisher, "checkout", "checkout");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        QTest::qWait(faifocode::daemon::team_git::preparationLastsMs + 500);
+        steered.hold("fetch");
+        send("The checkout is merged.");
+        QTRY_VERIFY(steered.started("fetch"));
+        QTest::qWait(500);
+        QCOMPARE(fixture.count(leader, "user.message"), 3);
+        steered.release("fetch");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 4, 20000);
+        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 4, 20000);
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
         QVERIFY(!steered.overlapped());
 #endif
