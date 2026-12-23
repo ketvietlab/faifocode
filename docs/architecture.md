@@ -167,7 +167,13 @@ Qt application shell
   - `commandBlock(id)`: a command with the text of its output as it was printed, read when asked for.
     `outputIsComplete` is false when its start left the scrollback. `TerminalPanel::setCommandActions`
     and `TerminalView::setCommandActions` let a host add items to a command's menu; each gets that
-    block after the user chose it, and must treat it as untrusted text.
+    block after the user chose it, and must treat it as untrusted text. `command.directory` is what
+    the shell had reported when the command started; empty means it reported nothing, and it is never
+    guessed from where the shell was started.
+  - `TerminalView::selection()`: the selected text, with its command only when the whole selection is
+    inside that command's output. `setSelectionActions` on the panel or the view adds a host's items
+    for it to the context menu. FaifoCode Pro uses both for Send to Agent
+    ([Agent Workspace](agent-workspace.md#text-from-a-terminal)); Lite and FaifoTerm add nothing.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 

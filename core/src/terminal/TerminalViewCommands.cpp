@@ -161,6 +161,33 @@ void TerminalView::runCommandAction(const TerminalCommandAction& action, const q
         action.run(*block);
 }
 
+void TerminalView::setSelectionActions(const QList<TerminalSelectionAction>& actions) {
+    selectionActions_ = actions;
+}
+
+void TerminalView::runSelectionAction(const TerminalSelectionAction& action) {
+    if (const std::optional<TerminalSelection> selected = selection(); selected && action.run)
+        action.run(*selected);
+}
+
+std::optional<TerminalSelection> TerminalView::selection() const {
+    TerminalSelection selected{selectedText(), std::nullopt};
+    if (selected.text.trimmed().isEmpty())
+        return std::nullopt;
+    const auto [first, last] = std::minmax(selectionAnchor_, selectionHead_, positionLess);
+    for (const TerminalCommand& command : session_.commandsInRows(first.row, last.row)) {
+        const bool startsInside = first.row >= command.outputRow;
+        // The next prompt can share the last row of output.
+        const bool endsInside =
+            last.row < command.outputEndRow - 1 ||
+            (last.row == command.outputEndRow - 1 &&
+             (command.outputEndColumn == 0 || last.column < command.outputEndColumn));
+        if (startsInside && endsInside)
+            selected.command = command;
+    }
+    return selected;
+}
+
 QColor TerminalView::commandColor(const TerminalCommand& command) const {
     if (command.isRunning())
         return cursorColor_;

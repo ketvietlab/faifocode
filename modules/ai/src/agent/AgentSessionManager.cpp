@@ -1524,6 +1524,7 @@ void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
     persistWorkspace(path);
     emit conversationsChanged(path, conversations(path));
     emit activityChanged();
+    emit conversationForgotten(path, target->id);
     emit conversationDeletionFinished(path, target->id, {});
 }
 
@@ -1603,8 +1604,10 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
             session->id = stored.value(QStringLiteral("id"), session->id).toString();
             session->path = path;
             session->threadId = stored.value(QStringLiteral("threadId")).toString();
-            if (deletedDaemonGenerations_.contains(session->threadId))
+            if (deletedDaemonGenerations_.contains(session->threadId)) {
+                emit conversationForgotten(path, session->id);
                 continue;
+            }
             session->title = stored.value(QStringLiteral("title"), session->title).toString();
             session->customTitle = stored.value(QStringLiteral("customTitle")).toBool();
             session->archived = stored.value(QStringLiteral("archived")).toBool();

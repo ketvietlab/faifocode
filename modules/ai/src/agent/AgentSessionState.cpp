@@ -401,6 +401,7 @@ void AgentSessionManager::failSession(const SessionPtr& session, const QString& 
     session->turnId.clear();
     session->cancelRequested = false;
     updateState(session, QStringLiteral("Error"), false);
+    emit submissionSettled(session->path, session->id, true);
     emit errorOccurred(error.isEmpty() ? QStringLiteral("Unknown Codex error") : error);
 }
 

@@ -52,7 +52,7 @@ std::optional<TerminalCommandLog::Position> TerminalCommandLog::input() const {
 }
 
 void TerminalCommandLog::outputStarted(const Position at, const QString& command,
-                                       const bool commandIsExact) {
+                                       const bool commandIsExact, const QString& directory) {
     if (running_) {
         // A second mark for the same command may be the one that names it.
         Record& last = records_.back();
@@ -70,6 +70,7 @@ void TerminalCommandLog::outputStarted(const Position at, const QString& command
     record.outputEndLine = at.line;
     record.command = command;
     record.commandIsExact = commandIsExact;
+    record.directory = directory;
     record.startedAt = QDateTime::currentDateTimeUtc();
     records_.push_back(std::move(record));
     if (records_.size() > maximumRecords)

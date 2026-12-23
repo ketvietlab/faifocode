@@ -17,6 +17,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolTip>
+#include <QUrl>
 #include <QtTest>
 
 #include <utility>
@@ -149,6 +150,9 @@ class TerminalCommandBlocksTest final : public QObject {
     void fillsTheSubmenuWhenItOpens();
     void contextMenuActsOnItsRow();
     void passesTheBlockToTheHost();
+    void namesTheDirectoryTheShellReported();
+    void selectionKnowsItsCommand();
+    void passesTheSelectionToTheHost();
     void placesTheCommandWithoutReturn();
     void placesLinesAsOnePaste();
     void neverRunsTheLinesOfACommand();
@@ -648,6 +652,100 @@ void TerminalCommandBlocksTest::passesTheBlockToTheHost() {
     QCOMPARE(views.size(), 2);
     for (const TerminalView* each : views)
         QCOMPARE(each->commandActions().size(), 1);
+    for (TerminalSession* each : panel.findChildren<TerminalSession*>())
+        each->stop();
+}
+
+void TerminalCommandBlocksTest::namesTheDirectoryTheShellReported() {
+    TerminalSession session;
+    session.start(QDir::tempPath());
+    session.stop();
+    const auto reported = [](const QString& path) {
+        return "\x1b]7;" + QUrl::fromLocalFile(path).toEncoded() + '\x07';
+    };
+    const QString first = QDir::tempPath();
+    const QString second = QDir::homePath();
+    // Nothing reported: never a guess from where the shell started.
+    session.feedOutput(block("one", "1\r\n"));
+    QCOMPARE(session.commands().constLast().directory, QString());
+    session.feedOutput(reported(first) + block("two", "2\r\n"));
+    const QString two = session.commands().constLast().directory;
+    QCOMPARE(QDir::cleanPath(two), QDir::cleanPath(first));
+    // `cd` changes where the next command starts, not where this one did.
+    session.feedOutput(started("cd", "cd") + reported(second) + ended(0));
+    QCOMPARE(session.commands().constLast().directory, two);
+    session.feedOutput(block("three", "3\r\n"));
+    QCOMPARE(QDir::cleanPath(session.commands().constLast().directory), QDir::cleanPath(second));
+    // The block carries it too.
+    const auto found = session.commandBlock(session.commands().constLast().id);
+    QVERIFY(found);
+    QCOMPARE(found->command.directory, session.commands().constLast().directory);
+}
+
+void TerminalCommandBlocksTest::selectionKnowsItsCommand() {
+    TerminalSession session;
+    TerminalView view(session);
+    view.resize(500, 260);
+    view.show();
+    QVERIFY(!view.selection());
+    // Rows: 0 "$ make", 1 "one", 2 "two", 3 "$ ls", 4 "three", 5 the prompt.
+    session.feedOutput(block("make", "one\r\ntwo\r\n", 2) + block("ls", "three\r\n") + prompt);
+    const int rowHeight = (view.viewport()->height() - 16) / session.rows();
+    const auto drag = [&](const int from, const int to) {
+        const QPoint start(9, 8 + rowHeight * from + rowHeight / 2);
+        const QPoint end(200, 8 + rowHeight * to + rowHeight / 2);
+        QTest::mousePress(view.viewport(), Qt::LeftButton, {}, start);
+        QTest::mouseMove(view.viewport(), end);
+        QTest::mouseRelease(view.viewport(), Qt::LeftButton, {}, end);
+        return view.selection();
+    };
+    const auto inside = drag(1, 1);
+    QVERIFY(inside);
+    QCOMPARE(inside->text.trimmed(), QStringLiteral("one"));
+    QVERIFY(inside->command);
+    QCOMPARE(inside->command->command, QStringLiteral("make"));
+    const auto whole = drag(1, 2);
+    QVERIFY(whole && whole->command);
+    // With the line of the command, or into the next one, it is only text.
+    const auto withCommand = drag(0, 1);
+    QVERIFY(withCommand);
+    QVERIFY(!withCommand->command);
+    const auto across = drag(2, 4);
+    QVERIFY(across);
+    QVERIFY(!across->command);
+    // Blank text is nothing to send.
+    QVERIFY(!drag(7, 8));
+}
+
+void TerminalCommandBlocksTest::passesTheSelectionToTheHost() {
+    TerminalPanel panel;
+    QList<TerminalSelection> received;
+    auto* view = panel.findChild<TerminalView*>();
+    auto* session = panel.findChild<TerminalSession*>();
+    QVERIFY(view != nullptr && session != nullptr);
+    QMenu plain;
+    addTerminalSelectionActions(&plain, *view);
+    QVERIFY(plain.isEmpty()); // A host that offers nothing shows nothing.
+    panel.setSelectionActions(
+        {{QStringLiteral("Explain"), [&received](const auto& each) { received.append(each); }}});
+    QMenu none;
+    addTerminalSelectionActions(&none, *view);
+    QCOMPARE(texts(none), QStringList{QStringLiteral("Explain -")});
+    session->feedOutput(block("make", "error\r\n", 2) + prompt);
+    view->selectCommandOutput(session->commands().constFirst().id);
+    QMenu menu;
+    addTerminalSelectionActions(&menu, *view);
+    QCOMPARE(texts(menu), QStringList{QStringLiteral("Explain")});
+    QVERIFY(received.isEmpty());
+    menu.actions().constFirst()->trigger();
+    QCOMPARE(received.size(), 1);
+    QCOMPARE(received.constFirst().text, QStringLiteral("error"));
+    QVERIFY(received.constFirst().command);
+    panel.findChild<QAbstractButton*>(QStringLiteral("newTerminalTab"))->click();
+    const auto views = panel.findChildren<TerminalView*>();
+    QCOMPARE(views.size(), 2);
+    for (const TerminalView* each : views)
+        QCOMPARE(each->selectionActions().size(), 1);
     for (TerminalSession* each : panel.findChildren<TerminalSession*>())
         each->stop();
 }

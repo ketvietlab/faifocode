@@ -108,6 +108,7 @@ TerminalPanel* MainWindow::ensureTerminal() {
     terminal_ = new TerminalPanel(mainSplit_);
     terminal_->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal_);
+    offerTerminalText(terminal_);
     mainSplit_->addWidget(terminal_);
     mainSplit_->setStretchFactor(mainSplit_->indexOf(workspaceSplit_), 1);
     mainSplit_->setStretchFactor(mainSplit_->indexOf(terminal_), 0);
@@ -179,6 +180,7 @@ TerminalPanel* MainWindow::openAgentTerminalTab() {
     terminal->setSingleSession(true);
     terminal->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal);
+    offerTerminalText(terminal);
     terminal->start(workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
     connect(terminal, &TerminalPanel::closeRequested, this, [this, terminal] {
         if (agentDetailTabs_ == nullptr) {
