@@ -40,6 +40,9 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
     connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setProgramTitle);
     connect(terminal_, &TerminalView::statusMessageRequested, this,
             &TerminalTab::statusMessageRequested);
+    connect(&session_, &TerminalSession::currentDirectoryChanged, this,
+            &TerminalTab::directoryChanged);
+    connect(&session_, &TerminalSession::commandFinished, this, [this] { emit commandFinished(); });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
         titleSource_.runningCommand.clear();
@@ -238,12 +241,6 @@ void TerminalTab::setTitleSettings(const TerminalTitleSettings& settings) {
     titleSettings_ = settings;
     readRunningCommand();
     refreshTitle();
-}
-
-QString TerminalTab::automaticTitle() const {
-    TerminalTitleSettings settings = titleSettings_;
-    settings.customTitle.clear();
-    return terminalTitle(settings, titleSource_);
 }
 
 // From the shell's marks, so it needs shell integration and never asks the system. The text is

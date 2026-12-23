@@ -6,7 +6,10 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
 #include "terminal_app/SecureKeyboardEntry.h"
+#include "terminal_app/TabLabel.h"
+#include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
+#include "terminal_app/WorktreeMenu.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/settings/ProfilesWindow.h"
 #include "ui/MessageDialog.h"
@@ -16,11 +19,14 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QClipboard>
+#include <QDir>
 #include <QFileDialog>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSettings>
+#include <QTabBar>
 #include <QTabWidget>
 
 #include <tuple>
@@ -28,9 +34,6 @@
 
 namespace faifocode {
 namespace {
-
-// A menu reads & as the mark of an access key.
-QString menuText(QString name) { return name.replace(QLatin1Char('&'), QStringLiteral("&&")); }
 
 // The Settings window has no menu bar of its own, so macOS keeps a terminal window's while it is
 // active. Command+W then closes Settings, not a tab behind it.
@@ -73,7 +76,7 @@ void TerminalWindow::createMenus() {
         const auto showDefault = [action, title] {
             action->setText(
                 QStringLiteral("%1 with Default Profile (%2)")
-                    .arg(title, menuText(TerminalProfileStore::shared().defaultProfile().name)));
+                    .arg(title, menuEscaped(TerminalProfileStore::shared().defaultProfile().name)));
         };
         showDefault();
         connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, action,
@@ -89,6 +92,7 @@ void TerminalWindow::createMenus() {
     addOpenMenu(QStringLiteral("New Tab"), QStringLiteral("newTab"),
                 QKeySequence(QStringLiteral("Ctrl+T")),
                 [this](const QString& profileId) { openTab(profileId); });
+    addWorktreeMenu(fileMenu, QStringLiteral("newWorktreeTabMenu"));
     add(fileMenu, QStringLiteral("Open Folder in New Tab…"), QKeySequence(QStringLiteral("Ctrl+O")),
         [this] {
             const QString path = QFileDialog::getExistingDirectory(
@@ -253,6 +257,7 @@ void TerminalWindow::createMenus() {
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    helpMenu->setObjectName(QStringLiteral("helpMenu")); // The Window menu goes before it.
     if (secureEntry_ != nullptr) {
         QAction* secureHelp = helpMenu->addAction(QStringLiteral("About Secure Keyboard Entry"));
         secureHelp->setObjectName(QStringLiteral("terminalSecureKeyboardEntryHelp"));
@@ -268,6 +273,47 @@ void TerminalWindow::createMenus() {
             QStringLiteral("FaifoTerm %1\n\nA lightweight native terminal for macOS.\n\n"
                            "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
                 .arg(QCoreApplication::applicationVersion()));
+    });
+}
+
+void TerminalWindow::addWorktreeMenu(QMenu* parent, const QString& name) {
+    auto* menu = new WorktreeMenu(
+        TabLocations::sharedReader(),
+        [this] { return locations_->directory(tabs_->currentWidget()); }, parent);
+    menu->setObjectName(name);
+    parent->addMenu(menu);
+    connect(menu, &WorktreeMenu::worktreeChosen, this,
+            [this](const QString& path) { addTab(path); });
+}
+
+void TerminalWindow::createTabMenu() {
+    auto* menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("tabMenu"));
+    addWorktreeMenu(menu, QStringLiteral("tabWorktreeMenu"));
+    menu->addSeparator();
+    const auto directory = [this] { return locations_->directory(tabs_->currentWidget()); };
+    QAction* copy = menu->addAction(QStringLiteral("Copy Path"), this, [directory] {
+        QApplication::clipboard()->setText(QDir::toNativeSeparators(directory()));
+    });
+    QAction* reveal =
+        menu->addAction(revealActionText(), this, [directory] { revealFolder(directory()); });
+    connect(menu, &QMenu::aboutToShow, this, [copy, reveal, directory] {
+        const bool known = !directory().isEmpty();
+        copy->setEnabled(known);
+        reveal->setEnabled(known);
+    });
+    menu->addSeparator();
+    menu->addAction(QStringLiteral("Close Tab"), this, [this] { closeTab(tabs_->currentIndex()); });
+
+    QTabBar* bar = tabs_->tabBar();
+    bar->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(bar, &QWidget::customContextMenuRequested, this, [this, bar, menu](const QPoint& at) {
+        // The menu acts on the tab under the pointer, so that tab comes to the front first.
+        const int index = bar->tabAt(at);
+        if (index < 0)
+            return;
+        tabs_->setCurrentIndex(index);
+        menu->popup(bar->mapToGlobal(at));
     });
 }
 
@@ -321,7 +367,7 @@ void TerminalWindow::listProfiles(QMenu* menu, const bool markCurrent,
         const TerminalTab* tab = markCurrent ? currentTab() : nullptr;
         const QString current = tab == nullptr ? QString() : store.profile(tab->profileId()).id;
         for (const TerminalProfile& profile : store.profiles()) {
-            QAction* action = menu->addAction(menuText(profile.name));
+            QAction* action = menu->addAction(menuEscaped(profile.name));
             action->setData(profile.id);
             group->addAction(action);
             action->setCheckable(markCurrent);
