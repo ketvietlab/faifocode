@@ -764,7 +764,8 @@ faifocode_add_daemon_test(faifocode_daemon_push_signal_tests PushSignalsTest.cpp
 # faifocode_peer_link alone, without the session host: offerer against answerer over loopback.
 qt_add_executable(faifocode_peer_link_tests PeerLinkTest.cpp)
 faifocode_enable_warnings(faifocode_peer_link_tests)
-target_link_libraries(faifocode_peer_link_tests PRIVATE Qt6::Test faifocode_peer_link)
+target_link_libraries(faifocode_peer_link_tests
+    PRIVATE Qt6::Test faifocode_peer_link OpenSSL::Crypto)
 add_test(NAME faifocode_peer_link_tests COMMAND faifocode_peer_link_tests)
 set_tests_properties(faifocode_peer_link_tests PROPERTIES TIMEOUT 90)
 # The desktop's runner peer links: fakes for every port, then the runner's connector against

@@ -76,8 +76,8 @@ https://github.com/neovim/libvterm/blob/v0.3.3/LICENSE
 `cb523763255f241442da1fbdd72c498f33a54b35` (MPL-2.0, the upstream zero-tiebreaker
 fix), usrsctp `fec583d54493f879d2ae44a743423bf8a04371ab` (BSD-3-Clause) and
 plog `94899e0b926ac1b0f4750bfbd495167b4a6ae9ef` (MIT). They are statically linked
-into the daemon. libdatachannel carries one local change, published as
-`cmake/patches/libdatachannel-dtls-mtu-before-receive.patch` (MPL-2.0 like the file it
+into the daemon. libdatachannel carries a local patch, published as
+`cmake/patches/libdatachannel-dtls-transport.patch` (MPL-2.0 like the file it
 changes); the other upstream sources are unmodified. Media, SRTP, upstream
 WebSockets, examples and tests are disabled. Qt still owns the hosted service socket.
 OpenSSL Crypto and SSL are dynamic SDK dependencies (Apache-2.0 for supported

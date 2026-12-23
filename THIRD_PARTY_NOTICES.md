@@ -34,9 +34,9 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | plog | `94899e0b926ac1b0f4750bfbd495167b4a6ae9ef` | `plog-MIT.txt` |
 | OpenSSL | Build SDK version (3 or later) | `OpenSSL-Apache-2.0.txt` |
 
-WebRTC dependency source corresponding to these binaries is unmodified except for one
-libdatachannel change, published in this repository as
-`cmake/patches/libdatachannel-dtls-mtu-before-receive.patch` (MPL 2.0). The upstream source
+WebRTC dependency source corresponding to these binaries is unmodified except for a
+local libdatachannel patch, published in this repository as
+`cmake/patches/libdatachannel-dtls-transport.patch` (MPL 2.0). The upstream source
 is available at
 https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd,
 https://github.com/paullouisageneau/libjuice/tree/cb523763255f241442da1fbdd72c498f33a54b35,

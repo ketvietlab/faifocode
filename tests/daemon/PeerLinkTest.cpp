@@ -11,9 +11,12 @@
 #include <QSignalSpy>
 #include <QtEndian>
 #include <QtTest>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <openssl/err.h>
+#include <openssl/sslerr.h>
 #include <rtc/rtc.hpp>
 #include <set>
 #include <thread>
@@ -459,6 +462,32 @@ class PeerLinkTest final : public QObject {
         std::lock_guard lock(mutex);
         QCOMPARE(listenedFirst, 0);
         QCOMPARE(mtuFirst, 2); // both transports were seen
+    }
+
+    // Pool threads serve every connection, so an error one leaves in OpenSSL's per-thread queue
+    // meets the next SSL_read on that thread; closing a link during its handshake leaves one
+    // (cmake/patches). Here one is planted on the reading thread just before every such read.
+    void aStaleOpenSslErrorDoesNotCloseALink() {
+        std::atomic<int> planted = 0;
+        rtc::InitLogger(rtc::LogLevel::Verbose, [&](rtc::LogLevel, const std::string& message) {
+            if (message.find("DTLS reading") == std::string::npos)
+                return;
+            ERR_raise(ERR_LIB_SSL, SSL_R_SHUTDOWN_WHILE_IN_INIT);
+            ++planted;
+        });
+        const auto silence = qScopeGuard(
+            [] { rtc::InitLogger(rtc::LogLevel::None, [](rtc::LogLevel, const std::string&) {}); });
+        Pair pair;
+        QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
+        QSignalSpy offererClosed(&pair.offerer, &PeerLink::closed);
+        QSignalSpy answererClosed(&pair.answerer, &PeerLink::closed);
+        QVERIFY(pair.offerer.offer({}));
+        const auto closed = [&] { return offererClosed.count() + answererClosed.count(); };
+        QTRY_VERIFY_WITH_TIMEOUT(
+            closed() > 0 || (offererOpened.count() == 1 && answererOpened.count() == 1), 10'000);
+        QCOMPARE(closed(), 0);
+        QVERIFY(planted.load() >= 2); // both transports read with an error waiting
     }
 };
 
