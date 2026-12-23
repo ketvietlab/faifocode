@@ -60,6 +60,9 @@ grep -hE '^(FAIL!|Totals)' "$OUT"/part-*.log
 echo "Logs: $OUT"
 ```
 
+Tried on a busy Mac, the parts took 383, 161 and 130 seconds, so the whole program finished in
+under 7 minutes instead of about 11, with no false failure.
+
 The run passes when all three parts report `exit 0` and there are three `Totals` lines. A
 missing `Totals` line means that part crashed or was stopped.
 
