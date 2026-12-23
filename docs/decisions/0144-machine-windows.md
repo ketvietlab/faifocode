@@ -210,6 +210,10 @@ again, never the content.
 - **Read, then watched.** A tab or folder opened later is read first. The daemon keeps
   what the entry looked like at that read and compares it when the watch arrives, so
   no delay between the two hides a change.
+- **Links.** The window names a path that may pass through a link, and it does not ask
+  again when that link gets another target. The daemon therefore also watches the
+  folder that holds each such link, follows the new target and reports the entry. A
+  target outside the checkouts is reported once and not watched.
 - **No loop.** Reading does not write: `git status` runs with optional locks
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.

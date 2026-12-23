@@ -2,6 +2,7 @@
 
 #include "core/PathLinks.h"
 #include "workspace/DirectoryWatcher.h"
+#include "workspace/LinksOnPath.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -102,26 +103,23 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
     }
     access_ = OwnerWorkspaceFiles(roots);
     // An entry outside the checkouts, or one that is gone, is left out: the rest still counts.
-    const auto previousShown = std::exchange(shown_, {});
-    const auto previousFiles = std::exchange(files_, {});
-    fileDirectories_.clear();
+    const auto previousShown = shown_;
+    const auto previousFiles = files_;
+    requestedDirectories_.clear();
+    requestedFiles_.clear();
+    for (const auto& value : directories)
+        requestedDirectories_.append(value.toString());
+    for (const auto& value : files)
+        requestedFiles_.append(value.toString());
+    resolveShown();
     // Entries this request adds. Their folder may be watched already for something else.
     QSet<QString> fresh;
-    for (const auto& value : directories)
-        if (const auto path = access_.resolvedInside(value.toString()); !path.isEmpty()) {
-            shown_[path].insert(value.toString());
-            if (!previousShown.value(path).contains(value.toString()))
-                fresh.insert(value.toString());
-        }
-    for (const auto& value : files)
-        // A file is watched through its folder, which has to be inside as well.
-        if (const auto path = access_.resolvedInside(value.toString());
-            !path.isEmpty() && !access_.resolvedInside(parentOf(path)).isEmpty()) {
-            files_[path].insert(value.toString());
-            fileDirectories_.insert(parentOf(path));
-            if (!previousFiles.value(path).contains(value.toString()))
-                fresh.insert(value.toString());
-        }
+    const auto addFresh = [&fresh](const auto& entries, const auto& previous) {
+        for (auto it = entries.cbegin(); it != entries.cend(); ++it)
+            fresh.unite(it.value() - previous.value(it.key()));
+    };
+    addFresh(shown_, previousShown);
+    addFresh(files_, previousFiles);
 
     QString root;
     if (payload.value("git").toBool()) {
@@ -137,7 +135,7 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         root_ = root;
     }
     if (!watcher_) {
-        if (shown_.isEmpty() && files_.isEmpty() && root_.isEmpty())
+        if (shown_.isEmpty() && files_.isEmpty() && linkDirectories_.isEmpty() && root_.isEmpty())
             return {{"ok", true}, {"directories", 0}, {"files", 0}, {"git", false}};
         watcher_ = DirectoryWatcher::create();
         connect(watcher_.get(), &DirectoryWatcher::changed, this, &OwnerWorkspaceWatch::changed);
@@ -162,12 +160,69 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
             {"git", !root_.isEmpty()}};
 }
 
-void OwnerWorkspaceWatch::clear() {
-    clearGit();
-    root_.clear();
+void OwnerWorkspaceWatch::resolveShown() {
     shown_.clear();
     files_.clear();
     fileDirectories_.clear();
+    linkedEntries_.clear();
+    links_.clear();
+    linkDirectories_.clear();
+    relink_ = false;
+    const auto resolve = [this](const QString& entry) {
+        const auto path = access_.resolvedInside(entry);
+        if (path == entry && QFileInfo::exists(entry))
+            return path;
+        for (const auto& link : linksOnPath(entry)) {
+            // What is above the checkouts is not watched.
+            const auto directory = parentOf(link);
+            if (access_.resolvedInside(directory).isEmpty())
+                continue;
+            linkedEntries_.insert(entry, path);
+            links_.insert(link);
+            linkDirectories_.insert(directory);
+        }
+        return path;
+    };
+    for (const auto& entry : std::as_const(requestedDirectories_))
+        if (const auto path = resolve(entry); !path.isEmpty())
+            shown_[path].insert(entry);
+    for (const auto& entry : std::as_const(requestedFiles_))
+        // A file is watched through its folder, which has to be inside as well.
+        if (const auto path = resolve(entry);
+            !path.isEmpty() && !access_.resolvedInside(parentOf(path)).isEmpty()) {
+            files_[path].insert(entry);
+            fileDirectories_.insert(parentOf(path));
+        }
+}
+
+bool OwnerWorkspaceWatch::linksMoved() const {
+    for (auto it = linkedEntries_.cbegin(); it != linkedEntries_.cend(); ++it)
+        if (access_.resolvedInside(it.key()) != it.value())
+            return true;
+    return false;
+}
+
+void OwnerWorkspaceWatch::followLinks() {
+    const auto previousShown = shown_;
+    const auto previousFiles = files_;
+    resolveShown();
+    // One that leads out of the checkouts now is reported too: the window shows what was there.
+    const auto collect = [](const auto& before, const auto& now, QSet<QString>& changed) {
+        for (auto it = before.cbegin(); it != before.cend(); ++it)
+            changed.unite(it.value() - now.value(it.key()));
+        for (auto it = now.cbegin(); it != now.cend(); ++it)
+            changed.unite(it.value() - before.value(it.key()));
+    };
+    collect(previousShown, shown_, changedDirectories_);
+    collect(previousFiles, files_, changedFiles_);
+}
+
+void OwnerWorkspaceWatch::clear() {
+    clearGit();
+    root_.clear();
+    requestedDirectories_.clear();
+    requestedFiles_.clear();
+    resolveShown();
     changedDirectories_.clear();
     changedFiles_.clear();
     flushTimer_.stop();
@@ -192,7 +247,7 @@ void OwnerWorkspaceWatch::clearGit() {
 }
 
 bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
-    QSet<QString> needed = fileDirectories_;
+    QSet<QString> needed = fileDirectories_ + linkDirectories_;
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         needed.insert(it.key());
     QSet<QString> added;
@@ -243,7 +298,9 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
             for (const auto& path : it.value())
                 if (!fresh.contains(path))
                     changedFiles_.insert(path);
-    if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
+    // A link may have been replaced before its folder was watched.
+    relink_ = relink_ || linksMoved();
+    if (relink_ || !changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
         schedule();
     return true;
 }
@@ -350,6 +407,11 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
                                   const bool isDirectory) {
     const QString path = directory + '/' + name;
     bool relevant = false;
+    if (listing &&
+        (name.isEmpty() ? linkDirectories_.contains(directory) : links_.contains(path))) {
+        relink_ = true;
+        relevant = true;
+    }
     if (listing) {
         if (const auto found = shown_.constFind(directory); found != shown_.cend()) {
             changedDirectories_.unite(*found);
@@ -390,6 +452,8 @@ void OwnerWorkspaceWatch::changed(const QString& directory, const QString& name,
 }
 
 void OwnerWorkspaceWatch::lost(const QString& directory) {
+    relink_ = relink_ || std::any_of(linkDirectories_.cbegin(), linkDirectories_.cend(),
+                                     [&](const auto& path) { return inside(path, directory); });
     for (auto it = shown_.cbegin(); it != shown_.cend(); ++it)
         if (inside(it.key(), directory))
             changedDirectories_.unite(it.value());
@@ -409,6 +473,7 @@ void OwnerWorkspaceWatch::everythingChanged() {
     for (const auto& paths : std::as_const(files_))
         changedFiles_.unite(paths);
     gitChanged_ = !root_.isEmpty();
+    relink_ = !links_.isEmpty();
     // Also while a scan runs: it may have passed a folder before the change that was missed.
     rescan_ = gitState_ == GitState::Watching || gitState_ == GitState::Scanning;
     schedule();
@@ -427,6 +492,8 @@ void OwnerWorkspaceWatch::flush() {
         schedule();
         return;
     }
+    if (relink_)
+        followLinks();
     // Folders that were removed and made again, as a branch switch does.
     if (watcher_ && !arm()) {
         const QString root = root_;
@@ -441,6 +508,8 @@ void OwnerWorkspaceWatch::flush() {
     // arm() may have scheduled what this flush now sends.
     flushTimer_.stop();
     waiting_.invalidate();
+    if (relink_)
+        schedule();
     // One scan at a time; scanned() comes back here when more changed meanwhile.
     if (rescan_ && !scanning_ && gitState_ == GitState::Watching)
         scan();

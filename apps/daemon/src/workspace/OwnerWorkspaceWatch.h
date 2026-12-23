@@ -72,6 +72,12 @@ class OwnerWorkspaceWatch final : public QObject {
     [[nodiscard]] QJsonObject watch(const QJsonObject& payload, const QStringList& roots);
     void clear();
     void clearGit();
+    // Finds what the entries of the last request lead to now.
+    void resolveShown();
+    // Whether an entry that passes through a link leads elsewhere than resolveShown() found.
+    [[nodiscard]] bool linksMoved() const;
+    // Resolves the entries again and reports those that lead elsewhere since.
+    void followLinks();
     // Watches the wanted directories that are not watched yet and drops the others. What they
     // hold is reported as changed, except the `fresh` entries of a request. False when the limit
     // was reached for what the window shows.
@@ -99,6 +105,15 @@ class OwnerWorkspaceWatch final : public QObject {
     QHash<QString, QSet<QString>> shown_;
     QHash<QString, QSet<QString>> files_;
     QSet<QString> fileDirectories_;
+    // The entries of the last request, as the window named them.
+    QStringList requestedDirectories_;
+    QStringList requestedFiles_;
+    // Those that pass through a link, with what they led to; empty when that is outside. Replacing
+    // the link changes nothing in the folder it led to, so the folders holding links are watched.
+    QHash<QString, QString> linkedEntries_;
+    QSet<QString> links_;
+    QSet<QString> linkDirectories_;
+    bool relink_{false};
     // State of the entries read and not watched yet, by the path the window used.
     QHash<QString, QByteArray> readStates_;
 
