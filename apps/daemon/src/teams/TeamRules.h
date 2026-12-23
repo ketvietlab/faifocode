@@ -70,6 +70,9 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
 // T-40: a team's review rounds (1 or 2) and review place ("board" or "pull_request").
 [[nodiscard]] std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds);
 [[nodiscard]] std::optional<TeamError> validReviewPlace(const QJsonValue& value, QString* place);
+// Whether a developer closes a pass with only minor findings: true or false, nothing else.
+[[nodiscard]] std::optional<TeamError> validDeveloperFixesMinor(const QJsonValue& value,
+                                                                bool* allowed);
 // T-1: a team's context reset policy (context_reset::taskAndThreshold, threshold or never),
 // and its turn threshold: 0 (off) or a whole number from context_reset::minimumTurns to
 // maximumTurns.

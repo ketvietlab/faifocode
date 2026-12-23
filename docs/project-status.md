@@ -331,7 +331,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a folder of the same repository joins as a developer.
   `DaemonClient::teamEventReceived` carries `team.changed` and `team.removed` to the
   desktop's `TeamDirectory`.
-  Dialogs (#465): New team sends one `team.create` with the name, goal, integration
+  Dialogs (#465): New team opens with a notice that is always shown and stops nothing: teams
+  are for enterprise-scale work, they can use a lot of time and tokens, and one conversation
+  suits a small or quick task (`TeamEnterpriseNotice`, 2026-12-23). It offers the same review
+  settings as Review…, with "Developers fix p2 findings without another pass" on by default
+  (`developer_fixes_minor`). New team sends one `team.create` with the name, goal, integration
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
