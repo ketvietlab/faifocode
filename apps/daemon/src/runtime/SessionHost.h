@@ -48,7 +48,8 @@ class ManagedTaskBridge;
 class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
-}
+struct LeaderCheckout;
+} // namespace team_git
 namespace runner::entry {
 class RemoteJobPort;
 }
@@ -294,6 +295,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString leaderCheckoutWarning;
         // Why the leader's checkout stayed behind integration while its turn runs there.
         QString leaderCheckoutUnsynced;
+        // Nothing in the checkout is in the way of that update: a later turn makes it.
+        bool leaderCheckoutUpdateWaits{false};
+        bool leaderCheckoutFollowsOrigin{false};
         QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
@@ -444,7 +448,19 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool teamDecisionOpen(const QString& sessionId, const QJsonObject& request) const;
     [[nodiscard]] QJsonObject answerTeamDecision(const Session& session, const QJsonObject& request,
                                                  const QString& choiceId);
+    // Empty when the leader's turn may start. `team_checkout_preparing` while Git works; the
+    // callers in leaderCheckoutWaiters_ get the outcome.
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    // One preparation and the scope it was asked for.
+    struct LeaderPreparation;
+    void runLeaderPreparation(const LeaderPreparation& preparation, bool checkoutExists);
+    void finishLeaderPreparation(const LeaderPreparation& preparation,
+                                 const team_git::LeaderCheckout& ready);
+    // Fetches the leader's integration branch in the background, also while its turn runs: only
+    // remote-tracking refs move, and the checkout follows once the leader is idle.
+    void fetchLeaderIntegration(const QString& sessionId);
+    void syncLeaderIntegration(const QString& sessionId);
+    [[nodiscard]] static bool leaderBusy(const Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
     // The branch the leader's turn runs on: a Planning round's, the open plan's, or its copy of
     // the integration branch.
@@ -1061,6 +1077,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     mutable QHash<QString, BranchNames> branchNames_;
     // One thread for what a team's own checks ask git, in the order they were asked.
     QThreadPool teamGit_;
+    // Apart from teamGit_, so a leader's turn waits for no other team's git and for no remote:
+    // the leaders' existing checkouts, and the fetches those follow. RepositoryWrite keeps two
+    // writing commands out of one repository.
+    QThreadPool leaderCheckouts_;
+    QThreadPool integrationFetches_;
+    QSet<QString> integrationFetchesRunning_;
     // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
     // large deletion does not block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;

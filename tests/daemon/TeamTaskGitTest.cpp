@@ -9,6 +9,7 @@
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TeamGit.h"
+#include "runtime/WorktreeAddition.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -86,20 +87,25 @@ struct MeetingGit final {
     QString notes;
     bool installed = false;
 
-    MeetingGit(const QString& directory, const QString& running) : notes(directory) {
+    // `fetches`: a fetch counts as well as an added worktree.
+    MeetingGit(const QString& directory, const QString& running, const bool fetches = false)
+        : notes(directory) {
         const QString real = QStandardPaths::findExecutable(QStringLiteral("git"));
         QFile script(directory + u'/' + fixtureName(QStringLiteral("git")));
         if (real.isEmpty() || !QDir().mkpath(directory) || !script.open(QIODevice::WriteOnly))
             return;
-        script.write("#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running=");
-        script.write(QJsonDocument(QJsonArray{real, directory, running}).toJson());
+        script.write(
+            "#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running,also=");
+        script.write(
+            QJsonDocument(QJsonArray{real, directory, running, fetches ? "fetch" : "worktree add"})
+                .toJson());
         script.write(R"PY(
 def git():
     return subprocess.call([real] + sys.argv[1:])
 def note(name, line):
     with open(os.path.join(notes, name), 'a') as log:
         log.write(line + '\n')
-if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]):
+if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]) and also not in sys.argv[1:]:
     sys.exit(git())
 note('added', 'add')
 mine = os.path.join(running, str(os.getpid()))
@@ -197,6 +203,63 @@ class TeamTaskGitTest final : public QObject {
 #endif
         team.repository = "relative";
         QVERIFY(!team_git::createWorktree(team, task).worktree.has_value());
+    }
+
+    // The leaders' checkouts, the background fetches and the team's other git run on different
+    // threads. A fetch and a worktree each hold the repository; another repository does not wait.
+    void gitWritesToARepositoryOneAtATime() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString repository = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-b", "main"});
+        git(repository, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"});
+        const QString origin = directory.filePath("origin.git");
+        git(repository, {"init", "--bare", origin});
+        git(repository, {"remote", "add", "origin", origin});
+        git(repository, {"push", "origin", "main"});
+        const QString other = directory.filePath("other");
+        QVERIFY(QDir().mkpath(other));
+        git(other, {"init", "-b", "main"});
+        Team team = standardTeam();
+        team.repository = repository;
+        team.integrationBranch = "main";
+        Task task;
+        task.id = "T-7";
+        task.branchType = "fix";
+        task.branchSlug = "checkout";
+
+        const QString running = directory.filePath("running");
+        QVERIFY(QDir().mkpath(running));
+        const MeetingGit meeting(directory.filePath("bin"), running, /*fetches=*/true);
+        QVERIFY(meeting.installed);
+        teams::WorktreeAnswer forTask;
+        team_git::LeaderCheckout forLeader;
+        auto fetched = team_git::IntegrationFetch::failed;
+        std::vector<std::thread> threads;
+        threads.emplace_back([&] { forTask = team_git::createWorktree(team, task); });
+        threads.emplace_back([&] { forLeader = team_git::prepareLeaderCheckout(team, {}); });
+        threads.emplace_back([&] { fetched = team_git::fetchIntegration(team); });
+        for (auto& thread : threads)
+            thread.join();
+        QVERIFY2(forTask.worktree.has_value(), qPrintable(forTask.error));
+        QVERIFY2(forLeader.error.isEmpty(), qPrintable(forLeader.error));
+        QCOMPARE(fetched, team_git::IntegrationFetch::fetched);
+        QCOMPARE(meeting.lines("added"), 4);
+        QCOMPARE(meeting.lines("met"), 0);
+
+        const RepositoryWrite held(repository);
+        const RepositoryWrite again(repository, 0);
+        QVERIFY(again.held());
+        bool inWorktree = true;
+        bool inOther = false;
+        std::thread([&] {
+            inWorktree = RepositoryWrite(forLeader.worktree, 0).held();
+            inOther = RepositoryWrite(other, 0).held();
+        }).join();
+        QVERIFY(!inWorktree);
+        QVERIFY(inOther);
     }
 
     // Git reads every registered worktree while it adds one, and fails on an entry another add

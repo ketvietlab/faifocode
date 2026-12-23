@@ -1,4 +1,5 @@
 #include "runtime/TeamGit.h"
+#include "runtime/WorktreeAddition.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -201,6 +202,7 @@ PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::pla
     QTemporaryDir scratch;
     if (!scratch.isValid())
         return failure(QStringLiteral("Could not create a temporary Planning Git index."));
+    const RepositoryWrite write(worktree);
     const auto git = [&](const QStringList& command, const QByteArray& data = {}) {
         return planningGit(worktree, scratch.path(), command, data);
     };
