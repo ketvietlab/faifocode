@@ -246,7 +246,8 @@ add_test(NAME faifocode_remote_ssh_daemon_integration_tests
 if(NOT WIN32)
     qt_add_executable(faifocode_ssh_fixture_tests SshFixtureTest.cpp)
     faifocode_enable_warnings(faifocode_ssh_fixture_tests)
-    target_include_directories(faifocode_ssh_fixture_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    target_include_directories(faifocode_ssh_fixture_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
     target_link_libraries(faifocode_ssh_fixture_tests PRIVATE Qt6::Test faifocode_remote_ssh)
     target_compile_definitions(faifocode_ssh_fixture_tests PRIVATE
         FAIFOCODE_TEST_CTEST="${CMAKE_CTEST_COMMAND}"
