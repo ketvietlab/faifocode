@@ -55,6 +55,7 @@
 #include <QPushButton>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -199,11 +200,15 @@ class MachineEndToEndTest final : public QObject {
         QFETCH(bool, dark);
         QVERIFY(QSettings().fileName().startsWith(settings_.path() + "/"));
         QVERIFY(!QSettings().contains(QStringLiteral("workspace/lastRoot")));
-        ThemeManager theme(*qApp);
+        // The selected theme is a file every running copy of these tests would share and follow.
+        ThemeManager theme(*qApp, nullptr, QDir(settings_.path()).filePath("color-schemes"));
         const auto restoreTheme = qScopeGuard([&] { theme.setMode(ThemeManager::Mode::Light); });
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
         bar.applyZoom(100);
+        // As the window does: the application's style sheet, applied again, takes the picker's
+        // height, and the theme's folder can report the selection above only later.
+        connect(&theme, &ThemeManager::themeChanged, &bar, [&bar] { bar.applyZoom(100); });
         bar.resize(ActivityBar::kWidth, 760);
         bar.show();
         QCOMPARE(bar.width(), ActivityBar::kWidth);
@@ -693,9 +698,6 @@ class MachineEndToEndTest final : public QObject {
                      ->write(scratch + "/large.bin",
                              QByteArray(machineFiles->maximumFileBytes() + 1, 'x'), {}, true)
                      .ok);
-        auto* refresh = files->findChild<QAbstractButton*>(QStringLiteral("refreshExplorer"));
-        QVERIFY(refresh != nullptr);
-        refresh->click();
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("scratch").isValid(), patience);
 
         auto* gitService = remote->findChild<GitService*>();
@@ -726,6 +728,118 @@ class MachineEndToEndTest final : public QObject {
         gitService->commitStaged(QStringLiteral("Save machine notes"));
         QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 2, patience);
         QVERIFY2(mutations.last().at(1).toBool(), qPrintable(mutations.last().at(2).toString()));
+
+        // A shell on the machine changes the worktree; the window follows without Refresh.
+        const auto shellWrite = [&worktree](const QString& name, const QByteArray& bytes) {
+            QFile file(worktree + '/' + name);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        const auto changed = [gitService](const QString& name) {
+            const auto entries = gitService->snapshot().files;
+            return std::any_of(entries.cbegin(), entries.cend(),
+                               [&name](const auto& entry) { return entry.path == name; });
+        };
+        QVERIFY(shellWrite("draft.md", "draft\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("draft.md").isValid(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("draft.md"), patience);
+        emit tree->clicked(fileRow("draft.md"));
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("draft.md") != nullptr, patience);
+        editorFor("draft.md")->replaceAllText("not saved yet\n");
+        tree->setCurrentIndex(fileRow("notes.md"));
+        QVERIFY(shellWrite("notes.md", "three\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(editorFor("notes.md")->text(), QByteArray("three\n"), patience);
+        QVERIFY(!editorFor("notes.md")->document().isModified());
+        QTRY_VERIFY_WITH_TIMEOUT(changed("notes.md"), patience);
+        QVERIFY(shellWrite("draft.md", "from the shell\n"));
+        QVERIFY(QFile::rename(worktree + "/scratch", worktree + "/moved"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("moved").isValid() && !fileRow("scratch").isValid(),
+                                 patience);
+        QCOMPARE(editorFor("draft.md")->text(), QByteArray("not saved yet\n"));
+        QVERIFY(editorFor("draft.md")->document().isModified());
+        QCOMPARE(tree->currentIndex().data().toString(), QStringLiteral("notes.md"));
+        QVERIFY(QDir(worktree + "/moved").removeRecursively());
+        QTRY_VERIFY_WITH_TIMEOUT(!fileRow("moved").isValid(), patience);
+
+        QCOMPARE(repositoryGit({"add", "."}), 0);
+        QCOMPARE(repositoryGit({"commit", "-qm", "From a shell"}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(gitService->snapshot().files.isEmpty(), patience);
+        QCOMPARE(repositoryGit({"switch", "-qc", "shell-topic"}), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(gitService->snapshot().branch, QStringLiteral("shell-topic"),
+                                  patience);
+
+        // Once nothing changes, the window's own reads do not start another refresh.
+        QTest::qWait(2'000);
+        QSignalSpy refreshes(gitService, &GitService::snapshotChanged);
+        QTest::qWait(3'000);
+        QCOMPARE(refreshes.size(), 0);
+
+        // The same file open in Agent Workspace too: both tabs follow the machine, and a tab
+        // with unsaved text keeps it.
+        const auto notesTabs = [&remote] {
+            QList<EditorWidget*> editors;
+            for (auto* editor : remote->findChildren<EditorWidget*>())
+                if (QFileInfo(editor->document().filePath()).fileName() == "notes.md")
+                    editors.append(editor);
+            return editors;
+        };
+        const auto notesRead = [&notesTabs](const QByteArray& text) {
+            const auto editors = notesTabs();
+            return std::all_of(editors.cbegin(), editors.cend(),
+                               [&text](const auto* editor) { return editor->text() == text; });
+        };
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
+        remote->openFile(worktree + "/notes.md");
+        QTRY_COMPARE_WITH_TIMEOUT(notesTabs().size(), 2, patience);
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QTRY_VERIFY_WITH_TIMEOUT(files->isVisible(), patience);
+        QVERIFY(shellWrite("notes.md", "in both tabs\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(notesRead("in both tabs\n"), patience);
+        auto* edited = notesTabs().last();
+        auto* clean = notesTabs().first();
+        edited->replaceAllText("mine\n");
+        QVERIFY(shellWrite("notes.md", "in the clean tab\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(clean->text(), QByteArray("in the clean tab\n"), patience);
+        QCOMPARE(edited->text(), QByteArray("mine\n"));
+        QVERIFY(edited->document().isModified());
+        QVERIFY(edited->reloadFromDisk().ok);
+        QTest::qWait(2'000);
+
+        // What changed while the connection was away is read once it is back, and the window
+        // keeps following after that.
+        daemon.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() != State::Connected, patience);
+        QVERIFY(shellWrite("notes.md", "four\n"));
+        QVERIFY(shellWrite("while-away.txt", "\n"));
+        // However long connecting takes, these count as written just before it.
+        QCOMPARE(
+            QProcess::execute(
+                "touch", {"-t", QDateTime::currentDateTime().addDays(2).toString("yyyyMMddHHmm"),
+                          worktree + "/notes.md", worktree}),
+            0);
+        QSignalSpy reads(machineFiles, SIGNAL(fileUsed()));
+        QSignalSpy listings(tree->model(), SIGNAL(directoryLoaded(QString)));
+        QVERIFY(reads.isValid() && listings.isValid());
+        QVERIFY(daemon.start());
+        QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() == State::Connected, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("while-away.txt").isValid(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(notesRead("four\n"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("while-away.txt"), patience);
+        // Each tab without unsaved text and each listed folder was read once, not once for the
+        // new connection and again for the recent change.
+        QTest::qWait(3'000);
+        QCOMPARE(reads.size(), 2);
+        QStringList folders;
+        for (const auto& listing : std::as_const(listings))
+            folders.append(listing.at(0).toString());
+        QCOMPARE(folders.count(files->rootPath()), 1);
+        QCOMPARE(QSet<QString>(folders.cbegin(), folders.cend()).size(), folders.size());
+        QCOMPARE(editorFor("draft.md")->text(), QByteArray("not saved yet\n"));
+        QVERIFY(shellWrite("after.txt", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("after.txt").isValid(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(changed("after.txt"), patience);
+        // The tab's unsaved text would ask when the window closes.
+        QVERIFY(editorFor("draft.md")->reloadFromDisk().ok);
 
         emit remoteBar->modeRequested(ActivityBar::Mode::SourceControl);
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
@@ -771,17 +885,24 @@ class MachineEndToEndTest final : public QObject {
                     return entry.revision;
             return QString{};
         };
+        // Replaced in one step: the window refreshes on its own, and a status read between
+        // emptying the file and writing it would show a version that is gone a moment later.
         const auto editNotes = [&notesPath](const QByteArray& text) {
-            QFile notes(notesPath);
-            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size();
+            QSaveFile notes(notesPath);
+            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size() &&
+                   notes.commit();
         };
         const auto readNotes = [&notesPath] {
             QFile notes(notesPath);
             return notes.open(QIODevice::ReadOnly) ? notes.readAll() : QByteArray{};
         };
+        // notes.md is listed as changed already, so each edit is waited for by its own revision.
+        const QString earlierRevision = shownRevision("notes.md");
         QVERIFY(editNotes("discard me\n"));
         gitService->refresh();
-        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty() &&
+                                     shownRevision("notes.md") != earlierRevision,
+                                 patience);
         const QString staleRevision = shownRevision("notes.md");
         QTest::qWait(20);
         QVERIFY(editNotes("newer edit\n"));
@@ -797,7 +918,7 @@ class MachineEndToEndTest final : public QObject {
         emit changes->discardRequested(notesPath, shownRevision("notes.md"));
         QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
         QVERIFY2(mutations.first().at(1).toBool(), qPrintable(mutations.first().at(2).toString()));
-        QCOMPARE(readNotes(), QByteArray("two\n"));
+        QCOMPARE(readNotes(), QByteArray("three\n"));
 
         // Search runs on the machine: its ignore rules hold, and a tab's unsaved text counts
         // instead of the file.
@@ -837,6 +958,16 @@ class MachineEndToEndTest final : public QObject {
                                        "found/large.txt", "notes.md"}));
         QCOMPARE(search->resultMatchCount(), 6);
         screenshot(remote, "ssh-machine-search");
+        // notes.md is open in two tabs. The one with unsaved text counts, whichever it is.
+        QCOMPARE(notesTabs().size(), 2);
+        auto* otherNotes =
+            notesTabs().first() == notesEditor ? notesTabs().last() : notesTabs().first();
+        QVERIFY(notesEditor->reloadFromDisk().ok);
+        otherNotes->replaceAllText("needle in the other tab\n");
+        QVERIFY(lookFor({.query = "needle", .includePatterns = "notes.md"}));
+        QCOMPARE(names(), QStringList{"notes.md"});
+        QVERIFY(otherNotes->reloadFromDisk().ok);
+        notesEditor->replaceAllText("needle in a tab\n");
         QVERIFY(lookFor({.query = "needle",
                          .matchCase = true,
                          .wholeWord = true,
@@ -935,6 +1066,48 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(editorFor("a.txt")->text(), QByteArray("one\nsome pin here\n"));
         QVERIFY(readHere("found/large.txt").startsWith("needle\n"));
         QTRY_VERIFY_WITH_TIMEOUT(!search->isSearching(), patience);
+        // With notes.md in two tabs, Replace All changes the tab that was searched. The text of
+        // the other tab stays, whichever of them has unsaved text, and so does the file.
+        const QByteArray savedNotes = readNotes();
+        const auto replaceNotes = [&] {
+            if (!lookFor({.query = "needle", .includePatterns = "notes.md"}) ||
+                names() != QStringList{"notes.md"})
+                return false;
+            dialogs.clear();
+            answers.start(50);
+            emit search->replaceAllRequested();
+            answers.stop();
+            return dialogs.size() == 1 &&
+                   QTest::qWaitFor([search] { return !search->isSearching(); }, patience);
+        };
+        for (auto [unsaved, clean] :
+             {std::pair{notesEditor, otherNotes}, std::pair{otherNotes, notesEditor}}) {
+            QVERIFY(clean->reloadFromDisk().ok);
+            unsaved->replaceAllText("needle, unsaved\n");
+            QVERIFY(replaceNotes());
+            QCOMPARE(unsaved->text(), QByteArray("pin, unsaved\n"));
+            QCOMPARE(clean->text(), savedNotes);
+            QVERIFY(!clean->document().isModified());
+            QCOMPARE(readNotes(), savedNotes);
+        }
+        // Both tabs have unsaved text, and it differs: only one is changed, the one searched.
+        for (const bool swapped : {false, true}) {
+            auto* once = swapped ? otherNotes : notesEditor;
+            auto* twice = swapped ? notesEditor : otherNotes;
+            once->replaceAllText("needle once\n");
+            twice->replaceAllText("needle needle twice\n");
+            QVERIFY(replaceNotes());
+            const bool changedOnce = once->text() == "pin once\n";
+            QCOMPARE(once->text(), QByteArray(changedOnce ? "pin once\n" : "needle once\n"));
+            QCOMPARE(twice->text(),
+                     QByteArray(changedOnce ? "needle needle twice\n" : "pin pin twice\n"));
+            QVERIFY2(dialogs.first().contains(changedOnce ? "Replace 1 " : "Replace 2 "),
+                     qPrintable(dialogs.first()));
+            QVERIFY(once->document().isModified() && twice->document().isModified());
+            QCOMPARE(readNotes(), savedNotes);
+        }
+        QVERIFY(otherNotes->reloadFromDisk().ok);
+        notesEditor->replaceAllText("needle in a tab\n");
 
         // Quick Open lists the machine's files and opens one in a tab.
         auto* spotlight = remote->findChild<QAction*>(QStringLiteral("spotlightAction"));
@@ -1201,8 +1374,28 @@ class MachineEndToEndTest final : public QObject {
                                                   "topic/ssh", folder, 1'000);
         };
         const auto shownFolder = [&] { return QFileInfo(files->rootPath()).canonicalFilePath(); };
+        // The folders the Explorer asks the machine to watch, and those it reports changes of.
+        // A hidden Explorer changes folder when it is shown again.
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QTRY_VERIFY_WITH_TIMEOUT(files->isVisible(), patience);
+        QSignalSpy watched(machineFiles, SIGNAL(directoriesShown(QStringList)));
+        QVERIFY(watched.isValid());
+        const auto watchedFolders = [&watched] {
+            return watched.isEmpty() ? QStringList{"none reported"}
+                                     : watched.last().first().toStringList();
+        };
+        QSignalSpy notices(remote->windowMachine().daemon.data(),
+                           &remote::DaemonClient::noticeReceived);
+        const auto reported = [&notices](const QString& folder) {
+            for (const auto& notice : notices)
+                if (notice.at(0).toString() == "fs.changed" &&
+                    notice.at(1).toJsonObject().value("directories").toArray().contains(folder))
+                    return true;
+            return false;
+        };
         conversationWorksIn(topic);
         QCOMPARE(shownFolder(), topic);
+        QTRY_VERIFY_WITH_TIMEOUT(watchedFolders().contains(topic), patience);
         QVERIFY(lookFor({.query = "needle"}));
         QCOMPARE(search->resultPaths(), QStringList{topic + "/moved.txt"});
         QVERIFY(openQuickOpen());
@@ -1218,6 +1411,20 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(
             QFileInfo(gitService->snapshot().repositoryRoot).canonicalFilePath(), secondRepository,
             patience);
+        QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
+        // Once the machine reports this folder, a write in both is reported for this one only.
+        notices.clear();
+        QVERIFY(writeHere("../second/watched.txt", "x\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(secondRepository), patience);
+        QTest::qWait(500);
+        notices.clear();
+        QVERIFY(writeHere("../" + QFileInfo(topic).fileName() + "/unwatched.txt", "x\n"));
+        QVERIFY(writeHere("../second/watched-too.txt", "x\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reported(secondRepository), patience);
+        QVERIFY(!reported(topic));
+        QVERIFY(QFile::remove(second + "/watched-too.txt"));
+        QVERIFY(QFile::remove(topic + "/unwatched.txt"));
+        QVERIFY(QFile::remove(second + "/watched.txt"));
         // The conversation repeats its folder with every change of its settings.
         conversationWorksIn(topic);
         QCOMPARE(shownFolder(), secondRepository);
@@ -1244,8 +1451,14 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(search->resultPaths(), QStringList{}, patience);
         QVERIFY(quickOpen != nullptr && !quickOpenShows(secondRepository + "/listed.txt"));
         delete quickOpen.data();
+        // The Explorer shows no folder either, and nothing asks for the old one's changes.
+        QCOMPARE(files->rootPath(), QString());
+        QCOMPARE(tree->model()->rowCount(), 0);
+        QCOMPARE(watchedFolders(), QStringList{});
         QVERIFY(QFile::remove(second + "/listed.txt"));
         QVERIFY(addSecond());
+        QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
