@@ -478,8 +478,22 @@ class TeamContextSettingsTest final : public QObject {
         const QModelIndex custom = list->model()->index(leader->choice()->count() - 1, 0);
         list->setCurrentIndex(custom);
         QTest::keyClick(list, Qt::Key_Return);
-        QTRY_VERIFY(leader->field()->hasFocus());
+        // The offscreen platform does not activate the window again after a list closes.
+        QTRY_COMPARE(window_->focusWidget(), leader->field());
         QCOMPARE(leader->field()->selectedText(), leader->field()->text());
+    }
+
+    void aRowIsAsTallAsItsText() {
+        start(team({{"context_reset_tokens", 0}}));
+        QPointer<faifo::Dialog> dialog = open();
+        auto* developer = limit(dialog, Kind::Developer);
+        auto* text =
+            developer->parentWidget()->findChildren<QLabel*>(Qt::FindDirectChildrenOnly).last();
+        QTest::qWait(20);
+        const int native = text->height();
+        type(developer, "175000");
+        QTRY_VERIFY(text->height() < native);
+        QCOMPARE(text->height(), text->heightForWidth(text->width()));
     }
 
     // No control or text is cut or runs past the dialog, narrow and at a large zoom too.
@@ -513,6 +527,7 @@ class TeamContextSettingsTest final : public QObject {
             QVERIFY(field->rect().contains(field->choice()->geometry()));
             QVERIFY(field->rect().contains(field->field()->geometry()));
             QVERIFY(!field->choice()->geometry().intersects(field->field()->geometry()));
+            QVERIFY(field->choice()->width() >= field->choice()->sizeHint().width());
         }
         for (const QLabel* label : form->findChildren<QLabel*>())
             if (label->isVisible() && label->wordWrap())

@@ -42,6 +42,9 @@ class TeamContextForm final : public QWidget {
     void changed();
     void submitted();
 
+  protected:
+    void resizeEvent(QResizeEvent* event) override;
+
   private:
     QWidget* section(const QString& title, const QString& caption);
     void add(team_context::Kind kind, const QString& label, const QString& name);

@@ -5,6 +5,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoFieldRow.h"
+#include "FaifoRecipes.h"
 #include "FaifoSelect.h"
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
@@ -18,6 +19,7 @@
 #include <QAbstractButton>
 #include <QPainter>
 #include <QPointer>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QVBoxLayout>
 
@@ -167,8 +169,12 @@ void TeamContextForm::describe(const Kind kind) {
         help = withRange(field, tr("Time since its last turn ended. Counts only when the context "
                                    "holds at least 50,000 tokens."));
     }
-    rows_.value(kind)->setHelp(help);
-    rows_.value(kind)->setError(field->error());
+    faifo::FieldRow* row = rows_.value(kind);
+    // The kit's row keeps the height of its longest text: empty, it forgets it.
+    row->setError({});
+    row->setHelp({});
+    row->setHelp(help);
+    row->setError(field->error());
 }
 
 team_context::Limits TeamContextForm::draft() const {
@@ -201,6 +207,17 @@ void TeamContextForm::restoreDefaults() {
 void TeamContextForm::setFailure(const QString& message) {
     failure_->setMessage(message);
     failure_->setVisible(!message.isEmpty());
+}
+
+// Beside its label a choice would lose the end of its words in a narrow dialog: it goes under it.
+void TeamContextForm::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    const faifo::Appearance& appearance = faifo::Appearance::instance();
+    const faifo::FieldRowRecipe recipe = faifo::fieldRowRecipe(appearance.theme());
+    const int beside = qRound(appearance.scaled(recipe.labelWidth + recipe.gap)) +
+                       limits_.value(Kind::Leader)->sizeHint().width();
+    for (faifo::FieldRow* row : std::as_const(rows_))
+        row->setStacked(width() < beside);
 }
 
 void TeamContextForm::applyType() {

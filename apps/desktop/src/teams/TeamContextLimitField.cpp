@@ -23,11 +23,13 @@ int numberWidth(const team_context::Kind kind) {
 
 // The kit's select is as wide as its widest item. Every context size is as wide as the
 // leader's, whose marked default is the longest.
-int choiceWidth(const team_context::Kind kind) {
+int choiceWidth(const team_context::Kind kind, const QFont& font) {
     faifo::Select measured;
+    measured.setFont(font);
     measured.addItems(
         team_context::labels(team_context::sized(kind) ? team_context::Kind::Leader : kind));
-    return measured.sizeHint().width();
+    // A fraction lost to the zoom's rounding must not cut the last letters.
+    return measured.sizeHint().width() + 1;
 }
 
 } // namespace
@@ -76,6 +78,7 @@ TeamContextLimitField::TeamContextLimitField(const team_context::Kind kind, cons
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &TeamContextLimitField::applyMetrics);
     choice_->view()->installEventFilter(this);
+    choice_->installEventFilter(this);
     applyMetrics();
     load(saved_);
 }
@@ -157,6 +160,9 @@ bool TeamContextLimitField::eventFilter(QObject* watched, QEvent* event) {
         // The choice is activated right after its list closes.
         QTimer::singleShot(0, this, [this] { fromList_ = false; });
     }
+    // The dialog gives its font when it takes the field.
+    if (watched == choice_ && event->type() == QEvent::FontChange)
+        applyMetrics();
     return QWidget::eventFilter(watched, event);
 }
 
@@ -187,7 +193,7 @@ void TeamContextLimitField::refresh() {
 }
 
 void TeamContextLimitField::applyMetrics() {
-    choice_->setMaximumWidth(choiceWidth(kind_));
+    choice_->setMaximumWidth(choiceWidth(kind_, choice_->font()));
     field_->setFixedWidth(numberWidth(kind_));
     layout()->setSpacing(team_page::px(kGap));
     updateGeometry();

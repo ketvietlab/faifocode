@@ -75,7 +75,10 @@ QJsonObject changes(const Limits& before, const Limits& after) {
     return payload;
 }
 
-QString grouped(const int value) { return QLocale::c().toString(value); }
+QString grouped(const int value) {
+    // The interface is English whatever the system's language is; the C locale groups nothing.
+    return QLocale(QLocale::English, QLocale::UnitedStates).toString(value);
+}
 
 int parse(const QString& text) {
     static const QRegularExpression number(
