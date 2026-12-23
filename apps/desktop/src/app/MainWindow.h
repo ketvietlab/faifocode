@@ -76,6 +76,8 @@ class AgentWorktreeCreator;
 class AgentSessionManager;
 class AgentWorkspaceView;
 class TitleBand;
+class AppMenu;
+class WindowsTitleBar;
 class FindReplaceBar;
 class MachineComposition;
 class ExplorerPanel;
@@ -271,6 +273,9 @@ class MainWindow final : public QMainWindow {
     // Shows or hides the sidebar, the band over the screens and the header's room for the
     // window buttons from the sidebar toggle, the compact window and distraction-free mode.
     void applySidebarVisibility();
+    // The Windows layout: what reaches the top right makes room for the window buttons, and a
+    // screen with no row of its own gets a band.
+    void updateTopBand();
     [[nodiscard]] bool sidebarShown() const;
     void titleBandRequested(const QString& action);
     // MainWindowConversationViews.cpp: each conversation's Chat, Editor or Git view, from the
@@ -731,6 +736,9 @@ class MainWindow final : public QMainWindow {
     // With the sidebar hidden, the band over every screen but the conversation, whose header
     // stands in for the title bar.
     TitleBand* productBand_{nullptr};
+    // Both null outside the Windows layout.
+    WindowsTitleBar* windowsTitleBar_{nullptr};
+    AppMenu* appMenu_{nullptr};
     // Each conversation's view other than Chat, by conversationViewKey(), for this session.
     QHash<QString, conversation_view::View> conversationViews_;
     QString conversationViewKey_;

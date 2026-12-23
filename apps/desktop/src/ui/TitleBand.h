@@ -13,6 +13,9 @@ namespace faifocode {
 // window has none (mac_title_bar) and the sidebar toggle after them. The toggle keeps its place
 // in the window whichever band shows it. Dragging the band's empty space moves the window, and a
 // double-click does what a title bar's does.
+//
+// On Windows the window buttons are at the right (WindowsTitleBar) and the menu bar takes no
+// room: the band then starts with the menu button (☰), with the sidebar toggle after it.
 class TitleBand final : public QWidget {
     Q_OBJECT
 
@@ -28,6 +31,10 @@ class TitleBand final : public QWidget {
     // keeps its title bar. Set once by the main window before it shows.
     static void setWindowButtonsRight(qreal points);
     [[nodiscard]] static qreal windowButtonsRight();
+    // The Windows layout: a menu button in the band and the window buttons at its right. Set
+    // once by the main window before it shows.
+    static void setWindowsLayout(bool enabled);
+    [[nodiscard]] static bool windowsLayout();
     // The band's height at an interface zoom, and the toggle's left edge (from the window's)
     // after window buttons that end at `buttonsRight` (0: none shown).
     [[nodiscard]] static int bandHeight(qreal zoom);
@@ -38,6 +45,11 @@ class TitleBand final : public QWidget {
     void setWindowButtonsShown(bool shown);
 
     [[nodiscard]] faifo::IconButton* sidebarToggle() const { return toggle_; }
+    // Shown only in the Windows layout.
+    [[nodiscard]] faifo::IconButton* menuButton() const { return menu_; }
+    // False for a band that does not start at the window's left edge: it holds no menu button
+    // or toggle, only the room to drag the window by.
+    void setLeadingControls(bool shown);
     // Names the toggle for what a click does.
     void setSidebarOpen(bool open);
     // Where the toggle ends, in pixels from the window's left edge.
@@ -49,6 +61,7 @@ class TitleBand final : public QWidget {
 
   signals:
     void sidebarToggleClicked();
+    void menuRequested();
     // The toggle moved within the window: the window buttons were hidden or shown again.
     void toggleMoved();
 
@@ -64,8 +77,14 @@ class TitleBand final : public QWidget {
 
   private:
     void relayout();
+    // Whether this window lets the band move it.
+    [[nodiscard]] static bool movable();
+    // The toggle's left edge from the window's, in pixels.
+    [[nodiscard]] qreal toggleX() const;
 
     Surface surface_;
+    faifo::IconButton* menu_{nullptr};
+    bool leadingControls_{true};
     faifo::IconButton* toggle_{nullptr};
     QWidget* trailing_{nullptr};
     int trailingMargin_{0};

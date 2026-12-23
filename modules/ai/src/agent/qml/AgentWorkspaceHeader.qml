@@ -16,7 +16,10 @@ Item {
     readonly property var titleBand: agentHost.titleBand || ({})
     readonly property bool leading: !!titleBand.leading
     readonly property real buttonsRight: titleBand.buttonsRight || 0
-    readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : buttonsRight
+    // The Windows layout: the menu button (☰) leads the header when the sidebar is hidden, and
+    // the window buttons take `trailing` pixels at its right.
+    readonly property real trailing: titleBand.trailing || 0
+    readonly property real inset: !leading ? 0 : sidebarToggle.visible ? sidebarToggle.x + sidebarToggle.width : menuButton.visible ? menuButton.x + menuButton.width : buttonsRight
     readonly property real contentStart: inset > 0 ? inset + FaifoTheme.px(14, FaifoTheme.zoom) : FaifoTheme.px(16, FaifoTheme.zoom)
     // Set in the header bar (AgentWorkspaceHeaderBar.qml), whose window is only as tall as the
     // header: its menus and tooltips then open as windows of their own.
@@ -56,6 +59,31 @@ Item {
         }
     }
 
+    HeaderIconButton {
+        id: menuButton
+        objectName: "headerMenuButton"
+        windowPopups: header.windowPopups
+        visible: header.leading && !!header.titleBand.menu
+        x: FaifoTheme.px(8, FaifoTheme.zoom)
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Menu"
+        onClicked: agentHost.requestTitleBand("menu")
+
+        // Three lines (☰): the kit has no menu glyph yet.
+        Column {
+            anchors.centerIn: parent
+            spacing: FaifoTheme.px(3, FaifoTheme.zoom)
+            Repeater {
+                model: 3
+                Rectangle {
+                    width: FaifoTheme.px(12, FaifoTheme.zoom)
+                    height: Math.max(1, FaifoTheme.px(1.2, FaifoTheme.zoom))
+                    color: FaifoTheme.t.textMain
+                }
+            }
+        }
+    }
+
     // In the same place as the sidebar's own toggle (TitleBand::toggleLeft), so it stays put
     // when the sidebar hides.
     HeaderIconButton {
@@ -63,7 +91,7 @@ Item {
         objectName: "headerSidebarToggle"
         windowPopups: header.windowPopups
         visible: header.leading && !!header.titleBand.toggle
-        x: header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
+        x: header.buttonsRight > 0 ? header.buttonsRight + FaifoTheme.px(10, FaifoTheme.zoom) : menuButton.visible ? menuButton.x + menuButton.width + FaifoTheme.px(2, FaifoTheme.zoom) : FaifoTheme.px(8, FaifoTheme.zoom)
         anchors.verticalCenter: parent.verticalCenter
         iconName: "panel-left"
         text: header.titleBand.sidebarOpen === false ? "Show sidebar" : "Hide sidebar"
@@ -254,7 +282,7 @@ Item {
     Row {
         id: headerActions
         anchors.right: parent.right
-        anchors.rightMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+        anchors.rightMargin: FaifoTheme.px(10, FaifoTheme.zoom) + header.trailing
         anchors.verticalCenter: parent.verticalCenter
         spacing: FaifoTheme.px(2, FaifoTheme.zoom)
 

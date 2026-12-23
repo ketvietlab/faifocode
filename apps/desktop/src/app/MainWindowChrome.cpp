@@ -1,12 +1,18 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
+#include "ui/AppMenu.h"
 #include "ui/MacTitleBar.h"
 #include "ui/TitleBand.h"
+#include "ui/WindowsTitleBar.h"
 #include "workspace/ActivityBar.h"
+
+#include "FaifoAppearance.h"
+#include "FaifoButton.h"
 
 #include <QAction>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QWindow>
 
 namespace faifocode {
@@ -15,7 +21,15 @@ const auto kSidebarOpenSetting = QStringLiteral("sidebar/open");
 } // namespace
 
 void MainWindow::setupWindowChrome() {
-    if (mac_title_bar::supported()) {
+    const bool windows = WindowsTitleBar::wanted();
+    TitleBand::setWindowsLayout(windows);
+    if (windows) {
+        // One band, as on macOS: no title bar and no menu bar row.
+        windowsTitleBar_ = new WindowsTitleBar(this);
+        connect(windowsTitleBar_, &WindowsTitleBar::layoutChanged, this,
+                &MainWindow::applySidebarVisibility);
+        appMenu_ = new AppMenu(this);
+    } else if (mac_title_bar::supported()) {
         // As in the mock: no title bar. The sidebar's band, the band over the other screens and
         // the conversation header take its place, so the content starts at the top edge.
         setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
@@ -25,9 +39,43 @@ void MainWindow::setupWindowChrome() {
         mac_title_bar::placeWindowButtons(windowHandle(), TitleBand::kHeight);
     }
     sidebarOpen_ = QSettings().value(kSidebarOpenSetting, true).toBool();
-    for (TitleBand* band : {activityBar_->titleBand(), productBand_})
+    for (TitleBand* band : {activityBar_->titleBand(), productBand_}) {
         connect(band, &TitleBand::sidebarToggleClicked, sidebarAction_, &QAction::trigger);
+        band->setLeadingControls(true);
+        if (appMenu_ != nullptr)
+            connect(band, &TitleBand::menuRequested, appMenu_, qOverload<>(&AppMenu::open));
+    }
     applySidebarVisibility();
+}
+
+void MainWindow::updateTopBand() {
+    if (windowsTitleBar_ == nullptr || productBand_ == nullptr)
+        return;
+    const bool shown = sidebarShown();
+    const int reserved = windowsTitleBar_->reserved();
+    // The conversation header (or the header bar of the Editor and Git views) and the Atlas
+    // tabs are rows of their own at the top; every other screen gets the band.
+    const bool conversation = agentWorkspace_ != nullptr && agentWorkspace_->isVisibleTo(this) &&
+                              !agentWorkspace_->transcriptOnly();
+    const bool atlas = atlasTabs_ != nullptr && atlasTabs_->isVisibleTo(this);
+    productBand_->setVisible(!conversation && !(atlas && shown));
+    productBand_->setLeadingControls(!shown);
+
+    // In the Chat view the content pane, when open, is the column at the right.
+    const bool content = conversation && conversationViewShown_ == conversation_view::View::Chat &&
+                         agentDetailPane_ != nullptr && agentDetailPane_->isVisibleTo(this);
+    windowsTitleBar_->reserveTabRow(agentDetailTabs_, content ? reserved : 0);
+    windowsTitleBar_->reserveTabRow(atlasTabs_, atlas && shown ? reserved : 0);
+    if (agentWorkspace_ != nullptr) {
+        agentWorkspace_->setTitleBand(
+            {{QStringLiteral("leading"), !shown},
+             {QStringLiteral("buttonsRight"), 0},
+             {QStringLiteral("menu"), true},
+             {QStringLiteral("trailing"), content ? 0 : reserved},
+             {QStringLiteral("toggle"), !compactConversationWindow_ && !distractionFree_},
+             {QStringLiteral("sidebarOpen"), sidebarOpen_},
+             {QStringLiteral("movable"), true}});
+    }
 }
 
 void MainWindow::setSidebarOpen(const bool open) {
@@ -55,13 +103,18 @@ void MainWindow::applySidebarVisibility() {
     if (productBand_ != nullptr) {
         productBand_->setSidebarOpen(sidebarOpen_);
         productBand_->setWindowButtonsShown(buttonsShown);
-        productBand_->setVisible(!shown && toggleAvailable && !agentWorkspaceMode_);
+        if (windowsTitleBar_ == nullptr)
+            productBand_->setVisible(!shown && toggleAvailable && !agentWorkspaceMode_);
     }
     if (sidebarAction_ != nullptr) {
         sidebarAction_->setText(sidebarOpen_ ? tr("Hide Sidebar") : tr("Show Sidebar"));
         sidebarAction_->setEnabled(toggleAvailable);
     }
     statusBar()->setContentsMargins(shown ? activityBar_->width() : 0, 0, 0, 0);
+    if (windowsTitleBar_ != nullptr) {
+        updateTopBand();
+        return;
+    }
     // With the sidebar hidden the conversation sits at the window's left edge, under the window
     // buttons, and its header draws the toggle after them.
     if (agentWorkspace_ != nullptr) {
@@ -83,7 +136,12 @@ void MainWindow::titleBandRequested(const QString& action) {
         if (QWindow* handle = windowHandle())
             handle->startSystemMove();
     } else if (action == QStringLiteral("double-click")) {
-        mac_title_bar::doubleClicked(windowHandle());
+        if (windowsTitleBar_ != nullptr)
+            WindowsTitleBar::toggleMaximized(windowHandle());
+        else
+            mac_title_bar::doubleClicked(windowHandle());
+    } else if (action == QStringLiteral("menu") && appMenu_ != nullptr) {
+        appMenu_->open();
     }
 }
 
