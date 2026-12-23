@@ -1,5 +1,81 @@
 # Testing
 
+## When to run what
+
+These rules say when to run a check and how to read a failure. They remove no check: what
+a change must pass is still [Minimum verification](#minimum-verification) and `AGENTS.md`.
+Before you investigate a failure, look it up in [Known test failures](known-test-failures.md);
+rule 3 still applies to a failure listed there.
+
+1. **Run related tests while you edit, and the full matrix once, on the final commit.**
+   The matrix is everything the change must pass, including the Lite suite for `core/`. If a
+   later commit changes only tests or documentation, run what it changed and say in the pull
+   request which results you reuse and the commit they come from. A later commit that changes
+   anything else needs the affected checks again.
+2. **When the integration branch moves after that run, check the overlap.** If it merges
+   without conflicts and touches different code, make a trial merge, build it and run the
+   related tests. If there is a conflict, or both sides changed the same code, rerun the
+   checks for the affected part on the merged result.
+3. **Show that a regression test fails on the old code, and compare every remaining failure
+   with the base.** Run the failing test on the base commit under the same conditions
+   (machine or runner image, build type, environment, load, alone or in a suite) and give the
+   run counts for both sides, such as "5 of 17 on the base, 6 of 17 here". One pass does not
+   clear a failure, and one failure on the base does not explain an intermittent one. Repeat
+   the failing test, not the whole suite.
+4. **Code that reads text written by an agent must block when it does not understand it.**
+   Agents vary wording, Markdown, JSON layout and line breaks, so a few hand-picked examples
+   are not enough. Generate the test cases by combining those variations, and run at least one
+   test through the actual tool the agent calls. See `faifocode_team_severities_tests`
+   for wordings that must block a review, and its `theToolTakesOnlyANoteAsTheRecord` for a
+   test that goes through `team_task_update`.
+
+### Split the agent workspace test
+
+`faifocode_agent_tests` is one program with more than 200 test functions. Alone on macOS it
+takes 7 to 16 minutes, and on a busy machine it can pass 20. To finish sooner, build
+`dev` and run it in three parts from the repository root (tried on macOS, not yet on Linux):
+
+```sh
+AGENT_TESTS=${AGENT_TESTS:-build/dev/faifocode_agent_tests}
+OUT=$(mktemp -d)
+# compactCodeBlocks fails unless weeklyLimitFooter runs before it, so that pair goes first.
+{
+  printf '%s\n' weeklyLimitFooter compactCodeBlocks
+  QT_QPA_PLATFORM=offscreen "$AGENT_TESTS" -functions | sed 's/()$//' |
+    grep -vxE 'weeklyLimitFooter|compactCodeBlocks'
+} > "$OUT/functions"
+for PART in 1 2 3; do
+  (
+    export QT_QPA_PLATFORM=offscreen FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1
+    export FAIFOCODE_BROWSER_TOOLS_CONFIG="$OUT/browser-$PART.json"
+    export FAIFOCODE_COMPUTER_TOOLS_CONFIG="$OUT/computer-$PART.json"
+    export FAIFOCODE_COMPUTER_DIR="$OUT/computer-$PART"
+    "$AGENT_TESTS" $(awk -v part="$PART" '{ line[NR] = $0 }
+      END { for (i = 1; i <= NR; i++) if (int((i - 1) * 3 / NR) + 1 == part) print line[i] }' \
+      "$OUT/functions") > "$OUT/part-$PART.log" 2>&1
+    echo "part $PART: exit $?"
+  ) &
+done
+wait
+grep -hE '^(FAIL!|Totals)' "$OUT"/part-*.log
+echo "Logs: $OUT"
+```
+
+Tried on a busy Mac, the parts took 383, 161 and 130 seconds, so the whole program finished in
+under 7 minutes instead of about 11, with no false failure.
+
+The run passes when all three parts report `exit 0` and there are three `Totals` lines. A
+missing `Totals` line means that part crashed or was stopped.
+
+Four cases fail falsely in a split made another way:
+
+- `compactCodeBlocks`, rows `dark-wide`, `dark-narrow` and `light-wide`, when no earlier
+  function prepares it. The command above keeps it behind one that does.
+- `builtInBrowserSkillFollowsBrowserTools`, when `FAIFOCODE_BROWSER_TOOLS_CONFIG` is not set.
+  `ctest` sets it, and so does the command above.
+
+If any other case fails only in a split, treat it as a real failure until rule 3 says otherwise.
+
 ## Default suite
 
 The default suite is deterministic, headless, and must not consume model quota:
@@ -3108,7 +3184,8 @@ Fixtures follow the daemon rules above: Python provider scripts go through `fixt
 `finalizeScriptFixture()` (`tests/daemon/ScriptFixture.h`), and a fake executable is named `*.exe`.
 A Python fixture's log lines end in `\r\n`. `QSettings()` needs an organization name on Windows, so
 tests that read settings back call `isolateTestSettings()` (`tests/daemon/TestSettings.h`) or set one.
-`faifocode_agent_tests` needs more than 10 minutes on Windows (about 3 minutes elsewhere).
+`faifocode_agent_tests` needs more than 10 minutes on Windows (for macOS times, see
+[Split the agent workspace test](#split-the-agent-workspace-test)).
 
 Last full Windows run (`ctest --test-dir build/dev -j2 --timeout 1200`, 262 tests): 257 pass
 (before the Pro test fixes about 30 of 190 enabled tests failed). Not passing: `faifocode_team_storage_tests`
