@@ -2,6 +2,7 @@
 #include "teams/TeamCoordinator.h"
 
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamStart.h"
 
 #include <QTimer>
@@ -104,8 +105,17 @@ void TeamCoordinator::load() {
     }
     teams_.clear();
     teamBySession_.clear();
-    for (const QJsonObject& document : documents) {
+    // Teams whose version 1 acceptances were judged, with the revision they were read at.
+    QHash<qint64, qint64> upgraded;
+    const auto fromDocument = [&upgraded](const QJsonObject& document) {
         Team team = teamFromJson(document);
+        // Before anything else touches the team: they are judged against what was stored.
+        if (completion::upgrade(team))
+            upgraded.insert(team.id, team.revision);
+        return team;
+    };
+    for (const QJsonObject& document : documents) {
+        Team team = fromDocument(document);
         if (team.id <= 0)
             continue;
         // Earlier versions noted every retried move of a conversation; drop the repeats once.
@@ -121,7 +131,7 @@ void TeamCoordinator::load() {
                                     &error)) {
                 qWarning("Unable to drop repeated history of team %lld: %s",
                          static_cast<long long>(team.id), qUtf8Printable(error));
-                team = teamFromJson(document);
+                team = fromDocument(document);
             }
         }
         if (const auto* plan = team.lastMergedPlan();
@@ -181,6 +191,23 @@ void TeamCoordinator::load() {
             if (!journal_->updateAgentMessage(*request))
                 qWarning("Unable to mark the interrupted team review request as failed.");
         }
+    }
+    // What the upgrade above decided is stored once, and a Ready task whose acceptance does not
+    // hold is blocked now, not at the next unrelated change of its team.
+    for (const qint64 id : ids) {
+        Team* team = mutableTeam(id);
+        if (!team)
+            continue;
+        const bool stale =
+            std::any_of(team->tasks.cbegin(), team->tasks.cend(), [team](const Task& task) {
+                return task.state == state::ready && !completion::valid(*team, task);
+            });
+        if (!stale && upgraded.value(id, -1) != team->revision)
+            continue;
+        const Team before = *team;
+        if (const auto error = commit(*team, before, QStringLiteral("daemon"), {}))
+            qWarning("Unable to store the checked acceptances of team %lld: %s",
+                     static_cast<long long>(id), qUtf8Printable(error->message));
     }
     // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     for (const qint64 id : ids) {
@@ -1154,6 +1181,7 @@ void TeamCoordinator::unassignTasksOf(Team& team, const QString& sessionId, cons
                                 stateName(team.language, state::todo), reason),
                        {{QStringLiteral("from"), task.state}, {QStringLiteral("to"), state::todo}});
             task.state = state::todo;
+            task.acceptance.reset();
         }
         addHistory(task, actor, QStringLiteral("owner"),
                    say(team.language, QT_TRANSLATE_NOOP("Team", "Unassigned: %1")).arg(reason),

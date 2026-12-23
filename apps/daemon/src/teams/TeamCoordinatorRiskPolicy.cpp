@@ -171,8 +171,12 @@ TeamResult TeamCoordinator::decideRoute(const qint64 teamId, const QString& task
         if (decision.route == risk::Route::DeveloperLeader) {
             applyMove(*team, *task, state::ready, actor, "host-verified leader acceptance",
                       updates);
-            completion::seal(*team, *task, "leader_policy", actor,
-                             host_->completionRepository(*team, *task));
+            if (!completion::seal(*team, *task, "leader_policy", actor,
+                                  host_->completionRepository(*team, *task).value_or(QString{}))) {
+                *team = before;
+                return refused("role_forbidden",
+                               "Only the leader, and not on its own task, accepts it this way.");
+            }
             offerMerges(*team, updates);
         } else {
             // Unsupported proof takes the existing independent-review path, not

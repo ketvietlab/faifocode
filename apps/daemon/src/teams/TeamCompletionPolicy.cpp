@@ -1,9 +1,12 @@
 #include "teams/TeamCompletionPolicy.h"
 
 #include "teams/TeamRoutingEvidence.h"
+#include "teams/TeamSteps.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrl>
 #include <algorithm>
@@ -14,11 +17,53 @@ bool fullHead(const QString& head) {
     static const QRegularExpression expression(QStringLiteral("\\A[0-9a-f]{40}\\z"));
     return expression.match(head).hasMatch();
 }
+const QString developerFix = QStringLiteral("developer_verified_fix");
+const QString ownerAcceptance = QStringLiteral("owner_acceptance");
+
 bool sourceKnown(const QString& source) {
     return source == "leader_policy" || source == "independent_review" ||
            source == "leader_review" || source == "leader_targeted_verification" ||
-           source == "developer_verified_fix" || source == "leader_acceptance" ||
-           source == "owner_acceptance";
+           source == developerFix || source == "leader_acceptance" || source == ownerAcceptance;
+}
+// A review round passed the work: independent_review by a reviewer, leader_review by the leader
+// of a team with no reviewer. The other sources need every criterion met and dependency done.
+bool reviewed(const QString& source) {
+    return source == "independent_review" || source == "leader_review";
+}
+bool criteriaMet(const Task& task) {
+    return std::all_of(task.criteria.cbegin(), task.criteria.cend(),
+                       [](const Criterion& criterion) { return criterion.met; });
+}
+bool dependenciesDone(const Team& team, const Task& task) {
+    return std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
+        const Task* dependency = team.task(id);
+        return dependency && dependency->state == state::done;
+    });
+}
+// A reviewer's findings were all p2/nit, and the task's developer fixed them on a later commit
+// while the team allows it (developer_fixes_minor). Nobody else checked the fix, so this one is
+// also withdrawn when the user turns the setting off (ADR 0114).
+bool developerFixStands(const Team& team, const Task& task, const QString& actor) {
+    const Member* member = team.member(actor);
+    return team.developerFixesMinor && member && actor == task.owner &&
+           member->role == role::developer &&
+           review_policy::fixedByDeveloper(task.reviewFindings, task.headCommit);
+}
+// Whether `actor` may record an acceptance from `source` now.
+bool mayAccept(const Team& team, const Task& task, const QString& source, const QString& actor) {
+    if (source == ownerAcceptance)
+        return actor == "user";
+    if (source == developerFix)
+        return developerFixStands(team, task, actor);
+    const Member* member = team.member(actor);
+    return sourceKnown(source) && member && actor != task.owner &&
+           member->role == (source == "independent_review" ? role::reviewer : role::leader);
+}
+QJsonArray criteriaJson(const Task& task) {
+    QJsonArray result;
+    for (const Criterion& criterion : task.criteria)
+        result.append(QJsonObject{{"text", criterion.text}, {"step", criterion.step}});
+    return result;
 }
 } // namespace
 
@@ -27,8 +72,9 @@ std::optional<TaskAcceptance> fromJson(const QJsonValue& value) {
     TaskAcceptance result{
         object.value("head").toString(),   object.value("context").toString(),
         object.value("source").toString(), object.value("actor").toString(),
-        object.value("at").toString(),     object.value("repository_id").toString()};
-    if (object.value("version").toInt() != 1 || !fullHead(result.head) ||
+        object.value("at").toString(),     object.value("repository_id").toString(),
+        object.value("version").toInt()};
+    if ((result.version != 1 && result.version != 2) || !fullHead(result.head) ||
         !risk::evidenceId(result.context) || !sourceKnown(result.source) ||
         result.actor.isEmpty() || result.actor.size() > 200 ||
         !QDateTime::fromString(result.at, Qt::ISODateWithMs).isValid() ||
@@ -38,7 +84,7 @@ std::optional<TaskAcceptance> fromJson(const QJsonValue& value) {
 }
 
 QJsonObject toJson(const TaskAcceptance& acceptance) {
-    return {{"version", 1},
+    return {{"version", acceptance.version},
             {"head", acceptance.head},
             {"context", acceptance.context},
             {"source", acceptance.source},
@@ -72,6 +118,7 @@ QString repositoryId(QString url) {
 }
 
 namespace {
+// Version 1 only, and only to judge a stored record once (upgrade): it hashed the whole team.
 QString boundContext(const Team& team, const Task& task, const bool teamDecisions) {
     // Deliberately separate from receipt lifetime. Only daemon-generated audit,
     // transport revisions, merge UI bookkeeping and merge decisions are normalized;
@@ -105,65 +152,132 @@ QString boundContext(const Team& team, const Task& task, const bool teamDecision
     });
     return RoutingEvidence::semanticRevision(policy, accepted, task.headCommit);
 }
+// The checks that hold for a record of any version.
+bool standing(const Team& team, const Task& task) {
+    return task.acceptance && task.state == state::ready && fullHead(task.headCommit) &&
+           task.headCommit == task.acceptance->head && task.reviewBlock.isEmpty() &&
+           sourceKnown(task.acceptance->source) &&
+           !(task.reviewFindings && review_policy::blocks(*task.reviewFindings)) &&
+           (reviewed(task.acceptance->source) ||
+            (criteriaMet(task) && dependenciesDone(team, task)));
+}
+// The rules version 1 was written under: the actor still has its role in the team, and nothing
+// the old digest covered changed. Before team questions were left out it covered those too.
+bool validVersion1(const Team& team, const Task& task) {
+    return standing(team, task) &&
+           mayAccept(team, task, task.acceptance->source, task.acceptance->actor) &&
+           (task.acceptance->context == boundContext(team, task, false) ||
+            task.acceptance->context == boundContext(team, task, true));
+}
 } // namespace
 
-QString context(const Team& team, const Task& task) { return boundContext(team, task, false); }
+QString context(const Team& team, const Task& task, const TaskAcceptance& record) {
+    // ADR 0134 has the table of what is in here and what is not. A field added to a task is
+    // sorted there and in TeamAcceptanceRecordTest, which fails until it is.
+    const Team scope = taskScope(team, task);
+    QJsonArray dependencies;
+    for (const QString& id : task.dependsOn) {
+        // Its code and its requirements; how far it got is checked when the task finishes.
+        QJsonObject entry{{"id", id}};
+        if (const Task* dependency = team.task(id)) {
+            const Team place = taskScope(team, *dependency);
+            entry.insert("head", dependency->headCommit);
+            entry.insert("branch", dependency->branch);
+            entry.insert("repository", place.repository);
+            entry.insert("integration", place.integrationBranch);
+            entry.insert("title", dependency->title);
+            entry.insert("description", dependency->description);
+            entry.insert("criteria", criteriaJson(*dependency));
+            entry.insert("steps", steps::toJson(*dependency));
+            entry.insert("depends_on", QJsonArray::fromStringList(dependency->dependsOn));
+        }
+        dependencies.append(entry);
+    }
+    const QJsonObject accepted{
+        {"version", 2},
+        {"team", QString::number(team.id)},
+        {"task", task.id},
+        {"title", task.title},
+        {"description", task.description},
+        {"criteria", criteriaJson(task)},
+        {"steps", steps::toJson(task)},
+        {"depends_on", QJsonArray::fromStringList(task.dependsOn)},
+        {"owner", task.owner},
+        {"head", task.headCommit},
+        {"branch", task.branch},
+        {"base_commit", task.baseCommit},
+        {"repository", scope.repository},
+        {"integration", scope.integrationBranch},
+        {"review_findings",
+         task.reviewFindings ? review_policy::toJson(*task.reviewFindings) : QJsonObject{}},
+        {"routing_decision",
+         task.routingDecision ? risk::toJson(*task.routingDecision) : QJsonObject{}},
+        {"dependencies", dependencies},
+        {"record", QJsonObject{{"head", record.head},
+                               {"source", record.source},
+                               {"actor", record.actor},
+                               {"at", record.at},
+                               {"repository_id", record.repositoryId}}}};
+    return QString::fromLatin1(
+        QCryptographicHash::hash(QJsonDocument(accepted).toJson(QJsonDocument::Compact),
+                                 QCryptographicHash::Sha256)
+            .toHex());
+}
 
-void seal(const Team& team, Task& task, const QString& source, const QString& actor,
+bool seal(const Team& team, Task& task, const QString& source, const QString& actor,
           const QString& repository) {
-    task.acceptance = TaskAcceptance{task.headCommit,
-                                     context(team, task),
-                                     source,
-                                     actor,
-                                     QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
-                                     repository};
+    task.acceptance.reset();
+    if (!mayAccept(team, task, source, actor))
+        return false;
+    TaskAcceptance record{.head = task.headCommit,
+                          .context = {},
+                          .source = source,
+                          .actor = actor,
+                          .at = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+                          .repositoryId = repository};
+    record.context = context(team, task, record);
+    task.acceptance = record;
+    return true;
+}
+
+bool upgrade(Team& team) {
+    // A record is judged against the team as it was stored: another task's record is part of
+    // what version 1 covered.
+    const Team stored = team;
+    bool changed = false;
+    for (qsizetype i = 0; i < team.tasks.size(); ++i) {
+        const Task& was = stored.tasks.at(i);
+        // A done task keeps its record as history; nothing reads it as an acceptance again.
+        if (was.state != state::ready || !was.acceptance || was.acceptance->version != 1)
+            continue;
+        changed = true;
+        Task& task = team.tasks[i];
+        if (!validVersion1(stored, was)) {
+            task.acceptance.reset();
+            continue;
+        }
+        task.acceptance->version = 2;
+        task.acceptance->context = context(team, task, *task.acceptance);
+    }
+    return changed;
 }
 
 bool valid(const Team& team, const Task& task) {
-    if (!task.acceptance || task.state != state::ready || !fullHead(task.headCommit) ||
-        task.headCommit != task.acceptance->head || !task.reviewBlock.isEmpty() ||
-        !sourceKnown(task.acceptance->source) ||
-        (task.reviewFindings && review_policy::blocks(*task.reviewFindings)))
+    if (!standing(team, task) || task.acceptance->version != 2)
         return false;
-    const Member* actor = team.member(task.acceptance->actor);
-    // owner_acceptance: the user closed the findings; the user is never a team member.
-    // leader_review: the leader's own review round, on a team with no reviewer. It passed the
-    // same review a reviewer's does, so it is checked as one, by the leader's role.
-    const bool reviewed = task.acceptance->source == "independent_review" ||
-                          task.acceptance->source == "leader_review";
-    // developer_verified_fix: a reviewer's findings were all p2/nit, and the task's developer
-    // fixed them on a later commit while the team allows it (developer_fixes_minor).
-    const bool developerFix = task.acceptance->source == "developer_verified_fix" &&
-                              team.developerFixesMinor && actor && actor->sessionId == task.owner &&
-                              actor->role == role::developer &&
-                              review_policy::fixedByDeveloper(task.reviewFindings, task.headCommit);
-    const bool trusted =
-        task.acceptance->source == "owner_acceptance" ? task.acceptance->actor == "user"
-        : task.acceptance->source == "developer_verified_fix"
-            ? developerFix
-            : actor && actor->sessionId != task.owner &&
-                  (task.acceptance->source == "independent_review" ? actor->role == role::reviewer
-                                                                   : actor->role == role::leader);
-    if (!trusted)
-        return false;
-    if (!reviewed &&
-        (!std::all_of(task.criteria.cbegin(), task.criteria.cend(),
-                      [](const Criterion& c) { return c.met; }) ||
-         !std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
-             const Task* dependency = team.task(id);
-             return dependency && dependency->state == state::done;
-         })))
-        return false;
-    // Acceptances sealed before team questions were left out keep matching until one changes.
-    return task.acceptance->context == context(team, task) ||
-           task.acceptance->context == boundContext(team, task, true);
+    // Who accepted was checked when the record was made and is sealed in it: a reviewer or a
+    // leader who left or changed since does not undo a finished review. The leader voids a
+    // verdict that is no longer trusted.
+    const TaskAcceptance& record = *task.acceptance;
+    const bool trusted = record.source == ownerAcceptance ? record.actor == "user"
+                         : record.source == developerFix
+                             ? developerFixStands(team, task, record.actor)
+                             : !record.actor.isEmpty() && record.actor != task.owner;
+    return trusted && record.context == context(team, task, record);
 }
 
 bool canFinish(const Team& team, const Task& task) {
     return valid(team, task) && risk::evidenceId(task.acceptance->repositoryId) &&
-           std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
-               const Task* dependency = team.task(id);
-               return dependency && dependency->state == state::done;
-           });
+           dependenciesDone(team, task);
 }
 } // namespace faifocode::daemon::teams::completion

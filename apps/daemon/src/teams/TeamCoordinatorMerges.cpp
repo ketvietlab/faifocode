@@ -126,22 +126,15 @@ void TeamCoordinator::applyMergeFacts(const qint64 teamId, const QList<Task>& as
             !completion::valid(*team, *task) ||
             (task->reviewFindings && review_policy::blocks(*task->reviewFindings)))
             continue;
-        if (host_->completionRepository(*team, *task) != task->acceptance->repositoryId) {
+        const bool contained = fact->merged && *fact->merged && !recordsPullRequest(*task);
+        const AcceptedWork now = readAcceptedWork(*team, *task, contained);
+        if (now.changed || (contained && !risk::evidenceId(task->acceptance->repositoryId))) {
             scopeChanged.insert(task->id);
             continue;
         }
-        if (fact->merged && *fact->merged && !recordsPullRequest(*task)) {
-            const auto dirty = host_->hasUncommittedWork(task->worktree);
-            const QString currentHead = host_->taskCommit(taskScope(*team, *task), *task);
-            if (!risk::evidenceId(task->acceptance->repositoryId) || !dirty || *dirty ||
-                currentHead.isEmpty()) {
-                scopeChanged.insert(task->id);
-                continue;
-            }
-            if (currentHead != task->headCommit) {
-                moved.insert(task->id, currentHead);
-                continue;
-            }
+        if (now.movedFrom(task->headCommit)) {
+            moved.insert(task->id, now.head);
+            continue;
         }
         // T-38: git speaks only of a branch with commits of its own, handed to review at one
         // of them. A branch still at its base is contained in any branch it was cut from: its
@@ -153,8 +146,9 @@ void TeamCoordinator::applyMergeFacts(const qint64 teamId, const QList<Task>& as
         // A task that records a pull request is the pull request's to finish (ADR 0118): its
         // branch can be contained without its work being merged, as after it took in the
         // integration branch, or when the work is in another repository.
-        if (completion::canFinish(*team, *task) && fact->head == task->headCommit && fact->merged &&
-            *fact->merged && !recordsPullRequest(*task))
+        // One git could not read whole stays ready, and the next check asks again.
+        if (contained && !now.unread && completion::canFinish(*team, *task) &&
+            fact->head == task->headCommit)
             merged.append(task->id);
     }
     if (merged.isEmpty() && moved.isEmpty() && scopeChanged.isEmpty())
@@ -164,11 +158,10 @@ void TeamCoordinator::applyMergeFacts(const qint64 teamId, const QList<Task>& as
     const Team before = *team;
     QList<Update> updates;
     for (const QString& id : scopeChanged)
-        invalidateAcceptance(
-            *team, *team->task(id),
-            QStringLiteral("The accepted checkout or repository origin is "
-                           "unavailable or changed; obtain fresh proof or review."),
-            updates);
+        invalidateAcceptance(*team, *team->task(id),
+                             QStringLiteral("The accepted checkout or repository origin is "
+                                            "gone or changed; obtain fresh proof or review."),
+                             updates);
     const auto withdrawMerge = [&](const QString& id, const QString& reason) {
         // A merge decision nobody needs any more, as when the user merged by hand.
         for (Decision& decision : team->decisions)

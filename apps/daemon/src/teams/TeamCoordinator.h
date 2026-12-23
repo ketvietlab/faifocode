@@ -318,9 +318,11 @@ class TeamHostPort {
         (void)task;
         return {};
     }
-    // Opaque canonical origin, read from the execution repository by the host.
-    [[nodiscard]] virtual QString completionRepository(const Team&, const Task&) const {
-        return {};
+    // Opaque canonical origin, read from the execution repository by the host. Empty when git
+    // answered and the repository has no usable origin; nothing when git did not answer.
+    [[nodiscard]] virtual std::optional<QString> completionRepository(const Team&,
+                                                                      const Task&) const {
+        return QString{};
     }
     // T-38: the commit of the task's branch when it is the task's own (team_git::ownHead);
     // empty when it is not, nothing when git could not tell.
@@ -1011,6 +1013,19 @@ class TeamCoordinator : public QObject {
     void applyPullRequestLinks(qint64 teamId, const QHash<QString, QString>& links);
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
+    // What git says now about the work a ready task was accepted for (ADR 0134). A git that
+    // does not answer is not a git that answers something else: `unread` finishes nothing and
+    // is asked again, and only `changed` or another `head` withdraws the acceptance.
+    struct AcceptedWork {
+        QString head;        // Empty when git did not say.
+        bool changed{false}; // Another origin, changes that are not committed, or it is gone.
+        bool unread{false};
+        [[nodiscard]] bool movedFrom(const QString& accepted) const {
+            return !head.isEmpty() && head != accepted;
+        }
+    };
+    [[nodiscard]] AcceptedWork readAcceptedWork(const Team& team, const Task& task,
+                                                bool withCheckout) const;
     void invalidateAcceptance(Team& team, Task& task, const QString& reason,
                               QList<Update>& updates);
     void refreshAcceptances(Team& team, QList<Update>& updates);

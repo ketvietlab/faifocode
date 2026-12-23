@@ -287,6 +287,33 @@ void TeamCoordinator::observePullRequestCi(const Team& team, const Task& task,
     }
 }
 
+TeamCoordinator::AcceptedWork TeamCoordinator::readAcceptedWork(const Team& team, const Task& task,
+                                                                const bool withCheckout) const {
+    AcceptedWork now;
+    const auto origin = host_->completionRepository(team, task);
+    now.unread = !origin;
+    now.changed = origin && *origin != task.acceptance->repositoryId;
+    if (now.changed || !withCheckout)
+        return now;
+    const Team scope = taskScope(team, task);
+    now.head = host_->taskCommit(scope, task);
+    if (now.head.isEmpty()) {
+        // No commit is also what a deleted branch gives; ownHead() tells the two apart.
+        const auto own = host_->ownHead(scope, task);
+        now.changed = own && own->isEmpty();
+        now.unread = true;
+    }
+    if (const auto dirty = host_->hasUncommittedWork(task.worktree)) {
+        now.changed = now.changed || *dirty;
+    } else {
+        // The repository answers and the checkout is not there: it was removed. When neither
+        // answers, their disk may only be away for now.
+        now.changed = now.changed || (!now.unread && !host_->worktreeExists(task.worktree));
+        now.unread = true;
+    }
+    return now;
+}
+
 void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                             const QHash<QString, PullRequestFact>& facts) {
     Team* team = mutableTeam(teamId);
@@ -307,17 +334,20 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
             // a later mutable traversal would detach and strand the audit entry.
             const QString integration = taskScope(*team, task).integrationBranch;
             const bool accepted = completion::valid(*team, task);
-            const auto clean = accepted ? host_->hasUncommittedWork(task.worktree) : std::nullopt;
-            const QString liveHead =
-                accepted ? host_->taskCommit(taskScope(*team, task), task) : QString{};
-            const QString origin = accepted ? host_->completionRepository(*team, task) : QString{};
-            if (!accepted || !completion::canFinish(*team, task) ||
+            const AcceptedWork now =
+                accepted ? readAcceptedWork(*team, task, true) : AcceptedWork{};
+            const bool changed = now.changed || now.movedFrom(task.headCommit);
+            const bool mismatched =
+                !accepted || !completion::canFinish(*team, task) ||
                 fact->headCommit != task.headCommit || fact->headBranch != task.branch ||
                 fact->baseBranch != integration || fact->url != task.pullRequest.trimmed() ||
                 !risk::evidenceId(task.acceptance->repositoryId) ||
                 fact->repositoryId != task.acceptance->repositoryId ||
-                origin != task.acceptance->repositoryId || !isCommit(fact->mergeCommit) ||
-                fact->mergeCommit.size() != 40 || liveHead != task.headCommit || !clean || *clean) {
+                !isCommit(fact->mergeCommit) || fact->mergeCommit.size() != 40;
+            // The merge is the accepted work as far as git told; the next check asks the rest.
+            if (!mismatched && !changed && now.unread)
+                continue;
+            if (mismatched || changed) {
                 const QString note = QStringLiteral("Merged PR is not verified completion at the "
                                                     "accepted head, repository and integration; "
                                                     "fresh review/proof or explicit user action "
@@ -331,8 +361,7 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                     .taskId = task.id,
                                     .actionable = true});
                 }
-                if (accepted && (liveHead != task.headCommit || !clean || *clean ||
-                                 origin != task.acceptance->repositoryId))
+                if (accepted && changed)
                     invalidateAcceptance(*team, task, note, updates);
                 askToCloseMerged(*team, task, *fact, updates);
                 continue;
@@ -491,7 +520,8 @@ TeamResult TeamCoordinator::closeTask(const qint64 teamId, const QString& taskId
         host_->completionRepository(*team, *found) != found->acceptance->repositoryId)
         return {.error = TeamError{QStringLiteral("stale_revision"),
                                    QStringLiteral("The accepted checkout or repository origin "
-                                                  "changed; obtain fresh proof or review.")},
+                                                  "changed or cannot be read; try again, or "
+                                                  "obtain fresh proof or review.")},
                 .teamId = teamId};
     if (proof != found->headCommit && proof != found->pullRequest.trimmed())
         return {.error = TeamError{QStringLiteral("unverified_completion"),

@@ -52,6 +52,11 @@ repository, changed origins, fresh versus stale acceptance, generic state/hash
 assertions, legacy documents, intentional local-user override, and normal
 independent-review/finding-resolution acceptance. Preserve the pre-fix failures;
 a fake-host policy pass alone does not validate the runtime origin adapter.
+`faifocode_team_acceptance_tests` runs the team events that keep or withdraw an
+acceptance, `faifocode_team_acceptance_record_tests` its stored form (with records
+written by the daemon before version 2, under `tests/daemon/fixtures`), and
+`faifocode_team_completion_read_tests` a git that does not answer. A new stored key
+of a task or team must be sorted in the record test and in ADR 0134.
 
 Verified PR cleanup (ADR 0140) runs the Team Engine completion, Git-only merge,
 team storage, managed task IPC, worktree activity and Codex, Claude, Cursor and Copilot
