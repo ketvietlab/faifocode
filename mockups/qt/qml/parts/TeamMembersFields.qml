@@ -6,8 +6,9 @@ import FaifoCodeMock.Native
 import "TeamContext.js" as Context
 
 // New team's members, one row for each role: how many, the model and effort they use, and the
-// context limit beside them. A developer's turn and rest limits start from their defaults and are
-// in the team's Context… settings. In a narrow dialog the limit goes under the model.
+// context limit beside them, each as wide as its content. A developer's turn and rest limits start
+// from their defaults and are in the team's Context… settings. In a narrow dialog the limit goes
+// under the model.
 Column {
     id: fields
 
@@ -22,10 +23,12 @@ Column {
     signal agentRequested(string role)
 
     readonly property var roles: ["leader", "developer", "reviewer"]
-    readonly property bool wide: width >= px(600)
     readonly property real agentX: px(184)
-    readonly property real contextWidth: px(236)
-    readonly property real contextX: wide ? width - contextWidth : width - px(104) >= contextWidth ? px(104) : 0
+    readonly property real agentWidth: px(280)
+    // A choice with its typed number, from the first row, as every row's is the same.
+    readonly property real contextWidth: rows.count > 0 && rows.itemAt(0) ? rows.itemAt(0).control.implicitWidth : px(300)
+    readonly property bool wide: width >= agentX + agentWidth + px(16) + contextWidth
+    readonly property real contextX: wide ? agentX + agentWidth + px(16) : width - px(104) >= contextWidth ? px(104) : 0
     // Rows exist once the repeater has filled; the count makes the limits follow it.
     function row(role) {
         const item = rows.count === 3 ? rows.itemAt(roles.indexOf(role)) : null
@@ -34,6 +37,11 @@ Column {
     readonly property var limits: Object.assign(Context.defaults(), {
         leader: row("leader").value, developer: row("developer").value,
         reviewer: plan.reviewer.count > 0 ? row("reviewer").value : Context.kinds.reviewer.standard })
+
+    readonly property string limitsHelp: copy("With a limit, the leader and reviewers compact after a turn that ends above it: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.")
+
+    // Roles in the plan whose context the team leaves to each conversation.
+    readonly property bool anyNative: roles.some(role => plan[role].count > 0 && row(role).value === 0)
 
     function copy(source) { return Mock.teamText(language, source) }
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
@@ -51,27 +59,49 @@ Column {
         wrapMode: Text.Wrap
     }
 
-    spacing: px(8)
+    spacing: px(6)
 
-    Text {
-        width: parent.width
-        text: fields.copy("Members")
-        color: FaifoTheme.t.textMain
-        font.family: FaifoTheme.fontFamily
-        font.pixelSize: fields.px(13)
-        font.weight: Font.Medium
-        Accessible.role: Accessible.Heading
+    component Info: TeamInfoButton {
+        anchors.verticalCenter: parent.verticalCenter
     }
-    Caption {
-        width: parent.width
-        text: fields.copy("A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
-    }
+
+    // The table's headings; a narrow dialog names the limit in each row instead.
     Item {
-        visible: fields.wide
         width: parent.width
-        height: modelHeading.implicitHeight
-        Caption { id: modelHeading; x: fields.agentX; text: fields.copy("Model and effort") }
-        Caption { x: fields.contextX; text: fields.copy("Context limit") }
+        height: heading.implicitHeight
+        Row {
+            spacing: fields.px(6)
+            height: parent.height
+            Text {
+                id: heading
+                text: fields.copy("Members")
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: fields.px(13)
+                font.weight: Font.Medium
+                Accessible.role: Accessible.Heading
+            }
+            Info {
+                objectName: "newTeamMembersInfo"
+                text: fields.copy("About members")
+                // The limit has no heading of its own in a narrow dialog, so its help is here.
+                info: fields.copy("A team has one leader and up to two reviewers. Create starts every member as a new conversation; the leader gives each developer its lane.")
+                      + (fields.wide ? "" : "\n\n" + fields.limitsHelp)
+            }
+        }
+        Caption { visible: fields.wide; x: fields.agentX; anchors.bottom: parent.bottom; text: fields.copy("Model and effort") }
+        Row {
+            visible: fields.wide
+            x: fields.contextX
+            height: parent.height
+            spacing: fields.px(6)
+            Caption { anchors.bottom: parent.bottom; text: fields.copy("Context limit") }
+            Info {
+                objectName: "newTeamContextInfo"
+                text: fields.copy("About context limits")
+                info: fields.limitsHelp
+            }
+        }
     }
     Repeater {
         id: rows
@@ -124,7 +154,7 @@ Column {
                 FaifoButton {
                     id: agent
                     x: fields.agentX
-                    width: (fields.wide ? fields.contextX - fields.px(8) : parent.width) - x
+                    width: Math.min(fields.agentWidth, parent.width - x)
                     height: control.height
                     enabled: line.count > 0
                     text: fields.agentText(line.modelData) + "  ▾"
@@ -145,7 +175,7 @@ Column {
                     objectName: "newTeamContext-" + line.modelData
                     x: fields.contextX
                     y: fields.wide ? 0 : agent.height + fields.px(6)
-                    width: fields.wide ? fields.contextWidth : parent.width - x
+                    width: Math.min(implicitWidth, parent.width - x)
                     height: implicitHeight
                     enabled: line.count > 0
                     kind: line.modelData
@@ -153,23 +183,23 @@ Column {
                     language: fields.language
                 }
             }
-            // Only what this row needs to say: a wrong number, its range, or what Off leaves.
+            // Only what this row needs to say: a wrong number, its range, or who reviews instead.
             Caption {
                 visible: text !== ""
                 x: fields.contextX
                 width: parent.width - x
                 text: line.count === 0 ? fields.copy("No reviewer: the leader reviews")
-                    : control.error !== "" ? control.error
-                    : control.value !== 0 || control.custom ? control.range
-                    : line.modelData === "developer" ? fields.copy("Off: its turns and rest still count.")
-                    : fields.copy("Off: no compaction after a turn. Auto-compact still applies.")
+                    : control.error !== "" ? control.error : control.range
                 color: control.error !== "" ? FaifoTheme.t.danger : FaifoTheme.t.textSecondary
             }
         }
     }
     Caption {
+        objectName: "newTeamContextNote"
         width: parent.width
-        text: fields.copy("The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.")
+        text: (fields.anyNative ? fields.copy("Native: no team limit, only each conversation's Auto-compact.") + " " : "")
+              + fields.copy("Developers also start a new context after %1 turns, or after %2 minutes of rest when the context holds at least 50,000 tokens.")
+                    .arg(Context.kinds.turns.standard).arg(Context.kinds.idle.standard)
     }
     Caption {
         visible: text !== ""
