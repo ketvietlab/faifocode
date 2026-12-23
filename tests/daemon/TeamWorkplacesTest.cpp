@@ -29,7 +29,8 @@ class TeamWorkplacesTest final : public QObject {
 
     const Team& team() { return *teams_->team(team_); }
     const Task& task() { return *team().task(task_); }
-    QJsonObject place(const int index) { return task().workplaces.at(index).toObject(); }
+    // Const, so that reading a missing key gives an undefined value.
+    const QJsonObject place(const int index) { return task().workplaces.at(index).toObject(); }
     // The refusal's code, or empty.
     QString report(const QJsonObject& changes, const QString& actor = "dev1") {
         const TeamResult result = teams_->reportPlaces(team_, task_, changes, actor);
