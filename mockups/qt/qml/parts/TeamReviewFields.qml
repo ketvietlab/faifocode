@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
+import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
 import FaifoCodeMock.Native
@@ -8,8 +9,8 @@ import FaifoCodeMock.Native
 // a pull request gets before the leader decides on findings left (one to five, two by default:
 // the count is per PR and counts every reviewer's pass), and where the review is written: on
 // the board, or as a review comment on the task's pull request with the board keeping the
-// verdict and the comment's link.
-Column {
+// verdict and the comment's link. Two cells of the form's grid.
+TeamFieldGrid {
     id: fields
     property string language: "en"
     function copy(source) { return Mock.teamText(language, source) }
@@ -18,54 +19,53 @@ Column {
     property int rounds: 2
     // "board" or "pull_request".
     property string place: "board"
-    // Shown under the place in the team's settings: when a change applies.
+    // Shown under both in the team's settings: when a change applies.
     property string note: ""
 
-    function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
+    most: 2
 
-    spacing: px(12)
-
-    FaifoFieldRow {
-        width: parent.width
+    TeamField {
+        objectName: "teamReviewPasses"
+        Layout.preferredWidth: fields.span(1)
+        Layout.alignment: Qt.AlignTop
         label: fields.copy("Max review passes per PR")
-        help: fields.rounds === 1
+        help: fields.copy("After pass %1, the leader decides.").arg(fields.rounds)
+        moreName: fields.copy("About review passes")
+        more: fields.rounds === 1
               ? fields.copy("Findings in the only pass go to the leader, who decides.")
               : fields.copy("Findings go back to the developer until pass ") + fields.rounds
                 + fields.copy("; findings in pass ") + fields.rounds + fields.copy(" go to the leader, who decides.")
-        FaifoSelect {
+        TeamFitSelect {
             objectName: "teamReviewRounds"
-            width: parent.width
+            Accessible.name: fields.copy("Max review passes per PR")
             model: ["1", "2", "3", "4", "5"]
             currentIndex: Math.max(0, Math.min(4, fields.rounds - 1))
             onActivated: index => fields.rounds = index + 1
         }
     }
-    FaifoFieldRow {
-        width: parent.width
+    TeamField {
+        Layout.preferredWidth: fields.span(1)
+        Layout.alignment: Qt.AlignTop
         label: fields.copy("Review on")
-        help: (fields.place === "pull_request"
-               ? fields.copy("The reviewer reads the same diff, read-only. Its findings are posted as a comment on the task's pull request; the board keeps the verdict and the link. A task without a pull request is reviewed on the board.")
-               : fields.copy("The reviewer's findings are kept in the task's history on the board."))
-              + (fields.note !== "" ? " " + fields.note : "")
-        Row {
-            width: parent.width
-            spacing: fields.px(6)
-            FaifoChoice {
-                objectName: "teamReviewPlaceBoard"
-                width: (parent.width - parent.spacing) / 2
-                kind: FaifoTheme.ToggleKind.Radio
-                checked: fields.place === "board"
-                text: fields.copy("Board")
-                onToggled: if (checked) fields.place = "board"
-            }
-            FaifoChoice {
-                objectName: "teamReviewPlacePullRequest"
-                width: (parent.width - parent.spacing) / 2
-                kind: FaifoTheme.ToggleKind.Radio
-                checked: fields.place === "pull_request"
-                text: fields.copy("Pull request")
-                onToggled: if (checked) fields.place = "pull_request"
-            }
+        help: fields.place === "pull_request"
+              ? fields.copy("Findings become a PR comment; the board keeps the verdict and link. Without a PR, they stay on the board.")
+              : fields.copy("Findings stay on the task.")
+        TeamSegments {
+            objectName: "teamReviewPlace"
+            Accessible.name: fields.copy("Review on")
+            options: [fields.copy("Board"), fields.copy("Pull request")]
+            chosen: fields.place === "pull_request" ? 1 : 0
+            onActivated: index => fields.place = index === 1 ? "pull_request" : "board"
         }
+    }
+    Text {
+        visible: fields.note !== ""
+        Layout.columnSpan: fields.cells(2)
+        Layout.preferredWidth: fields.span(2)
+        text: fields.note
+        wrapMode: Text.WordWrap
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: fields.px(12)
     }
 }

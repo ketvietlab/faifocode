@@ -7,6 +7,9 @@ import "ScheduleRules.js" as Rules
 Column {
     id: fields
     property bool allowOff: true
+    // New team's cell: labels above, short fields.
+    property bool compact: false
+    property var copy: source => source
     property int selection: 0
     property alias time: timeField.text
     property alias hours: hoursField.text
@@ -17,8 +20,19 @@ Column {
     function setZone(zone) { zonePicker.currentIndex = Math.max(0, Rules.zones.indexOf(zone)) }
     function reset() { selection = 0; time = "08:00"; hours = "4"; days = [1,2,3,4,5]; zonePicker.currentIndex = 0 }
     FaifoFieldRow {
-        width: parent.width; label: "Repeat"
-        FaifoSelect { id: repeatPicker; width: parent.width; model: fields.allowOff ? ["Off", "Every day", "Weekdays", "Weekly", "Every N hours"] : ["Every day", "Weekdays", "Weekly", "Every N hours"]; currentIndex: fields.allowOff ? fields.selection : Math.max(0, fields.selection - 1); onActivated: index => fields.selection = index + (fields.allowOff ? 0 : 1); Accessible.name: "Repeat" }
+        width: parent.width; label: fields.copy("Repeat"); stacked: fields.compact
+        Item {
+            implicitHeight: repeatPicker.implicitHeight
+            TeamFitSelect {
+                id: repeatPicker
+                objectName: fields.compact ? "newTeamRepeat" : ""
+                width: fields.compact ? Math.min(fit, parent.width) : parent.width
+                model: (fields.allowOff ? ["Off"] : []).concat(["Every day", "Weekdays", "Weekly", "Every N hours"]).map(text => fields.copy(text))
+                currentIndex: fields.allowOff ? fields.selection : Math.max(0, fields.selection - 1)
+                onActivated: index => fields.selection = index + (fields.allowOff ? 0 : 1)
+                Accessible.name: fields.copy("Repeat")
+            }
+        }
     }
     Column {
         width: parent.width; visible: fields.selection > 0; spacing: FaifoTheme.px(8, FaifoTheme.zoom)
@@ -36,15 +50,21 @@ Column {
             }
         }
         FaifoFieldRow {
-            width: parent.width; visible: fields.selection === 4; label: "Every N hours"
-            FaifoTextField { id: hoursField; width: parent.width; text: "4"; Accessible.name: "Hours between runs" }
+            width: parent.width; visible: fields.selection === 4; stacked: fields.compact; label: "Every N hours"
+            Item {
+                implicitHeight: hoursField.implicitHeight
+                FaifoTextField { id: hoursField; width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "4"; Accessible.name: "Hours between runs" }
+            }
         }
         FaifoFieldRow {
-            width: parent.width; label: "Time"
-            FaifoTextField { id: timeField; width: parent.width; text: "08:00"; Accessible.name: "Repeat time" }
+            width: parent.width; stacked: fields.compact; label: "Time"
+            Item {
+                implicitHeight: timeField.implicitHeight
+                FaifoTextField { id: timeField; width: fields.compact ? FaifoTheme.px(72, FaifoTheme.zoom) : parent.width; text: "08:00"; Accessible.name: "Repeat time" }
+            }
         }
         FaifoFieldRow {
-            width: parent.width; label: "Time zone"
+            width: parent.width; stacked: fields.compact; label: "Time zone"
             FaifoSelect { id: zonePicker; width: parent.width; model: Rules.zones; Accessible.name: "Repeat time zone" }
         }
         ScheduleText { width: parent.width; text: Rules.liveSummary(fields.draft); color: FaifoTheme.t.accentText; font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom) }

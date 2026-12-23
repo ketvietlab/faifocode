@@ -10,6 +10,7 @@ Flickable {
     id: dialogBody
     default property alias fields: bodyFields.data
     property alias spacing: bodyFields.spacing
+    readonly property real zoom: FaifoTheme.zoom
     readonly property bool scrolls: contentHeight > height + 1
     readonly property Item focused: Window.activeFocusItem
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }

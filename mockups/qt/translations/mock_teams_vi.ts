@@ -235,10 +235,6 @@
             <translation>. Các thay đổi ở đây sẽ bị đánh dấu.</translation>
         </message>
         <message>
-            <source>. The leader and the developers start with this; change it for one member in its conversation. A Claude reviewer stays read-only; a Codex reviewer needs Full access.</source>
-            <translation>. Leader và developer bắt đầu với quyền này; đổi quyền riêng của thành viên trong cuộc hội thoại của họ. Reviewer Claude chỉ đọc; reviewer Codex cần Full access.</translation>
-        </message>
-        <message>
             <source>. The task's branch and its commits stay.</source>
             <translation>. Nhánh và các commit của task được giữ nguyên.</translation>
         </message>
@@ -579,10 +575,6 @@
             <translation>Review cho </translation>
         </message>
         <message>
-            <source>Reviewed tasks merge here. Merging this branch onward always stays with you.</source>
-            <translation>Task đã review được merge vào đây. Việc merge nhánh này lên nhánh khác luôn do bạn thực hiện.</translation>
-        </message>
-        <message>
             <source>Reviewed tasks wait for you to merge</source>
             <translation>Task đã review chờ bạn merge</translation>
         </message>
@@ -677,10 +669,6 @@
         <message>
             <source>The team works in it</source>
             <translation>Ngôn ngữ team đang dùng</translation>
-        </message>
-        <message>
-            <source>The team's leader puts acceptance criteria on each task before assigning it. Turn this off when a separate conversation researches the requirements.</source>
-            <translation>Leader viết tiêu chí nghiệm thu cho từng task trước khi giao. Tắt khi một cuộc hội thoại khác nghiên cứu yêu cầu.</translation>
         </message>
         <message>
             <source>The team's one reviewer keeps up with two or three developers. Past that, reviews queue; a second reviewer shortens the queue.</source>
@@ -1039,10 +1027,6 @@
             <translation>%1, số tự nhập</translation>
         </message>
         <message>
-            <source>Auto-compact in Model &amp; context is a separate limit. Each conversation has its own, and it can run during a turn.</source>
-            <translation>Auto-compact trong Model &amp; context là giới hạn khác. Mỗi hội thoại có mức riêng và có thể chạy giữa lượt.</translation>
-        </message>
-        <message>
             <source>Context for %1</source>
             <translation>Context của %1</translation>
         </message>
@@ -1107,20 +1091,12 @@
             <translation>Leader và reviewer: từ lượt kế tiếp kết thúc. Developer: từ lần kế tiếp team đánh thức. Lượt đang chạy không bị ngắt.</translation>
         </message>
         <message>
-            <source>No limit for any role</source>
-            <translation>Không giới hạn vai trò nào</translation>
-        </message>
-        <message>
             <source>No reviewer: the leader reviews</source>
             <translation>Không có reviewer: leader review</translation>
         </message>
         <message>
             <source>Off</source>
             <translation>Tắt</translation>
-        </message>
-        <message>
-            <source>Off: no compaction after a turn. Auto-compact still applies.</source>
-            <translation>Tắt: không compact sau lượt. Auto-compact vẫn áp dụng.</translation>
         </message>
         <message>
             <source>Only while the task it reviews is unfinished. Each task keeps its own context.</source>
@@ -1139,14 +1115,6 @@
             <translation>Đang lưu…</translation>
         </message>
         <message>
-            <source>They compact: the conversation goes on from a summary. It runs after a successful turn that ends above the limit, on Codex and Claude.</source>
-            <translation>Các vai trò này compact: hội thoại chạy tiếp từ một bản tóm tắt. Việc này chạy sau một lượt thành công kết thúc trên giới hạn, với Codex và Claude.</translation>
-        </message>
-        <message>
-            <source>They do not compact. The next time the team wakes a developer, it starts a new context from a summary of its task if any of these is reached. Work on another task always has its own context.</source>
-            <translation>Developer không compact. Lần kế tiếp team đánh thức, developer mở context mới từ bản tóm tắt task nếu chạm một trong các mức này. Việc của task khác luôn có context riêng.</translation>
-        </message>
-        <message>
             <source>This team has no reviewer, so its leader reviews under the leader's limit. Add a reviewer to change this one.</source>
             <translation>Team này không có reviewer nên leader tự review theo giới hạn của leader. Thêm reviewer để đổi mức này.</translation>
         </message>
@@ -1159,16 +1127,8 @@
             <translation>Số lượt</translation>
         </message>
         <message>
-            <source>Off: its turns and rest still count.</source>
-            <translation>Tắt: vẫn tính số lượt và thời gian nghỉ.</translation>
-        </message>
-        <message>
             <source>Turns taken in the same context.</source>
             <translation>Số lượt đã chạy trong cùng context.</translation>
-        </message>
-        <message>
-            <source>The leader and reviewers compact after a turn that ends above the context limit: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.</source>
-            <translation>Leader và reviewer compact sau lượt kết thúc trên giới hạn context: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt giới hạn sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
         </message>
         <message>
             <source>When it applies</source>
@@ -1185,6 +1145,146 @@
         <message>
             <source>off</source>
             <translation>tắt</translation>
+        </message>
+        <message>
+            <source>Native</source>
+            <translation>Native</translation>
+        </message>
+        <message>
+            <source>Native for every role</source>
+            <translation>Native cho mọi vai trò</translation>
+        </message>
+        <message>
+            <source>Leader %1 · Others %2</source>
+            <translation>Leader %1 · Còn lại %2</translation>
+        </message>
+        <message>
+            <source>With a limit, they compact after a successful turn that ends above it, on Codex and Claude: the conversation goes on from a summary.</source>
+            <translation>Khi có giới hạn, các vai trò này compact sau lượt thành công kết thúc trên mức đó, với Codex và Claude: hội thoại chạy tiếp từ một bản tóm tắt.</translation>
+        </message>
+        <message>
+            <source>The next time the team wakes a developer, it starts a new context from a summary of its task if any of these is reached. Work on another task always has its own context.</source>
+            <translation>Lần kế tiếp team đánh thức developer, developer mở context mới từ bản tóm tắt task nếu chạm bất kỳ mức nào dưới đây. Việc ở task khác luôn có context riêng.</translation>
+        </message>
+        <message>
+            <source>Native: no team limit. Each conversation's own Auto-compact applies.</source>
+            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng.</translation>
+        </message>
+        <message>
+            <source>Native: no team limit. Each conversation's own Auto-compact applies, and Turns and Rest below still count.</source>
+            <translation>Native: team không đặt mức riêng. Auto-compact của từng hội thoại áp dụng, còn Số lượt và Nghỉ bên dưới vẫn tính.</translation>
+        </message>
+        <message>
+            <source>Auto-compact is set for each conversation in Model &amp; context and run by its provider, also during a turn. With Native it is the only limit on context size.</source>
+            <translation>Auto-compact đặt cho từng hội thoại trong Model &amp; context và do nhà cung cấp chạy, kể cả giữa lượt. Với Native, đây là giới hạn dung lượng context duy nhất.</translation>
+        </message>
+        <message>
+            <source>After pass %1, the leader decides.</source>
+            <translation>Sau lượt %1, leader quyết định.</translation>
+        </message>
+        <message>
+            <source>About review passes</source>
+            <translation>Về số lượt review</translation>
+        </message>
+        <message>
+            <source>Findings become a PR comment; the board keeps the verdict and link. Without a PR, they stay on the board.</source>
+            <translation>Góp ý thành bình luận trên PR; bảng giữ kết luận và liên kết. Không có PR thì góp ý ở trên bảng.</translation>
+        </message>
+        <message>
+            <source>Findings stay on the task.</source>
+            <translation>Góp ý nằm trong task.</translation>
+        </message>
+        <message>
+            <source>About members</source>
+            <translation>Về thành viên</translation>
+        </message>
+        <message>
+            <source>About context limits</source>
+            <translation>Về giới hạn context</translation>
+        </message>
+        <message>
+            <source>With a limit, the leader and reviewers compact after a turn that ends above it: the conversation goes on from a summary. A developer at or above it starts a new context from a summary of its task the next time the team wakes it.</source>
+            <translation>Khi có giới hạn, leader và reviewer compact sau lượt kết thúc trên mức đó: hội thoại chạy tiếp từ một bản tóm tắt. Developer chạm hoặc vượt mức sẽ mở context mới từ bản tóm tắt task ở lần kế tiếp team đánh thức.</translation>
+        </message>
+        <message>
+            <source>Native: the team sets no limit; each conversation's own Auto-compact applies.</source>
+            <translation>Native: team không đặt mức riêng; Auto-compact của từng hội thoại áp dụng.</translation>
+        </message>
+        <message>
+            <source>With any limit, developers also start a new context after %1 turns or %2 minutes of rest.</source>
+            <translation>Dù chọn mức nào, developer vẫn mở context mới sau %1 lượt hoặc %2 phút nghỉ.</translation>
+        </message>
+        <message>
+            <source>Reviewed tasks merge here. Merging it onward stays with you.</source>
+            <translation>Task đã review merge vào đây. Merge tiếp đi đâu là do bạn.</translation>
+        </message>
+        <message>
+            <source>For the team page, updates and decisions.</source>
+            <translation>Cho trang team, cập nhật và quyết định.</translation>
+        </message>
+        <message>
+            <source>. For the leader and the developers; a Claude reviewer stays read-only.</source>
+            <translation>. Cho leader và developer; reviewer Claude luôn chỉ đọc.</translation>
+        </message>
+        <message>
+            <source>About permissions</source>
+            <translation>Về quyền</translation>
+        </message>
+        <message>
+            <source>Change it for one member in its conversation. A Codex reviewer needs Full access.</source>
+            <translation>Đổi cho một thành viên trong hội thoại của họ. Reviewer Codex cần Full access.</translation>
+        </message>
+        <message>
+            <source>After each task passes review.</source>
+            <translation>Sau khi task qua review.</translation>
+        </message>
+        <message>
+            <source>The team asks you before each merge.</source>
+            <translation>Team hỏi bạn trước mỗi lần merge.</translation>
+        </message>
+        <message>
+            <source>Then the team asks to continue.</source>
+            <translation>Hết lượt, team hỏi bạn.</translation>
+        </message>
+        <message>
+            <source>About automatic turns</source>
+            <translation>Về lượt tự động</translation>
+        </message>
+        <message>
+            <source>Plan with the leader first</source>
+            <translation>Lập kế hoạch với leader trước</translation>
+        </message>
+        <message>
+            <source>You agree on the plan before the leader creates tasks.</source>
+            <translation>Bạn chốt kế hoạch rồi leader mới tạo task.</translation>
+        </message>
+        <message>
+            <source>Off: a separate conversation writes the acceptance criteria.</source>
+            <translation>Tắt: một hội thoại khác viết tiêu chí nghiệm thu.</translation>
+        </message>
+        <message>
+            <source>Scheduled</source>
+            <translation>Hẹn giờ</translation>
+        </message>
+        <message>
+            <source>Repeat</source>
+            <translation>Lặp lại</translation>
+        </message>
+        <message>
+            <source>Every day</source>
+            <translation>Mỗi ngày</translation>
+        </message>
+        <message>
+            <source>Weekly</source>
+            <translation>Hằng tuần</translation>
+        </message>
+        <message>
+            <source>Every N hours</source>
+            <translation>Mỗi N giờ</translation>
+        </message>
+        <message>
+            <source>Right now</source>
+            <translation>Ngay</translation>
         </message>
     </context>
 </TS>

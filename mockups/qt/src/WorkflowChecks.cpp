@@ -842,6 +842,13 @@ void checkTeamContext(Driver& d) {
     d.require(d.find("teamContext-leaderChoice")->property("displayText").toString() ==
                   QLatin1String("150,000 tokens (default)"),
               "the default is marked");
+    for (const char* name : {"teamContext-reviewerChoice", "teamContext-developerChoice"})
+        d.require(d.find(name)->property("displayText").toString() ==
+                      QLatin1String("Native (default)"),
+                  "reviewers and developers start on Native");
+    for (const char* name : {"teamContext-turnsChoice", "teamContext-idleChoice"})
+        d.require(d.find(name)->width() < d.find("teamContextBody")->width() / 2,
+                  "a choice is as wide as its content");
 
     // A usual value with the arrow keys, then Restore defaults.
     d.focus("teamContext-leaderChoice");
@@ -852,7 +859,8 @@ void checkTeamContext(Driver& d) {
     d.key(Qt::Key_Space);
     d.require(!d.enabled("teamContextSave"), "Restore defaults takes the choice back");
 
-    // A typed 0 is out of range in every field; only the Off choice above Custom… is off.
+    // A typed 0 is out of range in every field; Native (the first choice of a context size) and
+    // Off (the one above Custom… for turns and rest) are choices of their own.
     for (const char* name : {"teamContext-leader", "teamContext-reviewer", "teamContext-developer",
                              "teamContext-turns", "teamContext-idle"}) {
         const QByteArray choice = QByteArray(name) + "Choice";
@@ -869,9 +877,24 @@ void checkTeamContext(Driver& d) {
                 return item && item->property("invalid").toBool();
             },
             "a typed 0 says why");
+        d.require(d.find(field.constData())->width() <=
+                      100 * d.find("teamContextBody")->property("zoom").toReal(),
+                  "a number has a box for a number");
         d.focus(choice.constData());
-        d.key(Qt::Key_Up);
-        d.require(d.enabled("teamContextSave"), "Off can be saved");
+        const bool size =
+            qstrcmp(name, "teamContext-turns") != 0 && qstrcmp(name, "teamContext-idle") != 0;
+        d.key(size ? Qt::Key_Home : Qt::Key_Up);
+        d.require(d.find(choice.constData())
+                      ->property("displayText")
+                      .toString()
+                      .startsWith(size ? QLatin1String("Native") : QLatin1String("Off")),
+                  "0 is Native for a size and Off for a condition");
+        // Reviewers and developers are on Native already, so only the others are a change.
+        const bool isDefault = qstrcmp(name, "teamContext-reviewer") == 0 ||
+                               qstrcmp(name, "teamContext-developer") == 0;
+        d.require(d.enabled("teamContextSave") != isDefault, "Native and Off can be saved");
+        if (isDefault)
+            continue;
         d.focus("teamContextDefaults");
         d.key(Qt::Key_Space);
         if (!d.passed())
@@ -936,7 +959,7 @@ void checkTeamContext(Driver& d) {
     d.key(Qt::Key_Escape);
     d.waitFor("teamContextSave", false);
 
-    for (const char* state : {"preset", "custom", "invalid", "off", "saving", "error"}) {
+    for (const char* state : {"preset", "custom", "invalid", "native", "saving", "error"}) {
         open(state);
         fits(state);
         if (qstrcmp(state, "error") == 0) {
@@ -953,6 +976,75 @@ void checkTeamContext(Driver& d) {
     close();
 }
 
+// New team's short fields share rows: labels on one line, controls as wide as their content, the
+// whole form in view in a full-size window, Tab in reading order, and an error under its own field
+// that moves nothing beside it.
+void checkNewTeamForm(Driver& d) {
+    const auto* body = d.find("newTeamBody");
+    d.require(body && textFits(body, body), "the whole form fits its width");
+    if (!d.passed())
+        return;
+    const qreal zoom = body->property("zoom").toReal();
+    if (d.window()->width() >= 1440 && d.window()->height() >= 900 && zoom <= 1)
+        d.require(!body->property("scrolls").toBool(), "the defaults need no scrolling");
+    for (const char* name :
+         {"newTeamBranch", "newTeamLanguage", "newTeamPermission", "teamReviewRounds",
+          "teamReviewPlace", "newTeamMerges", "newTeamBudget", "newTeamStart", "newTeamRepeat"}) {
+        const auto* item = d.find(name);
+        d.require(item && item->width() <= 210 * zoom, name);
+    }
+    d.require(d.find("newTeamBudget") && d.find("newTeamBudget")->width() <= 80 * zoom,
+              "a number has a box for a number");
+
+    d.focus("newTeamBranch");
+    for (const char* next :
+         {"newTeamLanguage", "newTeamPermissionsInfo", "newTeamPermission", "teamReviewPassesInfo",
+          "teamReviewRounds", "teamReviewPlace", "newTeamMerges", "newTeamTurnsInfo",
+          "newTeamBudget", "newTeamPlanFirst", "newTeamRequirements", "newTeamStart",
+          "newTeamRepeat", "newTeamMembersInfo", "newTeamContextInfo"}) {
+        d.key(Qt::Key_Tab);
+        QTest::qWait(20);
+        const auto* item = d.find(next);
+        d.require(item && item->hasActiveFocus(), next);
+        if (!d.passed())
+            return;
+        const qreal top = item->mapToItem(body, QPointF(0, 0)).y();
+        d.require(top >= 0 && top + item->height() <= body->height() + 1, "Tab scrolls to it");
+    }
+    d.require(!d.find("newTeamContextInfo")->property("info").toString().isEmpty(),
+              "an info button has its text");
+
+    // Both segmented choices by keyboard, and back.
+    d.focus("newTeamMerges");
+    d.key(Qt::Key_Right);
+    d.require(d.find("newTeamMerges")->property("chosen").toInt() == 1, "the user merges");
+    d.key(Qt::Key_Left);
+    d.focus("teamReviewPlace");
+    d.key(Qt::Key_Right);
+    d.require(d.find("teamReviewPlace")->property("chosen").toInt() == 1, "review on the PR");
+    d.require(textFits(body, body), "the longer review help fits");
+    d.key(Qt::Key_Left);
+
+    const auto place = [&d, body](const char* name) {
+        return d.find(name)->mapToItem(body, QPointF(0, 0)) +
+               QPointF(0, body->property("contentY").toReal());
+    };
+    const QPointF merges = place("newTeamMerges");
+    const QPointF budget = place("newTeamBudget");
+    d.focus("newTeamBudget");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("2");
+    d.click("newTeamCreate");
+    d.require(d.find("newTeamBudget") && d.find("newTeamBudget")->property("invalid").toBool(),
+              "Create stops at too few turns");
+    d.require(place("newTeamMerges") == merges && place("newTeamBudget") == budget,
+              "an error moves nothing beside it");
+    d.require(textFits(body, body), "the error fits");
+    d.focus("newTeamBudget");
+    d.key(Qt::Key_A, Qt::ControlModifier);
+    d.type("40");
+}
+
 // New team's context limits: a wrong number stops Create, a team without a reviewer has no
 // reviewer limit, and the created team keeps what was chosen.
 void checkNewTeamContext(Driver& d) {
@@ -966,6 +1058,11 @@ void checkNewTeamContext(Driver& d) {
         d.require(fields && textFits(fields, fields), step);
     };
     fits("the defaults fit");
+    checkNewTeamForm(d);
+    for (const char* name : {"newTeamContext-developerChoice", "newTeamContext-reviewerChoice"})
+        d.require(d.find(name)->property("displayText").toString() ==
+                      QLatin1String("Native (default)"),
+                  "developers and reviewers start on Native");
     d.require(d.find("newTeamContext-leaderChoice")->property("displayText").toString() ==
                   QLatin1String("150,000 tokens (default)"),
               "the default is marked");
@@ -995,9 +1092,10 @@ void checkNewTeamContext(Driver& d) {
     d.focus("newTeamContext-leaderField");
     d.key(Qt::Key_A, Qt::ControlModifier);
     d.type("300000");
+    // Three down from Native: 200,000 tokens.
     d.focus("newTeamContext-developerChoice");
-    d.key(Qt::Key_End);
-    d.key(Qt::Key_Up);
+    for (int i = 0; i < 3; ++i)
+        d.key(Qt::Key_Down);
     d.focus("newTeamReviewers");
     d.key(Qt::Key_Up);
     d.require(!d.enabled("newTeamContext-reviewerChoice"), "no reviewer, no reviewer limit");
@@ -1007,7 +1105,18 @@ void checkNewTeamContext(Driver& d) {
     const QVariantMap limits = page->property("contextLimits").toMap();
     d.require(limits.value(QStringLiteral("leader")).toInt() == 300000,
               "the leader's limit is kept");
-    d.require(limits.value(QStringLiteral("developer")).toInt() == 0, "Off is kept");
+    d.require(limits.value(QStringLiteral("developer")).toInt() == 200000 &&
+                  limits.value(QStringLiteral("reviewer")).toInt() == 0 &&
+                  limits.value(QStringLiteral("turns")).toInt() == 12 &&
+                  limits.value(QStringLiteral("idle")).toInt() == 60,
+              "a chosen size, Native and the developers' turns and rest are kept");
+}
+
+// A Vietnamese team's New team or Context… (`--state=vi --open=…`): longer words, same columns.
+void checkVietnameseForms(Driver& d) {
+    for (const char* name : {"newTeamBody", "teamContextBody"})
+        if (const auto* body = d.find(name))
+            d.require(textFits(body, body), name);
 }
 
 } // namespace
@@ -1026,6 +1135,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/rewind"), checkRewind},
         {QStringLiteral("teams/team-context"), checkTeamContext},
         {QStringLiteral("teams/new-team-context"), checkNewTeamContext},
+        {QStringLiteral("teams/vi"), checkVietnameseForms},
     };
     const Check check = checks.value(screen + QLatin1Char('/') + state);
     if (!check)

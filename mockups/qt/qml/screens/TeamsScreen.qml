@@ -459,7 +459,7 @@ Item {
         else if (state === "invalid") {
             controls.leader.enter("90,000")
             controls.turns.enter("2")
-        } else if (state === "off")
+        } else if (state === "native")
             ["leader", "reviewer", "developer", "turns", "idle"].forEach(kind => controls[kind].load(0))
         else if (state === "saving" || state === "error" || state === "refused") {
             // `refused` leaves the first Save to the user; `error` and `saving` have pressed it.
@@ -514,9 +514,14 @@ Item {
             teamName.text = "Onboarding rework"
             if (name === "new-team-context-custom")
                 newTeamMembers.row("leader").enter("250,000")
-            if (name === "new-team-context-invalid")
+            if (name === "new-team-context-invalid") {
                 newTeamMembers.row("leader").enter("90,000")
-            if (name === "new-team-context-off")
+                // As after Create: every other wrong field says so too.
+                teamName.text = ""
+                teamBudget.text = "2"
+                newTeamDialog.tried = true
+            }
+            if (name === "new-team-context-native")
                 ["leader", "developer", "reviewer"].forEach(role => newTeamMembers.row(role).load(0))
             if (name === "new-team-context-no-reviewer")
                 newTeamDialog.plan = newTeamDialog.withRole("reviewer", { count: 0 })
@@ -979,7 +984,7 @@ Item {
                                  Object.assign({}, plan, { reviewer: Object.assign({}, plan.reviewer, { count: 0 }) }),
                                  "leader", "", 0, null, false, { leader: 0, developer: 200000 })
         check(reviewers === 0 && members.length === 3 && !reviewQueue, "New team starts without a reviewer when asked")
-        check(contextLimits.leader === 0 && contextLimits.developer === 200000 && contextLimits.reviewer === 150000
+        check(contextLimits.leader === 0 && contextLimits.developer === 200000 && contextLimits.reviewer === 0
               && contextLimits.turns === 12 && contextLimits.idle === 60, "New team chooses the context limits")
         for (const id of [b, c, far, own, taken, reviewed, alone]) {
             showTeam(id)
@@ -2685,24 +2690,27 @@ Item {
             return (entry ? entry.label : plan[role].provider) + " · " + plan[role].model + " · " + plan[role].effort
         }
         title: screen.copy("New team in ") + repository
-        // Wider than the kit's dialog: a member's count, model and context limit share one row.
-        width: parent ? Math.min(screen.px(760), parent.width - 2 * recipe.margin) : screen.px(760)
-        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; newTeamMembers.reset() }
+        // Wider than the kit's dialog: four short fields share a row, and so do a member's count,
+        // model and context limit.
+        width: parent ? Math.min(screen.px(900), parent.width - 2 * recipe.margin) : screen.px(900)
+        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board"; newTeamMembers.reset() }
         DialogBody {
             id: newTeamBody
+            objectName: "newTeamBody"
             FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Name")
+                stacked: true
                 error: newTeamDialog.tried && teamName.text.trim() === "" ? screen.copy("Name the team.") : ""
-                FaifoTextField { id: teamName; width: parent.width; placeholderText: screen.copy("Onboarding rework"); invalid: newTeamDialog.tried && text.trim() === "" }
+                FaifoTextField {
+                    id: teamName
+                    objectName: "newTeamName"
+                    width: parent.width
+                    placeholderText: screen.copy("Onboarding rework")
+                    Accessible.name: screen.copy("Name")
+                    invalid: newTeamDialog.tried && text.trim() === ""
+                }
             }
-            FaifoChoice {
-                id: planFirst
-                width: parent.width
-                text: "Plan with the leader first"
-                description: "Agree on the Markdown plan before the leader creates implementation tasks."
-            }
-            TeamScheduleFields { visible: !planFirst.checked; id: teamStart; width: parent.width; goal: teamGoal.text }
             FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Goal")
@@ -2710,79 +2718,136 @@ Item {
                 stacked: true
                 help: screen.copy("The leader breaks it into tasks and may ask the conversations it mentions for context.")
                 error: teamGoal.problem
-                TeamGoalField { id: teamGoal; width: parent.width; language: screen.teamLanguage }
+                TeamGoalField { id: teamGoal; width: parent.width; minimumLines: 4; language: screen.teamLanguage }
             }
-            FaifoFieldRow {
+            // Short fields, as many to a row as fit. What each one leaves to the user before the
+            // team exists (merging, permissions) stays in view; the rest is behind an info button.
+            TeamFieldGrid {
+                id: teamGrid
                 width: parent.width
-                label: screen.copy("Integration branch")
-                help: screen.copy("Reviewed tasks merge here. Merging this branch onward always stays with you.")
-                FaifoSelect { id: teamBranch; width: parent.width; model: ["develop", "integration", "release/1.4"] }
-            }
-            FaifoFieldRow {
-                width: parent.width
-                label: screen.copy("Language")
-                help: screen.copy("The team page, its updates and the leader's decisions use it.")
-                FaifoSelect {
-                    id: teamLanguage
-                    width: parent.width
-                    model: screen.languages.map(language => language.name)
-                    onActivated: newTeamDialog.languagePicked = true
-                    Connections {
-                        target: teamGoal
-                        function onTextChanged() {
-                            if (!newTeamDialog.languagePicked && /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịĩọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i.test(teamGoal.text))
-                                teamLanguage.currentIndex = 1
+                TeamField {
+                    Layout.preferredWidth: teamGrid.span(1)
+                    Layout.alignment: Qt.AlignTop
+                    label: screen.copy("Integration branch")
+                    help: screen.copy("Reviewed tasks merge here. Merging it onward stays with you.")
+                    TeamFitSelect {
+                        id: teamBranch
+                        objectName: "newTeamBranch"
+                        width: Math.min(fit, parent.width)
+                        Accessible.name: screen.copy("Integration branch")
+                        model: ["develop", "integration", "release/1.4"]
+                    }
+                }
+                TeamField {
+                    Layout.preferredWidth: teamGrid.span(1)
+                    Layout.alignment: Qt.AlignTop
+                    label: screen.copy("Language")
+                    help: screen.copy("For the team page, updates and decisions.")
+                    TeamFitSelect {
+                        id: teamLanguage
+                        objectName: "newTeamLanguage"
+                        width: Math.min(fit, parent.width)
+                        Accessible.name: screen.copy("Language")
+                        model: screen.languages.map(language => language.name)
+                        onActivated: newTeamDialog.languagePicked = true
+                        Connections {
+                            target: teamGoal
+                            function onTextChanged() {
+                                if (!newTeamDialog.languagePicked && /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịĩọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/i.test(teamGoal.text))
+                                    teamLanguage.currentIndex = 1
+                            }
                         }
                     }
                 }
-            }
-            FaifoFieldRow {
-                width: parent.width
-                label: screen.copy("Merges tasks")
-                Row {
-                    width: parent.width
-                    spacing: screen.px(6)
-                    FaifoChoice {
-                        id: leaderMerges
-                        width: (parent.width - parent.spacing) / 2
-                        kind: FaifoTheme.ToggleKind.Radio
+                // What the leader and the developers may do without asking, as the composer's Mode
+                // lists it. The reviewer is not in it: a review is always read-only.
+                TeamField {
+                    objectName: "newTeamPermissions"
+                    Layout.columnSpan: teamGrid.cells(2)
+                    Layout.preferredWidth: teamGrid.span(2)
+                    Layout.alignment: Qt.AlignTop
+                    label: screen.copy("Permissions")
+                    help: Fixtures.permissionModes[teamPermission.currentIndex].description
+                          + screen.copy(". For the leader and the developers; a Claude reviewer stays read-only.")
+                    moreName: screen.copy("About permissions")
+                    more: screen.copy("Change it for one member in its conversation. A Codex reviewer needs Full access.")
+                    TeamFitSelect {
+                        id: teamPermission
+                        objectName: "newTeamPermission"
+                        Accessible.name: screen.copy("Permissions")
+                        model: Fixtures.permissionModes.map(mode => mode.label)
+                        currentIndex: 1
+                    }
+                }
+                TeamReviewFields {
+                    id: teamReview
+                    Layout.columnSpan: teamGrid.cells(2)
+                    Layout.preferredWidth: teamGrid.span(2)
+                    Layout.alignment: Qt.AlignTop
+                    language: screen.teamLanguage
+                }
+                TeamField {
+                    Layout.preferredWidth: teamGrid.span(1)
+                    Layout.alignment: Qt.AlignTop
+                    label: screen.copy("Merges tasks")
+                    help: newTeamDialog.merges === "leader" ? screen.copy("After each task passes review.")
+                                                            : screen.copy("The team asks you before each merge.")
+                    TeamSegments {
+                        objectName: "newTeamMerges"
+                        Accessible.name: screen.copy("Merges tasks")
+                        options: [screen.copy("The leader"), screen.copy("Me")]
+                        chosen: newTeamDialog.merges === "user" ? 1 : 0
+                        onActivated: index => newTeamDialog.merges = index === 1 ? "user" : "leader"
+                    }
+                }
+                TeamField {
+                    objectName: "newTeamTurns"
+                    Layout.preferredWidth: teamGrid.span(1)
+                    Layout.alignment: Qt.AlignTop
+                    label: screen.copy("Automatic turns")
+                    help: screen.copy("Then the team asks to continue.")
+                    error: newTeamDialog.tried ? Fixtures.turnBudgetError(teamBudget.text) : ""
+                    moreName: screen.copy("About automatic turns")
+                    more: screen.copy("Turns members start on their own before the team asks you to continue. New teams start from Settings → Teams.")
+                    FaifoTextField {
+                        id: teamBudget
+                        objectName: "newTeamBudget"
+                        width: screen.px(72)
+                        Accessible.name: screen.copy("Automatic turns")
+                        Accessible.description: parent.parent.error
+                        invalid: newTeamDialog.tried && Fixtures.turnBudgetError(text) !== ""
+                    }
+                }
+                Column {
+                    Layout.columnSpan: teamGrid.cells(2)
+                    Layout.preferredWidth: teamGrid.span(2)
+                    Layout.alignment: Qt.AlignTop
+                    spacing: screen.px(10)
+                    TeamCheck {
+                        id: planFirst
+                        boxName: "newTeamPlanFirst"
+                        width: parent.width
+                        text: screen.copy("Plan with the leader first")
+                        description: screen.copy("You agree on the plan before the leader creates tasks.")
+                    }
+                    TeamCheck {
+                        id: leaderWrites
+                        boxName: "newTeamRequirements"
+                        width: parent.width
+                        text: screen.copy("The leader also writes the requirements")
+                        description: screen.copy("Off: a separate conversation writes the acceptance criteria.")
                         checked: true
-                        text: screen.copy("The leader")
-                        onToggled: if (checked) newTeamDialog.merges = "leader"
-                    }
-                    FaifoChoice {
-                        width: (parent.width - parent.spacing) / 2
-                        kind: FaifoTheme.ToggleKind.Radio
-                        text: screen.copy("Me")
-                        onToggled: if (checked) newTeamDialog.merges = "user"
                     }
                 }
-            }
-            TeamReviewFields { id: teamReview; width: parent.width; language: screen.teamLanguage }
-            FaifoFieldRow {
-                width: parent.width
-                label: screen.copy("Automatic turns")
-                help: screen.copy("Turns members start on their own before the team asks you to continue. New teams start from Settings → Teams.")
-                error: newTeamDialog.tried ? Fixtures.turnBudgetError(teamBudget.text) : ""
-                FaifoTextField {
-                    id: teamBudget
-                    width: screen.px(96)
-                    Accessible.name: screen.copy("Automatic turns")
-                    invalid: newTeamDialog.tried && Fixtures.turnBudgetError(text) !== ""
-                }
-            }
-            // What the leader and the developers may do without asking, as the composer's Mode
-            // lists it. The reviewer is not in it: a review is always read-only.
-            FaifoFieldRow {
-                width: parent.width
-                label: screen.copy("Permissions")
-                help: Fixtures.permissionModes[teamPermission.currentIndex].description
-                      + screen.copy(". The leader and the developers start with this; change it for one member in its conversation. A Claude reviewer stays read-only; a Codex reviewer needs Full access.")
-                FaifoSelect {
-                    id: teamPermission
-                    width: parent.width
-                    model: Fixtures.permissionModes.map(mode => mode.label)
-                    currentIndex: 1
+                // A team that plans first starts with its plan, so it has no schedule yet.
+                TeamScheduleFields {
+                    id: teamStart
+                    visible: !planFirst.checked
+                    Layout.columnSpan: teamGrid.cells(2)
+                    Layout.preferredWidth: teamGrid.span(2)
+                    Layout.alignment: Qt.AlignTop
+                    goal: teamGoal.text
+                    language: screen.teamLanguage
                 }
             }
             // Scaffold: the team's conversations, started with it instead of one by one.
@@ -2798,13 +2863,6 @@ Item {
                 advice: newTeamDialog.advice
                 onCountChosen: (role, count) => newTeamDialog.plan = newTeamDialog.withRole(role, { count: count })
                 onAgentRequested: role => { memberAgentDialog.target = role; memberAgentDialog.open() }
-            }
-            FaifoChoice {
-                id: leaderWrites
-                width: parent.width
-                text: screen.copy("The leader also writes the requirements")
-                description: screen.copy("The team's leader puts acceptance criteria on each task before assigning it. Turn this off when a separate conversation researches the requirements.")
-                checked: true
             }
         }
         actions: [
@@ -2890,11 +2948,16 @@ Item {
                       + (screen.team && screen.team.pausedReason === "budget"
                          ? screen.copy("; a budget that leaves turns resumes the team.") : ".")
                 error: turnBudgetDialog.error
-                FaifoTextField {
-                    id: turnBudgetField
-                    width: screen.px(96)
-                    Accessible.name: screen.copy("Automatic turns")
-                    invalid: turnBudgetDialog.error !== ""
+                Item {
+                    implicitHeight: turnBudgetField.implicitHeight
+                    FaifoTextField {
+                        id: turnBudgetField
+                        objectName: "teamTurnBudget"
+                        width: screen.px(72)
+                        Accessible.name: screen.copy("Automatic turns")
+                        Accessible.description: turnBudgetDialog.error
+                        invalid: turnBudgetDialog.error !== ""
+                    }
                 }
             }
         }
