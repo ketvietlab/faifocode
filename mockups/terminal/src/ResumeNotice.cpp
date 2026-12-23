@@ -23,7 +23,7 @@ void showResumeNotice(faifocode::TerminalTab* pane, const QString& reason) {
                 : QStringLiteral("The saved windows could not be read"),
         crashed ? QStringLiteral("FaifoTerm closed while it was opening them the last time. "
                                  "Discarding deletes the saved windows and their text.")
-                : QStringLiteral("The file was damaged, so FaifoTerm started with a new window."));
+                : QStringLiteral("The file was damaged, so FaifoTerm started without them."));
     rows->addWidget(banner);
     const auto dismiss = [notice, pane] {
         notice->hide();
