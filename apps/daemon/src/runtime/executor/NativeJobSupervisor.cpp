@@ -2,6 +2,11 @@
 #include "runtime/executor/LinuxJobContainment.h"
 #include "runtime/executor/NativeJobControlAddress.h"
 #include "runtime/executor/NativeJobLease.h"
+#ifdef Q_OS_WIN
+#include "runtime/executor/NativeJobWindows.h"
+
+#include <QThread>
+#endif
 
 #include <QCoreApplication>
 #include <QDir>
@@ -11,12 +16,20 @@
 #include <QSaveFile>
 #include <QSqlError>
 #include <QUuid>
+
+#ifndef Q_OS_WIN
 #include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <unistd.h>
+#endif
 
 namespace faifocode::daemon::executor {
+#ifdef Q_OS_WIN
+// Windows sends a supervisor no stop signal: it ends with its job or its session.
+bool supervisorStopRequested() { return false; }
+SupervisorStopSignal supervisorStopSignal() { return {}; }
+#else
 namespace {
 // The handler only stores integers; the main loop inspects and logs the sender. A signal
 // handler's sa_mask is per thread, so another thread may run a second handler concurrently.
@@ -48,6 +61,7 @@ SupervisorStopSignal supervisorStopSignal() {
             qint64(stopSenderPid.load(std::memory_order_relaxed)),
             qint64(stopSenderUid.load(std::memory_order_relaxed))};
 }
+#endif
 
 NativeJobSupervisor::NativeJobSupervisor(QString directory, QString taskId, QString lease,
                                          QObject* parent)
@@ -63,16 +77,22 @@ NativeJobSupervisor::~NativeJobSupervisor() {
 }
 
 bool NativeJobSupervisor::initialize(QString* error) {
-#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX)
-    *error = "Native best-effort process execution is supported only on macOS.";
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX) && !defined(Q_OS_WIN)
+    *error = "Native best-effort process execution is not supported on this platform.";
     return false;
 #endif
     const QFileInfo directory(directory_);
     const auto self = inspect(QCoreApplication::applicationPid());
-    if (!self || !directory.isDir() || directory.isSymLink() ||
-        directory.canonicalFilePath() != directory_ || directory.ownerId() != geteuid() ||
+#ifdef Q_OS_WIN
+    const bool exposed = directory.isJunction() || !privateToCurrentUser(directory_);
+#else
+    const bool exposed =
+        directory.ownerId() != geteuid() ||
         (directory.permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
-                                    QFile::ReadOther | QFile::WriteOther | QFile::ExeOther))) {
+                                    QFile::ReadOther | QFile::WriteOther | QFile::ExeOther));
+#endif
+    if (!self || !directory.isDir() || directory.isSymLink() ||
+        directory.canonicalFilePath() != directory_ || exposed) {
         *error = "The executor needs a canonical, owner-only job directory and birth identity.";
         return false;
     }
@@ -108,6 +128,17 @@ bool NativeJobSupervisor::initialize(QString* error) {
 #endif
         return false;
     };
+#ifdef Q_OS_WIN
+    // Every later child inherits this job, so none outlives the supervisor. Never closed: the
+    // supervisor is a member itself.
+    auto job = NativeJobObject::create(error);
+    if (!job || !job->assign(::GetCurrentProcess())) {
+        if (job)
+            *error = "Unable to place the executor in its own job object.";
+        return failBeforeListening();
+    }
+    (void)job.release();
+#endif
 #ifdef Q_OS_LINUX
     const auto boundary = linuxCreateBoundary(taskId_, lease_, error);
     if (boundary.isEmpty())
@@ -139,8 +170,14 @@ bool NativeJobSupervisor::initialize(QString* error) {
     process_.setProcessChannelMode(QProcess::MergedChannels);
     process_.setStandardInputFile(QProcess::nullDevice());
     connect(&process_, &QProcess::started, this, [this] {
-        // The child was birth-identified and journaled while blocked before exec.
-        // A short command may already have exited when this Qt signal arrives.
+        // The child was birth-identified and journaled while blocked before exec (on Windows,
+        // here, while suspended). A short command may already have exited when this Qt signal
+        // arrives.
+        if (!completeLaunchGate()) {
+            metadata_.insert("error", "handshake_failed");
+            persist();
+            return;
+        }
         if (!root_)
             metadata_.insert("error", "handshake_failed");
         metadata_.insert("executor_stopped", false);
@@ -167,9 +204,12 @@ bool NativeJobSupervisor::initialize(QString* error) {
         }
     });
     clock_.start();
+    if (!leaseClock_)
+        leaseClock_ = startNativeJobLeaseClock();
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
     timer_.start();
+#ifndef Q_OS_WIN
     struct sigaction action{};
     action.sa_sigaction = stopSignal;
     action.sa_flags = SA_SIGINFO;
@@ -179,6 +219,7 @@ bool NativeJobSupervisor::initialize(QString* error) {
     sigaction(SIGTERM, &action, nullptr);
     sigaction(SIGINT, &action, nullptr);
     signal(SIGPIPE, SIG_IGN); // A pre-exec gate peer may die before the release write.
+#endif
     return true;
 }
 
@@ -268,7 +309,7 @@ void NativeJobSupervisor::send(const QString& event, const QJsonObject& data) {
 }
 
 void NativeJobSupervisor::renewLease() {
-    const auto now = clock_.elapsed();
+    const auto now = leaseNow();
     // The first renewal is the authentication; the time since start is startup latency, not a gap.
     if (pulsed_)
         maxPingGap_ = qMax(maxPingGap_, now - lastPulse_);
@@ -278,7 +319,7 @@ void NativeJobSupervisor::renewLease() {
 
 // Returns true once the lease has lapsed; records the gap in maxPingGap_ as a side effect.
 bool NativeJobSupervisor::checkLease() {
-    const auto gap = clock_.elapsed() - lastPulse_;
+    const auto gap = leaseNow() - lastPulse_;
     if (gap < NativeJobLeaseMs)
         return false;
     maxPingGap_ = qMax(maxPingGap_, gap);
@@ -292,18 +333,28 @@ bool NativeJobSupervisor::persist() {
     for (const auto& identity : known_)
         identities.append(identity.json());
     metadata_.insert("known_processes", identities);
-    QSaveFile file(directory_ + "/executor.json");
-    if (!file.open(QIODevice::WriteOnly)) {
-        cleanupError_ = true;
-        return false;
-    }
-    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     const auto bytes = QJsonDocument(metadata_).toJson(QJsonDocument::Compact);
-    if (file.write(bytes) != bytes.size() || !file.commit()) {
-        cleanupError_ = true;
-        return false;
+#ifdef Q_OS_WIN
+    // Windows cannot replace a file while a reader, such as the daemon, has it open.
+    constexpr int attempts = 100;
+#else
+    constexpr int attempts = 1;
+#endif
+    for (int attempt = 1;; ++attempt) {
+        QSaveFile file(directory_ + "/executor.json");
+        if (file.open(QIODevice::WriteOnly)) {
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+            if (file.write(bytes) == bytes.size() && file.commit())
+                return true;
+        }
+        if (attempt >= attempts) {
+            cleanupError_ = true;
+            return false;
+        }
+#ifdef Q_OS_WIN
+        QThread::msleep(10);
+#endif
     }
-    return true;
 }
 
 void NativeJobSupervisor::drainOutput() {

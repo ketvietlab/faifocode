@@ -405,6 +405,26 @@ class ClaudeAdapterTest final : public QObject {
         QTRY_VERIFY(logText(logPath).contains(
             QStringLiteral("steer:%1:SKILL BODY. Request: run it").arg(sessionId).toUtf8()));
         QVERIFY(events(QStringLiteral("turn.steer_failed")).isEmpty());
+        // Guidance that names its turn reaches that turn only.
+        const QString turnId =
+            events(QStringLiteral("turn.started")).first()["payload"]["turn_id"].toString();
+        QVERIFY(!turnId.isEmpty());
+        const auto steerTurn = [&](const QString& id, const QString& expected) {
+            return host.handleCommand(request(QStringLiteral("session.steer"), id,
+                                              {{QStringLiteral("prompt"), id},
+                                               {QStringLiteral("expected_turn_id"), expected}},
+                                              sessionId, 1),
+                                      QStringLiteral("desktop-test"));
+        };
+        const QJsonObject late = steerTurn(QStringLiteral("for-an-older-turn"), "older-turn");
+        QCOMPARE(late.value(QStringLiteral("error_code")).toString(),
+                 QStringLiteral("turn_changed"));
+        QVERIFY(steerTurn(QStringLiteral("for-this-turn"), turnId)
+                    .value(QStringLiteral("ok"))
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(events(QStringLiteral("turn.steered")).size(), 3, 3000);
+        QVERIFY(logText(logPath).contains("for-this-turn"));
+        QVERIFY(!logText(logPath).contains("for-an-older-turn"));
         adapter.stop();
     }
 
@@ -953,6 +973,47 @@ class ClaudeAdapterTest final : public QObject {
         // That turn left a background task running in the sidecar: an update waits for it.
         QVERIFY(!host.mayReloadProvider(QStringLiteral("claude")));
         QCOMPARE(reloaded.size(), 1);
+    }
+
+    void findsNodeFromTheOverrideThenTheBundleThenPath() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+#ifdef Q_OS_WIN
+        const QString name = QStringLiteral("node.exe");
+#else
+        const QString name = QStringLiteral("node");
+#endif
+        const auto makeNode = [&](const QString& folder) {
+            const QDir root(directory.path());
+            root.mkpath(folder);
+            QFile file(root.filePath(folder + QLatin1Char('/') + name));
+            if (!file.open(QIODevice::WriteOnly))
+                return QString();
+            file.close();
+            file.setPermissions(file.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+            return QFileInfo(file).canonicalFilePath();
+        };
+        const QString chosen = makeNode(QStringLiteral("chosen"));
+        const QString onPath = makeNode(QStringLiteral("path"));
+        const QString bundled = makeNode(QStringLiteral("app/faifocode-browser/bin"));
+        QVERIFY(!chosen.isEmpty() && !onPath.isEmpty() && !bundled.isEmpty());
+
+        const auto restore = qScopeGuard([path = qgetenv("PATH"),
+                                          had = qEnvironmentVariableIsSet("FAIFOCODE_CLAUDE_NODE"),
+                                          node = qgetenv("FAIFOCODE_CLAUDE_NODE")] {
+            qputenv("PATH", path);
+            had ? qputenv("FAIFOCODE_CLAUDE_NODE", node) : qunsetenv("FAIFOCODE_CLAUDE_NODE");
+        });
+        qputenv("PATH",
+                QFile::encodeName(QDir::toNativeSeparators(QFileInfo(onPath).absolutePath())));
+        const QString app = directory.filePath(QStringLiteral("app"));
+
+        qputenv("FAIFOCODE_CLAUDE_NODE", QFile::encodeName(chosen));
+        QCOMPARE(QFileInfo(ClaudeAdapter::findNode(app)).canonicalFilePath(), chosen);
+        qunsetenv("FAIFOCODE_CLAUDE_NODE");
+        QCOMPARE(QFileInfo(ClaudeAdapter::findNode(app)).canonicalFilePath(), bundled);
+        const QString bare = directory.filePath(QStringLiteral("bare"));
+        QCOMPARE(QFileInfo(ClaudeAdapter::findNode(bare)).canonicalFilePath(), onPath);
     }
 
     void rejectsClaudeWhenSidecarIsMissing() {

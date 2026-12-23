@@ -78,7 +78,7 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
     }
     // The evidence kind lives only as long as the verified status it supports.
     if (change.groupVerified && record.value("cleanup_status") == "verified")
-        record.insert("cleanup_verification", "process_group_empty");
+        record.insert("cleanup_verification", change.groupEvidence);
     else if (record.value("cleanup_status") != "verified")
         record.remove("cleanup_verification");
     if (!change.terminalTarget.isEmpty())

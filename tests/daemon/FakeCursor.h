@@ -12,6 +12,7 @@ inline bool writeFakeCursor(const QString& path, const QString& logPath) {
     QString escapedLog = logPath;
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
+    // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
 import json, os, sys, threading
 
@@ -193,7 +194,8 @@ for line in sys.stdin:
         else:
             emit({'jsonrpc': '2.0', 'id': message_id, 'error': {
                 'code': -32000, 'message': 'Unknown session'}})
-    elif method == 'session/set_mode':
+)PY"
+                                             R"PY(    elif method == 'session/set_mode':
         log('set_mode:' + str(params.get('modeId')))
         if params.get('modeId') == 'ask' and os.environ.get('FAIFOCODE_FAKE_CURSOR_REJECT_ASK'):
             emit({'jsonrpc': '2.0', 'id': message_id, 'error': {

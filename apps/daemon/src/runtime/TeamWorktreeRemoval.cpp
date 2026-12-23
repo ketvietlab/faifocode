@@ -36,6 +36,14 @@ GitAnswer git(const QString& directory, const QStringList& arguments, const int 
     process.setProcessEnvironment(environment);
     process.start(QStringLiteral("git"), arguments);
     if (!process.waitForFinished(timeoutMs)) {
+        // Also false when git never ran, such as in a folder that is gone.
+        if (process.error() == QProcess::FailedToStart)
+            return {.ok = false,
+                    .output = {},
+                    .error =
+                        QFileInfo(directory).isDir()
+                            ? QStringLiteral("git could not be started.")
+                            : QStringLiteral("the folder %1 is not available.").arg(directory)};
         process.kill();
         process.waitForFinished(1000);
         return {.ok = false, .output = {}, .error = QStringLiteral("git did not answer in time.")};

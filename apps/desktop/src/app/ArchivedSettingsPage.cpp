@@ -4,6 +4,7 @@
 #include "FaifoEmptyState.h"
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 
 #include <QAbstractButton>
 #include <QDateTime>
@@ -82,7 +83,8 @@ ArchivedSettingsPage::ArchivedSettingsPage(QVariantList conversations, RestoreCo
         textLabel(tr("Archived"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(14);
     layout->addWidget(textLabel(tr("Archived conversations keep their transcript and worktree. "
-                                   "Delete removes them from this Mac."),
+                                   "Delete removes them from this %1.")
+                                    .arg(faifocode::remote::machineNoun()),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(14);
     emptyState_ = new faifo::EmptyState(QStringLiteral("archive"), tr("Nothing archived"),

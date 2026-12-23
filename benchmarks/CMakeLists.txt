@@ -9,6 +9,15 @@ target_link_libraries(faifocode_editor_benchmark PRIVATE
 )
 faifocode_enable_warnings(faifocode_editor_benchmark)
 
+# The terminal alone (core/), offscreen: benchmarks/run-terminal.sh.
+qt_add_executable(faifocode_terminal_benchmark TerminalBenchmark.cpp)
+target_link_libraries(faifocode_terminal_benchmark PRIVATE
+    Qt6::Widgets
+    FaifoCodeCM::terminal_ui
+)
+faifocode_cm_add_bundled_fonts(faifocode_terminal_benchmark faifocode_bundled_fonts)
+faifocode_enable_warnings(faifocode_terminal_benchmark)
+
 qt_add_executable(faifocode_agent_benchmark AgentWorkspaceBenchmark.cpp)
 target_link_libraries(faifocode_agent_benchmark PRIVATE
     Qt6::Quick

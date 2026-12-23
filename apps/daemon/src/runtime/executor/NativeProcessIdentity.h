@@ -56,6 +56,9 @@ class NativeProcessSignal final {
     NativeProcessSignal() = default;
     int descriptor_{-1};
     QByteArray auditToken_;
+#ifdef Q_OS_WIN
+    void* handle_{nullptr};
+#endif
     bool gone_{false};
 };
 

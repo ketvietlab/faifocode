@@ -32,6 +32,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     [[nodiscard]] bool isAvailable() const override;
     // The bundled sidecar alone, which a dev build's agent updates copy.
     [[nodiscard]] static QString findBundledExecutable();
+    // FAIFOCODE_CLAUDE_NODE, else the Node bundled beside the application, else PATH's.
+    [[nodiscard]] static QString findNode(const QString& applicationDirPath);
     // Looks the sidecar up again now, after an update replaced it.
     void rediscoverExecutable() { executable_.rediscoverNow(); }
     // The sidecar the running process started from (its index.mjs, or its executable); empty
@@ -88,7 +90,6 @@ class ClaudeAdapter final : public ProviderAdapter {
     void noteUnexpectedStop();
     // The sidecar a dev build updated (AgentUpdatePlan.h) when there is one, else the bundled.
     [[nodiscard]] static QString findExecutable();
-    [[nodiscard]] static QString findNode();
     [[nodiscard]] static bool sidecarLooksRunnable(const QString& indexPath);
     void configureProcess();
 

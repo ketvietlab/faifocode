@@ -163,6 +163,47 @@ class DaemonClientReconnectTest final : public QObject {
         QVERIFY(callAnswered(client));
         QTRY_COMPARE(client.findChildren<QLocalSocket*>().size(), 1);
     }
+
+    // Every client of the app finds the engine gone at once. One engine is started for all of
+    // them, and another only when that one had time to answer and did not.
+    void severalClientsStartOneEngineAndTryAgainLater() {
+#ifdef Q_OS_WIN
+        QSKIP("The fake engine is a shell script.");
+#else
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        const QString launches = directory.filePath(QStringLiteral("launches"));
+        const QString engine = directory.filePath(QStringLiteral("engine"));
+        QFile script(engine);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho started >> '" + launches.toUtf8() + "'\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner));
+        const QByteArray previous = qgetenv("FAIFOCODE_DAEMON_EXECUTABLE");
+        const auto restore = qScopeGuard([&previous] {
+            previous.isNull() ? qunsetenv("FAIFOCODE_DAEMON_EXECUTABLE")
+                              : qputenv("FAIFOCODE_DAEMON_EXECUTABLE", previous);
+        });
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", engine.toUtf8());
+        // `environment` puts this back.
+        qunsetenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART");
+        const auto started = [&launches] {
+            QFile file(launches);
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+        };
+
+        faifocode::remote::DaemonClient first;
+        faifocode::remote::DaemonClient second;
+        faifocode::remote::DaemonClient third;
+        QTRY_COMPARE_WITH_TIMEOUT(started(), 1, 10'000);
+        QTest::qWait(3'000);
+        QCOMPARE(started(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(started(), 2, 20'000);
+#endif
+    }
 };
 
 QTEST_MAIN(DaemonClientReconnectTest)

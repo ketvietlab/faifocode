@@ -108,6 +108,9 @@ void MainWindow::showSpotlight() {
     auto* dialog = new SpotlightDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     atlasIndex_->scheduleRefresh(0);
+    if (const auto reason = machineSearchUnavailableReason(); !reason.isEmpty()) {
+        statusBar()->showMessage(tr("Files: %1").arg(reason), 6000);
+    }
     refreshWorkspaceFileIndex(false);
     populateSpotlight();
     connect(dialog, &SpotlightDialog::entryActivated, this, [this](const QString& id) {
@@ -130,7 +133,10 @@ void MainWindow::showSpotlight() {
     dialog->activateWindow();
 }
 
-void MainWindow::refreshAtlasIndex() { atlasIndex_->setRoot(workspaceRoot_); }
+void MainWindow::refreshAtlasIndex() {
+    // The index reads This Mac's disk, where a machine's path may name another folder.
+    atlasIndex_->setRoot(machine_.isRemote() ? QString{} : workspaceRoot_);
+}
 
 void MainWindow::populateSpotlight() {
     const auto fileRoot = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
@@ -144,7 +150,8 @@ void MainWindow::populateSpotlight() {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (editor == nullptr || editor->document().isUntitled())
             continue;
-        const auto path = normalizedSpotlightPath(editor->document().filePath());
+        // ADR 0144: a machine's path is only cleaned, never resolved on This Mac.
+        const auto path = gitPathForWindow(editor->document().filePath());
         if (path.isEmpty() || indexedFiles.contains(path))
             continue;
         indexedFiles.insert(path);
@@ -155,6 +162,8 @@ void MainWindow::populateSpotlight() {
     }
     for (const auto& relative :
          {QStringLiteral("docs/design-system.md"), QStringLiteral("README.md")}) {
+        if (machine_.isRemote())
+            break;
         const auto path = normalizedSpotlightPath(QDir(fileRoot).filePath(relative));
         if (!QFileInfo::exists(path) || indexedFiles.contains(path))
             continue;
