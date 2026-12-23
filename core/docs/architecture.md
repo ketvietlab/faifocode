@@ -74,7 +74,10 @@ Qt application shell
   pane, and reads and writes itself as versioned JSON, so a saved layout is the
   tree alone. A pane hidden by a zoom keeps its size and its shell but does not
   paint. `TerminalWindow::currentTab()` is the one way to the session the menus and
-  tools act on, the focused pane, and `currentTabChanged()` reports another one. The
+  tools act on, the focused pane, and `currentTabChanged()` reports another one.
+  `SecureKeyboardEntry` there is the only code that calls secure event input: it
+  holds it while the user's choice is on and a terminal window is active, whichever
+  pane has the focus, and releases it on every other transition and at quit. The
   target is enabled by default for public macOS app builds and stays out of
   embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;

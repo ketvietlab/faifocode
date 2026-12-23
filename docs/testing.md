@@ -275,10 +275,12 @@ opens) and `faifocode_terminal_link_pointer_tests` (hovering and clicking in the
 the addresses that would open, so no browser or application starts.
 
 macOS also runs `faifocode_terminal_app_tests`,
-`faifocode_terminal_profile_app_tests` and the split pane tests
+`faifocode_terminal_profile_app_tests`, the split pane tests
 (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
-`faifocode_terminal_pane_window_tests`), which are built only on Apple platforms.
-Run the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+`faifocode_terminal_pane_window_tests`) and
+`faifocode_secure_keyboard_entry_tests`, which are built only on Apple platforms.
+The last one counts fake secure input calls and never turns the real one on. Run
+the suite there with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and

@@ -69,3 +69,4 @@ decision, retain the old record and link both documents.
 - [Watch a terminal session from the phone](2026-12-22-terminal-phone-watch.md)
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
 - [Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md)
+- [FaifoTerm offers Secure Keyboard Entry on macOS](2026-12-22-terminal-secure-keyboard-entry.md)

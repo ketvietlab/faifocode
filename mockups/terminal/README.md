@@ -21,6 +21,9 @@ What the mock owns:
 - split panes (#611): View > Split Right, Split Down, Select Pane and Zoom Pane, and File > Close
   Pane. The panes themselves are the app's (`core/src/terminal_app/panes`): an accent frame marks the
   focused one, and while a pane is zoomed the tab strip offers **Show all panes**;
+- Secure Keyboard Entry: the item in the application menu, the labelled lock in
+  the tab strip while it is on, after **Show all panes**, and the help it opens. The mock
+  only shows the look and never turns on the system's secure input;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
   selected profile's form and its preview; File > New Window and New Tab list the profiles and
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
@@ -60,6 +63,7 @@ Porto Faifo archives.
 ```sh
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
+FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
 FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
 FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
@@ -83,8 +87,9 @@ capture shows where the menus open.
 (`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
-the first tab. The prompt and tab titles come from your own shell, so captures
-show your user and host name: do not commit them. For a capture that can be shared, run with
+the first tab. `--app-menu` draws the application menu into the capture with the
+kit, because macOS draws the real one outside the window. The prompt and tab titles
+come from your own shell, so captures show your user and host name: do not commit them. For a capture that can be shared, run with
 `SHELL=/bin/sh` and a `HOME` whose `.profile` sets `PS1='$ '`.
 
 The shipped terminal now takes its font family and its 16 ANSI colours from the
