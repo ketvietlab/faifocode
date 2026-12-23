@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QLayout>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -40,6 +41,24 @@ struct Daemon {
     QList<QJsonObject> revokes;
     QList<QJsonObject> statuses;
 
+    static QString placeOf(const QJsonObject& asked) {
+        const auto labels = asked.value("runs_on").toArray();
+        return labels.isEmpty() ? QStringLiteral("here") : labels.first().toString();
+    }
+    [[nodiscard]] QStringList approvedAt(const QString& place) const {
+        return approvals.filter(QRegularExpression('@' + QRegularExpression::escape(place) + '$'));
+    }
+    [[nodiscard]] QJsonArray places() const {
+        QStringList found;
+        for (const auto& digest : approvals)
+            found.append(digest.section('@', 1));
+        found.removeDuplicates();
+        found.sort();
+        QJsonArray result;
+        for (const auto& place : std::as_const(found))
+            result.append(place == "here" ? QJsonValue() : QJsonValue(QJsonArray{place}));
+        return result;
+    }
     [[nodiscard]] QJsonObject preview(const QJsonObject& asked) const {
         QJsonArray steps{QJsonObject{{"section", "setup"},
                                      {"name", "Install packages"},
@@ -79,9 +98,8 @@ struct Daemon {
         const auto state = code == "config_missing"   ? "missing"
                            : code == "config_invalid" ? "invalid"
                                                       : "ready";
-        const auto digest = !problem.isEmpty() ? QString()
-                            : labels.isEmpty() ? content + "@here"
-                                               : content + '@' + labels.first().toString();
+        const auto place = placeOf(asked);
+        const auto digest = problem.isEmpty() ? content + '@' + place : QString();
         QJsonObject reply{
             {"ok", true},
             {"worktree_path", "/work/app-feature"},
@@ -102,7 +120,8 @@ struct Daemon {
             {"finished", QJsonObject{{"completed", completed}, {"total", 2}}},
             {"digest", digest},
             {"approved", approvals.contains(digest)},
-            {"approved_other", !approvals.isEmpty() && !approvals.contains(digest)}};
+            {"approved_other", !approvals.contains(digest) && !approvedAt(place).isEmpty()},
+            {"approved_places", places()}};
         if (!problem.isEmpty())
             reply.insert("problem", problem);
         else if (!hasSetup && !build)
@@ -124,7 +143,8 @@ struct Daemon {
                 done(startAnswer.isEmpty() ? QJsonObject{{"ok", true}} : startAnswer, {});
             } else if (type == "session.setup.revoke") {
                 revokes.append(payload);
-                approvals.clear();
+                for (const auto& digest : approvedAt(placeOf(payload)))
+                    approvals.removeAll(digest);
                 done(preview(payload), {});
             } else if (type == "session.setup.stop") {
                 stops.append(payload);
@@ -263,6 +283,74 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(shown("worktreeSetupRead") && !shown("worktreeSetupWithdraw"));
         QVERIFY(!button("worktreeSetupStart")->isEnabled());
         QVERIFY(daemon.starts.isEmpty());
+    }
+
+    // The file changed, and the version approved before would still run if it came back.
+    void anEarlierVersionCanStillBeWithdrawn() {
+        Daemon daemon;
+        daemon.approvals = {"one@here", "one@os:linux"};
+        daemon.content = "two";
+        open(daemon, {runner("run_aaaaaaaaaaaa", "forge", "idle")});
+        QVERIFY(held().isEmpty());
+        const auto* approval = find<faifo::Banner>(*window_, "worktreeSetupApproval");
+        for (const auto* place : {"worktreeSetupHere", "worktreeSetupRunner"}) {
+            button(place)->click();
+            QCOMPARE(approval->title(),
+                     QStringLiteral("The commands changed since you approved them"));
+            QVERIFY(approval->message().contains("approved before can still run"));
+            QVERIFY(shown("worktreeSetupRead") && shown("worktreeSetupWithdraw"));
+            QVERIFY(button("worktreeSetupWithdraw")->isEnabled());
+            QVERIFY(!button("worktreeSetupStart")->isEnabled());
+            QVERIFY(held().isEmpty());
+        }
+        button("worktreeSetupWithdraw")->click();
+        QCOMPARE(daemon.revokes.size(), 1);
+        QCOMPARE(daemon.revokes.last().value("runs_on").toArray(), QJsonArray{"os:linux"});
+        QCOMPARE(daemon.approvals, QStringList{"one@here"});
+        QCOMPARE(approval->title(), QStringLiteral("You have not approved these commands yet"));
+        QVERIFY(shown("worktreeSetupRead") && !shown("worktreeSetupWithdraw"));
+        button("worktreeSetupHere")->click();
+        button("worktreeSetupWithdraw")->click();
+        QVERIFY(!daemon.revokes.last().contains("runs_on"));
+        QVERIFY(daemon.approvals.isEmpty() && !shown("worktreeSetupWithdraw"));
+        QVERIFY(daemon.starts.isEmpty());
+    }
+
+    // No commands to show, or a setup at work: what was approved is still listed, by its place.
+    void anApprovalCanBeWithdrawnWhenNothingCanBeChosen_data() {
+        QTest::addColumn<QString>("why");
+        for (const auto* why : {"config_missing", "config_invalid", "directory_missing", "live"})
+            QTest::newRow(why) << QString(why);
+    }
+    void anApprovalCanBeWithdrawnWhenNothingCanBeChosen() {
+        QFETCH(QString, why);
+        Daemon daemon;
+        daemon.approvals = {"one@here", "one@os:linux"};
+        if (why == "live")
+            daemon.job = {{"task_id", "job-1"},
+                          {"state", "queued"},
+                          {"live", true},
+                          {"progress", QJsonObject()}};
+        else
+            daemon.problem = {{"code", why}, {"message", "It cannot be used."}};
+        open(daemon); // no Runner is paired any more
+        QVERIFY(!button("worktreeSetupWithdraw")->isVisible());
+        auto rows = held();
+        QCOMPARE(rows.size(), 2);
+        QVERIFY(rows.at(0)->title().contains("studio"));
+        QVERIFY(rows.at(1)->title().contains("os:linux"));
+        look("12-earlier-approval-" + QString(why).replace('_', '-'));
+        withdrawIn(rows.at(1))->click();
+        QCOMPARE(daemon.revokes.last().value("runs_on").toArray(), QJsonArray{"os:linux"});
+        QCOMPARE(daemon.approvals, QStringList{"one@here"});
+        rows = held();
+        QCOMPARE(rows.size(), 1);
+        QVERIFY(rows.first()->title().contains("studio"));
+        withdrawIn(rows.first())->click();
+        QCOMPARE(daemon.revokes.size(), 2);
+        QVERIFY(!daemon.revokes.last().contains("runs_on"));
+        QVERIFY(daemon.approvals.isEmpty() && held().isEmpty());
+        QVERIFY(daemon.starts.isEmpty() && daemon.stops.isEmpty());
     }
 
     // The scroll bar takes width, which wraps the text into more lines. It still goes away once
@@ -642,6 +730,17 @@ class WorktreeSetupDialogTest final : public QObject {
     }
     QAbstractButton* button(const char* name) { return find<QAbstractButton>(*window_, name); }
     bool shown(const char* name) { return find<QWidget>(*window_, name)->isVisible(); }
+    // The approvals listed by their place, top to bottom.
+    QList<faifo::Banner*> held() {
+        QList<faifo::Banner*> found;
+        for (auto* row : window_->findChildren<faifo::Banner*>("worktreeSetupHeld"))
+            if (row->isVisible())
+                found.append(row);
+        return found;
+    }
+    static QAbstractButton* withdrawIn(faifo::Banner* row) {
+        return find<QAbstractButton>(*row, "worktreeSetupHeldWithdraw");
+    }
 
     QTemporaryDir settings_;
     std::unique_ptr<faifocode::ThemeManager> theme_;

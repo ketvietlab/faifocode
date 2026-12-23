@@ -237,6 +237,13 @@ QJsonObject ManagedTaskBridge::setupPreview(const setup::SetupPlan& plan,
     reply.insert("machine", QSysInfo::machineHostName());
     reply.insert("approved", approvals_.holds(reply.value("digest").toString()));
     reply.insert("approved_other", approvals_.holdsOther(plan.approval));
+    // As `runs_on` has it, so each can be withdrawn whatever is shown: null is this computer.
+    QJsonArray places;
+    for (const auto& target : approvals_.targets(plan.approval))
+        places.append(target.isEmpty()
+                          ? QJsonValue()
+                          : QJsonValue(QJsonArray::fromStringList(target.split(u' '))));
+    reply.insert("approved_places", places);
     // Setup steps that finished on this machine and still count; a Runner says it in its log.
     if (plan.ok() && !plan.remote())
         reply.insert("finished",

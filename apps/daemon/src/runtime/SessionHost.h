@@ -610,6 +610,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamRequestFinished(const QString& sessionId, const AgentMessageRecord& request,
                              const QString& text, const QString& failure) override;
     void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) override;
+    void prepareAssignment(const teams::TeamMessage& message,
+                           std::function<void(const QString&)> done) override;
     QString postTeamMessage(const teams::TeamMessage& message) override;
     [[nodiscard]] bool teamMessagePosted(const QString& id) const override;
     [[nodiscard]] bool teamMessagePending(const QString& id) const override;

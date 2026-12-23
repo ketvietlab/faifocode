@@ -33,7 +33,7 @@ struct SetupApproval final {
     QString repository; // the common git directory and when it was made
     QString machine;
     QString target;  // empty for this computer, else the Runner labels
-    QString content; // SHA-256 of the configuration file
+    QString content; // SHA-256 of the configuration file; empty without one
     // All four as one key; empty when there is nothing to approve.
     [[nodiscard]] QString digest() const;
 };

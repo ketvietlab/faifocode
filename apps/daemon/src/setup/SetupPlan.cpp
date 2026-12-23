@@ -78,6 +78,10 @@ class Planner final {
 
     bool readConfig() {
         chooseBase();
+        // Where it would run is known without a file, so that what was approved there before can
+        // be named and withdrawn. No content is no approval.
+        plan_.approval = {repositoryIdentity(plan_.worktree), sha256(QSysInfo::machineUniqueId()),
+                          plan_.labels ? plan_.labels->join(u' ') : QString(), QString()};
         if (!plan_.base)
             return refuse(QStringLiteral("base_unavailable"),
                           QStringLiteral("The branch this worktree starts from was not found."));
@@ -87,9 +91,8 @@ class Planner final {
         if (file.state == ConfigFile::State::Missing)
             return refuse(QStringLiteral("config_missing"),
                           QStringLiteral("%1 has no %2.").arg(plan_.base->label, name));
-        plan_.approval = {repositoryIdentity(plan_.worktree), sha256(QSysInfo::machineUniqueId()),
-                          plan_.labels ? plan_.labels->join(u' ') : QString(),
-                          file.state == ConfigFile::State::Found ? sha256(file.bytes) : file.blob};
+        plan_.approval.content =
+            file.state == ConfigFile::State::Found ? sha256(file.bytes) : file.blob;
         if (file.state == ConfigFile::State::Refused)
             return refuse(QStringLiteral("config_invalid"), file.error);
         const SetupConfigResult read = readSetupConfig(file.bytes);

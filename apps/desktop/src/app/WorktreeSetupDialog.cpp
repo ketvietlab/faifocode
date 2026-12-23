@@ -1,6 +1,7 @@
 #include "app/WorktreeSetupDialog.h"
 
 #include "app/WorktreeSetupForm.h"
+#include "app/WorktreeSetupHeld.h"
 #include "app/WorktreeSetupText.h"
 
 #include "FaifoAppearance.h"
@@ -150,7 +151,8 @@ class SetupDialog final : public QObject {
         state_->setObjectName("worktreeSetupApproval");
         withdraw_ = state_->setAction(tr("Withdraw approval"));
         withdraw_->setObjectName("worktreeSetupWithdraw");
-        connect(withdraw_, &QAbstractButton::clicked, this, [this] { withdraw(); });
+        connect(withdraw_, &QAbstractButton::clicked, this,
+                [this] { withdraw(wanted().value("runs_on")); });
         approval->addWidget(state_);
         read_ = new faifo::Choice(tr("I read these commands and approve them for this repository"),
                                   {}, faifo::ToggleKind::Checkbox, approval_);
@@ -162,6 +164,8 @@ class SetupDialog final : public QObject {
         });
         approval->addWidget(read_);
         layout->addWidget(approval_);
+        held_ = new WorktreeSetupHeld([this](const QJsonValue& place) { withdraw(place); }, form);
+        layout->addWidget(held_);
         layout->addStretch(1);
 
         dialog_->setBody(new WorktreeSetupScroll(form));
@@ -352,6 +356,7 @@ class SetupDialog final : public QObject {
                 ? tr("This folder is already set up for these inputs.")
                 : tr("Otherwise it goes on after step %1 of %2.").arg(completed).arg(total));
         showApproval();
+        showHeld();
         text::follow(dialog_->body());
         refreshButtons();
         if (live)
@@ -464,14 +469,15 @@ class SetupDialog final : public QObject {
         if (preview_.value("digest").toString() != readDigest_)
             read_->setChecked(false);
         const bool before = approved();
+        const bool other = preview_.value("approved_other").toBool();
         const bool remote = place() == Place::Runner;
         read_->setVisible(!before);
-        withdraw_->setVisible(before);
+        // An earlier version stays approved until it is withdrawn, also once another is shown.
+        withdraw_->setVisible(before || other);
         state_->setTone(before ? faifo::BannerTone::Info : faifo::BannerTone::Warning);
-        state_->setTitle(before ? tr("You approved these commands")
-                         : preview_.value("approved_other").toBool()
-                             ? tr("The commands changed since you approved them")
-                             : tr("You have not approved these commands yet"));
+        state_->setTitle(before  ? tr("You approved these commands")
+                         : other ? tr("The commands changed since you approved them")
+                                 : tr("You have not approved these commands yet"));
         const QString scope =
             remote ? tr("One approval covers every worktree of this repository on Runners with %1, "
                         "until the file changes.")
@@ -481,7 +487,28 @@ class SetupDialog final : public QObject {
         const QString access =
             remote ? tr("The commands have the access of the Runner’s user.")
                    : tr("There is no sandbox: the commands run with your account’s full access.");
-        state_->setMessage(scope + QLatin1Char(' ') + access);
+        QStringList said{scope, access};
+        if (other && !before)
+            said.append(tr("The version you approved before can still run if the branch goes back "
+                           "to it, until you withdraw it."));
+        state_->setMessage(said.join(QLatin1Char(' ')));
+    }
+
+    // What is approved for this repository, by place, where the approval above does not show it:
+    // the file is gone or cannot be used, a setup is at work, or the place cannot be chosen now.
+    void showHeld() {
+        const bool choosing = configured() && !job().value("live").toBool() &&
+                              preview_.value("problem").toObject().isEmpty();
+        QJsonArray places;
+        for (const auto place : preview_.value("approved_places").toArray()) {
+            const auto labels = place.toArray();
+            const bool offered =
+                !runnersRead_ || labels.isEmpty() ||
+                (labels.size() == 1 && label_->findData(labels.first().toString()) >= 0);
+            if (!choosing || !offered)
+                places.append(place);
+        }
+        held_->showPlaces(places, preview_.value("machine").toString());
     }
 
     void refreshButtons() {
@@ -506,6 +533,7 @@ class SetupDialog final : public QObject {
         stop_->setVisible(live);
         stop_->setEnabled(live && job().value("state") != "stopping");
         withdraw_->setEnabled(!loading_ && !starting_);
+        held_->setEnabled(!loading_ && !starting_);
         cancel_->setText(live ? tr("Close") : tr("Cancel"));
     }
 
@@ -549,21 +577,28 @@ class SetupDialog final : public QObject {
              });
     }
 
-    void withdraw() {
+    // Takes back what is approved for one place: `runsOn` as a request has it, null for this
+    // computer. Every version is withdrawn, whichever one is shown.
+    void withdraw(const QJsonValue& runsOn) {
         loading_ = true;
         const int serial = ++serial_;
         refreshButtons();
+        auto payload = wanted();
+        payload.remove("runs_on");
+        if (runsOn.isArray())
+            payload.insert("runs_on", runsOn);
         const QPointer<SetupDialog> guard(this);
-        send("session.setup.revoke", wanted(),
+        send("session.setup.revoke", payload,
              [guard, serial](const QJsonObject& reply, const QString& error) {
                  if (!guard || guard->serial_ != serial)
                      return;
+                 if (error.isEmpty() && reply.value("ok").toBool()) {
+                     guard->load(); // the place shown may be another one
+                     return;
+                 }
                  guard->loading_ = false;
-                 if (error.isEmpty() && reply.value("ok").toBool())
-                     guard->preview_ = reply;
-                 else
-                     guard->failed_ =
-                         !error.isEmpty() ? error : reply.value("error_message").toString();
+                 guard->failed_ =
+                     !error.isEmpty() ? error : reply.value("error_message").toString();
                  guard->show();
              });
     }
@@ -633,6 +668,7 @@ class SetupDialog final : public QObject {
     faifo::Banner* state_{};
     faifo::Button* withdraw_{};
     faifo::Choice* read_{};
+    WorktreeSetupHeld* held_{};
     faifo::Button* stop_{};
     faifo::Button* cancel_{};
     faifo::Button* start_{};

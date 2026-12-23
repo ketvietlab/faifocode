@@ -224,6 +224,67 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(codeOf({{"digest", digest}}, "other"), QStringLiteral("approval_required"));
     }
 
+    // An approved version stays approved while the branch holds another one, or none that can be
+    // used. It can be withdrawn then too, for the place asked for and no other.
+    void anEarlierApprovalCanBeWithdrawnWhateverTheFileIsNow_data() {
+        QTest::addColumn<QByteArray>("now");
+        QTest::addColumn<QString>("problem");
+        QTest::newRow("changed") << QByteArray(configuration).replace("echo test", "echo tested")
+                                 << QString();
+        QTest::newRow("missing") << QByteArray() << "config_missing";
+        QTest::newRow("invalid") << QByteArray("version: 9\n") << "config_invalid";
+        QTest::newRow("only a build")
+            << QByteArray("version: 1\nbuild:\n  steps:\n    - run: true\n") << "no_setup";
+        QTest::newRow("a folder that is not there")
+            << QByteArray("version: 1\nsetup:\n  steps:\n    - run: true\n      directory: gone\n")
+            << "directory_missing";
+    }
+    void anEarlierApprovalCanBeWithdrawnWhateverTheFileIsNow() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        QFETCH(QByteArray, now);
+        QFETCH(QString, problem);
+        Local l;
+        const QJsonArray labels{"os:linux"};
+        const QJsonObject runner{{"runs_on", labels}};
+        QVERIFY(l.approve().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
+        // No Runner is paired: nothing starts, but the user approved it.
+        QCOMPARE(l.approve(runner).value("error_code").toString(),
+                 QStringLiteral("runner_unavailable"));
+        const auto digest = l.preview().value("digest").toString();
+        QCOMPARE(l.preview(runner).value("approved"), QJsonValue(true));
+
+        QVERIFY(now.isEmpty() ? git(l.f.repository, {"rm", "-q", ".faifocode/worktree.yaml"}) &&
+                                    git(l.f.repository, {"commit", "-qm", "remove"})
+                              : l.f.configure(now));
+        for (const auto& place : {QJsonObject(), runner}) {
+            const auto seen = l.preview(place);
+            QCOMPARE(seen.value("problem").toObject().value("code").toString(), problem);
+            QCOMPARE(seen.value("approved"), QJsonValue(false));
+            QCOMPARE(seen.value("approved_other"), QJsonValue(true));
+            QCOMPARE(seen.value("approved_places").toArray(),
+                     (QJsonArray{QJsonValue(), QJsonValue(labels)}));
+        }
+        const auto left = l.run("session.setup.revoke");
+        QVERIFY2(left.value("ok").toBool(), qPrintable(left.value("error_message").toString()));
+        QCOMPARE(left.value("approved_other"), QJsonValue(false));
+        QCOMPARE(left.value("approved_places").toArray(), QJsonArray{QJsonValue(labels)});
+        QCOMPARE(l.preview(runner).value("approved_other"), QJsonValue(true));
+        const auto none = l.run("session.setup.revoke", runner);
+        QVERIFY(none.value("ok").toBool());
+        QCOMPARE(none.value("approved_places").toArray(), QJsonArray());
+
+        // The version that was approved is back, and is asked about again.
+        QVERIFY(write(l.f.repository + "/.faifocode/worktree.yaml", configuration) &&
+                git(l.f.repository, {"add", "-A"}) &&
+                git(l.f.repository, {"commit", "-qm", "restore"}));
+        for (const auto& place : {QJsonObject(), runner})
+            QCOMPARE(l.preview(place).value("approved"), QJsonValue(false));
+        QCOMPARE(l.preview().value("digest").toString(), digest);
+        QCOMPARE(l.begin({{"digest", digest}}).value("error_code").toString(),
+                 QStringLiteral("approval_required"));
+    }
+
     void onlyTheLocalClientInAWritableConversationMayStart() {
         Local l;
         for (const auto* type :

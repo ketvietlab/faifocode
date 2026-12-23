@@ -80,7 +80,11 @@ only when the content or the place is another one. Changing code does not end it
 
 **Withdraw approval** in the same dialog takes back every version of the file you approved for that
 repository and place. A setup that still waits then does not start; one that runs goes on until you
-stop it.
+stop it. The button is there as long as any version is approved, also when the file has changed
+since and the dialog shows a version you have not approved. When the dialog has no commands to show,
+because the file is missing or cannot be used or because a setup is at work, it lists each place you
+approved for this repository, with its own **Withdraw approval**. So does a Runner label that is no
+longer paired.
 
 Only FaifoCode's own window on this computer can approve or withdraw. Agents have no tool for it,
 and phones and other remote devices are refused.
@@ -93,8 +97,9 @@ job refuses it.
 ## Team tasks
 
 When a task is assigned and FaifoCode made its worktree, an approved setup is queued as a background
-job of the Developer's conversation, on this machine. The Developer starts at once and is told that
-the job runs. Only `setup` runs, never build or test.
+job of the Developer's conversation, on this machine. The Developer does not wait for the setup. The
+assignment says that the job runs only when it is really queued; reading the file for that, after
+FaifoCode restarted for example, holds up nothing else. Only `setup` runs, never build or test.
 
 - **Nothing changed yet:** the worktree is still what the task started from, and your approval is
   enough.
@@ -109,7 +114,8 @@ the job runs. Only `setup` runs, never build or test.
 - **The worktree is removed:** its setup is cancelled or stopped first, also when Git then refuses
   the removal, for example because of commits on no remote branch.
 
-A daemon that restarts while a setup waits ends it as interrupted, and wakes the Developer. The
+A daemon that restarts while a setup waits ends it as interrupted, and wakes the Developer. When the
+task goes to another member after that, the setup is queued again for the new one. The
 checkouts of a team's leader or of Planning, and worktrees outside a team, are set up only from the
 dialog.
 
@@ -138,7 +144,9 @@ same worktree:
 
 - the content of `.faifocode/worktree.yaml` is the same;
 - the content of every file in `setup.files` is what it was when that setup began;
-- everything in `setup.outputs` is there.
+- everything in `setup.outputs` is there;
+- the record of the finished steps is whole. One that was cut short or changed counts for nothing,
+  and every setup step runs again.
 
 So list the lock files and scripts setup depends on, and what it makes. FaifoCode does not notice a
 change to another file, to a tool or cache outside the worktree, to what the network answers, or

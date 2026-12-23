@@ -254,6 +254,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/WorktreeSetupDialog.cpp
     src/app/WorktreeSetupDialog.h
     src/app/WorktreeSetupForm.h
+    src/app/WorktreeSetupHeld.cpp
+    src/app/WorktreeSetupHeld.h
     src/app/WorktreeSetupText.cpp
     src/app/WorktreeSetupText.h
     src/app/AgentWorktreeDialog.cpp

@@ -15,6 +15,8 @@ class SetupApprovals final {
     [[nodiscard]] bool holds(const QString& digest) const;
     // Whether another content is approved for the same repository, computer and target.
     [[nodiscard]] bool holdsOther(const SetupApproval& approval) const;
+    // Every target with an approval for the same repository and computer, whatever the content.
+    [[nodiscard]] QStringList targets(const SetupApproval& approval) const;
     // Idempotent. False when it could not be stored; nothing may run on it then.
     bool grant(const SetupApproval& approval, qint64 nowMs);
     // Every configuration approved for this repository and target, so that going back to an

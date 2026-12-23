@@ -200,15 +200,27 @@ void ManagedTaskBridge::keepTeamSetup(const std::shared_ptr<setup::SetupPlan>& p
         teamSetups_.insert(plan->worktree.root, plan);
 }
 
-// Called as a task's assignment is sent to its owner. It never holds the assignment up: what is
-// not known yet is read off this thread, and the setup is queued then.
-QString ManagedTaskBridge::startTeamSetup(const QString& sessionId, const QString& worktree,
-                                          const QString& baseCommit) {
+// Asked before a task's assignment is sent to its owner. The answer comes once the job is queued,
+// or is known not to be, so the member is told what happens. Reading the plan and asking whether
+// this machine can hold a job are done off the event loop; the assignment waits for them in the
+// team's outbox, and nothing else does.
+void ManagedTaskBridge::startTeamSetup(const QString& sessionId, const QString& worktree,
+                                       const QString& baseCommit, TeamSetupSaid done) {
     const auto session = host_->sessions_.constFind(sessionId);
     const auto root = QFileInfo(worktree).canonicalFilePath();
     if (!error_.isEmpty() || root.isEmpty() || session == host_->sessions_.cend() ||
-        host_->workspaceWorktreeRemovalPending(root))
-        return {};
+        host_->workspaceWorktreeRemovalPending(root)) {
+        done({});
+        return;
+    }
+    // Another assignment of the task got here first, such as one it was handed over from.
+    if (const auto starting = teamSetupsStarting_.find(root);
+        starting != teamSetupsStarting_.end()) {
+        starting->append([this, sessionId, worktree, baseCommit, done = std::move(done)] {
+            startTeamSetup(sessionId, worktree, baseCommit, done);
+        });
+        return;
+    }
     const BackgroundTaskOwner owner{sessionId, session->stored.generation, {}};
     const auto brief = QStringLiteral(
         "\n\nSetup: the commands of .faifocode/worktree.yaml, which the user approved, run in this "
@@ -218,94 +230,117 @@ QString ManagedTaskBridge::startTeamSetup(const QString& sessionId, const QStrin
         !latest.isEmpty() &&
         setupOf(latest).value("identity") ==
             setup::worktreeIdentity(setupOf(latest).value("git_directory").toString())) {
-        if (terminal(latest) || !setupOf(latest).value("automatic").toBool())
-            return {}; // it was set up, or a person is at it
-        if (latest.value("owner_session_id") == sessionId &&
-            latest.value("owner_generation").toInteger() == owner.generation)
-            return brief;
+        const bool own = latest.value("owner_session_id") == sessionId &&
+                         latest.value("owner_generation").toInteger() == owner.generation;
+        // One that a restart ended did not finish: its owner was woken for it, a new one was not.
+        const bool finished = terminal(latest) && (own || latest.value("state") != "interrupted");
+        if (finished || !setupOf(latest).value("automatic").toBool()) {
+            done({}); // it was set up, or a person is at it
+            return;
+        }
+        if (own) {
+            done(brief);
+            return;
+        }
         // Handed over: the job that would wake the previous owner makes way for one of the new.
-        (void)runtime_->stop(latest.value("task_id").toString(), ownerOf(latest), true);
+        if (!terminal(latest))
+            (void)runtime_->stop(latest.value("task_id").toString(), ownerOf(latest), true);
     }
-    if (teamSetupsStarting_.contains(root))
-        return brief;
-    if (const auto plan = teamSetups_.value(root))
-        return queueTeamSetup(*plan, owner) ? brief : QString();
+    teamSetupsStarting_.insert(root, {});
     const QPointer<ManagedTaskBridge> guard(this);
-    setupReads_.start([guard, root, baseCommit, owner] {
+    const auto queued = [guard, root, brief, done = std::move(done)](const bool ok) {
+        if (!guard)
+            return;
+        const auto waiting = guard->teamSetupsStarting_.take(root);
+        done(ok ? brief : QString());
+        for (const auto& next : waiting)
+            next();
+    };
+    // What the base commit holds stays the same; whether its folders are there may not.
+    if (const auto plan = teamSetups_.value(root);
+        plan && (plan->ok() || plan->configState != setup::ConfigFile::State::Found) &&
+        plan->worktree.identity == setup::worktreeIdentity(plan->worktree.gitDirectory)) {
+        queueTeamSetup(*plan, owner, queued);
+        return;
+    }
+    setupReads_.start([guard, root, baseCommit, owner, queued] {
         auto plan = std::make_shared<setup::SetupPlan>(
             setup::buildPlan({.worktree = root, .baseCommit = baseCommit}));
         QMetaObject::invokeMethod(
             guard.data(),
-            [guard, plan, owner] {
+            [guard, root, plan, owner, queued] {
                 if (!guard)
                     return;
-                guard->keepTeamSetup(plan);
-                (void)guard->queueTeamSetup(*plan, owner);
+                if (!guard->host_->workspaceWorktreeRemovalPending(root))
+                    guard->keepTeamSetup(plan);
+                guard->queueTeamSetup(*plan, owner, queued);
             },
             Qt::QueuedConnection);
     });
-    return {};
 }
 
-// Whether the setup was queued. Without an approval it is left out, and the user is told once.
-bool ManagedTaskBridge::queueTeamSetup(const setup::SetupPlan& plan,
-                                       const BackgroundTaskOwner& owner) {
+// Answers whether the setup was queued. Without an approval it is left out, and the user is told
+// once.
+void ManagedTaskBridge::queueTeamSetup(const setup::SetupPlan& plan,
+                                       const BackgroundTaskOwner& owner,
+                                       std::function<void(bool)> done) {
     using State = setup::ConfigFile::State;
     const auto root = plan.worktree.root;
-    if (host_->workspaceWorktreeRemovalPending(root) || plan.configState == State::Missing ||
-        plan.errorCode == u"no_setup")
-        return false;
+    if (root.isEmpty() || host_->workspaceWorktreeRemovalPending(root) ||
+        (plan.base && plan.configState == State::Missing) || plan.errorCode == u"no_setup") {
+        done(false);
+        return;
+    }
     const auto tell = [&](const QString& state, const QString& body) {
         if (approvals_.tellOnce(plan.approval, QDateTime::currentMSecsSinceEpoch()))
             host_->appendAgentNotice(
                 owner.sessionId, owner.generation,
                 {{"kind", "worktree_setup"}, {"state", state}, {"body", body}});
-        return false;
+        done(false);
     };
     const auto source =
         plan.base ? QStringLiteral("%1 (%2)").arg(plan.base->label, plan.base->commit.left(9))
                   : QString();
     if (plan.approval.content.isEmpty()) {
         qWarning("A team task's worktree setup could not be read: %s", qPrintable(plan.error));
-        return false;
+        done(false);
+        return;
     }
-    if (plan.errorCode == u"unsupported_platform")
-        return tell("unsupported",
-                    QStringLiteral("This worktree was not set up. %1").arg(plan.error));
-    if (!plan.ok())
-        return tell("invalid", QStringLiteral("This worktree was not set up: "
-                                              ".faifocode/worktree.yaml from %1 cannot be used. %2")
-                                   .arg(source, plan.error));
-    if (!approvals_.holds(plan.approval.digest()))
-        return tell("not_approved",
-                    QStringLiteral(
-                        "This worktree was not set up: .faifocode/worktree.yaml from %1 is not "
-                        "approved on this computer. Choose “Set up or test…” in this "
-                        "conversation's menu to read and approve it once. FaifoCode then sets up "
-                        "every new task's worktree of this repository by itself.")
-                        .arg(source));
-    teamSetupsStarting_.insert(root);
+    if (plan.errorCode == u"unsupported_platform") {
+        tell("unsupported", QStringLiteral("This worktree was not set up. %1").arg(plan.error));
+        return;
+    }
+    if (!plan.ok()) {
+        tell("invalid", QStringLiteral("This worktree was not set up: "
+                                       ".faifocode/worktree.yaml from %1 cannot be used. %2")
+                            .arg(source, plan.error));
+        return;
+    }
+    if (!approvals_.holds(plan.approval.digest())) {
+        tell("not_approved",
+             QStringLiteral("This worktree was not set up: .faifocode/worktree.yaml from %1 is not "
+                            "approved on this computer. Choose “Set up or test…” in this "
+                            "conversation's menu to read and approve it once. FaifoCode then sets "
+                            "up every new task's worktree of this repository by itself.")
+                 .arg(source));
+        return;
+    }
     const QPointer<ManagedTaskBridge> guard(this);
-    auto queued = std::make_shared<bool>(true);
     queueSetup(plan,
                {.owner = owner,
                 .key = "team-setup-" + QUuid::createUuid().toString(QUuid::WithoutBraces),
                 .automatic = true},
-               [guard, root, queued, owner](const QJsonObject& reply) {
-                   *queued = reply.value("ok").toBool();
-                   if (guard)
-                       guard->teamSetupsStarting_.remove(root);
-                   if (*queued || !guard)
-                       return;
-                   // The assignment may have said already that it runs.
-                   guard->host_->appendAgentNotice(
-                       owner.sessionId, owner.generation,
-                       {{"kind", "worktree_setup"},
-                        {"state", "not_started"},
-                        {"body", QStringLiteral("This worktree was not set up: %1")
-                                     .arg(reply.value("error_message").toString())}});
+               [guard, owner, done = std::move(done)](const QJsonObject& reply) {
+                   const bool ok = reply.value("ok").toBool();
+                   if (!ok && guard)
+                       guard->host_->appendAgentNotice(
+                           owner.sessionId, owner.generation,
+                           {{"kind", "worktree_setup"},
+                            {"state", "not_started"},
+                            {"body", QStringLiteral("This worktree was not set up: %1")
+                                         .arg(reply.value("error_message").toString())}});
+                   done(ok);
                });
-    return *queued;
 }
 
 QJsonObject ManagedTaskBridge::askingSetup(const QString& worktree) const {
@@ -326,6 +361,11 @@ void ManagedTaskBridge::dropSetupQuestion(const QString& worktree) {
 }
 
 void ManagedTaskBridge::endSetup(const QString& worktree, std::function<void()> then) {
+    if (const auto starting = teamSetupsStarting_.find(worktree);
+        starting != teamSetupsStarting_.end()) {
+        starting->append([this, worktree, then = std::move(then)] { endSetup(worktree, then); });
+        return;
+    }
     teamSetups_.remove(worktree);
     const auto latest = latestSetup(worktree);
     if (latest.isEmpty() || terminal(latest)) {

@@ -420,19 +420,25 @@ void SessionHost::agentMessageFailed(const AgentMessageRecord& message, const QS
     teams_->outsideMessageFailed(message.fromSession, QLatin1Char('#') + message.toNumber, reason);
 }
 
-QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
-    QString id;
-    // The setup of a task's worktree starts with its assignment, however it was held before.
-    QString body = message.body;
+// The setup of a task's worktree starts with its assignment, however it was held before.
+void SessionHost::prepareAssignment(const teams::TeamMessage& message,
+                                    std::function<void(const QString&)> done) {
     const auto* team = teams_ ? teams_->team(message.teamId) : nullptr;
     const auto* task = team ? team->task(message.taskId) : nullptr;
-    if (managedTasks_ && message.kind == "assignment" && task && task->owner == message.toSession &&
-        !task->worktree.isEmpty())
-        body += managedTasks_->startTeamSetup(message.toSession, task->worktree, task->baseCommit);
+    if (!managedTasks_ || !task || task->owner != message.toSession || task->worktree.isEmpty()) {
+        done({});
+        return;
+    }
+    managedTasks_->startTeamSetup(message.toSession, task->worktree, task->baseCommit,
+                                  std::move(done));
+}
+
+QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
+    QString id;
     const QString error = agents_->postTeamMessage(
         message.fromSession, QStringLiteral("Team %1").arg(message.teamName), message.toSession,
-        message.planningAssignment ? QStringLiteral("planning_assignment") : message.kind, body,
-        message.expectReply, &id, message.id);
+        message.planningAssignment ? QStringLiteral("planning_assignment") : message.kind,
+        message.body, message.expectReply, &id, message.id);
     // T-1: the turn that delivers the message reads which task it is about. Delivery waits
     // for the broker's timer, so the hint is kept before any turn can take the message.
     if (error.isEmpty() && !message.taskId.isEmpty() && message.kind != "dependency_resume")

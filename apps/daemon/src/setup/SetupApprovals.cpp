@@ -54,6 +54,19 @@ bool SetupApprovals::holdsOther(const SetupApproval& approval) const {
     return run(query, "read") && query.next();
 }
 
+QStringList SetupApprovals::targets(const SetupApproval& approval) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("SELECT DISTINCT target FROM worktree_setup_approvals WHERE "
+                                 "repository=? AND machine=? ORDER BY target"));
+    query.addBindValue(approval.repository);
+    query.addBindValue(approval.machine);
+    QStringList found;
+    if (run(query, "read"))
+        while (query.next())
+            found.append(query.value(0).toString());
+    return found;
+}
+
 bool SetupApprovals::grant(const SetupApproval& approval, const qint64 nowMs) {
     const QString digest = approval.digest();
     if (digest.isEmpty())

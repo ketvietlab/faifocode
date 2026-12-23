@@ -491,6 +491,101 @@ class WorktreeSetupTeamTest final : public QObject {
         QCOMPARE(r.run("session.setup.preview", {}, member).value("approved"), QJsonValue(true));
     }
 
+    // The plan of a worktree is not kept over a restart. It is read again before the task's next
+    // owner is told, so what the assignment says is what happens.
+    void anAssignmentAfterARestartSaysWhetherTheSetupRuns_data() {
+        QTest::addColumn<QByteArray>("config"); // instead of the usual one
+        QTest::addColumn<bool>("approved");
+        QTest::newRow("approved") << QByteArray() << true;
+        QTest::newRow("not approved") << QByteArray() << false;
+        QTest::newRow("missing") << QByteArray("-") << false;
+        QTest::newRow("invalid") << QByteArray("version: 9\n") << false;
+    }
+    void anAssignmentAfterARestartSaysWhetherTheSetupRuns() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        QFETCH(QByteArray, config);
+        QFETCH(bool, approved);
+        Rig r(config == "-" ? QByteArray() : config, "ask", 2);
+        if (config == "-")
+            QVERIFY(git(r.f.repository, {"rm", "-q", ".faifocode/worktree.yaml"}) &&
+                    git(r.f.repository, {"commit", "-qm", "remove"}) && r.push());
+        // The first owner's assignment comes before the user approved anything.
+        const auto task = r.assign(r.developer.at(0));
+        const auto tree = task.value("worktree").toString();
+        const auto id = task.value("id").toString();
+        const auto first = r.assignment(r.developer.at(0), id);
+        QVERIFY(!first.isEmpty() && !first.contains(brief));
+        if (approved)
+            QVERIFY(r.approve());
+        r.daemon.restart();
+        QVERIFY(r.jobs(tree).isEmpty());
+        const auto handed = r.run("team.task.handover", {{"team_id", r.teamId},
+                                                         {"task_id", id},
+                                                         {"owner", r.developer.at(1)},
+                                                         {"reason", "Lane"}});
+        QVERIFY2(handed.value("ok").toBool(), qPrintable(agent_test::text(handed)));
+        const auto second = r.assignment(r.developer.at(1), id);
+        QVERIFY(!second.isEmpty());
+        QCOMPARE(second.contains(brief), approved);
+        if (!approved) {
+            QTest::qWait(500);
+            QVERIFY(r.jobs(tree).isEmpty());
+            return;
+        }
+        // It was queued before the member was told so.
+        QCOMPARE(r.jobs(tree).size(), 1);
+        QCOMPARE(r.record(tree).value("owner_session_id").toString(), r.developer.at(1));
+        r.open();
+        QVERIFY(r.reaches(tree, "completed"));
+    }
+
+    // A restart ended the setup before it was done, so the task's next owner gets one.
+    void aRestartedSetupGoesToTheNextOwner() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        Rig r({}, "ask", 2);
+        QVERIFY(r.approve(false)); // holds the machine's turn
+        const auto task = r.assign(r.developer.at(0));
+        const auto tree = task.value("worktree").toString();
+        const auto id = task.value("id").toString();
+        QVERIFY(!r.assignment(r.developer.at(0), id).isEmpty());
+        QVERIFY(r.queues(tree));
+        r.daemon.restart();
+        QVERIFY(r.reaches(tree, "interrupted"));
+        const auto handed = r.run("team.task.handover", {{"team_id", r.teamId},
+                                                         {"task_id", id},
+                                                         {"owner", r.developer.at(1)},
+                                                         {"reason", "Lane"}});
+        QVERIFY2(handed.value("ok").toBool(), qPrintable(agent_test::text(handed)));
+        QVERIFY(r.assignment(r.developer.at(1), id).contains(brief));
+        QCOMPARE(r.jobs(tree).size(), 2);
+        r.open();
+        QVERIFY(r.reaches(tree, "completed"));
+        QCOMPARE(r.record(tree).value("owner_session_id").toString(), r.developer.at(1));
+    }
+
+    // The user approved a version, the branch moved to another one, and the user withdrew what
+    // they had approved. The branch going back to it sets nothing up.
+    void aWithdrawnEarlierVersionSetsUpNoTask() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
+        Rig r;
+        const auto member = r.developer.first();
+        QVERIFY(r.approve());
+        QVERIFY(git(r.f.repository, {"rm", "-q", ".faifocode/worktree.yaml"}) &&
+                git(r.f.repository, {"commit", "-qm", "remove"}) && r.push());
+        QCOMPARE(r.run("session.setup.preview", {}, r.owner).value("approved_other"),
+                 QJsonValue(true));
+        QVERIFY(r.run("session.setup.revoke", {}, r.owner).value("ok").toBool());
+        QVERIFY(write(r.f.repository + "/.faifocode/worktree.yaml", held(r.gate())) &&
+                git(r.f.repository, {"add", "-A"}) &&
+                git(r.f.repository, {"commit", "-qm", "restore"}) && r.push());
+        const auto task = r.assign(member);
+        const auto text = r.assignment(member, task.value("id").toString());
+        QVERIFY(!text.isEmpty() && !text.contains(brief));
+        QTest::qWait(300);
+        QVERIFY(r.jobs(task.value("worktree").toString()).isEmpty());
+        QCOMPARE(r.notices(member), QStringList{"not_approved"});
+    }
+
     // The new owner's job takes the place of the previous one's, which wakes nobody.
     void aHandoverGivesTheSetupToTheNewOwner() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");

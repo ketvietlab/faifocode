@@ -6,6 +6,10 @@
 #include <QFile>
 #include <QFileInfo>
 
+#ifndef Q_OS_WIN
+#include <sys/utsname.h>
+#endif
+
 namespace faifocode::daemon::setup {
 namespace {
 // As the driver's `inputs`: a line for every path of setup.files with its content, there or not.
@@ -22,35 +26,65 @@ QString inputsDigest(const SetupPlan& plan) {
     }
     return QString::fromLatin1(all.result().toHex());
 }
+
+// As the driver's `host` on this machine, which is `uname -sm`.
+QString hostName() {
+#ifndef Q_OS_WIN
+    utsname name{};
+    if (::uname(&name) == 0)
+        return QString::fromLocal8Bit(name.sysname) + u' ' + QString::fromLocal8Bit(name.machine);
+#endif
+    return {};
+}
+
+// The lines of a whole record before its last one, which holds their digest; none otherwise.
+QStringList recordLines(const QByteArray& record) {
+    if (!record.endsWith('\n'))
+        return {};
+    const auto last = record.lastIndexOf('\n', record.size() - 2) + 1;
+    const QByteArray body = record.first(last);
+    if (record.sliced(last) !=
+        "end " + QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex() + '\n')
+        return {};
+    return QString::fromUtf8(body).split(u'\n', Qt::SkipEmptyParts);
+}
 } // namespace
 
 QString localStatePath(const WorktreeFacts& worktree) {
     return QDir(worktree.gitDirectory).filePath(QStringLiteral("faifocode-setup"));
 }
 
-// The lines SetupDriver writes: v6, the key, the machine, the finished steps, the digest of
-// setup.files when the setup began, then "output " and every output that was there.
+// The lines SetupDriver writes: v7, the key, the machine, the finished steps, the digest of
+// setup.files when the setup began, then for every output "output " or "absent " and its path. The
+// last one closes the record. Only a whole record that still holds counts, as for the driver.
 SetupState localState(const SetupPlan& plan) {
     SetupState state{0, plan.setupSteps()};
     if (!plan.ok() || plan.remote())
         return state;
     QFile file(localStatePath(plan.worktree));
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
+    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
         return state;
-    const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
-    if (lines.size() < 6 || lines.at(0) != u"v6" || lines.at(1) != plan.setupKey() ||
+    const QStringList lines = recordLines(file.readAll());
+    const QStringList& outputs = plan.config.outputs;
+    if (lines.size() != 5 + outputs.size() || lines.at(0) != u"v7" ||
+        lines.at(1) != plan.setupKey() || lines.at(2) != hostName() ||
         lines.at(4) != inputsDigest(plan))
         return state;
-    const QString output = QStringLiteral("output ");
-    const QDir root(plan.worktree.root);
-    for (const QString& line : lines.sliced(5))
-        if (line.startsWith(output) &&
-            !holds(plan.worktree, root.filePath(line.sliced(output.size()))))
-            return state;
     bool number = false;
     const int completed = lines.at(3).toInt(&number);
-    if (number && completed > 0 && completed <= state.total)
-        state.completed = completed;
+    if (!number || completed <= 0 || completed > state.total)
+        return state;
+    const QDir root(plan.worktree.root);
+    for (qsizetype i = 0; i < outputs.size(); ++i) {
+        const QString& line = lines.at(5 + i);
+        // An output may be absent only while a later step was to make it.
+        const bool absent = line == QStringLiteral("absent ") + outputs.at(i);
+        if (absent ? completed == state.total
+                   : line != QStringLiteral("output ") + outputs.at(i) ||
+                         !holds(plan.worktree, root.filePath(outputs.at(i))))
+            return state;
+    }
+    state.completed = completed;
     return state;
 }
 

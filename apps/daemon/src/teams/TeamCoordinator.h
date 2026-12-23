@@ -345,6 +345,14 @@ class TeamHostPort {
         (void)task;
         return std::nullopt;
     }
+    // Starts what belongs to an assignment before it is sent, such as the setup of the task's
+    // worktree, and answers what the assignment says of it. It may answer later: only messages
+    // to the same member wait for it.
+    virtual void prepareAssignment(const TeamMessage& message,
+                                   std::function<void(const QString&)> done) {
+        (void)message;
+        done({});
+    }
     virtual QString postTeamMessage(const TeamMessage& message) {
         (void)message;
         return {};
@@ -981,6 +989,7 @@ class TeamCoordinator : public QObject {
     void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);
@@ -1197,6 +1206,8 @@ class TeamCoordinator : public QObject {
     bool deferSending_{false};
     bool outboxScheduled_{false};
     QSet<QString> outboxBackoff_;
+    // What each assignment in the outbox is to add, by entry; nothing until the host answered.
+    QHash<QString, std::optional<QString>> outboxPrepared_;
     QSet<qint64> planningMergeSubmissions_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};

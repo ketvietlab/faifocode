@@ -480,6 +480,92 @@ class WorktreeSetupPlanTest final : public QObject {
                  3);
     }
 
+    // A record that lost a part, or is not what was written, proves nothing: setup starts over. The
+    // whole one counts, also after a middle step, when an output of a later one is not there yet.
+    void onlyAWholeRecordCounts_data() {
+        QTest::addColumn<bool>("runner");
+        QTest::addColumn<bool>("middle");
+        QTest::newRow("here, finished") << false << false;
+        QTest::newRow("here, after a middle step") << false << true;
+        QTest::newRow("on a Runner, finished") << true << false;
+        QTest::newRow("on a Runner, after a middle step") << true << true;
+    }
+    void onlyAWholeRecordCounts() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
+        QFETCH(bool, runner);
+        QFETCH(bool, middle);
+        const Fixture f(middle ? QByteArray(configuration).replace("mkdir -p made", "exit 3")
+                               : QByteArray(configuration));
+        const auto tree = runner ? copyOf(f, "one") : f.worktree;
+        const auto plan = buildPlan(runner ? remote(f) : local(f));
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        const auto path =
+            runner ? tree + "/.faifocode/.setup-state" : localStatePath(plan.worktree);
+        const int steps = middle ? 1 : 2;
+        const int code = middle ? 3 : 0;
+        QCOMPARE(run(plan, false, tree).code, code);
+        const auto whole = read(path);
+        QCOMPARE(QFileInfo::exists(tree + "/made"), !middle);
+        // What the driver goes on after, and what this machine says of it before.
+        const auto counted = [&](const QByteArray& record) {
+            if (!write(path, record))
+                return -1;
+            const int said = localState(plan).completed;
+            const auto ran = run(plan, false, tree);
+            if (ran.code != code || (!runner && said != ran.progress.reused)) {
+                qWarning() << "said" << said << "reused" << ran.progress.reused << ran.output;
+                return -1;
+            }
+            return ran.progress.reused;
+        };
+        QCOMPARE(counted(whole), steps);
+
+        QHash<QString, QByteArray> broken{
+            {"empty", {}},
+            {"twice", whole + whole},
+            {"more", whole + "output made\n"},
+            {"an empty line more", whole + '\n'},
+            {"more without a line end", whole + "x"},
+            {"other line ends", QByteArray(whole).replace("\n", "\r\n")},
+            {"garbage", QByteArray(400, '\xff')},
+            {"zeros", QByteArray(whole.size(), '\0')}};
+        // Cut inside, at and after every line.
+        for (qsizetype end = whole.indexOf('\n'); end >= 0; end = whole.indexOf('\n', end + 1))
+            for (const auto size : {end - 1, end, end + 1})
+                if (size < whole.size())
+                    broken.insert(QStringLiteral("cut at %1").arg(size), whole.first(size));
+        auto lines = whole.split('\n');
+        lines.removeLast();
+        for (qsizetype i = 0; i < lines.size(); ++i) {
+            auto changed = lines;
+            changed.removeAt(i);
+            broken.insert(QStringLiteral("without line %1").arg(i), changed.join('\n') + '\n');
+            changed.insert(i, lines.at(i));
+            changed.insert(i, lines.at(i));
+            broken.insert(QStringLiteral("line %1 twice").arg(i), changed.join('\n') + '\n');
+            changed = lines;
+            changed[i] += 'x';
+            broken.insert(QStringLiteral("line %1 changed").arg(i), changed.join('\n') + '\n');
+            if (i > 0 && lines.at(i) != lines.at(i - 1)) {
+                changed = lines;
+                changed.swapItemsAt(i, i - 1);
+                broken.insert(QStringLiteral("line %1 moved").arg(i), changed.join('\n') + '\n');
+            }
+        }
+        // Another number of finished steps, which would leave one out.
+        auto counts = lines;
+        counts[3] = middle ? "2" : "1";
+        broken.insert("another count", counts.join('\n') + '\n');
+        for (auto it = broken.cbegin(); it != broken.cend(); ++it)
+            QVERIFY2(counted(it.value()) == 0, qPrintable(it.key()));
+        // Every other place to cut it, for the reader that starts no process.
+        for (qsizetype size = 0; size < whole.size() && !runner; ++size) {
+            QVERIFY(write(path, whole.first(size)));
+            QVERIFY2(localState(plan).completed == 0, qPrintable(QString::number(size)));
+        }
+        QCOMPARE(counted(whole), steps);
+    }
+
     void aConfigurationWithOnlyABuildCanBeBuilt() {
         FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f("version: 1\nbuild:\n  steps:\n    - run: echo build >> runs.txt\n");

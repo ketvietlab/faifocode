@@ -85,6 +85,68 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().automaticTurns, 2);
     }
 
+    // What starts with an assignment may take a while to answer. The assignment and what comes
+    // after it for the same member wait; another member's messages go on.
+    void anAssignmentWaitsForWhatStartsWithIt() {
+        teams_->setDeferSending(true);
+        start();
+        QHash<QString, std::function<void(const QString&)>> asked;
+        host_.onPrepare = [&](const TeamMessage& message, auto done) {
+            QVERIFY(!asked.contains(message.taskId)); // once for each assignment
+            asked.insert(message.taskId, done);
+        };
+        const QString cart = task("Cart");
+        const QString tax = task("Tax");
+        const QString pay = task("Pay");
+        QVERIFY(teams_->assignTask(team_, cart, "dev1", "lead").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(asked.contains(cart), 2000);
+        QVERIFY(teams_->assignTask(team_, tax, "dev1", "lead").ok());
+        QVERIFY(teams_->assignTask(team_, pay, "dev2", "lead").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(asked.contains(pay), 2000);
+        asked.value(pay)(" It is ready.");
+        const auto to = [&](const QString& session) {
+            QStringList found;
+            for (const auto& message : host_.messages)
+                if (message.toSession == session)
+                    found.append(message.kind + ':' + message.body.right(13));
+            return found;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(to("dev2"), QStringList{"assignment: It is ready."}, 5000);
+        settle();
+        QVERIFY(to("dev1").isEmpty() && !asked.contains(tax));
+        QCOMPARE(team().outbox.size(), 2);
+        asked.value(cart)({});
+        QTRY_VERIFY_WITH_TIMEOUT(asked.contains(tax), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(to("dev1").size(), 1, 5000);
+        asked.value(tax)(" It is ready.");
+        QTRY_COMPARE_WITH_TIMEOUT(to("dev1").size(), 2, 5000);
+        QCOMPARE(to("dev1").last(), QStringLiteral("assignment: It is ready."));
+        QTRY_VERIFY_WITH_TIMEOUT(team().outbox.isEmpty(), 5000);
+        host_.onPrepare = {};
+    }
+
+    // A member that left while its assignment waited is sent nothing.
+    void anAssignmentTakenBackWhileItWaitsIsNotSent() {
+        teams_->setDeferSending(true);
+        start();
+        std::function<void(const QString&)> done;
+        host_.onPrepare = [&](const TeamMessage& message, auto answer) {
+            if (message.toSession == "dev1")
+                done = answer;
+            else
+                answer({});
+        };
+        const QString cart = task("Cart");
+        QVERIFY(teams_->assignTask(team_, cart, "dev1", "lead").ok());
+        QTRY_VERIFY_WITH_TIMEOUT(!!done, 2000);
+        QVERIFY(teams_->removeMember(team_, "dev1", "user").ok());
+        done("Late.");
+        QTRY_VERIFY_WITH_TIMEOUT(team().outbox.isEmpty(), 5000);
+        for (const auto& message : host_.messages)
+            QVERIFY(message.toSession != "dev1");
+        host_.onPrepare = {};
+    }
+
     void routingDigestNamesTheLeaderAuditWithoutInventingAVerdict() {
         start();
         const QString id = task("A real task remains todo");

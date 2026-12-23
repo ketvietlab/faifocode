@@ -1,6 +1,7 @@
 #include "RunnerDesktopRig.h"
 
 #include <QCoreApplication>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -141,6 +142,22 @@ class RunnerSetupTest final : public QObject {
         QVERIFY2(output.contains("reused 2/2"), output.constData());
         QVERIFY(!output.contains("ran-"));
         QVERIFY(output.contains("tool-made\nmodule-two\n"));
+
+        // The record it keeps loses its end, as with a full disk: nothing counts as done.
+        QStringList records;
+        QDirIterator kept(rig.runner->stateDirectory(), {".setup-state"},
+                          QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (kept.hasNext())
+            records.append(kept.next());
+        QCOMPARE(records.size(), 1);
+        QVERIFY(QFile::resize(records.first(), QFileInfo(records.first()).size() - 1));
+        const QString cut = begin(rig);
+        QVERIFY(!cut.isEmpty());
+        record = rig.waitTerminal(cut, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(cut);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 0/2"), output.constData());
 
         const QString fresh = begin(rig, true);
         QVERIFY(!fresh.isEmpty());

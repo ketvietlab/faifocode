@@ -53,11 +53,18 @@ inputs() {
     printf '%s %s\n' "$found" "$path"
   done | sha
 }
+# The record of $1 finished steps. It names every output, there or not, and its last line closes it
+# with the digest of the lines before, so a record that lost or changed a part is known for one.
 progress() {
-  printf 'v6\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$given"
-  outputs | while IFS= read -r path; do
-    if holds "$path"; then printf 'output %s\n' "$path"; fi
-  done
+  [ -n "$given" ] || return 1
+  body=$(
+    printf 'v7\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$given"
+    outputs | while IFS= read -r path; do
+      if holds "$path"; then printf 'output %s\n' "$path"; else printf 'absent %s\n' "$path"; fi
+    done
+  )
+  sum=$(printf '%s\n' "$body" | sha)
+  [ -n "$sum" ] && printf '%s\nend %s\n' "$body" "$sum"
 }
 # The draft is a new file of its own: nothing that was there before, such as a link, is written to.
 save() {
@@ -70,17 +77,42 @@ save() {
     say "unsaved"
   fi
 }
+# How many steps the record says are finished: none unless it is whole, is about this setup and
+# still holds. An output may be absent only while a later step was to make it.
 finished() {
   completed=0
-  [ -f "$state" ] && [ ! -L "$state" ] || return 0
-  { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count; IFS= read -r was
-    if [ "$version" = v6 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ] && [ "$was" = "$given" ]; then
-      case "$count" in ''|*[!0-9]*) ;; *) [ "$count" -gt "$setups" ] || completed=$count ;; esac
-      while IFS= read -r line; do
-        case "$line" in "output "*) holds "${line#output }" || completed=0 ;; esac
-      done
-    fi
+  [ -n "$given" ] && [ -f "$state" ] && [ ! -L "$state" ] || return 0
+  body= named= absent= count= closed= number=0
+  {
+    while IFS= read -r line; do
+      case "$line" in "end "*) closed=1; break ;; esac
+      number=$((number + 1))
+      case "$number" in
+        1) [ "$line" = v7 ] || return 0 ;;
+        2) [ "$line" = "$key" ] || return 0 ;;
+        3) [ "$line" = "$host" ] || return 0 ;;
+        4) count=$line ;;
+        5) [ "$line" = "$given" ] || return 0 ;;
+        *)
+          case "$line" in
+            "output "*) holds "${line#output }" || return 0 ;;
+            "absent "*) absent=1 ;;
+            *) return 0 ;;
+          esac
+          named="$named${line#* }
+" ;;
+      esac
+      body="$body$line
+"
+    done
+    [ -n "$closed" ] && [ "$line" = "end $(printf '%s' "$body" | sha)" ] || return 0
+    if IFS= read -r line || [ -n "$line" ]; then return 0; fi
   } <"$state"
+  [ "$named." = "$(outputs; printf .)" ] || return 0
+  case "$count" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$count" -le "$setups" ] || return 0
+  [ -z "$absent" ] || [ "$count" -lt "$setups" ] || return 0
+  completed=$count
 }
 )sh";
 

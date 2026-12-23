@@ -39,7 +39,8 @@ replaced it before it was merged, for two reasons:
    the content is the SHA-256 of the whole file. The daemon keeps it in its own database, never in
    the repository. Every worktree of the repository uses it, and editing code does not end it.
    Another content or place asks again. Withdrawing removes every content approved for that
-   repository, computer and place, so that going back to an earlier file does not run unasked.
+   repository, computer and place, so that going back to an earlier file does not run unasked. An
+   approval can therefore be withdrawn whatever the file is now: changed, missing or invalid.
 
 3. **Only the local desktop approves and withdraws.** `session.setup.preview`, `start`, `status`,
    `stop` and `revoke` are refused to remote devices and have no agent tool. `start` carries the
@@ -49,8 +50,10 @@ replaced it before it was merged, for two reasons:
 
 4. **A team's task is set up by itself.** When a task's assignment is sent to its Developer in the
    worktree FaifoCode made for it, and the content at `base_commit` is approved for this machine,
-   the daemon queues the setup as a managed job of the Developer's conversation. Assignment never
-   waits for it: the Developer starts at once, and the assignment says that the job runs. Without
+   the daemon queues the setup as a managed job of the Developer's conversation. The assignment does
+   not wait for the setup, only for the answer whether it was queued, and says that the job runs
+   only then. That answer may need the file read again, after a restart for example. This is done
+   off the event loop, and only later messages to the same member wait behind it. Without
    an approval the setup is left out, and the user is told once for each repository and content. A
    missing, invalid or unapproved file never holds up a worktree or an assignment.
 
@@ -77,8 +80,9 @@ replaced it before it was merged, for two reasons:
 8. **Finished setup steps count for the same machine or Runner, worktree, configuration content
    and content of `setup.files`, while every one of `setup.outputs` is there.** The record is one
    small file in the worktree's Git directory, or in the workspace a Runner keeps. It is written
-   to a new file and moved into place, so a link is never written through. Build and test always
-   run. **Run every setup step again** is for what this does not see.
+   to a new file and moved into place, so a link is never written through. It names every output,
+   also one that is not there yet, and ends with a digest of its own lines: a record that is cut
+   short, changed or of another version counts for nothing. Build and test always run. **Run every setup step again** is for what this does not see.
 
 9. **Paths of the configuration stay in the worktree.** `directory`, `files` and `outputs` are
    relative and cannot name `..` or `.git`. The machine that runs a step resolves its directory
@@ -131,8 +135,9 @@ The dialog's states, from the offline test with invented data, in both themes:
 [no configuration](../evidence/worktree-setup/7-no-configuration-light.png),
 [an invalid one](../evidence/worktree-setup/8-invalid-configuration-light.png),
 [another branch to choose](../evidence/worktree-setup/9-another-branch-light.png),
-[only a build](../evidence/worktree-setup/10-only-a-build-light.png) and
-[already approved](../evidence/worktree-setup/11-approved-light.png).
+[only a build](../evidence/worktree-setup/10-only-a-build-light.png),
+[already approved](../evidence/worktree-setup/11-approved-light.png) and
+[an approval to withdraw without a configuration](../evidence/worktree-setup/12-earlier-approval-light.png).
 
 ## Alternatives
 
