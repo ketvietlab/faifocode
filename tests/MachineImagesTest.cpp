@@ -117,8 +117,10 @@ class MachineImagesTest final : public QObject {
         QVERIFY(!images.owns(QUrl::fromLocalFile(shot_)));
         QCOMPARE(images.name(shown.file), QStringLiteral("shot.png"));
         // Only this user can read what another machine sent.
+#if !defined(Q_OS_WIN) // Windows access is an ACL of the user's own temporary folder.
         QVERIFY(!(QFile::permissions(shown.file.toLocalFile()) &
                   (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+#endif
     }
 
     void refusedPathsAreNeverAsked() {
