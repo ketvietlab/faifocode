@@ -76,28 +76,33 @@ What exists today:
 
 ## Decision
 
-### 1. Four kinds of folder, and simulators
+This record covers the build machines. On the computer running FaifoCode, T-19 gives each task its own
+temporary folder and lets the leader's command remove every kind of place below. It will revise
+[ADR 0140](0140-team-worktree-lives-until-merge.md) to describe that. The report format and the proof of
+ownership (section 2) are the same for both, and the limits (section 5) cover that computer too.
+
+### 1. Kinds of place
 
 | Kind | What it is | Kept until | Removed by |
 | --- | --- | --- | --- |
 | `checkout` | Source, with any build tree inside it | The task is merged | Leader, after the Git checks |
-| `build` | A build tree or staged bundle on its own | The task is merged | Leader; it can be built again |
+| `build` | A build tree on its own | The task is merged | Leader; it can be built again |
 | `cache` | Compiler cache, fetched dependencies | A task's own: until merged. Shared: always | A task's own: leader. Shared: the cache tool's size limit trims it, and only the user can have it removed |
 | `log` | Logs, screenshots, measurements | 14 days after the merge | Leader, at the first cleanup after that. It lies outside every folder removed earlier (section 2) |
-| `simulator` | An iOS simulator a task created. It is a device with a UDID, not a folder | The task is merged | Leader, by UDID (section 3) |
+| `temp` | Scratch files of a task | The task is merged | Leader |
+| `app` | A staged or packaged copy of an app, never an installed one | The task is merged | Leader; it can be built again |
+| `simulator` | An iOS simulator a task created. It is a device with a UDID, not a folder | The task is merged | Leader, by UDID, on the computer running FaifoCode only (T-19) |
 
 ### 2. Members report where they worked
 
-The format is shared with T-19, which stores it in the team's data with the first four kinds. Step 11 of
-the plan adds `simulator`; until then a member writes the UDID in a note on the task. A task has
-`workplaces`:
+The format is shared with T-19, which stores it in the team's data. A task has `workplaces`:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | `W-1`, `W-2`, given by the daemon, unique within the task |
 | `machine` | `local`, or the name of a build machine |
 | `path` | Absolute path on that machine, in its own syntax. No `~`, `..`, wildcard, line break or disk root. For a `simulator`, its UDID and nothing else |
-| `kind` | `checkout`, `build`, `cache`, `log` or `simulator` |
+| `kind` | `checkout`, `build`, `cache`, `log`, `temp`, `simulator` or `app` |
 | `shared` | It existed before the task, or others use it. The leader cannot remove it without the user's approval |
 | `reported_by`, `reported_at` | Filled in by the daemon |
 | `cleanup` | `state` (`removed`, `kept` or `unreachable`), `reason`, `at` and `by`; absent until tried |
@@ -116,13 +121,20 @@ the plan adds `simulator`; until then a member writes the UDID in a note on the 
 - **Privacy:** the list stays in the team's local data. It goes into no repository or pull request,
   and not to paired phones, whose view carries no local path (`apps/daemon/src/teams/TeamRemoteView.h`).
 
-**The folder name proves the owner.** A member names its folder
+**A report does not prove the owner.** Before anything is removed, on any machine, one of two things must
+prove that it belongs to the task: the daemon's own record that it created the place, or a name with this
+computer's label and the task. A place with neither is kept until the user approves it, and one with another
+computer's label cannot be approved from here. The daemon creates nothing on a build machine, so there the
+name is the only proof.
+
+**The folder name.** A member names its folder
 `<computer>-team<team id>-t<task number>-<slug>`, directly under the machine's work folder, with only
 lower-case letters, digits and hyphens. `<computer>` is a random label that each daemon makes once and
 keeps in its journal. It is needed because team ids are counted per daemon
 (`apps/daemon/src/storage/LocalJournalTeams.cpp`), so two computers can both have a team 75 with a T-20.
-A mistyped path can reach only that task's own folders, and the owner can be read from the disk alone. A
-simulator gets the same name when the member creates it.
+A mistyped path can reach only that task's own folders, and the owner can be read from the disk alone.
+T-19 needs the same label for simulators and for other places a member makes itself. Step 2 of the plan
+makes the label, unless T-19 is merged first and has already done so.
 
 **Evidence lies beside the folder, not in it.** Checkouts, build trees, caches and temporary files go into
 the task's folder. Logs, screenshots and measurements go into a second folder with the same name and
@@ -195,21 +207,8 @@ that still have the same start time and still belong to the folder, and all chec
 a task's temporary files in its folder (`TMPDIR`), so that test servers can be matched this way. A process
 that belongs to no known folder is only listed, and needs the user's approval like an unclaimed folder.
 
-**Simulators.** They are removed with `simctl delete <UDID>`, one UDID per call, and never by deleting their
-files. The daemon first looks the UDID up in `simctl list` and refuses when:
-
-- the task is not merged;
-- it is not there, or its name does not carry this computer's label and the task;
-- it is marked `shared`, or another task that is not done reports it;
-- it is not shut down. The daemon does not shut it down; the leader asks the member to.
-
-It never uses `delete all`, `delete unavailable` or `erase`, and never removes a simulator runtime. The
-simulators Xcode creates, and any the user made, do not carry a task's name, so the leader can never remove
-them on its own. As for folders, the user can approve past a name without any computer's label, a task
-closed without a merge, and `shared`. Nobody can approve past an open task, another computer's label or a
-simulator that is running. Screenshots and logs inside a
-simulator go with it, so the member copies them to its `-logs` folder before handover. This
-runs only on the computer running FaifoCode: no listed build machine has simulators today.
+**Simulators.** No build machine has simulators today. A `simulator` reported on one is kept with the reason
+"not supported on this machine".
 
 **Space freed.** Each cleanup reads the disk's free space before and after, and reports the difference as
 the space freed. Other work writes to the disk meanwhile, so this is approximate. A size from `du` is
@@ -218,16 +217,17 @@ shown only as "up to".
 ### 4. Folders nobody claims
 
 A folder that no task reports and whose name matches no known task is **unclaimed**. All folders from
-before this decision are, and so is a simulator no task reports. A folder with another computer's label is
-not unclaimed: it is shown as that computer's and can be removed only from there. The leader may list
-unclaimed ones with size, age and Git state, and may ask the teams. Only the user can have one removed, by choosing it in the
-app, which shows what would be lost. Section 3 says which checks this approval passes; the others still
-run and can keep the folder.
+before this decision are. A folder with another computer's label is not unclaimed: it is shown as that
+computer's and can be removed only from there. The leader may list unclaimed ones with size, age and Git
+state, and may ask the teams. Only the user can have one removed, by choosing it in the app, which shows
+what would be lost. Section 3 says which checks this approval passes; the others still run and can keep
+the folder.
 
 ### 5. Limits
 
 Three levels per machine, checked when a member is about to make a folder and when the leader cleans
-up. There is no timer. Simulators count towards the limit of the computer running FaifoCode.
+up. There is no timer. On the computer running FaifoCode every kind counts towards the limit, simulators
+included.
 
 | Machine | Limit for work folders | Warn below | Stop below |
 | --- | --- | --- | --- |
@@ -252,7 +252,7 @@ computer running FaifoCode are over their limit today, and the Mac is close to i
 The leader frees space in this order, and stops when the machine is back above warn:
 
 1. `.trash-` folders of this daemon's own interrupted removals.
-2. Build trees of merged tasks, then the rest of their checkouts, their simulators and their own caches.
+2. Build trees of merged tasks, then the rest of their checkouts and their other places except logs.
 3. Logs past 14 days.
 4. Unclaimed folders, only after the user agrees.
 
@@ -297,7 +297,7 @@ its last answer.
 These always need the user's approval, for the exact folders shown. They are the "yes" rows of the table
 in section 3, and approval never passes a "no" row:
 
-- an unclaimed folder or simulator;
+- an unclaimed folder;
 - uncommitted changes, or commits that are only there; the verified merged head is not one of these;
 - files that no place accounts for, or logs before their 14 days are over;
 - a task closed without a merge;
@@ -317,8 +317,6 @@ in section 3, and approval never passes a "no" row:
 | Test server left by a killed test | Listed with its age and missing parent; matched to the task when its files are in the task's folder |
 | PID reused between listing and stopping | The start time differs, so nothing is stopped |
 | Build in a container the account cannot inspect, or the process query fails | `kept`: "cannot prove that builds have stopped". The user cannot approve past it |
-| Simulator still running | `kept`; the leader asks the member to shut it down |
-| Simulator already deleted, or wrong UDID | `kept` with "not found", and the leader asks the member |
 | Much less space freed than `du` showed | The result gives the measured difference, so the leader does not count on space that was shared |
 | Two teams use one folder | Refused while the other task is open. A team on another computer is unknown to this daemon, so members use a folder of another computer only through a slot with a lease |
 | Two computers have the same team and task number | The computer label differs, so check 5 refuses |
@@ -342,21 +340,18 @@ no code, but needs the user's approval because they are unclaimed.
 | Step | Pull request | Needs | Accepted when |
 | --- | --- | --- | --- |
 | 1 | Keep debug information out of Linux test programs in the development presets | – | The same commit is built before and after: tree size recorded, at least 20 GiB smaller; a debugger still shows source lines; the compiler cache still hits; release packages are unchanged |
-| 2 | List of build machines with work folders, limits and where builds can run; the computer label | – | The label is made once and survives a restart; a machine without a limit reports 0; invalid destinations and folders are refused; an unlisted name never starts SSH; free space is read; tests use a fake SSH program |
+| 2 | List of build machines with work folders, limits and where builds can run; the computer label, unless T-19 has already added it | – | The label is made once and survives a restart; a machine without a limit reports 0; invalid destinations and folders are refused; an unlisted name never starts SSH; free space is read; tests use a fake SSH program |
 | 3 | The check-and-remove script for macOS and Linux | – | Every check in section 3 has a test on a temporary folder, including a deeply nested checkout, an unreadable directory, links, a failed process or container query, a silent build, an existing `.trash-` name, an interrupted removal, another computer's label and a reused PID |
 | 4 | `team_task_cleanup` removes reported remote folders | 2, 3, T-19 | Only the leader can call it; `workplace_ids` needs one task; offline, pending and repeated calls are tested; an open task and a path another open task reports are refused; the SSH command line is the same for every request; an approval passes only the "yes" rows |
 | 5 | Limits and the list of unclaimed folders for the leader | 2, 3 | Each level tells the right role once per change; nothing is deleted at any level |
 | 6 | Storage section of the team page | 4, 5 | Rows, reasons and offline state are shown; each removal of an unclaimed folder asks for approval and names what is lost |
 | 7 | Shared slots with leases | 3, 4 | Two tasks cannot take one slot; cleanup releases and never deletes it; a second task builds incrementally, with times recorded |
 | 8 | Windows version of the script | 4, and the machine measured | The same tests pass on Windows; an open file causes a refusal, not a partial removal |
-| 9 | A temporary folder for each task, on the disk of its worktree, reported as a place. Members' `TMPDIR` points to it and their instructions name it | T-19 | A member's temporary files land there on macOS and Linux; the leader's cleanup removes it with the worktree; local socket paths stay within the system's limit |
-| 10 | Tests clean up after themselves: the SSH server of `tests/daemon/SshFixture.h`, the folders of the runner snapshot tests, the journals of the storage and retention tests | – | A full run leaves no new folder and no process on macOS or Linux; killing the SSH test leaves no server |
-| 11 | Report and remove iOS simulators on the computer running FaifoCode. Adds the kind `simulator` to T-19's list. Needs no SSH; adds `workplace_ids` for local places if step 4 has not | T-19 | A `simulator` takes only a UDID, stored in upper case, and a UDID with another kind is refused; lists saved before this step still load. Tests use a fake `simctl`: exactly one UDID is passed, never `all` or `unavailable`; every refusal in section 3 is covered; the freed space is reported |
+| 9 | Tests clean up after themselves: the SSH server of `tests/daemon/SshFixture.h`, the folders of the runner snapshot tests, the journals of the storage and retention tests | – | A full run leaves no new folder and no process on macOS or Linux; killing the SSH test leaves no server |
 
-Steps 1, 2, 3 and 10 can start now. For the system disk of the computer running FaifoCode, steps 9
-and 11 are the ones that matter. Step 11 covers the largest group. Step 9 moves scratch files to the
-larger disk and gives them an owner. Files a tool writes to the system's temporary folder by a fixed path
-are not moved. The old bundles there need only the user's approval.
+Steps 1, 2, 3 and 9 can start now. This plan does not free the system disk of the computer running FaifoCode.
+T-19 does: it gives scratch files an owner and removes simulators and old bundles of merged tasks. What is
+there today was made before either change and has no proven owner, so it needs the user's approval.
 
 ## Consequences
 
