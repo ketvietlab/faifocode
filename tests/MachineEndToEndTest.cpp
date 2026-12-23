@@ -2165,10 +2165,11 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(afterActivation, worktree);
         QVERIFY2(offered.contains(QStringLiteral("joinTeamAction")), qPrintable(offered.join(' ')));
 
-        // Its worktree is on this disk too, recorded as its own: Delete still offers no removal.
+        // Its worktree is on this disk too: it is never recorded for removal here, and Delete
+        // offers none.
         manager->claimConversationWorktree(worktree, linked().value("id").toString(), worktree);
         QCOMPARE(manager->conversationOwnedWorktreePaths(worktree, linked().value("id").toString()),
-                 QStringList{worktree});
+                 QStringList{});
         inMenu(
             [&] {
                 emit bar->conversationContextMenuRequested(worktree,
