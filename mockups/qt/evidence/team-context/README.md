@@ -8,7 +8,8 @@ developers' turns (12) and rest (60 minutes) stay as they are; both also count w
 Captured from the Qt mock, offscreen, with synthetic content. Files ending in `-light` and `-dark`
 are 1440 × 900 at zoom 1.
 
-New team, `--screen=teams --open=<state>`; the whole form is in view:
+New team, `--screen=teams --open=<state>`; the whole form is in view, and only the three errors of
+`new-team-invalid-*` make it scroll:
 
 | Files | State | Shows |
 |---|---|---|
@@ -33,11 +34,11 @@ A running team, Team actions › Context…, Automatic turns… and Review…:
 | `turns-*` | `turn-budget` | The team's automatic turns |
 | `review-light` | `team-review` | The review fields New team also has |
 
-Narrow, zoom 1.25: `new-team-narrow` (light) and `new-team-invalid-narrow` (dark) are 1024 × 1500, so
+Narrow, zoom 1.25: `new-team-narrow` (light) and `new-team-invalid-narrow` (dark) are 1024 × 1720, so
 the whole two-column form shows; `new-team-small` is the same form at 1024 × 640, scrolled to its
 end. `settings-narrow` (light), `settings-invalid-narrow` (dark) and `settings-error-narrow` (light)
-are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 1500 and zoom 1.5, where
-the limit goes under the model. `new-team-vi`, `new-team-vi-narrow` and `settings-vi` add
+are 1024 × 640. `new-team-zoom150` is `new-team-context-custom` at 1024 × 2050 and zoom 1.5. In
+these the limit goes under the model. `new-team-vi`, `new-team-vi-narrow` and `settings-vi` add
 `--state=vi`, a team that works in Vietnamese. `before-new-team-light` is the form these replace.
 
 ## What the kit lacks
