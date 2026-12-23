@@ -326,6 +326,25 @@ class TerminalScriptingTest final : public QObject {
                  QStringLiteral("2"));
     }
 
+    void aTabThatWasNeverShownCanBeSplit() {
+        TerminalWindow* saved = windows_->open();
+        saved->resize(1000, 700);
+        saved->openTab();
+        QCOMPARE(groups_->save(QStringLiteral("Two"), windows_->arrangement(), false), QString());
+        QCOMPARE(script(QStringLiteral("open window group \"Two\"\nreturn 1")),
+                 QStringLiteral("1"));
+        TerminalWindow* window = windows_->windows().constLast();
+        QVERIFY(window != saved);
+        QVERIFY(window->currentPanes() != window->tabs().constFirst());
+        QCOMPARE(script(QStringLiteral("set t to tab 1 of window id %1\n"
+                                       "split t direction right\n"
+                                       "split t direction down\n"
+                                       "return count panes of t")
+                            .arg(TerminalScripting::idOf(window))),
+                 QStringLiteral("3"));
+        QVERIFY(window->currentPanes() != window->tabs().constFirst());
+    }
+
     void aSplitWithoutRoomChangesNothing() {
         TerminalWindow* window = windows_->open();
         QString answer;

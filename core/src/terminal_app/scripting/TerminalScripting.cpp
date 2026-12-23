@@ -199,6 +199,9 @@ TerminalTab* TerminalScripting::split(TerminalPaneArea& tab, TerminalTab& pane,
                                       const Qt::Orientation orientation, ScriptError& error) const {
     if (panelIsOpen(error))
         return nullptr;
+    // Only the tab in front follows the window's size, and a split is measured on the tab's.
+    if (const QWidget* pages = tab.parentWidget(); pages != nullptr && !tab.isVisible())
+        tab.resize(pages->contentsRect().size());
     TerminalTab* before = tab.focusedPane();
     tab.focusPane(&pane);
     TerminalTab* added = tab.split(orientation);
