@@ -28,8 +28,11 @@ namespace {
 
 bool isActive() { return QGuiApplication::applicationState() == Qt::ApplicationActive; }
 
-// The application loses its focused window: a new one goes away before its focus arrives.
+// The application loses its focused window: a new one goes away before its focus arrives. The
+// window under test has to have the focus first, or it would take it afterwards.
 bool leaveApplication() {
+    if (!QTest::qWaitFor([] { return isActive() && QGuiApplication::focusWindow() != nullptr; }))
+        return false;
     auto passing = std::make_unique<QWidget>();
     passing->show();
     passing.reset();
