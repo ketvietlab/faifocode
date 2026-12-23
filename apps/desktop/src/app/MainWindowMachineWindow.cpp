@@ -347,6 +347,7 @@ void MainWindow::closeMachineRepository() {
     git_->setWorkspacePath({});
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();
+    refreshAtlasIndex();
     scheduleSidebarRefresh(true);
 }
 

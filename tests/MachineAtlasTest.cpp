@@ -27,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <tuple>
 
 using faifocode::AtlasDescriptor;
 using faifocode::AtlasIndex;
@@ -586,7 +587,7 @@ class MachineAtlasTest final : public QObject {
         copies.noteChanged("m", bundlePath + "/two.html");
         QTRY_COMPARE(machine.count("fs.list_bundle"), asked + 2);
 
-        copies.watchSet("m", "/srv/repo", false, 100, 100);
+        std::ignore = copies.watchSet("m", "/srv/repo", false, 100, 100);
         QVERIFY(!inside->followed());
     }
 
@@ -632,6 +633,8 @@ class MachineAtlasTest final : public QObject {
         QSignalSpy changed(&index, &AtlasIndex::changed);
         index.setRoot(here.path());
         QTRY_COMPARE(asked.size(), 1);
+        QCOMPARE(changed.size(), 1); // The list of the folder before is gone at once.
+        changed.clear();
         QVERIFY(index.isIndexing());
         QVERIFY(!index.isLoaded());
         asked.takeFirst()({atlasOn("m")}, {});

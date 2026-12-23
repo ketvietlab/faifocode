@@ -1578,8 +1578,10 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(files->rootPath(), QString());
         QCOMPARE(tree->model()->rowCount(), 0);
         QCOMPARE(watchedFolders(), QStringList{});
+        QCOMPARE(remote->findChild<AtlasIndex*>()->workspaceRoot(), QString());
         QVERIFY(QFile::remove(second + "/listed.txt"));
         QVERIFY(addSecond());
+        QCOMPARE(remote->findChild<AtlasIndex*>()->workspaceRoot(), secondRepository);
         QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
 
