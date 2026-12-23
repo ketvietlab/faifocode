@@ -179,7 +179,7 @@ QWidget* WindowGroupsWindow::createRow(const QString& id, const QString& name,
     text->addWidget(new Line(name, u"text-md", u"text-main"));
     text->addWidget(new Line(contents, u"text-sm", u"text-muted"));
     layout->addLayout(text, 1);
-    auto* rename = new faifo::IconButton(faifo::Icons::icon(QStringLiteral("pencil")),
+    auto* rename = new faifo::IconButton(faifo::Icons::icon(QStringLiteral("edit")),
                                          QStringLiteral("Rename “%1”").arg(name));
     rename->setObjectName(QStringLiteral("renameGroup"));
     auto* remove = new faifo::IconButton(faifo::Icons::icon(QStringLiteral("trash")),
@@ -207,8 +207,8 @@ QWidget* WindowGroupsWindow::createEditor(const QString& id, const QString& name
     layout->addWidget(cell, 1);
     auto* save = new faifo::IconButton(faifo::Icons::icon(QStringLiteral("check")),
                                        QStringLiteral("Save name"));
-    auto* cancel =
-        new faifo::IconButton(faifo::Icons::icon(QStringLiteral("x")), QStringLiteral("Cancel"));
+    auto* cancel = new faifo::IconButton(faifo::Icons::icon(QStringLiteral("close")),
+                                         QStringLiteral("Cancel"));
     layout->addWidget(save, 0, Qt::AlignBottom);
     layout->addWidget(cancel, 0, Qt::AlignBottom);
     const auto commit = [this, id, field, cell] {
@@ -240,7 +240,7 @@ void WindowGroupsWindow::startRename(const QString& id) {
 void WindowGroupsWindow::report(const QString& problem) {
     if (problem.isEmpty())
         return;
-    faifo::Toast::showMessage(this, problem, faifo::ToastTone::Error);
+    faifo::Toast::showMessage(this, problem, faifo::ToastTone::Neutral);
     QMetaObject::invokeMethod(this, &WindowGroupsWindow::build, Qt::QueuedConnection);
 }
 
