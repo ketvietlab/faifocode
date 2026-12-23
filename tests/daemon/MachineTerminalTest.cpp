@@ -79,8 +79,11 @@ class Client final : public QObject {
         return replies_.take(id);
     }
 
-    QJsonObject open(const QString& path) {
-        return call("pty.open", {{"path", path}, {"rows", 24}, {"columns", 80}});
+    QJsonObject open(const QString& path, const QJsonObject& more = {}) {
+        QJsonObject payload{{"path", path}, {"rows", 24}, {"columns", 80}};
+        for (auto field = more.begin(); field != more.end(); ++field)
+            payload.insert(field.key(), field.value());
+        return call("pty.open", payload);
     }
 
     QJsonObject attach(QJsonObject payload) {
@@ -297,6 +300,28 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(listed.first().toObject().value("path").toString(), daemon.root + "/sub");
         QVERIFY(listed.first().toObject().value("attached").toBool());
         QVERIFY(client.inOrder);
+    }
+
+    // The scripts are files of the daemon, loaded without a change to the user's own.
+    void aShellMarksItsPromptsWhenAsked() {
+        Daemon daemon;
+        Client client(daemon.endpoint());
+        const auto opened = client.open(daemon.root + "/sub", {{"shell_integration", true}});
+        QVERIFY2(opened.value("ok").toBool(), QJsonDocument(opened).toJson());
+        const QString shell = QFileInfo(opened.value("shell").toString()).fileName();
+        const bool known = QStringList{"bash", "fish", "zsh"}.contains(shell);
+        QCOMPARE(opened.value("shell_integration").toString(), known ? shell : QString("none"));
+        if (!known)
+            QSKIP("There is no script for this account's shell.");
+        const QByteArray directory =
+            "\x1b]7;file://" + QFile::encodeName(daemon.root + "/sub") + '\a';
+        QTRY_VERIFY_WITH_TIMEOUT(client.output.contains(directory), wait);
+        client.type("(exit 7)\n");
+        QTRY_VERIFY_WITH_TIMEOUT(client.output.contains("\x1b]133;D;7"), wait);
+        QVERIFY(client.output.contains("\x1b]133;C"));
+        // Nothing of it is left in what the shell passes on.
+        client.type("printf '@left=%s;' \"$(env | grep -c FAIFOCODE_)\"\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("left"), QByteArray("0"), wait);
     }
 
     // A link in the checkout's place may lead anywhere. A checkout that moved and left the link

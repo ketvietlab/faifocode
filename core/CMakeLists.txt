@@ -200,6 +200,8 @@ target_include_directories(faifocode_workspace PUBLIC
 faifocode_enable_warnings(faifocode_workspace)
 add_library(FaifoCodeCM::workspace ALIAS faifocode_workspace)
 
+include(cmake/ShellIntegration.cmake)
+
 add_library(faifocode_terminal_core STATIC
     src/terminal/PasteGuard.cpp
     src/terminal/PasteGuard.h
@@ -208,8 +210,6 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
-    src/terminal/ShellIntegration.cpp
-    src/terminal/ShellIntegration.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
     src/terminal/TerminalLineMap.cpp
@@ -225,21 +225,13 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionMarks.cpp
 )
-qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
-    PREFIX "/shell-integration"
-    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/shell-integration"
-    FILES
-        resources/shell-integration/bash/faifocode.bash
-        resources/shell-integration/fish/faifocode.fish
-        resources/shell-integration/zsh/.zshenv
-        resources/shell-integration/zsh/faifocode.zsh
-)
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
 else()
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendPosix.cpp)
 endif()
-target_link_libraries(faifocode_terminal_core PUBLIC Qt6::Core faifocode_vterm)
+target_link_libraries(faifocode_terminal_core PUBLIC
+    Qt6::Core faifocode_shell_integration faifocode_vterm)
 if(UNIX AND NOT APPLE)
     target_link_libraries(faifocode_terminal_core PRIVATE util)
 endif()

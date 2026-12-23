@@ -139,9 +139,11 @@ QJsonObject TerminalHost::open(const quint64 connection, const QJsonObject& payl
                       QStringLiteral("This machine already has %1 terminals open. Close one first.")
                           .arg(limits_.sessions));
     QString error;
-    auto shell = HostShell::start(directory, *grid, &error);
+    auto shell =
+        HostShell::start(directory, *grid, payload.value("shell_integration").toBool(), &error);
     if (!shell)
         return failed("start_failed", error);
+    const QString integration = shell->integration();
     auto* session = new TerminalSession(std::move(shell), directory, *grid, limits_, ports(), this);
     connect(session, &TerminalSession::ended, this, [this, session] { sessionEnded(session); });
     sessions_.append(session);
@@ -149,9 +151,8 @@ QJsonObject TerminalHost::open(const quint64 connection, const QJsonObject& payl
     if (!sweep_.isActive())
         sweep_.start();
     qInfo("terminal %s opened", qUtf8Printable(session->id()));
-    // The files of shell integration (#602) are not carried by the daemon yet.
     QJsonObject result = session->attach(connection, 0, std::nullopt);
-    result.insert("shell_integration", "none");
+    result.insert("shell_integration", integration);
     return succeeded(result);
 }
 

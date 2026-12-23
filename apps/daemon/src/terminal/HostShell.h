@@ -20,12 +20,16 @@ struct ShellExit final {
 // only; elsewhere start() fails. It never waits, except in endNow().
 class HostShell final {
   public:
-    static std::unique_ptr<HostShell> start(const QString& directory, Grid grid, QString* error);
+    // `integrated` asks for the scripts that make the shell mark its prompts and commands.
+    static std::unique_ptr<HostShell> start(const QString& directory, Grid grid, bool integrated,
+                                            QString* error);
     ~HostShell();
     HostShell(const HostShell&) = delete;
     HostShell& operator=(const HostShell&) = delete;
 
     [[nodiscard]] QString path() const { return path_; }
+    // The shell whose script was loaded, such as "bash"; "none" without one.
+    [[nodiscard]] QString integration() const { return integration_; }
     [[nodiscard]] qint64 processId() const noexcept { return child_; }
     // The PTY's controlling end, non-blocking.
     [[nodiscard]] int terminal() const noexcept { return terminal_; }
@@ -61,6 +65,7 @@ class HostShell final {
     HostShell() = default;
 
     QString path_;
+    QString integration_{QStringLiteral("none")};
     QString executable_;
     qint64 child_{-1};
     int terminal_{-1};

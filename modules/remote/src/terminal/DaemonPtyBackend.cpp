@@ -1,6 +1,7 @@
 #include "terminal/DaemonPtyBackend.h"
 
 #include "DaemonClient.h"
+#include "terminal/ShellIntegration.h"
 
 #include <algorithm>
 #include <utility>
@@ -81,6 +82,8 @@ void DaemonPtyBackend::request(const bool fromStart) {
     QJsonObject payload{{"rows", grid_.rows}, {"columns", grid_.columns}};
     if (opens) {
         payload.insert("path", directory_);
+        // The user's own setting; the daemon has the scripts.
+        payload.insert("shell_integration", shellIntegrationEnabled());
     } else {
         payload.insert("terminal_id", terminalId_);
         if (!fromStart) {

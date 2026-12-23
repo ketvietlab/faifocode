@@ -189,8 +189,10 @@ class DaemonPtyBackendTest final : public QObject {
 
     void opensAndShowsOutput() {
         open();
-        QCOMPARE(daemon_->sent("pty.open").first(),
-                 (QJsonObject{{"path", "/srv/repo"}, {"rows", 30}, {"columns", 100}}));
+        QCOMPARE(daemon_->sent("pty.open").first(), (QJsonObject{{"path", "/srv/repo"},
+                                                                 {"rows", 30},
+                                                                 {"columns", 100},
+                                                                 {"shell_integration", true}}));
         QCOMPARE(backend_->shellPath(), QStringLiteral("/bin/bash"));
         QCOMPARE(backend_->machineName(), QStringLiteral("box"));
         QSignalSpy output(backend_.get(), &PtyBackend::outputReceived);
