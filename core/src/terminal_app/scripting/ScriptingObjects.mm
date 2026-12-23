@@ -209,7 +209,7 @@ void refuse(NSScriptCommand* command, const ScriptError& error) {
 }
 
 - (NSString*)workingDirectory {
-    return pane_ == nullptr ? nil : pane_->session().currentDirectory().toNSString();
+    return pane_ == nullptr ? nil : pane_->currentDirectory().toNSString();
 }
 
 - (BOOL)isBusy {

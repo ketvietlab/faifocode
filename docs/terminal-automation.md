@@ -99,7 +99,8 @@ A folder is a file reference or a full path, which may start with `~`.
 - `custom title` can be set; an empty one returns to the automatic title.
 - `do script` types into whatever runs in the tab. Check `busy` first if that must be the prompt.
   The text may have several lines but no tabs, at which a shell completes, or other control
-  characters.
+  characters. Inside `tell application "FaifoTerm"`, AppleScript reads `tab` as the class, so
+  `"a" & tab` is the text `atab`.
 - `busy` is also true for a second after `do script`, until the command has started. With shell
   integration it covers everything the prompt waits for. Without it (`sh`, or integration turned
   off) only programs count: a loop or `wait` in the shell itself does not.

@@ -279,7 +279,7 @@ class TerminalScriptingTest final : public QObject {
         const QString answer =
             script(QStringLiteral("do script \"echo a\" & (character id 27) & \"b\" in window 1"));
         QVERIFY2(answer.startsWith(QLatin1String("error -50:")), qPrintable(answer));
-        QVERIFY(script(QStringLiteral("do script \"rm no-su\" & tab in window 1"))
+        QVERIFY(script(QStringLiteral("do script \"rm no-su\" & (character id 9) in window 1"))
                     .startsWith(QLatin1String("error -50:")));
         QVERIFY(script(QStringLiteral("do script (character id 3)"))
                     .startsWith(QLatin1String("error -50:")));
@@ -303,11 +303,11 @@ class TerminalScriptingTest final : public QObject {
     void splittingAnswersTheNewPane() {
         TerminalWindow* window = windows_->open();
         window->resize(1000, 700);
-        QCOMPARE(script(QStringLiteral("set first to current pane of tab 1 of window 1\n"
+        QCOMPARE(script(QStringLiteral("set oldPane to current pane of tab 1 of window 1\n"
                                        "set p to split tab 1 of window 1 direction down\n"
                                        "do script \"echo $((40+2))\" in p\n"
                                        "return {count panes of tab 1 of window 1, "
-                                       "p is current pane of tab 1 of window 1, first is p}")),
+                                       "p is current pane of tab 1 of window 1, oldPane is p}")),
                  QStringLiteral("2|true|false"));
         QTRY_VERIFY_WITH_TIMEOUT(script(QStringLiteral("contents of pane 2 of tab 1 of window 1"))
                                      .contains(QLatin1String("\n42")),

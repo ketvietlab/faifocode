@@ -157,6 +157,10 @@ bool TerminalTab::powerShellPromptVisible() const {
 
 QString TerminalTab::workingDirectory() const { return workingDirectory_; }
 
+QString TerminalTab::currentDirectory() const {
+    return started_ && !starting_ ? session_.currentDirectory() : workingDirectory_;
+}
+
 QString TerminalTab::title() const { return title_; }
 
 TerminalView* TerminalTab::view() const noexcept { return terminal_; }

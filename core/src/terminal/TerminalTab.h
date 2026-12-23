@@ -25,6 +25,8 @@ class TerminalTab final : public QWidget {
     ~TerminalTab() override;
 
     [[nodiscard]] QString workingDirectory() const;
+    // Where the shell is now, or will start. Empty while it is on another computer.
+    [[nodiscard]] QString currentDirectory() const;
     [[nodiscard]] QString title() const;
     // How the user named the tab. A custom title stays when a program sets its own. In a
     // FaifoTerm window these belong to the tab's TerminalPaneArea: set them there.
