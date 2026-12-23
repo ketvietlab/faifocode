@@ -64,16 +64,25 @@ int endEarly(const QByteArray& ending) {
     LoopbackDaemon daemon(fixture);
     if (!daemon.start())
         return 91;
+    // On Linux the session also leaves a detached process, as installing a daemon does.
+    QByteArray command = "echo ready; exec sleep 600";
+#ifdef Q_OS_LINUX
+    command.prepend("(setsid sleep 600 < /dev/null > /dev/null 2>&1 & echo detached $!); ");
+#endif
     client.start("ssh", {"-F", fixture.path("ssh_config"), "-o", "BatchMode=yes", "-o",
                          "RemoteCommand=none", "-o", "ClearAllForwardings=yes", "-o",
                          "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o",
-                         "ControlPath=none", "fixture", "echo ready; exec sleep 600"});
+                         "ControlPath=none", "fixture", command});
     QByteArray output;
     while (!output.contains("ready")) {
         if (!client.waitForReadyRead(20000))
             return 92;
         output += client.readAllStandardOutput();
     }
+    qint64 detached = 0;
+    for (const QByteArray& line : output.split('\n'))
+        if (line.startsWith("detached "))
+            detached = line.mid(9).trimmed().toLongLong();
     // Everything this process started except the fixture's watcher.
     QByteArray report = fixture.dir.path().toUtf8() + '\n';
     const QList<qint64> connection = withDescendants(fixture.sshd.processId());
@@ -85,6 +94,14 @@ int endEarly(const QByteArray& ending) {
         if (pid != getpid() && pid != watcher && !process.isEmpty())
             report += process + '\n';
     }
+#ifdef Q_OS_LINUX
+    const QByteArray process = identity(detached);
+    if (process.isEmpty() || withDescendants(getpid()).contains(detached))
+        return 96;
+    report += process + '\n';
+#else
+    Q_UNUSED(detached)
+#endif
     // The report appears whole, and this test ends once the other side has read it.
     const QString reportPath = qEnvironmentVariable("FAIFOCODE_FIXTURE_REPORT");
     if (!writeFile(reportPath + ".part", report) ||

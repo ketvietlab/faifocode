@@ -64,6 +64,9 @@ inline void capture(QtMsgType, const QMessageLogContext&, const QString& message
 // would wait for them until its timeout. A process that only names the directory is not the
 // fixture's and is left alone. The start time tells an owned process from a later one with its
 // PID. Each parent is frozen before its children are listed, so none appears or is reaped between.
+// A daemon installed over ssh detaches from its connection. sshd gives every session a variable
+// that only this fixture sets, and on Linux, the only system the installer supports, a process
+// that inherited it is owned too.
 inline constexpr auto fixtureWatcher = R"sh(
 trap '' HUP INT TERM
 started() {
@@ -86,14 +89,21 @@ owned=$(printf '%s' "$registered" | while read -r pid start; do
     if [ -n "$start" ] && [ "$(started "$pid")" = "$start" ]; then echo "$pid"; fi
 done)
 found=$owned
-while [ -n "$found" ]; do
-    kill -STOP $found
-    found=$(ps -ax -o pid= -o ppid= | OWNED="$owned" awk '
+while :; do
+    if [ -n "$found" ]; then kill -STOP $found; fi
+    found=$({
+        ps -ax -o pid= -o ppid=
+        if [ -r /proc/self/environ ]; then
+            grep -lzxF -e "FAIFOCODE_FIXTURE_SESSION=$FAIFOCODE_FIXTURE_DIRECTORY" \
+                /proc/[0-9]*/environ | cut -d / -f 3
+        fi
+    } | OWNED="$owned" awk '
         BEGIN { count = split(ENVIRON["OWNED"], pids); for (i = 1; i <= count; i++) owned[pids[i]] }
-        ($2 in owned) && !($1 in owned) { print $1 }')
+        (NF == 1 || ($2 in owned)) && !($1 in owned) { print $1 }')
+    if [ -z "$found" ]; then break; fi
     owned="$owned $found"
 done
-kill -9 $owned
+if [ -n "$owned" ]; then kill -9 $owned; fi
 rm -rf -- "$FAIFOCODE_FIXTURE_DIRECTORY"
 )sh";
 
@@ -165,7 +175,7 @@ struct SshFixture {
                 .arg(port)
                 .arg(path("host"), path("sshd.pid"), path("authorized_keys"), user,
                      path("daemon.sock"), path("local.token"), path("banner"))
-                .arg(extraServerEnvironment)
+                .arg(" FAIFOCODE_FIXTURE_SESSION=" + dir.path() + extraServerEnvironment)
                 .toUtf8());
         writeFile(path("ssh_config"),
                   QStringLiteral("Host fixture\n  HostName 127.0.0.1\n  Port %1\n  User %2\n"
