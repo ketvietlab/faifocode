@@ -1449,6 +1449,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         struct Case {
             QString root;
             QString file;
+            QStringList shown;
             int added{0};
             bool replaced{false};
             OwnerWorkspaceWatch watch;
@@ -1458,6 +1459,8 @@ class OwnerWorkspaceWatchTest final : public QObject {
         constexpr int folders = 6;
         constexpr int checkouts = 4;
         const QString way = QStringLiteral("/a/b/c/d/e");
+        // All of them are shown, so a watch left on any folder that moved away is noticed.
+        const QStringList levels{"/a", "/a/b", "/a/b/c", "/a/b/c/d", way};
         QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
         const QString base = QFileInfo(directory.path()).canonicalFilePath();
         std::vector<std::unique_ptr<Case>> cases;
@@ -1467,6 +1470,8 @@ class OwnerWorkspaceWatchTest final : public QObject {
                 auto* const one = next.get();
                 one->root = QStringLiteral("%1/%2-%3").arg(base).arg(before).arg(checkout);
                 one->file = one->root + way + "/main.cpp";
+                for (const auto& level : levels)
+                    one->shown.append(one->root + level);
                 QVERIFY(QDir().mkpath(one->root + way) && writeFile(one->file, "1\n"));
                 one->watch.setBeforeAddForTest([one, before, way] {
                     if (one->added++ != before)
@@ -1477,38 +1482,58 @@ class OwnerWorkspaceWatchTest final : public QObject {
                 cases.push_back(std::move(next));
             }
         for (const auto& one : cases) {
-            QVERIFY(
-                one->watch.handle("fs.watch", shown(one->root, {}, {one->file}, false), {one->root})
-                    .value("ok")
-                    .toBool());
+            QVERIFY(one->watch
+                        .handle("fs.watch", shown(one->root, one->shown, {one->file}, false),
+                                {one->root})
+                        .value("ok")
+                        .toBool());
             QVERIFY(one->replaced);
         }
         const auto allReported = [&cases] {
             return std::all_of(cases.begin(), cases.end(), [](const auto& one) {
-                return one->reports.files.contains(one->file);
+                return one->reports.files.contains(one->file) &&
+                       one->reports.directories.size() == one->shown.size();
             });
         };
+        const auto settleAll = [&cases] {
+            for (int before = -1, now = 0; before != now;) {
+                before = now;
+                QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+                now = 0;
+                for (const auto& one : cases)
+                    now += one->reports.count;
+            }
+            for (const auto& one : cases)
+                one->reports.clear();
+        };
         QTRY_VERIFY_WITH_TIMEOUT(allReported(), patience);
-        for (const auto& one : cases)
-            settle(one->reports);
+        settleAll();
 
-        for (const auto& one : cases)
+        for (const auto& one : cases) {
             QVERIFY(writeFile(one->file, "a longer line\n"));
+            for (const auto& level : one->shown)
+                QVERIFY(writeFile(level + "/new.txt", "\n"));
+        }
         (void)QTest::qWaitFor(allReported, patience / 2);
         QStringList lost;
         for (const auto& one : cases)
-            if (!one->reports.files.contains(one->file))
+            if (!one->reports.files.contains(one->file) ||
+                one->reports.directories.size() != one->shown.size())
                 lost.append(QFileInfo(one->root).fileName());
         QVERIFY2(lost.isEmpty(), qPrintable("not followed (folders watched before the change - "
                                             "checkout): " +
                                             lost.join(' ')));
-        for (const auto& one : cases)
-            settle(one->reports);
-        for (const auto& one : cases)
+        settleAll();
+        for (const auto& one : cases) {
             QVERIFY(writeFile(one->root + "/moved/b/c/d/e/main.cpp", "an old line\n"));
+            for (const auto* const old : {"", "/b", "/b/c", "/b/c/d", "/b/c/d/e"})
+                QVERIFY(writeFile(one->root + "/moved" + old + "/old.txt", "\n"));
+        }
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
-        for (const auto& one : cases)
+        for (const auto& one : cases) {
             QCOMPARE(one->reports.files, QSet<QString>{});
+            QCOMPARE(one->reports.directories, QSet<QString>{});
+        }
     }
 
     // The folders on the way count against the limit, and none above the checkout is watched.
