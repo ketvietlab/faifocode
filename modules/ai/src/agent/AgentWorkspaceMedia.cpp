@@ -251,6 +251,9 @@ void AgentWorkspaceView::addAttachments(const QStringList& paths) {
 }
 
 QUrl AgentWorkspaceView::messageBaseUrl() const {
+    // ADR 0144: nothing another machine's message names resolves to a file here.
+    if (onOtherMachine())
+        return QUrl(QStringLiteral("faifocode-machine:/"));
     return QUrl::fromLocalFile(activePath_ + QDir::separator());
 }
 
@@ -377,8 +380,8 @@ bool AgentWorkspaceView::mermaidRendered(const QString& messageKey, const int or
 }
 
 QString AgentWorkspaceView::renderChatMarkdown(const QString& source, const QString& messageKey) {
-    const QString markdown =
-        agent_message::qtMarkdownSource(chat_markdown::prepareForDisplay(source));
+    const QString markdown = agent_message::qtMarkdownSource(
+        onOtherMachine() ? machineMarkdown(source) : chat_markdown::prepareForDisplay(source));
     if (!markdown.contains(QStringLiteral("mermaid"), Qt::CaseInsensitive)) {
         fenceOutcomes_.remove(messageKey);
         return markdown;
@@ -536,6 +539,13 @@ QUrl AgentWorkspaceView::messageImageAt(QObject* document, int position) const {
     if (!format.isImageFormat())
         return {};
     const QString name = format.toImageFormat().name();
+    if (onOtherMachine()) {
+        const QUrl shown(name);
+        return shown.isLocalFile() && !machineImageFile(shown) &&
+                       !mermaidImages_.contains(shown.toString())
+                   ? QUrl{}
+                   : shown;
+    }
     if (name.startsWith(QStringLiteral("~/")))
         return QUrl::fromLocalFile(QDir::home().filePath(name.mid(2)));
     return messageBaseUrl().resolved(imageNameUrl(name));
@@ -613,7 +623,7 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
     const QColor linkColor = recipe.link;
     applyTranscriptSyntax(textDocument, theme, colorScheme_.get());
     textDocument->setIndentWidth(px(recipe.listIndent));
-    fileLinks_.setRoot(activePath_.isEmpty() ? QString{} : executionPath());
+    fileLinks_.setRoot(activePath_.isEmpty() ? QString{} : executionPath(), onOtherMachine());
     styleTranscriptTables(textDocument, recipe, zoom, codePadding);
     for (auto block = textDocument->begin(); block.isValid(); block = block.next()) {
         bool containsImage = false;
@@ -646,6 +656,9 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
                 cursor.setCharFormat(imageFormat);
                 continue;
             }
+            if (onOtherMachine() && !machineImageFile(resolved) &&
+                !mermaidImages_.contains(resolved.toString()))
+                continue;
             if (imageFormat.name().startsWith(QStringLiteral("~/"))) {
                 resolved = QUrl::fromLocalFile(QDir::home().filePath(imageFormat.name().mid(2)));
             }

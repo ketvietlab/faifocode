@@ -69,9 +69,13 @@ class MachineConversationSession final : public QObject {
     void stop();
     void resolveApproval(const QString& approvalId, bool accept);
     void answerQuestion(const QString& questionId, const QJsonObject& resolution);
+    // One image of the transcript (MachineBackend::readMedia).
+    void readMedia(const QJsonObject& request, remote::MachineBackend::Callback done);
 
   signals:
     void changed();
+    // The machine answers again: what failed for want of it can be read now.
+    void reconnected();
     void attachmentsSent(const QJsonArray& ids, const QString& error);
 
   private:

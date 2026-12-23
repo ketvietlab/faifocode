@@ -26,6 +26,10 @@ TranscriptEvent ActivityNormalizer::normalize(const QJsonObject& item,
         for (const auto& value : item.value(QStringLiteral("content")).toArray()) {
             const auto content = value.toObject();
             textValue += content.value(QStringLiteral("text")).toString();
+            if (context.machine == mcp_media::Machine::Other) {
+                // Its attachments come as media references; a path here names no file of ours.
+                continue;
+            }
             if (content.value(QStringLiteral("type")) == QStringLiteral("localImage"))
                 images.append(QUrl::fromLocalFile(content.value(QStringLiteral("path")).toString())
                                   .toString());
@@ -34,7 +38,8 @@ TranscriptEvent ActivityNormalizer::normalize(const QJsonObject& item,
                     TranscriptSanitizer::url(content.value(QStringLiteral("url")).toString()));
         }
         // A daemon user.message carries the images it was sent with as media references.
-        images.append(mcp_media::messageImages(item.value(QStringLiteral("images")).toArray()));
+        images.append(mcp_media::messageImages(item.value(QStringLiteral("images")).toArray(),
+                                               context.machine));
         presentation = agent_message::message(QStringLiteral("user"), textValue,
                                               QStringLiteral("You"), {}, itemId);
         presentation.insert(QStringLiteral("category"), QStringLiteral("user"));
@@ -71,8 +76,8 @@ TranscriptEvent ActivityNormalizer::normalize(const QJsonObject& item,
                             completed ? QStringLiteral("completed") : QStringLiteral("running"));
         presentation.insert(QStringLiteral("running"), !completed);
     } else {
-        presentation =
-            agent_message::activityMessage(item, lifecycle == TranscriptPhase::Completed);
+        presentation = agent_message::activityMessage(item, lifecycle == TranscriptPhase::Completed,
+                                                      context.machine);
     }
 
     TranscriptIdentity identity{context.sessionId, context.generation, context.turnId, itemId,
