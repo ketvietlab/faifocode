@@ -33,6 +33,14 @@ QString containedFile(const QDir& root, const QString& relative) {
 
 } // namespace
 
+QString bundledNodeRelativePath() {
+#ifdef Q_OS_WIN
+    return QStringLiteral("bin/node.exe");
+#else
+    return QStringLiteral("bin/node");
+#endif
+}
+
 std::optional<BundledRuntime> loadBundledBrowserRuntime(const QString& rootDir) {
     const QDir root(rootDir);
     if (rootDir.isEmpty() || !root.exists())
@@ -52,11 +60,7 @@ std::optional<BundledRuntime> loadBundledBrowserRuntime(const QString& rootDir) 
         return std::nullopt;
 
     const QJsonObject entrypoints = manifest.value(QStringLiteral("entrypoints")).toObject();
-#ifdef Q_OS_WIN
-    const QString defaultNode = QStringLiteral("bin/node.exe");
-#else
-    const QString defaultNode = QStringLiteral("bin/node");
-#endif
+    const QString defaultNode = bundledNodeRelativePath();
     BundledRuntime runtime;
     runtime.rootDir = root.canonicalPath();
     runtime.nodePath =

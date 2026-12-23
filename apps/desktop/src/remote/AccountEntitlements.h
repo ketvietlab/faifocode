@@ -1,5 +1,7 @@
 #pragma once
 
+#include "control/RelayAccess.h"
+
 #include <QStringList>
 
 #include <optional>
@@ -10,7 +12,7 @@
 namespace faifocode {
 
 // The entitlement that lets an account pair and use Linux machines through the FaifoCode Relay.
-inline constexpr auto relayEntitlementName = "ketplus.relay";
+using remote::relayEntitlementName;
 
 // What a session that names no entitlements means. Production always uses Deny (D-4, ADR 0119
 // "Relay entitlement"); Allow exists for tests only.

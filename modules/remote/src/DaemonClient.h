@@ -39,6 +39,8 @@ class DaemonClient final : public QObject {
     // ADR 0119 "Machine identity": the host key fingerprint the daemon named at daemon.hello
     // (daemon.host_identity/1); empty until then or from a daemon that names none.
     [[nodiscard]] QString hostKeyFingerprint() const { return hostKeyFingerprint_; }
+    // The IANA id of the daemon's system time zone, from the last hello; empty from an older one.
+    [[nodiscard]] QString hostTimeZone() const { return hostTimeZone_; }
     [[nodiscard]] bool hasCapability(const QString& capability) const {
         return ready_ && capabilities_.contains(capability);
     }
@@ -141,6 +143,7 @@ class DaemonClient final : public QObject {
     QString statePath_;
     QString clientId_;
     QStringList features_;
+    QString hostTimeZone_;
     QStringList capabilities_;
     QString hostKeyFingerprint_;
     QString trustedHostKeyFingerprint_;
@@ -149,7 +152,6 @@ class DaemonClient final : public QObject {
     bool activityGroupsEnabled_{false};
     int protocolMinor_{0};
     bool ready_{false};
-    bool launched_{false};
     bool replacementAttempted_{false};
     int reconnectAttempt_{0};
     quint64 nextSequence_{0};

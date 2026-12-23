@@ -163,6 +163,10 @@ class AddMemberForm final : public QWidget {
   signals:
     void roleChanged(const QString& role);
     void developerCountChanged(int count);
+    void layoutChanged();
+
+  protected:
+    bool event(QEvent* event) override;
 
   private:
     void describe();

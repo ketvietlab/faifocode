@@ -320,7 +320,7 @@ QVariantList AgentWorkspaceView::skillsForPrompt(const QString& prompt) const {
 }
 
 void AgentWorkspaceView::steerPrompt(const QString& prompt) {
-    if (!sessionRunning_ || !agentAvailable_ || steeringPending_ ||
+    if (!sessionRunning_ || !agentAvailable_ || steeringPending_ || imageSendActive() ||
         (prompt.trimmed().isEmpty() && attachments_.isEmpty())) {
         return;
     }
@@ -344,6 +344,7 @@ void AgentWorkspaceView::steerPrompt(const QString& prompt) {
         steeringSubmittedPrompt_ = QStringLiteral("%1\n\nUser steering request:\n%2")
                                        .arg(skillInstructions, steeringSubmittedPrompt_);
     }
+    submittedDrafts_.insert(steeringScope_, steeringPrompt_);
     steeringPending_ = true;
     emit steeringPendingChanged();
     emit presentationStateChanged();
@@ -362,30 +363,7 @@ void AgentWorkspaceView::finishSteering(const QString& path, const QString& conv
     const QVariantList sent = std::exchange(steeringAttachments_, {});
     if (!accepted)
         return;
-    // The steer took its attachments along; any added while it was being sent stay.
-    if (!sent.isEmpty()) {
-        const auto unsent = [&sent](QVariantList attachments) {
-            attachments.removeIf([&sent](const QVariant& item) {
-                const QString path = item.toMap().value(QStringLiteral("path")).toString();
-                return std::any_of(sent.cbegin(), sent.cend(), [&path](const QVariant& taken) {
-                    return taken.toMap().value(QStringLiteral("path")).toString() == path;
-                });
-            });
-            return attachments;
-        };
-        if (scope == composerScope_) {
-            attachments_ = unsent(attachments_);
-            attachmentDrafts_.insert(scope, attachments_);
-            emit attachmentsChanged();
-            saveAttachmentDraft(scope);
-        } else {
-            const QVariantList remaining =
-                unsent(attachmentDrafts_.contains(scope) ? attachmentDrafts_.value(scope)
-                                                         : loadAttachmentDraft(scope));
-            attachmentDrafts_.insert(scope, remaining);
-            saveAttachmentDraft(scope, remaining);
-        }
-    }
+    dropSentAttachments(scope, sent);
     emit steeringAccepted(scope, steeringPrompt_);
 }
 

@@ -155,13 +155,7 @@ source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM d
 (`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
 installation and are not copied here: supplying them is left to the legal review before a public
 Windows release.
-The Microsoft Store receives the Pro desktop as an MSIX (`--target msix`, see
-[development](development.md#microsoft-store-package-msix)), uploaded to the FaifoCode product in
-Partner Center. The Store signs the package, so it needs no Authenticode certificate of ours; the
-package identity in `packaging/windows/Msix.cmake` must match the product's identity there. The
-Store requires a new version for every submission: raise the project version first. Declaring
-`unvirtualizedResources` needs a justification in the submission (agents and tools started by the
-app use the user's real `AppData`).
+
 The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
 licenses are in `share\licenses\faifocode\browser-runtime`. The runtime's `node.exe` and the
 `.exe`/`.dll` files in `node_modules` are signed with the others before publication.
@@ -186,6 +180,64 @@ Update preparation validates a filename-safe bundle version and readable HTML/Ma
 notes before creating an archive. Existing archive or notes destinations, including
 dangling symlinks, are refused rather than overwritten (ADR 0082). This preflight
 does not make artifact generation transactional or safe for concurrent writers.
+
+### Microsoft Store submission
+
+The Microsoft Store receives the Pro desktop as an MSIX (`--target msix`, see
+[development](development.md#microsoft-store-package-msix)). The Store signs the package, so it
+needs no Authenticode certificate of ours. Submitting it is done by hand by the holder of the
+Partner Center account; no script or CI job signs in there or publishes anything.
+
+Before the upload:
+
+1. Raise the project version: the Store takes each package version once. The package version is
+   `<major + 1>.<minor>.<patch>.0` (project 0.3.16 is package 1.3.16.0, project 1.0.0 is package
+   2.0.0.0), because the Store
+   [refuses a first part of 0](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements#package-version-numbering).
+   The app and the file name keep the project version.
+2. Build the package from the release commit with the `release` preset on Windows.
+3. Run the Windows App Certification Kit on it (it installs the package, so sign a copy with a
+   throwaway test certificate on a disposable machine; upload the unsigned original).
+
+The kit reports an overall PASS for the 0.3.16 x64 package, with one optional item failing:
+**Blocked executables**. Microsoft states that the optional Desktop Bridge tests are
+[informational and not used in Store onboarding](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests).
+The item looks for process-launch calls and for names such as `cmd`, `powershell`, `bash` and
+`reg` in binaries and text files, ours and bundled third-party ones alike. It is not fixed:
+starting shells, Git and agent CLIs is what the terminal and the agents do. The consequence is
+that those features are not expected to work on Windows in S mode, which blocks such programs.
+A failure of any other item needs its own review before an upload.
+
+In Partner Center:
+
+1. Open the FaifoCode product and start a new submission.
+2. Product identity: check that `Package/Identity/Name`, `Package/Identity/Publisher` and
+   `Package/Properties/PublisherDisplayName` equal the `FAIFOCODE_MSIX_*` defaults in
+   `packaging/windows/Msix.cmake`. A mismatch rejects the package.
+3. Packages: upload `FaifoCode-<version>-windows-x64.msix`, for the Desktop device family only.
+4. Submission options: give the justification for each restricted capability (below).
+5. Properties: category Developer tools; the privacy policy URL and support contact are required
+   because the app uses the network. Declare that the app can install and run other software
+   (agent CLIs and packages the user asks for) if the form asks.
+6. Age ratings: complete the questionnaire.
+7. Store listings (at least one language): description, at least one screenshot of the real app
+   on Windows, and the Store logos the form asks for.
+8. Pricing and availability: markets and price, then submit for certification. In the notes for
+   certification, say that agent features need an account with an agent provider, and give test
+   instructions that work without one.
+
+Restricted capability justifications (adjust the wording, keep the facts):
+
+- `runFullTrust`: FaifoCode is a Win32/Qt desktop IDE. It runs as a full-trust desktop
+  application and starts the user's own developer tools (compilers, Git, terminals, agent CLIs)
+  as child processes.
+- `unvirtualizedResources`: FaifoCode and every process it starts must read and write the same
+  `AppData` files and `HKCU` keys as the same tools run outside the app: Git, SSH, npm and
+  agent CLI configuration, credentials and caches, and FaifoCode's own settings shared with its
+  background engine and `faifoctl`. With write virtualization on, a sign-in or a package installed
+  inside FaifoCode would exist only inside the package and be lost on uninstall, and tools outside
+  it would not see it. The manifest only turns off file system and registry write virtualization;
+  it asks for no elevation.
 
 ### Building macOS Pro with Sparkle
 

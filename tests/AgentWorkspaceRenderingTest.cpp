@@ -9,6 +9,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "agent/ProviderDisplay.h"
 #include "agent/TranscriptTableStyle.h"
 #include "ui/Theme.h"
 #include <QPointer>
@@ -129,7 +130,13 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
     // T-12: a select box lists every provider, company first, from the one provider table.
     auto* providers = model_provider_select::row(popupContent);
     QVERIFY(providers);
-    QCOMPARE(providers->property("choices").toList().size(), 5);
+    QStringList listed;
+    for (const QVariant& choice : providers->property("choices").toList())
+        listed.append(choice.toMap().value("id").toString());
+    QStringList offered;
+    for (const auto& provider : faifocode::provider_display::providers())
+        offered.append(QString::fromLatin1(provider.id));
+    QCOMPARE(listed, offered);
     QCOMPARE(model_provider_select::choice(providers, "codex").value("label").toString(),
              QStringLiteral("OpenAI \u2013 Codex"));
     QCOMPARE(model_provider_select::choice(providers, "claude").value("label").toString(),
@@ -138,7 +145,9 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
              QStringLiteral("Anysphere \u2013 Cursor"));
     QCOMPARE(model_provider_select::choice(providers, "copilot").value("label").toString(),
              QStringLiteral("GitHub \u2013 Copilot"));
-    for (const auto& id : {"claude", "codex", "cursor", "copilot", "ketrouter"}) {
+    QCOMPARE(model_provider_select::choice(providers, "antigravity").value("label").toString(),
+             QStringLiteral("Google \u2013 Antigravity"));
+    for (const auto& id : {"claude", "codex", "cursor", "copilot", "antigravity", "ketrouter"}) {
         const bool expectedEnabled = QString::fromLatin1(id) == QStringLiteral("codex") ||
                                      QString::fromLatin1(id) == QStringLiteral("claude") ||
                                      QString::fromLatin1(id) == QStringLiteral("cursor");
@@ -1228,7 +1237,10 @@ void AgentWorkspaceViewTest::streamingResponseStaysAnchoredAboveRunStatus() {
     }
     response.insert(QStringLiteral("body"), streamedBody);
     view.updateMessage(1, response);
-    QTest::qWait(200);
+    // The view gathers streamed deltas for 100 ms and lays the row out in a later frame. Until
+    // then the transcript is as short as before and already at its end, so its end says nothing.
+    // Wait for the paragraphs themselves: more of them than the farthest distance probed below.
+    QTRY_VERIFY(transcript->property("contentHeight").toDouble() - transcript->height() > 80);
 
     QTRY_VERIFY(transcript->property("followTail").toBool());
     QTRY_VERIFY(transcript->property("atYEnd").toBool());
@@ -1275,7 +1287,9 @@ void AgentWorkspaceViewTest::streamingResponseStaysAnchoredAboveRunStatus() {
         // Keep following across consecutive coalesced streaming updates.
         streamedBody += QStringLiteral("More streamed content.\n\n").repeated(20);
         response.insert(QStringLiteral("body"), streamedBody);
+        const auto before = transcript->property("contentHeight").toDouble();
         view.updateMessage(1, response);
+        QTRY_VERIFY(transcript->property("contentHeight").toDouble() > before);
         QTRY_VERIFY(transcript->property("followTail").toBool());
         QTRY_VERIFY(transcript->property("atYEnd").toBool());
     }
@@ -1484,14 +1498,8 @@ void AgentWorkspaceViewTest::composerFormattingSettles() {
     QCOMPARE(textChanges.count(), 0);
 }
 
-// Split from formatsStreamingText: on Windows (offscreen) messageImageAt() returns an empty URL and
-// the inline image paints no pixels, cause not found yet (follow-up task). Everything else about
-// the inline image is checked in formatsStreamingText.
+// On Windows the image name is a drive path, which must still be resolved and painted.
 void AgentWorkspaceViewTest::inlineImageIsResolvedAndPainted() {
-#if defined(Q_OS_WIN)
-    QSKIP("Windows offscreen: messageImageAt() is empty and the inline image paints nothing; not "
-          "diagnosed yet");
-#endif
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(924, 640);

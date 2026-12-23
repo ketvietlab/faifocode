@@ -79,17 +79,20 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
         return failure(QStringLiteral("resource_context_unknown"));
     const QFileInfo info(path);
     // Retain the workspace ignore and secret rules for files in another checkout.
-    for (QDir folder(info.absolutePath());;) {
-        if (QFileInfo::exists(folder.filePath(".git"))) {
-            const ReadOnlyWorkspaceFiles workspace({.rootPath = folder.absolutePath()});
-            if (const auto denied = workspace.exposureError(folder.relativeFilePath(path));
-                !denied.isEmpty())
-                return failure(denied);
-            break;
+    const auto withheld = [](const QString& candidate) -> QString {
+        if (workspace_exposure::isSecretPath(candidate))
+            return QStringLiteral("permission_denied");
+        for (QDir folder(QFileInfo(candidate).absolutePath());;) {
+            if (QFileInfo::exists(folder.filePath(".git"))) {
+                const ReadOnlyWorkspaceFiles workspace({.rootPath = folder.absolutePath()});
+                return workspace.exposureError(folder.relativeFilePath(candidate));
+            }
+            if (!folder.cdUp())
+                return {};
         }
-        if (!folder.cdUp())
-            break;
-    }
+    };
+    if (const auto denied = withheld(path); !denied.isEmpty())
+        return failure(denied);
     QFile source;
     qint64 size = 0;
 #if defined(Q_OS_UNIX)
@@ -97,6 +100,9 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
     if (openBeneath(QStringLiteral("/"), path.mid(1), &source, &size) != OpenResult::Opened)
         return failure(QStringLiteral("permission_denied"));
 #elif defined(Q_OS_WIN)
+    // Past the drive, the same segment rule as for a workspace path.
+    if (workspace_file_access::namesSomethingElse(path.split(u'/', Qt::SkipEmptyParts).mid(1)))
+        return failure(QStringLiteral("permission_denied"));
     const QString native = QDir::toNativeSeparators(path);
     const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), GENERIC_READ,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
@@ -127,6 +133,19 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
     size = source.size();
 #else
     return failure(QStringLiteral("unavailable"));
+#endif
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // Again on the stored names of the file that is open (see ReadOnlyWorkspaceExposure.cpp).
+    const QString stored = workspace_file_access::openedPath(source);
+    if (stored.isEmpty())
+        return failure(QStringLiteral("permission_denied"));
+    if (stored != path) {
+        const auto segments = stored.split(u'/', Qt::SkipEmptyParts);
+        if (std::any_of(segments.cbegin(), segments.cend(), isGitSegment))
+            return failure(QStringLiteral("permission_denied"));
+        if (const auto denied = withheld(stored); !denied.isEmpty())
+            return failure(denied);
+    }
 #endif
     auto result = readTextFile(source, size, info.fileName());
     if (!result.contains("error_code"))

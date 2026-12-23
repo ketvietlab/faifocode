@@ -13,6 +13,9 @@ target_sources(faifocode_daemon_core PRIVATE
 if(APPLE)
     target_sources(faifocode_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
     target_link_libraries(faifocode_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
+elseif(WIN32)
+    # Suspend and resume notifications for scheduled runs.
+    target_link_libraries(faifocode_daemon_core PRIVATE powrprof)
 endif()
 target_link_libraries(faifocode_daemon_core PUBLIC
     Qt6::Concurrent
@@ -30,6 +33,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     faifocode_browser_tools
     faifocode_computer_tools
     faifocode_product_version
+    FaifoCodeCM::workspace_search
     LibDataChannel::LibDataChannelStatic
     faifocode_peer_link
     faifocode_daemon_runner_peer
@@ -80,6 +84,13 @@ target_include_directories(faifocode_daemon_core PRIVATE
 target_compile_definitions(faifocode_daemon_core PUBLIC
     $<$<AND:$<BOOL:${FAIFOCODE_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:FAIFOCODE_REMOTE_DEMO_AVAILABLE=1>
 )
+# The terminals of a Linux machine window (pty/1); HostShell does nothing elsewhere.
+target_sources(faifocode_daemon_core PRIVATE
+    src/terminal/HostShell.cpp src/terminal/HostShell.h
+    src/terminal/TerminalHistory.cpp src/terminal/TerminalHistory.h
+    src/terminal/TerminalHost.cpp src/terminal/TerminalHost.h
+    src/terminal/TerminalSession.cpp src/terminal/TerminalSession.h
+    src/terminal/TerminalStream.cpp src/terminal/TerminalStream.h)
 target_sources(faifocode_daemon_core PRIVATE
     src/teams/TeamReviewPolicy.h src/teams/TeamReviewPolicy.cpp
     src/teams/TeamCoordinatorFindingResolutions.cpp)
@@ -117,7 +128,8 @@ target_sources(faifocode_daemon_core PRIVATE
     src/runner/entry/RemoteSpec.cpp src/runner/entry/RemoteSpec.h
     src/runner/entry/RunsOnRequest.cpp src/runner/entry/RunsOnRequest.h)
 target_link_libraries(faifocode_daemon_core PUBLIC
-    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output)
+    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output
+    FaifoCodeCM::core)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
@@ -141,7 +153,7 @@ target_include_directories(faifoengine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gene
 target_link_libraries(faifoengine PRIVATE faifocode_daemon_core FaifoCodeCM::core)
 faifocode_enable_warnings(faifoengine)
 
-if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(src/runtime/executor)
     add_dependencies(faifoengine faifocode_job_executor)
     if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)

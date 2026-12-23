@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import re
 import select
 import shutil
 import signal
@@ -54,6 +55,23 @@ def run(args, env=None):
     # Error output may contain paths or account data. Return only a fixed error to Desktop.
     result = subprocess.run(args, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+    require(result.returncode == 0 and len(result.stdout) < 1024 * 1024,
+            'The daemon runtime check or idle-only operation failed. No active turn was stopped.')
+    return result.stdout
+
+
+def stop_idle(args, env):
+    # As run(), but names open terminals: the user can close those. Only the count is taken from
+    # the error output.
+    result = subprocess.run(args, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+    if result.returncode != 0:
+        found = re.search(rb'\b(\d{1,4}) terminals? (?:is|are) open on this machine\.',
+                          result.stderr[:4096])
+        if found:
+            count = int(found.group(1))
+            raise Refused(f'{count} terminal{"" if count == 1 else "s"} still open on this machine. '
+                          f'Close {"it" if count == 1 else "them"} and try again. Nothing was changed.')
     require(result.returncode == 0 and len(result.stdout) < 1024 * 1024,
             'The daemon runtime check or idle-only operation failed. No active turn was stopped.')
     return result.stdout
@@ -297,14 +315,15 @@ class Transaction:
             cli = str(executable(self.previous, 'faifoctl'))
             operation = 'daemon.prepare_upgrade' if replacement else 'daemon.stop_if_idle'
             payload = json.dumps({'replacement_version': replacement}) if replacement else '{}'
-            result = json.loads(run([cli, '--timeout', '20', 'call', operation, payload], self.env))
+            result = json.loads(stop_idle([cli, '--timeout', '20', 'call', operation, payload], self.env))
             require(result.get('ok') is True, 'The daemon refused to stop while busy.')
         self.stopped = True
         for _ in range(100):
             try:
                 status = (Path('/proc') / str(self.old_pid) / 'stat').read_text()
                 exited = status.rpartition(') ')[2].split()[0] == 'Z'
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # The second one: it was reaped between opening the file and reading it.
                 exited = True
             if not self.socket.exists() and exited:
                 return

@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
+#include <chrono>
 #include <functional>
 #include <optional>
 
@@ -13,6 +14,12 @@ namespace faifocode::daemon::executor {
 QString linuxJobUnit(const QString& task, const QString& lease);
 QString linuxBootId();
 QJsonObject linuxUnitProperties(const QString& unit, QString* error = nullptr);
+// What to tell the user when the containment probe failed with `diagnostic` (its stderr, or the
+// user manager's): the missing host capability, who supplies it, then the diagnostic itself.
+QString linuxContainmentReason(const QString& diagnostic, bool apparmorRestricted);
+// What refuses this process every job before the probe runs, in the user's words; empty when
+// nothing does.
+QString linuxAccountRefusal(bool root, bool hasBootIdentity);
 bool linuxContainmentAvailable(const QString& helper, QString* error);
 void linuxContainmentAvailableAsync(const QString& helper, QObject* owner,
                                     std::function<void(bool, QString)> done);
@@ -31,10 +38,16 @@ bool linuxBoundaryEmpty(const QJsonObject& identity);
 enum class LinuxPopulated { Empty, Populated, Unknown };
 // The `populated` value of a cgroup.events text: Unknown unless exactly one line says 0 or 1.
 LinuxPopulated linuxPopulatedOf(const QByteArray& events);
+// The time a wait reads and the way it sleeps; a test passes its own to check every sleep.
+struct LinuxWaitClock {
+    std::function<std::chrono::nanoseconds()> now;
+    std::function<void(std::chrono::nanoseconds)> sleep;
+    static LinuxWaitClock monotonic();
+};
 // Reads until `readEvents` reports Empty (true). Unknown, an unreadable file (nullopt) or still
-// Populated once the monotonic deadline fixed at the call has passed answer false.
+// Populated once the deadline fixed at the call has passed answer false.
 bool linuxAwaitEmpty(const std::function<std::optional<QByteArray>()>& readEvents, int deadlineMs,
-                     int pollMs);
+                     int pollMs, const LinuxWaitClock& clock = LinuxWaitClock::monotonic());
 // linuxBoundaryEmpty, waiting up to `deadlineMs` while the same boundary reports populated 1.
 bool linuxBoundaryEmptyWithin(const QJsonObject& identity, int deadlineMs);
 constexpr int linuxProbeEmptyDeadlineMs = 1000;

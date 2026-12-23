@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "SidebarRepository.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/TeamWorktreeRemoval.h"
 
@@ -27,6 +28,10 @@ QString normalized(const QString& path) {
     return QDir::cleanPath(canonical.isEmpty() ? path : canonical);
 }
 
+// What a path is matched by, so a junction and its folder are one. Git and the file system are
+// still given the path as written.
+QString identity(const QString& path) { return followJunctions(normalized(path)); }
+
 bool within(const QString& path, const QString& root) {
     return !root.isEmpty() && (path == root || path.startsWith(root + QLatin1Char('/')));
 }
@@ -40,15 +45,16 @@ QJsonObject kept(const QString& path, const QString& reason) {
 bool SessionHost::workspaceWorktreeRemovalPending(const QString& path) const {
     if (workspaceWorktreesBeingRemoved_.isEmpty())
         return false;
-    const auto key = normalized(path);
+    const auto key = identity(path);
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     // The caller's spelling may survive canonicalization on a case-insensitive volume.
     return std::ranges::any_of(workspaceWorktreesBeingRemoved_, [&](const QString& worktree) {
-        return within(key.toCaseFolded(), worktree.toCaseFolded());
+        return within(key.toCaseFolded(), followJunctions(worktree).toCaseFolded());
     });
 #else
-    return std::ranges::any_of(workspaceWorktreesBeingRemoved_,
-                               [&](const QString& worktree) { return within(key, worktree); });
+    return std::ranges::any_of(workspaceWorktreesBeingRemoved_, [&](const QString& worktree) {
+        return within(key, followJunctions(worktree));
+    });
 #endif
 }
 
@@ -67,14 +73,27 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
     workspaceRepositoryOperations_.insert(repository);
     const bool preview = type == "workspace.repository.preview";
     const auto token = payload.value("plan").toString();
+    // The reasons are part of the plan, so a plan previewed with this is applied only with it.
+    const bool keepAll = payload.value("keep_worktrees").toBool();
     const QPointer<SessionHost> host(this);
     workspaceRepositoryGit_.start(
-        [host, repository, preview, token, done = std::move(done)]() mutable {
+        [host, repository, preview, token, keepAll, done = std::move(done)]() mutable {
             QString error;
-            auto checkouts = team_git::repositoryCheckouts(repository, &error);
+            // A repository whose folder is gone, or is on a disk that is not connected, can still
+            // leave the workspace. Git cannot list its worktrees, so none is deleted.
+            auto checkouts =
+                QFileInfo::exists(repository)
+                    ? team_git::repositoryCheckouts(repository, &error)
+                    : QList<team_git::Checkout>{
+                          {repository,
+                           {},
+                           QStringLiteral("The folder is not available, so no worktree of this "
+                                          "repository is deleted.")}};
             for (auto& checkout : checkouts)
                 if (checkout.keepReason.isEmpty())
-                    checkout.keepReason = team_git::worktreeRemovalRefusal(checkout.path);
+                    checkout.keepReason =
+                        keepAll ? QStringLiteral("Removing the repository leaves its files alone.")
+                                : team_git::worktreeRemovalRefusal(checkout.path);
             QMetaObject::invokeMethod(
                 host,
                 [host, repository, preview, token, checkouts = std::move(checkouts), error,
@@ -101,7 +120,8 @@ void SessionHost::removeWorkspaceWorktrees(const QString& repository,
     // Reserve these paths before notifying other clients that the repository was removed.
     for (const auto& checkout : std::as_const(checkouts))
         workspaceWorktreesBeingRemoved_.insert(checkout.path);
-    emit noticeReady("workspace.repository.changed", {{"path", repository}, {"removed", true}});
+    emit noticeReady("workspace.repository.changed",
+                     {{"path", followJunctions(repository)}, {"removed", true}});
     const QPointer<SessionHost> host(this);
     teamWorktreeRemovals_.start([host, repository, checkouts = std::move(checkouts),
                                  result = std::move(result), done = std::move(done)]() mutable {
@@ -138,19 +158,22 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     const auto removed = journal_->removedWorkspaceRepositories();
     if (!removed)
         return failure("storage_error", "Removed repositories could not be read.");
-    if (removed->contains(repository))
+    const auto wanted = followJunctions(repository);
+    if (followJunctions(*removed).contains(wanted))
         return failure("repository_removed", "This repository has already been removed.");
 
     const auto catalog = journal_->worktreeRepositories();
     const auto inRepository = [&](const QString& path) {
-        const auto key = normalized(path);
-        if (key.isEmpty())
+        const auto written = normalized(path);
+        if (written.isEmpty())
             return false;
+        const auto key = followJunctions(written);
         if (const auto current = sidebarRepositoryAtCreation(key))
-            return normalized(*current) == repository;
-        return normalized(catalog.value(path, catalog.value(key))) == repository ||
-               std::ranges::any_of(
-                   checkouts, [&](const auto& worktree) { return within(key, worktree.path); });
+            return identity(*current) == wanted;
+        return identity(catalog.value(path, catalog.value(written))) == wanted ||
+               std::ranges::any_of(checkouts, [&](const auto& worktree) {
+                   return within(key, followJunctions(worktree.path));
+               });
     };
     const auto stored = journal_->readSessions();
     if (!stored)
@@ -160,12 +183,11 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QSet<QString> members;
     QStringList otherWorktreeUsers;
     for (const auto* team : teams_->teams()) {
-        const bool owned =
-            normalized(team->sidebarRepository.value_or(team->repository)) == repository;
+        const bool owned = identity(team->sidebarRepository.value_or(team->repository)) == wanted;
         const bool usesRepository =
-            owned || normalized(team->repository) == repository ||
+            owned || identity(team->repository) == wanted ||
             std::ranges::any_of(team->tasks, [&](const auto& task) {
-                return normalized(task.repository) == repository || inRepository(task.worktree);
+                return identity(task.repository) == wanted || inRepository(task.worktree);
             });
         if (usesRepository && !team->paused &&
             (team->leaderStarted || std::ranges::any_of(team->tasks, [](const auto& task) {
@@ -181,7 +203,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
                 members.insert(member);
         } else {
             for (const auto& task : team->tasks)
-                otherWorktreeUsers.append(normalized(task.worktree));
+                otherWorktreeUsers.append(identity(task.worktree));
         }
     }
 
@@ -189,7 +211,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QSet<QString> affectedSessions;
     for (const auto& row : *stored) {
         const bool owned = members.contains(row.id) ||
-                           (row.sidebarRepository ? normalized(*row.sidebarRepository) == repository
+                           (row.sidebarRepository ? identity(*row.sidebarRepository) == wanted
                                                   : inRepository(row.conversationPath));
         const bool usesRepository = inRepository(row.worktreePath);
         if (!owned && !usesRepository)
@@ -212,7 +234,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
         if (owned)
             conversations.append(row);
         else
-            otherWorktreeUsers.append(normalized(row.worktreePath));
+            otherWorktreeUsers.append(identity(row.worktreePath));
     }
     if (managedTasks_) {
         const auto blocker = managedTasks_->removalBlocker(affectedSessions, inRepository);
@@ -226,7 +248,9 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     for (auto& checkout : checkouts) {
         if (checkout.keepReason.isEmpty()) {
             if (std::ranges::any_of(otherWorktreeUsers,
-                                    [&](const auto& path) { return within(path, checkout.path); }))
+                                    [&, folder = followJunctions(checkout.path)](const auto& path) {
+                                        return within(path, folder);
+                                    }))
                 checkout.keepReason =
                     QStringLiteral("Used by a conversation or team in another repository.");
         }
@@ -293,7 +317,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     for (auto it = catalog.cbegin(); it != catalog.cend(); ++it)
         if (inRepository(it.key()))
             catalogPaths.append(it.key());
-    if (!journal_->forgetWorkspaceRepository(repository, catalogPaths))
+    if (!journal_->forgetWorkspaceRepository(wanted, catalogPaths))
         return incomplete(
             failure("storage_error", "The repository could not be removed from the workspace."));
     return {{"ok", true}, {"path", repository}, {"keep_worktrees", toKeep}};

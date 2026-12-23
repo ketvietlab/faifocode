@@ -9,6 +9,8 @@
 #include <QVector>
 #include <QWidget>
 
+#include <functional>
+
 class QAbstractButton;
 class QCheckBox;
 class QComboBox;
@@ -34,11 +36,18 @@ class AgentWorktreeDialog final : public QWidget {
 
   public:
     enum class Purpose { Worktree, Conversation };
+    // Reads the branches of a checkout that is not on this computer: answers with lines of
+    // `ref\t*\t` (`*` on the one checked out) and whether they could be read.
+    using BranchSource =
+        std::function<void(const QString& root, std::function<void(const QByteArray&, bool)>)>;
 
     explicit AgentWorktreeDialog(const QString& repositoryPath, QWidget* parent = nullptr,
                                  Purpose purpose = Purpose::Worktree,
                                  QString primaryWorktreePath = {},
-                                 QVector<GitWorktree> worktrees = {});
+                                 QVector<GitWorktree> worktrees = {},
+                                 // Set in a machine window: every path is the machine's and
+                                 // none is looked up on this computer.
+                                 BranchSource branchSource = {});
     [[nodiscard]] QString branchName() const;
     [[nodiscard]] QString baseBranch() const;
     [[nodiscard]] QString selectedWorktreePath() const;
@@ -59,6 +68,9 @@ class AgentWorktreeDialog final : public QWidget {
   private:
     void populateWorktrees(const QVector<GitWorktree>& worktrees, const QString& repositoryPath);
     void loadLocalBranches(const QString& root);
+    void showBranches(const QByteArray& output, bool success);
+    [[nodiscard]] bool pathExists(const QString& path) const;
+    [[nodiscard]] QString comparablePath(const QString& path) const;
     void updateActions();
     void tryAccept();
     // The combo a branch list is published to: the base-branch field of whichever
@@ -72,6 +84,7 @@ class AgentWorktreeDialog final : public QWidget {
     [[nodiscard]] bool creatingWorktree() const;
 
     Purpose purpose_{Purpose::Worktree};
+    BranchSource branchSource_;
     QString primaryWorktreePath_;
     // The worktree the dialog was opened from, selected when nothing else was picked.
     QString anchorPath_;

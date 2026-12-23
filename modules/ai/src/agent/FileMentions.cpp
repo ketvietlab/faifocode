@@ -1,4 +1,5 @@
 #include "agent/FileMentions.h"
+#include "core/PathLinks.h"
 
 #include "ToolLocations.h"
 
@@ -238,7 +239,8 @@ ResolvedMention resolve(const QString& root, const QString& path) {
     // Canonical paths follow symlinks, so a link inside the worktree cannot reach outside it.
     const QString canonical = info.canonicalFilePath();
     if (canonical.isEmpty() ||
-        (canonical != rootPath && !canonical.startsWith(rootPath + QLatin1Char('/')))) {
+        (canonical != rootPath && !canonical.startsWith(rootPath + QLatin1Char('/'))) ||
+        !path_links::resolvesInside(canonical, rootPath)) {
         result.resolution = Resolution::Outside;
         return result;
     }

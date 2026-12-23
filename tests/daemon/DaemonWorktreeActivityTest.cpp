@@ -86,7 +86,8 @@ struct GitWrapper final {
 };
 
 struct Fixture {
-    QTemporaryDir directory;
+    // Short: macOS allows a socket path 104 bytes, and its temporary directory takes half of them.
+    QTemporaryDir directory{QDir::tempPath() + "/kp-act-XXXXXX"};
     QString a{directory.filePath("repo")};
     QString b{directory.filePath("feature")};
     std::unique_ptr<LocalJournal> journal;
