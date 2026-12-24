@@ -753,7 +753,7 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTest::newRow("up during the lookup") << "rev-parse" << 3 << 2'500 << "git_timeout";
         QTest::newRow("too little left after the lookup")
             << "rev-parse" << 3 << 8'500 << "git_expired";
-        QTest::newRow("up during the commit") << "commit" << 10 << 8'000 << "git_timeout";
+        QTest::newRow("up during the commit") << "commit" << 20 << 14'000 << "git_timeout";
         QTest::newRow("enough left") << "rev-parse" << 1 << 30'000 << QString();
     }
 
