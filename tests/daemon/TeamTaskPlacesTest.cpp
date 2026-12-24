@@ -260,7 +260,9 @@ class TeamTaskPlacesTest final : public QObject {
         host_->makeError.clear();
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
         QVERIFY(!placeOf(id, "temp").isEmpty());
-        QVERIFY(lastBody("review").contains("Temporary folder: /"));
+        const QString body = lastBody("review");
+        QVERIFY2(body.contains("Temporary folder: " + placeOf(id, "temp")["path"].toString()),
+                 qPrintable(body));
     }
 
     void theLabelIsMadeOnce() {
