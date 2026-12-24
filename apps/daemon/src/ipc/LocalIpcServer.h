@@ -8,6 +8,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <limits>
 #include <memory>
 
 class QLockFile;
@@ -118,6 +119,10 @@ class LocalIpcServer final : public QObject {
     QString error_;
     QByteArray token_;
     // The connection that holds the engine for an update; its loss releases the hold.
+    // Who holds FaifoEngine for an update: 0 nobody, a connection's id, or this value when
+    // the engine installs by itself with no window open.
+    static constexpr quint64 engineItself = std::numeric_limits<quint64>::max();
+    [[nodiscard]] bool takeUpdateHold(quint64 holder);
     quint64 updateHolder_{0};
     bool shuttingDown_{false};
     int helloTimeoutMs_{defaultHelloTimeoutMs};

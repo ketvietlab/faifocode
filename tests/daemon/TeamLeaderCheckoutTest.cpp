@@ -456,8 +456,18 @@ class TeamLeaderCheckoutTest final : public QObject {
         spoof.insert("actor", "user");
         QCOMPARE(call(token, spoof).value("error_code").toString(),
                  QStringLiteral("invalid_payload"));
-        const auto drafted = call(token, write);
+        // Git writes the plan off the event loop and the journal records it afterwards.
+        QStringList whileSaving;
+        const auto saving = std::make_shared<std::optional<QJsonObject>>();
+        fixture.host->handleAgentCommandDeferred(token, "agents.team_planning_write", write,
+                                                 [saving](const auto& value) { *saving = value; });
+        whileSaving = fixture.host->updateBlockers();
+        QTRY_VERIFY_WITH_TIMEOUT(saving->has_value(), 10000);
+        const auto drafted = **saving;
         QVERIFY2(drafted.value("ok").toBool(), qPrintable(text(drafted)));
+        QVERIFY2(whileSaving.contains("A team plan is being saved."),
+                 qPrintable(whileSaving.join(u' ')));
+        QVERIFY(!fixture.host->updateBlockers().contains("A team plan is being saved."));
         QCOMPARE(drafted.value("commit").toString(), ref(path, "HEAD"));
         QCOMPARE(drafted.value("revision").toInteger(), 1);
         const auto planLink = drafted.value("plan_link").toString();

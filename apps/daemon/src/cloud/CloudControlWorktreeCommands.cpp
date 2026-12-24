@@ -189,8 +189,11 @@ void CloudControlClient::executeWorktreeCommand(const QJsonObject& command,
     // answer is dropped if the Mac left the account meanwhile.
     const auto requestAccount = accountFence();
     const QPointer<CloudControlClient> guard(this);
+    // An update waits until the new worktree has its conversation: the command is only in
+    // memory until then, and delivered again it would find its branch taken.
+    const std::shared_ptr<void> adding = listing ? nullptr : host_->noteWorktreeBeingAdded();
     workspaceFilesPool_.start([guard, command, payload, senderAgreementKey, repository, listing,
-                               branch, base, salt, requestAccount]() {
+                               branch, base, salt, requestAccount, adding]() {
         QJsonObject result;
         QString createdPath;
         if (listing) {
@@ -231,7 +234,8 @@ void CloudControlClient::executeWorktreeCommand(const QJsonObject& command,
         }
         QMetaObject::invokeMethod(
             guard,
-            [guard, command, payload, senderAgreementKey, result, createdPath, requestAccount]() {
+            [guard, command, payload, senderAgreementKey, result, createdPath, requestAccount,
+             adding]() {
                 if (!guard || !guard->accountCurrent(requestAccount))
                     return;
                 if (!createdPath.isEmpty())
@@ -248,13 +252,6 @@ void CloudControlClient::startCreatedConversation(const QJsonObject& command,
                                                   const QJsonObject& payload,
                                                   const QString& worktreePath,
                                                   const QByteArray& senderAgreementKey) {
-    // Git made the worktree after an update took hold of the engine.
-    if (host_->heldForUpdate()) {
-        holdCommand(command, [this, command, payload, worktreePath, senderAgreementKey] {
-            startCreatedConversation(command, payload, worktreePath, senderAgreementKey);
-        });
-        return;
-    }
     const QJsonObject local{
         {QStringLiteral("protocol_version"), 0},
         {QStringLiteral("message_id"), command.value(QStringLiteral("id"))},

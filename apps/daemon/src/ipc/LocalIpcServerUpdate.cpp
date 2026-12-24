@@ -28,8 +28,15 @@ QStringList LocalIpcServer::updateBlockers() const {
     return blockers;
 }
 
-bool LocalIpcServer::holdForUpdate() {
-    return updateBlockers().isEmpty() && host_->holdForUpdate();
+bool LocalIpcServer::holdForUpdate() { return takeUpdateHold(engineItself); }
+
+// One installer at a time: whoever holds the engine is the only one who can let it go.
+bool LocalIpcServer::takeUpdateHold(const quint64 holder) {
+    if ((updateHolder_ != 0 && updateHolder_ != holder) || !updateBlockers().isEmpty() ||
+        !host_->holdForUpdate())
+        return false;
+    updateHolder_ = holder;
+    return true;
 }
 
 void LocalIpcServer::releaseUpdateHold() {
@@ -76,13 +83,14 @@ bool LocalIpcServer::handleUpdate(QLocalSocket* socket, const QJsonObject& reque
             refuse(QStringLiteral("daemon_busy"), blockers.join(u' '));
         else if (updateHolder_ != 0 && updateHolder_ != connection)
             refuse(QStringLiteral("update_in_progress"),
-                   QStringLiteral("Another window is installing the update."));
+                   updateHolder_ == engineItself
+                       ? QStringLiteral("FaifoEngine is installing the update.")
+                       : QStringLiteral("Another window is installing the update."));
         else if (probe)
             reply(done);
-        else if (holdForUpdate()) {
-            updateHolder_ = connection;
+        else if (takeUpdateHold(connection))
             reply(done);
-        } else
+        else
             refuse(QStringLiteral("daemon_busy"), QStringLiteral("FaifoEngine is busy."));
         return true;
     }

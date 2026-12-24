@@ -255,6 +255,24 @@ class WorktreeSetupTeamTest final : public QObject {
     }
 
     // Without an approval the task goes on and the user is told once for each content.
+    // Planning the setup reads Git off the event loop while the assignment waits for it.
+    void anUpdateWaitsForASetupThatIsStarting() {
+#ifdef Q_OS_WIN
+        QSKIP("a local setup needs /bin/sh");
+#endif
+        Rig r;
+        QVERIFY(r.approve(false));
+        const auto starting = QStringLiteral("A worktree is being set up.");
+        const auto task = r.assign(r.developer.first());
+        QDeadlineTimer patience(30000);
+        while (!r.daemon.host->updateBlockers().contains(starting) && !patience.hasExpired())
+            QCoreApplication::processEvents();
+        QVERIFY(r.daemon.host->updateBlockers().contains(starting));
+        QVERIFY(!r.daemon.host->holdForUpdate());
+        QVERIFY(r.assignment(r.developer.first(), task.value("id").toString()).contains(brief));
+        QVERIFY(!r.daemon.host->updateBlockers().contains(starting));
+    }
+
     void anUnapprovedSetupIsLeftOutAndSaidOnce() {
         FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         REQUIRE_LOCAL_JOBS();

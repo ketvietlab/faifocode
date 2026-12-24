@@ -59,7 +59,11 @@ window, so an install could also never happen.
    scheduled run, delivers no queued message, takes no command from a phone or paired device and
    stops asking the hosted service for work. A fork already being made refuses the hold, and so
    do the worktrees of a removed repository while they are deleted; removing a repository is
-   refused while held.
+   refused while held. Work that only memory remembers refuses the hold too: a worktree Git is
+   adding for a paired device, until its conversation exists; a worktree setup being planned for
+   a team assignment; and a team plan being saved. A job whose provider models arrive after the
+   hold is refused. The hold has one owner, a window or the engine installing by itself, and
+   nobody else can release or finish it.
    A command already on its way when the hold was taken is never answered as refused: it waits
    and runs after the hold ends; after a successful install the hosted service delivers it to the new engine. A
    failed install releases the hold, and so does losing the connection that asked for it. The

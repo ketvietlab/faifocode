@@ -300,12 +300,19 @@ class RelayPreparationHostTest final : public QObject {
         for (const auto& body : relay.bodies)
             QVERIFY(!body.contains(bytes.trimmed()));
     }
-    void aWorktreeMadeAfterTheHoldStartsItsConversationOnceReleased() {
+    // The command for a new worktree is only in memory until the conversation exists, and a
+    // second delivery would find the branch taken: no update starts in between.
+    void anUpdateWaitsForANewWorktreeToGetItsConversation() {
         r03::resetCredentials();
         QTemporaryDir root;
         const auto worktree = root.filePath("worktree");
         QVERIFY(QDir().mkpath(worktree));
         QCOMPARE(QProcess::execute("git", {"-C", worktree, "init", "-q", "-b", "main"}), 0);
+        QCOMPARE(QProcess::execute("git", {"-C", worktree, "-c", "user.name=Fixture", "-c",
+                                           "user.email=fixture@example.invalid", "-c",
+                                           "commit.gpgsign=false", "commit", "-qm", "first",
+                                           "--allow-empty"}),
+                 0);
         const auto canonical = QFileInfo(worktree).canonicalFilePath();
         LocalJournal journal(root.filePath("journal.sqlite"));
         QVERIFY(journal.rememberWorktree(canonical));
@@ -317,13 +324,30 @@ class RelayPreparationHostTest final : public QObject {
         relay.status = 202;
         CloudControlClient client(&journal, &host);
         Access::configure(client, relay);
-        QVERIFY(host.holdForUpdate());
-        Access::createdConversation(client, {{"id", "create-command"}}, {{"prompt", "go"}},
-                                    canonical);
-        QTest::qWait(1500);
-        QVERIFY(journal.sessions().isEmpty());
-        host.releaseUpdateHold();
-        QTRY_COMPARE(journal.sessions().size(), 1);
+        Access::machineKeyVersion(client, 1);
+        const QByteArray salt(32, 's');
+        Access::pathSalt(client, salt);
+        const auto scope = cloud_control::sourceContext(canonical, salt);
+        Access::worktreeCommand(
+            client,
+            {{"id", "create-command"},
+             {"kind", "session.start_turn"},
+             {"workspaceId", "workspace-synthetic"},
+             {"sessionId", ""},
+             {"sessionGeneration", 0},
+             {"repositoryId", scope.value("repositoryId")},
+             {"worktreeId", scope.value("worktreeId")},
+             {"expectedCatalogRevision", 0},
+             {"expectedLifecycleRevision", 0},
+             {"content",
+              QJsonObject{{"recipientDeviceId", "machine-synthetic"}, {"recipientKeyVersion", 1}}}},
+            {{"prompt", "go"},
+             {"new_worktree", QJsonObject{{"branch", "feat/phone"}, {"base", "main"}}}},
+            {});
+        QCOMPARE(host.updateBlockers(), QStringList{"A worktree is being created."});
+        QVERIFY(!host.holdForUpdate());
+        QTRY_COMPARE_WITH_TIMEOUT(journal.sessions().size(), 1, 30000);
+        QTRY_VERIFY(!host.updateBlockers().contains("A worktree is being created."));
     }
 };
 QTEST_GUILESS_MAIN(RelayPreparationHostTest)

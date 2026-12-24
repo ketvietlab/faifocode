@@ -133,6 +133,63 @@ class StoreUpdateHoldTest final : public QObject {
         QVERIFY(!engine.server.holdForUpdate());
     }
 
+    // No window is open when the engine installs by itself; one opened meanwhile gets no say.
+    void aWindowCannotTakeOrReleaseTheEnginesOwnHold() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        Engine engine(fixture);
+        QVERIFY(engine.server.listen());
+        QVERIFY(engine.server.holdForUpdate());
+        daemon_wire::authenticate(engine.client, engine.server.serverName(), token);
+        engine.client.takeResponse(QStringLiteral("hello"));
+
+        for (const bool probe : {true, false}) {
+            const QJsonObject refused =
+                ask(engine.client, engine.sent, "daemon.stop_for_update", {{"probe", probe}});
+            QCOMPARE(code(refused), QStringLiteral("update_in_progress"));
+            QCOMPARE(refused.value("error_message").toString(),
+                     QStringLiteral("FaifoEngine is installing the update."));
+        }
+        for (const QString& type : {"daemon.release_update_hold", "daemon.finish_update"})
+            QCOMPARE(code(ask(engine.client, engine.sent, type)), QStringLiteral("not_held"));
+        engine.client.socket_.abort();
+        QTRY_COMPARE(engine.server.ownerConnectionCount(), 0);
+        QVERIFY(fixture.host->heldForUpdate());
+
+        // The other way round: what a window holds, the engine cannot take.
+        engine.server.releaseUpdateHold();
+        daemon_wire::WireClient window;
+        daemon_wire::authenticate(window, engine.server.serverName(), token);
+        window.takeResponse(QStringLiteral("hello"));
+        QVERIFY(ask(window, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+        QVERIFY(!engine.server.holdForUpdate());
+        QVERIFY(ask(window, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+    }
+
+    void aJobWhoseCatalogAnswersAfterTheHoldIsRefused() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString session = fixture.start("claude", "owner");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(session, "turn.completed"), 1, 5000);
+        QJsonObject job;
+        fixture.host->handleCommandDeferred(
+            agent_test::request(
+                "session.task.start",
+                {{"client_request_id", "late-catalog"},
+                 {"kind", "agent"},
+                 {"title", "Review"},
+                 {"timeout_ms", 60000},
+                 {"execution_spec", QJsonObject{{"prompt", "look"}, {"provider", "codex"}}}},
+                session, 1),
+            "desktop-test", [&job](const QJsonObject& result) { job = result; });
+        // The provider's models are still being read: nothing is admitted yet.
+        QVERIFY(job.isEmpty());
+        QVERIFY(fixture.host->holdForUpdate());
+        QTRY_VERIFY_WITH_TIMEOUT(!job.isEmpty(), 5000);
+        QCOMPARE(code(job), QStringLiteral("daemon_restarting"));
+        QVERIFY(fixture.host->updateBlockers().isEmpty());
+    }
+
     void losingTheHoldingConnectionReleases() {
         Fixture fixture;
         QVERIFY(fixture.open());

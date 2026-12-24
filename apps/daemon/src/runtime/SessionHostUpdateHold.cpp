@@ -39,7 +39,19 @@ QStringList SessionHost::updateBlockers() const {
     // Deleting worktrees runs beside this thread, and a team's cleanup asks Git between two.
     if (!workspaceWorktreesBeingRemoved_.isEmpty() || (teams_ && teams_->removalsOpen()))
         blockers.append(QStringLiteral("Worktrees are being removed."));
+    // What only memory remembers would be lost with the process (ADR 2026-12-08).
+    if (*worktreesBeingAdded_ > 0)
+        blockers.append(QStringLiteral("A worktree is being created."));
+    if (managedTasks_ && managedTasks_->startingSetups())
+        blockers.append(QStringLiteral("A worktree is being set up."));
+    if (!planningOperations_.isEmpty())
+        blockers.append(QStringLiteral("A team plan is being saved."));
     return blockers;
+}
+
+std::shared_ptr<void> SessionHost::noteWorktreeBeingAdded() {
+    ++*worktreesBeingAdded_;
+    return {nullptr, [count = worktreesBeingAdded_](void*) { --*count; }};
 }
 
 bool SessionHost::holdForUpdate() {

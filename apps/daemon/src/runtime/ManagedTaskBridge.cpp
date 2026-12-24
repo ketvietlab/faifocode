@@ -347,6 +347,11 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             answer(failure("stale_owner", "The task owner generation changed."));
             return;
         }
+        // An update may have taken hold while the catalog was read.
+        if (host_->heldForUpdate()) {
+            answer(SessionHost::heldForUpdateError());
+            return;
+        }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued
         // request must still prove its original credential immediately before admission.
         if (!canReplyToOrigin()) {

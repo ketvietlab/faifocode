@@ -127,6 +127,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool holdForUpdate();
     void releaseUpdateHold();
     [[nodiscard]] bool heldForUpdate() const { return updateHeld_; }
+    // Git adds a worktree off the event loop, and what asked for it is only in memory: the
+    // returned token holds an update off until its last copy is gone, on any thread.
+    [[nodiscard]] std::shared_ptr<void> noteWorktreeBeingAdded();
     [[nodiscard]] static QJsonObject heldForUpdateError();
     // What an engine with no window also waits for before it steps aside.
     [[nodiscard]] bool hasQueuedAgentMessages() const;
@@ -759,6 +762,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamPlanDocument(qint64 teamId, const QString& actor, bool write,
                           const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
+    std::shared_ptr<std::atomic_int> worktreesBeingAdded_ = std::make_shared<std::atomic_int>(0);
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;
     [[nodiscard]] QJsonObject createTeam(const QJsonObject& payload);
