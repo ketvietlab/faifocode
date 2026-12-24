@@ -1,5 +1,6 @@
 #include "teams/TeamRemoteView.h"
 
+#include "SidebarRepository.h"
 #include "teams/Team.h"
 #include "teams/TeamRules.h"
 
@@ -372,11 +373,11 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
         {QStringLiteral("working"), working}};
     const auto placement = team.value(QStringLiteral("sidebar_repository"));
     if (ids.sidebarRepository) {
-        const auto id = ids.sidebarRepository(placement.toString(repository));
+        const auto id = ids.sidebarRepository(teamSidebarRepository(team));
         if (placement.isString() || id != json.value(QStringLiteral("repository_id")).toString())
             json.insert(QStringLiteral("sidebar_repository_id"), id);
     } else if (placement.isString()) {
-        const auto path = placement.toString();
+        const auto path = teamSidebarRepository(team);
         json.insert(QStringLiteral("sidebar_repository_id"),
                     !path.isEmpty() && ids.repository ? ids.repository(path) : QString{});
     }

@@ -242,4 +242,19 @@ QString sidebarRepositoryKey(const QString& path) {
         QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical));
 }
 
+QString teamSidebarRepository(const std::optional<QString>& placement, const QString& repository) {
+    if (!placement)
+        return repository;
+    if (placement->isEmpty() || QFileInfo::exists(*placement) || !QFileInfo(repository).isDir())
+        return *placement;
+    return repository;
+}
+
+QString teamSidebarRepository(const QJsonObject& team) {
+    const auto placement = team.value(QStringLiteral("sidebar_repository"));
+    return teamSidebarRepository(placement.isString() ? std::optional(placement.toString())
+                                                      : std::nullopt,
+                                 team.value(QStringLiteral("repository")).toString());
+}
+
 } // namespace faifocode

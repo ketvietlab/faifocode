@@ -1404,9 +1404,12 @@ cannot list its worktrees, none is deleted. The folder is returned in
 `keep_worktrees` with that reason. If the folder comes back between the preview and
 the removal, the plan changes and needs a new confirmation.
 
-Git scans run on a dedicated worker and checkout deletion uses the existing
-worktree removal pool. After the scan,
-the host rechecks live activity and confirmed ownership before mutating metadata.
+Git scans and checkout deletion each run on their own workers, one per repository and up
+to three at a time, so a repository can be previewed and removed while another is still
+being removed. A scan checks up to four worktrees at once against one reading of the
+processes' working directories; each deletion reads them again. Deleting and pruning
+worktrees of one repository never overlap, including with a team's own cleanup.
+After the scan, the host rechecks live activity and confirmed ownership before mutating metadata.
 It uses the normal session and team deletion paths, deleting conversations before
 teams to preserve ownership if a conversation cannot be deleted. A partial
 deletion reports the completed counts and asks for a new preview. The host then
@@ -1414,6 +1417,12 @@ unregisters the checkout paths and records the removed repository durably. It
 reserves linked worktrees marked for deletion until the Git worker reports back.
 Each eligible worktree is removed without force. The reply includes actual
 `removed_worktrees`, any `keep_worktrees`, and a `warning` for a prune failure.
+
+Desktop hides what the user confirmed for removal before the daemon answers: the
+repository's group, a deleted team with the conversations deleted after it, and each
+deleted conversation. Nothing of this is saved, and it is not done while the daemon is
+disconnected. A refusal shows the rows again in their place with the reason; the
+notices below and the session catalog stay the authority.
 
 `workspace.list` returns `removed_repositories` alongside the registered workspaces.
 `workspace.repository.changed {path, removed}` informs connected Desktop windows
@@ -1424,10 +1433,9 @@ the repository also restores it, including through the CLI or a paired client.
 A remembered workspace on startup leaves the removal in place.
 
 An idle `session.delete` transaction removes the session and its per-generation
-state, one bounded batch of bulky history and writes a generation tombstone and
-durable deletion work. Remaining history gets a `session_history_purge` marker
-in the same transaction; `SessionHost` drains it one bounded pass per event-loop
-turn, and the tombstone outlives the marker
+state and writes a generation tombstone and durable deletion work. Bulky history
+gets a `session_history_purge` marker in the same transaction; `SessionHost`
+drains it later in short passes, and the tombstone outlives the marker
 ([ADR 0093](decisions/0093-bounded-session-history-purge.md)). Live background tasks must first
 stop. Attached Desktop clients receive `session.deleted`; `session.list` also
 returns `deleted_sessions` so reconnecting clients remove stale persisted entries.

@@ -115,11 +115,8 @@ void CloudControlClient::heartbeat() {
             host_ ? host_->teamMetadata() : QHash<QString, QJsonObject>{};
         QHash<QString, QString> teamPlacements;
         for (const auto& document : journal_->teamDocuments())
-            teamPlacements.insert(
-                document.value(QStringLiteral("id")).toString(),
-                sidebarRepositoryKey(
-                    document.value(QStringLiteral("sidebar_repository"))
-                        .toString(document.value(QStringLiteral("repository")).toString())));
+            teamPlacements.insert(document.value(QStringLiteral("id")).toString(),
+                                  sidebarRepositoryKey(teamSidebarRepository(document)));
         for (auto it = teams.cbegin(); it != teams.cend(); ++it) {
             auto team = it.value();
             const auto placement =

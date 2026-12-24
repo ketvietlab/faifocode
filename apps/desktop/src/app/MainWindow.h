@@ -371,6 +371,8 @@ class MainWindow final : public QMainWindow {
                               BulkAction action);
     void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
                               bool discardChanges);
+    void setTeamRemovalHidden(const QStringList& teams,
+                              const QList<QPair<QString, QString>>& conversations, bool hidden);
     void removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees, bool discardChanges);
     void reportSidebarBulkAction(const BulkPlan& plan, int failed);
     void showNewTeamDialog(const QString& repository);
@@ -480,6 +482,7 @@ class MainWindow final : public QMainWindow {
     // when that machine is gone.
     [[nodiscard]] remote::DaemonClient* repositoryDaemon();
     void removeSidebarRepository(const QString& path);
+    void setRepositoryRemovalPending(const QString& path, bool pending);
     void restoreSidebarRepository(const QString& path);
     void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
     void openSidebarConversation(const QString& worktreePath, const QString& conversationId);
@@ -802,6 +805,15 @@ class MainWindow final : public QMainWindow {
     QStringList sidebarRepositoryRoots_;
     QSet<QString> removedSidebarRepositories_;
     QSet<QString> pendingRepositoryRemovals_;
+    // Rows the user confirmed for removal, hidden until the engine answers. Never saved: a
+    // removal that did not happen shows them again. A conversation's own deletion is hidden by
+    // AgentSessionManager; those here still wait for their team's.
+    struct SidebarRemovals {
+        QSet<QString> repositories;
+        QSet<QString> teams;
+        QSet<QString> conversations;
+    };
+    SidebarRemovals sidebarRemovals_;
     QSet<QString> explicitlyOpenedRepositories_;
     QHash<QString, QString> sidebarRepositoryByPath_;
     QSet<QString> sidebarRepositoryLookups_;

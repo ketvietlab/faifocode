@@ -560,8 +560,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Failed, abandoned and interrupted copies become history purge work.
 
 - Session deletion commits the tombstone, cleanup work and per-generation state
-  with one bounded history batch (ADR 0093). Remaining history is unreachable and
-  drained in bounded event-loop passes; the tombstone outlives the purge marker.
+  without deleting bulky history (ADR 0093). That history is unreachable and
+  drained in short event-loop passes; the tombstone outlives the purge marker.
 
 - Daemon Atlas readiness requires a complete line for the owned viewer port and
   ignores partial/embedded/truncated-prefix or post-stop output (ADR 0083). Start

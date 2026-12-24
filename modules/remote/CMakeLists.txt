@@ -90,7 +90,8 @@ qt_add_resources(faifocode_team_language faifocode_team_translations
 # Control v2 primitives with keys passed in (canonical data, base64url, key fingerprints,
 # Ed25519): QtCore and OpenSSL only, no credential storage, network or IPC.
 add_library(faifocode_control_crypto_primitives STATIC
-    src/cloud/CryptoPrimitives.cpp src/cloud/CryptoPrimitives.h)
+    src/cloud/CryptoPrimitives.cpp src/cloud/CryptoPrimitives.h
+    src/cloud/OpenSslProvider.cpp src/cloud/OpenSslProvider.h)
 target_link_libraries(faifocode_control_crypto_primitives PUBLIC Qt6::Core OpenSSL::Crypto)
 target_include_directories(faifocode_control_crypto_primitives PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
