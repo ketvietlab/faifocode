@@ -262,7 +262,8 @@ class FakeHost : public TeamHostPort {
             done(facts);
     }
     // T-3: the pull request each branch has on the remote, by branch; none when absent. Or why
-    // it has none that can be linked; "unanswered" stands for a remote that did not answer.
+    // it has none that can be linked; "unanswered" stands for a remote that did not answer, and
+    // a problem that starts with "quiet" for a repository that is meant to have none.
     QHash<QString, QString> linkProblems;
     void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
                              PullRequestLinksDone done) override {
@@ -272,11 +273,15 @@ class FakeHost : public TeamHostPort {
             const QString problem = linkProblems.value(task.branch);
             const bool unanswered = problem == QStringLiteral("unanswered");
             if (branchPullRequests.contains(task.branch) || !problem.isEmpty())
-                links.insert(task.id, {.branch = task.branch,
-                                       .integration = taskScope(team, task).integrationBranch,
-                                       .url = branchPullRequests.value(task.branch),
-                                       .problem = unanswered ? QString{} : problem,
-                                       .unanswered = unanswered});
+                links.insert(task.id,
+                             {.repository = taskScope(team, task).repository,
+                              .repositoryId = completionRepository(team, task).value_or(QString{}),
+                              .branch = task.branch,
+                              .integration = taskScope(team, task).integrationBranch,
+                              .url = branchPullRequests.value(task.branch),
+                              .problem = unanswered ? QString{} : problem,
+                              .unanswered = unanswered,
+                              .quiet = problem.startsWith(QStringLiteral("quiet"))});
         }
         if (holdLinks)
             held.append([done, links] { done(links); });

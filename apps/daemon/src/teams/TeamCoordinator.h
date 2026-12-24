@@ -155,12 +155,17 @@ using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact
 // T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
 // why none of those there can be linked. `branch` and `integration` are what was asked about.
 struct PullRequestLink final {
+    // What was asked about: the checkout, its origin's identity and the two branches.
+    QString repository;
+    QString repositoryId;
     QString branch;
     QString integration;
     QString url;
     QString problem;
     // The remote did not answer; it is asked again at the next check.
     bool unanswered{false};
+    // The problem is how the repository is set up on purpose: it is noted and wakes nobody.
+    bool quiet{false};
 };
 // By task id: a task that is left out has none.
 using PullRequestLinksDone = std::function<void(const QHash<QString, PullRequestLink>&)>;
@@ -1033,6 +1038,9 @@ class TeamCoordinator : public QObject {
     // T-3: records the pull request found for a task's branch on the task, once, or tells the
     // leader why it cannot (TeamCoordinatorPullRequestMatch.cpp).
     void applyPullRequestLinks(qint64 teamId, const QHash<QString, PullRequestLink>& links);
+    // Whether the answer is about the task as it is now: its repository, origin and branches.
+    [[nodiscard]] bool linkIsFor(const Team& team, const Task& task,
+                                 const PullRequestLink& link) const;
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
     // What git says now about the work a ready task was accepted for (ADR 0134). A git that
@@ -1070,8 +1078,14 @@ class TeamCoordinator : public QObject {
     // Whether the task's pull request is open at the accepted commit; notes once why not.
     bool pullRequestCarriesWork(Team& team, Task& task, const PullRequestFacts* fresh,
                                 bool askMissing, QList<Update>& updates);
-    // Takes back the offers of tasks whose pull request left the accepted commit.
-    void withdrawMovedOffers(Team& team, const PullRequestFacts& facts);
+    // Takes back the offers of tasks whose pull request was closed or left the accepted work.
+    void withdrawMovedOffers(Team& team, const PullRequestFacts& facts, QList<Update>& updates);
+    // Whether the user let the leader merge the task and its pull request is still to be read
+    // before the leader may.
+    [[nodiscard]] static bool permissionWaits(const Team& team, const Task& task);
+    // The task records another pull request than `before`: an offer made without it is made again
+    // from an answer about the new one.
+    void pullRequestChanged(Team& team, Task& task, const QString& before, QList<Update>& updates);
     // Asks about this pull request at once, whatever the time of the last check.
     void askBeforeMerge(qint64 teamId, const QString& url);
     // The command that merges the accepted commit and nothing pushed after it.

@@ -7,6 +7,7 @@
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QUrl>
@@ -39,20 +40,37 @@ HeadPlace headPlace(const Lookup& lookup, const QString& head) {
     return behind && ahead ? HeadPlace::Elsewhere : HeadPlace::Unknown;
 }
 
-// Why this one is not linked; empty when it is the branch's pull request.
+// What GitHub leaves out of an answer decides nothing: such a one may be the branch's.
+bool isIncomplete(const PullRequest& found) {
+    return !found.error.isEmpty() || found.url.isEmpty() || found.state.isEmpty() ||
+           found.headBranch.isEmpty() || found.baseBranch.isEmpty() ||
+           found.repositoryId.isEmpty() || found.headRepositoryId.isEmpty();
+}
+
+// Why this one is not linked; empty when it is the branch's pull request. `undecided` is set when
+// it may be the branch's, so no other one can be taken as it either.
 QString problemOf(const Lookup& lookup, const QString& repositoryId, const PullRequest& found,
-                  const std::function<HeadPlace(const QString& head)>& place) {
+                  const std::function<HeadPlace(const QString& head)>& place, bool* undecided) {
+    *undecided = true;
+    if (isIncomplete(found))
+        return QStringLiteral("GitHub described %1 without its repository or its branches, so it "
+                              "could not be compared with branch %2. Look at it there.")
+            .arg(found.url.isEmpty() ? QStringLiteral("a pull request") : found.url, lookup.branch);
     if (!teams::planning::fromBranch(found, repositoryId, lookup.branch))
         return QStringLiteral("%1 is not described as a pull request of this repository's origin. "
                               "If the repository was renamed or moved, update the origin URL.")
             .arg(found.url);
-    if (lookup.integration.isEmpty() || found.baseBranch != lookup.integration)
+    if (lookup.integration.isEmpty() || found.baseBranch != lookup.integration) {
+        *undecided = false;
         return QStringLiteral("%1 goes into %2, not into %3. Change its base branch.")
             .arg(found.url, found.baseBranch, lookup.integration);
+    }
     switch (place(found.head)) {
     case HeadPlace::OnBranch:
+        *undecided = false;
         return {};
     case HeadPlace::Elsewhere:
+        *undecided = false;
         return QStringLiteral("%1 has commits that are not those of branch %2 here. Push the "
                               "branch, or close the pull request if it is from other work.")
             .arg(found.url, lookup.branch);
@@ -64,31 +82,67 @@ QString problemOf(const Lookup& lookup, const QString& repositoryId, const PullR
         .arg(found.url, lookup.branch);
 }
 
+// What is known before GitHub is asked: the checkout and the branches the answer is for.
+teams::PullRequestLink linkFor(const Lookup& lookup) {
+    return {
+        .repository = lookup.directory, .branch = lookup.branch, .integration = lookup.integration};
+}
+
+// Why no host can be asked about this repository.
+teams::PullRequestLink withoutOrigin(const Lookup& lookup) {
+    auto link = linkFor(lookup);
+    const auto origin =
+        team_git::output(lookup.directory, {"config", "--get-all", "remote.origin.url"});
+    if (origin && !origin->trimmed().isEmpty()) {
+        link.problem = QStringLiteral("The origin of the repository is not the https or ssh "
+                                      "address of a repository on GitHub, so pull requests are "
+                                      "not found. Set it to that address, without an SSH alias.");
+    } else if (team_git::completionOrigin(lookup.directory)) {
+        link.problem = QStringLiteral("The repository has no remote called origin, so pull "
+                                      "requests are not found.");
+        link.quiet = true;
+    } else {
+        link.unanswered = true;
+    }
+    return link;
+}
+
 } // namespace
 
 teams::PullRequestLink pickLink(const Lookup& lookup, const QString& repositoryId,
                                 const QList<PullRequest>& found,
                                 const std::function<HeadPlace(const QString& head)>& place) {
-    teams::PullRequestLink link{.branch = lookup.branch, .integration = lookup.integration};
+    teams::PullRequestLink link = linkFor(lookup);
+    link.repositoryId = repositoryId;
     QStringList matching;
     QStringList problems;
+    QStringList open;
     for (const PullRequest& entry : found) {
-        if (entry.state != QStringLiteral("open") || entry.headBranch != lookup.branch)
+        if ((!entry.state.isEmpty() && entry.state != QStringLiteral("open")) ||
+            (!entry.headBranch.isEmpty() && entry.headBranch != lookup.branch))
             continue;
         // Anyone can open one from a fork whose branch has the same name.
         if (entry.repositoryId == repositoryId && !entry.headRepositoryId.isEmpty() &&
             entry.headRepositoryId != repositoryId)
             continue;
-        if (const QString problem = problemOf(lookup, repositoryId, entry, place);
-            !problem.isEmpty())
-            problems.append(problem);
-        else
+        bool undecided = false;
+        const QString problem = problemOf(lookup, repositoryId, entry, place, &undecided);
+        if (problem.isEmpty())
             matching.append(entry.url);
+        else
+            problems.append(problem);
+        if (undecided)
+            open.append(problem);
     }
     // In one order, so the same reason is the same text at each check.
     matching.sort();
     problems.sort();
-    if (matching.size() == 1)
+    open.sort();
+    if (!matching.isEmpty() && !open.isEmpty())
+        link.problem = QStringLiteral("%1 may be the one of branch %2, but another cannot be told "
+                                      "apart from it. %3")
+                           .arg(matching.join(", "), lookup.branch, open.join(u' '));
+    else if (matching.size() == 1)
         link.url = matching.first();
     else if (!matching.isEmpty())
         link.problem = QStringLiteral("More than one open pull request is from branch %1 into %2: "
@@ -104,8 +158,6 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
                                                  const std::atomic_bool* cancelled) {
     QHash<QString, teams::PullRequestLink> links;
     const QString tool = program.isEmpty() ? findGh() : program;
-    if (tool.isEmpty())
-        return links;
     QHash<QString, QJsonObject> origins;
     QElapsedTimer clock;
     clock.start();
@@ -120,8 +172,17 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
         const QJsonObject origin = origins.value(lookup.directory);
         const QString host = origin.value("host").toString();
         const QString slug = origin.value("repository").toString();
-        if (slug.isEmpty())
+        if (slug.isEmpty()) {
+            links.insert(lookup.taskId, withoutOrigin(lookup));
             continue;
+        }
+        if (!QFileInfo(tool).isExecutable()) {
+            auto link = linkFor(lookup);
+            link.problem = QStringLiteral("The GitHub command line tool (gh) is not installed, so "
+                                          "pull requests are not found. Install it and sign in.");
+            links.insert(lookup.taskId, link);
+            continue;
+        }
         // The host matches the owner of the branch too, so a fork's pull requests do not fill
         // the answer.
         const QString head = slug.section(u'/', 0, 0) + u':' + lookup.branch;
@@ -136,9 +197,9 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
         if (cancelled && cancelled->load())
             break;
         if (!answer.isArray()) {
-            links.insert(
-                lookup.taskId,
-                {.branch = lookup.branch, .integration = lookup.integration, .unanswered = true});
+            auto link = linkFor(lookup);
+            link.unanswered = true;
+            links.insert(lookup.taskId, link);
             if (request.elapsed() >= limit)
                 break; // the network is likely gone: the rest waits for the next check
             continue;

@@ -391,7 +391,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
             continue;
         }
         // A task that waits to be offered: offerMerges says why it cannot be.
-        if (fact->state.isEmpty() && task.state == state::ready && !task.mergeOffered)
+        if (fact->state.isEmpty() && task.state == state::ready &&
+            (!task.mergeOffered || permissionWaits(*team, task)))
             continue;
         // Open: nothing to say. Closed unmerged or unknown: said once, until the reason changes.
         QString note;
@@ -418,7 +419,7 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         if (const auto plan = facts.constFind(team->planPullRequest); plan != facts.cend())
             planDone = applyPlanFact(*team, *plan, updates);
     // The tasks this answer lets merge, those a merged one was in the way of among them.
-    withdrawMovedOffers(*team, facts);
+    withdrawMovedOffers(*team, facts, updates);
     offerMerges(*team, updates, &facts, finished);
     observations.removeIf([team](const auto& entry) {
         const auto* task = std::as_const(*team).task(entry.key());

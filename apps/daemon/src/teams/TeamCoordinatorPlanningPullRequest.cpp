@@ -100,9 +100,8 @@ void TeamCoordinator::notePlanProblem(const Team& team, const QString& problem,
 
 void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& link,
                                           QList<Update>& updates) {
-    // The answer is for the branches that were asked about.
     if (!team.planningPullRequestOpen() || !team.planPullRequest.isEmpty() ||
-        link.branch != team.planBranch() || link.integration != team.integrationBranch)
+        !linkIsFor(team, Task{.id = QStringLiteral("plan"), .branch = team.planBranch()}, link))
         return;
     if (link.unanswered) {
         notePlanProblem(team,
@@ -116,7 +115,7 @@ void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& lin
         if (!link.problem.isEmpty())
             notePlanProblem(team,
                             QStringLiteral("The plan has no linked pull request. ") + link.problem,
-                            true, updates);
+                            !link.quiet, updates);
         return;
     }
     planNotes_.remove(team.id);

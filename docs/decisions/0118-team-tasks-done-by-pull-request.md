@@ -99,13 +99,18 @@ The leader had no way to close a task either.
    It then gets a `pull_request` history entry and an actionable `pull_request_linked` update
    that wakes the leader. The daemon does not choose between several, and does not link one it
    lacks the facts to check: an actionable `pull_request_unchecked` update says once why and what
-   to do. Pull requests from forks are passed over without a word, whatever their branch is
-   called. A branch with no pull request yet is not a problem and is not told. An answer that
-   comes after the task's branch or integration branch changed is dropped. When GitHub does not
-   answer, the task's history says so once, nobody is woken, and the next check asks again. An
-   `origin` that names no host, such as an alias from an SSH configuration, cannot be looked up;
-   the leader records the pull request by hand. A pull request someone recorded is never
-   replaced. From then on the task is checked like any recorded pull request.
+   to do. One whose repository, branches or head commit are not known may be the branch's too, so
+   beside it no other one is linked either. Pull requests from forks are passed over without a
+   word, whatever their branch is called. A branch with no pull request yet is not a problem and
+   is not told. An answer that comes after the task's repository, its `origin`, its branch or the
+   integration branch changed is dropped, and the next check asks again. When GitHub does not
+   answer, the task's history says so once, nobody is woken, and the next check asks again.
+   Without `gh`, or with an `origin` that is not the address of a repository on a host, such as
+   an alias from an SSH configuration, nothing can be looked up: the leader is woken once, not
+   for each task, and told to repair it or to record the pull request by hand. A repository
+   without any `origin` is meant to be local: the task's history says so and nobody is woken. A
+   pull request someone recorded is never replaced. From then on the task is checked like any
+   recorded pull request.
 9. **State changes.** A pull request open again after it was closed without merging adds a
    `pull_request` history entry and an actionable `pull_request_changed` update. Merged and
    closed already wake the leader (points 1 and 2).
@@ -114,16 +119,23 @@ The leader had no way to close a task either.
 
 11. **The pull request carries the accepted work.** A Ready task that records a pull request is
     offered for merging, to the leader or as the user's decision, only after an answer about that
-    pull request that was asked for once the task was Ready. The pull request must be open, not
-    come from a fork, be at the accepted commit and, when it is in the task's repository, go into
-    the integration branch. Otherwise, or when it cannot be read (no `gh`, signed out, offline),
-    the task stays Ready without an offer, an actionable `pull_request_unchecked` update says once
-    why and what to do, and the next check asks again.
-12. **It stays true.** An offer is withdrawn when a later check reads the pull request at another
-    commit, from a fork or with another base; a check that gets no answer withdraws nothing. When
-    the user lets the leader merge, the pull request is read again. The message that offers the
-    merge names the command with the accepted commit, `gh pr merge <url> --match-head-commit
-    <commit>`, so that GitHub refuses the merge if the branch moved after the last check.
+    pull request that was asked for once the task was Ready. It must meet what a merge has to
+    meet to make the task done: open, not from a fork, in the repository the task was accepted
+    in, from the task's branch, into the integration branch and at the accepted commit.
+    Otherwise, or when it cannot be read (no `gh`, signed out, offline), the task stays Ready
+    without an offer, an actionable `pull_request_unchecked` update says once why and what to do,
+    and the next check asks again. Work that belongs in another repository or on another branch
+    is for the user to merge; they are then asked whether to close the task, as before.
+12. **It stays true.** An offer, and a permission given with it, is withdrawn when a later check
+    reads the pull request closed or no longer as in point 11, and when another pull request is
+    recorded on the task. Open again or replaced, it is offered again, and the user is asked
+    again. A check that gets no answer withdraws nothing. When the user lets the leader merge,
+    their answer alone permits nothing: the leader is told to wait, the pull request is read
+    again, and only an answer that meets point 11 gives the permission, with a `merge_ready`
+    update. Until GitHub answers the permission waits, also over a restart. The message that
+    offers the merge names the command with the accepted commit, `gh pr merge <url>
+    --match-head-commit <commit>`, so that GitHub refuses the merge if the branch moved after the
+    last check.
 
 ## Amendment (ADR 0140): the worktree after the merge
 

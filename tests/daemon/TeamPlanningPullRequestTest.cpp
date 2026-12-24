@@ -267,6 +267,21 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(team().planPullRequest, planUrl);
     }
 
+    // An answer about another origin than the repository has now is not the plan's.
+    void anAnswerForTheOriginOfBeforeIsDropped() {
+        setPlanning(true);
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        host_.holdLinks = true;
+        teams_->checkPullRequests(team_);
+        host_.movedOrigin = QStringLiteral("another");
+        host_.holdLinks = false;
+        host_.answer();
+        QVERIFY(team().planPullRequest.isEmpty());
+        host_.movedOrigin.clear();
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+    }
+
     // The Markdown plan is read-only now.
     void theMarkdownPlanIsReadOnly() {
         QCOMPARE(

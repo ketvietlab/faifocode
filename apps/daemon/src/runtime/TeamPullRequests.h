@@ -54,16 +54,18 @@ struct Lookup final {
 enum class HeadPlace { OnBranch, Elsewhere, Unknown };
 // Picks the task's pull request from the open ones GitHub has for the branch: in the repository of
 // `repositoryId`, from that repository's own branch, into the integration branch, with a head that
-// `place` finds on the branch. One such is the answer's `url`. A fork's is not the task's and is
-// passed over; anything else that cannot be linked, or more than one that can, is a `problem` in
-// words for the leader. An empty answer means that no pull request is open.
+// `place` finds on the branch. One such is the answer's `url`, unless another one may be the
+// branch's too because something about it is missing. A fork's is not the task's and is passed
+// over; anything else that cannot be linked, or more than one that can, is a `problem` in words
+// for the leader. An answer without either means that no pull request is open.
 [[nodiscard]] teams::PullRequestLink
 pickLink(const Lookup& lookup, const QString& repositoryId,
          const QList<teams::planning::PullRequest>& found,
          const std::function<HeadPlace(const QString& head)>& place);
 // Asks the origin's host for the open pull requests of each task's branch, bounded as `ask` is.
-// A task that was not asked, or whose repository has no origin on a host, is left out; one
-// whose request failed is `unanswered`. Reads Git but never touches a checkout.
+// A task that was not asked is left out; one whose request failed is `unanswered`. Without gh, or
+// an origin on a host, the reason is a `problem`; a repository without any origin is meant to be
+// so, and its problem is `quiet`. Reads Git but never touches a checkout.
 [[nodiscard]] QHash<QString, teams::PullRequestLink>
 findLinks(const QList<Lookup>& lookups, const QString& program = {}, Limits limits = {},
           const std::atomic_bool* cancelled = nullptr);

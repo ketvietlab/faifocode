@@ -91,7 +91,20 @@ class TeamPullRequestMatchTest final : public QObject {
     std::unique_ptr<TeamCoordinator> teams_;
     qint64 team_{0};
 
+    void open() {
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+    }
     const Team& team() { return *teams_->team(team_); }
+    // The merge decision that waits for the user.
+    QString openMerge() {
+        for (const Decision& decision : team().decisions)
+            if (decision.kind == "merge" && decision.state == "open")
+                return decision.id;
+        return {};
+    }
     const Task& get(const QString& id) { return *team().task(id); }
     QString started() {
         QString id;
@@ -128,10 +141,7 @@ class TeamPullRequestMatchTest final : public QObject {
             host_.add(id);
         host_.add("rev", "claude");
         journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
+        open();
         team_ = teams_->create(standardTeam(), "user").teamId;
         QVERIFY(team_ > 0);
     }
@@ -157,6 +167,52 @@ class TeamPullRequestMatchTest final : public QObject {
         QCOMPARE(pick({closed, found(12)}).url, origin + "/pull/12");
     }
 
+    // One that may be the branch's too, because GitHub left something out, leaves none to take.
+    void anIncompleteOneBesideTheRightOneLinksNothing_data() {
+        QTest::addColumn<QString>("missing");
+        for (const char* field :
+             {"url", "repository", "source", "base", "branch", "state", "head", "answer"})
+            QTest::newRow(field) << QString::fromLatin1(field);
+    }
+    void anIncompleteOneBesideTheRightOneLinksNothing() {
+        QFETCH(QString, missing);
+        auto other = found(9, QString(40, u'9'));
+        if (missing == "url")
+            other.url.clear();
+        else if (missing == "repository")
+            other.repositoryId.clear();
+        else if (missing == "source")
+            other.headRepositoryId.clear();
+        else if (missing == "base")
+            other.baseBranch.clear();
+        else if (missing == "branch")
+            other.headBranch.clear();
+        else if (missing == "state")
+            other.state.clear();
+        else if (missing == "answer")
+            other.error = QStringLiteral("unreadable");
+        const auto link = team_pull_requests::pickLink(
+            {.taskId = "T-1", .branch = "feat/cart", .integration = "integration"},
+            completion::repositoryId(origin), {found(7), other}, [&](const QString& commit) {
+                return missing == "head" && commit == other.head ? HeadPlace::Unknown
+                                                                 : HeadPlace::OnBranch;
+            });
+        QCOMPARE(link.url, QString{});
+        QVERIFY2(link.problem.contains(pullRequest), qPrintable(link.problem));
+    }
+
+    // One that is known to be from other work does not stand in the way.
+    void oneOfOtherWorkBesideTheRightOneIsPassedOver() {
+        const auto other = found(9, QString(40, u'9'));
+        const auto link = team_pull_requests::pickLink(
+            {.taskId = "T-1", .branch = "feat/cart", .integration = "integration"},
+            completion::repositoryId(origin), {found(7), other}, [&](const QString& commit) {
+                return commit == other.head ? HeadPlace::Elsewhere : HeadPlace::OnBranch;
+            });
+        QCOMPARE(link.url, pullRequest);
+        QCOMPARE(link.repositoryId, completion::repositoryId(origin));
+    }
+
     void whatCannotBeLinkedIsAProblemInWords_data() {
         QTest::addColumn<QList<planning::PullRequest>>("entries");
         QTest::addColumn<int>("place");
@@ -170,7 +226,8 @@ class TeamPullRequestMatchTest final : public QObject {
             << QList{found(8), found(7)} << here << "/pull/7, https://github.com/shop/web/pull/8";
         QTest::newRow("another base") << QList{found(7, otherCommit, "main")} << here
                                       << "goes into main, not into integration";
-        QTest::newRow("no source repository") << QList{unsourced} << here << "origin";
+        QTest::newRow("no source repository")
+            << QList{unsourced} << here << "without its repository";
         QTest::newRow("another repository") << QList{renamed} << here << "update the origin URL";
         QTest::newRow("commits of other work")
             << QList{found(7)} << int(HeadPlace::Elsewhere) << "Push the branch";
@@ -254,12 +311,31 @@ class TeamPullRequestMatchTest final : public QObject {
         second.taskId = QStringLiteral("T-2");
         const auto failed = team_pull_requests::findLinks({lookup, second}, tool);
         QVERIFY(failed.value("T-1").unanswered && failed.value("T-2").unanswered);
-        // Without the tool, a branch or an origin on a host, nothing is asked.
+        QCOMPARE(failed.value("T-1").repository, repository);
         auto branchless = lookup;
         branchless.branch.clear();
         QVERIFY(team_pull_requests::findLinks({branchless}, tool).isEmpty());
-        git(repository, {"remote", "set-url", "origin", root.filePath("bare.git")});
-        QVERIFY(team_pull_requests::findLinks({lookup}, tool).isEmpty());
+        // Without the tool, or an origin on a host, the reason is told.
+        const auto only = [&](const QString& program) {
+            return team_pull_requests::findLinks({lookup}, program).value("T-1");
+        };
+        const auto noTool = only(root.filePath("no-gh"));
+        QVERIFY2(noTool.problem.contains("Install it") && !noTool.quiet,
+                 qPrintable(noTool.problem));
+        for (const QString& address :
+             {root.filePath("bare.git"), QStringLiteral("work-alias:shop/web.git")}) {
+            git(repository, {"remote", "set-url", "origin", address});
+            const auto unusable = only(tool);
+            QVERIFY2(unusable.problem.contains("SSH alias") && !unusable.quiet,
+                     qPrintable(unusable.problem));
+        }
+        // A repository without an origin is meant to be so.
+        git(repository, {"remote", "remove", "origin"});
+        const auto local = only(tool);
+        QVERIFY(local.quiet && local.problem.contains("no remote called origin"));
+        // Git that cannot read the repository says nothing about its origin.
+        QVERIFY(QDir(repository).rename(".git", "moved"));
+        QVERIFY(only(tool).unanswered);
     }
 
     void theProbeTellsAForkApart() {
@@ -303,16 +379,54 @@ class TeamPullRequestMatchTest final : public QObject {
         QCOMPARE(get(id).pullRequest, pullRequest);
     }
 
-    // An answer for another integration branch than the team has now links nothing.
-    void anAnswerForBranchesOfBeforeIsDropped() {
+    // A reason that is the same for every task wakes the leader once; one that is how the
+    // repository is meant to be wakes nobody.
+    void aReasonOfTheRepositoryIsToldOnce() {
+        const QString first = started();
+        QString second;
+        (void)teams_->createTask(team_, {.title = "List", .lane = "Api"}, "lead", &second);
+        (void)teams_->assignTask(team_, second, "dev2", "lead");
+        (void)teams_->moveTask(team_, second, state::inProgress, "dev2");
+        const auto say = [&](const QString& problem) {
+            for (const QString& id : {first, second})
+                host_.linkProblems.insert(get(id).branch, problem);
+            teams_->checkPullRequests(team_);
+            teams_->checkPullRequests(team_);
+            const auto told = updates("pull_request_unchecked");
+            return std::pair(told.size(), std::count_if(told.cbegin(), told.cend(),
+                                                        [](auto& one) { return one.actionable; }));
+        };
+        QCOMPARE(say("quiet: no origin."), std::pair(qsizetype(2), qsizetype(0)));
+        QCOMPARE(say("gh is not installed."), std::pair(qsizetype(4), qsizetype(1)));
+    }
+
+    // An answer for another repository, origin or integration branch than now links nothing.
+    void anAnswerForWhatWasBeforeIsDropped_data() {
+        QTest::addColumn<QString>("changed");
+        QTest::newRow("integration branch") << "branch";
+        QTest::newRow("origin") << "origin";
+        QTest::newRow("origin that git does not tell") << "unanswered";
+        QTest::newRow("nothing") << "";
+    }
+    void anAnswerForWhatWasBeforeIsDropped() {
+        QFETCH(QString, changed);
         const QString id = started();
         host_.branchPullRequests.insert(get(id).branch, pullRequest);
         host_.holdLinks = true;
         teams_->checkPullRequests(team_);
-        QVERIFY(teams_->update(team_, {{"integration_branch", "next"}}, "user").ok());
+        if (changed == "branch")
+            QVERIFY(teams_->update(team_, {{"integration_branch", "next"}}, "user").ok());
+        else if (changed == "origin")
+            host_.movedOrigin = QStringLiteral("another");
+        else if (changed == "unanswered")
+            host_.unansweredOrigin = true;
         host_.holdLinks = false;
         host_.answer();
-        QVERIFY(get(id).pullRequest.isEmpty());
+        QCOMPARE(get(id).pullRequest, changed.isEmpty() ? pullRequest : QString{});
+        // The next check asks again, for what there is now.
+        host_.unansweredOrigin = false;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).pullRequest, pullRequest);
     }
 
     // The merge is offered from an answer read after the acceptance, with the commit pinned.
@@ -339,6 +453,10 @@ class TeamPullRequestMatchTest final : public QObject {
         QTest::newRow("another commit") << "head" << "was accepted at";
         QTest::newRow("a fork") << "fork" << "comes from a fork";
         QTest::newRow("another base") << "base" << "goes into main";
+        QTest::newRow("another branch") << "branch" << "is not from branch";
+        QTest::newRow("another repository") << "repository" << "is not from branch";
+        QTest::newRow("no repository") << "no repository" << "could not be read";
+        QTest::newRow("no branch") << "no branch" << "could not be read";
         QTest::newRow("an error") << "error" << "could not be read";
         QTest::newRow("no commit") << "no head" << "could not be read";
         QTest::newRow("no source") << "no source" << "could not be read";
@@ -355,6 +473,14 @@ class TeamPullRequestMatchTest final : public QObject {
             fact.fromFork = true;
         else if (what == "base")
             fact.baseBranch = QStringLiteral("main");
+        else if (what == "branch")
+            fact.headBranch = QStringLiteral("feat/other");
+        else if (what == "repository")
+            fact.repositoryId = QStringLiteral("another");
+        else if (what == "no repository")
+            fact.repositoryId.clear();
+        else if (what == "no branch")
+            fact.headBranch.clear();
         else if (what == "error")
             fact = {.error = QStringLiteral("gh did not answer in time.")};
         else if (what == "no head")
@@ -452,34 +578,160 @@ class TeamPullRequestMatchTest final : public QObject {
         }));
     }
 
-    // Where the user decides, the question waits for the same check, and their answer gives the
-    // leader the pinned commit and reads the pull request again.
+    // An offered pull request that is closed takes its offer along, whoever merges.
+    void aClosedPullRequestTakesItsOfferAlong_data() {
+        QTest::addColumn<QString>("policy");
+        QTest::addColumn<bool>("replaced");
+        for (const char* policy : {"leader", "user"}) {
+            QTest::addRow("%s, reopened", policy) << QString(policy) << false;
+            QTest::addRow("%s, a new one", policy) << QString(policy) << true;
+        }
+    }
+    void aClosedPullRequestTakesItsOfferAlong() {
+        QFETCH(QString, policy);
+        QFETCH(bool, replaced);
+        QVERIFY(teams_->update(team_, {{"merge_policy", policy}}, "user").ok());
+        const QString id = started();
+        record(id);
+        accept(id);
+        QTRY_VERIFY(get(id).mergeOffered);
+        if (policy == "user") {
+            QVERIFY(teams_->answerDecision(team_, openMerge(), leaderMergesChoice, "user").ok());
+            QTRY_VERIFY(get(id).leaderMayMerge);
+        }
+        const auto offers = updates("merge_ready").size();
+        PullRequestFact closed = host_.openPullRequest(team(), get(id));
+        closed.state = QStringLiteral("closed");
+        host_.pullRequests.insert(pullRequest, closed);
+        teams_->checkPullRequests(team_);
+        QVERIFY(!get(id).mergeOffered && !get(id).leaderMayMerge);
+        QCOMPARE(get(id).state, state::ready);
+        const QString next = origin + QStringLiteral("/pull/12");
+        if (replaced)
+            QVERIFY(teams_->updateTask(team_, id, {{"pull_request", next}}, "lead").ok());
+        else
+            host_.pullRequests.remove(pullRequest);
+        teams_->checkPullRequests(team_);
+        QTRY_VERIFY(get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        if (policy == "user") {
+            QVERIFY(!openMerge().isEmpty());
+        } else {
+            QCOMPARE(updates("merge_ready").size(), offers + 1);
+            QVERIFY(updates("merge_ready").constLast().text.contains(get(id).pullRequest) ||
+                    updates("merge_ready").constFirst().text.contains(get(id).pullRequest));
+        }
+    }
+
+    // Another pull request recorded over an offered one is read before it is offered.
+    void anotherPullRequestRecordedAfterTheOfferIsReadFirst() {
+        const QString id = started();
+        record(id);
+        accept(id);
+        QTRY_VERIFY(get(id).mergeOffered);
+        const QString next = origin + QStringLiteral("/pull/12");
+        PullRequestFact other = host_.openPullRequest(team(), get(id));
+        other.url = next;
+        other.headBranch = QStringLiteral("feat/other");
+        host_.pullRequests.insert(next, other);
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", next}}, "dev1").ok());
+        QVERIFY(!get(id).mergeOffered);
+        QTRY_COMPARE(updates("pull_request_unchecked").size(), 1);
+        QVERIFY(!get(id).mergeOffered);
+        QCOMPARE(updates("merge_ready").size(), 1);
+    }
+
+    // The user's permission takes effect, with the command, only when the pull request read
+    // after their answer has the accepted work.
+    void theUsersMergeDecisionIsCheckedToo_data() {
+        QTest::addColumn<QString>("found");
+        for (const char* found : {"right", "moved", "closed", "unreadable"})
+            QTest::newRow(found) << QString::fromLatin1(found);
+    }
     void theUsersMergeDecisionIsCheckedToo() {
+        QFETCH(QString, found);
         QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
         const QString id = started();
         record(id);
         accept(id);
-        const auto open = [&]() -> QString {
-            for (const Decision& decision : team().decisions)
-                if (decision.kind == "merge" && decision.state == "open")
-                    return decision.id;
-            return {};
-        };
-        QVERIFY(open().isEmpty());
-        QTRY_VERIFY(!open().isEmpty());
-        const QString choice = team().decision(open())->choices.at(1);
-        PullRequestFact moved = host_.openPullRequest(team(), get(id));
-        moved.headCommit = otherCommit;
-        host_.pullRequests.insert(pullRequest, moved);
+        QVERIFY(openMerge().isEmpty());
+        QTRY_VERIFY(!openMerge().isEmpty());
+        const QString question = openMerge();
+        const QString choice = team().decision(question)->choices.at(1);
+        PullRequestFact fact = host_.openPullRequest(team(), get(id));
+        if (found == "moved")
+            fact.headCommit = otherCommit;
+        else if (found == "closed")
+            fact.state = QStringLiteral("closed");
+        else if (found == "unreadable")
+            fact = {.error = QStringLiteral("offline")};
+        host_.pullRequests.insert(pullRequest, fact);
         host_.messages.clear();
-        QVERIFY(teams_->answerDecision(team_, open(), choice, "user").ok());
-        QTRY_VERIFY(std::any_of(
-            host_.messages.cbegin(), host_.messages.cend(), [&](const TeamMessage& message) {
-                return message.toSession == "lead" &&
-                       message.body.contains("--match-head-commit " + get(id).headCommit);
-            }));
-        QTRY_VERIFY(!get(id).leaderMayMerge);
+        host_.pullRequestAsks.clear();
+        QVERIFY(teams_->answerDecision(team_, question, choice, "user").ok());
+        // The answer alone gives neither the permission nor the command.
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(host_.of("decision").size(), 1);
+        const QString body = host_.of("decision").first().body;
+        QVERIFY2(body.contains("Do not merge") && !body.contains("--match-head-commit") &&
+                     !body.contains("can go on"),
+                 qPrintable(body));
+        QTRY_VERIFY(!host_.pullRequestAsks.isEmpty());
+        const QString command = QStringLiteral("--match-head-commit ") + get(id).headCommit;
+        if (found == "right") {
+            QTRY_VERIFY(get(id).leaderMayMerge);
+        } else {
+            QTRY_VERIFY(!host_.pullRequestAsks.isEmpty());
+            QVERIFY(!get(id).leaderMayMerge);
+            QVERIFY(updates("merge_ready").isEmpty());
+        }
+        if (found == "unreadable") {
+            // It waits, also over a restart, and is said once.
+            QVERIFY(get(id).mergeOffered);
+            teams_->checkPullRequests(team_);
+            const auto told = updates("pull_request_unchecked");
+            QCOMPARE(told.size(), 1);
+            QVERIFY2(told.first().actionable && !told.first().text.contains("merge it only"),
+                     qPrintable(told.first().text));
+            open();
+            QVERIFY(!get(id).leaderMayMerge);
+            host_.pullRequests.remove(pullRequest);
+            teams_->checkPullRequests(team_);
+            QVERIFY(get(id).leaderMayMerge);
+        }
+        if (found == "right" || found == "unreadable") {
+            QCOMPARE(updates("merge_ready").size(), 1);
+            QVERIFY(updates("merge_ready").first().actionable);
+            QVERIFY(updates("merge_ready").first().text.contains(command));
+            teams_->checkPullRequests(team_);
+            QCOMPARE(updates("merge_ready").size(), 1);
+            QCOMPARE(openMerge(), QString{});
+            return;
+        }
+        // The old answer is for the old offer: once it is right again, the user is asked again.
         QVERIFY(!get(id).mergeOffered);
+        host_.pullRequests.remove(pullRequest);
+        teams_->checkPullRequests(team_);
+        QVERIFY(!openMerge().isEmpty() && openMerge() != question);
+        QVERIFY(!get(id).leaderMayMerge);
+    }
+
+    // The pull request opened after the user let the leader merge a task that had none.
+    void aPermissionWaitsForThePullRequestFoundLater() {
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = started();
+        accept(id);
+        QVERIFY(teams_->answerDecision(team_, openMerge(), leaderMergesChoice, "user").ok());
+        QVERIFY(get(id).leaderMayMerge);
+        host_.branchPullRequests.insert(get(id).branch, pullRequest);
+        host_.holdAnswers = true;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).pullRequest, pullRequest);
+        QVERIFY(!get(id).leaderMayMerge);
+        host_.holdAnswers = false;
+        host_.answer();
+        QTRY_VERIFY(get(id).leaderMayMerge);
+        QCOMPARE(openMerge(), QString{});
     }
 };
 

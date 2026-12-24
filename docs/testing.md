@@ -3009,7 +3009,9 @@ configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 Run `faifocode_team_pull_request_match_tests` and
 `faifocode_team_planning_pull_request_tests` for which pull request is linked to a
 task or plan (forks, other bases, several, commits that are not on the branch, no
-answer) and for the check before a merge is offered. They use a temporary Git
+answer, incomplete answers, no `gh` or origin, answers for an earlier origin) and
+for the check before a merge is offered or permitted (another repository or branch,
+closed, replaced, unreadable, a restart while a permission waits). They use a temporary Git
 repository, a fake `gh` and a fake remote, no network.
 
 Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
