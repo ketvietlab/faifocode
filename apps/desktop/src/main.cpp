@@ -9,6 +9,7 @@
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
 #include "app/RepositoryRouter.h"
+#include "cloud/OpenSslProvider.h"
 #include "remote/LinuxMachines.h"
 #include "ui/InterfaceFont.h"
 #include "ui/Theme.h"
@@ -58,6 +59,7 @@ int main(int argc, char* argv[]) {
     // provider CLIs (Homebrew, nvm and other Node version managers). The daemon it starts
     // inherits it.
     faifocode::tool_locations::addToolDirectoriesToPath();
+    faifocode::control_crypto::keepDefaultProviderLoaded();
     QtWebView::initialize();
     faifocode::applyApplicationAttributes();
 #ifdef Q_OS_LINUX
