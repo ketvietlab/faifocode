@@ -142,6 +142,8 @@ daemon checks and removes.
 5. **Who holds it.** A kept folder names the process and its PID, never its arguments, on macOS
    and Linux. Windows gives no list of the processes in a folder: there the worktree check
    is skipped, as before this change, and `git worktree remove` decides.
+   A worktree with another folder or disk mounted in it stays, also for the user's button: `git
+   worktree remove` would delete what is in the mount. Windows has no such check.
 6. **The user's button stays** on the team page, for worktrees only.
 7. **Merges without a record.** A task merged before the daemon kept these records gets one when
    its history proves the merge. What Git has to say about all of them is read once, off the
@@ -172,7 +174,7 @@ task goes on and says so.
 | It is the task's | The daemon's folder: volume id, file number and the marker inside are those recorded. Elsewhere: the name starts with `<name>-`, or it is inside the daemon's folder. A member's report proves nothing. |
 | It is a plain folder | Owned by the account, no link, no mount point in or at it (on Linux also by `/proc/self/mountinfo`, as a folder of the same disk mounted there has the same device number), not the home folder, FaifoCode's data, an installed app, the repository or inside another one. |
 | Nobody uses it | No open task works there, it holds no place that any task reported as shared, no conversation or managed job runs there, no process of the account has its working directory, an open file or its program in it. |
-| It holds no work | Every repository in it is clean, has no stash, and has every commit on a remote branch or in the merged head. A mirror has no remote branches, so its origin is asked; one that does not answer keeps it. |
+| It holds no work | Every repository in it is clean, has no stash, and has every commit on a remote branch or in the merged head. A mirror has no remote branches, so its origin is asked; one that does not answer keeps it. A pull request's ref (`refs/pull/*`) counts as saved only when the origin still has that very commit. |
 | Logs are old | 14 days after the merge (`logRetentionDays`); an empty log folder goes at once. |
 
 A check that fails or gives no answer keeps the place. The folder is renamed to `.trash-<id>`
@@ -187,7 +189,8 @@ Simulators go through `simctl delete <UDID>` only, when shut down and named afte
 when no open task lists them and nobody reported them as shared. Their folder may be a link to another disk: without that disk, or without a complete list, they stay.
 
 Shared places, places on another machine and anything whose owner is unclear are listed with a
-reason. A folder that holds a shared place stays with it, and so does a worktree the leader asks
+reason, also when they were reported after the worktree was removed. `all_merged` leaves out a
+task of which only shared places are left. A folder that holds a shared place stays with it, and so does a worktree the leader asks
 for; a folder inside a shared one goes only by its own name or marker. The answer gives each volume's free space before and after. It adds up no folder sizes:
 APFS clones and hard links make such a sum wrong.
 

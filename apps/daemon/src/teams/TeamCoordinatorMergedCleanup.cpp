@@ -402,10 +402,8 @@ void TeamCoordinator::startMergedCleanup(const qint64 teamId, const QStringList&
             continue;
         }
         if (task->mergedWorktreeCleanup.value("state") == QStringLiteral("removed")) {
-            if (placesLeft(*task))
-                placesOnly.append(id);
-            else
-                tell(id, removedOutcome());
+            // Also with nothing to remove: what is shared or elsewhere is listed with its reason.
+            placesOnly.append(id);
             continue;
         }
         if (const auto without = refused.constFind(id); without != refused.cend()) {

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QByteArray>
 #include <QString>
 #include <QStringList>
 
@@ -16,11 +15,6 @@ struct Contents final {
 };
 // Reads the whole tree without following links.
 [[nodiscard]] Contents contentsOf(const QString& folder);
-
-// The first mount at or in `folder`, by Linux's /proc/self/mountinfo; empty when there is none.
-// A folder of the same disk that is mounted a second time has the device number of its
-// surroundings, so only this table tells.
-[[nodiscard]] QString mountIn(const QByteArray& mountinfo, const QString& folder);
 
 // What would be lost with the repository at `path` (in `folder`, which is to be removed): a
 // change, a stash, a commit that is on no remote branch and not in `saved`, or a worktree

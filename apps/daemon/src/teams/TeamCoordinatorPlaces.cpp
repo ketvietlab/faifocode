@@ -42,6 +42,12 @@ bool isMadeHere(const QJsonObject& place, const QString& kind) {
            workplaces::isLeft(place);
 }
 
+bool isLeftElsewhere(const QJsonObject& place) {
+    return text(place, "machine") != QStringLiteral("local") &&
+           place.value(QStringLiteral("cleanup"))[QStringLiteral("state")].toString() !=
+               QStringLiteral("removed");
+}
+
 places::Identity identityFrom(const QJsonObject& record) {
     return {.volume = text(record, "volume"), .file = text(record, "file")};
 }
@@ -222,10 +228,13 @@ QStringList TeamCoordinator::writablePlaces(const QString& session,
     return {};
 }
 
+// Whether somebody has to do something about a place: the daemon here, the leader elsewhere. One
+// that is shared stays, so it alone does not bring a task back to every call for all of them.
 bool TeamCoordinator::placesLeft(const Task& task) {
     return std::ranges::any_of(task.workplaces, [](const QJsonValue& value) {
         const QJsonObject place = value.toObject();
-        return workplaces::isLeft(place) && !place.value(QStringLiteral("shared")).toBool();
+        return (workplaces::isLeft(place) || isLeftElsewhere(place)) &&
+               !place.value(QStringLiteral("shared")).toBool();
     });
 }
 
@@ -269,8 +278,7 @@ void TeamCoordinator::pumpPlaces() {
         const QString kind = text(place, "kind");
         const QString path = text(place, "path");
         if (machine != QStringLiteral("local")) {
-            if (place.value(QStringLiteral("cleanup"))[QStringLiteral("state")].toString() !=
-                QStringLiteral("removed"))
+            if (isLeftElsewhere(place))
                 told.append(
                     kept(id, QStringLiteral("It is on %1, not on this computer.").arg(machine)));
             continue;

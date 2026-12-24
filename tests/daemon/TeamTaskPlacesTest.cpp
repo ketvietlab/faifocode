@@ -463,6 +463,38 @@ class TeamTaskPlacesTest final : public QObject {
         QCOMPARE(host_->requests.size(), 3);
     }
 
+    // Reported when the worktree was gone already: nothing is removed, and the leader still hears
+    // of them.
+    void whatIsReportedLateIsListed() {
+        const QString id = assigned();
+        merge(id);
+        (void)clean({id});
+        QVERIFY(!QFileInfo::exists(get(id).worktree));
+        QCOMPARE(host_->requests.size(), 1);
+        QVERIFY(rowOf(clean({id}), id)["places"].toArray().isEmpty());
+        report(id, {QJsonObject{{"path", "/cache/all"}, {"kind", "cache"}, {"shared", true}},
+                    QJsonObject{{"machine", "builder"}, {"path", "/work/x"}, {"kind", "build"}}});
+        const QJsonObject answer = clean({id});
+        QCOMPARE(answer["removed"].toArray().size(), 1);
+        const QJsonObject row = rowOf(answer, id);
+        for (const auto& [place, reason] : {std::pair{"W-4", "shared"}, {"W-5", "builder"}}) {
+            QVERIFY2(placeIn(row, place)["reason"].toString().contains(reason),
+                     QJsonDocument(answer).toJson().constData());
+            QVERIFY(!placeIn(row, place)["next"].toString().isEmpty());
+        }
+        // The leader has to do something about the other machine, so all of them include it.
+        QVERIFY(!placeIn(rowOf(clean(), id), "W-5").isEmpty());
+        const TeamResult cleaned = teams_->reportPlaces(
+            team_, id, {{"cleaned", QJsonArray{QJsonObject{{"id", "W-5"}, {"state", "removed"}}}}},
+            "lead");
+        QVERIFY2(cleaned.ok(), cleaned.ok() ? "" : qPrintable(cleaned.error->message));
+        QVERIFY(rowOf(clean(), id).isEmpty());
+        const QJsonObject last = rowOf(clean({id}), id);
+        QVERIFY(!placeIn(last, "W-4").isEmpty());
+        QVERIFY(placeIn(last, "W-5").isEmpty());
+        QCOMPARE(host_->requests.size(), 1);
+    }
+
     void theirCleanupDoesNotWaitForTheWorktrees() {
         const QString id = assigned();
         merge(id);

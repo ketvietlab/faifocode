@@ -38,7 +38,8 @@ enum class LocalChanges { Keep, Discard };
 
 // Refuses anything but an existing linked worktree registered in `repository`, then anything
 // linkedWorktreeRefusal refuses (unless `changes` is Discard), then a checkout whose identity is
-// not `expectedIdentity` (when given), then a process using it. Runs `git worktree remove`
+// not `expectedIdentity` (when given), then a process using it, then another folder or disk mounted
+// in it (discarding or not; not checked on Windows). Runs `git worktree remove`
 // (with --force when discarding) and `git worktree prune`; a prune failure is logged, because
 // the directory is already gone. Empty when the directory was removed. A main checkout is never
 // removed, discarding or not.

@@ -1,5 +1,6 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include "FolderMounts.h"
 #include "FolderProcesses.h"
 #include "GitCommand.h"
 
@@ -482,6 +483,9 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
         return QStringLiteral("The verified repository origin changed during cleanup.");
     if (!headFiles.unchanged())
         return QStringLiteral("The worktree no longer retains the verified merged source head.");
+    // Git follows a mount and deletes what is in it, ignored files without a word.
+    if (const auto mounted = mountRefusal(path); !mounted.isEmpty())
+        return mounted;
     QStringList remove{QStringLiteral("worktree"), QStringLiteral("remove")};
     if (discard)
         remove << QStringLiteral("--force");

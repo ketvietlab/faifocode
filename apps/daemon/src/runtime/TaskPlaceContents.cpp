@@ -1,6 +1,7 @@
 // ADR 0140: what is inside a folder that is to be removed, and its deletion.
 #include "runtime/TaskPlaceContents.h"
 
+#include "FolderMounts.h"
 #include "GitCommand.h"
 
 #include <QDir>
@@ -23,6 +24,7 @@
 namespace faifocode::daemon::task_places {
 namespace {
 
+using faifocode::git::mountRefusal;
 using faifocode::git::runGit;
 
 bool isWithin(const QString& path, const QString& folder) {
@@ -52,23 +54,6 @@ Tree openTree(const QString& folder, const int options) {
     return Tree(::fts_open(roots.data(), options | FTS_PHYSICAL | FTS_NOCHDIR, nullptr));
 }
 
-// Why nothing may be deleted in `folder` for what is mounted there. Elsewhere than on Linux the
-// device number tells every mount.
-QString mountRefusal(const QString& folder) {
-#ifdef Q_OS_LINUX
-    QFile table(QStringLiteral("/proc/self/mountinfo"));
-    const QByteArray mounts = table.open(QIODevice::ReadOnly) ? table.readAll() : QByteArray{};
-    const QString real = QFileInfo(folder).canonicalFilePath();
-    if (mounts.isEmpty() || real.isEmpty())
-        return QStringLiteral("What is mounted in %1 could not be checked.").arg(folder);
-    if (const QString mount = mountIn(mounts, real); !mount.isEmpty())
-        return QStringLiteral("Another folder or disk is mounted at %1.").arg(mount);
-#else
-    Q_UNUSED(folder);
-#endif
-    return {};
-}
-
 QString reason(const int code) { return QString::fromLocal8Bit(std::strerror(code)); }
 
 bool looksBare(const QString& directory) {
@@ -96,6 +81,26 @@ bool hasCommit(const QString& repository, const QString& commit) {
                .error.isEmpty();
 }
 
+// Whether the repository at `address` has all of `commits`, named by a ref there or not. It is
+// asked from an empty repository: Git asks nobody for what it already has.
+bool originHas(const QString& address, const QStringList& commits) {
+    const QTemporaryDir empty;
+    return empty.isValid() &&
+           runGit(empty.path(), {QStringLiteral("init"), QStringLiteral("--quiet"),
+                                 QStringLiteral("--bare"), QStringLiteral("--template=")})
+               .error.isEmpty() &&
+           runGit(empty.path(), {QStringLiteral("remote"), QStringLiteral("add"),
+                                 QStringLiteral("--"), QStringLiteral("origin"), address})
+               .error.isEmpty() &&
+           runGit(empty.path(),
+                  QStringList{QStringLiteral("fetch"), QStringLiteral("--quiet"),
+                              QStringLiteral("--no-tags"), QStringLiteral("--depth=1"),
+                              QStringLiteral("--filter=tree:0"), QStringLiteral("origin")} +
+                      commits,
+                  300'000)
+               .error.isEmpty();
+}
+
 // What would be lost with the mirror at `path`. That it is a mirror says only how it was cloned:
 // branches can have been made in it since, and they look like its origin's. So the origin is asked.
 QString mirrorRefusal(const QString& path, const QString& saved) {
@@ -117,11 +122,11 @@ QString mirrorRefusal(const QString& path, const QString& saved) {
     if (!refs.error.isEmpty())
         return unread(path, refs.error);
     QStringList different;
+    QStringList pulls;
     for (const QByteArray& entry : refs.output.split('\n')) {
         const QByteArray object = entry.left(entry.indexOf(' '));
-        // GitHub writes refs/pull itself and changes it all the time; nobody else can push there.
-        if (!object.isEmpty() && !there.contains(object) && !entry.contains(" refs/pull/"))
-            different.append(QString::fromLatin1(object));
+        if (!object.isEmpty() && !there.contains(object))
+            (entry.contains(" refs/pull/") ? pulls : different).append(QString::fromLatin1(object));
     }
     // HEAD can be detached; without a commit this fails.
     const auto head = runGit(path, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
@@ -129,11 +134,8 @@ QString mirrorRefusal(const QString& path, const QString& saved) {
     if (const QByteArray object = head.output.trimmed();
         !object.isEmpty() && !there.contains(object))
         different.append(QString::fromLatin1(object));
-    if (different.isEmpty())
+    if (different.isEmpty() && pulls.isEmpty())
         return {};
-    // Older than its origin, or with commits of its own: only the origin's history tells. It is
-    // read into a repository beside the mirror that borrows its objects, so the mirror, which may
-    // stay, gets no ref it would push.
     const auto url = runGit(
         path, {QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")});
     if (!url.error.isEmpty())
@@ -141,6 +143,15 @@ QString mirrorRefusal(const QString& path, const QString& saved) {
     QString address = line(url.output);
     if (const QString local = QDir(path).absoluteFilePath(address); QFileInfo(local).isDir())
         address = local;
+    // GitHub replaces its refs of a pull request all the time and no branch names the old ones, but
+    // it still has them. One that was made here it does not have.
+    if (!pulls.isEmpty() && !originHas(address, pulls))
+        different += pulls;
+    if (different.isEmpty())
+        return {};
+    // Older than its origin, or with commits of its own: only the origin's history tells. It is
+    // read into a repository beside the mirror that borrows its objects, so the mirror, which may
+    // stay, gets no ref it would push.
     const QTemporaryDir directory;
     const QString beside = directory.filePath(QStringLiteral("origin.git"));
     if (!directory.isValid())
@@ -180,26 +191,6 @@ QString mirrorRefusal(const QString& path, const QString& saved) {
 }
 
 } // namespace
-
-QString mountIn(const QByteArray& mountinfo, const QString& folder) {
-    for (const QByteArray& mount : mountinfo.split('\n')) {
-        const QList<QByteArray> fields = mount.split(' ');
-        if (fields.size() < 5)
-            continue;
-        // Spaces, tabs, line breaks and backslashes are written as octal numbers.
-        QByteArray name;
-        const QByteArray& written = fields.at(4);
-        for (qsizetype at = 0; at < written.size(); ++at) {
-            bool octal = false;
-            const int code = written.at(at) == '\\' ? written.mid(at + 1, 3).toInt(&octal, 8) : 0;
-            name.append(octal ? static_cast<char>(code) : written.at(at));
-            at += octal ? 3 : 0;
-        }
-        if (const QString path = QFile::decodeName(name); isWithin(path, folder))
-            return path;
-    }
-    return {};
-}
 
 Contents contentsOf(const QString& folder) {
     Contents contents;
@@ -358,6 +349,9 @@ QString repositoryRefusal(const QString& path, const bool bare, const QString& f
 }
 
 QString removeLinked(const QString& path) {
+    // Again, and not left to Git, which deletes what is in a mount.
+    if (const QString mounted = mountRefusal(path); !mounted.isEmpty())
+        return mounted;
     QString error;
     const QString common = commonDirectory(path, &error);
     if (common.isEmpty())

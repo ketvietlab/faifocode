@@ -1,6 +1,8 @@
 // ADR 0140: the folders FaifoCode makes for a team task, and the removal of what a merged task
 // leaves on this computer: every proof and every refusal, on real folders, Git repositories and
 // processes. Simulators are managed by a script here, never by the real simctl.
+#include "FolderMounts.h"
+#include "LinkedWorktreeRemoval.h"
 #include "runtime/TaskPlaceContents.h"
 #include "runtime/TaskPlaceFolders.h"
 #include "runtime/TaskPlaceRemoval.h"
@@ -43,6 +45,7 @@ const QString taskName = QStringLiteral("abc123-team4-t7");
 const QString udid = QStringLiteral("0F2B9C1E-1111-2222-3333-0123456789AB");
 constexpr const char* snooze = "--snooze";
 constexpr const char* deleteOnly = "--delete";
+constexpr const char* worktreeOnly = "--worktree";
 
 bool write(const QString& path, const QByteArray& content = "content\n") {
     QFile file(path);
@@ -576,7 +579,11 @@ class TaskPlaceTest final : public QObject {
         QTest::newRow("merged branch") << QStringList{"branch", "merged"} << "";
         QTest::newRow("older than its origin") << QStringList{"advance"} << "";
         QTest::newRow("older, branch of its own") << QStringList{"branch", "advance"} << own;
-        QTest::newRow("pull request of its origin") << QStringList{"pull"} << "";
+        QTest::newRow("pull request of its own") << QStringList{"pull"} << own;
+        QTest::newRow("merged pull request") << QStringList{"pull", "merged"} << "";
+        QTest::newRow("pull request its origin replaced") << QStringList{"pull", "replace"} << "";
+        QTest::newRow("replaced pull request, branch of its own")
+            << QStringList{"pull", "replace", "other"} << own;
         QTest::newRow("branch pushed since") << QStringList{"branch", "push"} << "";
         QTest::newRow("origin is away") << QStringList{"away"} << "origin of the mirror";
     }
@@ -599,6 +606,14 @@ class TaskPlaceTest final : public QObject {
                 QVERIFY(git(mirror, {"update-ref", "--no-deref", "HEAD", commit}));
             else if (step == "pull")
                 QVERIFY(git(mirror, {"update-ref", "refs/pull/7/head", commit}));
+            else if (step == "replace")
+                // The origin has the commit, and no ref there names it any longer.
+                QVERIFY(git(mirror, {"push", "-q", at("origin.git"), "refs/pull/7/head"}) &&
+                        git(at("origin.git"), {"update-ref", "refs/pull/7/head", "HEAD"}));
+            else if (step == "other")
+                QVERIFY(git(mirror, {"commit-tree", "-p", "HEAD", "-m", "other", "HEAD^{tree}"},
+                            &local) &&
+                        git(mirror, {"update-ref", "refs/heads/side", QString(local)}));
             else if (step == "merged")
                 asked.mergedHead = commit;
             else if (step == "advance")
@@ -803,8 +818,8 @@ class TaskPlaceTest final : public QObject {
         const QByteArray table = "22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"
                                  "95 22 8:1 /srv/data " +
                                  point + " rw,relatime shared:1 - ext4 /dev/sda1 rw\n";
-        QCOMPARE(task_places::mountIn(table, "/work/t7"), found);
-        QCOMPARE(task_places::mountIn({}, "/work/t7"), QString());
+        QCOMPARE(faifocode::git::mountIn(table, "/work/t7"), found);
+        QCOMPARE(faifocode::git::mountIn({}, "/work/t7"), QString());
     }
 
     // A folder of the same disk mounted in the task's: it has the same device number, so nothing
@@ -837,6 +852,61 @@ class TaskPlaceTest final : public QObject {
         QVERIFY(QFileInfo::exists(at("outside/file")));
 #else
         QSKIP("Elsewhere a mount has a device number of its own.");
+#endif
+    }
+
+    // Git deletes what is mounted in a worktree, and says nothing of it in an ignored folder.
+    void aWorktreeWithAMountStays() {
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+        QVERIFY(write(repository_ + "/.gitignore", "build/\n"));
+        QVERIFY(commitFile(repository_, "second"));
+        QVERIFY(addRemote());
+        const QString worktree = at("elsewhere/wt");
+        const QString inside = worktree + "/build/mount";
+        QVERIFY(git(repository_, {"worktree", "add", "-q", "--detach", worktree}));
+        QVERIFY(QDir().mkpath(inside));
+        // Keeping local changes, and discarding them as the user can.
+        const QStringList removal{QCoreApplication::applicationFilePath(), worktreeOnly,
+                                  repository_, worktree};
+        const QByteArray reason = "Another folder or disk is mounted at " + inside.toUtf8() + ".";
+        QByteArray said;
+#ifdef Q_OS_LINUX
+        const QString file = at("outside/file");
+        QVERIFY(write(file));
+        const QStringList mounted{"--dev-bind", "/", "/", "--bind", at("outside"), inside, "--"};
+        const QString bwrap = QStandardPaths::findExecutable("bwrap");
+        if (bwrap.isEmpty() || !run(bwrap, mounted + QStringList{"true"}))
+            QSKIP("A folder cannot be mounted here without an administrator.");
+        QVERIFY(run(bwrap, mounted + removal, &said));
+#else
+        // On the system's disk, as above.
+        const QTemporaryDir images("/private/tmp/faifocode-disks-XXXXXX");
+        const QString image = images.filePath("disk.dmg");
+        const QString file = inside + "/file";
+        if (!run("/usr/bin/hdiutil",
+                 {"create", "-quiet", "-size", "8m", "-fs", "APFS", "-volname", "inside", image}) ||
+            !run("/usr/bin/hdiutil",
+                 {"attach", "-quiet", "-nobrowse", "-owners", "on", "-mountpoint", inside, image}))
+            QSKIP("A disk image cannot be used here.");
+        auto away = qScopeGuard(
+            [&] { (void)run("/usr/bin/hdiutil", {"detach", "-quiet", "-force", inside}); });
+        QVERIFY(write(file));
+        QVERIFY(run(removal.first(), removal.mid(1), &said));
+#endif
+        QCOMPARE(said, "keep: " + reason + "\ndiscard: " + reason);
+        QVERIFY(QFileInfo::exists(file));
+        QVERIFY(QFileInfo::exists(worktree + "/second"));
+#ifdef Q_OS_MACOS
+        away.dismiss();
+        QVERIFY(run("/usr/bin/hdiutil", {"detach", "-quiet", "-force", inside}));
+#endif
+        // Without it, the worktree goes.
+        QCOMPARE(faifocode::git::removeLinkedWorktree(repository_, worktree, {},
+                                                      faifocode::git::IgnoredFiles::Remove),
+                 QString());
+        QVERIFY(!QFileInfo::exists(worktree));
+#else
+        QSKIP("Mounts are not looked for here.");
 #endif
     }
 
@@ -956,6 +1026,18 @@ int main(int argc, char** argv) {
         const QString folder = application.arguments().constLast();
         std::printf("read: %s\n", qPrintable(task_places::contentsOf(folder).error));
         std::printf("delete: %s\n", qPrintable(task_places::deleteTree(folder)));
+        return 0;
+    }
+    if (argc == 4 && std::strcmp(argv[1], worktreeOnly) == 0) {
+        using namespace faifocode::git;
+        const QString repository = application.arguments().at(2);
+        const QString worktree = application.arguments().at(3);
+        const auto removal = [&](const LocalChanges changes) {
+            return removeLinkedWorktree(repository, worktree, {}, IgnoredFiles::Remove, {},
+                                        changes);
+        };
+        std::printf("keep: %s\n", qPrintable(removal(LocalChanges::Keep)));
+        std::printf("discard: %s\n", qPrintable(removal(LocalChanges::Discard)));
         return 0;
     }
     TaskPlaceTest test;
