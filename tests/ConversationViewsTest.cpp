@@ -270,24 +270,41 @@ class ConversationViewsTest final : public QObject {
         }
 
         // Activating the row still opens the file itself.
-        const auto fileIsOpen = [tabs, &notes] {
+        GitChangesPanel* panel = nullptr;
+        for (auto* up = tree->parentWidget(); up && !panel; up = up->parentWidget())
+            panel = qobject_cast<GitChangesPanel*>(up);
+        QVERIFY(panel);
+        QSignalSpy opened(panel, &GitChangesPanel::fileOpenRequested);
+        const auto fileIsOpen = [tabs] {
             for (int index = 0; index < tabs->count(); ++index) {
                 const auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index));
-                if (editor != nullptr && editor->document().filePath() == notes)
+                if (editor != nullptr &&
+                    QFileInfo(editor->document().filePath()).fileName() == "notes.txt")
                     return true;
             }
             return false;
         };
+        const auto openTabs = [tabs] {
+            QStringList names;
+            for (int index = 0; index < tabs->count(); ++index)
+                names.append(tabs->tabText(index) + ' ' + tabs->tabToolTip(index));
+            return names.join(QStringLiteral(" | "));
+        };
         QVERIFY(!fileIsOpen());
+        // The clicks may have let Git rebuild the list, so the row is looked up again.
+        const auto current =
+            tree->findItems(QStringLiteral("notes.txt"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!current.isEmpty());
         tree->setFocus();
-        tree->setCurrentItem(rows.constFirst());
+        tree->setCurrentItem(current.constFirst());
 #ifdef Q_OS_MACOS
         // Return does not activate a row on macOS, so the activation is sent itself.
-        Q_EMIT tree->itemActivated(rows.constFirst(), 0);
+        Q_EMIT tree->itemActivated(current.constFirst(), 0);
 #else
         QTest::keyClick(tree, Qt::Key_Return);
 #endif
-        QTRY_VERIFY(fileIsOpen());
+        QCOMPARE(opened.size(), 1);
+        QTRY_VERIFY2(fileIsOpen(), qPrintable(openTabs()));
         QCOMPARE(diffTabs(tabs), 1);
     }
 
