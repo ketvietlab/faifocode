@@ -345,9 +345,10 @@ version for the same reason. No job in the matrix uses provider quota.
 
 The `secret-scan` job of the `public-tree-hygiene` workflow runs
 [gitleaks](https://github.com/gitleaks/gitleaks) on every pull request. It reads
-the changes and messages of the commits the pull request adds, including edits
-made while merging, and prints the rule, file, line and commit of a finding, never
-its value. A secret that a later commit removes still fails. To run the same scan
+the changes, file names and messages of the commits the pull request adds,
+including edits made while merging, and prints the rule, file, line and commit of
+a finding, never its value. When a file name may hold the value, the name is left
+out too. A secret that a later commit removes still fails. To run the same scan
 before pushing, install gitleaks 8.30.1 and Git 2.35 or later:
 
 ```sh
@@ -367,9 +368,10 @@ When it reports something:
   instead, limited to one rule, one file and the shape of that line. Do not exclude
   folders. `gitleaks:allow` comments have no effect here.
 
-A fingerprint names a commit, so it changes when the branch is rebased. The scan
-does not read text inside images, archives or other binary files, and it only knows
-the formats gitleaks has rules for. To update gitleaks, change the version and the
+A fingerprint is `commit:file:rule:line`. It names a commit, so it changes when
+the branch is rebased. The scan does not read text inside images, archives or
+other binary files, and it only knows the formats gitleaks has rules for. To
+update gitleaks, change the version and the
 SHA-256 in the workflow together, using the checksum file of that release.
 
 ### Lite on a local Windows machine

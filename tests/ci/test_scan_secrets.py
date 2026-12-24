@@ -108,7 +108,64 @@ class ScanSecretsTest(unittest.TestCase):
     def test_secret_in_a_commit_message_fails(self):
         self.commit("first.txt", "clean\n")
         commit = self.commit("a.txt", "clean\n", f"Use {fake_token()} for the call")
-        self.assertFinds(f"github-pat: message of commit {commit[:12]}")
+        self.assertFinds(f"github-pat: the message of commit {commit[:12]}")
+
+    def test_file_name_that_repeats_the_value_is_not_printed(self):
+        # A generic key: gitleaks does not recognise the value in the name alone.
+        value = "".join(random.Random(5).choices(string.ascii_letters + string.digits, k=40))
+        commit = self.commit(f"keys/{value}.txt", f'api_key = "{value}"\n')
+        result = self.scan()
+        self.assertFalse(value in result.stdout + result.stderr, "the scan printed a value")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"generic-api-key: line 1, commit {commit[:12]}, in a file whose name",
+                      result.stdout)
+        self.assertNotIn("fingerprint", result.stdout)
+
+    def test_file_name_with_the_value_of_another_file_is_not_printed(self):
+        self.commit(f"{fake_token(2)}.txt", fake_token(1) + "\n")
+        self.commit("other.txt", fake_token(2) + "\n")
+        self.assertFinds("github-pat")
+
+    def test_secret_only_in_a_file_name_fails(self):
+        commit = self.commit(f"{fake_token()}.txt", "clean\n")
+        self.assertFinds(f"github-pat: a file name of commit {commit[:12]}")
+
+    def test_file_name_with_the_value_of_a_message_is_not_printed(self):
+        value = "".join(random.Random(6).choices(string.ascii_letters + string.digits, k=40))
+        self.commit(f"{value}.txt", fake_token() + "\n", f'Set api_key = "{value}"')
+        result = self.scan()
+        self.assertFalse(value in result.stdout + result.stderr, "the scan printed a value")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("generic-api-key: the message of commit", result.stdout)
+
+    def test_no_value_is_written_to_disk(self):
+        # Stands in for gitleaks: runs the real one, then looks for the value in new files before
+        # the scan can remove them.
+        folder = self.repo.parent
+        (folder / "bin").mkdir()
+        (folder / "tmp").mkdir()
+        wrapper = folder / "bin" / "gitleaks"
+        wrapper.write_text(f"""#!{sys.executable}
+import pathlib, subprocess, sys
+code = subprocess.run([{shutil.which("gitleaks")!r}, *sys.argv[1:]]).returncode
+folder = pathlib.Path({str(folder)!r})
+with open(folder / "calls", "a") as calls:
+    calls.write("call\\n")
+reports = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--report-path=")]
+for path in [*(folder / "tmp").rglob("*"), *map(pathlib.Path, reports)]:
+    if path.is_file() and (folder / "value").read_bytes() in path.read_bytes():
+        (folder / "leaked").touch()
+sys.exit(code)
+""", encoding="utf-8")
+        wrapper.chmod(0o700)
+        (folder / "value").write_text(fake_token(2), encoding="utf-8")
+        # One commit with a finding in a file and another value in its message.
+        self.commit("a.txt", fake_token(1) + "\n", f"Use {fake_token(2)}")
+        path = os.pathsep.join([str(folder / "bin"), os.environ["PATH"]])
+        result = self.scan(env=dict(os.environ, PATH=path, TMPDIR=str(folder / "tmp")))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue((folder / "calls").exists(), "the stand-in did not run")
+        self.assertFalse((folder / "leaked").exists(), "a report on disk held a value")
 
     def test_inline_comment_cannot_allow_a_secret(self):
         self.commit("a.txt", fake_token() + " # gitleaks" + ":allow\n")
