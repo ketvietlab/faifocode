@@ -2344,13 +2344,34 @@ class TeamLeaderCheckoutTest final : public QObject {
             QCOMPARE(notices.size(), 0);
         }
 
+        // The fetch behind that turn waited for the same repository and takes it next.
+        if (sameRepository)
+            steered.hold("fetch");
         steered.release("worktree-add");
         QTRY_COMPARE_WITH_TIMEOUT(executionOf(fixture, leaderOf(second)).contextRevision, 2, 20000);
-        const auto next = turn(fixture, leader, 2);
-        QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
+        if (sameRepository)
+            QTRY_VERIFY(steered.started("fetch"));
+        // A turn that finds it taken runs on the checkout as it is too, and one of the next
+        // turns updates it.
+        int turns = 2;
+        do {
+            const auto next = turn(fixture, leader, 2);
+            QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
+            ++turns;
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), turns, 20000);
+            if (ref(checkout, "HEAD") == ref(publisher, "HEAD"))
+                break;
+            const auto kept = fixture.payloads(leader, "conversation.checkout_blocked");
+            const QString reason =
+                kept.isEmpty() ? QString{} : kept.last().value("reason").toString();
+            qInfo() << "turn" << turns << "kept the checkout:" << reason;
+            QVERIFY(sameRepository);
+            QVERIFY(reason.contains("Another Git command"));
+            steered.release("fetch");
+        } while (turns < 8);
+        QCOMPARE(turns > 3, sameRepository);
         QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
         QCOMPARE(fixture.count(leader, "conversation.checkout_ready"), sameRepository ? 1 : 0);
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 3, 20000);
         QVERIFY(!steered.overlapped());
 #endif
     }
