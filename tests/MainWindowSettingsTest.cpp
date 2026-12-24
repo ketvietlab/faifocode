@@ -1457,7 +1457,7 @@ void MainWindowSettingsTest::theSidebarSaysWhereAStoreInstallStands() {
     updater.report(true);
     QCOMPARE(pill->text(), QStringLiteral("Installing update"));
     updater.reportOverdue(QStringLiteral("Windows has not answered about the update."));
-    QCOMPARE(pill->text(), QStringLiteral("Update not answering"));
+    QCOMPARE(pill->text(), QStringLiteral("Update stalled"));
     QCOMPARE(pill->toolTip(), QStringLiteral("Windows has not answered about the update."));
     updater.report(false, QStringLiteral("1 agent turn is running."));
     QCOMPARE(pill->text(), QStringLiteral("Update waiting"));

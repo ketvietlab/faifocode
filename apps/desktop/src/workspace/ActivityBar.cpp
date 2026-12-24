@@ -490,9 +490,9 @@ void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded
         break;
     case UpdateState::Installing:
         // A reason here means Windows has not answered in time.
-        title = reason.isEmpty() ? tr("Installing update") : tr("Update not answering");
+        title = reason.isEmpty() ? tr("Installing update") : tr("Update stalled");
         detail = reason.isEmpty() ? tr("FaifoCode %1 · Reopens when done").arg(version)
-                                  : tr("Close FaifoCode; it reopens");
+                                  : tr("Safe to close");
         break;
     case UpdateState::Waiting:
         title = tr("Update waiting");
