@@ -17,7 +17,7 @@ const QByteArray token("local-test-token-with-at-least-32-bytes");
 
 struct Engine final {
     explicit Engine(Fixture& fixture)
-        : server(fixture.host.get(), fixture.directory.filePath("update.sock"), token) {}
+        : server(fixture.host.get(), fixture.directory.filePath("u.sock"), token) {}
     LocalIpcServer server;
     daemon_wire::WireClient client;
     int sent{0};
