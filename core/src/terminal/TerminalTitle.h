@@ -40,6 +40,7 @@ struct TerminalTitleSource final {
     int columns{0};
     int rows{0};
     std::optional<int> exitCode; // Set once the shell has ended.
+    bool ended{false};           // It ended and nobody can say how, on another machine.
 };
 
 // Text that is safe to draw: spaces in place of control characters and line breaks, and none of the

@@ -167,6 +167,36 @@ class DaemonClientReconnectTest final : public QObject {
         QVERIFY(callAnswered(client));
     }
 
+    // The call connects at once, before the client is done with the old connection. The
+    // daemon.hello of the new one must not be dropped with the calls of the old one.
+    void aCallMadeWhenToldOfALostConnectionIsAnswered() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+        int lost = 0;
+        bool answered = false;
+        connect(&client, &faifocode::remote::DaemonClient::readyChanged, this,
+                [&](const bool ready) {
+                    if (ready || ++lost > 1)
+                        return;
+                    client.call(QStringLiteral("remote.status"), {}, {}, -1,
+                                [&answered](const QJsonObject& payload, const QString& error) {
+                                    answered = error.isEmpty() &&
+                                               payload.value(QStringLiteral("answered")).toBool();
+                                });
+                });
+        daemon.current->disconnectFromServer();
+        QTRY_VERIFY_WITH_TIMEOUT(answered, 10'000);
+        QVERIFY(client.isReady());
+        QCOMPARE(lost, 1);
+    }
+
     // The machine holds a Git command that has to wait only for as long as the client listens.
     void aGitCommandNamesTheTimeLeftForItsAnswer() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-git-time-XXXXXX");

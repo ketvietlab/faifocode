@@ -55,6 +55,7 @@ void finish(TerminalTab* pane, const std::optional<int> exitCode, const int seco
     command.commandIsExact = true;
     command.exitCode = exitCode;
     command.finishedAt = QDateTime::currentDateTimeUtc();
+    command.finishedAtIsExact = true;
     command.startedAt = command.finishedAt.addSecs(-seconds);
     emit pane->commandFinished(command);
 }
@@ -172,6 +173,7 @@ class TerminalAttentionTest final : public QObject {
         TerminalCommand command;
         command.exitCode = 1;
         command.finishedAt = QDateTime::currentDateTimeUtc();
+        command.finishedAtIsExact = true;
         emit first->commandFinished(command);
         command.startedAt = std::exchange(command.finishedAt, {}).addSecs(-60);
         emit first->commandFinished(command);

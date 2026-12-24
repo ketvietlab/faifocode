@@ -10,6 +10,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <memory>
+
 namespace faifocode {
 
 class TerminalView;
@@ -21,7 +23,8 @@ class TerminalTab final : public QWidget {
 
   public:
     explicit TerminalTab(const QString& workingDirectory, const QString& commandPath = {},
-                         QWidget* parent = nullptr);
+                         QWidget* parent = nullptr, std::unique_ptr<PtyBackend> backend = {});
+    // Detaches (PtyBackend::detach). Closing the tab calls stop() first, which ends the shell.
     ~TerminalTab() override;
 
     [[nodiscard]] QString workingDirectory() const;
@@ -38,6 +41,8 @@ class TerminalTab final : public QWidget {
     [[nodiscard]] TerminalView* view() const noexcept;
 
     void start();
+    // Whether start() was called, whatever became of the shell.
+    [[nodiscard]] bool hasStarted() const noexcept { return started_; }
     void setDirectoryBeforeStart(const QString& path);
     // Shows saved text above `divider` and the new shell's first prompt (Resume, #613).
     void setTextBeforeStart(TerminalText text, const QString& divider);

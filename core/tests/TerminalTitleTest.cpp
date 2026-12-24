@@ -116,6 +116,12 @@ class TerminalTitleTest final : public QObject {
                                source),
                  QStringLiteral("API server — Exited (1)"));
     }
+
+    void aShellThatEndedUnseenIsShownToo() {
+        TerminalTitleSource source = running(QStringLiteral("npm run dev"));
+        source.ended = true;
+        QCOMPARE(terminalTitle({}, source), QStringLiteral("Ended"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TerminalTitleTest)

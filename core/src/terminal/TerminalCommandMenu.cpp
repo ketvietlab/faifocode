@@ -41,6 +41,8 @@ void addTerminalCommandActions(QMenu* menu, TerminalView& view, const TerminalCo
         rerun += QStringLiteral(" (Still Running)");
     else if (view.commandIsRunning())
         rerun += QStringLiteral(" (Pane Is Busy)");
+    else if (view.awaitsConnection())
+        rerun += QStringLiteral(" (Not Connected)");
     add(rerun, "terminalRerunCommand", [](TerminalView& v, const quint64 id) {
         v.rerunCommand(id);
     })->setEnabled(view.canRerunCommand(command));

@@ -19,6 +19,7 @@ TerminalCommand finished(const QString& text, const std::optional<int> exitCode,
     command.commandIsExact = true;
     command.exitCode = exitCode;
     command.finishedAt = QDateTime::currentDateTimeUtc();
+    command.finishedAtIsExact = true;
     command.startedAt = command.finishedAt.addSecs(-seconds);
     return command;
 }
@@ -79,6 +80,13 @@ class CommandNoticeTest final : public QObject {
     void aClockThatWentBackIsNoDuration() {
         QCOMPARE(commandMilliseconds(finished({}, 0, -60)), 0);
         QCOMPARE(commandMilliseconds(TerminalCommand{}), 0);
+    }
+
+    void theTimeItWasReadIsNoDuration() {
+        TerminalCommand command = finished(QStringLiteral("make"), 0, 72);
+        QCOMPARE(commandMilliseconds(command), 72000);
+        command.finishedAtIsExact = false;
+        QCOMPARE(commandMilliseconds(command), 0);
     }
 
     void settingsKeepValidValuesAndReplaceOthers() {
