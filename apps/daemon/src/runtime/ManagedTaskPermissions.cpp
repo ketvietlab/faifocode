@@ -1,5 +1,5 @@
-#include "cloud/CloudEventProjection.h"
 #include "runtime/ApprovalBroker.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/BackgroundTaskSummary.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
@@ -57,36 +57,10 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     const auto route =
         "managed-task-permission:" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     permissions_.insert(route, {id, {}});
-    auto preview = execution.value("shell_command").toString();
-    if (github)
-        preview =
-            QStringLiteral("Read GitHub status for %1/%2.")
-                .arg(execution.value("host").toString(), execution.value("repository").toString());
-    if (preview.isEmpty())
-        preview = QString::fromUtf8(
-            QJsonDocument(execution.value("argv").toArray()).toJson(QJsonDocument::Compact));
-    const auto environment = execution.value("env_delta").toObject();
-    for (auto it = environment.begin(); it != environment.end(); ++it) {
-        const auto value = it.value().toString();
-        if (value.size() >= 4)
-            preview.replace(value, "[redacted]");
-    }
-    QJsonObject details{{"task_id", id},
-                        {"title", task.value("title")},
-                        {"cwd", execution.value("cwd")},
-                        {"command", sanitizeCloudText(preview).left(4096)},
-                        {"background_task", true}};
-    if (setupQuestion) {
-        // The commands, not the script around them.
-        details.insert("command",
-                       sanitizeCloudText(
-                           recorded.value("worktree_setup").toObject().value("commands").toString())
-                           .left(4096));
-        details.insert("reason", "This worktree changed before its approved setup could start. "
-                                 "Allow the setup to run on the changed files?");
-    }
-    const auto approval = host_->approvals_->request(owner.sessionId, owner.generation, route,
-                                                     "approval", details, 0, true);
+    const auto question = managedTaskQuestion(task, execution, setupQuestion);
+    const auto approval =
+        host_->approvals_->request(owner.sessionId, owner.generation, route, "approval",
+                                   question.outgoing, 0, true, question.local);
     if (permissions_.contains(route))
         permissions_[route].second = approval;
 }

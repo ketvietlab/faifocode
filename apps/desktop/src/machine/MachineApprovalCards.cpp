@@ -1,14 +1,20 @@
 #include "machine/MachineApprovalCards.h"
 
+#include "FaifoButton.h"
+#include "FaifoQuestionCard.h"
+#include "machine/MachineApprovalCard.h"
 #include "machine/MachineConversationSession.h"
 
 #include <QButtonGroup>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 #include <memory>
@@ -17,13 +23,15 @@ namespace faifocode {
 
 namespace {
 
-QString describe(const QJsonObject& request) {
-    for (const char* key : {"title", "command", "reason", "message", "description"}) {
-        const QString text = request.value(QLatin1String(key)).toString();
-        if (!text.isEmpty())
-            return text;
-    }
-    return QObject::tr("The agent is waiting for your approval.");
+constexpr int minimumCardsHeight = 160;
+
+// What the agent wrote is not markup.
+QLabel* textLabel(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(true);
+    label->setText(text);
+    return label;
 }
 
 QFrame* cardFrame(QWidget* parent, const QString& objectName) {
@@ -39,7 +47,47 @@ QFrame* cardFrame(QWidget* parent, const QString& objectName) {
 MachineApprovalCards::MachineApprovalCards(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    scroll_ = new QScrollArea(this);
+    scroll_->setObjectName(QStringLiteral("machineApprovalScroll"));
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setWidgetResizable(true);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll_->viewport()->setAutoFillBackground(false);
+    content_ = new QWidget;
+    content_->setAutoFillBackground(false);
+    auto* cards = new QVBoxLayout(content_);
+    cards->setContentsMargins(0, 0, 0, 0);
+    scroll_->setWidget(content_);
+    content_->setAutoFillBackground(false); // setWidget() turned it on
+    layout->addWidget(scroll_);
+    content_->installEventFilter(this);
+    if (parent != nullptr)
+        parent->installEventFilter(this);
     hide();
+}
+
+// A long command takes at most half of the conversation, and the rest of it scrolls. The buttons
+// are at its end, after everything there is to read.
+void MachineApprovalCards::fitHeight() {
+    const auto* cards = content_->layout();
+    const int width = scroll_->viewport()->width();
+    const int wanted =
+        cards->hasHeightForWidth() ? cards->totalHeightForWidth(width) : cards->sizeHint().height();
+    const int available = parentWidget() != nullptr ? parentWidget()->height() / 2 : wanted;
+    setFixedHeight(qMin(wanted, qMax(available, minimumCardsHeight)));
+}
+
+bool MachineApprovalCards::eventFilter(QObject* watched, QEvent* event) {
+    if ((watched == content_ && event->type() == QEvent::LayoutRequest) ||
+        (watched == parentWidget() && event->type() == QEvent::Resize))
+        fitHeight();
+    return QWidget::eventFilter(watched, event);
+}
+
+void MachineApprovalCards::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (event->size().width() != event->oldSize().width())
+        fitHeight();
 }
 
 void MachineApprovalCards::setSession(MachineConversationSession* session) {
@@ -48,7 +96,7 @@ void MachineApprovalCards::setSession(MachineConversationSession* session) {
 }
 
 void MachineApprovalCards::refresh() {
-    auto* cards = layout();
+    auto* cards = content_->layout();
     while (QLayoutItem* item = cards->takeAt(0)) {
         delete item->widget();
         delete item;
@@ -63,44 +111,46 @@ void MachineApprovalCards::refresh() {
                              ? createQuestionCard(request, canAct)
                              : createCard(request, canAct));
     show();
+    fitHeight();
 }
 
 QWidget* MachineApprovalCards::createCard(const QJsonObject& request, const bool canAct) {
-    auto* card = cardFrame(this, QStringLiteral("machineApprovalCard"));
+    auto* card = createMachineApprovalCard(request, content_);
+    card->setObjectName(QStringLiteral("machineApprovalCard"));
     const QString id = request.value(QLatin1String("approval_id")).toString();
     const bool expired = request.value(QLatin1String("expired")).toBool();
     card->setProperty("approvalId", id);
     card->setProperty("expired", expired);
-    auto* layout = qobject_cast<QVBoxLayout*>(card->layout());
-    layout->addWidget(new QLabel(describe(request), card));
     if (expired) {
-        layout->addWidget(
-            new QLabel(tr("Expired: %1").arg(request.value("expired_reason").toString()), card));
+        card->body()->addWidget(
+            textLabel(tr("Expired: %1").arg(request.value("expired_reason").toString()), card));
         return card;
     }
-    auto* buttons = new QHBoxLayout;
-    auto* accept = new QPushButton(tr("Approve"), card);
+    // As This Mac's card: Allow once on the right, first in the tab order.
+    auto* accept = new faifo::Button(tr("Allow once"), faifo::ButtonVariant::Primary, card);
     accept->setObjectName(QStringLiteral("machineApprove"));
-    auto* decline = new QPushButton(tr("Decline"), card);
+    auto* decline = new faifo::Button(tr("Deny"), faifo::ButtonVariant::GhostDanger, card);
     decline->setObjectName(QStringLiteral("machineDecline"));
+    card->footer()->addStretch(1);
+    card->footer()->addWidget(decline);
+    card->footer()->addWidget(accept);
+    QWidget::setTabOrder(accept, decline);
     for (auto* button : {accept, decline}) {
+        button->setControlSize(faifo::ControlSize::Small);
         button->setEnabled(canAct);
         if (!canAct)
             button->setToolTip(session_->blockedReason());
-        buttons->addWidget(button);
     }
-    buttons->addStretch(1);
-    layout->addLayout(buttons);
     MachineConversationSession* session = session_;
-    connect(accept, &QPushButton::clicked, session,
+    connect(accept, &QAbstractButton::clicked, session,
             [session, id] { session->resolveApproval(id, true); });
-    connect(decline, &QPushButton::clicked, session,
+    connect(decline, &QAbstractButton::clicked, session,
             [session, id] { session->resolveApproval(id, false); });
     return card;
 }
 
 QWidget* MachineApprovalCards::createQuestionCard(const QJsonObject& request, const bool canAct) {
-    auto* card = cardFrame(this, QStringLiteral("machineQuestionCard"));
+    auto* card = cardFrame(content_, QStringLiteral("machineQuestionCard"));
     const QString id = request.value(QLatin1String("approval_id")).toString();
     const bool expired = request.value(QLatin1String("expired")).toBool();
     card->setProperty("approvalId", id);
@@ -108,7 +158,7 @@ QWidget* MachineApprovalCards::createQuestionCard(const QJsonObject& request, co
     auto* layout = qobject_cast<QVBoxLayout*>(card->layout());
     const QJsonArray questions = request.value(QLatin1String("questions")).toArray();
     if (questions.isEmpty())
-        layout->addWidget(new QLabel(describe(request), card));
+        layout->addWidget(textLabel(tr("The agent is waiting for your answer."), card));
     // Every question gets an answer row; the daemon refuses a request answered in part.
     struct Answer {
         QJsonObject question;
@@ -121,7 +171,7 @@ QWidget* MachineApprovalCards::createQuestionCard(const QJsonObject& request, co
         const QString header = answer.question.value(QLatin1String("header")).toString();
         const QString prompt = answer.question.value(QLatin1String("prompt")).toString();
         layout->addWidget(
-            new QLabel(header.isEmpty() ? prompt : header + QStringLiteral(": ") + prompt, card));
+            textLabel(header.isEmpty() ? prompt : header + QStringLiteral(": ") + prompt, card));
         if (expired)
             continue;
         auto* row = new QHBoxLayout;
@@ -155,7 +205,7 @@ QWidget* MachineApprovalCards::createQuestionCard(const QJsonObject& request, co
     }
     if (expired) {
         layout->addWidget(
-            new QLabel(tr("Expired: %1").arg(request.value("expired_reason").toString()), card));
+            textLabel(tr("Expired: %1").arg(request.value("expired_reason").toString()), card));
         return card;
     }
     auto* submit = new QPushButton(tr("Answer"), card);

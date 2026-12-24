@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -175,13 +177,74 @@ QString sanitizeCloudUrl(const QString& value) {
     return url.toString(QUrl::FullyEncoded | QUrl::RemoveQuery | QUrl::RemoveFragment);
 }
 
-QString sanitizeCloudText(QString value) {
-    value.removeIf([](QChar character) { return character.category() == QChar::Other_Control; });
+namespace {
+
+// Appends `replacement` for the `original` characters at `start`; what both begin with is still
+// the source's own text.
+void appendReplaced(QString& written, QList<qsizetype>* origins, const QStringView original,
+                    const qsizetype start, const QString& replacement) {
+    written += replacement;
+    if (origins == nullptr)
+        return;
+    const auto common =
+        std::mismatch(original.begin(), original.end(), replacement.begin(), replacement.end())
+            .first -
+        original.begin();
+    for (qsizetype index = 0; index < replacement.size(); ++index)
+        origins->append(index < common ? start + index : -1);
+}
+
+// Replaces one capture of every match. `origins` holds, for each character of `value`, its index
+// in the text the caller started from, and follows the change.
+template <typename Replacement>
+QString replaceCapture(const QString& value, const QRegularExpression& expression,
+                       const int capture, QList<qsizetype>* origins, Replacement replacement) {
+    QString written;
+    QList<qsizetype> writtenOrigins;
+    qsizetype copied = 0;
+    const auto copyUntil = [&](const qsizetype end) {
+        written += QStringView(value).sliced(copied, end - copied);
+        for (qsizetype index = copied; origins != nullptr && index < end; ++index)
+            writtenOrigins.append(index);
+        copied = end;
+    };
+    auto matches = expression.globalMatch(value);
+    if (!matches.hasNext())
+        return value;
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        copyUntil(match.capturedStart(capture));
+        appendReplaced(written, origins != nullptr ? &writtenOrigins : nullptr,
+                       match.capturedView(capture), match.capturedStart(capture),
+                       replacement(match.captured(capture)));
+        copied = match.capturedEnd(capture);
+    }
+    copyUntil(value.size());
+    if (origins != nullptr) {
+        for (auto& index : writtenOrigins)
+            if (index >= 0)
+                index = origins->at(index);
+        *origins = std::move(writtenOrigins);
+    }
+    return written;
+}
+
+QString sanitizedText(const QString& source, QList<qsizetype>* origins) {
+    QString value;
+    value.reserve(source.size());
+    for (qsizetype index = 0; index < source.size(); ++index) {
+        if (source.at(index).category() == QChar::Other_Control)
+            continue;
+        value += source.at(index);
+        if (origins != nullptr)
+            origins->append(index);
+    }
     static const QRegularExpression whitespace(QStringLiteral("\\s"));
+    static const QRegularExpression everything(QStringLiteral("(?s)\\A(.+)\\z"));
     const QUrl possibleUrl(value);
     if (possibleUrl.isValid() && !possibleUrl.scheme().isEmpty() &&
         value.contains(QStringLiteral("://")) && !value.contains(whitespace))
-        return sanitizeCloudUrl(value);
+        return replaceCapture(value, everything, 1, origins, sanitizeCloudUrl);
     // Same redactions as the desktop TranscriptSanitizer::text.
     static const QRegularExpression assignment(QStringLiteral(
         R"((?i)\b(token|password|passwd|secret|api[_-]?key|authorization|cookie)=([^\s&]+))"));
@@ -189,24 +252,48 @@ QString sanitizeCloudText(QString value) {
         R"((?i)(--(?:token|password|secret|api[_-]?key|authorization)\s+)([^\s]+))"));
     static const QRegularExpression bearer(
         QStringLiteral(R"((?i)(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~+\-/=]+))"));
-    value.replace(assignment, QStringLiteral("\\1=[redacted]"));
-    value.replace(option, QStringLiteral("\\1[redacted]"));
-    value.replace(bearer, QStringLiteral("\\1[redacted]"));
+    const auto redacted = [](const QString&) { return QStringLiteral("[redacted]"); };
+    value = replaceCapture(value, assignment, 2, origins, redacted);
+    value = replaceCapture(value, option, 2, origins, redacted);
+    value = replaceCapture(value, bearer, 2, origins, redacted);
     // The scheme is the run of scheme characters before "://", from its first letter. Matching
     // starts only where such a run starts and never backtracks into it, so a long run without
     // "://" costs linear time even when PCRE2 has no JIT (a hardened-runtime process).
     static const QRegularExpression embeddedUrl(
         QStringLiteral(R"((?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://[^\s"'<>]++))"));
-    qsizetype offset = 0;
-    while (true) {
-        const auto match = embeddedUrl.match(value, offset);
-        if (!match.hasMatch())
-            break;
-        const QString safe = sanitizeCloudUrl(match.captured(1));
-        value.replace(match.capturedStart(1), match.capturedLength(1), safe);
-        offset = match.capturedStart(1) + safe.size();
+    return replaceCapture(value, embeddedUrl, 1, origins, sanitizeCloudUrl);
+}
+
+} // namespace
+
+QString sanitizeCloudText(QString value) { return sanitizedText(value, nullptr); }
+
+RedactedText redactCloudText(const QString& value) {
+    QList<qsizetype> origins;
+    const QString sanitized = sanitizedText(value, &origins);
+    RedactedText result;
+    result.text.reserve(value.size());
+    qsizetype next = 0;
+    // The source between two shown characters: control characters go back where they were, except
+    // inside a part that was taken out.
+    const auto restoreUntil = [&](const qsizetype end) {
+        qsizetype controls = end;
+        while (controls > next && value.at(controls - 1).category() == QChar::Other_Control)
+            --controls;
+        if (controls > next)
+            result.hidden = true;
+        result.text += QStringView(value).sliced(controls, end - controls);
+    };
+    for (qsizetype index = 0; index < sanitized.size(); ++index) {
+        const qsizetype origin = origins.at(index);
+        if (origin >= 0) {
+            restoreUntil(origin);
+            next = origin + 1;
+        }
+        result.text += sanitized.at(index);
     }
-    return value;
+    restoreUntil(value.size());
+    return result;
 }
 
 QString cloudArgumentSummary(const QJsonObject& arguments) {

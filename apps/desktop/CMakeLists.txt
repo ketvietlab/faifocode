@@ -9,6 +9,8 @@ endif()
 add_library(faifocode_desktop_support STATIC
     src/machine/MachineAttachmentPanel.cpp
     src/machine/MachineAttachmentPanel.h
+    src/machine/MachineApprovalCard.cpp
+    src/machine/MachineApprovalCard.h
     src/machine/MachineApprovalCards.cpp
     src/machine/MachineApprovalCards.h
     src/machine/MachineCatalog.cpp
