@@ -120,9 +120,9 @@ Two checks keep the repository's own filters, because the answer would be wrong 
 other programs stay off:
 
 - **Is a worktree clean?** (`KeptForCleanCheck`) Before FaifoCode reuses, hands to review, switches
-  or removes a worktree, it asks Git whether anything is uncommitted. Without the filters, a fresh
-  worktree would count as changed. This check also counts uncommitted work inside submodules, so
-  the filters of a submodule can run as well.
+  or removes a worktree, or removes a folder a finished task used, it asks Git whether anything is
+  uncommitted. Without the filters, a fresh checkout would count as changed. This check also counts
+  uncommitted work inside submodules, so the filters of a submodule can run as well.
 - **What does a reviewer get to see?** (`KeptForReviewSnapshot`) The snapshot of a worktree for an
   automatic review stores its files the way `git add` does. Without the filters it would write
   unfiltered contents into the repository. In a repository that encrypts files with a filter, the

@@ -2,9 +2,11 @@
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { removeStaleRuns } from "./browser-run.mjs";
 import { BrowserService } from "./browser-service.mjs";
 import { toApiError } from "./errors.mjs";
 import { parseOriginList } from "./origin-policy.mjs";
+import { shutdownWith } from "./shutdown.mjs";
 
 // JSON-RPC 2.0 error codes. The canonical string code travels in error.data.code.
 export function jsonRpcCode(apiCode) {
@@ -22,6 +24,9 @@ const service = new BrowserService({
     process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `faifocode-browser-rpc-${process.pid}`),
   allowedOrigins: parseOriginList(process.env.FAIFOCODE_BROWSER_ALLOWED_ORIGINS),
 });
+shutdownWith(() => service.close());
+// What servers that were killed could not remove themselves.
+removeStaleRuns().catch(() => {});
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const pending = new Set();
 

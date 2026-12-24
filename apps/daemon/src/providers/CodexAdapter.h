@@ -61,6 +61,10 @@ class CodexAdapter final : public ProviderAdapter {
     void stop() override;
     [[nodiscard]] bool supportsManagedMutations() const override { return true; }
     bool releaseSessionTransport(const QString& sessionId) override;
+    [[nodiscard]] QStringList
+    sessionsStandingIn(const std::function<bool(const QString&)>& within) const override;
+    void closeIdleTransport(const QString& sessionId,
+                            std::function<void(const QString&)> done) override;
 
     // Crash-restart backoff: 1 s doubling to 60 s, reset after a stable run.
     static constexpr int initialRestartDelayMs = 1000;
@@ -123,6 +127,7 @@ class CodexAdapter final : public ProviderAdapter {
         QString turnId;
         bool preparing{true};
         bool mutationExpected{false};
+        QString folder;
         QString stage{QStringLiteral("starting the Codex app-server")};
     };
     struct IsolatedRequest {

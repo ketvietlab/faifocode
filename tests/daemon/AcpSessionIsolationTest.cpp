@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include <algorithm>
+#include <optional>
 
 using namespace faifocode::daemon;
 namespace {
@@ -81,6 +82,7 @@ for line in sys.stdin:
             reply(msg['id'], {})
         else:
             sid='fixture-'+uuid.uuid4().hex
+            if epoch == 'ignores-sigterm': signal.signal(signal.SIGTERM, signal.SIG_IGN)
             save(); note('new'); reply(msg['id'], dict(sessionId=sid))
     elif method == 'session/prompt':
         text=params['prompt'][-1]['text'];history.append(text);save()
@@ -270,6 +272,76 @@ class AcpSessionIsolationTest final : public QObject {
                          interrupted = true;
                      });
         QTRY_VERIFY(interrupted);
+        adapter.stop();
+    }
+
+    // Before a worktree is removed: an idle process ends, also one that ignores SIGTERM, and the
+    // next turn loads the same session in a new one.
+    void anIdleProcessIsClosedAndItsSessionContinues_data() {
+        QTest::addColumn<QString>("epoch");
+        QTest::addColumn<bool>("turnWhileClosing");
+        QTest::newRow("idle") << "a1" << false;
+        QTest::newRow("ignores SIGTERM") << "ignores-sigterm" << false;
+        QTest::newRow("turn while closing") << "ignores-sigterm" << true;
+    }
+    void anIdleProcessIsClosedAndItsSessionContinues() {
+        QFETCH(QString, epoch);
+        QFETCH(bool, turnWhileClosing);
+        QTemporaryDir directory;
+        const auto path = directory.filePath(fixtureName("fixture"));
+        QVERIFY(writeFixture(path));
+        FixtureAdapter adapter(path);
+        QSignalSpy eventSpy(&adapter, &ProviderAdapter::canonicalEvent);
+        QString thread;
+        const auto turn = [&](const QString& turnEpoch, const QString& text) {
+            adapter.call("turn/start", start("A", directory.path(), turnEpoch, text, thread),
+                         [&](const QJsonObject& result, const QString& error) {
+                             QVERIFY2(error.isEmpty(), qPrintable(error));
+                             thread = result.value("thread").toObject().value("id").toString();
+                         });
+        };
+        const auto completed = [&] {
+            return std::count_if(eventSpy.begin(), eventSpy.end(),
+                                 [](const auto& event) { return event.at(1) == "turn.completed"; });
+        };
+        turn(epoch, "first");
+        QTRY_COMPARE(completed(), 1);
+        const auto here = [&](const QString& folder) { return folder == directory.path(); };
+        QCOMPARE(adapter.sessionsStandingIn(here), QStringList{"A"});
+        QVERIFY(adapter.sessionsStandingIn([](const QString&) { return false; }).isEmpty());
+
+        std::optional<QString> kept;
+        adapter.closeIdleTransport("A", [&](const QString& reason) { kept = reason; });
+        QVERIFY(!kept.has_value()); // The event loop is not held.
+        if (turnWhileClosing)
+            turn("a2", "second");
+        QTRY_VERIFY(kept.has_value());
+        QCOMPARE(*kept, QString());
+        if (!turnWhileClosing) {
+            QVERIFY(adapter.sessionsStandingIn(here).isEmpty());
+            turn("a2", "second");
+        }
+        QTRY_COMPARE(completed(), 2);
+        QVERIFY(hasHistory(directory.path(), "a2", 2));
+        adapter.stop();
+    }
+
+    void aRunningTurnKeepsItsProcess() {
+        QTemporaryDir directory;
+        const auto path = directory.filePath(fixtureName("fixture"));
+        QVERIFY(writeFixture(path));
+        FixtureAdapter adapter(path);
+        bool started = false;
+        adapter.call("turn/start", start("A", directory.path(), "a1", "hold"),
+                     [&](const QJsonObject&, const QString& error) {
+                         QVERIFY2(error.isEmpty(), qPrintable(error));
+                         started = true;
+                     });
+        QTRY_VERIFY(started);
+        QString kept;
+        adapter.closeIdleTransport("A", [&](const QString& reason) { kept = reason; });
+        QCOMPARE(kept, "is running or preparing a turn");
+        QVERIFY(adapter.ownsIsolatedSession("A"));
         adapter.stop();
     }
 

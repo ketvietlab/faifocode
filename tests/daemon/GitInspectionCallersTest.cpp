@@ -2,11 +2,13 @@
 // its filters on purpose (core/GitInspection.h): is a worktree clean, and what does a reviewer
 // get to see. Scripted fake providers only.
 #include "AgentTestFixture.h"
+#include "GitCommand.h"
 #include "LinkedWorktreeRemoval.h"
 #include "PlantedGit.h"
 #include "TestPaths.h"
 #include "agents/ReviewIntegrity.h"
 #include "runtime/ManagedTaskWorktree.h"
+#include "runtime/TaskPlaceContents.h"
 #include "runtime/TeamGit.h"
 #include "setup/SetupGit.h"
 
@@ -119,6 +121,10 @@ class GitInspectionCallersTest final : public QObject {
         const QString refusal = faifocode::git::linkedWorktreeRefusal(
             worktree, faifocode::git::IgnoredFiles::Keep, nothingRuns);
         QVERIFY2(!refusal.contains("uncommitted", Qt::CaseInsensitive), qPrintable(refusal));
+        const auto placeRefusal = [&] {
+            return task_places::repositoryRefusal(worktree, false, worktree, head);
+        };
+        QCOMPARE(placeRefusal(), QString());
         std::optional<review_integrity::Snapshot> before;
         review_integrity::capture(this, {.worktree = worktree},
                                   [&](const auto& snapshot) { before = snapshot; });
@@ -132,7 +138,30 @@ class GitInspectionCallersTest final : public QObject {
         QVERIFY(PlantedGit::write(worktree + "/edited.txt", "two\n"));
         QCOMPARE(team_git::hasUncommittedWork(worktree), std::optional<bool>(true));
         QVERIFY(!setup::untouchedSince(worktree, head));
+        QVERIFY(placeRefusal().contains("uncommitted"));
         QCOMPARE(blockedOnesThatRan(planted), QStringList());
+    }
+
+    void theCleanupsGitRunsNoProgramTheRepositoryNames_data() {
+        QTest::addColumn<QString>("kind");
+        for (const QString& kind : PlantedGit::kinds())
+            QTest::newRow(qPrintable(kind)) << kind;
+    }
+    void theCleanupsGitRunsNoProgramTheRepositoryNames() {
+        QFETCH(QString, kind);
+        PlantedGit planted;
+        const QString root = planted.path("harbor");
+        QVERIFY(PlantedGit::createRepository(root));
+        QVERIFY(PlantedGit::change(root));
+        QVERIFY(planted.plant(root, kind));
+        planted.forget();
+        QVERIFY(PlantedGit::touch(root, 2));
+
+        const auto status = faifocode::git::runGit(root, {"status", "--porcelain"});
+        const auto diff = faifocode::git::runGit(root, {"diff"});
+        QCOMPARE(planted.ran(), QStringList());
+        QVERIFY2(status.output.contains(" M edited.txt"), qPrintable(status.error));
+        QVERIFY2(diff.output.contains("+two"), qPrintable(diff.error));
     }
 
     void aFinishedJobsUntouchedWorktreeIsRemoved() {

@@ -57,6 +57,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_team_merge_tests
     faifocode_team_done_tests
     faifocode_team_storage_tests
+    faifocode_worktree_removal_host_tests
     faifocode_work_report_tests
     faifocode_awaiting_reply_tests
     faifocode_turn_review_tests
@@ -556,6 +557,11 @@ faifocode_add_daemon_test(faifocode_team_schedule_start_tests TeamScheduleStartT
 faifocode_add_daemon_test(faifocode_team_title_tests TeamTitleTest.cpp)
 faifocode_add_daemon_test(faifocode_team_reply_tests TeamReplyTest.cpp)
 faifocode_add_daemon_test(faifocode_team_stall_tests TeamStallTest.cpp)
+faifocode_add_daemon_test(faifocode_team_workplaces_tests TeamWorkplacesTest.cpp)
+# ADR 0140: a task's own folders, and what goes or stays after its merge.
+faifocode_add_daemon_test(faifocode_task_place_tests TaskPlaceTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_places_tests TeamTaskPlacesTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_places_host_tests TeamTaskPlacesHostTest.cpp)
 faifocode_add_daemon_test(faifocode_team_wait_tests TeamWaitTest.cpp)
 faifocode_add_daemon_test(faifocode_team_digest_actor_tests TeamDigestActorTest.cpp)
 # ADR 2026-12-21: the host's share of a leader's context, part by part.
@@ -595,6 +601,12 @@ faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlannin
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+# ADR 0140: the removal of a worktree against live provider processes and jobs.
+faifocode_add_daemon_test(faifocode_worktree_removal_host_tests WorktreeRemovalHostTest.cpp)
+add_dependencies(faifocode_worktree_removal_host_tests faifocode_job_executor)
+if(TARGET faifocode_task_command_fixture)
+    add_dependencies(faifocode_worktree_removal_host_tests faifocode_task_command_fixture)
+endif()
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.
 faifocode_add_daemon_test(faifocode_team_repository_tests TeamRepositoryTest.cpp)
 faifocode_add_daemon_test(faifocode_team_branch_name_tests TeamBranchNameTest.cpp)

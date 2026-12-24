@@ -1,7 +1,8 @@
 #include "LinkedWorktreeRemoval.h"
 
-#include "ProcessEnvironment.h"
-#include "core/GitInspection.h"
+#include "FolderMounts.h"
+#include "FolderProcesses.h"
+#include "GitCommand.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -10,64 +11,24 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QProcess>
-#include <QProcessEnvironment>
+#include <QThread>
 
+#include <algorithm>
 #include <optional>
-
-#ifdef Q_OS_UNIX
-#include <unistd.h>
-#endif
 
 namespace faifocode::git {
 namespace {
 
-struct GitAnswer {
-    QByteArray output;
-    QString error;
-    QByteArray stderrOutput{};
-    int exitCode = -1;
-};
-
-GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
-                 bool cLocale = false) {
-    QProcess process;
-    auto environment = tool_locations::processEnvironment();
-    for (const auto& key : environment.keys())
-        if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
-            environment.remove(key);
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    if (cLocale)
-        environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
-    process.setProcessEnvironment(environment);
-    process.setWorkingDirectory(directory);
-    process.start(QStringLiteral("git"),
-                  QStringList{QStringLiteral("--no-optional-locks"), QStringLiteral("-c"),
-                              QStringLiteral("core.fsmonitor=false")} +
-                      arguments);
-    if (!process.waitForFinished(timeoutMs)) {
-        process.kill();
-        process.waitForFinished(1000);
-        return {{}, QStringLiteral("Git could not start or did not answer in time.")};
-    }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const auto stderrOutput = process.readAllStandardError();
-        const auto error = QString::fromUtf8(stderrOutput).trimmed();
-        return {{},
-                error.isEmpty() ? QStringLiteral("Git failed.") : error,
-                stderrOutput,
-                process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1};
-    }
-    return {process.readAllStandardOutput(), {}};
-}
-
-QString processBlocker(const QString& path, const ProcessFolders& processes) {
-    if (!processes.readable)
+QString processBlocker(const FolderProcesses& found) {
+    if (!found.checked)
         return QStringLiteral("The processes using this worktree could not be checked.");
-    for (const auto& folder : processes.folders)
-        if (folder == path || folder.startsWith(path + QLatin1Char('/')))
-            return QStringLiteral("A process is using this worktree as its working directory.");
-    return {};
+    if (found.named.isEmpty())
+        return {};
+    return (found.named.size() == 1
+                ? QStringLiteral("A process is using this worktree as its working directory: %1.")
+                : QStringLiteral("Processes are using this worktree as their working directory: "
+                                 "%1."))
+        .arg(namedProcesses(found));
 }
 
 QString markerLine(const QString& path) {
@@ -233,8 +194,8 @@ QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnaps
     for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
         const auto& origin = fields.at(index);
         const auto& entry = fields.at(index + 1);
-        // runGit supplies this one override. It cannot affect the origin.
-        if (origin == "command line:" && entry == "core.fsmonitor\nfalse")
+        // Only runGit's own overrides: it passes on no GIT_* variable. None affects the origin.
+        if (origin == "command line:")
             continue;
         if (!origin.startsWith("file:"))
             return unavailable;
@@ -308,10 +269,8 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
     if (keepIgnored)
         statusArguments.append(QStringLiteral("--ignored=matching"));
     // `git worktree remove` compares with the repository's filters too.
-    const auto status = runGit(
-        path,
-        git_inspection::command(statusArguments, {}, git_inspection::Filters::KeptForCleanCheck),
-        timeoutMs);
+    const auto status =
+        runGit(path, statusArguments, timeoutMs, false, git_inspection::Filters::KeptForCleanCheck);
     if (!status.error.isEmpty())
         return QStringLiteral("The worktree could not be read: %1").arg(status.error);
     const auto entries = status.output.split('\0');
@@ -355,44 +314,15 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
     return {};
 }
 
-ProcessFolders processFolders() {
-    ProcessFolders result;
-#if defined(Q_OS_LINUX)
-    const QDir proc(QStringLiteral("/proc"));
-    if (!QFileInfo::exists(proc.filePath(QStringLiteral("self/cwd"))))
-        return result;
-    for (const auto& process : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (!process.front().isDigit())
-            continue;
-        const auto cwd = QFileInfo(proc.filePath(process + QStringLiteral("/cwd"))).symLinkTarget();
-        if (const auto folder = QFileInfo(cwd).canonicalFilePath();
-            !cwd.isEmpty() && !folder.isEmpty())
-            result.folders.append(folder);
-    }
-#elif defined(Q_OS_MACOS)
-    QProcess process;
-    process.start(QStringLiteral("/usr/sbin/lsof"),
-                  {QStringLiteral("-nP"), QStringLiteral("-a"), QStringLiteral("-u"),
-                   QString::number(::geteuid()), QStringLiteral("-d"), QStringLiteral("cwd"),
-                   QStringLiteral("-F0n")});
-    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit ||
-        process.exitCode() != 0)
-        return result;
-    for (const auto& field : process.readAllStandardOutput().split('\0'))
-        if (field.startsWith('n'))
-            if (const auto folder = QFileInfo(QFile::decodeName(field.mid(1))).canonicalFilePath();
-                !folder.isEmpty())
-                result.folders.append(folder);
-#endif
-    result.folders.removeDuplicates();
-    result.readable = true;
-    return result;
+QString linkedWorktreeProcesses(const QString& worktree) {
+    const auto found = processesIn(QFileInfo(worktree).canonicalFilePath(), processFolders());
+    return found.named.isEmpty() ? QString{} : namedProcesses(found);
 }
 
 QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored,
                               const ProcessFolders& processes) {
     const auto refusal = worktreeRefusal(path, ignored, {});
-    return refusal.isEmpty() ? processBlocker(path, processes) : refusal;
+    return refusal.isEmpty() ? processBlocker(processesIn(path, processes)) : refusal;
 }
 
 QString reconcileMissingLinkedWorktree(const QString& repository, const QString& worktree,
@@ -543,12 +473,21 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     }
     if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
         return QStringLiteral("The worktree changed since it was selected.");
-    if (const auto blocker = processBlocker(path, processFolders()); !blocker.isEmpty())
+    auto standing = processesIn(path, processFolders());
+    if (!standing.named.isEmpty()) {
+        // The helpers of a process that has just ended follow it within milliseconds.
+        QThread::msleep(300);
+        standing = processesIn(path, processFolders());
+    }
+    if (const auto blocker = processBlocker(standing); !blocker.isEmpty())
         return blocker;
     if (!originFiles.unchanged())
         return QStringLiteral("The verified repository origin changed during cleanup.");
     if (!headFiles.unchanged())
         return QStringLiteral("The worktree no longer retains the verified merged source head.");
+    // Git follows a mount and deletes what is in it, ignored files without a word.
+    if (const auto mounted = mountRefusal(path); !mounted.isEmpty())
+        return mounted;
     QStringList remove{QStringLiteral("worktree"), QStringLiteral("remove")};
     if (discard)
         remove << QStringLiteral("--force");
