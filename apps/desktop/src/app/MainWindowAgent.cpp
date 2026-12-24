@@ -816,8 +816,6 @@ void MainWindow::ensureAgentWorkspace() {
 }
 
 void MainWindow::createAgentWorktree() {
-    if (refuseOnMachine(tr("Creating a worktree")))
-        return;
     if (workspaceRoot_.isEmpty()) {
         QMessageBox::warning(this, QStringLiteral("Unable to create worktree"),
                              QStringLiteral("Open a Git repository first."));

@@ -37,6 +37,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMenu>
@@ -46,6 +47,7 @@
 #include <QQuickView>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -81,6 +83,8 @@ class ScriptedDaemon final : public QObject {
     int removals{0};
     // The commands it was sent.
     QStringList commands;
+    // What each git.worktree.add asked for; the new checkout is listed from then on.
+    QJsonArray addedWorktrees;
     // Closes every connection and takes no more, as an engine that stopped.
     void stop() {
         server_.close();
@@ -188,6 +192,17 @@ class ScriptedDaemon final : public QObject {
                 payload.insert("workspaces", workspaces);
                 if (!removedRepository.isEmpty())
                     payload.insert("removed_repositories", QJsonArray{removedRepository});
+            } else if (type == "git.branches") {
+                payload.insert("current", "main");
+                payload.insert("local", QJsonArray{"main"});
+                payload.insert("remote", QJsonArray{});
+            } else if (type == "git.worktree.add") {
+                const auto asked = envelope.value("payload").toObject();
+                addedWorktrees.append(asked);
+                const QString path = asked.value("path").toString() + "-added";
+                workspaces.append(QJsonObject{
+                    {"path", path}, {"repository_path", asked.value("path")}, {"available", true}});
+                payload.insert("path", path);
             } else if (type == "workspace.repository.preview") {
                 payload = {
                     {"ok", true},
@@ -1030,6 +1045,58 @@ class TeamSidebarWindowTest final : public QObject {
                 for (const QString path : {"/srv/shop", "/srv/shop-topic"})
                     daemon.workspaces.append(QJsonObject{
                         {"path", path}, {"repository_path", "/srv/shop"}, {"available", true}});
+            },
+            true);
+    }
+
+    // Add worktree asks the machine's daemon for the branches and the checkout. An engine
+    // without git.worktrees/1 is named as the reason, and is asked for neither.
+    void addingAWorktreeOnAMachineFollowsItsWorktreeFeature_data() {
+        QTest::addColumn<QStringList>("features");
+        QTest::addColumn<bool>("creates");
+        QTest::newRow("older engine") << QStringList{"git/1"} << false;
+        QTest::newRow("current engine") << QStringList{"git/1", "git.worktrees/1"} << true;
+    }
+
+    void addingAWorktreeOnAMachineFollowsItsWorktreeFeature() {
+        QFETCH(QStringList, features);
+        QFETCH(bool, creates);
+        withSidebarWindow(
+            [creates](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                QVERIFY(agent);
+                QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop"), 10000);
+                agent->requestAddWorktree();
+                const auto card = [&window] {
+                    return window.findChild<faifo::Dialog*>("agentWorktreeDialogCard");
+                };
+                if (!creates) {
+                    QCOMPARE(window.statusBar()->currentMessage(),
+                             QString("Creating a worktree: Update FaifoEngine on this machine."));
+                    QVERIFY(!card());
+                    QVERIFY(!daemon.commands.contains("git.branches"));
+                    QVERIFY(daemon.addedWorktrees.isEmpty());
+                    return;
+                }
+                QVERIFY(card() && card()->isOpen());
+                auto* name = card()->findChild<QLineEdit*>("worktreeBranchName");
+                auto* confirm = card()->findChild<QAbstractButton*>("worktreeDialogConfirm");
+                QVERIFY(name && confirm);
+                name->setText("feature/cart");
+                QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), 10000);
+                confirm->click();
+                QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop-added"), 10000);
+                QCOMPARE(daemon.addedWorktrees.size(), 1);
+                const auto asked = daemon.addedWorktrees.first().toObject();
+                QCOMPARE(asked.value("path").toString(), QString("/srv/shop"));
+                QCOMPARE(asked.value("branch").toString(), QString("feature/cart"));
+                QCOMPARE(asked.value("base").toString(), QString("refs/heads/main"));
+            },
+            false,
+            [features](ScriptedDaemon& daemon, const QString&) {
+                daemon.features = features;
+                daemon.workspaces = {QJsonObject{
+                    {"path", "/srv/shop"}, {"repository_path", "/srv/shop"}, {"available", true}}};
             },
             true);
     }
