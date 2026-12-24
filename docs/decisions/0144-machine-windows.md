@@ -117,9 +117,9 @@ never hidden, and it never reads This Mac.
    - **Consumers.** The Explorer, `Document`, Quick Open, Search and the image
      view move onto the interface.
    - **Boundary.** `core/` gains no edition check (`AGENTS.md`).
-4. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
-   operations and decision. Until then the Terminal is disabled in a machine
-   window.
+4. **Terminal.** A pseudo-terminal on the host has its own daemon operations
+   (`pty/1`). On a daemon without them the window says to update FaifoEngine and
+   never opens a shell of This Mac instead.
    Decided in [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md).
 
 5. **Schedules and Pull requests.**

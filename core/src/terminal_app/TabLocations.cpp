@@ -115,6 +115,14 @@ void TabLocations::setTitleChosen(QWidget* page, const bool chosen) {
     update(tabs_->indexOf(page));
 }
 
+void TabLocations::setNotice(QWidget* page, const QString& notice) {
+    Tab& tab = tabFor(page);
+    if (tab.notice == notice)
+        return;
+    tab.notice = notice;
+    updateAccessibleName(tabs_->indexOf(page), tab);
+}
+
 QString TabLocations::directory(const QWidget* page) const {
     return panes_.value(known_.value(page).pane).facts.directory;
 }
@@ -169,8 +177,14 @@ void TabLocations::update(const int index) {
     tabs_->setTabText(index, label.text);
     tabs_->setTabToolTip(index, label.toolTip);
     tabs_->setTabIcon(index, label.dirty ? faifo::Icons::icon(QStringLiteral("dot")) : QIcon());
-    tabs_->tabBar()->setAccessibleTabName(index, label.accessibleName);
+    updateAccessibleName(index, *tab);
     emit labelChanged(page);
+}
+
+void TabLocations::updateAccessibleName(const int index, const Tab& tab) {
+    const QString& name = tab.label.accessibleName;
+    tabs_->tabBar()->setAccessibleTabName(
+        index, tab.notice.isEmpty() ? name : QStringLiteral("%1. %2").arg(name, tab.notice));
 }
 
 } // namespace faifocode

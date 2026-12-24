@@ -7,6 +7,8 @@
 #include <QPointer>
 #include <QString>
 
+#include <functional>
+
 namespace faifocode {
 
 class SecureKeyboardEntry;
@@ -29,6 +31,9 @@ class TerminalWindows final : public QObject {
     void openPath(const QString& path);
     // Opens the group's windows beside those that are open. False when there is no such group.
     bool openGroup(const QString& id);
+    // The same for any arrangement. `prepare` gets each window before its shells start.
+    using Prepare = std::function<void(TerminalWindow* window, const TerminalWindowLayout& saved)>;
+    void openArrangement(const TerminalArrangement& arrangement, const Prepare& prepare = {});
     // The app has started: opens the group chosen for that, or else a new window. Started to open
     // a file or folder, the app already has a window and shows only that.
     void openAtLaunch();
@@ -36,6 +41,10 @@ class TerminalWindows final : public QObject {
     // Those that are open, in the order they were opened.
     [[nodiscard]] QList<TerminalWindow*> windows() const;
     [[nodiscard]] TerminalArrangement arrangement() const;
+
+  signals:
+    // Also for each window of a group. It may not be visible yet.
+    void opened(faifocode::TerminalWindow* window);
 
   private:
     void add(TerminalWindow* window);

@@ -94,7 +94,10 @@ WorkspaceFileSystem::ReadResult MachineFileSystem::read(const QString& path) {
     if (hasParts())
         return readParts(path);
     QString error;
+    const QPointer<MachineFileSystem> self(this);
     const auto reply = request(QStringLiteral("fs.read"), {{"path", path}}, &error);
+    if (!self)
+        return {false, error, {}, {}};
     if (reply.value("error_code") == "too_large")
         error = tooLarge();
     if (!error.isEmpty())
@@ -138,10 +141,11 @@ WorkspaceFileSystem::ReadResult MachineFileSystem::readParts(const QString& path
     elapsed.start();
     QByteArray bytes;
     QJsonObject part{{"path", path}, {"offset", 0}};
+    const QPointer<MachineFileSystem> self(this);
     for (;;) {
         QString error;
         const auto reply = request(QStringLiteral("fs.read_part"), part, &error);
-        if (!error.isEmpty())
+        if (!self || !error.isEmpty())
             return {false, error, {}, {}};
         const auto received =
             QByteArray::fromBase64(reply.value("content_base64").toString().toLatin1());
@@ -244,6 +248,8 @@ QJsonObject MachineFileSystem::request(const QString& type, const QJsonObject& p
         QString error;
         QPointer<QEventLoop> loop;
     };
+    // The window may close while this waits, and these files go with it.
+    const QString machineName = machineName_;
     const auto wait = std::make_shared<Wait>();
     call_(type, payload, [wait](const QJsonObject& reply, const QString& failure) {
         wait->done = true;
@@ -258,10 +264,11 @@ QJsonObject MachineFileSystem::request(const QString& type, const QJsonObject& p
         // A client that goes away answers nothing; stop waiting for it.
         if (daemon_)
             connect(daemon_, &QObject::destroyed, &loop, &QEventLoop::quit);
+        connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
         loop.exec(QEventLoop::ExcludeUserInputEvents);
     }
     if (!wait->done) {
-        *error = tr("%1 is not connected.").arg(machineName_);
+        *error = tr("%1 is not connected.").arg(machineName);
         return {};
     }
     *error = wait->error;

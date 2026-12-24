@@ -6,7 +6,7 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <cstring>
+#include <utility>
 
 namespace faifocode {
 namespace {
@@ -19,8 +19,8 @@ constexpr uint32_t firstWideCodepoint = 0x1100;
 
 } // namespace
 
-TerminalSession::TerminalSession(QObject* parent)
-    : QObject(parent), process_(), terminal_(vterm_new(24, 80)),
+TerminalSession::TerminalSession(QObject* parent, std::unique_ptr<PtyBackend> backend)
+    : QObject(parent), process_(nullptr, std::move(backend)), terminal_(vterm_new(24, 80)),
       screen_(vterm_obtain_screen(terminal_)), synchronizedOutputTimer_(new QTimer(this)) {
     static const VTermScreenCallbacks callbacks = {
         &TerminalSession::damageCallback,
@@ -54,13 +54,41 @@ TerminalSession::TerminalSession(QObject* parent)
         emitContentChangedWhenReady();
     });
 
+    connect(&marks_, &TerminalMarks::changed, this, [this] { ++textRevision_; });
     connect(&process_, &PtyProcess::outputReceived, this, [this](const QByteArray& bytes) {
         emit outputReceived(bytes);
         feedOutput(bytes);
     });
+    connect(&process_, &PtyProcess::replayReceived, this, &TerminalSession::readReplay);
+    connect(&process_, &PtyProcess::replayEnded, this, [this] {
+        const bool bell = replay_ && replay_->bell;
+        endReplay();
+        if (bell)
+            emit bellRequested();
+    });
     connect(&process_, &PtyProcess::errorOccurred, this, &TerminalSession::statusMessageRequested);
-    connect(&process_, &PtyProcess::started, this, &TerminalSession::started);
+    connect(&process_, &PtyProcess::messageRequested, this,
+            &TerminalSession::statusMessageRequested);
+    connect(&process_, &PtyProcess::opening, this, &TerminalSession::opening);
+    connect(&process_, &PtyProcess::failed, this, [this](const QString& message) {
+        endReplay();
+        abandonRunningCommand();
+        emit failed(message);
+    });
+    connect(&process_, &PtyProcess::connectionLost, this, [this] {
+        connected_ = false;
+        emit connectionLost();
+    });
+    connect(&process_, &PtyProcess::connectionRestored, this, [this] {
+        connected_ = true;
+        emit connectionRestored();
+    });
+    connect(&process_, &PtyProcess::started, this, [this] {
+        connected_ = true;
+        emit started();
+    });
     connect(&process_, &PtyProcess::exited, this, [this](const int exitCode) {
+        endReplay();
         emit statusMessageRequested(
             QStringLiteral("Terminal process exited with code %1").arg(exitCode));
         closeRunningCommand();
@@ -77,8 +105,13 @@ TerminalSession::~TerminalSession() {
 
 bool TerminalSession::isRunning() const noexcept { return process_.isRunning(); }
 
+bool TerminalSession::isOpening() const noexcept { return process_.isOpening(); }
+
+bool TerminalSession::takesInput() const noexcept { return isRunning() && connected_ && !replay_; }
+
 QString TerminalSession::shellPath() const { return process_.shellPath(); }
 
+QString TerminalSession::machineName() const { return process_.machineName(); }
 QString TerminalSession::terminalDevice() const { return process_.terminalDevice(); }
 
 int TerminalSession::rows() const noexcept { return rows_; }
@@ -134,16 +167,30 @@ bool TerminalSession::restart() {
     if (workingDirectory_.isEmpty()) {
         return false;
     }
-    process_.stop();
+    stop();
     reset();
     return process_.start(workingDirectory_, rows_, columns_);
 }
 
-void TerminalSession::stop() { process_.stop(); }
+void TerminalSession::stop() {
+    process_.stop();
+    endReplay();
+}
+
+void TerminalSession::detach() { process_.detach(); }
 
 void TerminalSession::resizeTerminal(const int rows, const int columns) {
     const int nextRows = std::max(2, rows);
     const int nextColumns = std::max(2, columns);
+    if (replay_) {
+        // The program gets the size now, the parser once it has read the old output.
+        if (nextRows != replay_->rows || nextColumns != replay_->columns) {
+            replay_->rows = nextRows;
+            replay_->columns = nextColumns;
+            process_.resizeTerminal(nextRows, nextColumns);
+        }
+        return;
+    }
     if (nextRows == rows_ && nextColumns == columns_) {
         return;
     }
@@ -156,6 +203,11 @@ void TerminalSession::resizeTerminal(const int rows, const int columns) {
 }
 
 void TerminalSession::reset() {
+    clearTerminal();
+    emit contentChanged();
+}
+
+void TerminalSession::clearTerminal() {
     synchronizedOutputTimer_->stop();
     synchronizedOutput_ = false;
     contentChangePending_ = false;
@@ -168,13 +220,9 @@ void TerminalSession::reset() {
     mouseMode_ = VTERM_PROP_MOUSE_NONE;
     vterm_screen_reset(screen_, 1);
     resetMarks();
-    emit contentChanged();
 }
 
 void TerminalSession::clearScrollback() {
-    if (history_.isEmpty()) {
-        return;
-    }
     forgetHistory();
     emitMarkChanges();
     emit contentChanged();
@@ -201,17 +249,23 @@ void TerminalSession::sendPaste(const QString& text) {
     if (safe.isEmpty()) {
         return;
     }
+    // One write, which a backend takes or refuses whole. Without its end marker, the shell would
+    // take every later key as pasted text.
+    QByteArray paste;
+    QByteArray* const captured = std::exchange(capturedOutput_, &paste);
     vterm_keyboard_start_paste(terminal_);
-    sendBytes(safe.toUtf8());
+    paste += safe.toUtf8();
     vterm_keyboard_end_paste(terminal_);
+    capturedOutput_ = captured;
+    sendBytes(paste);
 }
 
 bool TerminalSession::bracketedPasteEnabled() {
     // libvterm keeps the mode to itself, but opens a paste with a marker only when it is on.
     QByteArray marker;
-    capturedOutput_ = &marker;
+    QByteArray* const captured = std::exchange(capturedOutput_, &marker);
     vterm_keyboard_start_paste(terminal_);
-    capturedOutput_ = nullptr;
+    capturedOutput_ = captured;
     return !marker.isEmpty();
 }
 
@@ -242,8 +296,15 @@ void TerminalSession::feedOutput(const QByteArray& bytes) {
     if (bytes.isEmpty()) {
         return;
     }
+    ++textRevision_;
     trackSynchronizedOutput(bytes);
+    // Nobody waits for the parser's answers to old output any more. Only they are held back: what
+    // the user types meanwhile is sent.
+    QByteArray unsent;
+    QByteArray* const captured =
+        std::exchange(capturedOutput_, replay_ ? &unsent : capturedOutput_);
     vterm_input_write(terminal_, bytes.constData(), static_cast<size_t>(bytes.size()));
+    capturedOutput_ = captured;
     vterm_screen_flush_damage(screen_);
     emitMarkChanges();
     contentChangePending_ = true;
@@ -258,7 +319,7 @@ VTermScreenCell TerminalSession::cellAt(const int absoluteRow, const int column)
         return cell;
     }
     if (!alternateScreen_ && absoluteRow < history_.size()) {
-        const QVector<VTermScreenCell>& line = history_.at(absoluteRow);
+        const QVector<VTermScreenCell>& line = history_.at(absoluteRow).cells;
         return column < line.size() ? line.at(column) : cell;
     }
     const int screenRow = alternateScreen_ ? absoluteRow : absoluteRow - history_.size();
@@ -376,7 +437,9 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
     if (property == VTERM_PROP_ALTSCREEN) {
         const bool enabled = value->boolean != 0;
         if (session->alternateScreen_ != enabled) {
+            session->endHyperlink();
             session->alternateScreen_ = enabled;
+            session->alternateHyperlinks_.clear();
             emit session->alternateScreenChanged(enabled);
         }
     } else if (property == VTERM_PROP_CURSORVISIBLE) {
@@ -398,49 +461,16 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
 }
 
 int TerminalSession::bellCallback(void* user) {
-    emit static_cast<TerminalSession*>(user)->bellRequested();
+    auto* session = static_cast<TerminalSession*>(user);
+    // Missed output may have rung many times; it rings once, when it was read.
+    if (!session->replay_)
+        emit session->bellRequested();
+    else if (!session->replay_->fromStart)
+        session->replay_->bell = true;
     return 1;
 }
 
 int TerminalSession::resizeCallback(int, int, void*) { return 1; }
-
-int TerminalSession::scrollbackPushCallback(const int columns, const VTermScreenCell* cells,
-                                            void* user) {
-    auto* session = static_cast<TerminalSession*>(user);
-    if (!session->keepScrolledRows_) {
-        return 1;
-    }
-    QVector<VTermScreenCell> line(columns);
-    std::memcpy(line.data(), cells, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    session->history_.append(std::move(line));
-    ++session->pushedRows_;
-    session->trimHistory();
-    return 1;
-}
-
-int TerminalSession::scrollbackPopCallback(const int columns, VTermScreenCell* cells, void* user) {
-    auto* session = static_cast<TerminalSession*>(user);
-    if (session->history_.isEmpty()) {
-        return 0;
-    }
-    const QVector<VTermScreenCell> line = session->history_.takeLast();
-    ++session->poppedRows_;
-    const int kept = std::min(columns, static_cast<int>(line.size()));
-    std::memset(cells, 0, static_cast<size_t>(columns) * sizeof(VTermScreenCell));
-    std::memcpy(cells, line.constData(), static_cast<size_t>(kept) * sizeof(VTermScreenCell));
-    // libvterm steps over the row by cell width; a width of 0 would never reach its end.
-    for (int column = kept; column < columns; ++column) {
-        cells[column].width = 1;
-        cells[column].fg.type = VTERM_COLOR_DEFAULT_FG;
-        cells[column].bg.type = VTERM_COLOR_DEFAULT_BG;
-    }
-    return 1;
-}
-
-int TerminalSession::scrollbackClearCallback(void* user) {
-    static_cast<TerminalSession*>(user)->forgetHistory();
-    return 1;
-}
 
 void TerminalSession::trackSynchronizedOutput(const QByteArray& bytes) {
     static const QByteArray beginSequence("\x1b[?2026h");
@@ -472,7 +502,8 @@ void TerminalSession::trackSynchronizedOutput(const QByteArray& bytes) {
 }
 
 void TerminalSession::emitContentChangedWhenReady() {
-    if (!synchronizedOutput_ && contentChangePending_) {
+    // A replay shows once, when all of it was read and the grid is the view's again.
+    if (!synchronizedOutput_ && !replay_ && contentChangePending_) {
         contentChangePending_ = false;
         emit contentChanged();
     }

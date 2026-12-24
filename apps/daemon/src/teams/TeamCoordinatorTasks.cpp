@@ -451,6 +451,16 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
+    // An acceptance belongs to the Ready it was given for: work that goes on, or a verdict that
+    // is voided, needs a new one even when nothing in the task changed.
+    // The offer and the permission to merge it end with it, so the next Ready is offered again.
+    if (to != state::ready && to != state::done) {
+        task.acceptance.reset();
+        withdrawMergeOffer(
+            team, task,
+            say(team.language, QT_TRANSLATE_NOOP("Team", "%1 changed after its review."))
+                .arg(task.id));
+    }
     if (from == state::done && to != state::done)
         task.mergedWorktreeCleanup = {};
     if (to == state::inProgress)
@@ -572,6 +582,8 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
                     {QStringLiteral("verified_merge"), false},
                     {QStringLiteral("reviewer_verdict"), false}},
                    updates);
+        // A Ready task that waited for this one keeps its review, so it is offered now.
+        offerMerges(*team, updates);
         if (auto failed = commit(*team, before, actor, updates))
             return {.error = failed};
         return {.teamId = teamId};

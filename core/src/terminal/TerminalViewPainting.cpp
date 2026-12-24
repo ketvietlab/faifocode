@@ -1,5 +1,6 @@
 #include "terminal/TerminalView.h"
 
+#include "terminal/TerminalLinkPointer.h"
 #include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
 
@@ -72,8 +73,12 @@ void TerminalView::paintEvent(QPaintEvent* event) {
             }
         }
     }
+    links_->paint(painter, foreground_);
 
-    paintMarks(painter);
+    const QVector<TerminalCommand> commands =
+        session_.commandsInRows(offset, offset + session_.rows() - 1);
+    paintCommands(painter, commands);
+    paintMarks(painter, commands);
 
     const VTermPos cursor = session_.cursorPosition();
     const int cursorRow = cursorDisplayRow();

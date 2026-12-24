@@ -1,4 +1,7 @@
 #include "app/FileOpenFilter.h"
+#ifdef Q_OS_LINUX
+#include "app/FreedesktopNotifier.h"
+#endif
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
 #include "ui/BundledFonts.h"
@@ -49,6 +52,10 @@ int main(int argc, char* argv[]) {
 
     faifocode::registerBundledFonts();
     faifocode::ThemeManager theme(app);
+#ifdef Q_OS_LINUX
+    // Before the window, whose terminal and settings have command notices only with a notifier.
+    faifocode::DesktopNotifier::setShared(new faifocode::FreedesktopNotifier(&app));
+#endif
     faifocode::MainWindow window(theme);
     window.show();
     // Finder and the Dock open files with an event, also while FaifoText is running.

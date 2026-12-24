@@ -1,15 +1,22 @@
 #include "git/GitDiffView.h"
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "git/GitDiffHeader.h"
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include <QScrollBar>
 #include <QWheelEvent>
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
+#include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTableView>
 #include <QtTest>
 
@@ -21,6 +28,9 @@ class GitDiffViewTest final : public QObject {
     void schemeUpdatePreservesModelAndSelection();
     void treatsHeaderLikeHunkLinesAsContent();
     void aLongLineScrollsSidewaysAndOpensQuickly();
+    void theHeaderFitsANarrowPane_data();
+    void theHeaderFitsANarrowPane();
+    void theHeaderNamesItsActionsWhenThereIsRoom();
 };
 
 void GitDiffViewTest::rendersStructuredInlineDiff() {
@@ -118,7 +128,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
 
     bool foundStats = false;
     for (const auto* label : view.findChildren<QLabel*>()) {
-        if (label->property("kvRole") == QStringLiteral("diffStats")) {
+        if (label->objectName() == QStringLiteral("diffStats")) {
             QCOMPARE(label->text(), QString::fromUtf8("+1  −1"));
             foundStats = true;
         }
@@ -259,6 +269,121 @@ void GitDiffViewTest::aLongLineScrollsSidewaysAndOpensQuickly() {
 
     // A tooltip does not carry the whole line.
     QVERIFY(table->model()->index(2, 3).data(Qt::ToolTipRole).toString().size() < 1100);
+}
+
+namespace {
+
+const QString longPath = QStringLiteral("/home/developer/projects/faifocode/modules/remote/src/"
+                                        "cloud/SecretServiceCredentialBackend.cpp");
+
+// Every visible part of the header is whole: inside it, over nothing else, and at least as wide
+// as what it draws.
+void verifyNothingIsClipped(const faifocode::GitDiffHeader& header) {
+    QList<QRect> taken;
+    for (const auto* child : header.findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (!child->isVisible() || child->width() == 0)
+            continue;
+        const auto where = child->geometry();
+        QVERIFY2(header.rect().contains(where), qPrintable(child->objectName()));
+        for (const auto& other : std::as_const(taken))
+            QVERIFY2(!other.intersects(where), qPrintable(child->objectName()));
+        taken.append(where);
+        if (const auto* label = qobject_cast<const QLabel*>(child))
+            QVERIFY2(label->fontMetrics().horizontalAdvance(label->text()) <= label->width(),
+                     qPrintable(child->objectName()));
+        else
+            QVERIFY2(child->width() >= child->sizeHint().width(), qPrintable(child->objectName()));
+    }
+}
+
+} // namespace
+
+void GitDiffViewTest::theHeaderFitsANarrowPane_data() {
+    QTest::addColumn<bool>("dark");
+    QTest::addColumn<qreal>("zoom");
+    QTest::addColumn<int>("width");
+    // 414 px is the diff's pane in a new 1100 px window.
+    QTest::newRow("light") << false << 1.0 << 414;
+    QTest::newRow("dark") << true << 1.0 << 414;
+    QTest::newRow("light, 80%") << false << 0.8 << 414;
+    QTest::newRow("dark, 150%") << true << 1.5 << 414;
+    QTest::newRow("narrowest") << false << 1.0 << 0;
+}
+
+void GitDiffViewTest::theHeaderFitsANarrowPane() {
+    QFETCH(bool, dark);
+    QFETCH(qreal, zoom);
+    QFETCH(int, width);
+    qApp->setStyleSheet({});
+    faifocode::GitDiffHeader header;
+    header.setFile(longPath, faifocode::GitDiffMode::Unstaged);
+    header.setStats(1204, 987);
+    header.resize(1000, header.sizeHint().height());
+    header.show();
+    // Changed while it is on screen, as Settings does.
+    auto& appearance = faifo::Appearance::instance();
+    appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
+    appearance.setZoom(zoom);
+    const auto restore = qScopeGuard([&appearance] {
+        appearance.setZoom(1.0);
+        appearance.setMode(faifo::Appearance::Mode::System);
+    });
+    QCoreApplication::processEvents();
+    header.resize(width > 0 ? width : header.minimumSizeHint().width(), header.sizeHint().height());
+    QCoreApplication::processEvents();
+    verifyNothingIsClipped(header);
+
+    for (const auto* name : {"diffOpen", "diffContext", "diffCopy", "diffRefresh"}) {
+        const auto* button = header.findChild<QAbstractButton*>(QString::fromLatin1(name));
+        QVERIFY(button);
+        QVERIFY(button->text().isEmpty());
+        QVERIFY(!button->icon().isNull());
+        QVERIFY(!button->accessibleName().isEmpty());
+        QVERIFY(!button->toolTip().isEmpty());
+    }
+    const auto* path = header.findChild<QLabel*>(QStringLiteral("diffPath"));
+    // Shortened, or left out when a wide font leaves it no room; the tool tip has all of it.
+    QVERIFY(path && path->text() != longPath);
+    QVERIFY(path->text().isEmpty() || path->text().contains(QChar(0x2026)));
+    QCOMPARE(path->toolTip(), longPath);
+    QCOMPARE(path->accessibleName(), longPath);
+    // The bar is drawn in the theme's own surface.
+    const QColor surface = header.grab().toImage().pixelColor(2, 2);
+    QCOMPARE(surface.lightness() < 128, dark);
+
+    // Images for review, on request.
+    if (const auto captures = qEnvironmentVariable("FAIFOCODE_CAPTURE_DIR"); !captures.isEmpty()) {
+        const auto name = QStringLiteral("diff-header-%1.png")
+                              .arg(QString::fromLatin1(QTest::currentDataTag()))
+                              .remove(QLatin1Char('%'))
+                              .replace(QStringLiteral(", "), QStringLiteral("-"));
+        QVERIFY(header.grab().save(QDir(captures).filePath(name)));
+    }
+}
+
+void GitDiffViewTest::theHeaderNamesItsActionsWhenThereIsRoom() {
+    qApp->setStyleSheet({});
+    faifocode::GitDiffHeader header;
+    header.setFile(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Staged);
+    header.setStats(1, 1);
+    header.resize(900, header.sizeHint().height());
+    header.show();
+    QCoreApplication::processEvents();
+    verifyNothingIsClipped(header);
+    QCOMPARE(header.findChild<QLabel*>(QStringLiteral("diffPath"))->text(),
+             QStringLiteral("/repo/example.cpp"));
+    QCOMPARE(header.findChild<faifo::Badge*>(QStringLiteral("diffScope"))->text(),
+             QStringLiteral("Staged"));
+    QCOMPARE(header.findChild<QAbstractButton*>(QStringLiteral("diffOpen"))->text(),
+             QStringLiteral("Open File"));
+
+    auto* context = header.findChild<QAbstractButton*>(QStringLiteral("diffContext"));
+    QCOMPARE(context->text(), QStringLiteral("Show Context"));
+    QSignalSpy hidden(&header, &faifocode::GitDiffHeader::unchangedRowsHiddenChanged);
+    context->click();
+    QCOMPARE(hidden.size(), 1);
+    QCOMPARE(hidden.constFirst().constFirst().toBool(), false);
+    QCOMPARE(context->text(), QStringLiteral("Hide Context"));
 }
 
 QTEST_MAIN(GitDiffViewTest)

@@ -93,16 +93,19 @@ QString WindowGroupStore::save(const QString& name, const TerminalArrangement& a
             .arg(TerminalArrangement::maximumWindows)
             .arg(TerminalArrangement::maximumTabs)
             .arg(TerminalArrangement::maximumPanes);
+    // What a terminal showed belongs to Resume alone.
+    TerminalArrangement kept = arrangement;
+    kept.changePanes([](TerminalPaneSpec& pane) { pane.savedText.clear(); });
     const WindowGroup* taken = groupNamed(text);
     const QString id =
         taken == nullptr ? QUuid::createUuid().toString(QUuid::WithoutBraces) : taken->id;
     if (taken != nullptr) {
-        groups_[taken - groups_.constData()] = {id, text, arrangement};
+        groups_[taken - groups_.constData()] = {id, text, std::move(kept)};
     } else {
         if (groups_.size() >= maximumGroups)
             return QStringLiteral("There are already %1 groups. Delete one first.")
                 .arg(maximumGroups);
-        groups_.append({id, text, arrangement});
+        groups_.append({id, text, std::move(kept)});
     }
     if (openAtStartup)
         startupId_ = id;
@@ -187,6 +190,8 @@ void WindowGroupStore::readGroups(const QJsonObject& root) {
                          TerminalArrangement::fromJson(json)};
         if (item.arrangement.windows.isEmpty())
             continue;
+        // Also when the file was edited.
+        item.arrangement.changePanes([](TerminalPaneSpec& pane) { pane.savedText.clear(); });
         if (item.name.isEmpty())
             item.name = QStringLiteral("Window group");
         // An id that cannot be used is derived from the entry's place, so it stays the same until

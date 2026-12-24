@@ -17,7 +17,7 @@ namespace team_test {
 
 using namespace faifocode::daemon::teams;
 
-class FakeHost final : public TeamHostPort {
+class FakeHost : public TeamHostPort {
     TeamCoordinator* coordinator_{nullptr};
 
   public:
@@ -98,6 +98,8 @@ class FakeHost final : public TeamHostPort {
     }
     std::optional<bool> hasUncommittedWork(const QString& worktree) const override {
         ++statusReads;
+        if (unansweredStatus || goneWorktrees.contains(worktree))
+            return std::nullopt;
         return dirty.contains(worktree);
     }
     std::optional<risk::VerifiedEvidence> routingEvidence(const Team&, const Task&,
@@ -106,24 +108,48 @@ class FakeHost final : public TeamHostPort {
         return it == routingReceipts.cend() ? std::nullopt : std::optional(*it);
     }
     QHash<QString, risk::VerifiedEvidence> routingReceipts;
+    // Git does not answer, as when it times out or the disk is away.
+    bool unansweredStatus{false};
+    bool unansweredHead{false};
+    bool unansweredOrigin{false};
+    // Git answers, and these are not there any more.
+    QSet<QString> goneWorktrees;
+    QSet<QString> goneBranches;
+    bool worktreeExists(const QString& worktree) const override {
+        return !goneWorktrees.contains(worktree);
+    }
     QString taskCommit(const Team&, const Task& task) const override {
+        if (unansweredHead || goneBranches.contains(task.branch))
+            return {};
         return heads.value(
             task.branch,
             QString::fromLatin1(
                 QCryptographicHash::hash(task.branch.toUtf8(), QCryptographicHash::Sha1).toHex()));
     }
     bool completionOriginKnown{true};
-    QString completionRepository(const Team& team, const Task& task) const override {
+    QString movedOrigin;
+    std::optional<QString> completionRepository(const Team& team, const Task& task) const override {
+        if (unansweredOrigin)
+            return std::nullopt;
         if (!completionOriginKnown)
-            return {};
+            return QString{};
+        if (!movedOrigin.isEmpty())
+            return movedOrigin;
         return QString::fromLatin1(
             QCryptographicHash::hash(taskScope(team, task).repository.toUtf8(),
                                      QCryptographicHash::Sha256)
                 .toHex());
     }
+    std::optional<bool> branchExists(const Team&, const Task& task) const override {
+        if (unansweredHead)
+            return std::nullopt;
+        return !goneBranches.contains(task.branch);
+    }
     std::optional<QString> ownHead(const Team& team, const Task& task) const override {
         if (unreadableHeads.contains(task.branch))
             return std::nullopt;
+        if (goneBranches.contains(task.branch))
+            return QString{};
         return TeamHostPort::ownHead(team, task);
     }
     std::optional<TaskDiff> taskDiff(const Team& team, const Task& task) const override {

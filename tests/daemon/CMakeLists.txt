@@ -146,6 +146,11 @@ target_link_libraries(faifocode_machine_backend_tests PRIVATE Qt6::Test faifocod
 faifocode_enable_warnings(faifocode_machine_backend_tests)
 add_test(NAME faifocode_machine_backend_tests COMMAND faifocode_machine_backend_tests)
 
+qt_add_executable(faifocode_attachment_quote_tests AttachmentQuoteTest.cpp)
+target_link_libraries(faifocode_attachment_quote_tests PRIVATE Qt6::Test faifocode_remote)
+faifocode_enable_warnings(faifocode_attachment_quote_tests)
+add_test(NAME faifocode_attachment_quote_tests COMMAND faifocode_attachment_quote_tests)
+
 faifocode_add_daemon_test(faifocode_headless_daemon_tests HeadlessDaemonTest.cpp)
 target_compile_definitions(faifocode_headless_daemon_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>" FAIFOCODE_TEST_CTL="$<TARGET_FILE:faifoctl>")
@@ -238,6 +243,20 @@ target_compile_definitions(faifocode_remote_ssh_daemon_integration_tests PRIVATE
 add_dependencies(faifocode_remote_ssh_daemon_integration_tests faifocode_fixture_daemon)
 add_test(NAME faifocode_remote_ssh_daemon_integration_tests
     COMMAND faifocode_remote_ssh_daemon_integration_tests)
+
+# A test that dies under ctest leaves no sshd or daemon holding its output.
+if(NOT WIN32)
+    qt_add_executable(faifocode_ssh_fixture_tests SshFixtureTest.cpp)
+    faifocode_enable_warnings(faifocode_ssh_fixture_tests)
+    target_include_directories(faifocode_ssh_fixture_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
+    target_link_libraries(faifocode_ssh_fixture_tests PRIVATE Qt6::Test faifocode_remote_ssh)
+    target_compile_definitions(faifocode_ssh_fixture_tests PRIVATE
+        FAIFOCODE_TEST_CTEST="${CMAKE_CTEST_COMMAND}"
+        FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+    add_dependencies(faifocode_ssh_fixture_tests faifocode_fixture_daemon)
+    add_test(NAME faifocode_ssh_fixture_tests COMMAND faifocode_ssh_fixture_tests)
+endif()
 
 faifocode_add_daemon_test(faifocode_atlas_live_runtime_tests AtlasLiveRuntimeTest.cpp)
 faifocode_add_daemon_test(faifocode_atlas_live_tunnel_tests AtlasLiveTunnelTest.cpp)
@@ -555,6 +574,13 @@ faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest
 # T-56: a team's language, its Updates, decisions and digests in it.
 faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)
+# ADR 0134: which changes of a team keep a Ready task's acceptance, and the stored record.
+faifocode_add_daemon_test(faifocode_team_acceptance_tests TeamAcceptanceTest.cpp)
+faifocode_add_daemon_test(faifocode_team_completion_read_tests TeamCompletionReadTest.cpp)
+faifocode_add_daemon_test(faifocode_team_acceptance_record_tests TeamAcceptanceRecordTest.cpp)
+target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
+    FAIFOCODE_DAEMON_SOURCE_DIR="${PROJECT_SOURCE_DIR}/apps/daemon/src"
+    FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
@@ -754,9 +780,20 @@ faifocode_add_daemon_test(faifocode_daemon_push_signal_tests PushSignalsTest.cpp
 # faifocode_peer_link alone, without the session host: offerer against answerer over loopback.
 qt_add_executable(faifocode_peer_link_tests PeerLinkTest.cpp)
 faifocode_enable_warnings(faifocode_peer_link_tests)
-target_link_libraries(faifocode_peer_link_tests PRIVATE Qt6::Test faifocode_peer_link)
+target_link_libraries(faifocode_peer_link_tests
+    PRIVATE Qt6::Test Qt6::Network faifocode_peer_link OpenSSL::Crypto)
+# libdatachannel's logger, to hold its threads where a test needs them.
+target_include_directories(faifocode_peer_link_tests SYSTEM
+    PRIVATE $<TARGET_PROPERTY:plog,INTERFACE_INCLUDE_DIRECTORIES>)
 add_test(NAME faifocode_peer_link_tests COMMAND faifocode_peer_link_tests)
 set_tests_properties(faifocode_peer_link_tests PROPERTIES TIMEOUT 90)
+# usrsctp, which carries those data channels, alone: its timers are fired by hand, so it gets a
+# process where nothing else has started it.
+qt_add_executable(faifocode_sctp_retransmission_tests SctpRetransmissionTest.cpp)
+faifocode_enable_warnings(faifocode_sctp_retransmission_tests)
+target_link_libraries(faifocode_sctp_retransmission_tests PRIVATE Qt6::Test usrsctp)
+add_test(NAME faifocode_sctp_retransmission_tests COMMAND faifocode_sctp_retransmission_tests)
+set_tests_properties(faifocode_sctp_retransmission_tests PROPERTIES TIMEOUT 90)
 # The desktop's runner peer links: fakes for every port, then the runner's connector against
 # them over real links on this machine.
 # The runner's connector lives in apps/runner, which Windows does not build, so these run on

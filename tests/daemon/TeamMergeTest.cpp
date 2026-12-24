@@ -66,6 +66,15 @@ class TeamMergeTest final : public QObject {
         return count;
     }
 
+    // Whether the newest update of this kind wakes the leader.
+    bool actionable(const QString& kind) {
+        std::optional<TeamUpdateRecord> newest;
+        for (const TeamUpdateRecord& update : journal_->teamUpdates(team_, false, 300))
+            if (update.kind == kind && (!newest || update.id > newest->id))
+                newest = update;
+        return newest && newest->actionable;
+    }
+
     struct Ready {
         QString teamId;
         QString repository;
@@ -251,17 +260,187 @@ class TeamMergeTest final : public QObject {
         }
     }
 
-    void aChangedSettingAppliesToTheNextReadyTaskAndIsLogged() {
+    // The review stands; only who may merge changes, for a task that already waits too.
+    void aChangedSettingAppliesToReadyTasksAndIsLogged() {
         const QString first = task("Api");
         const QString second = task("Cart");
         pass(first, "dev1");
         QVERIFY(merges().isEmpty());
+        const TaskAcceptance accepted = *get(first).acceptance;
         QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
         QCOMPARE(updates("merge_policy"), 1);
-        QVERIFY(merges().isEmpty());
-        pass(second, "dev2");
+        // The leader was told to merge it, so it is told that it may not any more.
+        QVERIFY(actionable("merge_policy"));
         QCOMPARE(merges().size(), 1);
-        QCOMPARE(merges().first()->taskId, second);
+        QCOMPARE(merges().first()->taskId, first);
+        QCOMPARE(merges().first()->state, QStringLiteral("open"));
+        QVERIFY(get(first).mergeOffered && !get(first).leaderMayMerge);
+        QCOMPARE(get(first).state, state::ready);
+        QCOMPARE(get(first).acceptance->context, accepted.context);
+        QCOMPARE(get(first).acceptance->at, accepted.at);
+        // The same setting again asks nothing again.
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QCOMPARE(updates("merge_policy"), 1);
+        QCOMPARE(merges().size(), 1);
+        pass(second, "dev2");
+        QCOMPARE(merges().size(), 2);
+        QCOMPARE(merges().last()->taskId, second);
+    }
+
+    void aChangeToTheLeaderWithdrawsTheQuestionAndOffersTheMerge() {
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QVERIFY(!actionable("merge_policy"));
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        const QString asked = merges().first()->id;
+        QCOMPARE(updates("merge_ready"), 0);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
+        QCOMPARE(merges().size(), 1);
+        QCOMPARE(merges().first()->state, QStringLiteral("withdrawn"));
+        QVERIFY(!merges().first()->reason.isEmpty());
+        QCOMPARE(team().openDecisions(), 0);
+        QCOMPARE(updates("merge_ready"), 1);
+        QVERIFY(actionable("merge_ready"));
+        QVERIFY(get(id).mergeOffered);
+        // An answer to the old question grants nothing.
+        const auto late = teams_->answerDecision(team_, asked, leaderMergesChoice, "user");
+        QVERIFY(!late.ok());
+        QCOMPARE(late.error->code, QStringLiteral("decision_closed"));
+        QVERIFY(!get(id).leaderMayMerge);
+    }
+
+    void aPermissionForOneMergeEndsWithTheSettingItWasGivenUnder() {
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QVERIFY(
+            teams_->answerDecision(team_, merges().first()->id, leaderMergesChoice, "user").ok());
+        QVERIFY(get(id).leaderMayMerge);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().first()->state, QStringLiteral("answered"));
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().size(), 2);
+        QCOMPARE(merges().last()->state, QStringLiteral("open"));
+        // Merged as it was reviewed, it is done under the new setting.
+        host_.merged.insert(id);
+        teams_->checkMerged(team_);
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(team().openDecisions(), 0);
+    }
+
+    // The offer and the permission were for the review that ended.
+    void aTaskReviewedAgainIsOfferedAgain_data() {
+        QTest::addColumn<bool>("answered");
+        QTest::addColumn<bool>("voided");
+        QTest::newRow("open, voided") << false << true;
+        QTest::newRow("open, worked on") << false << false;
+        QTest::newRow("allowed, voided") << true << true;
+        QTest::newRow("allowed, worked on") << true << false;
+    }
+    void aTaskReviewedAgainIsOfferedAgain() {
+        QFETCH(bool, answered);
+        QFETCH(bool, voided);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().size(), 1);
+        if (answered)
+            QVERIFY(teams_->answerDecision(team_, merges().first()->id, leaderMergesChoice, "user")
+                        .ok());
+        if (voided) {
+            QVERIFY(teams_->voidReview(team_, id, "It read an old diff.", "lead").ok());
+        } else {
+            QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+            QCOMPARE(team().openDecisions(), 0);
+            QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        }
+        QVERIFY(!get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().first()->state,
+                 answered ? QStringLiteral("answered") : QStringLiteral("withdrawn"));
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(id).state, state::ready);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().size(), 2);
+        QCOMPARE(merges().last()->state, QStringLiteral("open"));
+    }
+
+    // The offer, the open question and the permission go with the owner and the review.
+    void anOwnerWhoLeavesTakesTheMergeOfferAlong_data() {
+        QTest::addColumn<bool>("answered");
+        QTest::addColumn<bool>("deleted");
+        QTest::newRow("open, removed") << false << false;
+        QTest::newRow("open, conversation deleted") << false << true;
+        QTest::newRow("allowed, removed") << true << false;
+        QTest::newRow("allowed, conversation deleted") << true << true;
+    }
+    void anOwnerWhoLeavesTakesTheMergeOfferAlong() {
+        QFETCH(bool, answered);
+        QFETCH(bool, deleted);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        const QString id = task("Cart");
+        pass(id, "dev1");
+        QCOMPARE(merges().size(), 1);
+        const QString question = merges().first()->id;
+        if (answered) {
+            QVERIFY(teams_->answerDecision(team_, question, leaderMergesChoice, "user").ok());
+            QVERIFY(get(id).leaderMayMerge);
+        }
+        if (deleted)
+            teams_->conversationDeleted("dev1");
+        else
+            QVERIFY(teams_->removeMember(team_, "dev1", "user").ok());
+        QCOMPARE(get(id).state, state::todo);
+        QVERIFY(!get(id).acceptance);
+        QVERIFY(!get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().first()->state,
+                 answered ? QStringLiteral("answered") : QStringLiteral("withdrawn"));
+        QCOMPARE(team().openDecisions(), 0);
+        // An answer that comes late allows nothing.
+        QVERIFY(!teams_->answerDecision(team_, question, leaderMergesChoice, "user").ok());
+        QVERIFY(!get(id).leaderMayMerge);
+        // The next owner's work is reviewed and asked about on its own.
+        pass(id, "dev2");
+        QVERIFY(get(id).mergeOffered);
+        QVERIFY(!get(id).leaderMayMerge);
+        QCOMPARE(merges().size(), 2);
+        QCOMPARE(merges().last()->state, QStringLiteral("open"));
+        QVERIFY(
+            teams_->answerDecision(team_, merges().last()->id, leaderMergesChoice, "user").ok());
+        QVERIFY(get(id).leaderMayMerge);
+    }
+
+    void aChangedSettingOffersOnlyWhatCanBeMerged() {
+        const QString first = task("Api");
+        const QString second = task("Cart");
+        pass(first, "dev1");
+        QVERIFY(teams_->assignTask(team_, second, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, second, state::inProgress, "dev2").ok());
+        QVERIFY(
+            teams_->updateTask(team_, second, {{"depends_on", QJsonArray{first}}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, second, state::inReview, "dev2").ok());
+        finishReview(*teams_, "rev", "Verdict: no findings", true);
+        QCOMPARE(get(second).state, state::ready);
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QCOMPARE(merges().size(), 1);
+        QCOMPARE(merges().first()->taskId, first);
+        QVERIFY(!get(second).mergeOffered);
+        // The same update moves the integration branch: the review is lost, so nothing is offered.
+        QVERIFY(teams_
+                    ->update(team_,
+                             {{"merge_policy", "leader"}, {"integration_branch", "release-other"}},
+                             "user")
+                    .ok());
+        QCOMPARE(updates("merge_ready"), 1); // The one before the first change.
+        for (const QString& id : {first, second}) {
+            QCOMPARE(get(id).state, state::blocked);
+            QCOMPARE(get(id).reviewBlock, QStringLiteral("acceptance_stale"));
+            QVERIFY(!get(id).mergeOffered);
+        }
+        QCOMPARE(team().openDecisions(), 0);
     }
 
     void aMergeByHandMakesTheTaskDoneAndWithdrawsItsDecision() {

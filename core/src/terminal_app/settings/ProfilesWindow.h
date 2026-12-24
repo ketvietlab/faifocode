@@ -30,6 +30,8 @@ class ProfilesWindow final : public QWidget {
 
   private:
     void build();
+    // Under the profiles: what holds for all of them.
+    [[nodiscard]] QWidget* createFooter();
     void fitForm();
     // The width beside the form: the profile list and the form's scroll bar.
     [[nodiscard]] int widthBesideForm() const;
@@ -41,6 +43,7 @@ class ProfilesWindow final : public QWidget {
     ProfileListView* list_{nullptr};
     ProfileForm* form_{nullptr};
     QWidget* side_{nullptr};
+    QWidget* footer_{nullptr};
     QScrollArea* scroll_{nullptr};
     faifo::IconButton* remove_{nullptr};
     faifo::IconButton* up_{nullptr};

@@ -95,6 +95,69 @@ class LinuxDesktopPackagesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete installed runtime"):
                 packages.validate_prefix(Path(directory))
 
+    def test_a_missing_desktop_session_plugin_is_named(self):
+        self.assertIn("platforms/libqwayland.so", packages.SESSION_PLUGINS)
+        for absent in packages.SESSION_PLUGINS:
+            with self.subTest(absent=absent), tempfile.TemporaryDirectory() as directory:
+                prefix = Path(directory)
+                for name in packages.SESSION_PLUGINS:
+                    if name != absent:
+                        plugin = prefix / "plugins" / name
+                        plugin.parent.mkdir(parents=True, exist_ok=True)
+                        plugin.touch()
+                with self.assertRaisesRegex(ValueError, "Incomplete installed runtime") as raised:
+                    packages.validate_prefix(prefix)
+                reported = [name for name in packages.SESSION_PLUGINS
+                            if "plugins/" + name in str(raised.exception)]
+                self.assertEqual(reported, [absent])
+
+    def test_the_recipe_names_every_platform_plugin(self):
+        recipe = (ROOT / "packaging/linux/DesktopRuntime.cmake").read_text()
+        names = next(line for line in recipe.splitlines() if "INCLUDE_PLUGINS " in line).split()
+        for plugin in ("qoffscreen", "qwayland", "qxcb"):
+            self.assertIn(plugin, names)
+
+    def openssl_fixture(self, root, origin):
+        for name in ("ssl", "crypto"):
+            (root / f"lib{name}.so.3").write_bytes(name.encode())
+            (root / f"lib{name}.so").symlink_to(f"lib{name}.so.3")
+
+        def run(*args, **_):
+            text = origin if "--show" in args else f"libssl3t64:amd64: {args[-1]}\n"
+            return subprocess.CompletedProcess(args, 0, stdout=text)
+        cache = {"OPENSSL_SSL_LIBRARY": str(root / "libssl.so"),
+                 "OPENSSL_CRYPTO_LIBRARY": str(root / "libcrypto.so")}
+        return cache, patch.object(packages, "run", side_effect=run)
+
+    def test_the_appimage_takes_the_openssl_the_build_linked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            cache, run = self.openssl_fixture(root, "openssl 3.0.13-0ubuntu3.5\n")
+            prefix = root / "usr"
+            (prefix / "lib").mkdir(parents=True)
+            with run as calls:
+                libraries, origin = packages.openssl_libraries(cache)
+                packages.bundle_openssl(prefix, libraries)
+                self.assertEqual(calls.call_args.args,
+                                 ("patchelf", "--set-rpath", "$ORIGIN", prefix / "lib/libssl.so.3"))
+                with self.assertRaisesRegex(ValueError, "already contains libssl.so.3"):
+                    packages.bundle_openssl(prefix, libraries)
+            self.assertEqual(origin["version"], "3.0.13-0ubuntu3.5")
+            self.assertEqual((prefix / "lib/libssl.so.3").read_bytes(), b"ssl")
+            self.assertEqual((prefix / "lib/libcrypto.so.3").read_bytes(), b"crypto")
+
+    def test_another_or_missing_openssl_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache, run = self.openssl_fixture(Path(directory), "openssl 4.0.3-1ubuntu1\n")
+            with run:
+                with self.assertRaisesRegex(ValueError, "must be version 3"):
+                    packages.openssl_libraries(cache)
+                (Path(directory) / "libcrypto.so.3").unlink()
+                with self.assertRaisesRegex(ValueError, "libcrypto.so.3 was not found"):
+                    packages.openssl_libraries(cache)
+                with self.assertRaisesRegex(ValueError, "libssl.so.3 was not found"):
+                    packages.openssl_libraries({})
+
     def test_dirty_build_identity_is_rejected(self):
         class Result:
             stdout = json.dumps({"control_url": "https://api.ketplus.app",

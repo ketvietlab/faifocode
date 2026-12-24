@@ -16,20 +16,27 @@ Popup {
     // Account-scoped rows: [{ id, label, usedPercent, resetsAt, available }].
     property var limitRows: []
     property bool claude: false
-    // FaifoCode compacts this conversation after a turn that ends above
-    // postTurnCompactionTokens (a team leader's, ADR 0139); the daemon holds the same number.
-    property bool compactsAfterLargeTurns: false
-    readonly property int postTurnCompactionTokens: 150000
+    // The limit FaifoCode holds this team member to, as {role, tokens}; null without one.
+    property var teamLimit: null
     readonly property string compactionText: {
-        const percent = Number(contextUsage.autoCompactPercent)
-        const afterTurn = Math.round(postTurnCompactionTokens / 1000) + "K tokens"
-        if (percent > 0 && compactsAfterLargeTurns)
-            return "Compacts automatically at " + Math.round(percent) + "% and after a turn above " + afterTurn
-        if (percent > 0)
-            return "Compacts automatically at " + Math.round(percent) + "%"
-        if (compactsAfterLargeTurns)
-            return "Compacts after a turn that ends above " + afterTurn
-        return "Context compaction is managed by the provider"
+        const percent = Math.round(Number(contextUsage.autoCompactPercent) || 0)
+        const native = percent > 0 ? "Compacts automatically at " + percent + "%"
+                                   : "Context compaction is managed by the provider"
+        if (!teamLimit)
+            return native
+        const limit = tokenLimit(teamLimit.tokens)
+        if (teamLimit.role === "developer")
+            return native + ". From " + limit + ", the team's next message starts a new context"
+        // A reviewer compacts only while the task it reviews is unfinished.
+        const turn = teamLimit.role === "reviewer" ? "a review turn" : "a turn"
+        return percent > 0 ? native + " and after " + turn + " above " + limit
+                           : "Compacts after " + turn + " that ends above " + limit
+    }
+    // Whole thousands are short; any other limit is shown in full, since it is exact.
+    function tokenLimit(tokens) {
+        if (tokens % 1000 !== 0)
+            return Number(tokens).toLocaleString(Qt.locale("en_US"), "f", 0) + " tokens"
+        return (tokens >= 1000000 ? tokens / 1000000 + "M" : tokens / 1000 + "K") + " tokens"
     }
     property var sessionUsage: ({})
     property var accountUsage: ({})

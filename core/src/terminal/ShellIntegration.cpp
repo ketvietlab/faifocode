@@ -9,7 +9,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 
-// Explicit initialization pulls the scripts out of the static terminal library.
+// Explicit initialization pulls the scripts out of the static library.
 static void initializeShellIntegrationResources() { Q_INIT_RESOURCE(faifocode_shell_integration); }
 
 namespace faifocode {
@@ -99,6 +99,7 @@ void integrateCommand(ShellStart& start, const QString& loginShell, const QStrin
     if (folder.isEmpty())
         return;
 
+    start.integrated = true;
     const auto quoted = posix ? quotedForPosix : quotedForFish;
     const QString shell = match.captured(2);
     const QByteArray scripts = QFile::encodeName(folder + QLatin1Char('/') + shell);
@@ -120,14 +121,14 @@ void integrateCommand(ShellStart& start, const QString& loginShell, const QStrin
     }
 }
 
-void integrateLoginShell(ShellStart& start, const QString& shell) {
+void integrateLoginShell(ShellStart& start, const QString& shell, QByteArray folderOfUser) {
     const QString folder = scriptFolder();
     if (folder.isEmpty())
         return;
+    start.integrated = true;
     const QByteArray scripts = QFile::encodeName(folder + QLatin1Char('/') + shell);
     if (shell == QLatin1String("zsh")) {
         // zsh reads .zshenv from ZDOTDIR. Ours puts the user's ZDOTDIR back before anything else.
-        QByteArray folderOfUser = qgetenv("ZDOTDIR");
         for (const auto& [name, value] : start.environment)
             if (name == "ZDOTDIR")
                 folderOfUser = value;
@@ -149,9 +150,9 @@ bool shellIntegrationEnabled() {
 }
 
 ShellStart shellStartFor(const QString& shellPath, const TerminalLaunch& launch,
-                         const bool integrated) {
+                         const bool integrated, const QByteArray& zdotdir) {
     const QString shell = QFileInfo(shellPath).fileName();
-    ShellStart start{{'-' + QFile::encodeName(shell), "-i"}, {}};
+    ShellStart start{{'-' + QFile::encodeName(shell), "-i"}, {}, false};
     // The profile's text is not a file name, whose encoding on macOS would take accented letters
     // apart.
     for (const QString& entry : launch.environment) {
@@ -165,7 +166,7 @@ ShellStart shellStartFor(const QString& shellPath, const TerminalLaunch& launch,
         if (integrated)
             integrateCommand(start, shell, launch.command);
     } else if (integrated && hasScript(shell)) {
-        integrateLoginShell(start, shell);
+        integrateLoginShell(start, shell, zdotdir);
     }
     return start;
 }

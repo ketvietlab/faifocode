@@ -1,5 +1,6 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/RunCommand.h"
+#include "terminal/TerminalNotice.h"
 
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
@@ -26,8 +27,9 @@ QString displayNameForDirectory(const QString& path) {
 } // namespace
 
 TerminalTab::TerminalTab(const QString& workingDirectory, const QString& commandPath,
-                         QWidget* parent)
-    : QWidget(parent), session_(this), terminal_(new TerminalView(session_, this)),
+                         QWidget* parent, std::unique_ptr<PtyBackend> backend)
+    : QWidget(parent), session_(this, std::move(backend)),
+      terminal_(new TerminalView(session_, this)),
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)),
       pendingCommandPath_(commandPath), title_(displayNameForDirectory(workingDirectory_)) {
@@ -40,11 +42,18 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
     connect(terminal_, &TerminalView::titleChanged, this, &TerminalTab::setProgramTitle);
     connect(terminal_, &TerminalView::statusMessageRequested, this,
             &TerminalTab::statusMessageRequested);
+    connect(terminal_, &TerminalView::fileLinkActivated, this, &TerminalTab::fileLinkActivated);
     connect(&session_, &TerminalSession::currentDirectoryChanged, this,
             &TerminalTab::directoryChanged);
-    connect(&session_, &TerminalSession::commandFinished, this, [this] { emit commandFinished(); });
+    connect(&session_, &TerminalSession::commandFinished, this,
+            [this](const TerminalCommand& command) {
+                if (command.startedAt >= runTextSentAt_)
+                    runTextSentAt_ = {};
+                emit commandFinished(command);
+            });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
+        titleSource_.ended = false;
         titleSource_.runningCommand.clear();
         setProgramTitle({});
         if (!pendingCommandPath_.isEmpty()) {
@@ -106,13 +115,18 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             session_.sendBytes(std::exchange(pendingRun_, {}));
         if (!pendingTypedText_.isEmpty())
             session_.sendPaste(std::exchange(pendingTypedText_, {}));
+        for (const QString& text : std::exchange(pendingRunTexts_, {}))
+            sendRunText(text);
     });
     connect(&session_, &TerminalSession::exited, this, [this](const int exitCode) {
         titleSource_.exitCode = exitCode;
         titleSource_.runningCommand.clear();
+        pendingRunTexts_.clear();
+        runTextSentAt_ = {};
         refreshTitle();
         emit exited(exitCode);
     });
+    connect(&session_, &TerminalSession::bellRequested, this, &TerminalTab::bellRequested);
     connect(&session_, &TerminalSession::commandsChanged, this, [this] {
         readRunningCommand();
         refreshTitle();
@@ -129,11 +143,22 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         if (titleSettings_.parts.testFlag(TerminalTitlePart::Dimensions))
             refreshTitle();
     });
+    if (!session_.machineName().isEmpty()) {
+        // A file of this computer cannot run there.
+        pendingCommandPath_.clear();
+        connect(&session_, &TerminalSession::failed, this, [this] {
+            titleSource_.ended = true;
+            titleSource_.runningCommand.clear();
+            refreshTitle();
+        });
+        auto* notice = new TerminalNotice(session_, *this);
+        connect(notice, &TerminalNotice::restartRequested, this, &TerminalTab::restart);
+    }
 }
 
 TerminalTab::~TerminalTab() {
-    stop();
-    // The view uses the session until it is gone: a focused one still reports losing the focus.
+    session_.detach();
+    // The view tells the session when it loses the focus, so it goes first.
     delete terminal_;
 }
 
@@ -148,6 +173,10 @@ bool TerminalTab::powerShellPromptVisible() const {
 
 QString TerminalTab::workingDirectory() const { return workingDirectory_; }
 
+QString TerminalTab::currentDirectory() const {
+    return started_ && !starting_ ? session_.currentDirectory() : workingDirectory_;
+}
+
 QString TerminalTab::title() const { return title_; }
 
 TerminalView* TerminalTab::view() const noexcept { return terminal_; }
@@ -160,19 +189,31 @@ void TerminalTab::setDirectoryBeforeStart(const QString& path) {
     setProgramTitle({});
 }
 
+void TerminalTab::setTextBeforeStart(TerminalText text, const QString& divider) {
+    if (session_.isRunning())
+        return;
+    pendingText_ = std::move(text);
+    pendingDivider_ = divider;
+}
+
 void TerminalTab::start() {
     if (started_) {
         terminal_->setFocus(Qt::ShortcutFocusReason);
         return;
     }
     started_ = true;
+    starting_ = true;
     QTimer::singleShot(0, this, [this] {
+        starting_ = false;
         TerminalLaunch launch = launch_;
         // A file to run is typed at a shell's prompt, not into the profile's own command.
         if (!pendingCommandPath_.isEmpty())
             launch.command.clear();
         session_.setLaunch(launch);
+        session_.restoreText(std::exchange(pendingText_, {}), pendingDivider_);
         terminal_->start(workingDirectory_);
+        if (!session_.isRunning())
+            pendingRunTexts_.clear();
     });
 }
 
@@ -186,6 +227,8 @@ void TerminalTab::setProfile(const TerminalProfile& profile) {
 bool TerminalTab::restart() {
     pendingCommandPath_.clear();
     pendingRun_.clear();
+    pendingRunTexts_.clear();
+    runTextSentAt_ = {};
     runQuiet_.stop();
     runDeadline_.stop();
     session_.setLaunch(launch_);
@@ -212,15 +255,45 @@ void TerminalTab::typeText(const QString& text) {
         typePendingTextWhenReady();
 }
 
+bool TerminalTab::runText(const QString& text) {
+    if (!session_.isRunning() && !starting_)
+        return false;
+    if (session_.isRunning() && shellReady_) {
+        sendRunText(text);
+        return true;
+    }
+    pendingRunTexts_.append(text);
+    if (session_.isRunning())
+        typePendingTextWhenReady();
+    return true;
+}
+
+void TerminalTab::sendRunText(const QString& text) {
+    session_.sendPaste(text);
+    session_.sendBytes(QByteArrayLiteral("\r"));
+    runTextSentAt_ = QDateTime::currentDateTime();
+}
+
+bool TerminalTab::isAboutToRun() const {
+    constexpr qint64 longestStartMs = 1000;
+    return !pendingRunTexts_.isEmpty() ||
+           (runTextSentAt_.isValid() &&
+            runTextSentAt_.msecsTo(QDateTime::currentDateTime()) < longestStartMs);
+}
+
 void TerminalTab::typePendingTextWhenReady() {
-    // A pending run command has its own readiness rules (runQuiet_, runDeadline_).
-    if (shellReady_ || pendingTypedText_.isEmpty() || !pendingRun_.isEmpty())
+    const auto waiting = [this] {
+        return !shellReady_ && (!pendingTypedText_.isEmpty() || !pendingRunTexts_.isEmpty()) &&
+               // A pending run command has its own readiness rules (runQuiet_, runDeadline_).
+               pendingRun_.isEmpty();
+    };
+    if (!waiting())
         return;
     // A shell that prints nothing still gets the text, after at most three seconds.
     constexpr qint64 longestWaitMs = 3000;
     const qint64 left = longestWaitMs - (sinceStart_.isValid() ? sinceStart_.elapsed() : 0);
-    QTimer::singleShot(qMax<qint64>(0, left), this, [this] {
-        if (!shellReady_ && !pendingTypedText_.isEmpty() && pendingRun_.isEmpty())
+    QTimer::singleShot(qMax<qint64>(0, left), this, [this, waiting] {
+        if (waiting())
             promptSettled_.start(0);
     });
 }

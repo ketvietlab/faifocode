@@ -54,6 +54,13 @@ void verifySession(const TerminalSession& session, const QString& folder) {
                  qPrintable(session.lineText(command.promptRow)));
         if (step.output != nullptr)
             QCOMPARE(session.lineText(command.outputRow), QString::fromUtf8(step.output));
+        // The whole output and nothing else, though each shell ends a row without a line break in
+        // its own way.
+        const std::optional<TerminalCommandBlock> block = session.commandBlock(command.id);
+        QVERIFY(block && block->command.outputIsComplete);
+        const QString first = step.output == nullptr ? QString() : QString::fromUtf8(step.output);
+        QCOMPARE(block->output,
+                 first == QStringLiteral("one") ? QStringLiteral("one\ntwo") : first);
         if (index > 0)
             QVERIFY(command.promptRow >= commands.at(index - 1).outputEndRow - 1);
     }
@@ -429,6 +436,7 @@ void ShellIntegrationTest::settingTurnsItOff() {
 void ShellIntegrationTest::repairsItsScripts() {
     const ShellStart start = shellStartFor(QStringLiteral("/bin/bash"), {}, true);
     QCOMPARE(start.arguments.size(), 4);
+    QVERIFY(start.integrated);
     const QString script = QFile::decodeName(start.arguments.at(2));
     QFile file(script);
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -451,7 +459,13 @@ void ShellIntegrationTest::leavesOtherShellsAlone() {
         QCOMPARE(start.arguments,
                  (QByteArrayList{"-" + QFileInfo(shell).fileName().toLocal8Bit(), "-i"}));
         QVERIFY(start.environment.empty());
+        QVERIFY(!start.integrated);
     }
+    // The caller says which ZDOTDIR is the user's; this process may have another one.
+    const ShellStart zsh = shellStartFor(QStringLiteral("/bin/zsh"), {}, true, "/home/me/zsh");
+    QVERIFY(zsh.integrated);
+    QCOMPARE(zsh.environment.front(),
+             (std::pair<QByteArray, QByteArray>{"FAIFOCODE_ZDOTDIR", "/home/me/zsh"}));
     QCOMPARE(shellStartFor(QStringLiteral("/bin/zsh"), {}, false).arguments,
              (QByteArrayList{"-zsh", "-i"}));
     // A login shell whose syntax we do not know gets the command as it is.

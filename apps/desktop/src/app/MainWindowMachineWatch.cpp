@@ -3,6 +3,7 @@
 #include "app/MainWindow.h"
 
 #include "DaemonClient.h"
+#include "editor/DiskChangePrompt.h"
 #include "editor/EditorWidget.h"
 #include "editor/ImageView.h"
 #include "git/GitService.h"
@@ -93,12 +94,13 @@ void MainWindow::updateMachineWatch() {
 // Reading a file waits for the machine with user input held back, so files are read one at a
 // time and typing gets its turn in between.
 void MainWindow::refreshNextMachineFile() {
-    if (machineChangedFiles_.isEmpty() || readingMachineFile_)
+    if (machineChangedFiles_.isEmpty() || readingOpenFiles_)
         return;
     const QString path = *machineChangedFiles_.cbegin();
     machineChangedFiles_.erase(machineChangedFiles_.cbegin());
     // The same file can be open in the Explorer's tabs and in Agent Workspace. A read runs an
-    // event loop, in which a tab may close.
+    // event loop, in which a tab or this window may close.
+    const QPointer<MainWindow> self(this);
     QList<QPointer<EditorWidget>> editors;
     for (auto* editor : machineEditors())
         if (editor->document().filePath() == path)
@@ -107,7 +109,7 @@ void MainWindow::refreshNextMachineFile() {
     for (auto* view : machineImageViews())
         if (view->filePath() == path)
             images.append(view);
-    readingMachineFile_ = true;
+    readingOpenFiles_ = true;
     for (const auto& editor : std::as_const(editors)) {
         // A tab with unsaved text keeps it, and saving it asks first. An unloaded tab reads its
         // file when it is shown.
@@ -121,7 +123,27 @@ void MainWindow::refreshNextMachineFile() {
     for (const auto& view : std::as_const(images))
         if (view)
             (void)view->reload();
-    readingMachineFile_ = false;
+    if (self)
+        finishReadingOpenFiles();
+}
+
+void MainWindow::refreshOpenFiles() {
+    if (readingOpenFiles_) {
+        openFilesDue_ = true;
+        return;
+    }
+    const QPointer<MainWindow> self(this);
+    readingOpenFiles_ = true;
+    disk_change::refreshCleanTabs(tabs_);
+    if (self)
+        finishReadingOpenFiles();
+}
+
+// What was asked for meanwhile gets its turn.
+void MainWindow::finishReadingOpenFiles() {
+    readingOpenFiles_ = false;
+    if (std::exchange(openFilesDue_, false))
+        openFilesTimer_->start();
     if (!machineChangedFiles_.isEmpty())
         machineFileTimer_->start();
 }

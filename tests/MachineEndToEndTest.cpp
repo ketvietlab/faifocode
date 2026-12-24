@@ -868,7 +868,8 @@ class MachineEndToEndTest final : public QObject {
                 if (diff->filePath() != fromGitPath)
                     continue;
                 for (auto* button : diff->findChildren<QAbstractButton*>()) {
-                    if (button->text() == QStringLiteral("Open File") && button->isVisible())
+                    // By name: in a narrow pane the button shows only its icon.
+                    if (button->objectName() == QStringLiteral("diffOpen") && button->isVisible())
                         return button;
                 }
             }

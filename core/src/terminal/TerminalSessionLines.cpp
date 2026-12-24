@@ -46,6 +46,10 @@ bool TerminalSession::removeLinesBeforeCursor(const qint64 line) {
         history_.remove(start - firstLine_, top - start);
         noteMovedLines(TerminalLineMap::moved({{start, -1}, {top, start}}));
     }
+    if (start <= top && !history_.isEmpty())
+        history_.last().wraps = false;
+    ++textRevision_;
+    scrollbackCleared_ = true;
     emitMarkChanges();
     emit contentChanged();
     return true;
@@ -53,6 +57,7 @@ bool TerminalSession::removeLinesBeforeCursor(const qint64 line) {
 
 void TerminalSession::noteMovedLines(const TerminalLineMap& map) {
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
     movedLines_.append(map);
 }
 

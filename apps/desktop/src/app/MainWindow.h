@@ -87,6 +87,10 @@ class GitChangesPanel;
 class GitService;
 class MarkdownPreviewPane;
 class TerminalPanel;
+class MachineTerminals;
+namespace terminal_attachment {
+struct Content;
+}
 class ThemeManager;
 class AtlasIndex;
 class MachineAtlasResults;
@@ -121,6 +125,8 @@ class MainWindow final : public QMainWindow {
     // processes or daemon; what has not moved to the machine yet is disabled with the reason.
     MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
+    // The open folder, empty when there is none.
+    [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
     // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
     // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
     void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
@@ -390,7 +396,16 @@ class MainWindow final : public QMainWindow {
     TerminalPanel* ensureTerminal();
     void applyTerminalTypography(TerminalPanel* terminal);
     QTabWidget* ensureAgentDetailTabs();
-    TerminalPanel* openAgentTerminalTab();
+    // In a machine window, `terminalId` names a shell already running there.
+    TerminalPanel* openAgentTerminalTab(const QString& directory = {},
+                                        const QString& terminalId = {});
+    void showTerminalPanel();
+    // MainWindowTerminalSend.cpp: Send to Agent in the menus of a terminal.
+    void offerTerminalText(TerminalPanel* terminal);
+    void pickConversationForTerminalText(const terminal_attachment::Content& content);
+    void attachTerminalText(const QString& number, const terminal_attachment::Content& content);
+    // A machine window whose connection is not up. Never true for This Mac.
+    [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
@@ -644,6 +659,12 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
     void withMachineWorktree(const QString& path, const QString& repository,
                              std::function<void(const QString& path)> then);
+    // MainWindowMachineTerminal.cpp: the terminal through the machine's daemon.
+    void setupMachineTerminal();
+    [[nodiscard]] bool machineTerminalOpens();
+    // In a tab of its own. With a `terminalId` it shows that shell, otherwise a new one.
+    void openMachineTerminal(const QString& directory, const QString& terminalId = {});
+    MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.
@@ -719,7 +740,6 @@ class MainWindow final : public QMainWindow {
     QTimer* machineWatchTimer_{nullptr};
     QTimer* machineFileTimer_{nullptr};
     QSet<QString> machineChangedFiles_;
-    bool readingMachineFile_{false};
     void setupMachineWatch();
     // MainWindowMachineAtlas.cpp: the machine's Atlas bundles, found through its daemon and shown
     // from copies on this computer. The reason they are unavailable now, empty when they work
@@ -733,6 +753,14 @@ class MainWindow final : public QMainWindow {
     bool machineWatchLimited_{false};
     void updateMachineWatch();
     void refreshNextMachineFile();
+    // Coming back to the application reads the files that changed meanwhile. One reading of open
+    // files runs at a time, for this and for the machine's notices: each waits for the machine
+    // in an event loop.
+    QTimer* openFilesTimer_{nullptr};
+    bool readingOpenFiles_{false};
+    bool openFilesDue_{false};
+    void refreshOpenFiles();
+    void finishReadingOpenFiles();
     [[nodiscard]] QList<EditorWidget*> machineEditors() const;
     [[nodiscard]] QList<ImageView*> machineImageViews() const;
     MachineSearch* machineTextSearch_{nullptr};

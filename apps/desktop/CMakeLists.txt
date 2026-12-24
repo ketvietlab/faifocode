@@ -71,6 +71,7 @@ add_library(faifocode_desktop_support STATIC
     src/remote/RemoteConnectionsIntro.h
     src/app/RepositoryMetadataStore.cpp
     src/app/RepositoryMetadataStore.h
+    src/app/DesktopSession.h
     src/app/RepositoryRouter.cpp
     src/app/RepositoryRouter.h
     src/app/SpotlightDialog.cpp
@@ -228,6 +229,19 @@ target_link_libraries(faifocode_desktop_support PUBLIC
 if(APPLE)
     target_link_libraries(faifocode_desktop_support PUBLIC "-framework CoreImage" "-framework AppKit")
 endif()
+if(UNIX)
+    # Used by the app on Linux only; built on macOS too so its tests run there.
+    target_sources(faifocode_desktop_support PRIVATE src/app/AppInstance.cpp src/app/AppInstance.h)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 6.11 REQUIRED COMPONENTS DBus GuiPrivate)
+    target_sources(faifocode_desktop_support PRIVATE
+        src/app/EmbeddedWindowInput.cpp src/app/EmbeddedWindowInput.h
+        src/app/LinuxDisplay.cpp src/app/LinuxDisplay.h
+        src/app/LinuxFileDialogs.cpp src/app/LinuxFileDialogs.h
+        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h)
+    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus PRIVATE Qt6::GuiPrivate)
+endif()
 target_include_directories(faifocode_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -321,12 +335,14 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowLayout.cpp
     src/app/MainWindowNavigation.cpp
     src/app/MainWindowPanels.cpp
+    src/app/MainWindowTerminalSend.cpp
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
     src/app/MachineFileSystem.cpp
     src/app/MachineAtlasResults.cpp
+    src/app/MachineTerminals.cpp
     src/app/MachineWatch.cpp
     src/app/MachineSearch.cpp
     src/app/MachineSearchMatcher.cpp
@@ -335,6 +351,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
+    src/app/MainWindowMachineTerminal.cpp
     src/app/MainWindowMachineLinks.cpp
     src/app/MachineTranscriptLink.cpp
     src/app/MachineTranscriptLink.h
@@ -401,6 +418,7 @@ target_link_libraries(faifocode_desktop_shell PUBLIC
     faifocode_app_updater
     faifocode_computer_tools
     faifocode_atlas
+    faifocode_remote_terminal
     faifocode_desktop_support
     FaifoCodeCM::core
     FaifoCodeCM::editor

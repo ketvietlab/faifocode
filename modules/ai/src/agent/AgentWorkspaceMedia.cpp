@@ -1001,6 +1001,7 @@ void AgentWorkspaceView::removeAttachment(int index) {
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);
         settleImageSendAfterRemoval(path);
+        terminal_attachment::remove(path);
     }
 }
 
@@ -1026,6 +1027,9 @@ void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVa
     emit configuredPromptSubmitted(prompt.trimmed(), submittedOptions, attachments_);
     // Runtime validation failures keep the draft intact.
     if (sessionRunning_) {
+        for (const QVariant& attachment : std::as_const(attachments_))
+            if (terminal_attachment::isTerminalText(attachment))
+                submittedTerminalText_[composerScope_].append(attachment);
         attachments_.clear();
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);

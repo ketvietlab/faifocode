@@ -1,8 +1,10 @@
 #include "terminal_app/TerminalWindow.h"
 
+#include "terminal/TerminalLinkOpener.h"
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/TerminalAttention.h"
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TabLocations.h"
 #include "terminal_app/TerminalAppearance.h"
@@ -126,6 +128,7 @@ TerminalWindow::TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent
 
     static_cast<void>(terminalSchemes()); // Loads the saved scheme before the menus read it.
     createMenus();
+    createAttention();
     createTabMenu();
 
     connect(terminalSchemes(), &ThemeSchemeController::applied, this,
@@ -134,7 +137,7 @@ TerminalWindow::TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent
             &TerminalWindow::applyProfiles);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, actions,
             qOverload<>(&QWidget::update));
-    connect(tabs_, &QTabWidget::tabCloseRequested, this, &TerminalWindow::closeTab);
+    connect(tabs_, &QTabWidget::tabCloseRequested, this, qOverload<int>(&TerminalWindow::closeTab));
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         if (TerminalTab* tab = currentTab()) {
             workingDirectory_ = tab->workingDirectory();
@@ -150,9 +153,45 @@ TerminalWindow::TerminalWindow(SecureKeyboardEntry* secureEntry, QWidget* parent
         updateWindowTitle();
         emit currentTabTitleChanged();
     });
+    connect(tabs_->tabBar(), &QTabBar::tabMoved, this, &TerminalWindow::arrangementChanged);
     connect(tabs_->tabBar(), &QTabBar::tabBarDoubleClicked, this, [this](const int index) {
         if (index < 0) {
             openTab();
+        }
+    });
+}
+
+// Badges and notifications for panes the user is not looking at.
+void TerminalWindow::createAttention() {
+    const auto panes = [](const QWidget* page) {
+        return qobject_cast<const TerminalPaneArea*>(page);
+    };
+    attention_ =
+        new TerminalAttention(tabs_,
+                              {[panes](const QWidget* page) { return panes(page)->panes(); },
+                               [panes](const QWidget* page) { return panes(page)->focusedPane(); },
+                               [this](TerminalTab* pane) {
+                                   const int index = indexOfPane(pane);
+                                   setWindowState(windowState() & ~Qt::WindowMinimized);
+                                   show();
+                                   raise();
+                                   activateWindow();
+                                   tabs_->setCurrentIndex(index);
+                                   panesAt(index)->focusPane(pane);
+                               }},
+                              this);
+    connect(this, &TerminalWindow::currentTabChanged, attention_, &TerminalAttention::refresh);
+    // Beside the button that brings the hidden panes back, which draws its icon in one colour.
+    auto* hidden = new AttentionBadge(AttentionBadge::Place::Tab, showAllPanes_->parentWidget());
+    hidden->setObjectName(QStringLiteral("hiddenPanesBadge"));
+    hidden->hide();
+    qobject_cast<QBoxLayout*>(showAllPanes_->parentWidget()->layout())->insertWidget(0, hidden);
+    connect(attention_, &TerminalAttention::changed, this, [this, hidden] {
+        hidden->setAttention(attention_->behindZoomedPane());
+        hidden->setVisible(hidden->attention() != Attention::None);
+        for (int index = 0; index < tabs_->count(); ++index) {
+            QWidget* page = tabs_->widget(index);
+            locations_->setNotice(page, attentionText(attention_->onTab(page)));
         }
     });
 }
@@ -165,6 +204,7 @@ void TerminalWindow::closeEvent(QCloseEvent* event) {
         delete page;
     }
     QMainWindow::closeEvent(event);
+    emit closed();
 }
 
 void TerminalWindow::showEvent(QShowEvent* event) {
@@ -189,7 +229,7 @@ void TerminalWindow::createSecureEntryIndicator(QWidget* actions) {
     indicator->setIcon(faifo::Icons::icon(QStringLiteral("lock")));
     indicator->setAccessibleName(QStringLiteral("Secure Keyboard Entry is on"));
     indicator->setToolTip(QStringLiteral("Secure Keyboard Entry is on. Other apps cannot read "
-                                         "what you type here or type into the terminal."));
+                                         "what you type here or send it keystrokes."));
     // A click must not take the keyboard from the shell.
     indicator->setFocusPolicy(Qt::TabFocus);
     qobject_cast<QHBoxLayout*>(actions->layout())->insertWidget(0, indicator);
@@ -209,12 +249,12 @@ void TerminalWindow::createSecureEntryIndicator(QWidget* actions) {
 
 void TerminalWindow::openTab(const QString& profileId) { addTab({}, {}, profileId); }
 
-void TerminalWindow::addTab(const QString& workingDirectory, const QString& commandPath,
-                            const QString& profileId) {
+TerminalPaneArea* TerminalWindow::addTab(const QString& workingDirectory,
+                                         const QString& commandPath, const QString& profileId) {
     const TerminalProfile& profile = TerminalProfileStore::shared().profile(profileId);
     const QString directory =
         workingDirectory.isEmpty() ? profile.directoryFor(workingDirectory_) : workingDirectory;
-    insertTab(TerminalPaneTree(TerminalPaneSpec{directory, profile.id}), commandPath);
+    return insertTab(TerminalPaneTree(TerminalPaneSpec{directory, profile.id}), commandPath);
 }
 
 TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QString& commandPath) {
@@ -235,6 +275,11 @@ TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QStri
         emit currentTabChanged();
     });
     connect(panes, &TerminalPaneArea::arrangementChanged, this, &TerminalWindow::updateZoomAction);
+    connect(panes, &TerminalPaneArea::arrangementChanged, attention_, &TerminalAttention::refresh);
+    connect(panes, &TerminalPaneArea::arrangementChanged, this,
+            &TerminalWindow::arrangementChanged);
+    connect(panes, &TerminalPaneArea::titleSettingsChanged, this,
+            &TerminalWindow::arrangementChanged);
     connect(panes, &TerminalPaneArea::titleSettingsChanged, this, [this, panes] {
         locations_->setTitleChosen(panes, panes->titleSettings().isChosen());
     });
@@ -243,6 +288,7 @@ TerminalPaneArea* TerminalWindow::insertTab(TerminalPaneTree layout, const QStri
     workingDirectory_ = panes->focusedPane()->workingDirectory();
     panes->start();
     updateWindowTitle();
+    emit arrangementChanged();
     return panes;
 }
 
@@ -263,6 +309,11 @@ TerminalTab* TerminalWindow::createPane(const TerminalPaneSpec& spec, const QStr
     connect(pane, &TerminalTab::commandFinished, this,
             [this, pane] { locations_->commandFinished(pane); });
     connect(pane, &TerminalTab::statusMessageRequested, this, &TerminalWindow::showStatus);
+    connect(pane, &TerminalTab::fileLinkActivated, this, [this](const QString& path) {
+        if (const QString problem = openTerminalFile(path); !problem.isEmpty())
+            showStatus(problem);
+    });
+    attention_->watch(pane);
     // Queued: the pane is still reporting its shell's exit, and closing it deletes it.
     connect(
         pane, &TerminalTab::exited, this,
@@ -282,6 +333,8 @@ void TerminalWindow::closePane(TerminalTab* pane) {
         closeTab(index);
 }
 
+void TerminalWindow::closeTab(TerminalPaneArea* tab) { closeTab(tabs_->indexOf(tab)); }
+
 void TerminalWindow::closeTab(const int index) {
     if (index < 0 || index >= tabs_->count()) {
         return;
@@ -291,6 +344,8 @@ void TerminalWindow::closeTab(const int index) {
     delete page;
     if (tabs_->count() == 0) {
         close();
+    } else {
+        emit arrangementChanged();
     }
 }
 
@@ -311,7 +366,10 @@ void TerminalWindow::closeAfterExit(TerminalTab* pane, const int exitCode) {
 }
 
 void TerminalWindow::setTabProfile(TerminalTab* tab, const QString& profileId) {
+    const QString before = tab->profileId();
     applyProfile(tab, TerminalProfileStore::shared().profile(profileId));
+    if (tab->profileId() != before)
+        emit arrangementChanged();
 }
 
 void TerminalWindow::applyProfiles() {
@@ -373,13 +431,16 @@ void TerminalWindow::updateWindowTitle() {
     setWindowTitle(title);
 }
 
-QString TerminalWindow::currentTabTitle() const {
-    return locations_->label(tabs_->currentWidget()).title;
+QString TerminalWindow::currentTabTitle() const { return tabTitle(currentPanes()); }
+
+QString TerminalWindow::tabTitle(const TerminalPaneArea* tab) const {
+    return locations_->label(tab).title;
 }
 
 void TerminalWindow::setCustomTitle(const QString& title) {
     customTitle_ = terminalTitleText(title);
     updateWindowTitle();
+    emit arrangementChanged();
 }
 
 void TerminalWindow::toggleInspector() {
@@ -411,6 +472,13 @@ TerminalTab* TerminalWindow::currentTab() const {
 }
 
 TerminalPaneArea* TerminalWindow::currentPanes() const { return panesAt(tabs_->currentIndex()); }
+
+QList<TerminalPaneArea*> TerminalWindow::tabs() const {
+    QList<TerminalPaneArea*> tabs;
+    for (int index = 0; index < tabs_->count(); ++index)
+        tabs.append(panesAt(index));
+    return tabs;
+}
 
 TerminalPaneArea* TerminalWindow::panesAt(const int index) const {
     return qobject_cast<TerminalPaneArea*>(tabs_->widget(index));

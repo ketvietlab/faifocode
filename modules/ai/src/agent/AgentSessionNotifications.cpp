@@ -595,6 +595,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
             session->unsentTurn.value("clientMessageId").toString() == clientMessageId) {
             session->unsentTurn = {};
             session->unsentTurnError.clear();
+            emit submissionSettled(session->path, session->id, false);
             if (isActiveSession(session))
                 emit sessionStateChanged(session->path, session->title, session->status,
                                          session->running);

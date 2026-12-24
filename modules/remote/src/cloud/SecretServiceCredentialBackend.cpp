@@ -41,11 +41,24 @@ class SecretService final : public CredentialBackend {
                 "collection for FaifoEngine's OS user and retry; no plaintext fallback is used.");
         return false;
     }
+    // A new desktop account has a running keyring service with no default collection until
+    // something creates one, which asks for a password: the user does that, not the daemon.
+    bool withoutDefaultCollection() const {
+        const auto alias = call(rootPath, serviceInterface, "ReadAlias", {"default"});
+        return alias.type() == QDBusMessage::ReplyMessage && alias.signature() == "o" &&
+               qvariant_cast<QDBusObjectPath>(alias.arguments().first()).path() == "/";
+    }
     bool unlocked(QString* error) const {
         const auto locked = call(collectionPath, "org.freedesktop.DBus.Properties", "Get",
                                  {collectionInterface, "Locked"});
-        if (!valid(locked, "v", error))
+        if (!valid(locked, "v", error)) {
+            if (error && withoutDefaultCollection())
+                *error = QStringLiteral(
+                    "This desktop account has no default keyring yet. Create one in the desktop's "
+                    "password manager (KDE Wallet, or Passwords and Keys), unlock it and retry; "
+                    "no plaintext fallback is used.");
             return false;
+        }
         const auto property = qvariant_cast<QDBusVariant>(locked.arguments().first()).variant();
         if (property.metaType().id() != QMetaType::Bool || property.toBool()) {
             if (error)

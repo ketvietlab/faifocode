@@ -44,6 +44,7 @@ class ProfileForm final : public QWidget {
     faifo::SegmentedControl* cursor_;
     faifo::Checkbox* blink_;
     QComboBox* scrollback_;
+    faifo::Checkbox* restoreScrollback_;
     faifo::TextField* command_;
     QComboBox* folder_;
     faifo::TextField* customFolder_;

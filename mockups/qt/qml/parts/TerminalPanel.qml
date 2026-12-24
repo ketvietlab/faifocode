@@ -17,6 +17,7 @@ Rectangle {
     property bool searching: false
     property string query: "Passed"
     property bool cleared: false
+    property var sample: null // lines of a failed build (editor/send-*)
     property alias tabButtons: tabRepeater
     signal hideRequested()
 
@@ -34,8 +35,11 @@ Rectangle {
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    readonly property var lines: cleared ? [Fixtures.terminalLines[Fixtures.terminalLines.length - 1]]
-                                         : Fixtures.terminalLines
+    readonly property var output: sample || Fixtures.terminalLines
+    readonly property var lines: cleared ? [output[output.length - 1]] : output
+    // The menu of the command under the pointer, as TerminalCommandMenu builds it.
+    function openCommandMenu(x, y) { commandMenu.popup(grid, x, y) }
+    function closeCommandMenu() { commandMenu.close() }
     readonly property int matches: {
         if (!searching || query === "")
             return 0
@@ -167,6 +171,25 @@ Rectangle {
                         color: FaifoTheme.t.accent
                     }
                 }
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: point => panel.openCommandMenu(point.position.x, point.position.y)
+            }
+            FaifoMenu {
+                id: commandMenu
+                FaifoMenuItem { text: "Copy"; enabled: false }
+                FaifoMenuItem { text: "Paste" }
+                FaifoMenuItem { text: "Select All" }
+                FaifoMenuItem { text: "Send Selection to Agent…"; enabled: false }
+                FaifoMenuSeparator {}
+                FaifoMenuItem { text: "Copy Command" }
+                FaifoMenuItem { text: "Copy Output" }
+                FaifoMenuItem { text: "Select Output" }
+                FaifoMenuItem { text: "Re-run Command" }
+                FaifoMenuSeparator {}
+                FaifoMenuItem { text: "Send to Agent…"; onTriggered: panel.window.openSendToAgent() }
             }
 
             // Find in terminal, top right over the grid, as TerminalView draws it.

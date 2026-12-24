@@ -54,9 +54,9 @@ shells start and where. People also open it on other screens than the ones it wa
   `fullScreen`. `show` lists `program`, `folder`, `process`, `arguments` and `size`.
 - `directory` is where the shell last said it was, when it reports that and is on this computer,
   and otherwise where the pane started.
-- **`session` in a pane is reserved for Resume**: an object for its scrollback, marks and
-  bookmarks. `TerminalMarks::toJson()` already counts lines from the first one saved. Window
-  groups never write it, and drop it when they read it. Resume defines its contents and limits.
+- **`session` in a pane belongs to Resume**: `{"text": "<uuid>"}` names the file with its
+  scrollback, marks and bookmarks. Window groups never write it, and drop it when they read it. The
+  [Resume decision](2026-12-23-terminal-resume-storage.md) has the file's contents and limits.
 
 ### Versions
 

@@ -1,8 +1,12 @@
+#include "terminal_app/MacDesktopNotifier.h"
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
+#include "terminal_app/resume/TerminalResume.h"
+#include "terminal_app/scripting/ScriptingBridge.h"
+#include "terminal_app/scripting/TerminalScripting.h"
 #include "ui/BundledFonts.h"
 
 #include "FaifoProfile.h"
@@ -35,6 +39,7 @@ int main(int argc, char* argv[]) {
     faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     faifocode::restoreTerminalAppearance();
     faifo::Style::install(app);
+    faifocode::DesktopNotifier::setShared(faifocode::MacDesktopNotifier::create(&app));
 
     std::unique_ptr<faifocode::SecureKeyboardEntry> secureEntry;
     if (auto system = faifocode::SecureEventInput::forThisSystem()) {
@@ -45,7 +50,13 @@ int main(int argc, char* argv[]) {
     faifocode::WindowGroupStore groups;
     faifocode::TerminalWindows windows(groups, secureEntry.get());
     app.setOpenPathHandler([&windows](const QString& path) { windows.openPath(path); });
-    app.setLaunchedHandler([&windows] { windows.openAtLaunch(); });
+    faifocode::TerminalResume resume(windows);
+    app.setLaunchedHandler([&resume] { resume.openAtLaunch(); });
+    app.setQuitHandlers([&resume] { resume.saveBeforeQuit(); },
+                        [&resume] { resume.quitCancelled(); });
+
+    faifocode::TerminalScripting scripting(windows, groups, [&app] { app.finishLaunch(); });
+    faifocode::setScriptingTarget(&scripting);
 
     const QStringList arguments = QCoreApplication::arguments();
     for (qsizetype index = 1; index < arguments.size(); ++index) {
@@ -55,5 +66,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    return QApplication::exec();
+    const int result = QApplication::exec();
+    faifocode::setScriptingTarget(nullptr);
+    return result;
 }

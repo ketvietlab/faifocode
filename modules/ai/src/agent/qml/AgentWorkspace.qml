@@ -18,6 +18,7 @@ Item {
     property alias usageRingButton: composerArea.usageRingButton
     property alias modelPicker: modelPopup
     property alias imageViewer: imagePreview
+    property alias terminalPreview: terminalAttachmentPreview
     property alias limitsPopover: usageLimitsPopover
     function scheduleDraftSave() { composerDraftSaveTimer.restart() }
 
@@ -326,16 +327,19 @@ Item {
         const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
         return role && role.pending_switch && role.pending_switch.provider ? role.pending_switch : null
     }
-    // A team leader's conversation also compacts after a turn that ends above the daemon's
-    // threshold (ADR 0139, post-turn compaction), on Codex and Claude.
-    readonly property bool compactsAfterLargeTurns: {
+    // The context limit the daemon holds a team member to, as {role, tokens}, or null. A leader
+    // and a reviewer compact after a turn above it, on Codex and Claude (ADR 0139); a developer
+    // starts a new context on a later wake (ADR 0114 §11).
+    readonly property var teamContextLimit: {
         let sessionId = ""
         for (const conversation of agentHost.conversations || [])
             if (conversation.active)
                 sessionId = conversation.sessionId || ""
         const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
-        return !!role && role.role === "leader"
-            && (usageProvider === "codex" || usageProvider === "claude")
+        if (!role || !(Number(role.context_limit) > 0)
+                || (role.role !== "developer" && usageProvider !== "codex" && usageProvider !== "claude"))
+            return null
+        return {role: role.role, tokens: Number(role.context_limit)}
     }
     readonly property bool teamSwitchWaits: !!teamPendingSwitch && agentHost.sessionRunning
     readonly property string teamSwitchKey: teamPendingSwitch
@@ -678,6 +682,10 @@ Item {
         ]
     }
 
+    TerminalAttachmentPreview {
+        id: terminalAttachmentPreview
+    }
+
     UsageLimitsPopover {
         id: usageLimitsPopover
         parent: Overlay.overlay
@@ -689,7 +697,7 @@ Item {
         accountUsage: agentHost.claudeAccountUsage || ({})
         onAccountRefreshRequested: agentHost.requestClaudeAccountUsage()
         compactEnabled: root.usageCompactEnabled
-        compactsAfterLargeTurns: root.compactsAfterLargeTurns
+        teamLimit: root.teamContextLimit
         function positionPopover() {
             const overlay = Overlay.overlay
             const pos = usageRingButton.mapToItem(overlay, 0, 0)
