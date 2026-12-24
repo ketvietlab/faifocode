@@ -484,12 +484,18 @@ class OwnerAtlasBundlesTest final : public QObject {
         QCOMPARE(server.findChildren<QLocalSocket*>().size(), 1);
         socket.setReadBufferSize(0);
         QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2 + listings + requests, patience);
-        for (const auto& reply : replies.mid(2 + listings)) {
+        // Two threads answer, so a file can come before the second listing.
+        int files = 0;
+        for (const auto& reply : replies.mid(2)) {
             QVERIFY2(reply.value("ok").toBool(), qPrintable(message(reply)));
+            if (!reply.contains("contents"))
+                continue;
+            ++files;
             QCOMPARE(QByteArray::fromBase64(
                          reply.value("contents").toArray().first().toString().toLatin1()),
                      large);
         }
+        QCOMPARE(files, requests);
         QCOMPARE(socket.state(), QLocalSocket::ConnectedState);
     }
 
