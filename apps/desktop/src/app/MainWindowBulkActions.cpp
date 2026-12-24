@@ -120,6 +120,23 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
     dialog->open();
 }
 
+// Hides teams with the conversations deleted after them, or shows what is still there again.
+void MainWindow::setTeamRemovalHidden(const QStringList& teams,
+                                      const QList<QPair<QString, QString>>& conversations,
+                                      const bool hidden) {
+    const auto mark = [hidden](QSet<QString>& ids, const QString& id) {
+        if (hidden)
+            ids.insert(id);
+        else
+            ids.remove(id);
+    };
+    for (const QString& team : teams)
+        mark(sidebarRemovals_.teams, team);
+    for (const auto& [path, id] : conversations)
+        mark(sidebarRemovals_.conversations, id);
+    scheduleSidebarRefresh();
+}
+
 void MainWindow::applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
                                       const bool discardChanges) {
     int failed = 0;
@@ -135,27 +152,33 @@ void MainWindow::applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWork
     // conversations, then its worktrees, once nothing of the team uses them.
     auto pending = std::make_shared<int>(static_cast<int>(plan.deletedTeams.size()));
     auto errors = std::make_shared<QStringList>();
+    setTeamRemovalHidden(plan.deletedTeams, plan.remove, true);
+    const auto answered = [this, window = QPointer<MainWindow>(this), plan, worktrees,
+                           discardChanges, failed, pending,
+                           errors](const QJsonObject&, const QString& error) {
+        if (!window)
+            return;
+        if (!error.isEmpty())
+            errors->append(error);
+        if (--*pending > 0)
+            return;
+        setTeamRemovalHidden(plan.deletedTeams, plan.remove, false);
+        if (!errors->isEmpty()) {
+            // A team that is still there keeps its conversations and worktrees.
+            statusBar()->showMessage(errors->join(QLatin1Char(' ')), 10000);
+            return;
+        }
+        int failures = failed;
+        for (const auto& [path, id] : plan.remove)
+            failures += agentManager_->deleteConversation(path, id) ? 0 : 1;
+        reportSidebarBulkAction(plan, failures);
+        removeSidebarBulkWorktrees(worktrees, discardChanges);
+    };
     for (const QString& teamId : plan.deletedTeams)
-        teams_->commands()->send(
-            TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
-            QJsonObject{{QStringLiteral("team_id"), teamId}},
-            [this, plan, worktrees, discardChanges, failed, pending, errors](const QJsonObject&,
-                                                                             const QString& error) {
-                if (!error.isEmpty())
-                    errors->append(error);
-                if (--*pending > 0)
-                    return;
-                if (!errors->isEmpty()) {
-                    // A team that is still there keeps its conversations and worktrees.
-                    statusBar()->showMessage(errors->join(QLatin1Char(' ')), 10000);
-                    return;
-                }
-                int failures = failed;
-                for (const auto& [path, id] : plan.remove)
-                    failures += agentManager_->deleteConversation(path, id) ? 0 : 1;
-                reportSidebarBulkAction(plan, failures);
-                removeSidebarBulkWorktrees(worktrees, discardChanges);
-            });
+        if (!teams_->commands()->send(TeamCommands::key(teamId, QStringLiteral("delete")), {},
+                                      QStringLiteral("team.delete"),
+                                      QJsonObject{{QStringLiteral("team_id"), teamId}}, answered))
+            answered({}, tr("A team is already being deleted."));
 }
 
 void MainWindow::removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees,

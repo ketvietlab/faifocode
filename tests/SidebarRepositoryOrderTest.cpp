@@ -390,6 +390,19 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(!menu->findChild<QAction*>("productRepositoryPinAction"));
         QVERIFY(!menu->findChild<QAction*>("productRepositoryAttentionAction"));
 
+        // One being removed is not offered again; another still is.
+        list.setRepositories({{.path = "/remote/repo", .name = "remote", .removable = true},
+                              {.path = other, .name = "other", .pinnable = true}});
+        list.setRepositoryRemovalPending("/remote/repo", true);
+        const auto removalOffered = [&](const QString& path) {
+            const std::unique_ptr<QMenu> shown(list.createRepositoryMenu(path, &list));
+            return shown->findChild<QAction*>("productRepositoryRemoveAction")->isEnabled();
+        };
+        QVERIFY(!removalOffered("/remote/repo"));
+        QVERIFY(removalOffered(other));
+        list.setRepositoryRemovalPending("/remote/repo", false);
+        QVERIFY(removalOffered("/remote/repo"));
+
         // A pin by path does not reach a repository that cannot be pinned.
         const QString remote = folder("remote");
         QSettings().setValue("sidebar/pinnedRepositories", QStringList{remote});

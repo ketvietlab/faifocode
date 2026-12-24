@@ -89,11 +89,14 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
                            {},
                            QStringLiteral("The folder is not available, so no worktree of this "
                                           "repository is deleted.")}};
-            for (auto& checkout : checkouts)
-                if (checkout.keepReason.isEmpty())
-                    checkout.keepReason =
-                        keepAll ? QStringLiteral("Removing the repository leaves its files alone.")
-                                : team_git::worktreeRemovalRefusal(checkout.path);
+            if (keepAll) {
+                for (auto& checkout : checkouts)
+                    if (checkout.keepReason.isEmpty())
+                        checkout.keepReason =
+                            QStringLiteral("Removing the repository leaves its files alone.");
+            } else {
+                team_git::checkWorktreeRemovals(checkouts);
+            }
             QMetaObject::invokeMethod(
                 host,
                 [host, repository, preview, token, checkouts = std::move(checkouts), error,
@@ -123,8 +126,9 @@ void SessionHost::removeWorkspaceWorktrees(const QString& repository,
     emit noticeReady("workspace.repository.changed",
                      {{"path", followJunctions(repository)}, {"removed", true}});
     const QPointer<SessionHost> host(this);
-    teamWorktreeRemovals_.start([host, repository, checkouts = std::move(checkouts),
-                                 result = std::move(result), done = std::move(done)]() mutable {
+    workspaceWorktreeRemovals_.start([host, repository, checkouts = std::move(checkouts),
+                                      result = std::move(result),
+                                      done = std::move(done)]() mutable {
         auto toKeep = result.value("keep_worktrees").toArray();
         QJsonArray removedWorktrees;
         for (const auto& checkout : std::as_const(checkouts)) {
@@ -308,11 +312,14 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
                                   .arg(deletedConversations));
         return result;
     };
+    // Unreadable ownership is left to the first deletion, which refuses and says so.
+    auto ownership = readThreadOwnership();
     // Preserve team ownership of the remaining conversations if a deletion fails.
     for (const auto& conversation : conversations) {
         const auto result = deleteSession({{"session_id", conversation.id},
                                            {"session_generation", conversation.generation},
-                                           {"message_id", QUuid::createUuid().toString()}});
+                                           {"message_id", QUuid::createUuid().toString()}},
+                                          ownership ? &*ownership : nullptr);
         if (!result.value("ok").toBool())
             return incomplete(result);
         ++deletedConversations;

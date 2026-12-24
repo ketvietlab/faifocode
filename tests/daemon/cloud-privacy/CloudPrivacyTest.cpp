@@ -3937,12 +3937,12 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(!r03::credentials.contains(goneAside));
         QVERIFY(r03::credentials.contains(liveAside));
 
-        // One deleted now loses them as the deletion is announced.
+        // One deleted now loses them once the turn that announced the deletion ends.
         QVERIFY(c.journal.deleteSession("session-synthetic", 1));
         emit c.host.eventReady(
             {{"session_id", "session-synthetic"}, {"event_type", "session.deleted"}});
         for (const QString& account : accounts("session-synthetic"))
-            QVERIFY2(!r03::credentials.contains(account), qPrintable(account));
+            QTRY_VERIFY2(!r03::credentials.contains(account), qPrintable(account));
         QVERIFY(r03::credentials.contains(service + "path-id-salt"));
     }
 
