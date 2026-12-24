@@ -420,6 +420,15 @@ target_link_libraries(faifocode_machine_composition_tests PRIVATE
     faifocode_desktop_support
 )
 
+faifocode_add_gui_test(faifocode_approval_card_tests ApprovalCardTest.cpp
+    FakeMachineBackend.h MachineHosts.h)
+target_link_libraries(faifocode_approval_card_tests PRIVATE
+    Qt6::Quick
+    Qt6::Test
+    faifocode_ai
+    faifocode_desktop_support
+)
+
 faifocode_add_gui_test(faifocode_machine_attachment_tests MachineAttachmentPanelTest.cpp)
 target_link_libraries(faifocode_machine_attachment_tests PRIVATE Qt6::Test faifocode_desktop_support)
 

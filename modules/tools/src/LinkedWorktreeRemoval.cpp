@@ -1,5 +1,6 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include "ProcessEnvironment.h"
 #include "core/GitInspection.h"
 
 #include <QCryptographicHash>
@@ -31,7 +32,7 @@ struct GitAnswer {
 GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
                  bool cLocale = false) {
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);

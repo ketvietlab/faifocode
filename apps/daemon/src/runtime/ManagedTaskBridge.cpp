@@ -3,6 +3,7 @@
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamPullRequestStreams.h"
@@ -383,6 +384,14 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
             answer(failure("repository_busy",
                            "This worktree is being removed. Choose another worktree."));
+        // A person at the Ask permission decides on what they read, so a command that cannot be
+        // shown in full is not asked about.
+        else if (context.executionPolicy == "ask" && admitted.intent.kind == "process" &&
+                 !fitsApprovalQuestion(admitted.intent.title, admitted.execution))
+            answer(failure("command_too_long_to_review",
+                           "This command and its environment are too long to show in full in the "
+                           "approval question. Put the command in a script file in the workspace "
+                           "and start that file instead."));
         else if (const auto refused =
                      remoteRefusal(remoteJobs_, admitted.intent, admitted.execution);
                  !refused.isEmpty())

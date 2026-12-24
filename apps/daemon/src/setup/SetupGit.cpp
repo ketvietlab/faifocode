@@ -1,5 +1,6 @@
 #include "setup/SetupGit.h"
 
+#include "ProcessEnvironment.h"
 #include "ToolLocations.h"
 #include "setup/SetupConfig.h"
 
@@ -33,7 +34,7 @@ std::optional<QByteArray> runSetupGit(const QString& directory, const QStringLis
     const QString executable = tool_locations::findTool(QStringLiteral("git"));
     if (executable.isEmpty() || directory.isEmpty())
         return std::nullopt;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const QString& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);

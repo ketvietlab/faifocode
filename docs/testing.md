@@ -341,6 +341,40 @@ job fails with a named mismatch, instead of running stale or missing binaries,
 when a runner image puts any of them elsewhere. Node is pinned to an exact
 version for the same reason. No job in the matrix uses provider quota.
 
+### Secret scan
+
+The `secret-scan` job of the `public-tree-hygiene` workflow runs
+[gitleaks](https://github.com/gitleaks/gitleaks) on every pull request. It reads
+the changes, new file names and messages of the commits the pull request adds,
+including edits made while merging, and prints the rule, file, line and commit of
+a finding, never its value. When a file name may hold the value, the name is left
+out too. A secret that a later commit removes still fails. Editing or removing a
+file that is already on the base does not report its name. To run the same scan
+before pushing, install gitleaks 8.30.1 and Git 2.35 or later:
+
+```sh
+python3 tools/ci/scan_secrets.py origin/integration HEAD
+python3 tests/ci/test_scan_secrets.py
+```
+
+When it reports something:
+
+- **A real secret, or you are not sure:** do not push. If it is already pushed,
+  revoke it first, because it stays public after the commit is changed. Then report
+  it privately (`SECURITY.md`), and do not add it to an allowlist.
+- **A false positive:** make the value look less like a secret, for example by
+  building it while the test runs. If that is not possible, add the printed
+  fingerprint to `.gitleaksignore`, with a comment saying why it is not a secret.
+  A value that is regenerated in the same field gets an entry in `.gitleaks.toml`
+  instead, limited to one rule, one file and the shape of that line. Do not exclude
+  folders. `gitleaks:allow` comments have no effect here.
+
+A fingerprint is `commit:file:rule:line`. It names a commit, so it changes when
+the branch is rebased. The scan does not read text inside images, archives or
+other binary files, and it only knows the formats gitleaks has rules for. To
+update gitleaks, change the version and the
+SHA-256 in the workflow together, using the checksum file of that release.
+
 ### Lite on a local Windows machine
 
 `tools/windows/win-run.sh` (see `docs/development.md`, Windows) runs the Lite
@@ -577,7 +611,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | ACP capability defaults | `faifocode_provider_compatibility_tests`, `faifocode_daemon_cursor_adapter_tests` | Missing/null/wrong-type capability fields, boolean controls/reset and actual session/load suppression; fake Cursor explicitly advertises implemented features |
 | Provider line scanning | `faifocode_provider_line_reader_tests` | Deep array/object streams, chunk/depth bounds, JSON escapes/Unicode, invalid metadata, dotted-key isolation, next-line/reset recovery and a fresh-child POSIX peak-memory bound; no live provider |
 | Daemon protocol/storage | `faifocode_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks, a deleted worktree matched to its repository by name without listing its folder |
-| Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
+| Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced; git reads on a thread pool's thread, which handles no events, keep no copy of the environment |
 | Schedule protocol (ADR 0126) | `faifocode_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
 | Scheduled catch-up after sleep (ADR 0126) | `faifocode_schedule_wake_tests` | simulated wake notifications on a running `SessionHost`: each missed schedule is caught up or recorded missed once however many arrive, a closed watch and a stopped host run nothing, and a wake from another thread runs on the host's thread; macOS and Windows accept the registration; on Windows only the two resume events wake. No test puts a machine to sleep |
 | Schedules and Pull requests of a Linux machine window (ADR 0144) | `faifocode_machine_services_end_to_end_tests`, `faifocode_pull_request_facts_tests`, `faifocode_schedule_client_tests` | a real `faifoengine` behind a loopback `sshd` (skips without one) in another time zone, with FakeCodex and a scripted `gh`: a composer send creates a schedule there, its times name their zone, edit, pause and delete, This Mac's window stays empty; signed-out guidance names the machine and its rows appear after sign-in; a lost connection keeps the last state read-only; an old daemon on a fake link asks for an update. `FAIFOCODE_E2E_SCREENSHOTS=<folder>` saves the windows |
@@ -1716,6 +1750,14 @@ states with 25 tasks. The render cases use light/dark at 900px and a 390px conte
 surface at 125% zoom, with the product sidebar hidden as in the embedded workspace.
 `FAIFOCODE_BACKGROUND_CAPTURE_DIR` saves their Qt Quick offscreen captures. These
 checks consume no provider quota and do not verify actual executor cleanup.
+
+### Approval questions
+
+`faifocode_approval_question_tests` runs the daemon with a fake provider: what each kind of question
+shows, what the journal, the relay and phones get of it, and which clients may read the exact copy.
+`faifocode_approval_card_tests` opens the cards of This Mac and of a remote machine on the same
+questions; `FAIFOCODE_APPROVAL_CAPTURE` names a folder for their light and dark captures. Neither
+uses a provider.
 
 ### Claude background tasks
 

@@ -1,4 +1,5 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "ProcessEnvironment.h"
 #include "core/GitInspection.h"
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFileAccess.h"
@@ -253,7 +254,7 @@ QStringList ReadOnlyWorkspaceFiles::hardenedGitArguments(const QString& worktree
 }
 
 QProcessEnvironment ReadOnlyWorkspaceFiles::hardenedGitEnvironment() {
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     environment.insert(QStringLiteral("GIT_PAGER"), QStringLiteral("cat"));

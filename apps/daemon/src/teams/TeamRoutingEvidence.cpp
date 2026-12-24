@@ -1,5 +1,6 @@
 #include "teams/TeamRoutingEvidence.h"
 
+#include "ProcessEnvironment.h"
 #include "core/GitInspection.h"
 
 #include <QCryptographicHash>
@@ -33,7 +34,7 @@ git(const QString& directory, const QStringList& arguments,
     const git_inspection::Filters filters = git_inspection::Filters::Blocked) {
     QProcess process;
     process.setWorkingDirectory(directory);
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const QString& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);

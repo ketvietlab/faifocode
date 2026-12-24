@@ -114,8 +114,10 @@ class GitInspectionCallersTest final : public QObject {
         QCOMPARE(team_git::hasUncommittedWork(worktree), std::optional<bool>(false));
         QVERIFY(setup::untouchedSince(worktree, head));
         // Refused for another reason than changes: nothing here is on a remote branch.
+        faifocode::git::ProcessFolders nothingRuns;
+        nothingRuns.readable = true;
         const QString refusal = faifocode::git::linkedWorktreeRefusal(
-            worktree, faifocode::git::IgnoredFiles::Keep, {.readable = true, .folders = {}});
+            worktree, faifocode::git::IgnoredFiles::Keep, nothingRuns);
         QVERIFY2(!refusal.contains("uncommitted", Qt::CaseInsensitive), qPrintable(refusal));
         std::optional<review_integrity::Snapshot> before;
         review_integrity::capture(this, {.worktree = worktree},

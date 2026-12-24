@@ -60,6 +60,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskSpec.cpp
     src/runtime/ManagedTaskBridge.cpp
     src/runtime/ManagedTaskPermissions.cpp
+    src/runtime/ApprovalQuestion.cpp
+    src/runtime/ApprovalQuestion.h
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp

@@ -1,5 +1,6 @@
 #include "runtime/TeamPlanningPullRequest.h"
 
+#include "ProcessEnvironment.h"
 #include "runtime/TeamGit.h"
 #include "teams/TeamCompletionPolicy.h"
 
@@ -68,7 +69,7 @@ std::optional<QJsonDocument> api(const Repository& repo, const QString& method,
             QStringLiteral("gh"), {"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"});
     if (executable.isEmpty())
         return std::nullopt;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     environment.remove(QStringLiteral("GH_REPO"));
     environment.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
     environment.insert(QStringLiteral("GH_NO_UPDATE_NOTIFIER"), QStringLiteral("1"));

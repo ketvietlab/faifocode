@@ -1,6 +1,7 @@
 // ADR 0114: the questions a team asks git. Nothing here reads the session runtime.
 #include "runtime/TeamGit.h"
 
+#include "ProcessEnvironment.h"
 #include "runtime/WorktreeAddition.h"
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
@@ -18,7 +19,7 @@ namespace faifocode::daemon::team_git {
 namespace {
 
 QProcessEnvironment gitEnvironment() {
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
@@ -121,7 +122,7 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
         return IntegrationFetch::noOrigin;
     QProcess process;
     process.setWorkingDirectory(team.repository);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     // An ssh remote asks for no passphrase and no host key: it fails at once instead.
     // GIT_SSH_COMMAND outranks the repository's core.sshCommand, so the command the user
@@ -398,7 +399,7 @@ std::optional<QString> completionOrigin(const QString& repository) {
     if (repository.isEmpty())
         return QString{};
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     process.setProcessEnvironment(environment);
     process.start(QStringLiteral("git"),
