@@ -391,7 +391,8 @@ def main(arguments=None):
                         help="fail when the NVD cannot be reached too: daily scan and before a release")
     parser.add_argument("--repo", type=Path, default=REPO)
     parser.add_argument("--exceptions", type=Path, help="default: tools/ci/dependency-exceptions.json")
-    args = parser.parse_args(arguments)
+    # Intermixed: an option may also stand between the mode and the files.
+    args = parser.parse_intermixed_args(arguments)
     if (args.mode == "sbom") != bool(args.sbom):
         parser.error("name SBOM files with sbom, and only then")
     try:

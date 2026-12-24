@@ -298,8 +298,18 @@ class DependencyScanTest(unittest.TestCase):
     def test_linux_packages_are_scanned_in_ci(self):
         workflow = (REPO / ".github/workflows/linux-pro-packages.yml").read_text(encoding="utf-8")
         job = " ".join(workflow.partition("\n  scan-sbom:\n")[2].split())
-        self.assertIn("python3 tools/ci/scan_dependencies.py sbom --require-all "
-                      "packages/SBOM-deb.spdx.json packages/SBOM-appimage.spdx.json", job)
+        command = job.partition("python3 tools/ci/scan_dependencies.py ")[2].split(" - ")[0].split()
+        self.assertIn("--require-all", command)
+        # Run that very command: a vulnerable library in either package must fail the job.
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, REPO)
+        self.affect("9.8", "ssl-2.5")
+        clean, vulnerable = ({"packages": [{"SPDXID": "SPDXRef-Component-ssl", "name": "SSL", "versionInfo": version}]}
+                             for version in ("2.4", "2.5"))
+        for deb, appimage, code in ((clean, clean, 0), (vulnerable, clean, 1), (clean, vulnerable, 1)):
+            self.write("packages/SBOM-deb.spdx.json", deb)
+            self.write("packages/SBOM-appimage.spdx.json", appimage)
+            self.check(code, arguments=command)
 
     def test_empty_sbom_is_refused(self):
         self.check(2, "lists no packages", arguments=self.sbom())
