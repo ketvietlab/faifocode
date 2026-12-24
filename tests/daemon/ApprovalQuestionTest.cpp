@@ -221,10 +221,13 @@ class ApprovalQuestionTest final : public QObject {
 
     // Cause: parts taken out of the command were not mentioned, and the local card lost them too.
     void hiddenPartsAreExactLocallyAndMarkedElsewhere() {
-        const QString command = "curl -H 'Authorization: Bearer abcdef123456' https://example.test";
+        // Put together here: written out, the secret scan takes the line for a real header.
+        const auto value = QString("made-up-%1").arg("value");
+        const auto command =
+            QString("curl -H 'Authorization: Bearer %1' https://example.test").arg(value);
         const auto question = processQuestion(shellExecution(command));
         QCOMPARE(question.local.value("command").toString(), command);
-        QVERIFY(!json(question.outgoing).contains("abcdef123456"));
+        QVERIFY(!json(question.outgoing).contains(value.toUtf8()));
         QVERIFY(!question.outgoing.value("command_complete").toBool(true));
         QVERIFY(question.outgoing.value("reason").toString().contains("may be secret are hidden"));
         // A value the environment sets is taken out of the command as it was before.
