@@ -319,6 +319,11 @@ approvals and staged attachments. Desktop shows the reconnect notice and keeps
 the turn active until it receives a terminal outcome. Reconnect notices do not
 trigger failure push signals or appear as errors in provider handoffs.
 
+An approval question has two copies. Clients of the local socket (this machine and SSH) get the
+exact one, which is never written to disk; the journal, the relay and phones get the outgoing one,
+which says what it leaves out. See
+[the decision](decisions/2026-12-24-approval-question-copies.md).
+
 Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor
 session whose background task is still running keeps its requests, since that task may
@@ -476,6 +481,14 @@ another snapshot, the machine key rotated or its daily grant renewal is due; or
 422 from a service that predates the field), the daemon sends the full snapshot
 in the same heartbeat. Any other failure forgets the digest, so the next
 heartbeat is a full one.
+
+Gathering a heartbeat covers every stored conversation, so its cost must not
+grow with conversations times jobs: the job registry is read once and counted by
+owner (`ManagedTaskBridge::liveJobs`). Worktree revisions are computed by git on
+a thread pool. Code that starts a process on such a thread takes the
+environment from `tool_locations::processEnvironment()`, not from
+`QProcessEnvironment::systemEnvironment()`: on macOS the latter leaves a copy of
+every variable behind on a thread that has no autorelease pool.
 
 The hosted service accepts the rest of a snapshot when it refuses some sessions (owned by
 another enrollment of the Mac, or behind the stored generation) and names them in

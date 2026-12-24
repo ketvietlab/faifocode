@@ -1,4 +1,5 @@
 #include "BrowserAgentInstructions.h"
+#include "agent/ApprovalDetails.h"
 #include "agent/CodexAppServer.h"
 #include "agent/DaemonAgentNotes.h"
 #include "agent/DaemonTranscriptNotices.h"
@@ -633,12 +634,8 @@ void CodexAppServer::dispatchDaemonApproval(const QString& sessionId, const QJso
     const QString kind = data.value(QStringLiteral("kind")).toString();
     QJsonArray questions = data.value(QStringLiteral("questions")).toArray();
     if (kind != QStringLiteral("input")) {
-        QString question = data.value(QStringLiteral("reason")).toString();
-        const QString command = data.value(QStringLiteral("command")).toString();
-        if (!command.isEmpty()) {
-            question =
-                question.isEmpty() ? command : QStringLiteral("%1\n\n%2").arg(question, command);
-        }
+        // Only the question: the card shows the command itself, whatever its length.
+        const QString question = data.value(QStringLiteral("reason")).toString().left(4096);
         questions = QJsonArray{QJsonObject{
             {QStringLiteral("id"), QStringLiteral("decision")},
             {QStringLiteral("header"), QStringLiteral("Approval")},
@@ -652,6 +649,7 @@ void CodexAppServer::dispatchDaemonApproval(const QString& sessionId, const QJso
                      {QStringLiteral("label"), QStringLiteral("Decline")},
                      {QStringLiteral("description"), QStringLiteral("Block this action")}}}}}};
     }
+    const auto details = agent_message::approvalCardData(data);
     daemonApprovals_.insert(
         approvalId, {sessionId, kind, data.value(QStringLiteral("revision")).toInt(1), questions});
     emit userInputRequested(
@@ -662,7 +660,8 @@ void CodexAppServer::dispatchDaemonApproval(const QString& sessionId, const QJso
          {QStringLiteral("approvalKind"),
           kind == QStringLiteral("input") ? QString{} : QStringLiteral("approval")},
          {QStringLiteral("approvalReason"), data.value(QStringLiteral("reason"))},
-         {QStringLiteral("approvalCommand"), data.value(QStringLiteral("command"))},
+         {QStringLiteral("approvalCommand"), details.value(QStringLiteral("command")).toString()},
+         {QStringLiteral("approvalData"), QJsonObject::fromVariantMap(details)},
          {QStringLiteral("approvalTool"), agent_message::approvalToolLabel(data)},
          {QStringLiteral("isBlocking"), data.value(QStringLiteral("is_blocking")).toBool(true)},
          {QStringLiteral("questions"), questions}});

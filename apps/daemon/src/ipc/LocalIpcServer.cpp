@@ -621,7 +621,9 @@ void LocalIpcServer::broadcastTeamEvent(const QString& type, const QJsonObject& 
     }
 }
 
-void LocalIpcServer::broadcastEvent(const QJsonObject& event) {
+void LocalIpcServer::broadcastEvent(const QJsonObject& journaled) {
+    // This socket serves this machine and SSH only.
+    const QJsonObject event = host_->localEvent(journaled);
     QJsonObject envelope{
         {QStringLiteral("protocol_version"), protocol::currentVersion},
         {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},

@@ -30,8 +30,8 @@ QString providerProtocolErrorTitle();
 QString providerRuntimeNoticeTitle();
 // Title of a provider failure's row, live or projected from `runtime.error`.
 QString agentErrorTitle();
-// What an approval asks to use, as the mock's "Approval needed · <tool>": Command, File
-// change, an MCP server's tool, or the Claude or Cursor tool.
+// What an approval asks to use, as the mock's "Approval needed · <tool>": Background task,
+// Command, File change, an MCP server's tool, or the Claude or Cursor tool.
 QString approvalToolLabel(const QJsonObject& details);
 // An approval's end: "approved", "denied" or "expired"; "resolved" when the journal predates
 // the decision.

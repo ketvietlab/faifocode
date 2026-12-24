@@ -33,6 +33,7 @@ Item {
     required property var questionData
     required property var questionAnswerData
     required property var decisionData
+    required property var approvalData
     required property string timestamp
     required property string meta
     required property string filePath
@@ -765,6 +766,7 @@ Item {
                     objectName: "messageApprovalCard"
                     prompt: messageDelegate.body
                     command: messageDelegate.command
+                    details: messageDelegate.approvalData
                     tool: messageDelegate.target
                     status: messageDelegate.status
                     pending: messageDelegate.running

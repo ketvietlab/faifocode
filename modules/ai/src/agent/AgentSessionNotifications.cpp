@@ -170,6 +170,8 @@ void AgentSessionManager::handleUserInputRequest(const QJsonValue& requestId,
                      params.value(QStringLiteral("approvalCommand")).toString());
         entry.insert(QStringLiteral("target"),
                      params.value(QStringLiteral("approvalTool")).toString());
+        entry.insert(QStringLiteral("approvalData"),
+                     params.value(QStringLiteral("approvalData")).toObject().toVariantMap());
     }
     const int index = appendMessage(session, entry);
     session->messageIndexByItem.insert(itemId, index);
