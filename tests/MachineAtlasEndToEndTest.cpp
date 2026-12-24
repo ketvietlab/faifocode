@@ -14,6 +14,7 @@
 #include <QAction>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
@@ -26,6 +27,7 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 #include <QtTest>
 
@@ -498,7 +500,17 @@ class MachineAtlasEndToEndTest final : public QObject {
         tab->openAtlas(largest);
         const auto copy = MachineAtlasCopies::instance()->find(largest.atlasId());
         QVERIFY(copy != nullptr);
-        QTRY_COMPARE_WITH_TIMEOUT(copy->status(), Status::Current, patience);
+        // An event loop, as in the app: QTest's waits sleep between looks at the events, and on a
+        // real display each look takes only a few of them.
+        QEventLoop copying;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, &copying, [&] {
+            if (copy->status() == Status::Current || timer.hasExpired(patience))
+                copying.quit();
+        });
+        poll.start(50);
+        copying.exec();
+        QCOMPARE(copy->status(), Status::Current);
         qInfo() << "First copy:" << copy->files().size() << "files in" << timer.elapsed() << "ms";
         if (qEnvironmentVariableIsSet("FAIFOCODE_E2E_KETATLAS")) {
             QTRY_VERIFY_WITH_TIMEOUT(!loaded.isEmpty(), patience);
@@ -530,7 +542,9 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(onHost(QStringLiteral("mkdir %1 && printf %2 > %1/atlas.json")
                            .arg(quoted(trial.otherWorktree() + "/trial.ketatlas"),
                                 R"('{"version":1,"title":"Trial","screens":[],"flows":[]}')")));
-        openConversation(window, trial.otherWorktree(), "continue there");
+        // Named for this run: the host may still list the conversations of an earlier one.
+        const auto run = QFileInfo(trial.otherWorktree()).fileName();
+        openConversation(window, trial.otherWorktree(), "continue in " + run);
         if (QTest::currentTestFailed())
             return;
         const auto listed = [index] {
@@ -557,7 +571,7 @@ class MachineAtlasEndToEndTest final : public QObject {
 
         // Back in its worktree it catches up and follows again.
         QVERIFY(note("five"));
-        openConversation(window, worktree, "continue here");
+        openConversation(window, worktree, "continue after " + run);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(shows("five"));
