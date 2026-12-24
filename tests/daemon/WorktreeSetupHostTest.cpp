@@ -478,6 +478,17 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("stale_context"));
     }
 
+    void aSetupIsNotStartedWhileAnUpdateHoldsTheEngine() {
+        Local l;
+        const auto digest = l.preview().value("digest");
+        QVERIFY(l.host->holdForUpdate());
+        const auto reply = l.begin({{"digest", digest}, {"approve", true}});
+        QCOMPARE(reply.value("error_code").toString(), QStringLiteral("daemon_restarting"));
+        QVERIFY(l.job().isEmpty());
+        l.host->releaseUpdateHold();
+        QVERIFY(l.approve().value("ok").toBool());
+    }
+
     void aRunnerTakesTheWholeSetupAsOneJob() {
         managed_remote_test::Joined j;
         prepare(j);

@@ -5,6 +5,7 @@
 
 #include <QString>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -20,6 +21,20 @@ struct CheckResult final {
 
 enum class Result { Done, Cancelled, Failed };
 
+// An install that takes too long is asked to stop, and Windows may answer neither way. When it
+// has not answered `patience` after being asked, `report` runs once, on the calling thread;
+// the answer may still follow. Whether the operation stops after Cancel() or when the process
+// that asked for it exits is not known: the Store's queue may outlive both.
+struct Unanswered final {
+    std::chrono::milliseconds patience{};
+    std::function<void()> report;
+};
+
+// How long after the cancel before a window tells its user, and before an engine with no window
+// leaves.
+inline constexpr std::chrono::milliseconds windowPatience{60'000};
+inline constexpr std::chrono::milliseconds enginePatience{10 * 60'000};
+
 class StoreUpdates {
   public:
     virtual ~StoreUpdates() = default;
@@ -28,9 +43,12 @@ class StoreUpdates {
     [[nodiscard]] virtual bool canInstallSilently() const = 0;
     virtual void check(std::function<void(const CheckResult&)> done) = 0;
     // `window` is a native window Windows may ask the user with; 0 never asks. Both act on what
-    // the last check found.
+    // the last check found. install() answers only when Windows says the operation ended, which
+    // may be late or never: a caller that goes on holding FaifoEngine takes no work meanwhile,
+    // and one that stops waiting exits without releasing it.
     virtual void download(quintptr window, std::function<void(Result)> done) = 0;
-    virtual void install(quintptr window, std::function<void(Result)> done) = 0;
+    virtual void install(quintptr window, Unanswered unanswered,
+                         std::function<void(Result)> done) = 0;
 };
 
 // Whether this program's files belong to the Store package it runs in. False for the ZIP, for

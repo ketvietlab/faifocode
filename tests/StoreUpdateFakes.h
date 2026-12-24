@@ -2,8 +2,10 @@
 #pragma once
 
 #include "Relauncher.h"
+#include "StoreDeadline.h"
 #include "StoreUpdates.h"
 
+#include <QObject>
 #include <QStringList>
 
 #include <functional>
@@ -22,23 +24,50 @@ class FakeStore final : public faifocode::store::StoreUpdates {
     CheckResult found{true, true, QStringLiteral("9.9.9")};
     Result downloaded{Result::Done};
     Result installed{Result::Done};
+    // Holds the next check's answer back until answerCheck() when set.
+    bool slow{false};
+    void answerCheck() { std::exchange(pendingCheck_, {})(found); }
+    // Set: install() is not answered, through the deadline the real Store uses, run short.
+    bool hangs{false};
+    // How long the caller was willing to wait after the cancel.
+    std::chrono::milliseconds patience{};
+    void answerInstall(Result result) { settle_(result); }
 
     [[nodiscard]] bool canInstallSilently() const override { return silent; }
     void check(std::function<void(const CheckResult&)> done) override {
         calls_->append(QStringLiteral("check"));
-        done(found);
+        if (slow)
+            pendingCheck_ = std::move(done);
+        else
+            done(found);
     }
     void download(quintptr, std::function<void(Result)> done) override {
         calls_->append(QStringLiteral("download"));
         done(downloaded);
     }
-    void install(quintptr, std::function<void(Result)> done) override {
+    void install(quintptr, faifocode::store::Unanswered unanswered,
+                 std::function<void(Result)> done) override {
         calls_->append(QStringLiteral("install"));
-        done(installed);
+        patience = unanswered.patience;
+        if (!hangs) {
+            done(installed);
+            return;
+        }
+        constexpr std::chrono::milliseconds soon{10};
+        settle_ = faifocode::store::awaited<Result>(
+            &timers_, soon, faifocode::store::Overdue::CancelAndWait,
+            [this] { calls_->append(QStringLiteral("cancel asked")); },
+            [done = std::move(done)](std::optional<Result> result) {
+                done(result.value_or(Result::Failed));
+            },
+            soon, std::move(unanswered.report));
     }
 
   private:
     QStringList* calls_;
+    std::function<void(const CheckResult&)> pendingCheck_;
+    std::function<void(std::optional<Result>)> settle_;
+    QObject timers_;
 };
 
 class FakeRelauncher final : public faifocode::store::Relauncher {

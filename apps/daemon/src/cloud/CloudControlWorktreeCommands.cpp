@@ -248,6 +248,13 @@ void CloudControlClient::startCreatedConversation(const QJsonObject& command,
                                                   const QJsonObject& payload,
                                                   const QString& worktreePath,
                                                   const QByteArray& senderAgreementKey) {
+    // Git made the worktree after an update took hold of the engine.
+    if (host_->heldForUpdate()) {
+        holdCommand(command, [this, command, payload, worktreePath, senderAgreementKey] {
+            startCreatedConversation(command, payload, worktreePath, senderAgreementKey);
+        });
+        return;
+    }
     const QJsonObject local{
         {QStringLiteral("protocol_version"), 0},
         {QStringLiteral("message_id"), command.value(QStringLiteral("id"))},

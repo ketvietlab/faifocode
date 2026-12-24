@@ -1,6 +1,8 @@
 // The Store update of an engine nobody has a window on (ADR 2026-12-08). With the engine running,
 // Windows cannot replace the package, so once a new version is downloaded and nothing runs or is
-// about to, the engine holds new work, installs, and is started again by a helper.
+// about to, the engine holds new work, installs, and is started again by a helper. When Windows
+// never says how the install ended, the engine leaves still held and the helper starts the
+// version that is on the computer.
 #pragma once
 
 #include "Relauncher.h"
@@ -49,6 +51,9 @@ class StoreUpdateIdle final : public QObject {
     void check(const QDateTime& now);
     void install(const QDateTime& now);
     void abandon();
+    // Quits the held engine; the helper starts it again. Nothing this object is told afterwards
+    // counts.
+    void leave();
 
     StoreUpdateEngine engine_;
     std::unique_ptr<store::StoreUpdates> updates_;
@@ -59,10 +64,15 @@ class StoreUpdateIdle final : public QObject {
     std::optional<QDateTime> checkedAt_;
     bool downloaded_{false};
     bool busy_{false};
+    bool left_{false};
 };
 
-// Started, and null outside the Store package.
-[[nodiscard]] std::unique_ptr<StoreUpdateIdle> createStoreUpdateIdle(LocalIpcServer* ipc,
-                                                                     SessionHost* host);
+// How the Store is reached; tests give their own to see that it is not.
+using StoreUpdatesFactory = std::function<std::unique_ptr<store::StoreUpdates>()>;
+
+// Started, and null outside the Store package and in a QA run (FAIFOCODE_QA_SETTINGS_DIR).
+[[nodiscard]] std::unique_ptr<StoreUpdateIdle>
+createStoreUpdateIdle(LocalIpcServer* ipc, SessionHost* host,
+                      const StoreUpdatesFactory& store = store::createStoreUpdates);
 
 } // namespace faifocode::daemon

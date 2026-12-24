@@ -1,7 +1,8 @@
-// ADR 2026-12-08: the Store package updates from inside FaifoCode and never cuts work off.
+// ADR 2026-12-08: the Store package updates from inside FaifoCode and waits for running work.
 #include "update/StoreAppUpdater.h"
 
 #include "RelaunchScript.h"
+#include "StoreDeadline.h"
 #include "StoreUpdateFakes.h"
 
 #include <QTemporaryDir>
@@ -26,6 +27,10 @@ struct Rig final {
         StoreUpdateHost host;
         host.holdEngine = [this](bool probe, std::function<void(bool, const QString&)> done) {
             calls.append(probe ? "ask engine" : "hold engine");
+            if (!probe && !holdError.isEmpty()) {
+                done(false, holdError);
+                return;
+            }
             done(busy.isEmpty(), busy);
         };
         host.finishEngine = [this](std::function<void()> done) {
@@ -63,6 +68,8 @@ struct Rig final {
     store_fakes::FakeRelauncher* helper{nullptr};
     std::unique_ptr<StoreAppUpdater> updater;
     QString busy;
+    // What the hold itself answers, when the question before it was answered "free".
+    QString holdError;
     bool saved{true};
     int others{0};
 };
@@ -197,6 +204,103 @@ class StoreAppUpdaterTest final : public QObject {
         QVERIFY(rig.calls.contains("release engine"));
         QVERIFY(rig.updater->errorText().isEmpty());
         QVERIFY(!rig.updater->offersStorePage());
+        // It still says what happened, until the next try.
+        QVERIFY(rig.updater->noticeText().contains("cancelled, so nothing was installed"));
+        rig.store->installed = Result::Done;
+        rig.updater->restartToUpdate();
+        QVERIFY(rig.updater->noticeText().isEmpty());
+        QVERIFY(rig.calls.contains("quit"));
+    }
+
+    void saysWhenWindowsDoesNotAnswerAndLetsNothingGo() {
+        Rig rig;
+        rig.reachReady();
+        rig.store->hangs = true;
+        rig.updater->restartToUpdate();
+        QVERIFY(rig.updater->overdueText().isEmpty());
+        QTRY_VERIFY(rig.updater->overdueText().contains("Windows has not answered"));
+        QCOMPARE(rig.store->patience, faifocode::store::windowPatience);
+        // The engine stays held and the one helper stays ready to open FaifoCode.
+        QVERIFY(rig.updater->installing());
+        QCOMPARE(rig.calls.count("cancel asked"), 1);
+        QCOMPARE(rig.calls.count("helper for app"), 1);
+        QVERIFY(!rig.calls.contains("helper cancelled"));
+        QVERIFY(!rig.calls.contains("release engine"));
+        QVERIFY(!rig.calls.contains("quit"));
+        // A late answer is still the answer.
+        rig.store->answerInstall(Result::Cancelled);
+        QVERIFY(rig.updater->overdueText().isEmpty());
+        QVERIFY(!rig.updater->installing());
+        QCOMPARE(rig.calls.count("release engine"), 1);
+    }
+
+    void asksAgainAfterASlowCheck() {
+        Rig rig;
+        rig.updater->setRetryInterval(10);
+        rig.reachReady();
+        rig.busy = "1 agent turn is running.";
+        rig.updater->restartToUpdate();
+        QVERIFY(!rig.updater->waitingReason().isEmpty());
+        rig.busy.clear();
+        // The retry comes due while the Store has not answered.
+        rig.store->slow = true;
+        rig.updater->checkForUpdates();
+        QTest::qWait(60);
+        QVERIFY(!rig.updater->waitingReason().isEmpty());
+        rig.store->answerCheck();
+        QTRY_VERIFY(rig.updater->waitingReason().isEmpty());
+    }
+
+    void releasesAHoldWhoseAnswerWasLost() {
+        Rig rig;
+        rig.reachReady();
+        rig.holdError = "FaifoEngine did not answer in time.";
+        rig.updater->restartToUpdate();
+        QCOMPARE(rig.calls,
+                 QStringList({"ask engine", "save documents", "hold engine", "release engine"}));
+        QCOMPARE(rig.updater->waitingReason(), rig.holdError);
+        QVERIFY(!rig.updater->installing());
+        QVERIFY(rig.updater->canCheckForUpdates());
+    }
+
+    void anOverdueInstallIsCancelledAndStillAwaited() {
+        using faifocode::store::Overdue;
+        QObject context;
+        int cancelled = 0;
+        QList<std::optional<int>> answers;
+        const auto settle = faifocode::store::awaited<int>(
+            &context, std::chrono::milliseconds(10), Overdue::CancelAndWait,
+            [&cancelled] { ++cancelled; },
+            [&answers](std::optional<int> value) { answers.append(value); });
+        QTRY_COMPARE(cancelled, 1);
+        QTest::qWait(30);
+        // Windows has not said it ended, so FaifoEngine stays held.
+        QVERIFY(answers.isEmpty());
+        settle(7);
+        settle(8);
+        QCOMPARE(answers, QList<std::optional<int>>{7});
+    }
+
+    void anOverdueCheckIsGivenUp() {
+        using faifocode::store::Overdue;
+        QObject context;
+        int cancelled = 0;
+        QList<std::optional<int>> answers;
+        const auto settle = faifocode::store::awaited<int>(
+            &context, std::chrono::milliseconds(10), Overdue::GiveUp, [&cancelled] { ++cancelled; },
+            [&answers](std::optional<int> value) { answers.append(value); });
+        QTRY_COMPARE(answers, QList<std::optional<int>>{std::nullopt});
+        settle(7);
+        QCOMPARE(answers.size(), 1);
+        QCOMPARE(cancelled, 0);
+    }
+
+    // However long the Store takes, the helper is still there to open FaifoCode again.
+    void theHelperWaitsForAsLongAsTheInstallTakes() {
+        const auto script = faifocode::store::relaunchScript(request());
+        QVERIFY(script.has_value());
+        QVERIFY(script->contains("\n$target.WaitForExit()\n"));
+        QVERIFY(!script->contains("exitSeconds"));
     }
 
     void onlyTheStorePackageAsksTheStore() {

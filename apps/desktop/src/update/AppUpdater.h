@@ -62,11 +62,15 @@ class AppUpdater : public QObject {
     // "Restart now": installs the downloaded version. Sparkle asks in its own window.
     virtual void restartToUpdate() { checkForUpdates(); }
     [[nodiscard]] virtual bool installing() const { return false; }
+    // While installing: Windows has neither finished nor failed in time; empty otherwise.
+    [[nodiscard]] virtual QString overdueText() const { return {}; }
     // Why a requested install waits; empty otherwise.
     [[nodiscard]] virtual QString waitingReason() const { return {}; }
     // The last failure the user should see, and whether the Store's page helps with it.
     [[nodiscard]] virtual QString errorText() const { return {}; }
     [[nodiscard]] virtual bool offersStorePage() const { return false; }
+    // What happened to an install that did not fail, such as one the user declined.
+    [[nodiscard]] virtual QString noticeText() const { return {}; }
     virtual void openStore() {}
 
     // A version a scheduled check found while FaifoCode was not in focus. The sidebar shows a

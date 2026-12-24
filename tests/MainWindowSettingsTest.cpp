@@ -96,6 +96,34 @@ class FakeAppUpdater final : public faifocode::AppUpdater {
     }
     [[nodiscard]] QDateTime lastUpdateCheck() const override { return lastCheck_; }
 
+    // An updater with no window of its own, as the Microsoft Store's.
+    [[nodiscard]] bool installsInApp() const override { return inApp_; }
+    void restartToUpdate() override {
+        if (inApp_)
+            ++restarts_;
+        else
+            AppUpdater::restartToUpdate(); // Sparkle asks in its own window
+    }
+    [[nodiscard]] bool installing() const override { return installing_; }
+    [[nodiscard]] QString overdueText() const override { return overdue_; }
+    void reportOverdue(const QString& overdue) {
+        installing_ = true;
+        overdue_ = overdue;
+        emit stateChanged();
+    }
+    [[nodiscard]] QString waitingReason() const override { return waiting_; }
+    [[nodiscard]] QString errorText() const override { return error_; }
+    [[nodiscard]] QString noticeText() const override { return notice_; }
+    void report(const bool installing, const QString& waiting = {}, const QString& error = {},
+                const QString& notice = {}) {
+        installing_ = installing;
+        overdue_.clear();
+        waiting_ = waiting;
+        error_ = error;
+        notice_ = notice;
+        emit stateChanged();
+    }
+
     void setCanCheck(const bool canCheck) {
         canCheck_ = canCheck;
         emit stateChanged();
@@ -105,9 +133,16 @@ class FakeAppUpdater final : public faifocode::AppUpdater {
     }
 
     int checks_{0};
+    int restarts_{0};
+    bool inApp_{false};
     QDateTime lastCheck_;
 
   private:
+    bool installing_{false};
+    QString overdue_;
+    QString waiting_;
+    QString error_;
+    QString notice_;
     bool configured_;
     bool canCheck_{true};
     bool automaticChecks_{true};
@@ -153,6 +188,8 @@ class MainWindowSettingsTest final : public QObject {
     void conversationWidthFollowsOnlyTheAgentWorkspace();
     void returningAFieldToItsOpeningValueSavesIt();
     void updatesPageAndReminderDriveTheUpdater();
+    void theSidebarSaysWhereAStoreInstallStands();
+    void laterKeepsRestartNowForTheStoreUpdater();
     void hiddenStatusMessagesShowAsToasts();
     void unconfiguredBuildExplainsUpdatesInsteadOfChecking();
     void windowsInstallsSayWhoUpdatesThem();
@@ -1393,6 +1430,86 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
         QVERIFY(restart->isVisible());
         QVERIFY(window.grab().save(capture));
     }
+}
+
+void MainWindowSettingsTest::theSidebarSaysWhereAStoreInstallStands() {
+    QTemporaryDir settingsDirectory;
+    QTemporaryDir workspace;
+    QVERIFY(settingsDirectory.isValid());
+    QVERIFY(workspace.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    QSettings().clear();
+
+    FakeAppUpdater updater(true);
+    updater.inApp_ = true;
+    const ScopedAppUpdater scopedUpdater(updater);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
+    window.resize(1100, 720);
+    window.show();
+    window.openFolder(workspace.path());
+
+    auto* pill = window.findChild<QAbstractButton*>(QStringLiteral("productUpdateReadyButton"));
+    QVERIFY(pill != nullptr);
+    updater.remind(QStringLiteral("1.8.0"), true);
+    QCOMPARE(pill->text(), QStringLiteral("Update ready"));
+    updater.report(true);
+    QCOMPARE(pill->text(), QStringLiteral("Installing update"));
+    updater.reportOverdue(QStringLiteral("Windows has not answered about the update."));
+    QCOMPARE(pill->text(), QStringLiteral("Update not answering"));
+    QCOMPARE(pill->toolTip(), QStringLiteral("Windows has not answered about the update."));
+    updater.report(false, QStringLiteral("1 agent turn is running."));
+    QCOMPARE(pill->text(), QStringLiteral("Update waiting"));
+    QCOMPARE(pill->accessibleDescription(), QStringLiteral("1 agent turn is running."));
+    updater.report(false, {}, QStringLiteral("The update was not installed."));
+    QCOMPARE(pill->text(), QStringLiteral("Update failed"));
+    QCOMPARE(pill->toolTip(), QStringLiteral("The update was not installed."));
+    // Opening the failure reads it; a check here would clear it first.
+    pill->click();
+    QCOMPARE(updater.checks_, 0);
+    QTRY_VERIFY(window.findChild<QWidget*>(QStringLiteral("settingsWorkspaceUpdates")) != nullptr);
+    updater.report(false, {}, {}, QStringLiteral("The update was cancelled."));
+    QCOMPARE(pill->text(), QStringLiteral("Update cancelled"));
+    updater.report(false);
+    QCOMPARE(pill->text(), QStringLiteral("Update ready"));
+    QVERIFY(pill->toolTip().isEmpty());
+}
+
+void MainWindowSettingsTest::laterKeepsRestartNowForTheStoreUpdater() {
+    FakeAppUpdater updater(true);
+    updater.inApp_ = true;
+    updater.remind(QStringLiteral("1.8.0"), true);
+    faifocode::SettingsUpdatesPage page(updater);
+    page.show();
+    auto* restart = page.findChild<QAbstractButton*>(QStringLiteral("updatesRestart"));
+    auto* later = page.findChild<QAbstractButton*>(QStringLiteral("updatesLater"));
+    auto* card = page.findChild<faifo::UpdateCard*>(QStringLiteral("updatesCard"));
+    QVERIFY(restart != nullptr && later != nullptr && card != nullptr);
+    const auto cardText = [card] {
+        QStringList texts;
+        for (auto* label : card->findChildren<QLabel*>())
+            if (!label->isHidden())
+                texts.append(label->text());
+        return texts.join(QLatin1Char('\n'));
+    };
+    later->click();
+    // Nothing remembers the choice across runs, so it promises no later install.
+    QVERIFY(!later->isVisible());
+    QVERIFY(restart->isVisible());
+    QVERIFY(cardText().contains(QStringLiteral("Not installing now")));
+    QVERIFY(!cardText().contains(QStringLiteral("next time FaifoCode restarts")));
+    restart->click();
+    QCOMPARE(updater.restarts_, 1);
+
+    updater.reportOverdue(QStringLiteral("Windows has not answered about the update."));
+    QCOMPARE(card->findChild<faifo::Badge*>()->text(), QStringLiteral("Installing"));
+    QVERIFY(cardText().contains(QStringLiteral("Windows has not answered")));
+    QVERIFY(!restart->isVisible());
+
+    updater.report(false, {}, {}, QStringLiteral("The update was cancelled."));
+    QCOMPARE(card->findChild<faifo::Badge*>()->text(), QStringLiteral("Cancelled"));
+    QVERIFY(cardText().contains(QStringLiteral("The update was cancelled.")));
 }
 
 void MainWindowSettingsTest::unconfiguredBuildExplainsUpdatesInsteadOfChecking() {

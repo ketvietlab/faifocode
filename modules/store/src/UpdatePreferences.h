@@ -25,6 +25,8 @@ class UpdatePreferences {
     void setLastCheck(const QDateTime& when);
     // FaifoEngine stepped aside for an install while it ran `version`.
     void noteEngineAttempt(const QString& version, const QDateTime& when);
+    // Drops the record of an attempt made under another version: that install has arrived.
+    void forgetEngineAttemptOfOtherVersions(const QString& version);
     // True for a day after such an attempt left `version` in place.
     [[nodiscard]] bool engineAttemptedRecently(const QString& version, const QDateTime& now) const;
 

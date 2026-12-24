@@ -121,10 +121,10 @@ void SettingsUpdatesPage::refresh() {
     if (inApp)
         intro_->setText((checks ? tr("You have FaifoCode %1 from the Microsoft Store. FaifoCode "
                                      "checks for updates every day and installs them when you "
-                                     "restart.")
+                                     "choose Restart now.")
                                 : tr("You have FaifoCode %1 from the Microsoft Store. FaifoCode "
                                      "checks for updates when you ask and installs them when you "
-                                     "restart."))
+                                     "choose Restart now."))
                             .arg(QCoreApplication::applicationVersion()));
     else if (fromStore)
         intro_->setText(tr("You have FaifoCode %1 from the Microsoft Store. The Store downloads "
@@ -147,17 +147,21 @@ void SettingsUpdatesPage::refresh() {
 
     const QString pending = updater_.pendingVersion();
     const bool downloaded = !pending.isEmpty() && updater_.pendingVersionDownloaded();
+    const bool postponed = laterVersion_ == pending;
     card_->setVisible(configured);
     card_->setReady(downloaded);
     if (downloaded) {
         card_->setTitle(tr("FaifoCode %1").arg(pending));
         badge_->setText(tr("Ready"));
         badge_->setTone(faifo::BadgeTone::Success);
-        card_->setDetail(laterVersion_ == pending
-                             ? tr("Downloaded and verified. It installs the next time FaifoCode "
-                                  "restarts.")
-                             : tr("Downloaded and verified. Restart to finish installing; "
-                                  "running turns finish first."));
+        // Sparkle installs a postponed update at the next launch; the Store updater does not
+        // remember it, so it promises nothing and keeps the button.
+        card_->setDetail(!postponed ? tr("Downloaded and verified. Restart to finish installing; "
+                                         "running turns finish first.")
+                         : inApp    ? tr("Downloaded and verified. Not installing now; choose "
+                                         "Restart now when you are ready.")
+                                    : tr("Downloaded and verified. It installs the next time "
+                                         "FaifoCode restarts."));
     } else if (!pending.isEmpty()) {
         card_->setTitle(tr("FaifoCode %1").arg(pending));
         badge_->setText(tr("Available"));
@@ -178,10 +182,14 @@ void SettingsUpdatesPage::refresh() {
     // An install in progress, one that waits and one that failed say so over the above.
     const QString waiting = updater_.waitingReason();
     const QString failure = updater_.errorText();
+    const QString notice = updater_.noticeText();
+    const QString overdue = updater_.overdueText();
     if (updater_.installing()) {
         badge_->setText(tr("Installing"));
-        badge_->setTone(faifo::BadgeTone::Accent);
-        card_->setDetail(tr("Installing the update. FaifoCode reopens when it is done."));
+        badge_->setTone(overdue.isEmpty() ? faifo::BadgeTone::Accent : faifo::BadgeTone::Warning);
+        card_->setDetail(overdue.isEmpty()
+                             ? tr("Installing the update. FaifoCode reopens when it is done.")
+                             : overdue);
     } else if (!failure.isEmpty()) {
         badge_->setText(tr("Failed"));
         badge_->setTone(faifo::BadgeTone::Danger);
@@ -190,12 +198,16 @@ void SettingsUpdatesPage::refresh() {
         badge_->setText(tr("Waiting"));
         badge_->setTone(faifo::BadgeTone::Warning);
         card_->setDetail(tr("Not installed yet. %1").arg(waiting));
+    } else if (!notice.isEmpty()) {
+        badge_->setText(tr("Cancelled"));
+        badge_->setTone(faifo::BadgeTone::Warning);
+        card_->setDetail(notice);
     }
     // UpdateCard shows its action row once it has an action; hide the row with its buttons.
-    const bool restartOffered = downloaded && laterVersion_ != pending && !updater_.installing();
+    const bool restartOffered = downloaded && (inApp || !postponed) && !updater_.installing();
     const bool storeOffered = updater_.offersStorePage();
     restart_->setVisible(restartOffered);
-    later_->setVisible(restartOffered);
+    later_->setVisible(restartOffered && !postponed);
     store_->setVisible(storeOffered);
     restart_->parentWidget()->setVisible(restartOffered || storeOffered);
     restart_->setEnabled(updater_.canCheckForUpdates());

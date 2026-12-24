@@ -240,14 +240,36 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     });
     connect(activityBar_, &ActivityBar::settingsSectionRequested, this,
             &MainWindow::showSettingsSection);
-    connect(activityBar_, &ActivityBar::updatesRequested, this, &MainWindow::checkForUpdates);
-    const auto showPendingUpdate = [this] {
+    connect(activityBar_, &ActivityBar::updatesRequested, this, [this] {
         auto& updater = AppUpdater::instance();
-        activityBar_->setPendingUpdate(updater.pendingVersion(),
-                                       updater.pendingVersionDownloaded());
+        // A check would clear the failure the sidebar reports before anyone read it.
+        if (updater.installsInApp() &&
+            (!updater.errorText().isEmpty() || !updater.noticeText().isEmpty()))
+            showUpdateSettings();
+        else
+            checkForUpdates();
+    });
+    const auto showPendingUpdate = [this] {
+        using State = ActivityBar::UpdateState;
+        auto& updater = AppUpdater::instance();
+        // The same order as the Updates page.
+        State state = State::Offered;
+        QString reason;
+        if (updater.installing()) {
+            state = State::Installing;
+            reason = updater.overdueText();
+        } else if (reason = updater.errorText(); !reason.isEmpty())
+            state = State::Failed;
+        else if (reason = updater.waitingReason(); !reason.isEmpty())
+            state = State::Waiting;
+        else if (reason = updater.noticeText(); !reason.isEmpty())
+            state = State::Cancelled;
+        activityBar_->setPendingUpdate(updater.pendingVersion(), updater.pendingVersionDownloaded(),
+                                       state, reason);
     };
     connect(&AppUpdater::instance(), &AppUpdater::pendingVersionChanged, activityBar_,
             showPendingUpdate);
+    connect(&AppUpdater::instance(), &AppUpdater::stateChanged, activityBar_, showPendingUpdate);
     showPendingUpdate();
     connect(activityBar_, &ActivityBar::identityRequested, this,
             [this] { setRemoteWorkspaceVisible(true); });

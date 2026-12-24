@@ -129,6 +129,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool hasQueuedAgentMessages() const;
     [[nodiscard]] std::optional<QDateTime> nextScheduledRunAt() const;
     // Milliseconds since a phone or paired device last asked for something; -1 if never.
+    // For a request the host never sees, such as a relay command held back during an update.
+    void noteRemoteRequest() { remoteRequest_.start(); }
     [[nodiscard]] qint64 sinceRemoteRequestMs() const {
         return remoteRequest_.isValid() ? remoteRequest_.elapsed() : -1;
     }
@@ -782,6 +784,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void completeFork(const std::shared_ptr<PendingFork>& pending);
     void abandonFork(const std::shared_ptr<PendingFork>& pending, const QJsonObject& failure);
     QSet<QString> forksInFlight_;
+    // Forks the provider has not answered yet; forksInFlight_ covers the copy that follows.
+    int providerForks_{0};
     [[nodiscard]] QJsonObject checkedSession(const QJsonObject& request, Session** session);
     [[nodiscard]] QJsonObject configurationOf(const StoredSession& stored,
                                               const QJsonArray& mergedCatalog) const;

@@ -480,10 +480,36 @@ void ActivityBar::setStorageStatus(const QVariantMap& result) {
                               tr(". Opens storage settings."));
 }
 
-void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded) {
-    updateReadyButton_->setDetail(downloaded
-                                      ? tr("FaifoCode %1 · Restart to install").arg(version)
-                                      : tr("FaifoCode %1 · Review and install").arg(version));
+void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded,
+                                   const UpdateState state, const QString& reason) {
+    QString title = tr("Update ready");
+    QString detail = downloaded ? tr("FaifoCode %1 · Restart to install").arg(version)
+                                : tr("FaifoCode %1 · Review and install").arg(version);
+    switch (state) {
+    case UpdateState::Offered:
+        break;
+    case UpdateState::Installing:
+        // A reason here means Windows has not answered in time.
+        title = reason.isEmpty() ? tr("Installing update") : tr("Update not answering");
+        detail = reason.isEmpty() ? tr("FaifoCode %1 · Reopens when done").arg(version)
+                                  : tr("Close FaifoCode; it reopens");
+        break;
+    case UpdateState::Waiting:
+        title = tr("Update waiting");
+        detail = reason;
+        break;
+    case UpdateState::Failed:
+        title = tr("Update failed");
+        detail = tr("FaifoCode %1 · Not installed").arg(version);
+        break;
+    case UpdateState::Cancelled:
+        title = tr("Update cancelled");
+        detail = tr("FaifoCode %1 · Not installed").arg(version);
+        break;
+    }
+    updateReadyButton_->setText(title);
+    updateReadyButton_->setDetail(detail);
+    updateReadyButton_->setToolTip(reason);
     updateReadyButton_->setVisible(!version.isEmpty());
 }
 

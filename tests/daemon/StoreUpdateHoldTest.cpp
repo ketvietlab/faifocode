@@ -4,6 +4,7 @@
 
 #include "AgentTestFixture.h"
 #include "DaemonWireClient.h"
+#include "terminal/TerminalHost.h"
 
 #include <QDir>
 #include <QSignalSpy>
@@ -147,8 +148,74 @@ class StoreUpdateHoldTest final : public QObject {
         QCOMPARE(shutdown.size(), 1);
     }
 
+    void aHeldEngineOpensNoTerminalForAnotherWindow() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        faifocode::daemon::terminal::TerminalHost terminals(
+            [&fixture] { return QStringList{fixture.directory.path()}; });
+        Engine engine(fixture);
+        engine.server.setTerminals(&terminals);
+        QVERIFY(engine.connect());
+        daemon_wire::WireClient other;
+        daemon_wire::authenticate(other, engine.server.serverName(), token);
+        other.takeResponse(QStringLiteral("hello"));
+        int sent = 100;
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+        QCOMPARE(code(ask(other, sent, "pty.open", {{"cwd", fixture.directory.path()}})),
+                 QStringLiteral("daemon_restarting"));
+        // Reading the terminals goes on, as reading does everywhere.
+        QVERIFY(ask(other, sent, "pty.list").value("ok").toBool());
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.release_update_hold").value("ok").toBool());
+        // Released, the request reaches the terminals again (an empty one opens no shell).
+        QVERIFY(code(ask(other, sent, "pty.open")) != QStringLiteral("daemon_restarting"));
+    }
+
     // A phone's command that arrives at the moment of the hold is refused, not lost: the
     // engine stops asking the hosted service while held, so it is sent again later.
+    void aHeldEngineForksNothingAndAForkInProgressRefusesTheHold() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString source = fixture.start("codex", "source");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(source, "turn.completed"), 1, 5000);
+        const QJsonObject request =
+            agent_test::request("session.fork", {{"fork_session_id", "target"}}, source, 1);
+        const auto fork = [&fixture, &request](QJsonObject& answer) {
+            fixture.host->forkSession(request,
+                                      [&answer](const QJsonObject& result) { answer = result; });
+        };
+
+        QVERIFY(fixture.host->holdForUpdate());
+        QJsonObject refused;
+        fork(refused);
+        QCOMPARE(code(refused), QStringLiteral("daemon_restarting"));
+        fixture.host->releaseUpdateHold();
+
+        // The refusal was not kept: the same request runs now, and holds off an update.
+        QJsonObject forked;
+        fork(forked);
+        QVERIFY(!fixture.host->holdForUpdate());
+        QCOMPARE(fixture.host->updateBlockers(),
+                 QStringList{QStringLiteral("A conversation is being forked.")});
+        QTRY_VERIFY_WITH_TIMEOUT(!forked.isEmpty(), 5000);
+        QVERIFY(code(forked) != QStringLiteral("daemon_restarting"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.host->holdForUpdate(), 5000);
+    }
+
+    void aLocalRequestRefusedByTheHoldWorksWhenSentAgain() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject request =
+            agent_test::request("session.start_turn", turnPayload(fixture, "codex"));
+        QVERIFY(fixture.host->holdForUpdate());
+        QCOMPARE(code(fixture.host->handleCommand(request, "desktop-test")),
+                 QStringLiteral("daemon_restarting"));
+        fixture.host->releaseUpdateHold();
+        const QJsonObject accepted = fixture.host->handleCommand(request, "desktop-test");
+        QVERIFY2(accepted.value("ok").toBool(), qPrintable(agent_test::text(accepted)));
+    }
+
     void aRemoteCommandIsRefusedWhileHeld() {
         Fixture fixture;
         QVERIFY(fixture.open());

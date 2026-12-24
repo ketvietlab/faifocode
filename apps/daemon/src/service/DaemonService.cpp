@@ -316,7 +316,10 @@ bool DaemonService::start() {
                        claude->restartForUpdatedSidecar();
             };
         }
-        options.busy = [host = host_.get()] { return host->hasActiveSessions(); };
+        options.busy = [host = host_.get()] {
+            // Nothing is installed while Windows replaces the package.
+            return host->heldForUpdate() || host->hasActiveSessions();
+        };
         options.findTool = [](const QString& name) { return tool_locations::findTool(name); };
         agentUpdates_ = std::make_unique<agent_updates::AgentUpdater>(std::move(options));
         agentUpdates_->start();

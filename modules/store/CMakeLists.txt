@@ -6,6 +6,7 @@ add_library(faifocode_store_updates STATIC
     src/RelaunchScript.cpp
     src/RelaunchScript.h
     src/Relauncher.h
+    src/StoreDeadline.h
     src/StoreUpdates.cpp
     src/StoreUpdates.h
     src/UpdatePreferences.cpp

@@ -96,6 +96,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlTrust.cpp
     src/cloud/CloudControlClient.cpp
     src/cloud/CloudControlCommands.cpp
+    src/cloud/CloudControlHeldCommands.cpp
     src/cloud/CloudControlRestore.cpp
     src/cloud/CloudControlSupport.cpp
     src/cloud/CloudControlSupport.h

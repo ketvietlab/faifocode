@@ -1637,11 +1637,14 @@ Owner-local commands, used while Windows replaces the package:
 
 - `daemon.stop_for_update` answers `daemon_busy`, with what runs in `error_message`, while an
   agent turn, a background job or task, a team check, a terminal or a paired device's session (a
-  live Atlas view included, until its idle lease ends) is open, and `update_in_progress` while
+  live Atlas view included, until its idle lease ends) is open or a conversation is being
+  forked, and `update_in_progress` while
   another connection holds. Otherwise, unless `probe` is
   set, it holds: from then on the engine starts no work, delivers no queued agent message or job
   wake, fires no scheduled run, refuses commands of remote clients with `daemon_restarting` and
-  stops polling the hosted service for commands. Reads still answer.
+  stops polling the hosted service for commands. A command already taken from the relay waits
+  unanswered and runs after the hold. Refusals are not kept as command results, so the same
+  request works when sent again. Reads still answer.
 - `daemon.release_update_hold` resumes; so does the holding connection closing.
 - `daemon.finish_update` quits the held engine. Both answer `not_held` to any other connection.
 

@@ -46,17 +46,25 @@ class RelayPreparationHostTest final : public QObject {
         QTest::addColumn<int>("keyStatus");
         QTest::addColumn<bool>("creatorAvailable");
         QTest::addColumn<bool>("cancel");
-        QTest::newRow("ready") << 202 << 202 << true << false;
-        QTest::newRow("cancel") << 202 << 202 << true << true;
-        QTest::newRow("routing-refused") << 403 << 202 << true << false;
-        QTest::newRow("keys-refused") << 202 << 503 << true << false;
-        QTest::newRow("creator-unavailable") << 202 << 202 << false << false;
+        // The command comes from a poll that answers after a Store update took hold.
+        QTest::addColumn<bool>("updating");
+        // The command passed the gate and only its answer is a refusal by the hold.
+        QTest::addColumn<bool>("refusedLate");
+        QTest::newRow("late-poll-while-updating") << 202 << 202 << true << false << true << false;
+        QTest::newRow("refused-past-the-gate") << 202 << 202 << true << false << false << true;
+        QTest::newRow("ready") << 202 << 202 << true << false << false << false;
+        QTest::newRow("cancel") << 202 << 202 << true << true << false << false;
+        QTest::newRow("routing-refused") << 403 << 202 << true << false << false << false;
+        QTest::newRow("keys-refused") << 202 << 503 << true << false << false << false;
+        QTest::newRow("creator-unavailable") << 202 << 202 << false << false << false << false;
     }
     void encryptedPreparationPublishesOnlyTheCreatorKeyBeforeAcknowledgement() {
         QFETCH(int, routingStatus);
         QFETCH(int, keyStatus);
+        QFETCH(bool, refusedLate);
         QFETCH(bool, creatorAvailable);
         QFETCH(bool, cancel);
+        QFETCH(bool, updating);
         r03::resetCredentials();
         QTemporaryDir root;
         const auto worktree = root.filePath("worktree");
@@ -130,13 +138,36 @@ class RelayPreparationHostTest final : public QObject {
             1, &cryptoError);
         QVERIFY2(!sealed.isEmpty(), qPrintable(cryptoError));
         command.insert("content", sealed);
-        Access::execute(client, command);
         const auto requestIndex = [&](const QString& path) {
             for (int i = 0; i < relay.requests.size(); ++i)
                 if (relay.requests[i].url().path() == path)
                     return i;
             return -1;
         };
+        if (updating) {
+            const QString poll = "/v2/commands:poll";
+            relay.heldPaths.insert(poll);
+            relay.queuedForPath[poll] = {
+                {200, QJsonDocument(QJsonObject{{"commands", QJsonArray{command}}}).toJson()}};
+            Access::pollCommands(client);
+            QTRY_COMPARE(relay.heldReplies.size(), 1);
+            QVERIFY(host.holdForUpdate());
+            relay.release(poll);
+            // Neither answered nor run for as long as the hold lasts.
+            QTest::qWait(1500);
+            QVERIFY(requestIndex("/v2/commands/prepare-command/ack") < 0);
+            QVERIFY(journal.sessionPreparations().isEmpty());
+            QVERIFY(host.sinceRemoteRequestMs() >= 0);
+            host.releaseUpdateHold();
+        } else if (refusedLate) {
+            QVERIFY(host.holdForUpdate());
+            Access::acknowledge(client, command, SessionHost::heldForUpdateError());
+            QTest::qWait(1500);
+            QVERIFY(requestIndex("/v2/commands/prepare-command/ack") < 0);
+            host.releaseUpdateHold();
+        } else {
+            Access::execute(client, command);
+        }
         QTRY_VERIFY(requestIndex("/v2/commands/prepare-command/ack") >= 0);
         const int ackIndex = requestIndex("/v2/commands/prepare-command/ack");
         const auto ack = QJsonDocument::fromJson(relay.bodies[ackIndex]).object();
@@ -268,6 +299,31 @@ class RelayPreparationHostTest final : public QObject {
         }
         for (const auto& body : relay.bodies)
             QVERIFY(!body.contains(bytes.trimmed()));
+    }
+    void aWorktreeMadeAfterTheHoldStartsItsConversationOnceReleased() {
+        r03::resetCredentials();
+        QTemporaryDir root;
+        const auto worktree = root.filePath("worktree");
+        QVERIFY(QDir().mkpath(worktree));
+        QCOMPARE(QProcess::execute("git", {"-C", worktree, "init", "-q", "-b", "main"}), 0);
+        const auto canonical = QFileInfo(worktree).canonicalFilePath();
+        LocalJournal journal(root.filePath("journal.sqlite"));
+        QVERIFY(journal.rememberWorktree(canonical));
+        QVERIFY(writeFakeCodex(root.filePath(fixtureName("fake-codex")),
+                               root.filePath("provider.log")));
+        CodexAdapter provider(root.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &provider);
+        r03::Transport relay;
+        relay.status = 202;
+        CloudControlClient client(&journal, &host);
+        Access::configure(client, relay);
+        QVERIFY(host.holdForUpdate());
+        Access::createdConversation(client, {{"id", "create-command"}}, {{"prompt", "go"}},
+                                    canonical);
+        QTest::qWait(1500);
+        QVERIFY(journal.sessions().isEmpty());
+        host.releaseUpdateHold();
+        QTRY_COMPARE(journal.sessions().size(), 1);
     }
 };
 QTEST_GUILESS_MAIN(RelayPreparationHostTest)

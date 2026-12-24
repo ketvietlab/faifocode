@@ -31,6 +31,8 @@ QStringList SessionHost::updateBlockers() const {
     if (std::any_of(sessions_.cbegin(), sessions_.cend(),
                     [](const Session& session) { return hasLiveBackgroundTasks(session); }))
         blockers.append(QStringLiteral("An agent has a background task running."));
+    if (providerForks_ > 0 || !forksInFlight_.isEmpty())
+        blockers.append(QStringLiteral("A conversation is being forked."));
     if (teamChecksPending())
         blockers.append(QStringLiteral("A team check is running."));
     return blockers;

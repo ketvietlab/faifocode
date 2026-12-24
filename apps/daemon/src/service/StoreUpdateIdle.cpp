@@ -35,8 +35,12 @@ StoreUpdateEngine storeUpdateEngine(LocalIpcServer* ipc, SessionHost* host) {
     return engine;
 }
 
-std::unique_ptr<StoreUpdateIdle> createStoreUpdateIdle(LocalIpcServer* ipc, SessionHost* host) {
-    auto updates = store::createStoreUpdates();
+std::unique_ptr<StoreUpdateIdle> createStoreUpdateIdle(LocalIpcServer* ipc, SessionHost* host,
+                                                       const StoreUpdatesFactory& store) {
+    // A QA run of the packaged engine must not replace the package it is testing.
+    if (qEnvironmentVariableIsSet("FAIFOCODE_QA_SETTINGS_DIR"))
+        return nullptr;
+    auto updates = store();
     // The helper has to outlive this engine and whatever job it runs in.
     auto relauncher = store::createRelauncher([](const std::function<qintptr(quint32)>& launch) {
         QString error;
@@ -61,6 +65,8 @@ StoreUpdateIdle::StoreUpdateIdle(StoreUpdateEngine engine,
                                  QObject* parent)
     : QObject(parent), engine_(std::move(engine)), updates_(std::move(updates)),
       relauncher_(std::move(relauncher)), preferences_(std::move(preferences)) {
+    // An install that arrived after the engine had left is a success like any other.
+    preferences_->forgetEngineAttemptOfOtherVersions(QCoreApplication::applicationVersion());
     timer_.setInterval(stepIntervalMs);
     connect(&timer_, &QTimer::timeout, this, [this] { step(QDateTime::currentDateTimeUtc()); });
 }
@@ -112,7 +118,8 @@ void StoreUpdateIdle::check(const QDateTime& now) {
 void StoreUpdateIdle::install(const QDateTime& now) {
     if (!updates_->canInstallSilently() || !engine_.hold())
         return;
-    // One attempt a day: an install that does not take would restart the engine for ever.
+    // One attempt a day: an install that does not take would restart the engine for ever. It is
+    // written before the install, so it also holds in the engine that comes after this one.
     preferences_->noteEngineAttempt(QCoreApplication::applicationVersion(), now);
     busy_ = true;
     relauncher_->start(store::RelaunchTarget::Engine, [this](const bool ready) {
@@ -121,13 +128,28 @@ void StoreUpdateIdle::install(const QDateTime& now) {
             abandon();
             return;
         }
-        updates_->install(0, [this](const store::Result result) {
-            if (result == store::Result::Done)
-                engine_.finish();
-            else
-                abandon();
-        });
+        // With no window nobody would see an engine that stays held, and nobody knows whether
+        // the Store is still installing: leave without taking work again.
+        const auto unanswered = [this] {
+            qWarning("Store update: Windows did not answer a cancelled install. FaifoEngine exits "
+                     "still held and the relaunch helper starts it again.");
+            leave();
+        };
+        updates_->install(0, {store::enginePatience, unanswered},
+                          [this](const store::Result result) {
+                              if (left_)
+                                  return;
+                              if (result == store::Result::Done)
+                                  leave();
+                              else
+                                  abandon();
+                          });
     });
+}
+
+void StoreUpdateIdle::leave() {
+    left_ = true;
+    engine_.finish();
 }
 
 void StoreUpdateIdle::abandon() {

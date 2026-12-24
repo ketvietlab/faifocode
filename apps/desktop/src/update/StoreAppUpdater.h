@@ -62,9 +62,11 @@ class StoreAppUpdater final : public AppUpdater {
     void checkForUpdates() override;
     void restartToUpdate() override;
     [[nodiscard]] bool installing() const override { return installing_; }
+    [[nodiscard]] QString overdueText() const override { return overdueText_; }
     [[nodiscard]] QString waitingReason() const override { return waitingReason_; }
     [[nodiscard]] QString errorText() const override { return errorText_; }
     [[nodiscard]] bool offersStorePage() const override { return offersStorePage_; }
+    [[nodiscard]] QString noticeText() const override { return noticeText_; }
     void openStore() override;
     [[nodiscard]] bool automaticallyChecksForUpdates() const override;
     void setAutomaticallyChecksForUpdates(bool enabled) override;
@@ -91,7 +93,9 @@ class StoreAppUpdater final : public AppUpdater {
     QTimer retry_;
     QString downloadedVersion_;
     QString waitingReason_;
+    QString overdueText_;
     QString errorText_;
+    QString noticeText_;
     bool offersStorePage_{false};
     bool busy_{false};
     bool installing_{false};

@@ -1,5 +1,8 @@
 // The PowerShell program of the relaunch helper (ADR 2026-12-08): a process outside the package
 // that waits for this one to exit and for the new version to be in, then opens FaifoCode again.
+// It waits as long as this process lives: an install may take that long (StoreDeadline.h).
+// Whoever abandons an install ends the helper; a process that only stops waiting for one exits
+// and leaves the helper to open the version that is there.
 #pragma once
 
 #include <QString>
@@ -26,7 +29,6 @@ struct RelaunchRequest final {
     bool deferred{false};
     QString packageVersion;
     QString packagePath;
-    int exitSeconds{600};
     int settleSeconds{180};
 };
 

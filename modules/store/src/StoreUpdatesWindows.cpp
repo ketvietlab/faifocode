@@ -2,10 +2,10 @@
 // the Store gets answers: a sideloaded package is never told of an update.
 #include "StoreUpdates.h"
 
+#include "StoreDeadline.h"
+
 #include <QCoreApplication>
 #include <QDir>
-#include <QTimer>
-
 #include <string>
 #include <utility>
 
@@ -32,9 +32,9 @@ using winrt::Windows::Services::Store::StorePackageUpdateResult;
 using winrt::Windows::Services::Store::StorePackageUpdateState;
 using Updates = winrt::Windows::Foundation::Collections::IVectorView<StorePackageUpdate>;
 
-constexpr int checkTimeoutMs = 30'000;
-// A download or install that never answers must not keep FaifoEngine held for good.
-constexpr int installTimeoutMs = 15 * 60'000;
+constexpr std::chrono::milliseconds checkTimeout{30'000};
+// A download is given up on after this; an install is asked to stop (StoreDeadline.h).
+constexpr std::chrono::milliseconds installTimeout{15 * 60'000};
 
 class WindowsStoreUpdates final : public StoreUpdates {
   public:
@@ -48,8 +48,8 @@ class WindowsStoreUpdates final : public StoreUpdates {
 
     void check(std::function<void(const CheckResult&)> done) override {
         try {
-            await(context().GetAppAndOptionalStorePackageUpdatesAsync(), checkTimeoutMs,
-                  [this, done](std::optional<Updates> updates) {
+            await(context().GetAppAndOptionalStorePackageUpdatesAsync(), checkTimeout,
+                  Overdue::GiveUp, [this, done](std::optional<Updates> updates) {
                       CheckResult result;
                       if (updates) {
                           updates_ = *updates;
@@ -66,17 +66,20 @@ class WindowsStoreUpdates final : public StoreUpdates {
     }
 
     void download(const quintptr window, std::function<void(Result)> done) override {
-        act(window, done, [this](const StoreContext& store, const bool silent) {
-            return silent ? store.TrySilentDownloadStorePackageUpdatesAsync(updates_)
-                          : store.RequestDownloadStorePackageUpdatesAsync(updates_);
-        });
+        act(window, Overdue::GiveUp, {}, done,
+            [this](const StoreContext& store, const bool silent) {
+                return silent ? store.TrySilentDownloadStorePackageUpdatesAsync(updates_)
+                              : store.RequestDownloadStorePackageUpdatesAsync(updates_);
+            });
     }
 
-    void install(const quintptr window, std::function<void(Result)> done) override {
-        act(window, done, [this](const StoreContext& store, const bool silent) {
-            return silent ? store.TrySilentDownloadAndInstallStorePackageUpdatesAsync(updates_)
-                          : store.RequestDownloadAndInstallStorePackageUpdatesAsync(updates_);
-        });
+    void install(const quintptr window, Unanswered unanswered,
+                 std::function<void(Result)> done) override {
+        act(window, Overdue::CancelAndWait, std::move(unanswered), done,
+            [this](const StoreContext& store, const bool silent) {
+                return silent ? store.TrySilentDownloadAndInstallStorePackageUpdatesAsync(updates_)
+                              : store.RequestDownloadAndInstallStorePackageUpdatesAsync(updates_);
+            });
     }
 
   private:
@@ -91,7 +94,8 @@ class WindowsStoreUpdates final : public StoreUpdates {
     }
 
     template <class Start>
-    void act(const quintptr window, const std::function<void(Result)>& done, Start start) {
+    void act(const quintptr window, const Overdue overdue, Unanswered unanswered,
+             const std::function<void(Result)>& done, Start start) {
         try {
             const auto store = context();
             const bool silent = store.CanSilentlyDownloadStorePackageUpdates();
@@ -104,36 +108,49 @@ class WindowsStoreUpdates final : public StoreUpdates {
                 const auto owner = store.as<::IInitializeWithWindow>();
                 winrt::check_hresult(owner->Initialize(reinterpret_cast<HWND>(window)));
             }
-            await(start(store, silent), installTimeoutMs,
-                  [done](std::optional<StorePackageUpdateResult> outcome) {
-                      if (!outcome) {
-                          done(Result::Failed);
-                          return;
-                      }
-                      const auto state = outcome->OverallState();
-                      done(state == StorePackageUpdateState::Completed  ? Result::Done
-                           : state == StorePackageUpdateState::Canceled ? Result::Cancelled
-                                                                        : Result::Failed);
-                  });
+            await(
+                start(store, silent), installTimeout, overdue,
+                [done](std::optional<StorePackageUpdateResult> outcome) {
+                    if (!outcome) {
+                        done(Result::Failed);
+                        return;
+                    }
+                    const auto state = outcome->OverallState();
+                    done(state == StorePackageUpdateState::Completed  ? Result::Done
+                         : state == StorePackageUpdateState::Canceled ? Result::Cancelled
+                                                                      : Result::Failed);
+                },
+                std::move(unanswered));
         } catch (const winrt::hresult_error&) {
             later([done] { done(Result::Failed); });
         }
     }
 
-    // Runs `done` on this thread with the operation's value, or with nothing when it failed or
-    // did not answer in `timeoutMs`; exactly once, and not at all after this object is gone.
+    // Runs `done` on this thread with the operation's value, or with nothing when it failed;
+    // exactly once, and not at all after this object is gone. `overdue` says what `timeout` does.
     template <class Operation, class Done>
-    void await(const Operation& operation, const int timeoutMs, Done done) {
+    void await(const Operation& operation, const std::chrono::milliseconds timeout,
+               const Overdue overdue, Done done, Unanswered unanswered = {}) {
         using Value = decltype(operation.GetResults());
-        auto callback =
-            std::make_shared<std::function<void(std::optional<Value>)>>(std::move(done));
         const std::weak_ptr<int> alive = alive_;
-        const auto settle = [callback, alive](std::optional<Value> value) {
-            if (alive.expired())
-                return;
-            if (const auto once = std::exchange(*callback, {}))
-                once(std::move(value));
-        };
+        const auto settle = awaited<Value>(
+            qApp, timeout, overdue,
+            [operation] {
+                try {
+                    operation.Cancel();
+                } catch (const winrt::hresult_error&) {
+                    // It answers for itself, or not at all.
+                }
+            },
+            [alive, done = std::move(done)](std::optional<Value> value) {
+                if (!alive.expired())
+                    done(std::move(value));
+            },
+            unanswered.patience,
+            [alive, report = std::move(unanswered.report)] {
+                if (!alive.expired() && report)
+                    report();
+            });
         operation.Completed([settle](const auto& sender, const AsyncStatus status) {
             std::optional<Value> value;
             try {
@@ -145,7 +162,6 @@ class WindowsStoreUpdates final : public StoreUpdates {
             // Windows calls this on a thread of its own.
             later([settle, value] { settle(value); });
         });
-        QTimer::singleShot(timeoutMs, qApp, [settle] { settle(std::nullopt); });
     }
 
     QString newestVersion() const {

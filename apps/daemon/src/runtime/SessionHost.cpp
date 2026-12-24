@@ -806,7 +806,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
         result.value("error_code") != "team_checkout_blocked" &&
-        result.value("error_code") != "provider_preparation_pending") {
+        result.value("error_code") != "provider_preparation_pending" &&
+        result.value("error_code") != "daemon_restarting") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;

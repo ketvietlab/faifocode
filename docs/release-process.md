@@ -224,6 +224,12 @@ show (ADR 2026-12-08), on Windows 11 24H2 or later and on an earlier Windows:
   phone reaches it afterwards.
 - With the Store's automatic updates on, note what the Store does to a running FaifoCode.
 - With the app closed, a failed or refused install leaves a message and a working engine.
+- Whether the Store answers a cancelled install.
+- After a cancel and an exit of the process that asked: whether the package is still in the
+  Store's queue, whether the install goes on, and whether the engine started again is closed by
+  it. Try this on both Windows versions. Microsoft's
+  [download queue](https://learn.microsoft.com/en-us/windows/uwp/packaging/self-install-package-updates#get-download-queue-info)
+  notes, written about optional packages, say queued items can outlive a closed application.
 
 Also compare the Certification Kit's report with the previous submission's: the update helper
 adds a `powershell.exe` launch to the blocked-executables item.

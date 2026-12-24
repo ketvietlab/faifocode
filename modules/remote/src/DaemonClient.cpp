@@ -340,14 +340,18 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     const bool fileOperation = type.startsWith(QStringLiteral("fs.")) ||
                                type.startsWith(QStringLiteral("git.")) ||
                                type.startsWith(QStringLiteral("search."));
+    const bool updateRequest = type == QStringLiteral("daemon.stop_for_update") ||
+                               type == QStringLiteral("daemon.finish_update") ||
+                               type == QStringLiteral("daemon.release_update_hold");
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
-        type == QStringLiteral("session.decision.answer") || fileOperation) {
+        type == QStringLiteral("session.decision.answer") || fileOperation || updateRequest) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
         const int timeoutMs =
             type == QStringLiteral("session.decision.answer") ? decisionReplyTimeoutMs
             : type == QStringLiteral("git.worktree.add")      ? worktreeRequestTimeoutMs
             : fileOperation                                   ? fileRequestTimeoutMs
+            : updateRequest                                   ? updateRequestTimeoutMs_
                                                               : transcriptRequestTimeoutMs;
         QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
     }
@@ -383,6 +387,8 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
+                     : type.startsWith(QStringLiteral("daemon."))
+                         ? QStringLiteral("FaifoEngine did not answer in time.")
                      : type.startsWith(QStringLiteral("git."))
                          ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
                      : type.startsWith(QStringLiteral("search."))

@@ -1199,9 +1199,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Windows updates ([Store ADR](decisions/2026-12-08-windows-store-msix.md), 2026-12-24):
   Windows ships through the Microsoft Store only. The Store package checks, downloads and
   installs from inside FaifoCode, waits while agents, jobs, terminals or a paired device's
-  session run, and updates an idle engine with no window. Not tried against the real Store,
-  which needs a published package. Before Windows 11 24H2 an update the Store starts by itself
-  still closes a running FaifoCode.
+  session run, and updates an idle engine with no window. An engine whose install the Store
+  never answers leaves without taking work again and is started again. Not tried against the
+  real Store, which needs a published package. Before Windows 11 24H2 an update the Store
+  starts by itself still closes a running FaifoCode, and an install that goes on after
+  FaifoCode stopped waiting may close the engine started meanwhile.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCode.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCode.exe` stays up, auto-starts

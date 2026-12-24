@@ -33,7 +33,7 @@ if ($target.StartTime.ToFileTimeUtc() -ne $targetStarted) { exit 2 }
 $ready = [Threading.EventWaitHandle]::OpenExisting($readyEvent)
 [void]$ready.Set()
 $ErrorActionPreference = 'SilentlyContinue'
-if (-not $target.WaitForExit($exitSeconds * 1000)) { exit 4 }
+$target.WaitForExit()
 $deadline = [DateTime]::UtcNow.AddSeconds($settleSeconds)
 while ([DateTime]::UtcNow -lt $deadline) {
     Start-Sleep -Seconds 2
@@ -63,8 +63,7 @@ exit 5)PS";
 } // namespace
 
 std::optional<QString> relaunchScript(const RelaunchRequest& request) {
-    if (request.processId == 0 || request.processStarted == 0 || request.exitSeconds <= 0 ||
-        request.settleSeconds <= 0 ||
+    if (request.processId == 0 || request.processStarted == 0 || request.settleSeconds <= 0 ||
         !matches(request.readyEvent, R"(Local\\[A-Za-z0-9._-]{1,200})") ||
         !matches(request.packageName, R"([A-Za-z0-9.-]{3,50})") ||
         !matches(request.packageFamily, R"([A-Za-z0-9.-]{3,50}_[a-z0-9]{13})") ||
@@ -93,7 +92,6 @@ std::optional<QString> relaunchScript(const RelaunchRequest& request) {
     set("deferred", flag(request.deferred));
     set("version", quoted(request.packageVersion));
     set("location", quoted(request.packagePath));
-    set("exitSeconds", QString::number(request.exitSeconds));
     set("settleSeconds", QString::number(request.settleSeconds));
     return script + QString::fromLatin1(program);
 }

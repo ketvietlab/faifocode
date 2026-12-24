@@ -50,6 +50,11 @@ QString titleOf(const setup::SetupPlan& plan) {
 } // namespace
 
 void ManagedTaskBridge::queueSetup(const setup::SetupPlan& plan, const SetupRun& run, Done done) {
+    // A setup runs commands, asked for or automatic; an update in progress would cut them off.
+    if (host_->heldForUpdate()) {
+        done(SessionHost::heldForUpdateError());
+        return;
+    }
     const auto session = host_->sessions_.constFind(run.owner.sessionId);
     if (session == host_->sessions_.cend() || session->stored.generation != run.owner.generation) {
         done(failure("stale_owner", "The task owner generation changed."));

@@ -55,6 +55,7 @@ void StoreAppUpdater::checkForUpdates() {
 void StoreAppUpdater::check(const bool asked) {
     busy_ = true;
     errorText_.clear();
+    noticeText_.clear();
     offersStorePage_ = false;
     emit stateChanged();
     updates_->check([this, asked](const store::CheckResult& result) {
@@ -86,6 +87,7 @@ void StoreAppUpdater::check(const bool asked) {
 void StoreAppUpdater::download(const quintptr window) {
     busy_ = true;
     errorText_.clear();
+    noticeText_.clear();
     offersStorePage_ = false;
     emit stateChanged();
     const QString version = pendingVersion();
@@ -111,6 +113,7 @@ void StoreAppUpdater::restartToUpdate() {
     if (busy_ || !pendingVersionDownloaded() || !host_.holdEngine)
         return;
     errorText_.clear();
+    noticeText_.clear();
     offersStorePage_ = false;
     if (host_.otherInstances() > 0) {
         waitFor(tr("Close the other FaifoCode windows first."));
@@ -136,6 +139,9 @@ void StoreAppUpdater::restartToUpdate() {
 void StoreAppUpdater::holdAndInstall() {
     host_.holdEngine(false, [this](const bool held, const QString& reason) {
         if (!held) {
+            // An answer lost on the way may have left the engine holding; releasing one that
+            // does not hold for this window changes nothing.
+            host_.releaseEngine();
             busy_ = false;
             waitFor(reason);
             return;
@@ -151,15 +157,24 @@ void StoreAppUpdater::waitFor(const QString& reason) {
 }
 
 void StoreAppUpdater::askAgain() {
-    if (waitingReason_.isEmpty() || busy_)
+    if (waitingReason_.isEmpty() || installing_)
         return;
+    // A check or download in progress: ask again after it, or nobody ever would.
+    if (busy_) {
+        retry_.start();
+        return;
+    }
     if (host_.otherInstances() > 0) {
         waitFor(tr("Close the other FaifoCode windows first."));
         return;
     }
     host_.holdEngine(true, [this](const bool free, const QString& reason) {
-        if (waitingReason_.isEmpty() || busy_)
+        if (waitingReason_.isEmpty() || installing_)
             return;
+        if (busy_) {
+            retry_.start();
+            return;
+        }
         if (!free) {
             waitFor(reason);
             return;
@@ -186,12 +201,22 @@ void StoreAppUpdater::install() {
         // The helper opens FaifoCode; Windows must not open it a second time.
         host_.reopenAfterUpdate(false);
         host_.suspendEngineStart(true);
-        updates_->install(host_.window(), [this](const store::Result result) {
+        // The windows stay locked and the engine held: only the user can end this safely.
+        const store::Unanswered unanswered{
+            store::windowPatience, [this] {
+                overdueText_ = tr("Windows has not answered about the update. You can close "
+                                  "FaifoCode; it opens again within a few minutes.");
+                emit stateChanged();
+            }};
+        updates_->install(host_.window(), unanswered, [this](const store::Result result) {
+            overdueText_.clear();
             if (result == store::Result::Done) {
                 host_.finishEngine([this] { host_.quit(); });
                 return;
             }
             if (result == store::Result::Cancelled) {
+                noticeText_ = tr("The update was cancelled, so nothing was installed. Choose "
+                                 "Restart now when you are ready.");
                 abandonInstall({}, false);
                 return;
             }

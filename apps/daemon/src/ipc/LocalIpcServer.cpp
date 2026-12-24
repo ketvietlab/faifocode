@@ -518,6 +518,11 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         return;
     }
     if (terminals_ != nullptr && terminal::TerminalHost::handles(type)) {
+        // A new shell is new work, which an update in progress would cut off.
+        if (type == QStringLiteral("pty.open") && host_->heldForUpdate()) {
+            send(socket, protocol::response(request, SessionHost::heldForUpdateError()));
+            return;
+        }
         const QPointer<QLocalSocket> guardedSocket(socket);
         // Kept for the answer: which request it was, never the input it carried.
         auto envelope = request;
