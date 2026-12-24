@@ -72,6 +72,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_gui_test(faifocode_embedded_window_input_tests EmbeddedWindowInputTest.cpp)
     target_link_libraries(faifocode_embedded_window_input_tests PRIVATE Qt6::Test Qt6::Quick
         faifocode_desktop_support)
+    faifocode_add_gui_test(faifocode_linux_title_bar_tests LinuxTitleBarTest.cpp)
+    target_link_libraries(faifocode_linux_title_bar_tests PRIVATE Qt6::Test Qt6::Quick
+        faifocode_desktop_shell)
 endif()
 # Send to Agent from a terminal (#606), with a scripted provider: no quota.
 faifocode_add_gui_test(faifocode_terminal_attachment_tests TerminalAttachmentTest.cpp)
@@ -120,6 +123,9 @@ faifocode_add_gui_test(faifocode_windows_title_bar_tests WindowsTitleBarTest.cpp
 target_link_libraries(faifocode_windows_title_bar_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_one_band_header_tests OneBandHeaderTest.cpp)
 target_link_libraries(faifocode_one_band_header_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_window_frame_layout_tests WindowFrameLayoutTest.cpp)
+target_link_libraries(faifocode_window_frame_layout_tests PRIVATE Qt6::Test
+    faifocode_desktop_support)
 if(WIN32)
     # Window messages need the Windows platform plugin; -platform outranks the offscreen
     # override.
