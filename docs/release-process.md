@@ -183,10 +183,12 @@ Installing a Pro build writes `SBOM.spdx.json` (SPDX 2.3) beside the license tex
 elsewhere. `packaging/component_sbom.py` finds where each installed program and library
 came from by comparing it with the files of the build machine: the Mach-O UUID or the
 GNU build ID, which survive signing and run path changes, or the SHA-256 on Windows.
-Statically linked components, which no file shows, come from `packaging/components.json`.
+Components that no file shows, because they are linked statically or embedded as data
+(fonts, symbols, design tokens, color themes), come from `packaging/components.json`.
+The npm packages are listed with their folder, name and version.
 Lite builds are not covered.
 
-| Step | Missing SBOM, unknown component or missing license text |
+| Step | Missing SBOM, unknown component, npm package that differs from the SBOM, or missing or empty license text |
 | --- | --- |
 | `cmake --install` | Warns, so a local trial build keeps working |
 | `package` target or `cpack` (DMG, ZIP, daemon archive), MSIX | Stops |
@@ -211,8 +213,14 @@ python3 tools/ci/scan_dependencies.py sbom <SBOM.spdx.json> --require-all
 ```
 
 It must exit with 0. The results and the exceptions are explained in
-[testing](testing.md#dependency-scan). For the Linux packages, scan `SBOM-deb.spdx.json`
-and `SBOM-appimage.spdx.json` from the output directory.
+[testing](testing.md#dependency-scan). For the Linux packages, the `scan-sbom` job of
+`linux-pro-packages.yml` scans `SBOM-deb.spdx.json` and `SBOM-appimage.spdx.json`. The
+packages of a failed scan are still uploaded, but must not be published. The DMG and the
+Windows package have no such job; scan them by hand.
+
+`Qt-Third-Party-Notices.txt` is written while installing, from the SBOM files of the Qt
+build. When one of them does not name a deployed Qt library or plugin, the notices are not
+written, and the steps above that stop on a missing license text stop.
 
 Update preparation validates a filename-safe bundle version and readable HTML/Markdown
 notes before creating an archive. Existing archive or notes destinations, including

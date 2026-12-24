@@ -71,6 +71,10 @@
         {
           "file": "cmake/Sparkle.cmake",
           "text": "faifocode_sparkle_version \"2.10.0\""
+        },
+        {
+          "file": "cmake/Sparkle.cmake",
+          "text": "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c"
         }
       ],
       "advisories": {
@@ -261,9 +265,7 @@
       "version": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
       "license": "MPL-2.0",
       "notices": [
-        "FaifoQt-MPL-2.0.txt",
-        "Faifo-Design-LICENSE.txt",
-        "Porto-Faifo-OFL-1.1.txt"
+        "FaifoQt-MPL-2.0.txt"
       ],
       "url": "https://github.com/ketvietlab/faifo-qt/tree/100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
       "linkage": "static",
@@ -275,6 +277,249 @@
       ],
       "advisories": {
         "source": "own"
+      }
+    },
+    {
+      "id": "faifo-design-tokens",
+      "products": [
+        "desktop"
+      ],
+      "name": "Faifo Design tokens",
+      "version": "0.4.0",
+      "license": "MIT",
+      "notices": [
+        "Faifo-Design-LICENSE.txt"
+      ],
+      "url": "https://github.com/ketvietlab/faifo-design",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "THIRD_PARTY_NOTICES.md",
+          "text": "| Faifo Design tokens (in FaifoQt) | 0.4.0 "
+        },
+        {
+          "file": "core/resources/color-schemes/SOURCE.json",
+          "text": "\"version\": \"0.4.0\""
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "porto-faifo-symbols",
+      "products": [
+        "desktop"
+      ],
+      "name": "Porto Faifo Symbols",
+      "version": "1.1.1",
+      "license": "OFL-1.1",
+      "notices": [
+        "Porto-Faifo-OFL-1.1.txt"
+      ],
+      "url": "https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "THIRD_PARTY_NOTICES.md",
+          "text": "| Porto Faifo Symbols (in FaifoQt) | 1.1.1 "
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "porto-faifo-sans",
+      "products": [
+        "desktop"
+      ],
+      "name": "Porto Faifo Sans",
+      "version": "1.1.2",
+      "license": "OFL-1.1",
+      "notices": [
+        "Porto-Faifo-OFL-1.1.txt"
+      ],
+      "url": "https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.2",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/cmake/BundledFonts.cmake",
+          "text": "/PFSans-1.1.2.zip"
+        },
+        {
+          "file": "core/cmake/BundledFonts.cmake",
+          "text": "8d09f74ad0050e351e606975c832e08f6ec74b39fbf5de2397dc1ba92f76bcf5"
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "porto-faifo-mono",
+      "products": [
+        "desktop"
+      ],
+      "name": "Porto Faifo Mono",
+      "version": "1.1.2",
+      "license": "OFL-1.1",
+      "notices": [
+        "Porto-Faifo-OFL-1.1.txt"
+      ],
+      "url": "https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.2",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/cmake/BundledFonts.cmake",
+          "text": "/PFMono-1.1.2.zip"
+        },
+        {
+          "file": "core/cmake/BundledFonts.cmake",
+          "text": "4d8c58b5e1a2f33dba36148b39340212c13b26fec9ec249932cfefb3071ab058"
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "vscode-themes",
+      "products": [
+        "desktop"
+      ],
+      "name": "VS Code color themes",
+      "version": "ec32a0c5dc71afc3675562ea111716d85375c1f8",
+      "license": "MIT",
+      "notices": [
+        "VSCode-Themes-MIT.txt"
+      ],
+      "url": "https://github.com/microsoft/vscode/tree/ec32a0c5dc71afc3675562ea111716d85375c1f8",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "ec32a0c5dc71afc3675562ea111716d85375c1f8"
+        }
+      ],
+      "advisories": {
+        "source": "data"
+      }
+    },
+    {
+      "id": "jetbrains-themes",
+      "products": [
+        "desktop"
+      ],
+      "name": "JetBrains color themes",
+      "version": "417e214ea024cd783179244f51329df01277bb93",
+      "license": "Apache-2.0",
+      "notices": [
+        "JetBrains-Themes-Apache-2.0.txt",
+        "JetBrains-Themes-NOTICE.txt"
+      ],
+      "url": "https://github.com/JetBrains/intellij-community/tree/417e214ea024cd783179244f51329df01277bb93",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "417e214ea024cd783179244f51329df01277bb93"
+        }
+      ],
+      "advisories": {
+        "source": "data"
+      }
+    },
+    {
+      "id": "dracula-theme",
+      "products": [
+        "desktop"
+      ],
+      "name": "Dracula color theme",
+      "version": "9726e1f6b51a4382334bc36e03128fcf02c3fb45",
+      "license": "MIT",
+      "notices": [
+        "Dracula-MIT.txt"
+      ],
+      "url": "https://github.com/dracula/visual-studio-code/tree/9726e1f6b51a4382334bc36e03128fcf02c3fb45",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "9726e1f6b51a4382334bc36e03128fcf02c3fb45"
+        }
+      ],
+      "advisories": {
+        "source": "data"
+      }
+    },
+    {
+      "id": "one-dark-pro-theme",
+      "products": [
+        "desktop"
+      ],
+      "name": "One Dark Pro color theme",
+      "version": "75c80ab18d90655e05ad837bb8d89f5e68d5ce53",
+      "license": "MIT",
+      "notices": [
+        "OneDarkPro-MIT.txt"
+      ],
+      "url": "https://github.com/Binaryify/OneDark-Pro/tree/75c80ab18d90655e05ad837bb8d89f5e68d5ce53",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "75c80ab18d90655e05ad837bb8d89f5e68d5ce53"
+        }
+      ],
+      "advisories": {
+        "source": "data"
+      }
+    },
+    {
+      "id": "nord-theme",
+      "products": [
+        "desktop"
+      ],
+      "name": "Nord color theme",
+      "version": "8ead09822c02d0d49d0f764104505e5a34d3689f",
+      "license": "MIT",
+      "notices": [
+        "Nord-MIT.txt"
+      ],
+      "url": "https://github.com/nordtheme/visual-studio-code/tree/8ead09822c02d0d49d0f764104505e5a34d3689f",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "8ead09822c02d0d49d0f764104505e5a34d3689f"
+        }
+      ],
+      "advisories": {
+        "source": "data"
+      }
+    },
+    {
+      "id": "solarized-palette",
+      "products": [
+        "desktop"
+      ],
+      "name": "Solarized palette",
+      "version": "62f656a02f93c5190a8753159e34b385588d5ff3",
+      "license": "MIT",
+      "notices": [
+        "Solarized-MIT.txt"
+      ],
+      "url": "https://github.com/altercation/solarized/tree/62f656a02f93c5190a8753159e34b385588d5ff3",
+      "linkage": "embedded",
+      "pins": [
+        {
+          "file": "core/tools/color-schemes/sources.lock.json",
+          "text": "62f656a02f93c5190a8753159e34b385588d5ff3"
+        }
+      ],
+      "advisories": {
+        "source": "data"
       }
     },
     {
@@ -817,6 +1062,18 @@
         "dxcompiler.dll",
         "dxil.dll"
       ]
+    }
+  ],
+  "untracked": [
+    {
+      "name": "Chromium in Qt WebEngine",
+      "in": "*qt*webenginecore*",
+      "reason": "Qt backports security fixes without changing Chromium's version, so a lookup by version proves nothing. Read the Qt WebEngine release notes. Linux packages only."
+    },
+    {
+      "name": "Libraries inside the Claude CLI",
+      "in": "@anthropic-ai/claude-agent-sdk-*",
+      "reason": "The CLI is one program that does not list what is linked into it. Only advisories for its npm package cover it."
     }
   ]
 }

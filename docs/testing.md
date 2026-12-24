@@ -390,7 +390,13 @@ a day on `integration`, because a new vulnerability appears without a change her
 | `NOT CHECKED` | The database did not answer, or no longer reports an old version known to be vulnerable. Never counts as clean. Fails, except that an unreachable NVD only warns on a pull request |
 | `NOT TRACKED` | No database follows this component, so its releases must be read by hand |
 
-To run it before pushing, install osv-scanner 2.8.1:
+Code hidden inside another component is always listed as `NOT TRACKED`: Chromium in Qt
+WebEngine and the libraries linked into the Claude CLI. They are the `untracked` entries of
+`packaging/components.json`. Embedded data, such as color themes, has no code to look up
+and is not printed.
+
+To run it before pushing, install osv-scanner in the version that
+`tools/ci/install_osv_scanner.sh` pins:
 
 ```sh
 python3 tools/ci/scan_dependencies.py source --require-all
@@ -416,8 +422,10 @@ workflow is on the default branch, and GitHub turns it off after 60 days without
 activity in the repository.
 
 The versions of libraries that come from the build machine, such as OpenSSL on
-macOS, are not in the source tree. They are checked from the SBOM of a package; see
-[Release process](release-process.md). The NVD can take weeks to add the affected
+macOS, are not in the source tree. They are checked from the SBOM of a package:
+`linux-pro-packages.yml` does it for the deb and the AppImage in its `scan-sbom` job, the
+other packages are scanned by hand; see [Release process](release-process.md#component-sbom).
+The NVD can take weeks to add the affected
 versions to a new entry, so an empty answer for Qt is weaker than one from OSV.
 
 ### Lite on a local Windows machine

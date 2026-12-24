@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -57,7 +58,9 @@ class DependencyScanTest(unittest.TestCase):
             {"id": "vterm", "name": "VTerm", "version": "0.3",
              "pins": [{"file": "Dockerfile", "text": "install"}],
              "advisories": {"source": "none", "reason": "Nobody follows it."}}],
-            "libraries": [{"id": "png", "name": "PNG", "qtNames": ["LibPNG"], "advisories": OSV_CONTROL}]})
+            "libraries": [{"id": "png", "name": "PNG", "qtNames": ["LibPNG"], "advisories": OSV_CONTROL}],
+            "untracked": [{"name": "Chromium in Qt", "in": "*webenginecore*", "reason": "Read its releases."},
+                          {"name": "Inside the CLI", "in": "@a/cli-*", "reason": "It does not say."}]})
         self.write("Dockerfile", "install qt 6.11.1")
         for name in scan.FETCH_FILES:
             self.write(name, "")
@@ -121,7 +124,7 @@ class DependencyScanTest(unittest.TestCase):
 
     # What fails.
     def test_clean_tree_passes_and_names_what_nobody_follows(self):
-        self.check(0, "NOT TRACKED  VTerm 0.3: Nobody follows it.", "0 vulnerable, 0 not checked, 2 not tracked")
+        self.check(0, "NOT TRACKED  VTerm 0.3: Nobody follows it.", "0 vulnerable, 0 not checked, 4 not tracked")
 
     def test_score_decides(self):
         for score, code in (("9.8", 1), ("7.0", 1), ("6.9", 0)):
@@ -207,8 +210,21 @@ class DependencyScanTest(unittest.TestCase):
         self.check(2, "ssl has no pin")
 
     def test_unlisted_download_is_refused(self):
-        self.write("cmake/WebRtc.cmake", f"GIT_TAG {'b' * 40} # new\n")
-        self.check(2, "cmake/WebRtc.cmake fetches " + "b" * 40)
+        for command, digest in (("GIT_TAG ", "b" * 40), ("URL_HASH SHA256=", "c" * 64)):
+            self.write("cmake/WebRtc.cmake", f"{command}{digest} # new\n")
+            self.check(2, "cmake/WebRtc.cmake fetches " + digest)
+
+    def test_unknown_advisories_source_is_refused(self):
+        manifest = scan.read_json(REPO / "packaging/components.json")
+        manifest["pinned"][0]["advisories"]["source"] = "ovs"
+        with self.assertRaisesRegex(scan.ScanError, "has no known advisories source"):
+            scan.check_pins(REPO, manifest)
+
+    def test_every_file_that_downloads_is_read(self):
+        found = {path.relative_to(REPO).as_posix() for folder in ("cmake", "core/cmake", "modules", "apps")
+                 for pattern in ("*.cmake", "CMakeLists.txt") for path in (REPO / folder).rglob(pattern)
+                 if "node_modules" not in path.parts and re.search(r"^\s*FetchContent_Declare\(", path.read_text(encoding="utf-8"), re.M)}
+        self.assertEqual(found, set(scan.FETCH_FILES))
 
     def test_this_repository_lists_what_it_fetches(self):
         manifest = scan.read_json(REPO / "packaging/components.json")
@@ -223,6 +239,7 @@ class DependencyScanTest(unittest.TestCase):
         paths = workflow.partition("    paths:\n")[2].partition("  schedule:")[0]
         for name in {*scan.LOCK_FILES, *scan.FETCH_FILES, "packaging/components.json",
                      "tools/ci/dependency-exceptions.json", "tools/ci/scan_dependencies.py",
+                     "tools/ci/install_osv_scanner.sh",
                      *(pin["file"] for component in manifest["pinned"] for pin in component["pins"])}:
             self.assertIn(f"      - {name}\n", paths)
 
@@ -259,6 +276,30 @@ class DependencyScanTest(unittest.TestCase):
                               {"SPDXID": "SPDXRef-Qt-3", "name": "MD5", "versionInfo": "NOASSERTION"})
         self.check(1, "VULNERABLE   PNG 1.6: CVE-new", "NOT TRACKED  Code bundled in Qt: Only Qt's own advisories "
                    "cover it. MD5, Yoga 2.0.1", arguments=arguments)
+
+    def test_code_hidden_in_a_component_is_reported(self):
+        texts = ("NOT TRACKED  Chromium in Qt: Read its releases.", "NOT TRACKED  Inside the CLI: It does not say.")
+        self.check(0, *texts)
+        output = self.check(0, arguments=self.sbom({"SPDXID": "SPDXRef-x", "name": "Other", "versionInfo": "1"}))
+        self.assertNotIn("Chromium in Qt", output)
+        self.assertNotIn("Inside the CLI", output)
+        engine = [{"referenceType": "native-file", "referenceLocator": "lib/libQt6WebEngineCore.so.6#id"}]
+        output = self.check(0, *texts, arguments=self.sbom(
+            {"SPDXID": "SPDXRef-Component-vterm", "name": "VTerm", "versionInfo": "0.3", "externalRefs": engine},
+            {"SPDXID": "SPDXRef-Qt-1", "name": "Chromium: zlib", "versionInfo": "1.3"},
+            {"SPDXID": "SPDXRef-Npm-1", "name": "@a/cli-linux", "versionInfo": "1"}))
+        self.assertNotIn("zlib", output)
+
+    def test_this_repository_reports_chromium_and_the_claude_cli(self):
+        manifest = scan.read_json(REPO / "packaging/components.json")
+        names = {entry["name"] for entry in scan.source_items(REPO, manifest) if entry["advisories"]["source"] == "none"}
+        self.assertLessEqual({"Chromium in Qt WebEngine", "Libraries inside the Claude CLI"}, names)
+
+    def test_linux_packages_are_scanned_in_ci(self):
+        workflow = (REPO / ".github/workflows/linux-pro-packages.yml").read_text(encoding="utf-8")
+        job = " ".join(workflow.partition("\n  scan-sbom:\n")[2].split())
+        self.assertIn("python3 tools/ci/scan_dependencies.py sbom --require-all "
+                      "packages/SBOM-deb.spdx.json packages/SBOM-appimage.spdx.json", job)
 
     def test_empty_sbom_is_refused(self):
         self.check(2, "lists no packages", arguments=self.sbom())

@@ -285,8 +285,9 @@ The following gaps exist in the current tree and packaging configuration:
 - `Qt-Third-Party-Notices.txt` is generated from the SBOM of the deployed Qt build on
   every platform. It names each bundled component with its license, copyright and
   source, but holds only the license texts that SBOM defines itself, not those of
-  standard identifiers such as MIT or Zlib. On Linux, Chromium (inside Qt WebEngine)
-  brings many more notices than the Qt SBOM lists.
+  standard identifiers such as MIT or Zlib. On Linux it includes the components and
+  license texts of Chromium from the separate SBOM Qt ships for it. Whether that list
+  is complete has not been reviewed.
 - Some components of a package have no license text installed: Mesa's software
   renderer and the Microsoft runtime DLLs on Windows. `component_sbom.py check`
   prints them as `NOTE`.

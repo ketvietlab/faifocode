@@ -12,8 +12,9 @@ It writes SBOM.spdx.json beside the license texts and copies license texts that 
 libraries. A file of unknown origin is recorded as unknown.
 
 `check` is the gate of every release path. It needs only the package, and fails when the SBOM is
-missing, misses a native file or a component, names an unknown component, or when a license text it
-names is not installed. artifact_inventory.py makes the file-by-file evidence for the release review.
+missing, misses a native file, an npm package or a component, names an unknown component, or when a
+license text it names is not installed or empty. artifact_inventory.py makes the file-by-file evidence
+for the release review.
 """
 import argparse
 import datetime
@@ -38,6 +39,7 @@ from notice_supplements import install_supplements  # noqa: E402
 
 SBOM = "SBOM.spdx.json"
 QT_NOTICES = "Qt-Third-Party-Notices.txt"
+BUILT_IN = {"static": "Linked statically.", "embedded": "Embedded in the programs as data."}
 PRODUCTS = {"desktop": "FaifoCode", "daemon": "FaifoEngine", "runner": "faifocode-runner"}
 OWN = {"FaifoCode", "faifocode-pro", "faifoengine", "faifoctl", "faifocode_job_executor",
        "faifocode-runner", "FaifoComputer", "faifocomputer-mcp"}
@@ -205,7 +207,7 @@ def installed_notices(component, licenses, stage):
 
 
 def expected_static(manifest, platform, product):
-    return [component for component in manifest["pinned"] if component["linkage"] == "static"
+    return [component for component in manifest["pinned"] if component["linkage"] in BUILT_IN
             and platform in component.get("platforms", [platform])
             and product in component.get("products", [product])]
 
@@ -284,7 +286,7 @@ def collect(stage, product, version, origins=(), extra=(), manifest=None, epoch=
         packages.append(spdx_package(
             "SPDXRef-Component-" + component, details["name"], component_version, details["license"],
             url, stage, entry["files"], installed_notices(details, licenses, stage),
-            linkage="Linked statically." if details.get("linkage") == "static" else
+            linkage=BUILT_IN[details["linkage"]] if details.get("linkage") in BUILT_IN else
             "From Homebrew: " + ", ".join(sorted(f"{keg.parent.name} {keg.name}" for keg in entry["kegs"])) + "."
             if entry["kegs"] else "", purl=purl))
     if "qt" in found:
@@ -299,7 +301,8 @@ def collect(stage, product, version, origins=(), extra=(), manifest=None, epoch=
         packages.append(spdx_package(
             "SPDXRef-Npm-" + hashlib.sha256(key.encode()).hexdigest()[:16], value["name"], value["version"],
             value["declaredLicense"], value["source"], stage,
-            [name for name in value["files"] if name in natives], value["notices"], purl=purl))
+            [name for name in value["files"] if name in natives], value["notices"], purl=purl,
+            folder=key.removeprefix("npm:")))
     for name in unknown:
         packages.append(spdx_package("SPDXRef-Unknown-" + hashlib.sha256(name.encode()).hexdigest()[:16],
                                      Path(name).name, "NOASSERTION", "NOASSERTION", "NOASSERTION", stage, [name], []))
@@ -324,11 +327,14 @@ def relationship(owner, kind, part):
     return {"spdxElementId": owner, "relationshipType": kind, "relatedSpdxElement": part}
 
 
-def spdx_package(identifier, name, version, license_text, url, stage, files, notices, linkage="", purl=None):
+def spdx_package(identifier, name, version, license_text, url, stage, files, notices, linkage="", purl=None,
+                 folder=None):
     # Only an expression made of standard identifiers can stand in the license field.
     standard = license_text and not re.search(r"LicenseRef|SEE LICENSE|[^\w.+() -]", license_text)
     comment = " ".join(part for part in (linkage, "" if standard else f"Declared license: {license_text}.") if part)
     references = [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": purl}] if purl else []
+    references += [{"referenceCategory": "OTHER", "referenceType": "npm-folder",
+                    "referenceLocator": quote(folder)}] if folder else []
     references += [{"referenceCategory": "OTHER", "referenceType": "native-file",
                     "referenceLocator": f"{quote(file)}#{identity(stage / file)}"} for file in sorted(files)]
     references += [{"referenceCategory": "OTHER", "referenceType": "license-text",
@@ -371,21 +377,26 @@ def check(stage, manifest=None):
     except (ValueError, KeyError, TypeError, AttributeError):
         return [f"{SBOM} is not one written by component_sbom.py"], []
     known = {component["id"]: component for component in manifest["pinned"] + manifest["libraries"]}
-    listed = set()
+    listed, listed_npm = set(), set()
     for identifier, package in packages.items():
         label = f"{package['name']} {package['versionInfo']}"
         references = {}
         for reference in package.get("externalRefs", []):
             references.setdefault(reference["referenceType"], []).append(reference["referenceLocator"])
         listed.update(references.get("native-file", []))
+        listed_npm.update((unquote(folder), package["name"], package["versionInfo"])
+                          for folder in references.get("npm-folder", []))
         texts = [unquote(text) for text in references.get("license-text", [])]
         missing = [text for text in texts if not (stage / text).is_file()]
+        empty = [text for text in texts if text not in missing and not (stage / text).read_bytes().strip()]
         if identifier.startswith("SPDXRef-Unknown-"):
             file = unquote(references["native-file"][0].partition("#")[0])
             problems.append(f"Nobody knows which component {file} belongs to")
             continue
         if missing:
             problems.append(f"{label}: the license text {', '.join(missing)} is not installed")
+        if empty:
+            problems.append(f"{label}: the license text {', '.join(empty)} is empty")
         if identifier.startswith("SPDXRef-Component-"):
             component = known.get(identifier[len("SPDXRef-Component-"):])
             if component is None:
@@ -399,12 +410,18 @@ def check(stage, manifest=None):
                 notes.append(f"{label}: {component['noticeGap']}")
         elif identifier.startswith("SPDXRef-Npm-") and not texts:
             notes.append(f"{label}: the npm package has no license file")
-    for name in sorted(native_files(stage)[0]):
+    natives, npm = native_files(stage)
+    installed_npm = {(key.removeprefix("npm:"), value["name"], value["version"]) for key, value in npm.items()}
+    for folder, name, version in sorted(installed_npm - listed_npm):
+        problems.append(f"{folder} holds the npm package {name} {version}, which is not in the SBOM")
+    for folder, name, version in sorted(listed_npm - installed_npm):
+        problems.append(f"The SBOM lists the npm package {name} {version} in {folder}, which is not installed")
+    for name in sorted(natives):
         if f"{quote(name)}#{identity(stage / name)}" not in listed:
             problems.append(f"{name} is not the file the SBOM describes, or is not in it")
     for component in expected_static(manifest, platform, product):
         if "SPDXRef-Component-" + component["id"] not in packages:
-            problems.append(f"{component['name']} is linked into the programs but not in the SBOM")
+            problems.append(f"{component['name']} is built into the programs but not in the SBOM")
     if "SPDXRef-Component-qt" in packages and not qt_bundled(licenses / QT_NOTICES):
         problems.append(f"{QT_NOTICES} lists nothing")
     return problems, notes

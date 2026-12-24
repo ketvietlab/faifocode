@@ -8,7 +8,9 @@
 npm packages and C/C++ libraries are looked up in OSV with osv-scanner, Qt and miniz in the NVD.
 packaging/components.json says where each component is looked up. Every lookup also asks about an
 old version that is known to be vulnerable: when that one comes back clean, the answer is worth
-nothing and the component counts as not checked. Components no database follows are listed as such.
+nothing and the component counts as not checked. Components no database follows are listed as such,
+and so is code hidden inside another component ("untracked" there). Embedded data such as color
+themes ("data") has no code to look up.
 
 Exits 0 when nothing is found, 1 for findings and 2 when something could not be checked or the
 input is wrong. An unreachable NVD is only a warning unless --require-all is given. See "Dependency
@@ -16,6 +18,7 @@ scan" in docs/testing.md.
 """
 import argparse
 import datetime
+from fnmatch import fnmatch
 import json
 import os
 from pathlib import Path
@@ -31,8 +34,9 @@ THRESHOLD = 7.0
 MAX_EXCEPTION_DAYS = 90
 LOCK_FILES = ("apps/browser/package-lock.json",
               "apps/daemon/providers/claude-sidecar/package-lock.json")
-FETCH_FILES = ("core/cmake/Dependencies.cmake", "core/cmake/ThemeInput.cmake",
-               "cmake/WebRtc.cmake", "cmake/Sparkle.cmake")
+FETCH_FILES = ("core/cmake/BundledFonts.cmake", "core/cmake/Dependencies.cmake",
+               "core/cmake/ThemeInput.cmake", "cmake/WebRtc.cmake", "cmake/Sparkle.cmake")
+SOURCES = ("osv", "nvd", "none", "own", "data")
 NPM = {"source": "osv", "ecosystem": "npm", "package": "zod", "version": "{version}", "control": "4.6.5"}
 UBUNTU_OPENSSL = {"source": "osv", "ecosystem": "Ubuntu:24.04:LTS", "package": "openssl",
                   "version": "{version}", "control": "3.0.13-0ubuntu3"}
@@ -66,15 +70,22 @@ def check_pins(repo, manifest):
     for name in FETCH_FILES:
         # Comments may name a commit; only commands fetch one.
         code = re.sub(r"#.*", "", (repo / name).read_text(encoding="utf-8"))
-        for commit in sorted(set(re.findall(r"\b[0-9a-f]{40}\b", code))):
+        for commit in sorted(set(re.findall(r"\b(?:[0-9a-f]{40}|[0-9a-f]{64})\b", code))):
             if commit not in known:
                 problems.append(f"{name} fetches {commit}, which packaging/components.json does not list")
+    problems += [f"{component['id']} has no known advisories source"
+                 for component in manifest["pinned"] + manifest["libraries"]
+                 if component["advisories"].get("source") not in SOURCES]
     if problems:
         raise ScanError("The component list does not match the build:\n  " + "\n  ".join(problems))
 
 
 def item(name, version, advisories):
     return {"name": name, "version": version, "advisories": advisories}
+
+
+def hidden(entry):
+    return item(entry["name"], "", {"source": "none", "reason": entry["reason"]})
 
 
 def source_items(repo, manifest):
@@ -86,13 +97,13 @@ def source_items(repo, manifest):
     names = ", ".join(library["name"] for library in manifest["libraries"])
     items.append(item("Libraries of the build machine", "", {
         "source": "none", "reason": "Their versions are known only in a package; scan its SBOM. " + names}))
-    return items
+    return items + [hidden(entry) for entry in manifest.get("untracked", [])]
 
 
 def sbom_items(paths, manifest):
     known = {component["id"]: component for component in manifest["pinned"] + manifest["libraries"]}
     bundled = {name: library for library in manifest["libraries"] for name in library.get("qtNames", [])}
-    items, in_qt = {}, set()
+    items, in_qt, contents = {}, set(), set()
     for path in paths:
         packages = read_json(path).get("packages")
         if not isinstance(packages, list) or not packages:
@@ -102,7 +113,12 @@ def sbom_items(paths, manifest):
             purls = [ref["referenceLocator"] for ref in package.get("externalRefs", [])
                      if ref.get("referenceType") == "purl"]
             identifier = package.get("SPDXID", "")
+            contents |= {name.lower()} | {
+                unquote(ref["referenceLocator"].partition("#")[0]).rsplit("/", 1)[-1].lower()
+                for ref in package.get("externalRefs", []) if ref.get("referenceType") == "native-file"}
             component = known.get(identifier.removeprefix("SPDXRef-Component-"))
+            if identifier.startswith("SPDXRef-Qt-") and name.startswith("Chromium: "):
+                continue  # Reported as a whole, see "untracked" in components.json.
             if identifier.startswith("SPDXRef-Qt-"):
                 component = bundled.get(name)
                 if not component or version == "NOASSERTION":
@@ -126,7 +142,8 @@ def sbom_items(paths, manifest):
     if in_qt:
         items["qt"] = item("Code bundled in Qt", "", {
             "source": "none", "reason": f"Only Qt's own advisories cover it. {', '.join(sorted(in_qt))}"})
-    return list(items.values())
+    return list(items.values()) + [hidden(entry) for entry in manifest.get("untracked", [])
+                                   if any(fnmatch(name, entry["in"]) for name in contents)]
 
 
 # --- OSV -----------------------------------------------------------------------------------------

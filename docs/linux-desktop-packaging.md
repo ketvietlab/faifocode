@@ -173,6 +173,8 @@ and a seven-day workflow artifact upload retain packages/checksums for QA.
 Artifacts are retained after successful assembly, before the clean smoke, so
 failures can be diagnosed. Artifact existence alone is not a pass: the native
 job and both clean-format smokes must finish green before release acceptance.
+The `scan-sbom` job then looks up the libraries of both packages in the vulnerability
+databases ([Dependency scan](testing.md#dependency-scan)). It must be green too.
 There is no release upload, feed update, production secret or signing step.
 No manual release workflow dispatch is needed. Native ARM CI is the selected
 execution route; never enable host emulation as a fallback.

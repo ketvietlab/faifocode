@@ -104,8 +104,52 @@ class ComponentSbomTest(unittest.TestCase):
         self.assertEqual(self.problems(), [
             "ICU 73.2: the license text share/licenses/faifocode/ICU.txt is not installed"])
 
+    def test_empty_license_text_fails(self):
+        for content in (b"", b" \n\t\n"):
+            self.write(self.licenses / "ICU.txt", content)
+            self.collect()
+            self.assertEqual(self.problems(), [
+                "ICU 73.2: the license text share/licenses/faifocode/ICU.txt is empty"])
+
+    def npm(self, folder, name, version):
+        self.write(self.stage / "lib/node_modules" / folder / "package.json",
+                   json.dumps({"name": name, "version": version, "license": "MIT"}).encode())
+        self.write(self.stage / "lib/node_modules" / folder / "LICENSE", b"license text")
+
+    def test_npm_packages_are_compared_with_the_sbom(self):
+        self.npm("left", "left", "1.0.0")
+        self.npm("@a/b", "@a/b", "2.0.0")
+        self.collect()
+        self.assertEqual(self.problems(), [])
+        added = "lib/node_modules/{} holds the npm package {}, which is not in the SBOM"
+        gone = "The SBOM lists the npm package {} in lib/node_modules/{}, which is not installed"
+        # A new package, also one that is a copy of a listed package in another folder.
+        for folder, name in (("new", "new"), ("new/node_modules/left", "left")):
+            with self.subTest(folder):
+                self.npm(folder, name, "1.0.0")
+                self.assertEqual(self.problems(), [added.format(folder, f"{name} 1.0.0")])
+                shutil.rmtree(self.stage / "lib/node_modules/new")
+        # Another version or name in a listed folder.
+        for name, version in (("left", "1.0.1"), ("right", "1.0.0")):
+            with self.subTest(name=name, version=version):
+                self.npm("left", name, version)
+                self.assertEqual(self.problems(), [added.format("left", f"{name} {version}"),
+                                                   gone.format("left 1.0.0", "left")])
+        self.npm("left", "left", "1.0.0")
+        shutil.rmtree(self.stage / "lib/node_modules/@a")
+        self.assertIn(gone.format("@a/b 2.0.0", "@a/b"), self.problems())
+
+    def test_embedded_data_is_listed(self):
+        manifest = json.loads(json.dumps(MANIFEST))
+        manifest["pinned"].append({**MANIFEST["pinned"][0], "id": "font", "name": "Font", "linkage": "embedded"})
+        component_sbom.collect(self.stage, "desktop", "1.2.3", [f"qt@6.1.2={self.sdk}"], manifest=manifest)
+        self.assertEqual(self.packages()["Font"]["comment"], "Embedded in the programs as data.")
+        self.collect()
+        self.assertEqual(component_sbom.check(self.stage, manifest)[0],
+                         ["Font is built into the programs but not in the SBOM"])
+
     def test_empty_qt_notices_fail(self):
-        self.write(self.licenses / "Qt-Third-Party-Notices.txt", b"")
+        self.write(self.licenses / "Qt-Third-Party-Notices.txt", b"Qt third-party notices")
         self.collect()
         self.assertEqual(self.problems(), ["Qt-Third-Party-Notices.txt lists nothing"])
 
@@ -115,7 +159,7 @@ class ComponentSbomTest(unittest.TestCase):
         document = json.loads(path.read_text())
         document["packages"] = [package for package in document["packages"] if package["name"] != "Term"]
         path.write_text(json.dumps(document))
-        self.assertEqual(self.problems(), ["Term is linked into the programs but not in the SBOM"])
+        self.assertEqual(self.problems(), ["Term is built into the programs but not in the SBOM"])
 
     def test_component_is_only_expected_in_its_products(self):
         self.collect("daemon")
@@ -141,6 +185,13 @@ class NoticeListTest(unittest.TestCase):
                 for name in component.get("notices", []):
                     self.assertTrue((ROOT / "third_party/licenses" / name).is_file()
                                     or name in (component_sbom.QT_NOTICES, "Node.js-LICENSE"), name)
+
+    def test_every_shipped_license_text_belongs_to_a_component(self):
+        # A text nobody names is a component the SBOM forgot, such as an embedded font.
+        manifest = json.loads((ROOT / "packaging/components.json").read_text())
+        named = {name for component in manifest["pinned"] + manifest["libraries"] for name in component.get("notices", [])}
+        own = {"FaifoCode-CM-MPL-2.0.txt"}
+        self.assertEqual({path.name for path in (ROOT / "third_party/licenses").iterdir()} - named - own, set())
 
 
 @unittest.skipUnless(shutil.which("cmake") and shutil.which("cpack"), "needs CMake")
@@ -184,24 +235,81 @@ include(CPack)
         self.assertEqual(result.returncode != 0, code != 0, output)
         return " ".join(output.split())
 
-    def test_qt_notices_list_the_deployed_repositories(self):
+    def qt_tree(self, *files):
+        """A staged tree with these Qt files, and the SBOMs of a Qt build."""
         stage, documents = self.root / "stage", self.root / "sbom"
-        for path in (stage / "lib/libQt6Core.so.6", stage / "plugins/imageformats/libqwebp.so"):
-            path.parent.mkdir(parents=True)
-            path.write_bytes(b"")
+        for name in files:
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
+            (stage / name).write_bytes(b"")
         documents.mkdir()
-        for repository, module, library in (("qtbase", "Core", "PCRE2"), ("qtimageformats", "None", "WebP"),
-                                            ("qtsvg", "Svg", "XSVG")):
+        for repository, shipped, library in (
+                ("qtbase", "lib/libQt6Core.so.6.1.2", "PCRE2"), ("qtsvg", "lib/libQt6Svg.so.6.1.2", "XSVG"),
+                ("qtimageformats", "plugins/imageformats/libqwebp.so", "WebP"),
+                ("qtwebengine", "lib/libQt6WebEngineCore.so.6.1.2", "Engine")):
             (documents / f"{repository}-6.1.2.spdx").write_text(
-                f"\nSPDXID: SPDXRef-Package-{repository}-qt-module-{module}-x\n"
-                f"\nPackageName: Bundled{library}\nPackageVersion: 1.0\nPackageLicenseConcluded: MIT\n"
-                f"PackageCopyrightText: <text>Copyright {library}</text>\n\nPackageName: end\n")
-        self.run_command("cmake", f"-DSTAGE={stage}", f"-DQT_SBOM_DIR={documents}",
-                         "-P", ROOT / "packaging/QtNotices.cmake")
-        notices = (stage / "share/licenses/faifocode/Qt-Third-Party-Notices.txt").read_text()
-        self.assertIn("BundledPCRE2 1.0\n  License: MIT\n  Copyright PCRE2", notices)
+                f"\nPackageName: {repository}\nSPDXID: SPDXRef-{repository}\n\nFileName: ./{shipped}\n"
+                f"\nPackageName: Bundled{library}\nSPDXID: SPDXRef-{library}\nPackageVersion: 1.0\n"
+                f"PackageLicenseConcluded: LicenseRef-{library}\n"
+                f"PackageCopyrightText: <text>Copyright {library}</text>\n\nPackageName: end\nSPDXID: SPDXRef-end\n"
+                f"\nLicenseID: LicenseRef-{library}\nExtractedText: <text>Terms of {library}</text>\n")
+        (documents / "qtwebengine-chromium-webengine-6.1.2.spdx").write_text("".join(
+            f"\n## Package Information\nPackageName: QtWebEngine-Chromium-WebEngine-city hash\n"
+            f"SPDXID: SPDXRef-city-{number}\nPackageVersion: {version}\n"
+            f"PackageLicenseConcluded: LicenseRef-city-{number}\n" for number, version in enumerate(("1.1", "N/A")))
+            + "".join(f"\nLicenseID: LicenseRef-city-{number}\nExtractedText: <text>City terms {number}</text>\n"
+                      for number in range(2)))
+        return stage, documents
+
+    def qt_notices(self, stage, documents, code=0):
+        output = self.run_command("cmake", f"-DSTAGE={stage}", f"-DQT_SBOM_DIR={documents}",
+                                  "-P", ROOT / "packaging/QtNotices.cmake", code=code)
+        path = stage / "share/licenses/faifocode/Qt-Third-Party-Notices.txt"
+        return path.read_text() if path.exists() else None, output
+
+    def test_qt_notices_list_the_deployed_repositories(self):
+        notices, _ = self.qt_notices(*self.qt_tree("lib/libQt6Core.so.6", "plugins/imageformats/libqwebp.so"))
+        self.assertIn("BundledPCRE2 1.0\n  License: LicenseRef-PCRE2\n  Copyright PCRE2", notices)
         self.assertIn("BundledWebP 1.0", notices)
+        self.assertIn("---- LicenseRef-WebP ----\nTerms of WebP\n", notices)
         self.assertNotIn("XSVG", notices)
+        self.assertNotIn("Chromium", notices)
+
+    def test_qt_notices_of_a_windows_tree(self):
+        stage, documents = self.qt_tree("bin/Qt6Core.dll", "plugins/platforms/qwindows.dll")
+        path = documents / "qtbase-6.1.2.spdx"
+        text = path.read_text().replace("FileName: ./lib/libQt6Core.so.6.1.2",
+                                        "FileName: ./bin/Qt6Core.dll\n\nFileName: ./plugins/platforms/qwindows.dll")
+        path.write_bytes(text.replace("\n", "\r\n").encode())
+        notices, _ = self.qt_notices(stage, documents)
+        self.assertIn("BundledPCRE2 1.0\n  License: LicenseRef-PCRE2\n  Copyright PCRE2", notices)
+        self.assertIn("Terms of PCRE2", notices)
+
+    def test_qt_notices_list_chromium(self):
+        stage, documents = self.qt_tree("lib/libQt6WebEngineCore.so.6")
+        notices, _ = self.qt_notices(stage, documents)
+        self.assertIn("\nChromium: city hash 1.1\n  License: LicenseRef-city-0\n", notices)
+        self.assertIn("\nChromium: city hash\n  License: LicenseRef-city-1\n", notices)
+        self.assertIn("City terms 1", notices)
+        (documents / "qtwebengine-chromium-webengine-6.1.2.spdx").unlink()
+        notices, output = self.qt_notices(stage, documents, code=1)
+        self.assertIsNone(notices)
+        self.assertIn("qtwebengine-chromium-webengine", output)
+
+    def test_qt_notices_stop_when_one_repository_is_missing(self):
+        stage, documents = self.qt_tree("lib/libQt6Core.so.6", "plugins/imageformats/libqwebp.so")
+        self.assertIsNotNone(self.qt_notices(stage, documents)[0])
+        (documents / "qtimageformats-6.1.2.spdx").unlink()
+        # The notices of the first run must be gone too, or the package check would accept them.
+        notices, output = self.qt_notices(stage, documents, code=1)
+        self.assertIsNone(notices)
+        self.assertIn("The notices would be incomplete", output)
+        self.assertIn("libqwebp.so", output)
+
+    def test_qt_notices_need_the_text_of_a_license(self):
+        stage, documents = self.qt_tree("lib/libQt6Core.so.6")
+        path = documents / "qtbase-6.1.2.spdx"
+        path.write_text(path.read_text().replace("LicenseID: LicenseRef-PCRE2", "LicenseID: LicenseRef-Other"))
+        self.assertIn("without its text", self.qt_notices(stage, documents, code=1)[1])
 
     def test_install_without_sbom_only_warns(self):
         output = self.run_command("cmake", "--install", self.root / "build", "--prefix", self.root / "installed")

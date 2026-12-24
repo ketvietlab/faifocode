@@ -78,15 +78,17 @@ See the [evidence record](artifact-inventory-evidence.md) and the
 [known licensing gaps](../licensing.md#known-gaps).
 
 Each package now also carries an SBOM made from the files it really holds, with Qt and
-the statically linked components, and a release path stops when that SBOM is missing,
-names an unknown component or lacks a license text
+the statically linked and embedded components, and a release path stops when that SBOM is
+missing, names an unknown component, differs from the installed npm packages or lacks a
+license text
 ([release process](../release-process.md#component-sbom)). `Qt-Third-Party-Notices.txt`
-is generated on macOS and Linux too, no longer only on Windows. The versions in the SBOM
+is generated on macOS and Linux too, no longer only on Windows; on Linux it includes
+Chromium. The versions in the SBOM
 and in the source tree are checked against public vulnerability databases
 ([testing](../testing.md#dependency-scan)).
 
-Missing: the texts of standard licenses that Qt's notices only name, Chromium's notices
-on Linux, source and relink materials, a passing review gate on a fresh package for each
+Missing: the texts of standard licenses that Qt's notices only name, a review of the
+Chromium list, source and relink materials, a passing review gate on a fresh package for each
 platform, a run of the SBOM on a Windows package, and a licensing review.
 
 ### PS-06
