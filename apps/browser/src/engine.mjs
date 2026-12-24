@@ -202,3 +202,21 @@ function installFailure(reason, cacheDir, detail) {
       return `Chrome for Testing could not be downloaded into ${cacheDir} (offline?): ${detail}. Install Google Chrome or retry when online.`;
   }
 }
+
+const ENGINE_TITLES = { chrome: "Google Chrome", msedge: "Microsoft Edge", bundled: "Chrome for Testing", playwright: "Playwright's Chromium" };
+
+/** The error for a browser whose sandbox the system refuses. It never runs without one. */
+export function sandboxUnavailable({ name }, platform = process.platform) {
+  let advice = "Start it once by hand to see whether it works outside FaifoCode.";
+  if (platform === "linux") {
+    // Ubuntu's AppArmor rules let programs in known places create user namespaces. Two rules
+    // for Edge can cancel each other, so only Chrome is recommended.
+    advice = name === "chrome"
+      ? "This system does not let it create user namespaces, as in many containers and for root. An administrator can allow them."
+      : "This system does not let it create user namespaces. Install Google Chrome, which Ubuntu allows to, or ask an administrator to allow them.";
+  }
+  return unavailable(`${ENGINE_TITLES[name] ?? name} could not start its sandbox, and FaifoCode does not use a browser without one. ${advice}`, {
+    engine: name,
+    reason: "sandbox",
+  });
+}

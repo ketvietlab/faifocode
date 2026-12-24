@@ -123,6 +123,9 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      # The browser runs only with its sandbox, which needs them; Ubuntu restricts them.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Browser protocol and socket regression tests
         working-directory: apps/browser
         env:

@@ -5,7 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { launchBrowser } from "./browser-run.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
-import { defaultBrowserCacheDir, enginePreference, selectEngine } from "./engine.mjs";
+import { defaultBrowserCacheDir, enginePreference, sandboxUnavailable, selectEngine } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
 import { startOriginProxy } from "./origin-proxy.mjs";
 import { assertValidSelector, descriptorScript, disposeHandles, observePage } from "./observation.mjs";
@@ -76,7 +76,6 @@ function summarizeSnapshot(snapshot) {
 export class BrowserService {
   constructor({
     artifactsDir = path.join(os.tmpdir(), `faifocode-browser-${process.pid}`),
-    launchOptions = {},
     allowedOrigins = ["loopback"],
     exposeArtifactPaths = true,
     retainArtifacts = false,
@@ -96,17 +95,6 @@ export class BrowserService {
       probes: engine.probes,
     };
     this.engine = null;
-    this.launchOptions = {
-      headless: true,
-      // The servers close the browser on these signals themselves. A second close from
-      // Playwright kills it, and a killed Chrome leaves its temporary folders behind.
-      handleSIGINT: false,
-      handleSIGTERM: false,
-      handleSIGHUP: false,
-      ...launchOptions,
-      // WebRTC UDP would bypass the per-session origin proxy.
-      args: [...(launchOptions.args ?? []), "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-    };
     // The host ceiling. Sessions can only narrow it.
     this.hostPolicy = new OriginPolicy(allowedOrigins);
     this.exposeArtifactPaths = exposeArtifactPaths;
@@ -187,31 +175,21 @@ export class BrowserService {
     }
   }
 
-  async launch(options) {
-    const { browser, finished } = await launchBrowser(options);
-    this.runningBrowsers.add(finished);
-    finished.finally(() => this.runningBrowsers.delete(finished));
-    return browser;
-  }
-
   async launchEngine() {
-    // Explicit launch options from an embedder win over engine selection.
-    if (this.launchOptions.executablePath || this.launchOptions.channel) {
-      this.engine = { name: this.launchOptions.channel ?? "custom", source: "launch-options", executablePath: null };
-      return this.launch(this.launchOptions);
-    }
     const engine = await selectEngine({
       ...this.engineOptions,
       preference: enginePreference({ FAIFOCODE_BROWSER_ENGINE: this.engineOptions.preference }),
       probes: this.engineOptions.probes ?? undefined,
     });
-    // Playwright gives every launch a temporary user data dir; never a personal profile.
-    const options = engine.executablePath ? { ...this.launchOptions, executablePath: engine.executablePath } : this.launchOptions;
     try {
-      const browser = await this.launch(options);
+      // Playwright gives every launch a temporary user data dir; never a personal profile.
+      const { browser, finished } = await launchBrowser({ executablePath: engine.executablePath ?? undefined });
+      this.runningBrowsers.add(finished);
+      finished.finally(() => this.runningBrowsers.delete(finished));
       this.engine = engine;
       return browser;
     } catch (error) {
+      if (error?.data?.reason === "sandbox") throw sandboxUnavailable(engine);
       if (engine.name === "playwright" && /Executable doesn't exist/.test(String(error?.message))) {
         throw new BrowserApiError("BROWSER_UNAVAILABLE", "Playwright Chromium is not installed; run `npm run install:browser` or use FAIFOCODE_BROWSER_ENGINE=auto");
       }
