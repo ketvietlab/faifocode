@@ -167,7 +167,7 @@ void TitleBand::mouseMoveEvent(QMouseEvent* event) {
                          QApplication::startDragDistance()) {
         pressing_ = false;
         if (QWindow* handle = window()->windowHandle())
-            handle->startSystemMove();
+            OneBandHeader::startMove(handle);
     }
     QWidget::mouseMoveEvent(event);
 }

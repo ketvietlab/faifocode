@@ -5,6 +5,10 @@
 #include "ui/MacTitleBar.h"
 #include "ui/TitleBand.h"
 #include "ui/WindowsTitleBar.h"
+#ifdef Q_OS_LINUX
+#include "ui/LinuxMoveResize.h"
+#include "ui/LinuxTitleBar.h"
+#endif
 
 #include "FaifoAppearance.h"
 #include "FaifoDialog.h"
@@ -21,6 +25,8 @@
 #include <QTimer>
 #include <QWindow>
 
+#include <algorithm>
+
 namespace faifocode {
 namespace {
 std::optional<HeaderStyle> chosenStyle;
@@ -29,6 +35,10 @@ std::optional<HeaderStyle> chosenStyle;
 HeaderStyle platformStyle() {
     if (WindowsTitleBar::available())
         return HeaderStyle::MenuBand;
+#ifdef Q_OS_LINUX
+    if (LinuxTitleBar::wanted() && LinuxTitleBar::available())
+        return HeaderStyle::MenuBand;
+#endif
     return mac_title_bar::supported() ? HeaderStyle::MacBand : HeaderStyle::System;
 }
 
@@ -91,7 +101,7 @@ class SurfaceDrag final : public QObject {
                                  QApplication::startDragDistance()) {
                 pressing_ = false;
                 if (QWindow* handle = widget->window()->windowHandle())
-                    handle->startSystemMove();
+                    OneBandHeader::startMove(handle);
                 return true;
             }
             return false;
@@ -116,6 +126,14 @@ HeaderStyle OneBandHeader::style() {
 }
 
 void OneBandHeader::setStyle(const std::optional<HeaderStyle> style) { chosenStyle = style; }
+
+void OneBandHeader::startMove(QWindow* window) {
+#ifdef Q_OS_LINUX
+    linux_move_resize::move(window);
+#else
+    window->startSystemMove();
+#endif
+}
 
 void OneBandHeader::toggleMaximized(QWindow* window) {
     if (window == nullptr)
@@ -187,6 +205,19 @@ void OneBandHeader::setEndsInTabRow(const bool tabRow) {
         return;
     endsInTabRow_ = tabRow;
     emit endSurfaceChanged(tabRow);
+}
+
+void OneBandHeader::setStartsInSidebar(const bool sidebar) {
+    if (sidebar == startsInSidebar_)
+        return;
+    startsInSidebar_ = sidebar;
+    emit startSurfaceChanged(sidebar);
+}
+
+bool OneBandHeader::drawsButtons(const QWidget* widget) const {
+    return std::ranges::any_of(buttons_, [widget](const QPointer<QWidget>& each) {
+        return each != nullptr && (each == widget || each->isAncestorOf(widget));
+    });
 }
 
 void OneBandHeader::reserveTabRow(QTabWidget* tabs, const int room) {
@@ -275,10 +306,8 @@ bool OneBandHeader::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::Resize:
     case QEvent::WindowStateChange: {
         const auto* widget = qobject_cast<QWidget*>(watched);
-        if (widget != nullptr && widget->window() == window_ &&
-            (buttons_ == nullptr || (widget != buttons_ && !buttons_->isAncestorOf(widget)))) {
+        if (widget != nullptr && widget->window() == window_ && !drawsButtons(widget))
             schedule();
-        }
         break;
     }
     default:
