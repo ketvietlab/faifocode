@@ -105,6 +105,11 @@ target_link_libraries(faifocode_atlas_workspace_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_git_listings_tests GitListingsTest.cpp)
+target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_ai faifocode_atlas)
+target_include_directories(faifocode_git_listings_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+
 faifocode_add_gui_test(faifocode_conversation_views_tests ConversationViewsTest.cpp)
 target_link_libraries(faifocode_conversation_views_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_desktop_zoom_tests DesktopZoomTest.cpp)
