@@ -42,7 +42,6 @@ class GitLocationTest final : public QObject {
     void parsesCheckouts_data();
     void parsesCheckouts();
     void findsTheRootAsThePathSpellsIt();
-    void overridesOnlyTheRepositorysOwnFilters();
 
     void locatesTheMainCheckout();
     void locatesThroughASymbolicLink();
@@ -189,27 +188,6 @@ void GitLocationTest::findsTheRootAsThePathSpellsIt() {
     // The link leads into the checkout, past its top folder.
     QCOMPARE(root("/sources", "src/"), QString());
     QCOMPARE(root("/other-src", "src/"), QString());
-}
-
-void GitLocationTest::overridesOnlyTheRepositorysOwnFilters() {
-    const auto fields = [](const QByteArrayList& all) { return all.join('\0') + '\0'; };
-    QCOMPARE(git_parser::repositoryFilterOverrides({}), QStringList());
-    QCOMPARE(git_parser::repositoryFilterOverrides(
-                 fields({"global", "filter.lfs.clean", "system", "filter.lfs.process"})),
-             QStringList());
-
-    const auto overrides = git_parser::repositoryFilterOverrides(
-        fields({"global", "filter.lfs.clean", "local", "filter.my.tool.clean", "local",
-                "filter.my.tool.smudge", "worktree", "filter.lfs.clean"}));
-    QVERIFY(overrides);
-    QCOMPARE(overrides->count(QStringLiteral("-c")), 8);
-    QVERIFY(overrides->contains(QStringLiteral("filter.my.tool.clean=")));
-    QVERIFY(overrides->contains(QStringLiteral("filter.my.tool.process=")));
-    QVERIFY(overrides->contains(QStringLiteral("filter.my.tool.required=false")));
-    QVERIFY(overrides->contains(QStringLiteral("filter.lfs.clean=")));
-
-    // `-c filter.a=b.clean=` would set something else, so the status must not run at all.
-    QVERIFY(!git_parser::repositoryFilterOverrides(fields({"local", "filter.a=b.clean"})));
 }
 
 void GitLocationTest::locatesTheMainCheckout() {

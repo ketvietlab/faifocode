@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/GitInspection.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -38,9 +40,10 @@ struct ConfigFile final {
     QString error;
 };
 
-[[nodiscard]] std::optional<QByteArray> runSetupGit(const QString& directory,
-                                                    const QStringList& arguments,
-                                                    qsizetype maximumBytes = 256 * 1024);
+[[nodiscard]] std::optional<QByteArray>
+runSetupGit(const QString& directory, const QStringList& arguments,
+            qsizetype maximumBytes = 256 * 1024,
+            git_inspection::Filters filters = git_inspection::Filters::Blocked);
 
 // nullopt when `path` is not the root of a Git worktree.
 [[nodiscard]] std::optional<WorktreeFacts> readWorktree(const QString& path);

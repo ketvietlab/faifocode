@@ -47,6 +47,15 @@ std::optional<QString> output(const QString& directory, const QStringList& argum
     return QString::fromUtf8(process.readAllStandardOutput());
 }
 
+std::optional<QString> inspect(const QString& directory, const QStringList& arguments,
+                               const git_inspection::Filters filters) {
+    if (directory.isEmpty())
+        return std::nullopt;
+    const auto command = git_inspection::prepare(QStringLiteral("git"), directory, gitEnvironment(),
+                                                 arguments, filters);
+    return command ? output(directory, *command) : std::nullopt;
+}
+
 QString repositoryOf(const QString& worktreePath) {
     QProcess process;
     process.setWorkingDirectory(worktreePath);
@@ -231,12 +240,12 @@ std::optional<teams::TaskDiff> taskDiff(const teams::Team& whole, const teams::T
     if (!mergeBase)
         return std::nullopt;
     const QString range = QStringLiteral("%1..%2").arg(mergeBase->trimmed(), head->trimmed());
-    const auto diff = output(directory, {QStringLiteral("diff"), QStringLiteral("--no-color"),
-                                         QStringLiteral("--no-ext-diff"),
-                                         QStringLiteral("--end-of-options"), range});
+    const auto diff = inspect(directory, {QStringLiteral("diff"), QStringLiteral("--no-color"),
+                                          QStringLiteral("--no-ext-diff"),
+                                          QStringLiteral("--end-of-options"), range});
     const auto names =
-        output(directory, {QStringLiteral("diff"), QStringLiteral("--name-only"),
-                           QStringLiteral("-z"), QStringLiteral("--end-of-options"), range});
+        inspect(directory, {QStringLiteral("diff"), QStringLiteral("--name-only"),
+                            QStringLiteral("-z"), QStringLiteral("--end-of-options"), range});
     if (!diff || !names)
         return std::nullopt;
     return teams::TaskDiff{.diff = *diff,
@@ -378,7 +387,8 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
 }
 
 std::optional<bool> hasUncommittedWork(const QString& worktree) {
-    const auto status = output(worktree, {QStringLiteral("status"), QStringLiteral("--porcelain")});
+    const auto status = inspect(worktree, {QStringLiteral("status"), QStringLiteral("--porcelain")},
+                                git_inspection::Filters::KeptForCleanCheck);
     if (!status)
         return std::nullopt;
     return !status->trimmed().isEmpty();

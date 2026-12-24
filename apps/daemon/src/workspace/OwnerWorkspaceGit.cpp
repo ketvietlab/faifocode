@@ -1,6 +1,7 @@
 #include "workspace/OwnerWorkspaceGit.h"
 #include "workspace/OwnerTrash.h"
 
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
@@ -510,12 +511,10 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
                            "files one by one.");
     }
 #endif
-    if (command == "diff" || command == "show")
-        arguments.insert(1, QStringLiteral("--no-textconv"));
     if (command == "show")
         arguments.last().insert(1, QStringLiteral("0:"));
-    if (command == "status")
-        arguments.append(QStringLiteral("--ignore-submodules=dirty"));
+    // Leaves the commands that change something as they are.
+    arguments = git_inspection::withoutPrograms(arguments);
     auto result = runIn(checkout, arguments);
     if (command == "status" && result.failure.isEmpty() && result.exitCode == 0)
         appendRevisions(checkout.root, result.output);

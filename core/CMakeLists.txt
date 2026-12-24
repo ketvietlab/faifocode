@@ -132,6 +132,8 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
+    src/core/GitInspection.cpp
+    src/core/GitInspection.h
     src/core/PathLinks.cpp
     src/core/PathLinks.h
     src/core/WorkspaceFileSystem.h
@@ -150,6 +152,8 @@ add_library(faifocode_git STATIC
     src/git/GitRevisionContent.h
     src/git/GitCommand.cpp
     src/git/GitCommand.h
+    src/git/GitInspectionCommand.cpp
+    src/git/GitInspectionCommand.h
     src/git/GitLocation.cpp
     src/git/GitLocation.h
     src/git/GitLocationParser.cpp
@@ -161,7 +165,7 @@ add_library(faifocode_git STATIC
     src/git/GitService.h
     src/git/GitTypes.h
 )
-target_link_libraries(faifocode_git PUBLIC Qt6::Core)
+target_link_libraries(faifocode_git PUBLIC Qt6::Core faifocode_core)
 target_include_directories(faifocode_git PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
@@ -1432,6 +1436,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     target_link_libraries(faifocode_git_location_tests PRIVATE Qt6::Test faifocode_git)
     faifocode_enable_warnings(faifocode_git_location_tests)
     faifocode_cm_add_test(faifocode_git_location_tests faifocode_git_location_tests)
+
+    # Looking at a repository runs none of its programs; the user's own actions still do.
+    add_executable(faifocode_git_inspection_tests tests/GitInspectionTest.cpp)
+    target_link_libraries(faifocode_git_inspection_tests
+        PRIVATE Qt6::Test faifocode_git faifocode_workspace)
+    faifocode_enable_warnings(faifocode_git_inspection_tests)
+    faifocode_cm_add_test(faifocode_git_inspection_tests faifocode_git_inspection_tests)
 
     add_executable(faifocode_git_diff_view_tests
         tests/GitDiffViewTest.cpp

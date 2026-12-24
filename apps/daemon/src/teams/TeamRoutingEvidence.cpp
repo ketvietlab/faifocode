@@ -1,5 +1,7 @@
 #include "teams/TeamRoutingEvidence.h"
 
+#include "core/GitInspection.h"
+
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -26,7 +28,9 @@ QString digest(const QByteArray& bytes) {
 // as modified, and a clean worktree could never be proven. It is not set elsewhere, so no other
 // platform's check depends on it. `git status` still reports a worktree file that only swaps
 // LF for CRLF as modified with it (a test runs on every platform).
-std::optional<QByteArray> git(const QString& directory, const QStringList& arguments) {
+std::optional<QByteArray>
+git(const QString& directory, const QStringList& arguments,
+    const git_inspection::Filters filters = git_inspection::Filters::Blocked) {
     QProcess process;
     process.setWorkingDirectory(directory);
     auto environment = QProcessEnvironment::systemEnvironment();
@@ -43,12 +47,15 @@ std::optional<QByteArray> git(const QString& directory, const QStringList& argum
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     process.setProcessEnvironment(environment);
     QStringList options{QStringLiteral("--no-replace-objects"), QStringLiteral("-c"),
-                        QStringLiteral("core.fsmonitor=false"), QStringLiteral("-c"),
                         QStringLiteral("core.untrackedCache=false")};
 #if defined(Q_OS_WIN)
     options += {QStringLiteral("-c"), QStringLiteral("core.autocrlf=input")};
 #endif
-    process.start(QStringLiteral("git"), options + arguments);
+    const auto command = git_inspection::prepare(QStringLiteral("git"), directory, environment,
+                                                 options + arguments, filters, 2000);
+    if (!command)
+        return std::nullopt;
+    process.start(QStringLiteral("git"), *command);
     QElapsedTimer elapsed;
     elapsed.start();
     QByteArray output;
@@ -218,7 +225,8 @@ RoutingEvidence::Result RoutingEvidence::produce(const Team& team, const Task& t
     const auto clean =
         git(task.worktree,
             {QStringLiteral("status"), QStringLiteral("--porcelain=v1"), QStringLiteral("-z"),
-             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")});
+             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")},
+            git_inspection::Filters::KeptForCleanCheck);
     const auto ancestor =
         git(task.worktree, {QStringLiteral("merge-base"), QStringLiteral("--is-ancestor"),
                             task.baseCommit, revision});
@@ -288,7 +296,8 @@ RoutingEvidence::Result RoutingEvidence::produce(const Team& team, const Task& t
     const auto finalClean =
         git(task.worktree,
             {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
-             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")});
+             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")},
+            git_inspection::Filters::KeptForCleanCheck);
     const auto finalBranch = git(task.worktree, {"symbolic-ref", "--short", "HEAD"});
     if (!finalHead || *finalHead != *head || !finalBranch || *finalBranch != *branch ||
         !finalClean || !finalClean->isEmpty())
@@ -452,7 +461,8 @@ std::optional<risk::VerifiedEvidence> RoutingEvidence::lookup(const Team& team, 
     const auto clean =
         git(task.worktree,
             {QStringLiteral("status"), QStringLiteral("--porcelain=v1"), QStringLiteral("-z"),
-             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")});
+             QStringLiteral("--untracked-files=all"), QStringLiteral("--ignore-submodules=none")},
+            git_inspection::Filters::KeptForCleanCheck);
     if (!head || head->trimmed() != it->evidence.revision.toLatin1() || !branch ||
         branch->trimmed() != it->branch.toUtf8() || !clean || !clean->isEmpty())
         return std::nullopt;

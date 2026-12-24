@@ -175,8 +175,9 @@ PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::pla
     const auto path = round.path();
     if (!isPlanningCheckout(team, round, worktree) || !plainPath(worktree, path))
         return failure(QStringLiteral("The registered Planning artifact path is not safe."));
-    const auto status = output(
-        worktree, {"status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"});
+    const auto status = inspect(
+        worktree, {"status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"},
+        git_inspection::Filters::KeptForCleanCheck);
     if (!status || !status->isEmpty())
         return failure(
             QStringLiteral("The Planning checkout is not clean. Existing work was kept."));
@@ -189,7 +190,7 @@ PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::pla
     if (head != expected) {
         // An interrupted write may already have produced the desired, single-file child commit.
         const auto parent = singleParent(worktree, head);
-        const auto data = output(worktree, {"--no-replace-objects", "show", head + ':' + path});
+        const auto data = inspect(worktree, {"--no-replace-objects", "show", head + ':' + path});
         if (parent == expected && data && *data == markdown &&
             planningArtifact(team, round).commit == head)
             return {.commit = head};

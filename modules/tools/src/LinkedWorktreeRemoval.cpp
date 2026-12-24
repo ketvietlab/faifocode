@@ -1,5 +1,7 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include "core/GitInspection.h"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
@@ -304,7 +306,11 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
                                 QStringLiteral("--ignore-submodules=none")};
     if (keepIgnored)
         statusArguments.append(QStringLiteral("--ignored=matching"));
-    const auto status = runGit(path, statusArguments, timeoutMs);
+    // `git worktree remove` compares with the repository's filters too.
+    const auto status = runGit(
+        path,
+        git_inspection::command(statusArguments, {}, git_inspection::Filters::KeptForCleanCheck),
+        timeoutMs);
     if (!status.error.isEmpty())
         return QStringLiteral("The worktree could not be read: %1").arg(status.error);
     const auto entries = status.output.split('\0');

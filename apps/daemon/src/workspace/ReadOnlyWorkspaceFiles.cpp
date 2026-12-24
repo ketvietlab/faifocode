@@ -1,4 +1,5 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFileAccess.h"
 #include "workspace/WorkspaceExposure.h"
@@ -240,24 +241,15 @@ ReadOnlyWorkspaceFiles::ReadOnlyWorkspaceFiles(WorkspaceFileScope scope, Revisio
       canonicalRoot_(QFileInfo(scope_.rootPath).canonicalFilePath()) {}
 
 QStringList ReadOnlyWorkspaceFiles::hardenedGitArguments(const QString& worktree) {
-    // Command-line -c overrides repository config. fsmonitor is the read-path hook that a hostile
-    // .git/config can use to execute a program during status/diff; the others keep read commands
-    // from spawning pagers, external diff tools, or credential/ssh helpers.
-    return {QStringLiteral("--no-optional-locks"),
-            QStringLiteral("-c"),
-            QStringLiteral("core.fsmonitor=false"),
-            QStringLiteral("-c"),
-            QStringLiteral("core.untrackedCache=false"),
-            QStringLiteral("-c"),
-            QStringLiteral("core.pager=cat"),
-            QStringLiteral("-c"),
-            QStringLiteral("diff.external="),
-            QStringLiteral("-c"),
-            QStringLiteral("core.sshCommand="),
-            QStringLiteral("-c"),
-            QStringLiteral("credential.helper="),
-            QStringLiteral("-C"),
-            worktree};
+    // Command-line -c overrides repository config. On top of the shared rule, these keep read
+    // commands from spawning pagers, external diff tools, or credential/ssh helpers.
+    return git_inspection::options() +
+           QStringList{QStringLiteral("-c"), QStringLiteral("core.untrackedCache=false"),
+                       QStringLiteral("-c"), QStringLiteral("core.pager=cat"),
+                       QStringLiteral("-c"), QStringLiteral("diff.external="),
+                       QStringLiteral("-c"), QStringLiteral("core.sshCommand="),
+                       QStringLiteral("-c"), QStringLiteral("credential.helper="),
+                       QStringLiteral("-C"), worktree};
 }
 
 QProcessEnvironment ReadOnlyWorkspaceFiles::hardenedGitEnvironment() {
@@ -303,7 +295,8 @@ QByteArray ReadOnlyWorkspaceFiles::git(const QStringList& arguments, const int m
     }
     QProcess process;
     process.setProgram(QStringLiteral("git"));
-    process.setArguments(hardenedGitArguments(canonicalRoot_) + arguments);
+    process.setArguments(hardenedGitArguments(canonicalRoot_) +
+                         git_inspection::withoutPrograms(arguments));
     process.setProcessEnvironment(*environment);
     process.setProcessChannelMode(QProcess::SeparateChannels);
     process.setStandardErrorFile(QProcess::nullDevice());
