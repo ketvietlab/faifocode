@@ -70,6 +70,9 @@ class TerminalSession final : public QObject {
     [[nodiscard]] int contentLineCount() const noexcept;
     [[nodiscard]] bool alternateScreen() const noexcept;
     [[nodiscard]] bool synchronizedOutput() const noexcept;
+    // Output was read that contentChanged has not announced yet, so the grid and the cursor are
+    // ahead of what a view shows.
+    [[nodiscard]] bool hasUnannouncedOutput() const noexcept { return contentChangePending_; }
     [[nodiscard]] bool mouseTrackingEnabled() const noexcept;
     [[nodiscard]] VTermPos cursorPosition() const noexcept;
     [[nodiscard]] bool cursorVisible() const noexcept;
