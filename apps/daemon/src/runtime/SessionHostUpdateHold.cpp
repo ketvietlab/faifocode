@@ -7,6 +7,7 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "schedule/JournalScheduleStore.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCoordinator.h"
 
 #include <algorithm>
 
@@ -35,8 +36,8 @@ QStringList SessionHost::updateBlockers() const {
         blockers.append(QStringLiteral("A conversation is being forked."));
     if (teamChecksPending())
         blockers.append(QStringLiteral("A team check is running."));
-    // Deleting a removed repository's worktrees runs beside this thread.
-    if (!workspaceWorktreesBeingRemoved_.isEmpty())
+    // Deleting worktrees runs beside this thread, and a team's cleanup asks Git between two.
+    if (!workspaceWorktreesBeingRemoved_.isEmpty() || (teams_ && teams_->removalsOpen()))
         blockers.append(QStringLiteral("Worktrees are being removed."));
     return blockers;
 }

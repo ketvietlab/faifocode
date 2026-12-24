@@ -273,6 +273,25 @@ class StoreUpdateHoldTest final : public QObject {
         QCOMPARE(fixture.journal->agentMessage(message)->state, QStringLiteral("delivered"));
     }
 
+    void aHeldEngineDeletesNoTeamFolders() {
+        Fixture fixture;
+        QVERIFY(fixture.open(true));
+        const QJsonObject team{{"team_id", "1"},
+                               {"task_id", "T-1"},
+                               {"task_ids", QJsonArray{"T-1"}},
+                               {"remove_worktrees", true}};
+        QVERIFY(fixture.host->holdForUpdate());
+        for (const QString& type : {"team.worktree.remove", "team.worktree.cleanup", "team.delete"})
+            QCOMPARE(code(deferred(*fixture.host, type, team)),
+                     QStringLiteral("daemon_restarting"));
+        // Reading what the folders take goes on.
+        QCOMPARE(code(deferred(*fixture.host, "team.storage.get", team)),
+                 QStringLiteral("team_not_found"));
+        fixture.host->releaseUpdateHold();
+        QCOMPARE(code(deferred(*fixture.host, "team.worktree.cleanup", team)),
+                 QStringLiteral("team_not_found"));
+    }
+
     void aRepositoryRemovalWaitsForTheUpdateAndTheUpdateWaitsForIt() {
         Fixture fixture;
         QVERIFY(fixture.open());
