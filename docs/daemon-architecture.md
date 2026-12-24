@@ -319,6 +319,11 @@ approvals and staged attachments. Desktop shows the reconnect notice and keeps
 the turn active until it receives a terminal outcome. Reconnect notices do not
 trigger failure push signals or appear as errors in provider handoffs.
 
+An approval question has two copies. Clients of the local socket (this machine and SSH) get the
+exact one, which is never written to disk; the journal, the relay and phones get the outgoing one,
+which says what it leaves out. See
+[the decision](decisions/2026-12-24-approval-question-copies.md).
+
 Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor
 session whose background task is still running keeps its requests, since that task may

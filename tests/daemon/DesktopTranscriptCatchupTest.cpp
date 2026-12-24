@@ -591,6 +591,64 @@ class DesktopTranscriptCatchupTest final : public QObject {
         QCOMPARE(sent.value("expected_turn_id").toString(), runningTurn);
     }
 
+    // A pending approval reaches its card whole, also when its command is longer than a question
+    // may be: a refused card would leave the agent waiting with nothing to answer.
+    void aLongApprovalCommandReachesItsCard() {
+        Environment env;
+        QVERIFY(writeToken(env.directory));
+        const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
+        rememberConversation(path, "a");
+        const QString command = QString("echo step\n").repeated(2000) + "echo last";
+        const QJsonObject request{{"approval_id", "a1"},
+                                  {"kind", "approval"},
+                                  {"background_task", true},
+                                  {"reason", "Run in the background: Steps?"},
+                                  {"cwd", "/w"},
+                                  {"command", command},
+                                  {"command_complete", true}};
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"), [&](const QString& type,
+                                                                     const QJsonObject&) {
+            if (type == "session.list")
+                return QJsonObject{{"transcript_window_version", 1},
+                                   {"sessions", QJsonArray{QJsonObject{{"session_id", "a"},
+                                                                       {"worktree_path", path},
+                                                                       {"session_generation", 1},
+                                                                       {"state", "running"},
+                                                                       {"last_event_cursor", 1}}}}};
+            if (type != "session.transcript_window")
+                return QJsonObject{};
+            return QJsonObject{{"transcript_window_version", 1},
+                               {"session_id", "a"},
+                               {"session_generation", 1},
+                               {"events", QJsonArray{windowEvent("a", "user.message",
+                                                                 {{"text", "earlier"}}, 1, 1)}},
+                               {"before_cursor", 1},
+                               {"has_more_before", false},
+                               {"snapshot_cursor", 1},
+                               {"projection_revision", 1},
+                               {"current_turn_sequence", 1},
+                               {"state", "running"},
+                               {"pending_approvals", QJsonArray{request}}};
+        });
+        QVERIFY(daemon.listening);
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        desktop.activate(path);
+        QVariantMap card;
+        QTRY_VERIFY(([&] {
+            for (const auto& row : desktop.messages(path))
+                if (row.toMap().value("subtype") == "approval")
+                    card = row.toMap();
+            return !card.isEmpty();
+        })());
+        QCOMPARE(card.value("command").toString(), command);
+        QCOMPARE(card.value("body").toString(), "Run in the background: Steps?");
+        QCOMPARE(card.value("target").toString(), "Background task");
+        QCOMPARE(card.value("approvalData").toMap().value("directory").toString(), "/w");
+        QVERIFY(card.value("running").toBool());
+        QVERIFY(!daemon.received.contains("approval.resolve"));
+    }
+
     // A turn end delivered late reads as the journal timed it, not as the desktop received it.
     void lateTurnEndUsesTheJournalTimes() {
         Environment env;

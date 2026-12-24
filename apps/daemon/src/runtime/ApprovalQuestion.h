@@ -9,8 +9,8 @@ namespace faifocode::daemon {
 //
 // `local` says exactly what will run: the whole command, its directory and the environment it
 // changes. It exists only in memory and is returned only to local clients (this machine and SSH).
-// `outgoing` is what the journal, the relay and phones get: values that may be secret are left
-// out, a long command is cut, and its `reason` says so.
+// `outgoing` is what the journal, the relay and phones get. A background task's leaves out values
+// that may be secret; a long command is cut; its `reason` says so.
 //
 // In both, characters nobody would see are written as \u{...} (VisibleText.h), and
 // `command_complete` says whether `command` is all of it.
