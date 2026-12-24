@@ -34,7 +34,12 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | plog | `94899e0b926ac1b0f4750bfbd495167b4a6ae9ef` | `plog-MIT.txt` |
 | OpenSSL | Build SDK version (3 or later) | `OpenSSL-Apache-2.0.txt` |
 
-Unmodified WebRTC dependency source corresponding to these binaries is available at
+WebRTC dependency source corresponding to these binaries is unmodified except for three
+local patches, published in this repository as
+`cmake/patches/libdatachannel-transports.patch` (MPL 2.0),
+`cmake/patches/usrsctp-send-timer-count.patch` (BSD 3-Clause) and
+`cmake/patches/libjuice-dual-stack-port.patch` (MPL 2.0). The upstream source
+is available at
 https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd,
 https://github.com/paullouisageneau/libjuice/tree/cb523763255f241442da1fbdd72c498f33a54b35,
 https://github.com/sctplab/usrsctp/tree/fec583d54493f879d2ae44a743423bf8a04371ab and
