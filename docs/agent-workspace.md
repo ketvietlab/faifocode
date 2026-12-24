@@ -47,10 +47,10 @@ daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
 diff links open the machine's files, never this computer's. Search, Replace All and Quick
 Open work on the machine's checkout through its daemon's `search.*` operations; without
-`search/1` they ask to update FaifoEngine. The terminal and Atlas
-refuse there with "Not available on Linux machines yet." until ADR 0144's later
-phases move them. Image attachments work there; see "Images on a Linux machine"
-under the composer's rules below.
+`search/1` they ask to update FaifoEngine. Terminals run on the machine (`pty/1`), and
+Atlas shows the machine's bundles from private copies, also from a link in the
+transcript (`fs.bundles/1`). Image attachments work there; see "Images on a Linux
+machine" under the composer's rules below.
 
 Schedules and Pull requests in that window belong to the machine. The Schedules
 window and the composer's scheduled send use the machine's daemon, so This Mac's
