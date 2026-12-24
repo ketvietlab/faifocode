@@ -96,6 +96,11 @@ void SessionHost::teamPlanDocument(qint64 teamId, const QString& actor, bool wri
 
 void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 generation,
                                         const QJsonObject& payload, CommandCallback done) {
+    // Git writes the plan off the event loop, which an update must not cut into.
+    if (updateHeld_) {
+        done(heldForUpdateError());
+        return;
+    }
     const auto conversation = sessions_.constFind(sessionId);
     const auto* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
     const auto* member = team ? team->member(sessionId) : nullptr;
@@ -292,6 +297,11 @@ bool SessionHost::canResumePlanningMerge(const qint64 teamId) const {
 
 void SessionHost::finalizePlanning(const qint64 teamId, const QJsonObject& payload,
                                    CommandCallback done) {
+    // Refused before the merge intent is recorded: the owner asks again after the update.
+    if (updateHeld_) {
+        done(heldForUpdateError());
+        return;
+    }
     if (!teams_ || planningOperations_.contains(teamId)) {
         done(refused("planning_conflict", "Wait for the pending Planning operation."));
         return;

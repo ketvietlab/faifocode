@@ -141,6 +141,9 @@ class MainWindow final : public QMainWindow {
     void openFileDiff(const QString& filePath);
     void openFolder(const QString& folderPath);
     bool restoreLastWorkspace();
+    // What closing does about documents, without closing: asks about unsaved ones and keeps the
+    // workspace state. False when the user cancelled.
+    [[nodiscard]] bool confirmDocumentsBeforeQuit();
     void switchToWorktree(const QString& path);
     void setFileContextWorktree(const QString& path);
     void followConversationCheckout();

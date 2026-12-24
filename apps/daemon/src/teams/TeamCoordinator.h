@@ -21,6 +21,7 @@ class QTimer;
 #include <optional>
 
 namespace faifocode::daemon {
+class WorktreeRemovalHostTest;
 
 class LocalJournal;
 struct TeamUpdateRecord;
@@ -493,6 +494,7 @@ struct TeamResult final {
 // emits teamChanged.
 class TeamCoordinator : public QObject {
     Q_OBJECT
+    friend class faifocode::daemon::WorktreeRemovalHostTest;
 
   public:
     TeamCoordinator(LocalJournal* journal, TeamHostPort* host, QObject* parent = nullptr);
@@ -791,6 +793,8 @@ class TeamCoordinator : public QObject {
                !pullRequestLinks_.isEmpty() || !reviewDiffs_.isEmpty() ||
                !reviewComments_.isEmpty() || !worktreeWaits_.isEmpty() || handoffsAsked_ > 0;
     }
+    // A worktree or a task's folder is being deleted, or waits its turn in a cleanup.
+    [[nodiscard]] bool removalsOpen() const;
 
     // ADR 0114 §2: the team's reviewer answered the review it was sent, or its turn failed
     // (`failure` set). `noFindings` is the verdict line of ADR 0067; a reply without that

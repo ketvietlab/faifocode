@@ -266,6 +266,11 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
                             QStringLiteral("The teams could not be read. Try again.")}));
         return;
     }
+    // Everything else here deletes folders, which an update must not cut into.
+    if (updateHeld_ && type != QStringLiteral("team.storage.get")) {
+        done(heldForUpdateError());
+        return;
+    }
     if (type == QStringLiteral("team.storage.get")) {
         teams_->storage(teamId,
                         [done = std::move(done)](const std::optional<teams::TeamError>& error,

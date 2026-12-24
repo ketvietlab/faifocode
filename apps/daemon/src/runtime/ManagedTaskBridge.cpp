@@ -244,6 +244,10 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
     auto arguments = request.value("payload").toObject();
     const auto mode = arguments.value("_faifocode_start_reply");
     arguments.remove("_faifocode_start_reply");
+    if (host_->heldForUpdate()) {
+        done(SessionHost::heldForUpdateError());
+        return;
+    }
     if (!mode.isUndefined() && mode != "grace_v1") {
         done(failure("invalid_request", "Unknown managed start reply mode."));
         return;
@@ -341,6 +345,11 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         const auto current = host_->sessions_.constFind(owner.sessionId);
         if (current == host_->sessions_.cend() || current->stored.generation != owner.generation) {
             answer(failure("stale_owner", "The task owner generation changed."));
+            return;
+        }
+        // An update may have taken hold while the catalog was read.
+        if (host_->heldForUpdate()) {
+            answer(SessionHost::heldForUpdateError());
             return;
         }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued

@@ -48,6 +48,8 @@ class ExistingDaemon final : public QObject {
                         const QString type =
                             request.value(QStringLiteral("message_type")).toString();
                         requests.append(type);
+                        if (silent.contains(type))
+                            continue;
                         QJsonObject payload;
                         if (type == QStringLiteral("daemon.hello")) {
                             authenticated = request.value(QStringLiteral("payload"))
@@ -91,6 +93,8 @@ class ExistingDaemon final : public QObject {
     bool authenticated{false};
     bool protocolCompatible{true};
     int connections{0};
+    // Message types this daemon reads and never answers.
+    QStringList silent;
 };
 
 } // namespace
@@ -208,6 +212,68 @@ class DaemonClientUpgradePolicyTest final : public QObject {
 
     void incompatibleDaemonCannotReceiveQueuedCalls() {
         run(QStringLiteral("0.0.1"), false, false);
+    }
+
+    // A Store update stands the application still until the engine answers, so each of its
+    // requests ends on its own: when the engine says nothing, and when it is gone.
+    void updateRequestsNeverWaitForEver_data() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("engineGone");
+        for (const auto* type :
+             {"daemon.stop_for_update", "daemon.finish_update", "daemon.release_update_hold"}) {
+            QTest::addRow("%s silent", type) << QString::fromLatin1(type) << false;
+            QTest::addRow("%s gone", type) << QString::fromLatin1(type) << true;
+        }
+    }
+    void updateRequestsNeverWaitForEver() {
+        QFETCH(QString, type);
+        QFETCH(bool, engineGone);
+        QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kp-client-update-XXXXXX"));
+        QVERIFY(directory.isValid());
+        QMap<QByteArray, QByteArray> saved;
+        for (const auto& key : {"FAIFOCODE_DAEMON_TOKEN_FILE", "FAIFOCODE_DAEMON_SOCKET",
+                                "FAIFOCODE_DISABLE_DAEMON_AUTOSTART"})
+            saved.insert(key, qgetenv(key));
+        const auto restore = qScopeGuard([&] {
+            for (auto it = saved.cbegin(); it != saved.cend(); ++it)
+                it.value().isNull() ? qunsetenv(it.key().constData())
+                                    : qputenv(it.key().constData(), it.value());
+        });
+        const QString tokenPath = directory.filePath(QStringLiteral("token"));
+        QFile token(tokenPath);
+        QVERIFY(token.open(QIODevice::WriteOnly));
+        QVERIFY(token.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QCOMPARE(token.write(QByteArray(40, 'k')), 40);
+        token.close();
+        const QString socketPath = directory.filePath(QStringLiteral("daemon.sock"));
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socketPath.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
+        auto daemon = std::make_unique<ExistingDaemon>(socketPath);
+        QVERIFY(daemon->listening);
+        daemon->version = QStringLiteral(FAIFOCODE_PRODUCT_VERSION);
+        daemon->silent = {type};
+        faifocode::remote::DaemonClient client;
+        client.setUpdateRequestTimeout(300);
+        bool ready = false;
+        client.call(QStringLiteral("session.list"), {}, {}, -1,
+                    [&ready](const QJsonObject&, const QString&) { ready = true; });
+        QTRY_VERIFY(ready);
+        if (engineGone) {
+            daemon.reset();
+            QTRY_VERIFY(!client.isReady());
+        }
+        int answers = 0;
+        QString error;
+        client.call(type, {}, {}, -1,
+                    [&answers, &error](const QJsonObject& result, const QString& message) {
+                        ++answers;
+                        error = result.value(QStringLiteral("ok")).toBool() ? QString() : message;
+                    });
+        QTRY_COMPARE_WITH_TIMEOUT(answers, 1, 3000);
+        QVERIFY(!error.isEmpty());
+        QTest::qWait(400);
+        QCOMPARE(answers, 1);
     }
 
   private:

@@ -67,6 +67,10 @@ class CloudControlClient final : public QObject {
     using LocalCallback = std::function<void(const QJsonObject&, const QString&)>;
 
     CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent = nullptr);
+    // Direct links to paired devices that are open now.
+    [[nodiscard]] int openPeerSessions() const { return peers_ ? peers_->size() : 0; }
+    // Live Atlas views a paired device has open, until their idle lease ends.
+    [[nodiscard]] int openAtlasViews() const;
     ~CloudControlClient() override;
 
     void start();
@@ -214,6 +218,14 @@ class CloudControlClient final : public QObject {
     // Cached published keys remain usable only within the current enrollment and local pin.
     void withSenderKeys(const QString& senderId, int version, SenderKeysCallback callback);
     void executeCommand(const QJsonObject& command);
+    // While an update holds the engine, a command already taken from the relay waits unanswered
+    // and runs once the hold ends (CloudControlHeldCommands.cpp).
+    struct HeldCommand {
+        QString id;
+        std::function<void()> run;
+    };
+    void holdCommand(const QJsonObject& command, std::function<void()> run);
+    void runHeldCommands();
     void executeWorkspaceFiles(const QJsonObject& command, const QJsonObject& payload);
     void notePublishedRevisions(const QList<QJsonArray>& batches);
     [[nodiscard]] bool revisionPublished(const QString& sessionId, const QString& revision) const;
@@ -415,6 +427,7 @@ class CloudControlClient final : public QObject {
     quint64 atlasMachineEpoch_{0};
     QHash<QString, quint64> atlasDeviceEpochs_;
     QThreadPool workspaceFilesPool_;
+    QList<HeldCommand> heldCommands_;
     // Heartbeats hash every worktree; on their own thread they never queue a phone's read.
     QThreadPool heartbeatPool_;
     // Owned by the heartbeat: copied into its thread and handed back with the result.

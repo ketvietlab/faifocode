@@ -101,6 +101,12 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
                 host,
                 [host, repository, preview, token, checkouts = std::move(checkouts), error,
                  done = std::move(done)]() mutable {
+                    // An update may have taken its hold while Git was being asked.
+                    if (!preview && host->heldForUpdate()) {
+                        host->workspaceRepositoryOperations_.remove(repository);
+                        done(SessionHost::heldForUpdateError());
+                        return;
+                    }
                     auto result = error.isEmpty() ? host->workspaceRepositoryRemovalPlan(
                                                         preview, repository, token, checkouts)
                                                   : failure("invalid_repository", error);
