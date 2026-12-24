@@ -47,7 +47,9 @@ QString lockPathFor(const QString& serverName) {
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
 // sent. The answer to one request is at most a frame, so it always fits under
-// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
+// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Atlas bundle
+// reads are answered later, several at a time and each up to a frame: those answers wait for the
+// same mark (sendWhenRead).
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
 // Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
 // sent in crumbs.
@@ -175,6 +177,8 @@ void LocalIpcServer::acceptConnections() {
         connect(
             socket, &QLocalSocket::bytesWritten, this,
             [this, writing] {
+                if (writing)
+                    sendHeld(writing);
                 if (writing && writing->bytesToWrite() <= readPauseBytes &&
                     writing->bytesAvailable() > 0) {
                     readClient(writing);
@@ -503,14 +507,16 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
+        const auto answer = OwnerAtlasBundles::handles(type) ? &LocalIpcServer::sendWhenRead
+                                                             : &LocalIpcServer::send;
         host_->handleCommandDeferred(request, it->clientId,
                                      [server = QPointer<LocalIpcServer>(this), guardedSocket,
-                                      request](const QJsonObject& result) {
+                                      request, answer](const QJsonObject& result) {
                                          if (!server || guardedSocket.isNull() ||
                                              !server->connections_.contains(guardedSocket))
                                              return;
-                                         server->send(guardedSocket,
-                                                      protocol::response(request, result));
+                                         (server.data()->*answer)(
+                                             guardedSocket, protocol::response(request, result));
                                      });
         return;
     }
@@ -604,6 +610,22 @@ void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
         return;
     }
     socket->write(frame);
+}
+
+void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope) {
+    const auto it = connections_.find(socket);
+    if (it == connections_.end())
+        return;
+    it->held.append(envelope);
+    sendHeld(socket);
+}
+
+void LocalIpcServer::sendHeld(QLocalSocket* socket) {
+    // Looked up each time: send() may drop the client.
+    for (auto it = connections_.find(socket); it != connections_.end() && !it->held.isEmpty() &&
+                                              socket->bytesToWrite() <= readPauseBytes;
+         it = connections_.find(socket))
+        send(socket, it->held.takeFirst());
 }
 
 // Team and schedule events reach every authenticated client, never an agent.

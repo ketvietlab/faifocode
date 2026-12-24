@@ -90,6 +90,10 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
 - Replies stay within the connection's 1 MiB frame: the names of a listing may take 448 KiB, and the
   found bundles 768 KiB, after which the reply says that it is `truncated`. The window then says that
   not all Atlases are listed.
+- Several of these replies can be ready before the window has read the first one, and together they
+  pass the 2 MiB that may wait for one connection. The daemon keeps a finished reply back until the
+  window has read enough, instead of dropping the connection as it does for a client that stopped
+  reading.
 - Scanning and hashing run off the daemon's main thread.
 
 On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on this machine."

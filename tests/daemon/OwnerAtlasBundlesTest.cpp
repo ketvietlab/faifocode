@@ -1,5 +1,6 @@
 #include "workspace/OwnerAtlasBundles.h"
 #include "TestSymlink.h"
+#include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -13,9 +14,11 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocalSocket>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QtEndian>
 #include <QtTest>
 
 #include <memory>
@@ -398,6 +401,69 @@ class OwnerAtlasBundlesTest final : public QObject {
             const auto reply = deferred(type, payload, "admin");
             QVERIFY2(reply["ok"].toBool(), qPrintable(message(reply)));
         }
+    }
+
+    // Found on a real host: over a slow link three full answers were ready before the first was
+    // read, and the engine took the window for a client that had stopped reading.
+    void aSlowReaderGetsEveryAnswer() {
+        constexpr int requests = 6; // Together well past what may wait for a client.
+        const QByteArray large(500 * 1024, 'a');
+        QVERIFY(writeFile(bundle_ + "/large.html", large));
+        QCOMPARE(QProcess::execute("git", {"-C", root_, "init", "-q"}), 0);
+        LocalJournal journal(base_ + "/journal.db");
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        LocalIpcServer server(&host, "fc-" + QUuid::createUuid().toString(QUuid::Id128).left(12),
+                              "fixture-token");
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+
+        QLocalSocket socket;
+        socket.setReadBufferSize(1024); // What is not read stays with the engine.
+        socket.connectToServer(server.fullServerName());
+        QTRY_COMPARE_WITH_TIMEOUT(socket.state(), QLocalSocket::ConnectedState, patience);
+        QByteArray buffer;
+        QList<QJsonObject> replies;
+        const auto readReplies = [&] {
+            buffer += socket.readAll();
+            while (buffer.size() >= 4) {
+                const auto length = qsizetype(qFromBigEndian<quint32>(buffer.constData()));
+                if (buffer.size() - 4 < length)
+                    break;
+                const auto frame = QJsonDocument::fromJson(buffer.mid(4, length)).object();
+                if (frame.contains("correlation_id"))
+                    replies.append(frame.value("payload").toObject());
+                buffer.remove(0, 4 + length);
+            }
+            return replies.size();
+        };
+        const auto ask = [&socket](const QString& type, const QJsonObject& payload) {
+            socket.write(protocol::encodeFrame(
+                {{"protocol_version", protocol::currentVersion},
+                 {"message_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                 {"message_type", type},
+                 {"sent_at", protocol::timestamp()},
+                 {"payload", payload}}));
+        };
+        ask("daemon.hello", {{"token", "fixture-token"}, {"client_id", "desktop-test"}});
+        QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 1, patience);
+        ask("workspace.register", {{"path", root_}});
+        QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2, patience);
+        QVERIFY2(replies.last().value("ok").toBool(), qPrintable(message(replies.last())));
+
+        for (int index = 0; index < requests; ++index)
+            ask("fs.read_bundle",
+                {{"path", bundle_}, {"files", QJsonArray{wanted("large.html", large)}}});
+        QTest::qWait(1'000); // Time for every answer to be ready while none is read.
+        QCOMPARE(socket.state(), QLocalSocket::ConnectedState);
+        socket.setReadBufferSize(0);
+        QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2 + requests, patience);
+        for (const auto& reply : replies.mid(2)) {
+            QVERIFY2(reply.value("ok").toBool(), qPrintable(message(reply)));
+            QCOMPARE(QByteArray::fromBase64(
+                         reply.value("contents").toArray().first().toString().toLatin1()),
+                     large);
+        }
+        QCOMPARE(socket.state(), QLocalSocket::ConnectedState);
     }
 
   private:
