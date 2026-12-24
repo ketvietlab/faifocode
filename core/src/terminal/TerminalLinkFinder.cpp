@@ -30,6 +30,10 @@ QVector<TerminalCellRange> cellsOf(const TerminalSession& session, const Termina
     return cells;
 }
 
+TerminalLinkPlace placeOf(const TerminalSession& session) {
+    return {session.currentDirectory(), session.machineName()};
+}
+
 TerminalLink linkFor(const TerminalSession& session, const TerminalWrappedLine& line,
                      const TerminalTextSpan& span, const QString& target,
                      const TerminalLinkDecision& decision) {
@@ -68,13 +72,13 @@ std::optional<TerminalLink> findTerminalLink(const TerminalSession& session, con
         return std::nullopt;
     if (const auto span = webAddressAt(line.text, index)) {
         const QString address = line.text.sliced(span->start, span->end - span->start);
-        return linkFor(session, line, *span, address, decideTerminalUrl(address, false));
+        return linkFor(session, line, *span, address, decideTerminalUrl(address, {}));
     }
-    const QString directory = session.currentDirectory();
-    if (directory.isEmpty())
+    const TerminalLinkPlace place = placeOf(session);
+    if (!place.filesAreHere())
         return std::nullopt;
     for (const auto& candidate : pathCandidatesAt(line.text, index, line.rowStarts)) {
-        TerminalLinkDecision decision = decideTerminalPath(candidate.path, directory);
+        TerminalLinkDecision decision = decideTerminalPath(candidate.path, place);
         if (!decision.opens())
             continue;
         decision.target.line = candidate.line;
@@ -89,13 +93,13 @@ bool terminalLinkIsCurrent(const TerminalSession& session, const TerminalLink& l
 }
 
 TerminalLinkDecision decideAgain(const TerminalSession& session, const TerminalLink& link) {
-    const QString directory = session.currentDirectory();
+    const TerminalLinkPlace place = placeOf(session);
     if (link.hiddenTarget)
-        return decideTerminalUrl(link.target, link.printedHere && !directory.isEmpty());
+        return decideTerminalUrl(link.target, link.printedHere ? place : TerminalLinkPlace{});
     if (!link.decision.opens() || link.decision.target.kind != TerminalLinkTarget::Kind::File)
         return link.decision;
     // The file that was shown, even if the shell has changed its directory since.
-    TerminalLinkDecision decision = decideTerminalPath(link.decision.target.path, directory);
+    TerminalLinkDecision decision = decideTerminalPath(link.decision.target.path, place);
     decision.target.line = link.decision.target.line;
     decision.target.column = link.decision.target.column;
     return decision;

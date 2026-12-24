@@ -32,9 +32,9 @@ bool isNetworkPath(const QString& path) {
     return path.size() > 1 && slash(0) && slash(1);
 }
 
-TerminalLinkDecision decideFileUrl(const QUrl& url, const bool filesAreHere) {
+TerminalLinkDecision decideFileUrl(const QUrl& url, const TerminalLinkPlace& place) {
     static const QString localHostName = QSysInfo::machineHostName();
-    if (!filesAreHere || !isThisComputer(url.host(), localHostName))
+    if (!place.filesAreHere() || !isThisComputer(url.host(), localHostName))
         return refuse(TerminalLinkRefusal::OtherComputer);
     QString path = url.path(QUrl::FullyDecoded);
 #ifdef Q_OS_WIN
@@ -43,7 +43,7 @@ TerminalLinkDecision decideFileUrl(const QUrl& url, const bool filesAreHere) {
         path.at(2) == QLatin1Char(':'))
         path.remove(0, 1);
 #endif
-    TerminalLinkDecision decision = decideTerminalPath(path, QDir::rootPath());
+    TerminalLinkDecision decision = decideTerminalPath(path, {QDir::rootPath(), {}});
     // Programs that name a line put it in the fragment: #12, #L12 or #12:5.
     static const QRegularExpression place(
         QStringLiteral(R"(\AL?([0-9]{1,9})(?::([0-9]{1,9}))?\z)"));
@@ -56,7 +56,7 @@ TerminalLinkDecision decideFileUrl(const QUrl& url, const bool filesAreHere) {
 
 } // namespace
 
-TerminalLinkDecision decideTerminalUrl(const QString& text, const bool filesAreHere) {
+TerminalLinkDecision decideTerminalUrl(const QString& text, const TerminalLinkPlace& place) {
     if (std::any_of(text.cbegin(), text.cend(), hidesText))
         return refuse(TerminalLinkRefusal::Unreadable);
     const QUrl url(text, QUrl::TolerantMode);
@@ -64,7 +64,7 @@ TerminalLinkDecision decideTerminalUrl(const QString& text, const bool filesAreH
         return refuse(TerminalLinkRefusal::Unreadable);
     const QString scheme = url.scheme(); // QUrl makes it lower case.
     if (scheme == QLatin1String("file"))
-        return decideFileUrl(url, filesAreHere);
+        return decideFileUrl(url, place);
     if (scheme == QLatin1String("http") || scheme == QLatin1String("https")) {
         if (url.host().isEmpty())
             return refuse(TerminalLinkRefusal::Unreadable);
@@ -82,8 +82,8 @@ TerminalLinkDecision decideTerminalUrl(const QString& text, const bool filesAreH
     return refuse(TerminalLinkRefusal::Scheme);
 }
 
-TerminalLinkDecision decideTerminalPath(const QString& text, const QString& directory) {
-    if (directory.isEmpty())
+TerminalLinkDecision decideTerminalPath(const QString& text, const TerminalLinkPlace& place) {
+    if (!place.filesAreHere())
         return refuse(TerminalLinkRefusal::OtherComputer);
     if (text.isEmpty() || text.size() > maximumPathLength ||
         std::any_of(text.cbegin(), text.cend(), hidesText))
@@ -92,7 +92,7 @@ TerminalLinkDecision decideTerminalPath(const QString& text, const QString& dire
     if (path.startsWith(QLatin1String("~/")))
         path = QDir::home().filePath(path.sliced(2));
     else if (!isNetworkPath(path))
-        path = QDir(directory).filePath(path);
+        path = QDir(place.directory).filePath(path);
     // The directory comes from the output too (OSC 7).
     if (isNetworkPath(path))
         return refuse(TerminalLinkRefusal::OtherComputer);

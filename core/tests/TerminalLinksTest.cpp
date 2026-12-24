@@ -1,3 +1,4 @@
+#include "terminal/PtyBackend.h"
 #include "terminal/TerminalLinkFinder.h"
 #include "terminal/TerminalLinkOpener.h"
 #include "terminal/TerminalLinkText.h"
@@ -23,6 +24,20 @@ QByteArray inDirectory(const QString& path) {
     return osc("7;" + QUrl::fromLocalFile(path).toEncoded());
 }
 
+// A terminal of another machine: its folders and files can have the names of ones here.
+class MachineBackend final : public PtyBackend {
+  public:
+    [[nodiscard]] bool isRunning() const noexcept override { return running_; }
+    [[nodiscard]] QString machineName() const override { return QStringLiteral("devbox"); }
+    bool start(const QString&, int, int, QString&) override { return running_ = true; }
+    void write(const QByteArray&) override {}
+    void resize(int, int) override {}
+    void stop() override { running_ = false; }
+
+  private:
+    bool running_{false};
+};
+
 } // namespace
 
 // Finding links in a session, and the rule for what opens. TerminalLinkPointerTest has the widget.
@@ -44,6 +59,9 @@ class TerminalLinksTest final : public QObject {
     void decidesUrls_data();
     void decidesUrls();
     void refusesFilesOfAnotherComputer();
+    void refusesFilesOfAMachine_data();
+    void refusesFilesOfAMachine();
+    void opensAddressesInAMachineTerminal();
     void refusesNetworkPathsWithoutLooking();
     void refusesFoldersAndMissingFiles();
     void showsWhatASymbolicLinkLeadsTo();
@@ -66,6 +84,7 @@ class TerminalLinksTest final : public QObject {
         return root_ + QLatin1Char('/') + name;
     }
     [[nodiscard]] QByteArray here() const { return inDirectory(root_); }
+    [[nodiscard]] TerminalLinkPlace onThisComputer() const { return {root_, {}}; }
 
     QTemporaryDir directory_;
     QString root_;
@@ -298,7 +317,7 @@ void TerminalLinksTest::decidesUrls_data() {
 void TerminalLinksTest::decidesUrls() {
     QFETCH(QString, url);
     QFETCH(int, refusal);
-    const TerminalLinkDecision decision = decideTerminalUrl(url, true);
+    const TerminalLinkDecision decision = decideTerminalUrl(url, onThisComputer());
     QCOMPARE(static_cast<int>(decision.refusal), refusal);
     QCOMPARE(decision.opens(), refusal == 0);
     QCOMPARE(decision.target.url.isEmpty(), refusal != 0);
@@ -307,20 +326,22 @@ void TerminalLinksTest::decidesUrls() {
 void TerminalLinksTest::refusesFilesOfAnotherComputer() {
     const QUrl notes = QUrl::fromLocalFile(path(QStringLiteral("báo cáo tháng 5.md")));
     const QString url = QString::fromLatin1(notes.toEncoded());
-    TerminalLinkDecision decision = decideTerminalUrl(url + QStringLiteral("#L12"), true);
+    TerminalLinkDecision decision =
+        decideTerminalUrl(url + QStringLiteral("#L12"), onThisComputer());
     QVERIFY(decision.opens());
     QCOMPARE(decision.target.path, path(QStringLiteral("báo cáo tháng 5.md")));
     QCOMPARE(decision.target.line, 12);
     QUrl named = notes;
     named.setHost(QSysInfo::machineHostName());
     if (named.isValid() && !named.host().isEmpty())
-        QVERIFY(decideTerminalUrl(QString::fromLatin1(named.toEncoded()), true).opens());
+        QVERIFY(
+            decideTerminalUrl(QString::fromLatin1(named.toEncoded()), onThisComputer()).opens());
 
     // The shell is on another computer: the same names are files there.
-    QCOMPARE(decideTerminalUrl(url, false).refusal, TerminalLinkRefusal::OtherComputer);
+    QCOMPARE(decideTerminalUrl(url, {}).refusal, TerminalLinkRefusal::OtherComputer);
     QCOMPARE(decideTerminalPath(path(QStringLiteral("notes")), {}).refusal,
              TerminalLinkRefusal::OtherComputer);
-    QVERIFY(decideTerminalUrl(QStringLiteral("https://example.com"), false).opens());
+    QVERIFY(decideTerminalUrl(QStringLiteral("https://example.com"), {}).opens());
 
     TerminalSession session;
     session.feedOutput(here() + "notes " + path(QStringLiteral("notes")).toUtf8());
@@ -331,23 +352,83 @@ void TerminalLinksTest::refusesFilesOfAnotherComputer() {
     QVERIFY(!findTerminalLink(session, 0, 8));
 }
 
+void TerminalLinksTest::refusesFilesOfAMachine_data() {
+    QTest::addColumn<QByteArray>("output"); // The pointer is on its first cell.
+    QTest::addColumn<bool>("isLink");       // OSC 8 text is one, and says why it does not open.
+    const QByteArray file = path(QStringLiteral("notes")).toUtf8();
+    const QByteArray url = QUrl::fromLocalFile(path(QStringLiteral("notes"))).toEncoded();
+    QTest::newRow("relative path") << QByteArray("notes") << false;
+    QTest::newRow("relative path and line") << QByteArray("src/main.cpp:12:5") << false;
+    QTest::newRow("absolute path") << file << false;
+    QTest::newRow("absolute path and line") << file + ":3" << false;
+    QTest::newRow("file address") << url << false;
+    QTest::newRow("hyperlink") << hyperlink(url, "text") << true;
+    QTest::newRow("hyperlink to a missing file")
+        << hyperlink("file:///missing/file", "text") << true;
+}
+
+void TerminalLinksTest::refusesFilesOfAMachine() {
+    QFETCH(QByteArray, output);
+    QFETCH(bool, isLink);
+    TerminalSession session(nullptr, std::make_unique<MachineBackend>());
+    QVERIFY(session.start(root_));
+    // Both the folder it started in and one that its shell reports exist here too.
+    for (const QByteArray& directory : {QByteArray(), here()}) {
+        session.feedOutput("\x1b[2J\x1b[H" + directory + output);
+        QCOMPARE(session.currentDirectory(), root_);
+        const auto link = findTerminalLink(session, 0, 0);
+        QCOMPARE(link.has_value(), isLink);
+        if (!link)
+            continue;
+        // Not NotAFile for the missing one: nothing looked for it on this disk.
+        QCOMPARE(link->decision.refusal, TerminalLinkRefusal::OtherComputer);
+        QCOMPARE(decideAgain(session, *link).refusal, TerminalLinkRefusal::OtherComputer);
+    }
+
+    // The rule itself, which every caller goes through.
+    const TerminalLinkPlace machine{root_, QStringLiteral("devbox")};
+    for (const QString& name :
+         {QStringLiteral("notes"), path(QStringLiteral("notes")), QStringLiteral("~/notes"),
+          QStringLiteral("missing"), QStringLiteral("/missing/file")})
+        QCOMPARE(decideTerminalPath(name, machine).refusal, TerminalLinkRefusal::OtherComputer);
+}
+
+void TerminalLinksTest::opensAddressesInAMachineTerminal() {
+    TerminalSession session(nullptr, std::make_unique<MachineBackend>());
+    session.feedOutput(here() + "https://example.com/a\r\nhttp://example.com/b\r\n" +
+                       hyperlink("https://example.com/c", "text") + "\r\n" +
+                       hyperlink("mailto:someone@example.com", "mail"));
+    const QStringList targets{
+        QStringLiteral("https://example.com/a"), QStringLiteral("http://example.com/b"),
+        QStringLiteral("https://example.com/c"), QStringLiteral("mailto:someone@example.com")};
+    for (int row = 0; row < targets.size(); ++row) {
+        const auto link = findTerminalLink(session, row, 0);
+        QVERIFY(link);
+        QVERIFY(decideAgain(session, *link).opens());
+        QCOMPARE(link->decision.target.url, QUrl(targets.at(row)));
+    }
+}
+
 void TerminalLinksTest::refusesNetworkPathsWithoutLooking() {
     for (const QString& name :
          {QStringLiteral("//server/share/a"), QStringLiteral("\\\\server\\share\\a"),
           QStringLiteral("/\\server/a"), QStringLiteral("/net/server/a"),
           QStringLiteral("/tmp/../net/server/a"), QStringLiteral("/Network/Servers/a")})
-        QCOMPARE(decideTerminalPath(name, root_).refusal, TerminalLinkRefusal::OtherComputer);
-    QCOMPARE(decideTerminalPath(QStringLiteral("a"), QStringLiteral("//server/share")).refusal,
-             TerminalLinkRefusal::OtherComputer);
+        QCOMPARE(decideTerminalPath(name, onThisComputer()).refusal,
+                 TerminalLinkRefusal::OtherComputer);
+    QCOMPARE(
+        decideTerminalPath(QStringLiteral("a"), {QStringLiteral("//server/share"), {}}).refusal,
+        TerminalLinkRefusal::OtherComputer);
 }
 
 void TerminalLinksTest::refusesFoldersAndMissingFiles() {
-    QCOMPARE(decideTerminalPath(QStringLiteral("src"), root_).refusal,
+    QCOMPARE(decideTerminalPath(QStringLiteral("src"), onThisComputer()).refusal,
              TerminalLinkRefusal::NotAFile);
-    QCOMPARE(decideTerminalPath(QStringLiteral("missing"), root_).refusal,
+    QCOMPARE(decideTerminalPath(QStringLiteral("missing"), onThisComputer()).refusal,
              TerminalLinkRefusal::NotAFile);
-    QCOMPARE(decideTerminalPath(QString(), root_).refusal, TerminalLinkRefusal::Unreadable);
-    QCOMPARE(decideTerminalPath(QStringLiteral("notes\u202E"), root_).refusal,
+    QCOMPARE(decideTerminalPath(QString(), onThisComputer()).refusal,
+             TerminalLinkRefusal::Unreadable);
+    QCOMPARE(decideTerminalPath(QStringLiteral("notes\u202E"), onThisComputer()).refusal,
              TerminalLinkRefusal::Unreadable);
 }
 
@@ -357,7 +438,8 @@ void TerminalLinksTest::showsWhatASymbolicLinkLeadsTo() {
 #endif
     const QString name = path(QStringLiteral("alias.txt"));
     QVERIFY(QFile::link(path(QStringLiteral("src/main.cpp")), name));
-    QCOMPARE(decideTerminalPath(name, root_).target.path, path(QStringLiteral("src/main.cpp")));
+    QCOMPARE(decideTerminalPath(name, onThisComputer()).target.path,
+             path(QStringLiteral("src/main.cpp")));
     QVERIFY(QFile::remove(name));
 }
 

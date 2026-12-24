@@ -43,6 +43,10 @@ itself at the last column, so each row boundary is also tried as the end of a fi
 
 - `currentDirectory()` is empty while the shell is on another computer. Then no file opens, since its
   name means a file there. An OSC 8 link also remembers whether it was printed in that state.
+- A terminal of another machine (`machineName()` is set) never opens a file, by name or `file://`,
+  relative or absolute. Its directory is not empty but names a folder there, so the directory alone
+  cannot tell. The same path can exist here, so the file is refused before anything looks at this
+  disk. Web and mail addresses open as usual.
 - Network paths (`//host/share`, `\\host\share`, `/net/host`) are refused without looking at them. On
   Windows, looking is enough to send the user's credentials to the host.
 - Symbolic links are resolved first, so the user sees and opens the same file.

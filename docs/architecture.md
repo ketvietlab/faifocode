@@ -192,7 +192,8 @@ Qt application shell
 
   Links ([ADR](decisions/2026-12-23-terminal-links.md)): `findTerminalLink()` looks at one cell, and
   only while the user holds Cmd (Ctrl outside macOS) over it. `TerminalLinkPolicy` is the only place
-  that says what may open. A web or mail address goes to the system; a file comes out of
+  that says what may open; it is given the session's directory and machine, and refuses every file
+  of another computer. A web or mail address goes to the system; a file comes out of
   `TerminalView`, `TerminalTab` and `TerminalPanel` as `fileLinkActivated(path, line, column)`.
   FaifoTerm gives it to the default application (`openTerminalFile`), Lite opens it in its editor
   (`openDefinitionLocation`), and Pro in `MainWindow::openResolvedTranscriptFile`, the way files of a

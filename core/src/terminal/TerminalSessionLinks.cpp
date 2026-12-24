@@ -1,6 +1,7 @@
 // The part of TerminalSession that links need: OSC 8 hyperlinks and lines that wrap.
 #include "terminal/TerminalSession.h"
 
+#include "terminal/TerminalLinkPolicy.h"
 #include "terminal/VtermLineInfo.h"
 
 #include <algorithm>
@@ -49,7 +50,8 @@ void TerminalSession::readHyperlink(const QByteArray& text, const bool truncated
     const qint64 line = alternateScreen_ ? at.line - firstScreenLine() : at.line;
     // Text that follows a full row starts on the next one.
     const bool wraps = faifocode_vterm_cursor_after_last_column(vterm_obtain_state(terminal_)) != 0;
-    shownHyperlinks().open(*target, !currentDirectory().isEmpty(),
+    shownHyperlinks().open(*target,
+                           TerminalLinkPlace{currentDirectory(), machineName()}.filesAreHere(),
                            wraps ? TerminalHyperlinkLog::Position{line + 1, 0}
                                  : TerminalHyperlinkLog::Position{line, at.column});
 }

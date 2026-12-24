@@ -52,6 +52,8 @@ class TerminalLinkPointerTest final : public QObject {
     void leavesTheMouseToTheProgram();
     void forgetsTheLinkWhenTheTextChanges();
     void offersTheLinkInTheMenu();
+    void offersTheLinkBesideTheSelectionActions_data();
+    void offersTheLinkBesideTheSelectionActions();
 
   private:
     [[nodiscard]] QPoint cell(int row, int column) const;
@@ -310,6 +312,63 @@ void TerminalLinkPointerTest::offersTheLinkInTheMenu() {
     QVERIFY(openMenu(cell(0, 1), Qt::ControlModifier, open));
     QCOMPARE(opened_, QList<QUrl>{QUrl(QStringLiteral("https://example.com/real"))});
     QVERIFY(!links()->link());
+}
+
+void TerminalLinkPointerTest::offersTheLinkBesideTheSelectionActions_data() {
+    QTest::addColumn<bool>("onLink");
+    QTest::addColumn<bool>("selected");
+    QTest::newRow("link and selection") << true << true;
+    QTest::newRow("link") << true << false;
+    QTest::newRow("selection") << false << true;
+    QTest::newRow("neither") << false << false;
+}
+
+void TerminalLinkPointerTest::offersTheLinkBesideTheSelectionActions() {
+    QFETCH(bool, onLink);
+    QFETCH(bool, selected);
+    QStringList sent;
+    view_->setSelectionActions({{QStringLiteral("Send Selection to Agent…"),
+                                 [&sent](const auto& each) { sent.append(each.text); }}});
+    session_->feedOutput("https://example.com/a and more");
+    if (selected)
+        view_->selectAll();
+    const QPoint at = cell(0, onLink ? 3 : 24);
+    // Each item with "-" when it is disabled, up to the items that follow the selection's.
+    QStringList items;
+    QTimer::singleShot(0, this, [&items] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (menu == nullptr)
+            return;
+        QAction* send = nullptr;
+        for (QAction* action : menu->actions()) {
+            const QString name = action->objectName();
+            if (name == QLatin1String("terminalHostSelectionAction"))
+                send = action;
+            if (send == action || action->text() == QLatin1String("Copy") ||
+                name == QLatin1String("openLinkAction") || name == QLatin1String("copyLinkAction"))
+                items.append(action->text() + QLatin1String(action->isEnabled() ? "" : " -"));
+        }
+        menu->close();
+        if (send != nullptr)
+            send->trigger();
+    });
+    // The press comes first, as from a mouse, and must leave the selection alone.
+    mouse(QEvent::MouseButtonPress, at, Qt::ControlModifier, Qt::RightButton);
+    QContextMenuEvent event(QContextMenuEvent::Mouse, at, view_->viewport()->mapToGlobal(at),
+                            Qt::ControlModifier);
+    QApplication::sendEvent(view_->viewport(), &event);
+
+    QStringList expected;
+    if (onLink)
+        expected << QStringLiteral("Open Link") << QStringLiteral("Copy Link");
+    const QString state = selected ? QString() : QStringLiteral(" -");
+    expected << QStringLiteral("Copy") + state
+             << QStringLiteral("Send Selection to Agent…") + state;
+    QCOMPARE(items, expected);
+    QCOMPARE(sent.size(), selected ? 1 : 0);
+    if (selected)
+        QVERIFY(sent.constFirst().contains(QStringLiteral("https://example.com/a and more")));
+    QVERIFY(opened_.isEmpty());
 }
 
 QTEST_MAIN(TerminalLinkPointerTest)
