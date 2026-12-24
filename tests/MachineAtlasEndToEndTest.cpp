@@ -228,8 +228,15 @@ class MachineAtlasEndToEndTest final : public QObject {
         QCOMPARE(atlas.machineId, window.windowMachine().id);
         QCOMPARE(atlas.directory, bundle);
         QCOMPARE(atlas.screenCount, 2);
-        window.findChild<AgentWorkspaceView*>("agentWorkspaceView")
-            ->requestProductNavigation("atlas");
+        auto* chat = window.findChild<AgentWorkspaceView*>("agentWorkspaceView");
+        // A link to it in the transcript is read on the machine too.
+        const auto linked = [chat] {
+            return chat->inspectAtlasResult("design/app.ketatlas/atlas.json");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(linked().value("available").toBool(), patience);
+        QCOMPARE(linked().value("title").toString(), QStringLiteral("Onboarding"));
+        QCOMPARE(linked().value("screens").toInt(), 2);
+        chat->requestProductNavigation("atlas");
         auto* panel = window.findChild<AtlasConversationPanel*>("conversationAtlasPanel");
         const auto rows = [panel] {
             return panel->findChildren<QWidget*>("conversationAtlasRow").size();
@@ -315,6 +322,8 @@ class MachineAtlasEndToEndTest final : public QObject {
         QVERIFY(daemon.start());
         QVERIFY(shows("screens/home.html", page("Edited while away")));
         QTRY_VERIFY_WITH_TIMEOUT(notice->isHidden(), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(linked().value("title").toString(),
+                                  QStringLiteral("Onboarding 2"), patience);
         // And it follows again.
         QVERIFY(put(bundle + "/screens/home.html", page("Followed again")));
         QVERIFY(shows("screens/home.html", page("Followed again")));

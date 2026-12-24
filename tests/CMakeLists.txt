@@ -501,6 +501,13 @@ target_link_libraries(faifocode_machine_atlas_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_machine_atlas_card_tests MachineAtlasCardTest.cpp)
+target_include_directories(faifocode_machine_atlas_card_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_atlas_card_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
 target_link_libraries(faifocode_machine_file_system_tests PRIVATE
     Qt6::Test
