@@ -21,6 +21,13 @@ brew install cmake ninja qt qt5compat sccache
 export QT_ROOT="$(brew --prefix qt)"
 ```
 
+On Linux both editions also need the OpenGL and libxcb development files; the kit and Pro's window
+frame call libxcb. On Ubuntu:
+
+```sh
+sudo apt-get install ninja-build libgl1-mesa-dev libxcb1-dev libxkbcommon-dev libssl-dev
+```
+
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
 

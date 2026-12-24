@@ -79,7 +79,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   see `linux-desktop-packaging.md`.
 - The Linux desktop app runs on X11 (XWayland first) or as a native Wayland client, keeps one running app per
   profile and display, shows waiting conversations on the taskbar, and uses the desktop's
-  file dialogs where a portal offers them.
+  file dialogs where a portal offers them. Its main window draws one 44-point band in place of the
+  title bar and menu row, as on Windows, with the window buttons where KDE or GNOME has them
+  ([architecture](architecture.md)); `FAIFOCODE_SYSTEM_TITLE_BAR=1` keeps the system's title bar.
+  Checked by hand on KWin 6.7 (X11, XWayland and Wayland) and GNOME Shell 46 (XWayland and
+  Wayland), at 100% and 150%, and on two KWin screens with one at each scale. Other compositors,
+  touch and the window menu on a right click of the band (which does not open) remain unchecked
+  or missing.
 
 - Appearance mounts a searchable canonical scheme library with source labels and
   swatches, local import variant/review/preview, export, duplication and deletion.
