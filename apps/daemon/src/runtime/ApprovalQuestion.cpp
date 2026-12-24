@@ -394,13 +394,17 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
         return question;
     }
     if (kind == "github") {
-        const auto text =
-            QStringLiteral("Read GitHub status for %1/%2.")
-                .arg(execution.value("host").toString(), execution.value("repository").toString());
+        const auto host = execution.value("host").toString();
+        const auto repository = execution.value("repository").toString();
+        const auto read = QStringLiteral("Read GitHub status for %1/%2.");
         askToRun();
-        question.local.insert("command", visibleText(text));
+        question.local.insert("command", visibleText(read.arg(host, repository)));
         question.local.insert("command_complete", true);
-        insertOutgoing(redactedCommand(text), {}, false);
+        const auto outgoingHost = redactCloudText(host);
+        const auto outgoingRepository = redactCloudText(repository);
+        insertOutgoing({read.arg(outgoingHost.text, outgoingRepository.text),
+                        outgoingHost.hidden || outgoingRepository.hidden},
+                       {}, false);
         return question;
     }
     auto command = processCommand(execution);
