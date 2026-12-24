@@ -60,6 +60,11 @@ QStringList savedFiles() {
     return found;
 }
 
+// A conversation's folder as AgentSessionManager lists it: absolute, with a drive on Windows.
+QString conversationPath() {
+    return QDir::cleanPath(QFileInfo(QStringLiteral("/work/app")).absoluteFilePath());
+}
+
 // Opens a conversation in the composer, as the window does.
 void openConversation(AgentWorkspaceView& view, const QString& path, const QString& id) {
     view.setActivePath(path);
@@ -107,7 +112,8 @@ struct Composer final {
     }
 
   private:
-    // Refuses a turn while the file "refuse" exists.
+    // Refuses a turn while the file "refuse" exists. Keeps the text it received byte for byte:
+    // without newline="", Python on Windows writes each \n as \r\n.
     [[nodiscard]] QString script() const {
         const QString name = fixtureName(file("fake-codex"));
         QFile fixture(name);
@@ -124,7 +130,7 @@ for line in sys.stdin:
     if m=="initialize": result({})
     elif m=="thread/start": result({"thread":{"id":"thread","turns":[]}})
     elif m=="turn/start":
-        with open(os.path.join(here,"received"),"a") as log:
+        with open(os.path.join(here,"received"),"a",newline="") as log:
             for item in r["params"].get("input",[]): log.write(item.get("text",""))
         if os.path.exists(os.path.join(here,"refuse")):
             send({"id":r["id"],"error":{"code":-1,"message":"refused"}})
@@ -345,7 +351,7 @@ class TerminalAttachmentTest final : public QObject {
         const terminal_attachment::Content content{QStringLiteral("body"),
                                                    QStringLiteral("login --password hunter2"),
                                                    QStringLiteral("Succeeded")};
-        const QString path = QStringLiteral("/work/app");
+        const QString path = conversationPath();
         {
             AgentWorkspaceView view;
             QCOMPARE(view.attachTerminalText(path, QStringLiteral("c1"), content), QString());
@@ -378,7 +384,7 @@ class TerminalAttachmentTest final : public QObject {
 
     void refusesMoreThanADraftKeeps() {
         AgentWorkspaceView view;
-        const QString path = QStringLiteral("/work/app");
+        const QString path = conversationPath();
         for (int count = 0; count < terminal_attachment::maximumAttachments; ++count)
             QCOMPARE(
                 view.attachTerminalText(path, QStringLiteral("c1"), {QStringLiteral("x"), {}, {}}),

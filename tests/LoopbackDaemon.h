@@ -44,6 +44,7 @@ class LoopbackDaemon {
                         "--claude", fixture_.path("no-claude"), "--cursor",
                         fixture_.path("no-cursor"), "--copilot", fixture_.path("no-copilot"),
                         "--antigravity", fixture_.path("no-antigravity")});
+        fixture_.own(process_);
         if (!process_.waitForStarted(5000))
             return false;
         return QTest::qWaitFor(

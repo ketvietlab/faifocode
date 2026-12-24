@@ -532,6 +532,7 @@ class SshTunnelTest : public QObject {
         fixture.sshd.kill();
         fixture.sshd.waitForFinished(5000);
         fixture.sshd.start("/usr/sbin/sshd", {"-D", "-e", "-f", fixture.path("sshd_config")});
+        fixture.own(fixture.sshd);
         bool up = false;
         for (int attempt = 0; attempt < 100 && !up; ++attempt) {
             QTcpSocket socket;
