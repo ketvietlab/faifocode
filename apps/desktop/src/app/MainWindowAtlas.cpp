@@ -7,6 +7,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "atlas/AtlasTab.h"
+#include "atlas/AtlasText.h"
 #include "workspace/AtlasIndex.h"
 #include "workspace/SearchPanel.h"
 
@@ -134,8 +135,8 @@ void MainWindow::showSpotlight() {
 }
 
 void MainWindow::refreshAtlasIndex() {
-    // The index reads This Mac's disk, where a machine's path may name another folder.
-    atlasIndex_->setRoot(machine_.isRemote() ? QString{} : workspaceRoot_);
+    // In a machine's window the index asks its daemon (setupMachineAtlas).
+    atlasIndex_->setRoot(workspaceRoot_);
 }
 
 void MainWindow::populateSpotlight() {
@@ -176,7 +177,7 @@ void MainWindow::populateSpotlight() {
     for (const auto& atlas : atlasIndex_->atlases()) {
         bool opened = false;
         for (auto* tab : findChildren<AtlasTab*>())
-            if (tab->atlasPath() == atlas.path)
+            if (tab->atlasId() == atlas.atlasId())
                 opened = true;
         entries.append({"atlas:" + atlas.path, atlas.title,
                         (opened ? tr("Open - ") : QString{}) + atlas.relativePath, "Atlases", true,
@@ -211,7 +212,7 @@ AtlasTab* MainWindow::createAtlasTab() {
         const int index = host->indexOf(tab);
         if (index >= 0) {
             host->setTabText(index, title);
-            host->setTabToolTip(index, tab->atlasPath());
+            host->setTabToolTip(index, literalText(tab->atlasPath()));
         }
     });
     host->setCurrentWidget(tab);
@@ -228,11 +229,11 @@ void MainWindow::openAtlasBuilder(AtlasTab* picker) {
     if (index < 0)
         return;
 
-    const QString root = QFileInfo(workspaceRoot_).canonicalFilePath();
+    const QString root = gitPathForWindow(workspaceRoot_);
     for (int tabIndex = 0; tabIndex < atlasTabs_->count(); ++tabIndex) {
         auto* existing = qobject_cast<AtlasBuilderTab*>(atlasTabs_->widget(tabIndex));
         if (!existing || existing->hasBuiltAtlas() ||
-            QFileInfo(existing->workspaceRoot()).canonicalFilePath() != root)
+            gitPathForWindow(existing->workspaceRoot()) != root)
             continue;
         atlasTabs_->removeTab(index);
         picker->deleteLater();
@@ -247,6 +248,14 @@ void MainWindow::openAtlasBuilder(AtlasTab* picker) {
     auto* builder = new AtlasBuilderTab(atlasIndex_, workspaceRoot_, atlasTabs_);
     builder->chatView()->applyColorScheme(theme_.colorScheme(),
                                           appearanceSettings_.interfaceZoomPercent);
+    if (machine_.isRemote()) {
+        builder->chatView()->setHostName(machine_.name);
+        builder->chatView()->setMachineImageReader(
+            [this, path = workspaceRoot_](const QJsonObject& request, const auto& reply) {
+                agentManager_->executionWorktreeCommand(path, QStringLiteral("session.media.read"),
+                                                        request, reply);
+            });
+    }
     connectAtlasBuilder(builder);
 
     atlasTabs_->removeTab(index);
@@ -268,6 +277,9 @@ void MainWindow::openAtlasBuilder(AtlasTab* picker) {
                           agentManager_->status(workspaceRoot_),
                           agentManager_->isRunning(workspaceRoot_));
     chat->setAgentAvailable(agentManager_->isAvailable());
+    // Its new conversation works where it was created until the machine says otherwise.
+    if (machine_.isRemote())
+        chat->setExecutionBranch({}, workspaceRoot_);
     chat->focusPrompt();
     updateAtlasActivity();
 }
@@ -285,8 +297,7 @@ void MainWindow::connectAtlasBuilder(AtlasBuilderTab* builder) {
             return agentManager_->transcriptPayload(builder->workspaceRoot(), scope, key, kind);
         });
     const auto matches = [this, builder](const QString& path) {
-        return QFileInfo(path).canonicalFilePath() ==
-                   QFileInfo(builder->workspaceRoot()).canonicalFilePath() &&
+        return gitPathForWindow(path) == gitPathForWindow(builder->workspaceRoot()) &&
                agentManager_->activeConversationId(path) == builder->conversationId();
     };
 
@@ -294,7 +305,7 @@ void MainWindow::connectAtlasBuilder(AtlasBuilderTab* builder) {
         const int index = atlasTabs_ ? atlasTabs_->indexOf(builder) : -1;
         if (index >= 0) {
             atlasTabs_->setTabText(index, title);
-            atlasTabs_->setTabToolTip(index, builder->atlasPath());
+            atlasTabs_->setTabToolTip(index, literalText(builder->atlasPath()));
         }
     });
     connect(builder, &AtlasBuilderTab::conversationRequested, this,
@@ -365,6 +376,14 @@ void MainWindow::connectAtlasBuilder(AtlasBuilderTab* builder) {
     connect(chat, &AgentWorkspaceView::conversationCopyCanceled, builder,
             [this, builder] { agentManager_->cancelConversationCopy(builder->workspaceRoot()); });
 
+    if (machine_.isRemote())
+        connect(agentManager_, &AgentSessionManager::executionContextChanged, builder,
+                [builder, chat, matches](const QString& path, const QString& conversation,
+                                         const QString& branch, const QString& executionPath,
+                                         const qint64 revision) {
+                    if (matches(path) && conversation == builder->conversationId())
+                        chat->setExecutionBranch(branch, executionPath, revision);
+                });
     connect(agentManager_, &AgentSessionManager::messagesReset, builder,
             [builder, chat, matches](const QString& path, const QVariantList& messages) {
                 if (matches(path))
@@ -506,7 +525,9 @@ void MainWindow::setAtlasWorkspaceVisible(const bool visible) {
         updateEditorActions();
         return;
     }
-    if (refuseOnMachine(tr("Atlas")))
+    // An open Atlas stays on its copy while the machine is away.
+    if (const auto reason = machineAtlasUnavailableReason();
+        !reason.isEmpty() && !atlasTabs_ && refuseOnMachine(tr("Atlas"), reason))
         return;
     setRemoteWorkspaceVisible(false);
     setAgentWorkspaceVisible(false);
@@ -570,8 +591,8 @@ void MainWindow::openAtlas(const AtlasDescriptor& atlas, AtlasTab* picker) {
         for (int index = 0; index < host->count(); ++index) {
             auto* tab = qobject_cast<AtlasTab*>(host->widget(index));
             auto* builder = qobject_cast<AtlasBuilderTab*>(host->widget(index));
-            if ((!tab || tab->atlasPath() != atlas.path) &&
-                (!builder || builder->atlasPath() != atlas.path))
+            if ((!tab || tab->atlasId() != atlas.atlasId()) &&
+                (!builder || builder->atlasId() != atlas.atlasId()))
                 continue;
             other->setAtlasWorkspaceVisible(true);
             host->setCurrentIndex(index);
@@ -588,8 +609,8 @@ void MainWindow::openAtlas(const AtlasDescriptor& atlas, AtlasTab* picker) {
         for (int index = 0; index < host->count(); ++index) {
             auto* tab = qobject_cast<AtlasTab*>(host->widget(index));
             auto* builder = qobject_cast<AtlasBuilderTab*>(host->widget(index));
-            if ((tab && tab->atlasPath() == atlas.path) ||
-                (builder && builder->atlasPath() == atlas.path)) {
+            if ((tab && tab->atlasId() == atlas.atlasId()) ||
+                (builder && builder->atlasId() == atlas.atlasId())) {
                 setAtlasWorkspaceVisible(true);
                 host->setCurrentIndex(index);
                 updateAtlasActivity();

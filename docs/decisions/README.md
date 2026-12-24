@@ -69,6 +69,7 @@ decision, retain the old record and link both documents.
 - [Terminal links: found under the pointer, opened by one rule](2026-12-23-terminal-links.md)
 - [Watch a terminal session from the phone](2026-12-22-terminal-phone-watch.md)
 - [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md)
+- [A Linux machine's Atlas is shown from a private copy on this computer](2026-12-22-linux-machine-atlas.md)
 - [Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md)
 - [FaifoTerm offers Secure Keyboard Entry on macOS](2026-12-22-terminal-secure-keyboard-entry.md)
 - [Badges and notifications for commands that finish out of sight](2026-12-23-terminal-command-notices.md)
