@@ -1377,8 +1377,11 @@ the plan, so a preview made with it cannot confirm a removal without it.
 Every window stops after the preview when `team_ids` are not exactly the teams its
 sidebar shows under the repository, and reads the teams again. Where a team is listed
 depends on whether its placement folder exists, so one team can take another's place
-without the count changing. A daemon that sends no `team_ids` is not asked to remove a
-repository when it counts a team or the sidebar shows one; the window says to update
+without the count changing. Both sides place a team by the same key, so one placed in a
+linked worktree belongs to the main checkout. A daemon that sends no `team_ids` also
+deletes, without counting them, the conversations that members of other teams have in the
+repository. It is asked to remove one only while the window knows that it has no team at
+all; otherwise, also while its teams are still being read, the window says to update
 FaifoEngine. The ids stay on the local protocol: paired devices cannot preview or remove
 a repository. A removal confirmed without a connection waits for it with the same `plan`,
 so the daemon refuses it when it would take other teams, conversations or worktrees by
@@ -1638,8 +1641,9 @@ What clients read is bounded by the size of the team, never by its age (ADR 0115
 - `team.list` and `team.changed` carry the directory form (members only).
 - Every team document for a local client, including one that reaches this daemon over SSH,
   has an optional `sidebar_repository_shown`: the absolute path of the main checkout the
-  team is listed under while the folder in `sidebar_repository` is gone. It is worked out
-  for each answer, never saved, and absent when the saved placement stands. A window of
+  team is listed under while the folder in `sidebar_repository` (`repository` without one)
+  is gone, or is a linked worktree of that checkout. It is worked out for each answer,
+  never saved, and absent when the saved placement stands. A window of
   another machine follows it, since it cannot check that folder; a window on the same
   computer checks the folder itself. Older daemons do not send it, and such a window then
   uses `sidebar_repository`, or `repository` without one. A member agent reads it in

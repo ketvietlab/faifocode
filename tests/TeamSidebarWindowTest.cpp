@@ -155,6 +155,17 @@ class ScriptedDaemon final : public QObject {
                   {{"message_type", "team.changed"},
                    {"payload", QJsonObject{{"team", teamList_.value("teams").toArray().first()}}}});
     }
+    // What the engine sends when a team is deleted elsewhere.
+    void removeTeam(const QString& id) {
+        QJsonArray left;
+        for (const auto value : teamList_.value("teams").toArray())
+            if (value.toObject().value("id") != id)
+                left.append(value);
+        setTeams(left);
+        for (auto* socket : buffers_.keys())
+            write(socket,
+                  {{"message_type", "team.removed"}, {"payload", QJsonObject{{"team_id", id}}}});
+    }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
     QString otherRepository;
@@ -1308,8 +1319,9 @@ class TeamSidebarWindowTest final : public QObject {
             true);
     }
 
-    // An older engine only counts the teams it would delete, so it is not asked to delete any,
-    // even when the count is that of the teams listed.
+    // An older engine only counts the teams it would delete. It also deletes the conversations
+    // that members of any other team have in the repository, without a word, so it is asked to
+    // remove one only while the computer has no team at all.
     void anEngineThatOnlyCountsTeamsRemovesNoRepositoryWithTeams_data() {
         QTest::addColumn<bool>("onMachine");
         QTest::addColumn<QString>("update");
@@ -1329,17 +1341,138 @@ class TeamSidebarWindowTest final : public QObject {
                 QTRY_VERIFY(requestRemoval(window, repository));
                 QTRY_VERIFY(window.statusBar()->currentMessage().contains(update));
                 QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
-                // Without teams there is nothing to name.
+                // The team is listed elsewhere: the engine counts none here, and a member's
+                // conversation created here would go.
                 const QString elsewhere = QFileInfo(repository).dir().filePath("elsewhere");
                 QVERIFY(QDir().mkpath(elsewhere));
                 daemon.changeTeam({{"sidebar_repository", elsewhere}});
                 daemon.plannedTeams = {};
                 QTRY_VERIFY(!listedTeams(window, repository).contains("7"));
+                window.statusBar()->clearMessage();
                 QVERIFY(requestRemoval(window, repository));
-                QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(update));
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+
+                // Without any team there is nothing it could take along.
+                daemon.removeTeam("7");
+                QTRY_VERIFY(listedTeams(window, elsewhere).isEmpty());
+                faifo::Dialog* dialog = nullptr;
+                const auto opened = [&window, &dialog] {
+                    dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                    return dialog != nullptr && dialog->isOpen();
+                };
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(opened());
+
+                // A team created while the user reads the plan is not in it.
+                daemon.setTeams({team(repository)});
+                daemon.changeTeam({{"sidebar_repository", elsewhere}});
+                QTRY_COMPARE(listedTeams(window, elsewhere), QStringList{"7"});
+                dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(update));
                 QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+
+                daemon.removeTeam("7");
+                QTRY_VERIFY(listedTeams(window, elsewhere).isEmpty());
+                QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(opened());
+                dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                QTRY_COMPARE(daemon.removals, 1);
             },
             false, listRepository, onMachine);
+    }
+
+    // Until the list of teams has arrived, no team is not the same as none known.
+    void anOlderEngineRemovesNothingBeforeItsTeamsAreRead_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void anOlderEngineRemovesNothingBeforeItsTeamsAreRead() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                QTRY_VERIFY_WITH_TIMEOUT(daemon.heldCount() > 0, 10000);
+                QTRY_VERIFY_WITH_TIMEOUT(requestRemoval(window, repository), 10000);
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
+                    "would delete. Update FaifoEngine"));
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+
+                daemon.holds.clear();
+                daemon.answerHeld();
+                QTRY_VERIFY((requestRemoval(window, repository),
+                             window.findChild<faifo::Dialog*>("repositoryRemovalDialog")));
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                listRepository(daemon, path);
+                daemon.holds = {"team.list"};
+                daemon.setTeams({});
+                daemon.plannedTeams = {};
+                daemon.namesPlannedTeams = false;
+            },
+            onMachine);
+    }
+
+    // A member's conversation created in another repository is listed under its team. Removing
+    // that repository leaves the team, so its member keeps the row there.
+    void aMemberKeepsItsRowWhenItsOwnRepositoryIsRemoved_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aMemberKeepsItsRowWhenItsOwnRepositoryIsRemoved() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                const QString other = daemon.otherRepository;
+                const auto groups = [&window] {
+                    QStringList paths;
+                    for (const auto* group :
+                         window.findChildren<QWidget*>("productRepositoryGroup"))
+                        paths.append(group->property("repositoryPath").toString());
+                    paths.sort();
+                    return paths;
+                };
+                const auto rows = [&window](const QString& session) {
+                    int count = 0;
+                    for (const auto* row :
+                         window.findChildren<QWidget*>("productConversationButton"))
+                        count += row->property("sessionId") == session ? 1 : 0;
+                    return count;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(groups().contains(other), 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(rows("s-loose"), 1, 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(rows("s-dev1"), 1, 10000);
+                daemon.setRemovedRepository(other, true);
+                QTRY_COMPARE_WITH_TIMEOUT(groups(), QStringList{repository}, 10000);
+                QTRY_COMPARE(rows("s-loose"), 0);
+                QCOMPARE(rows("s-dev1"), 1);
+                QTest::qWait(300);
+                QCOMPARE(rows("s-dev1"), 1);
+                QCOMPARE(groups(), QStringList{repository});
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}},
+                    QJsonObject{{"path", daemon.otherRepository},
+                                {"repository_path", daemon.otherRepository},
+                                {"available", true}}};
+                auto member = daemon.sessions.first().toObject();
+                member.insert("conversation_path", daemon.otherRepository);
+                member.insert("sidebar_repository_path", daemon.otherRepository);
+                auto loose = member;
+                loose.insert("session_id", "s-loose");
+                loose.insert("title", "Loose talk");
+                loose.insert("number", "1235");
+                daemon.sessions = {member, loose};
+            },
+            onMachine);
     }
 
     // Two teams work in one repository and are placed in others. One placement folder is back

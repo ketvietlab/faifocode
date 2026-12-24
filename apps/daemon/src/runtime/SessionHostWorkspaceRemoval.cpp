@@ -190,9 +190,10 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QSet<QString> keptMembers;
     QStringList otherWorktreeUsers;
     for (const auto* team : teams_->teams()) {
-        // A removal takes the teams the sidebar lists under the repository.
-        const bool owned =
-            identity(teamSidebarRepository(team->sidebarRepository, team->repository)) == wanted;
+        // A removal takes the teams the sidebar lists under the repository, by the sidebar's key:
+        // a placement inside a linked worktree belongs to the main checkout.
+        const bool owned = sidebarRepositoryKey(teamSidebarRepository(team->sidebarRepository,
+                                                                      team->repository)) == wanted;
         const bool usesRepository =
             owned || identity(team->repository) == wanted ||
             std::ranges::any_of(team->tasks, [&](const auto& task) {

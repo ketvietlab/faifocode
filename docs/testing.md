@@ -2500,7 +2500,8 @@ failure and retry, restart and restore by opening or creating a conversation,
 a repository whose folder is gone or is a link to a missing disk,
 a missing folder whose team moved to another repository,
 a team's repository removed while the team is listed elsewhere, which keeps every member and
-the worktrees they use, a plan refused when another team took the place of the confirmed one,
+the worktrees they use, a team placed in a linked worktree, which goes with its main checkout,
+a plan refused when another team took the place of the confirmed one,
 and responsiveness while Git is blocked, including previewing and removing another
 repository), `faifocode_team_storage_tests` (the existing worktree cleanup path and the
 combined worktree checks), and
@@ -2509,7 +2510,9 @@ button, Cancel focus, removal and reopening; a removed repository, a deleted tea
 deleted conversations leaving the sidebar before the engine answers and returning when it
 refuses, each in a This Mac window and in a Linux machine's; a machine's team whose
 placement folder is gone, listed where its daemon says; no removal, in either window, when
-the daemon would delete another team than the one shown or does not name its teams; a
+the daemon would delete another team than the one shown, or while it does not name its teams
+and has one anywhere or has not listed them yet; a member's row staying under its team when the
+repository of its own conversation is removed; a
 removal confirmed while the engine is away, refused when the plan changed by then; it also
 checks that selecting a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories

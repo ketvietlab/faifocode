@@ -7,6 +7,7 @@
 #include "teams/TeamContextReset.h"
 #include "teams/TeamStart.h"
 
+#include <QDir>
 #include <QTimer>
 
 #include "storage/LocalJournal.h"
@@ -269,12 +270,15 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.remove(QStringLiteral("planning_rounds"));
     json.remove(QStringLiteral("plan_markdown"));
     json.remove(QStringLiteral("draft_plan_at_start"));
-    // Another machine's window cannot check these folders. Present only while the placement is
-    // gone and the team is listed in the repository it works in; never saved.
-    if (team.sidebarRepository)
-        if (const auto shown = teamSidebarRepository(team.sidebarRepository, team.repository);
-            shown != *team.sidebarRepository)
-            json.insert(QStringLiteral("sidebar_repository_shown"), sidebarRepositoryKey(shown));
+    // Another machine's window cannot check these folders. Present only while the sidebar lists
+    // the team elsewhere than its placement says: the folder is gone, or is a linked worktree of
+    // the repository named here. Never saved.
+    if (const auto placement = team.sidebarRepository.value_or(team.repository);
+        !placement.isEmpty())
+        if (const auto shown = sidebarRepositoryKey(
+                teamSidebarRepository(team.sidebarRepository, team.repository));
+            shown != QDir::cleanPath(placement))
+            json.insert(QStringLiteral("sidebar_repository_shown"), shown);
     const auto* activeRound = team.activePlanningRound();
     if (activeRound) {
         auto round = planning::summary(*activeRound, team.id);

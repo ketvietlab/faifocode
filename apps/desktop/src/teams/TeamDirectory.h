@@ -75,6 +75,11 @@ class TeamDirectory final : public QObject {
     [[nodiscard]] bool isStale() const noexcept { return stale_; }
     // Whether the sidebar groups conversations by team: teams that are current or stale.
     [[nodiscard]] bool hasTeams() const noexcept { return available_ || stale_; }
+    // Whether the daemon is known to have no team now: it has no teams at all, or its list was
+    // read and is empty. False while the list is being read and while the daemon is away.
+    [[nodiscard]] bool knownEmpty() const noexcept {
+        return available_ ? listed_ && teams_.isEmpty() : unsupported_;
+    }
 
     void refresh();
     static constexpr int firstRetryMs = 1000;
@@ -124,6 +129,8 @@ class TeamDirectory final : public QObject {
     QString machineName_;
     bool available_{false};
     bool stale_{false};
+    // The newest team.list was answered.
+    bool listed_{false};
     // The daemon answered and does not have teams, unlike one that is away.
     bool unsupported_{false};
     bool cleanupAvailable_{false};

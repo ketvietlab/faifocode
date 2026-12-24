@@ -205,20 +205,26 @@ void MainWindow::removeSidebarRepository(const QString& path) {
             QSet<QString> planned;
             for (const auto value : named.toArray())
                 planned.insert(value.toString());
-            const bool unnamed =
-                !named.isArray() && (plan.value("team_count").toInteger() > 0 || !listed.isEmpty());
-            if (unnamed || planned != listed) {
+            // A daemon that does not name them also deletes, uncounted, the conversations members
+            // of other teams have here. It is asked only while it has no team at all.
+            const auto unnamed = [window, named] {
+                return !named.isArray() &&
+                       (window->teams_ == nullptr || !window->teams_->knownEmpty());
+            };
+            const auto refuse = [window, path, name](const QString& reason) {
                 window->setRepositoryRemovalPending(path, false);
-                const QString reason =
-                    !unnamed ? tr("the teams listed under it have changed. Check them and try "
-                                  "again.")
-                    : window->machine_.isRemote()
-                        ? tr("this FaifoEngine does not say which teams that would delete. Update "
+                window->statusBar()->showMessage(tr("%1 was not removed: %2").arg(name, reason),
+                                                 9000);
+            };
+            const QString updateEngine =
+                keepAll ? tr("this FaifoEngine does not say which teams that would delete. Update "
                              "FaifoEngine on this machine.")
                         : tr("this FaifoEngine does not say which teams that would delete. Update "
                              "FaifoEngine on this computer.");
-                window->statusBar()->showMessage(tr("%1 was not removed: %2").arg(name, reason),
-                                                 9000);
+            if (unnamed() || planned != listed) {
+                refuse(unnamed() ? updateEngine
+                                 : tr("the teams listed under it have changed. Check them and try "
+                                      "again."));
                 // What the sidebar shows is out of date, and nothing else may announce it.
                 if (window->teams_ != nullptr)
                     window->teams_->refresh();
@@ -252,7 +258,7 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                     [window, path] { window->setRepositoryRemovalPending(path, false); });
             const auto token = plan.value("plan").toString();
             connect(dialog, &faifo::Dialog::accepted, window,
-                    [window, path, name, token, kept, request] {
+                    [window, path, name, token, kept, request, unnamed, refuse, updateEngine] {
                         auto* daemon = window->repositoryDaemon();
                         if (daemon == nullptr || !daemon->hasFeature(feature) ||
                             window->selectedMachineId_ != "local") {
@@ -263,6 +269,11 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                                     : tr("Reconnect to FaifoEngine on this computer to remove the "
                                          "repository."),
                                 9000);
+                            return;
+                        }
+                        // A team can have been created while the plan was on screen.
+                        if (unnamed()) {
+                            refuse(updateEngine);
                             return;
                         }
                         QJsonObject confirmed = request;
