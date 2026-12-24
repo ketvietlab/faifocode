@@ -64,6 +64,9 @@ class StoreUpdateHoldTest final : public QObject {
         Engine engine(fixture);
         QVERIFY(engine.connect());
         QSignalSpy shutdown(&engine.server, &LocalIpcServer::shutdownRequested);
+        // A conversation from before the hold, which could start a background job.
+        const QString session = fixture.start("claude", "before the hold");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(session, "turn.completed"), 1, 5000);
 
         QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update", {{"probe", true}})
                     .value("ok")
@@ -76,8 +79,11 @@ class StoreUpdateHoldTest final : public QObject {
         QCOMPARE(code(ask(engine.client, engine.sent, "session.start_turn",
                           turnPayload(fixture, "codex"))),
                  QStringLiteral("daemon_restarting"));
-        QCOMPARE(code(ask(engine.client, engine.sent, "session.task.start")),
-                 QStringLiteral("daemon_restarting"));
+        QJsonObject job;
+        fixture.host->handleCommandDeferred(
+            agent_test::request("session.task.start", {{"kind", "process"}}, session, 1),
+            "desktop-test", [&job](const QJsonObject& result) { job = result; });
+        QTRY_COMPARE(code(job), QStringLiteral("daemon_restarting"));
         QCOMPARE(code(fixture.host->handleCommand(agent_test::request("session.list"),
                                                   "cloud-control-v2")),
                  QStringLiteral("daemon_restarting"));
