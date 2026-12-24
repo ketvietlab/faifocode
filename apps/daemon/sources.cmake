@@ -314,6 +314,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamContextReset.cpp
     src/teams/TeamContextReset.h
     src/teams/TeamCoordinatorDone.cpp
+    src/teams/TeamCoordinatorPullRequestMatch.cpp
     src/teams/TeamCoordinatorSteps.cpp
     src/teams/TeamCoordinatorRelocations.cpp
     src/teams/TeamCoordinatorBranchNames.cpp
@@ -352,6 +353,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamPullRequestBatch.cpp
     src/runtime/TeamPullRequestBatch.h
     src/runtime/TeamPullRequests.cpp
+    src/runtime/TeamPullRequestLinks.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
     src/runtime/WorkspacePullRequests.cpp

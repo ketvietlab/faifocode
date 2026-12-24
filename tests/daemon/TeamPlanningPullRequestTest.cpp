@@ -58,7 +58,17 @@ class TeamPlanningPullRequestTest final : public QObject {
                       .headCommit = head,
                       .headBranch = branch.isEmpty() ? team().planBranch() : branch,
                       .baseBranch = base,
-                      .url = planUrl});
+                      .url = planUrl,
+                      .repositoryId = host_.completionRepository(team(), {}).value_or(QString{}),
+                      .fromFork = false});
+    }
+    QStringList planNotes(const bool actionable) {
+        QStringList notes;
+        for (const TeamUpdateRecord& update : journal_->teamUpdates(team_, false, 300))
+            if (update.kind == QStringLiteral("planning_pull_request") &&
+                update.actionable == actionable)
+                notes.append(update.text);
+        return notes;
     }
     int updates(const QString& kind) {
         int count = 0;
@@ -184,6 +194,77 @@ class TeamPlanningPullRequestTest final : public QObject {
         teams_->checkPullRequests(team_);
         QVERIFY(team().planning);
         QVERIFY(team().planPullRequest.isEmpty());
+    }
+
+    // A fork, or another repository, can have a branch of the plan's name.
+    void aPlanFromAnotherRepositoryDoesNotEndPlanning_data() {
+        QTest::addColumn<bool>("fork");
+        QTest::newRow("a fork's branch") << true;
+        QTest::newRow("another repository") << false;
+    }
+    void aPlanFromAnotherRepositoryDoesNotEndPlanning() {
+        QFETCH(bool, fork);
+        setPlanning(true);
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+        answerPlan("merged");
+        host_.pullRequests[planUrl].fromFork = fork;
+        if (!fork)
+            host_.pullRequests[planUrl].repositoryId = QStringLiteral("another");
+        host_.branchPullRequests.clear();
+        teams_->checkPullRequests(team_);
+        QVERIFY(team().planningPullRequestOpen());
+        QVERIFY(team().planPullRequest.isEmpty());
+        QVERIFY(team().planMergeCommit.isEmpty());
+        QVERIFY(planNotes(true).join(' ').contains("not from a branch of this team's repository"));
+    }
+
+    // An answer without the commit or the source is not taken as the plan, and is said once.
+    void aMergedPlanWithMissingFactsWaitsAndIsSaidOnce() {
+        setPlanning(true);
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        teams_->checkPullRequests(team_);
+        answerPlan("merged");
+        host_.pullRequests[planUrl].fromFork.reset();
+        teams_->checkPullRequests(team_);
+        teams_->checkPullRequests(team_);
+        QVERIFY(team().planningPullRequestOpen());
+        QCOMPARE(planNotes(true).filter("GitHub did not say").size(), 1);
+        answerPlan("merged", {});
+        teams_->checkPullRequests(team_);
+        QVERIFY(team().planningPullRequestOpen());
+        // A Git that does not answer is not another repository.
+        answerPlan("merged");
+        host_.unansweredOrigin = true;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+        QVERIFY(team().planningPullRequestOpen());
+        host_.unansweredOrigin = false;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+    }
+
+    void aPlanWithoutAMatchingPullRequestTellsTheLeaderOnce() {
+        setPlanning(true);
+        const QString branch = team().planBranch();
+        host_.linkProblems.insert(branch, "unanswered");
+        teams_->checkPullRequests(team_);
+        QCOMPARE(planNotes(false).size(), 1);
+        host_.linkProblems.insert(branch, "Two are open.");
+        teams_->checkPullRequests(team_);
+        teams_->checkPullRequests(team_);
+        host_.linkProblems.insert(branch, "unanswered");
+        teams_->checkPullRequests(team_);
+        host_.linkProblems.insert(branch, "Two are open.");
+        teams_->checkPullRequests(team_);
+        QCOMPARE(planNotes(true),
+                 QStringList{"The plan has no linked pull request. Two are open."});
+        QVERIFY(team().planPullRequest.isEmpty());
+        host_.linkProblems.clear();
+        host_.branchPullRequests.insert(branch, planUrl);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
     }
 
     // The Markdown plan is read-only now.

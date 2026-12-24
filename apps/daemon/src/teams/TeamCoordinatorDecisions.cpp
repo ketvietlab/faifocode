@@ -177,6 +177,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         const QString taskId = decision->taskId;
         // T-56: a fixed choice is known by its place, in whichever language it was raised.
         const QStringList choices = decision->choices;
+        QString mergeOnly;
         const auto chose = [&](const qsizetype index) {
             return index < choices.size() && text == choices.at(index);
         };
@@ -219,8 +220,15 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
             }
         } else if (kind == QStringLiteral("merge")) {
             // ADR 0114 §5: the user allows exactly this merge.
-            if (Task* ready = team->task(taskId); ready && chose(1))
+            if (Task* ready = team->task(taskId); ready && chose(1)) {
                 ready->leaderMayMerge = true;
+                // The answer can come long after the offer: the leader merges the accepted
+                // commit only, and the pull request is read again now.
+                if (recordsPullRequest(*ready)) {
+                    mergeOnly = pinnedMerge(*ready);
+                    askBeforeMerge(teamId, ready->pullRequest);
+                }
+            }
         } else if (kind == firstPlan && !team->hasManagedPlanning() && chose(0)) {
             team->planApproved = true;
             for (Task& task : team->tasks)
@@ -251,7 +259,8 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                 say(language, QT_TRANSLATE_NOOP("Team", "Answer: %1")).arg(text),
                 taskId.isEmpty() || (task && task->state == state::blocked)
                     ? QString{}
-                    : say(language, QT_TRANSLATE_NOOP("Team", "Task %1 can go on.")).arg(taskId)}
+                    : say(language, QT_TRANSLATE_NOOP("Team", "Task %1 can go on.")).arg(taskId),
+                mergeOnly}
                 .join(QLatin1Char('\n'))
                 .trimmed();
         leaderBodies.append(body);

@@ -3006,6 +3006,12 @@ configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 
 ## Team GitHub Event Streams
 
+Run `faifocode_team_pull_request_match_tests` and
+`faifocode_team_planning_pull_request_tests` for which pull request is linked to a
+task or plan (forks, other bases, several, commits that are not on the branch, no
+answer) and for the check before a merge is offered. They use a temporary Git
+repository, a fake `gh` and a fake remote, no network.
+
 Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
 workflow attempts and existing accepted-head completion regressions. Run the
 team store, tasks, reviews and protocol targets as well. Shared daemon header

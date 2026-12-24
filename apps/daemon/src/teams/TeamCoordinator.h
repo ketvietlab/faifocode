@@ -140,6 +140,8 @@ struct PullRequestFact final {
     QString baseBranch;
     QString url;
     QString repositoryId;
+    // Whether its branch is in another repository than its base; nothing when not read.
+    std::optional<bool> fromFork;
     QJsonObject checkRollup;
     QJsonArray workflowRuns;
     // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
@@ -150,9 +152,18 @@ struct PullRequestFact final {
     std::optional<QStringList> commentTimes;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
-// T-3: the pull request the remote has for a task's branch, by task id: an unknown task has
-// none (or the remote could not tell, which is asked again at the next check).
-using PullRequestLinksDone = std::function<void(const QHash<QString, QString>&)>;
+// T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
+// why none of those there can be linked. `branch` and `integration` are what was asked about.
+struct PullRequestLink final {
+    QString branch;
+    QString integration;
+    QString url;
+    QString problem;
+    // The remote did not answer; it is asked again at the next check.
+    bool unanswered{false};
+};
+// By task id: a task that is left out has none.
+using PullRequestLinksDone = std::function<void(const QHash<QString, PullRequestLink>&)>;
 // T-40: the comment a review on the pull request left there: its link, or the error in
 // words when it could not be posted.
 struct ReviewComment final {
@@ -225,8 +236,8 @@ class TeamHostPort {
         done(facts);
     }
     // T-3: looks for the pull request opened from each task's branch (by a workflow or by hand)
-    // and answers `done` on the caller's thread with its URL by task id. Without a way to
-    // ask, no task has one.
+    // and answers `done` on the caller's thread by task id. Without a way to ask, no task has
+    // one.
     virtual void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
                                      PullRequestLinksDone done) {
         (void)team;
@@ -926,8 +937,11 @@ class TeamCoordinator : public QObject {
     void planningOpened(qint64 teamId);
     // A plan pull request found for the plan branch, or the facts read for it. Returns true
     // when the merge ended planning.
-    void linkPlanPullRequest(Team& team, const QString& url, QList<Update>& updates) const;
-    bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates) const;
+    void linkPlanPullRequest(Team& team, const PullRequestLink& link, QList<Update>& updates);
+    // Tells the leader once why the plan's pull request is not linked, until the reason changes.
+    void notePlanProblem(const Team& team, const QString& problem, bool actionable,
+                         QList<Update>& updates);
+    bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     void planMerged(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
     void restoreDocumentPlanning(qint64 teamId);
@@ -1016,8 +1030,9 @@ class TeamCoordinator : public QObject {
     void applyMergeFacts(qint64 teamId, const QList<Task>& asked,
                          const QHash<QString, TaskFacts>& facts);
     void applyPullRequestFacts(qint64 teamId, const QHash<QString, PullRequestFact>& facts);
-    // T-3: records the pull request found for a task's branch on the task, once.
-    void applyPullRequestLinks(qint64 teamId, const QHash<QString, QString>& links);
+    // T-3: records the pull request found for a task's branch on the task, once, or tells the
+    // leader why it cannot (TeamCoordinatorPullRequestMatch.cpp).
+    void applyPullRequestLinks(qint64 teamId, const QHash<QString, PullRequestLink>& links);
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
     // What git says now about the work a ready task was accepted for (ADR 0134). A git that
@@ -1045,8 +1060,24 @@ class TeamCoordinator : public QObject {
     // The goal_reached update, when every task is done.
     static void noteGoalReached(const Team& team, QList<Update>& updates);
     // Offers each Ready task whose dependencies are done for merging, once: an actionable
-    // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision.
-    void offerMerges(Team& team, QList<Update>& updates);
+    // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision. A task that
+    // records a pull request is offered only from an answer about it: `fresh` is the one just
+    // read. Without it, or with `askMissing` for one that is not in it, the remote is asked and
+    // its answer offers the task.
+    using PullRequestFacts = QHash<QString, PullRequestFact>;
+    void offerMerges(Team& team, QList<Update>& updates, const PullRequestFacts* fresh = nullptr,
+                     bool askMissing = false);
+    // Whether the task's pull request is open at the accepted commit; notes once why not.
+    bool pullRequestCarriesWork(Team& team, Task& task, const PullRequestFacts* fresh,
+                                bool askMissing, QList<Update>& updates);
+    // Takes back the offers of tasks whose pull request left the accepted commit.
+    void withdrawMovedOffers(Team& team, const PullRequestFacts& facts);
+    // Asks about this pull request at once, whatever the time of the last check.
+    void askBeforeMerge(qint64 teamId, const QString& url);
+    // The command that merges the accepted commit and nothing pushed after it.
+    [[nodiscard]] static QString pinnedMerge(const Task& task);
+    // The last thing the board said about the task's pull request, so the same is said once.
+    [[nodiscard]] static QString lastPullRequestNote(const Task& task);
     // Takes back every merge offer, permission and open merge decision of the tasks that are not
     // done; their acceptances stay. True when there was an offer or a permission.
     static bool withdrawMergeOffers(Team& team, const QString& reason);
@@ -1183,6 +1214,8 @@ class TeamCoordinator : public QObject {
     void observePullRequestCi(const Team& team, const Task& task, const PullRequestFact& fact,
                               QHash<QString, PullRequestCi>& observations, QList<Update>& updates);
     QSet<qint64> pullRequestLinks_;
+    // What was last said about a plan without a linked pull request, by team.
+    QHash<qint64, QString> planNotes_;
     QHash<qint64, qint64> pullRequestCheckedAt_;
     // Per team, the pull request the next check starts at: the one after the last asked, so
     // one that never answers cannot keep the others from being asked.

@@ -16,11 +16,15 @@ bool dependenciesDone(const Team& team, const Task& task) {
 
 } // namespace
 
-void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates) {
+void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const PullRequestFacts* fresh,
+                                  const bool askMissing) {
     for (Task& task : team.tasks) {
         if (task.state != state::ready || task.mergeOffered || !completion::valid(team, task) ||
             !dependenciesDone(team, task) ||
             (task.reviewFindings && review_policy::blocks(*task.reviewFindings)))
+            continue;
+        const bool byPullRequest = recordsPullRequest(task);
+        if (byPullRequest && !pullRequestCarriesWork(team, task, fresh, askMissing, updates))
             continue;
         task.mergeOffered = true;
         // The setting of now applies: a change of it withdraws every offer, and update()
@@ -58,14 +62,16 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates) {
                        say(team.language,
                            QT_TRANSLATE_NOOP("Team", "Ready for the leader to merge into %1."))
                            .arg(taskScope(team, task).integrationBranch));
-            updates.append(
-                {.kind = QStringLiteral("merge_ready"),
-                 .text =
-                     say(team.language, QT_TRANSLATE_NOOP("Team", "%1 can be merged into %2: %3."))
-                         .arg(task.id, taskScope(team, task).integrationBranch, task.branch),
-                 .taskId = task.id,
-                 .actionable = true,
-                 .actor = QStringLiteral("daemon")});
+            QString text =
+                say(team.language, QT_TRANSLATE_NOOP("Team", "%1 can be merged into %2: %3."))
+                    .arg(task.id, taskScope(team, task).integrationBranch, task.branch);
+            if (byPullRequest)
+                text += u' ' + pinnedMerge(task);
+            updates.append({.kind = QStringLiteral("merge_ready"),
+                            .text = text,
+                            .taskId = task.id,
+                            .actionable = true,
+                            .actor = QStringLiteral("daemon")});
         }
     }
 }

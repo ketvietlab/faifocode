@@ -371,13 +371,16 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
 void SessionHost::askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
                                       teams::PullRequestLinksDone done) {
     QList<team_pull_requests::Lookup> lookups;
-    for (const teams::Task& task : tasks)
+    for (const teams::Task& task : tasks) {
+        const auto scope = teams::taskScope(team, task);
         lookups.append({.taskId = task.id,
-                        .directory = teams::taskScope(team, task).repository,
-                        .branch = task.branch});
+                        .directory = scope.repository,
+                        .branch = task.branch,
+                        .integration = scope.integrationBranch});
+    }
     teamRemote_.start([guard = QPointer<SessionHost>(this), lookups = std::move(lookups),
                        stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
-        QHash<QString, QString> links =
+        QHash<QString, teams::PullRequestLink> links =
             team_pull_requests::findLinks(lookups, {}, {}, stopping.get());
         QMetaObject::invokeMethod(
             guard, [done = std::move(done), links = std::move(links)] { done(links); },
