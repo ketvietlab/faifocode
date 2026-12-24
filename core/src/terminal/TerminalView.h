@@ -160,6 +160,21 @@ class TerminalView final : public QAbstractScrollArea {
         int lastColumn{0};
     };
 
+    // Rows of the viewport and columns; the last ones are included.
+    struct CellArea final {
+        int firstRow{0};
+        int lastRow{0};
+        int firstColumn{0};
+        int lastColumn{0};
+    };
+
+    // One grapheme of the text an input method is composing.
+    struct PreeditCell final {
+        int start{0};
+        QString text;
+        QRect rect;
+    };
+
     void setUpSearch();
     void setUpLinks();
     void requestRender();
@@ -167,7 +182,17 @@ class TerminalView final : public QAbstractScrollArea {
     void updateScrollBar(bool preserveBottom);
     // Blinks only a cursor that can be seen, so an idle terminal without focus never repaints.
     void updateCursorBlink();
-    void paintCursor(QPainter& painter, const QRect& cell) const;
+    // Asks for a repaint of the cursor's cell alone. Whatever else changes on screen has to ask for
+    // its own repaint.
+    void blinkCursor();
+    // The cell the cursor is drawn in, after the composed text before it.
+    [[nodiscard]] QRect cursorRect() const;
+    [[nodiscard]] QVector<PreeditCell> preeditCells() const;
+    // The cells whose text can reach into `area` of the viewport.
+    [[nodiscard]] CellArea cellsReaching(const QRect& area) const;
+    void paintCells(QPainter& painter, const CellArea& cells) const;
+    void paintPreedit(QPainter& painter) const;
+    void paintCursor(QPainter& painter) const;
     void updateSearchGeometry();
     void rebuildSearchMatches();
     void activateSearchMatch(int index);
@@ -175,7 +200,8 @@ class TerminalView final : public QAbstractScrollArea {
     void closeSearch();
     void markPromptLine();
     void addMark(const TerminalMark& mark);
-    void paintMarks(QPainter& painter, const QVector<TerminalCommand>& commands) const;
+    void paintMarks(QPainter& painter, const CellArea& cells,
+                    const QVector<TerminalCommand>& commands) const;
     void paintBookmark(QPainter& painter, const TerminalMark& bookmark, const QRectF& line) const;
     void paintCommands(QPainter& painter, const QVector<TerminalCommand>& commands) const;
     [[nodiscard]] QColor commandColor(const TerminalCommand& command) const;
@@ -191,6 +217,7 @@ class TerminalView final : public QAbstractScrollArea {
     void placeAtPrompt(QString command);
     [[nodiscard]] qint64 topLine() const;
     [[nodiscard]] bool jumpedLineIsCurrent() const;
+    void forgetJumpedLine();
     [[nodiscard]] std::pair<qint64, qint64> linesToMark() const;
     void adjustSelectionForTrimmedHistory(int lineCount);
     [[nodiscard]] VTermModifier modifiersFor(QKeyEvent* event) const;
