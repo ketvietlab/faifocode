@@ -426,7 +426,15 @@ class ApprovalQuestionTest final : public QObject {
                     .toBool());
 
         const QString secret = "exact-copy-only-91827364";
+#ifdef Q_OS_WIN
+        // cmd.exe takes one line, so the daemon refuses more. The value ends at the space.
+        const QString command = "echo token=" + secret + " && echo done";
+        const QString redactedCommand = "echo token=[redacted] && echo done";
+#else
+        // A value may go on in the next line, so what touches it is hidden as well.
         const QString command = "echo token=" + secret + "\necho done";
+        const QString redactedCommand = "echo token=[redacted] done";
+#endif
         const QJsonObject spec{
             {"client_request_id", "ask"},
             {"kind", "process"},
@@ -457,8 +465,7 @@ class ApprovalQuestionTest final : public QObject {
         const auto relayed = host.handleCommand(request("session.pending_approvals", {}, "owner"),
                                                 "cloud-control-v2");
         const auto remote = relayed.value("pending_approvals").toArray().first().toObject();
-        // A value may go on in the next line, so what touches it is hidden as well.
-        QCOMPARE(remote.value("command").toString(), "echo token=[redacted] done");
+        QCOMPARE(remote.value("command").toString(), redactedCommand);
         QVERIFY(!remote.value("command_complete").toBool(true));
         QVERIFY(!json(relayed).contains(secret.toUtf8()));
         for (const auto* type : {"session.transcript_window", "session.events_after"}) {
