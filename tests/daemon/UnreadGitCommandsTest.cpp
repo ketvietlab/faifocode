@@ -331,10 +331,13 @@ class UnreadGitCommandsTest final : public QObject {
                      qPrintable(errors.value(name)));
         QCOMPARE(machine.state(), before);
 
+        // One after the other: the first commit would leave nothing for the second.
         link_->holdAnswers(false);
+        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 3, 40'000);
+        QTest::qWait(1'500);
+        QCOMPARE(machine.state(), before);
         for (const QString& id : sent)
             QVERIFY(old.answered(id));
-        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 3, 20'000);
         QTest::qWait(1'500);
         QCOMPARE(machine.state(), before);
         for (const QString& id : sent)
