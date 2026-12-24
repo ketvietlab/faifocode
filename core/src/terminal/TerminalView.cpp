@@ -100,6 +100,7 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
 }
 
 void TerminalView::applyTheme(const ThemePalette& palette) {
+    textColors_.clear();
     foreground_ = QColor(palette.textMain);
     background_ = QColor(palette.panelSubtle);
     cursorColor_ = QColor(palette.accent);
