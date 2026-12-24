@@ -20,7 +20,7 @@ The daemon keeps two copies of each approval question (`runtime/ApprovalQuestion
 - **Outgoing.** The journal, the relay, phones and event replay get this one. For a background task,
   values that may be secret are left out, the command is cut at 4096 characters, and `reason` names
   the environment variables. `reason` also says when something is hidden or cut and where to read
-  all of it. The redaction covers background tasks; a provider's tool call is only cut.
+  all of it.
 
 An agent's own connection reads neither: `session.pending_approvals` is not one of its operations,
 and it receives no conversation events.
