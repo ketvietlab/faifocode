@@ -7,6 +7,8 @@
 #include "terminal/TerminalHost.h"
 
 #include <QDir>
+#include <QFileInfo>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -51,6 +53,23 @@ QString code(const QJsonObject& result) {
 
 QJsonObject turnPayload(const Fixture& fixture, const QString& prompt) {
     return {{"worktree_path", fixture.directory.path()}, {"prompt", prompt}};
+}
+
+bool git(const QString& path, const QStringList& arguments) {
+    return QProcess::execute(QStringLiteral("git"),
+                             QStringList{"-C", path, "-c", "user.name=Fixture", "-c",
+                                         "user.email=fixture@example.invalid", "-c",
+                                         "commit.gpgsign=false"} +
+                                 arguments) == 0;
+}
+
+QJsonObject deferred(SessionHost& host, const QString& type, const QJsonObject& payload) {
+    const auto result = std::make_shared<QJsonObject>();
+    host.handleCommandDeferred(agent_test::request(type, payload), "desktop-test",
+                               [result](const QJsonObject& reply) { *result = reply; });
+    if (result->isEmpty())
+        QTest::qWaitFor([&] { return !result->isEmpty(); }, 30000);
+    return *result;
 }
 
 } // namespace
@@ -252,6 +271,53 @@ class StoreUpdateHoldTest final : public QObject {
         fixture.host->releaseUpdateHold();
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 2, 5000);
         QCOMPARE(fixture.journal->agentMessage(message)->state, QStringLiteral("delivered"));
+    }
+
+    void aRepositoryRemovalWaitsForTheUpdateAndTheUpdateWaitsForIt() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        // Git names checkouts by their real paths; a temporary folder's may go through a link.
+        const QDir root(QFileInfo(fixture.directory.path()).canonicalFilePath());
+        const QString repository = root.filePath("repo");
+        const QString worktree = root.filePath("side");
+        QVERIFY(QDir().mkpath(repository));
+        QVERIFY(git(repository, {"init", "-q"}));
+        QVERIFY(git(repository, {"commit", "-qm", "first", "--allow-empty"}));
+        // A worktree with commits on no remote branch is kept.
+        const QString origin = root.filePath("origin.git");
+        QVERIFY(git(repository, {"init", "-q", "--bare", origin}));
+        QVERIFY(git(repository, {"remote", "add", "origin", origin}));
+        QVERIFY(git(repository, {"push", "-q", "origin", "HEAD:refs/heads/main"}));
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "side", worktree}));
+        const auto plan =
+            deferred(*fixture.host, "workspace.repository.preview", {{"path", repository}});
+        QVERIFY2(plan.value("ok").toBool(), qPrintable(plan.value("error_message").toString()));
+        QCOMPARE(plan.value("remove_worktrees").toArray().size(), 1);
+        const QJsonObject apply{{"path", repository}, {"plan", plan.value("plan")}};
+
+        QVERIFY(fixture.host->holdForUpdate());
+        QCOMPARE(code(deferred(*fixture.host, "workspace.repository.remove", apply)),
+                 QStringLiteral("daemon_restarting"));
+        QVERIFY(QFileInfo::exists(worktree));
+        fixture.host->releaseUpdateHold();
+
+        // Announced with the worktrees still to be deleted.
+        bool heldMeanwhile = true;
+        QStringList blockers;
+        connect(fixture.host.get(), &SessionHost::noticeReady, this,
+                [&](const QString& type, const QJsonObject&) {
+                    if (type != QStringLiteral("workspace.repository.changed"))
+                        return;
+                    blockers = fixture.host->updateBlockers();
+                    heldMeanwhile = fixture.host->holdForUpdate();
+                });
+        const auto removed = deferred(*fixture.host, "workspace.repository.remove", apply);
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(!heldMeanwhile);
+        QCOMPARE(blockers, QStringList{"Worktrees are being removed."});
+        QVERIFY(!QFileInfo::exists(worktree));
+        QVERIFY(fixture.host->holdForUpdate());
     }
 };
 

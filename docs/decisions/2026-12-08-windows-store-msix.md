@@ -57,7 +57,9 @@ window, so an install could also never happen.
 3. **The engine holds before an install.** `daemon.stop_for_update` looks and holds in one step:
    a held engine starts no turn, job, terminal, fork, worktree setup, agent tool update or
    scheduled run, delivers no queued message, takes no command from a phone or paired device and
-   stops asking the hosted service for work. A fork already being made refuses the hold.
+   stops asking the hosted service for work. A fork already being made refuses the hold, and so
+   do the worktrees of a removed repository while they are deleted; removing a repository is
+   refused while held.
    A command already on its way when the hold was taken is never answered as refused: it waits
    and runs after the hold ends; after a successful install the hosted service delivers it to the new engine. A
    failed install releases the hold, and so does losing the connection that asked for it. The

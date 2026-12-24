@@ -35,6 +35,9 @@ QStringList SessionHost::updateBlockers() const {
         blockers.append(QStringLiteral("A conversation is being forked."));
     if (teamChecksPending())
         blockers.append(QStringLiteral("A team check is running."));
+    // Deleting a removed repository's worktrees runs beside this thread.
+    if (!workspaceWorktreesBeingRemoved_.isEmpty())
+        blockers.append(QStringLiteral("Worktrees are being removed."));
     return blockers;
 }
 
