@@ -5,6 +5,7 @@
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
 #include "providers/ProviderAdapter.h"
+#include "runtime/CodexApprovals.h"
 #include "runtime/JournalStorageJobs.h"
 #include "runtime/ProviderCatalogCache.h"
 #include "runtime/ProviderReadiness.h"
@@ -253,6 +254,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // with the same id reopens it.
         QSet<QByteArray> completedItems;
         QList<QByteArray> completedItemOrder;
+        // What Codex said its open file changes are, for the approvals that name them by id.
+        CodexFileChanges fileChanges;
         QStringList materializedAttachments;
         QStringList stagedAttachmentIds;
         // The provider's latest background task snapshot (tasks.changed, REPLACE semantics).

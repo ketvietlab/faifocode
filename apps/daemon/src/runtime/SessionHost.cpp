@@ -2642,6 +2642,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         }
         return;
     }
+    session->fileChanges.note(method, params);
+    if (method == QStringLiteral("item/fileChange/patchUpdated"))
+        return;
     if (method == "codex/event/context_compacted") {
         noteNativeCompaction(*session, eventTurnId);
         return;
@@ -2735,6 +2738,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             completedTurnId != session->stored.turnId || completedTurnId == session->failedTurnId)
             session->turnContextTokens = -1;
         session->completedTurnId = completedTurnId;
+        session->fileChanges.clear();
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
@@ -2770,6 +2774,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             session->failedTurnId = compactFailed && session->stored.turnId.isEmpty()
                                         ? eventTurnId
                                         : session->stored.turnId;
+            session->fileChanges.clear();
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
@@ -2925,24 +2930,15 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
-        const auto question = providerQuestion(codex_requests::mcpToolApprovalDetails(params));
+        const auto question = codexToolQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/commandExecution/requestApproval") ||
         method == QStringLiteral("item/fileChange/requestApproval")) {
-        QJsonObject details{
-            {QStringLiteral("request_type"),
-             method == QStringLiteral("item/fileChange/requestApproval")
-                 ? QStringLiteral("file_change")
-                 : QStringLiteral("command")},
-            {QStringLiteral("item_id"), params.value(QStringLiteral("itemId")).toString()},
-            {QStringLiteral("reason"), params.value(QStringLiteral("reason")).toString()}};
-        if (params.contains(QStringLiteral("command"))) {
-            details.insert(QStringLiteral("command"), params.value(QStringLiteral("command")));
-        }
-        const auto question =
-            providerQuestion(details, params.value(QStringLiteral("cwd")).toString());
+        const auto question = method == QStringLiteral("item/fileChange/requestApproval")
+                                  ? codexFileChangeQuestion(params, session->fileChanges)
+                                  : codexCommandQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }

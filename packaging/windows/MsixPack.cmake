@@ -27,6 +27,13 @@ execute_process(
 if(NOT verify_result EQUAL 0)
     message(FATAL_ERROR "The MSIX staging folder failed VerifyStagedTree.cmake")
 endif()
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DSTAGE=${STAGE}" "-DPYTHON=${PYTHON}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/../CheckComponentSbom.cmake"
+    RESULT_VARIABLE sbom_result)
+if(NOT sbom_result EQUAL 0)
+    message(FATAL_ERROR "The MSIX staging folder failed CheckComponentSbom.cmake")
+endif()
 
 file(COPY_FILE "${MANIFEST}" "${STAGE}/AppxManifest.xml")
 include("${CMAKE_CURRENT_LIST_DIR}/MsixVersion.cmake")

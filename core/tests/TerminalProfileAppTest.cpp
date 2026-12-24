@@ -6,6 +6,7 @@
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/settings/ProfileListView.h"
 #include "terminal_app/settings/ProfilesWindow.h"
+#include "ui/theme/ColorScheme.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -175,6 +176,53 @@ class TerminalProfileAppTest final : public QObject {
         QCOMPARE(redTab->profileId(), store().defaultId());
         QCOMPARE(background(redTab), lightPage);
         QCOMPARE(redTab->view()->font().pixelSize(), 14);
+    }
+
+    void aRunningTabKeepsItsTextReadable() {
+        // White text is lost on the light page and right on a dark one.
+        const auto whiteText = [](TerminalTab* tab) {
+            const QImage image = tab->view()->viewport()->grab().toImage();
+            const QColor page = image.pixelColor(image.width() - 4, image.height() - 4);
+            QColor furthest = page;
+            const auto distance = [&page](const QColor& color) {
+                return qAbs(color.lightness() - page.lightness());
+            };
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (const QColor pixel = image.pixelColor(x, y);
+                        distance(pixel) > distance(furthest))
+                        furthest = pixel;
+            return furthest;
+        };
+        const QString id = addProfile(QStringLiteral("White"), [](auto& profile) {
+            profile.launch.command =
+                QStringLiteral("printf '\\033[?25l\\033[2J\\033[H\\033[97mMMMM'; sleep 60");
+            profile.fontSizePixels = 40;
+            profile.lineHeightPixels = 56;
+        });
+        TerminalWindow window(QDir::tempPath(), {}, id);
+        window.resize(640, 400);
+        window.show();
+        TerminalTab* tab = window.currentTab();
+        const auto schemeWhite = [](const SchemeKind kind) {
+            return builtinColorScheme(kind).terminal.value(QStringLiteral("ansi15"));
+        };
+        QTRY_VERIFY(tab->view()->visibleText().contains(QStringLiteral("MMMM")));
+        QTRY_VERIFY(whiteText(tab).lightness() < 128);
+
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
+        QTRY_COMPARE(whiteText(tab), schemeWhite(SchemeKind::Dark));
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+        QTRY_VERIFY(whiteText(tab).lightness() < 128);
+
+        TerminalProfile edited = store().profile(id);
+        edited.colors.insert(QStringLiteral("bg"), QStringLiteral("#104010"));
+        store().update(edited);
+        QCOMPARE(whiteText(tab), schemeWhite(SchemeKind::Light));
+        edited.colors.remove(QStringLiteral("bg"));
+        store().update(edited);
+        QVERIFY(whiteText(tab).lightness() < 128);
+        QVERIFY(tab->isRunning());
     }
 
     void aRunningTabTakesItsProfilesCursor() {

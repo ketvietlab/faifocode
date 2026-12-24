@@ -487,6 +487,24 @@ functions/constants remain deterministic lexical fallbacks, without semantic
 inference. FaifoTerm preserves its historical page background only for
 reserved built-ins; custom schemes use their canonical terminal background.
 
+### Readable terminal text
+
+A scheme has one value for each ANSI color, but a program uses it on several
+backgrounds: bright white is lost on a light page and right on a blue fill. So the
+scheme keeps its value and `TerminalView` decides when it paints. Text in the default
+color or one of the 16 ANSI colors with less than 3:1 contrast on its cell is mixed
+with black or white, which keeps its hue, until it has 4.5:1. From 3:1 on, a color is
+painted exactly as the scheme has it.
+
+- The background is the one on screen: after reverse video, and with the search match
+  and the selection over it.
+- Unchanged: 256-color (16 and up) and RGB text, hidden text (SGR 8), text in the same ANSI
+  color as its own fill, and box drawing, block, legacy computing and Powerline
+  separator characters, which join the fills beside them.
+- The block cursor does not change the text below it, so a blink still repaints one cell.
+- `TerminalTextColors` remembers each pair of colors until the scheme, light or dark mode, or the
+  profile changes. The palette in libvterm keeps the scheme's own values.
+
 ## Managing schemes in Settings
 
 Settings > Appearance mounts `app/theme/SchemeLibraryPanel`. It provides catalog

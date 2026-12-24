@@ -64,6 +64,7 @@ add_custom_target(msix
         "-DMAKEAPPX=${FAIFOCODE_MAKEAPPX}"
         "-DMAKEPRI=${FAIFOCODE_MAKEPRI}"
         "-DFAIFOCODE_VERSION=${PROJECT_VERSION}"
+        "-DPYTHON=${CPACK_FAIFOCODE_PYTHON}"
         "-DALLOW_NO_BROWSER_RUNTIME=${faifocode_msix_without_browser}"
         "-DOUTPUT=${CMAKE_BINARY_DIR}/FaifoCode-${PROJECT_VERSION}-windows-${FAIFOCODE_MSIX_ARCHITECTURE}.msix"
         -P "${CMAKE_CURRENT_LIST_DIR}/MsixPack.cmake"

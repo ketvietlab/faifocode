@@ -91,6 +91,15 @@ elif "--entitlements" in args:
         self.assertIn("expected the FaifoCode IDE bundle identifier", result.stderr)
         self.assertFalse(self.output.exists())
 
+    def test_notarizing_needs_the_component_sbom(self):
+        result = subprocess.run(
+            ["/bin/bash", str(SCRIPT), "--app", str(self.source), "--output", str(self.output),
+             "--identity", IDENTITY, "--notary-profile", "test"],
+            env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("component SBOM", result.stderr)
+        self.assertFalse(self.output.exists())
+
     def test_rejects_ad_hoc_identity_before_copying(self):
         result = self.run_sign(identity="-")
         self.assertNotEqual(result.returncode, 0)

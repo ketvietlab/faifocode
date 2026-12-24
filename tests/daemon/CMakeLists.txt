@@ -77,6 +77,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_fork_tests
     faifocode_managed_task_ipc_tests
     faifocode_approval_question_tests
+    faifocode_codex_approvals_tests
     faifocode_managed_task_origin_host_tests
     faifocode_managed_task_remote_host_tests
     faifocode_managed_task_remote_jobs_tests
@@ -424,6 +425,7 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
     faifocode_add_daemon_test(faifocode_approval_question_tests ApprovalQuestionTest.cpp)
+    faifocode_add_daemon_test(faifocode_codex_approvals_tests CodexApprovalsTest.cpp)
     add_dependencies(faifocode_approval_question_tests faifocode_job_executor)
     faifocode_add_daemon_test(faifocode_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
     add_dependencies(faifocode_managed_task_host_tests faifocode_job_executor)

@@ -378,6 +378,59 @@ other binary files, and it only knows the formats gitleaks has rules for. To
 update gitleaks, change the version and the
 SHA-256 in the workflow together, using the checksum file of that release.
 
+### Dependency scan
+
+The `dependency-scan` workflow asks [OSV](https://osv.dev) (through osv-scanner)
+and, for Qt, the [NVD](https://nvd.nist.gov) about every npm package in the two lock
+files and every third-party version listed in `packaging/components.json`. It
+builds nothing. It runs on a pull request that changes one of those files, and once
+a day on `integration`, because a new vulnerability appears without a change here.
+
+| Result | Meaning |
+| --- | --- |
+| `VULNERABLE` | Score of 7.0 or more, or no score. Fails |
+| `EXCEPTION` | Would fail, but has an entry in the exception list |
+| `NOT CHECKED` | The database did not answer, or no longer reports an old version known to be vulnerable. Never counts as clean. Fails, except that an unreachable NVD only warns on a pull request |
+| `NOT TRACKED` | No database follows this component, so its releases must be read by hand |
+
+Code hidden inside another component is always listed as `NOT TRACKED`: Chromium in Qt
+WebEngine and the libraries linked into the Claude CLI. They are the `untracked` entries of
+`packaging/components.json`. Embedded data, such as color themes, has no code to look up
+and is not printed.
+
+To run it before pushing, install osv-scanner in the version that
+`tools/ci/install_osv_scanner.sh` pins:
+
+```sh
+python3 tools/ci/scan_dependencies.py source --require-all
+python3 tests/ci/test_scan_dependencies.py
+```
+
+When it reports something:
+
+- **A fixed version exists:** upgrade. For a pinned component, change the version in
+  the build file and in `packaging/components.json` together; the scan refuses a
+  list that no longer matches the build.
+- **No fixed version, or the vulnerable code is not used:** add `id`, `component`,
+  `reason` and `expires` (90 days ahead at most) to
+  `tools/ci/dependency-exceptions.json`. An expired entry fails again. This file is
+  public: if the vulnerability can be reached in the application, leave that out and
+  report it privately (`SECURITY.md`).
+- **`NOT CHECKED`:** run the job again later. Do not add an exception for it.
+
+GitHub mails a failed daily run to the account that last changed the `cron` line of
+the workflow, if that account has Actions notifications on. Nobody else is told, so
+look at the workflow's page before a release. The daily run starts only once the
+workflow is on the default branch, and GitHub turns it off after 60 days without
+activity in the repository.
+
+The versions of libraries that come from the build machine, such as OpenSSL on
+macOS, are not in the source tree. They are checked from the SBOM of a package:
+`linux-pro-packages.yml` does it for the deb and the AppImage in its `scan-sbom` job, the
+other packages are scanned by hand; see [Release process](release-process.md#component-sbom).
+The NVD can take weeks to add the affected
+versions to a new entry, so an empty answer for Qt is weaker than one from OSV.
+
 ### Lite on a local Windows machine
 
 `tools/windows/win-run.sh` (see `docs/development.md`, Windows) runs the Lite
@@ -540,6 +593,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Desktop job peer sessions | `faifocode_peer_output_tests`, `faifocode_peer_session_link_tests`, `faifocode_peer_session_job_tests`, `faifocode_peer_session_output_tests`, `faifocode_peer_session_runner_tests`, `faifocode_job_peer_clock_tests`, `faifocode_remote_output_spool_tests`, `faifocode_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
 | Editor hover | `faifocode_hover_content_tests`, `faifocode_declaration_index_tests`, `faifocode_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
 | Terminal marks and bookmarks | `faifocode_terminal_bookmarks_tests` (Lite), `faifocode_terminal_app_tests` (macOS) | Mark, unmark, prompt marks, bookmarks, jumps, select and clear between marks, save and restore; marks keep their text through trimming, resize and random output; FaifoTerm menu shortcuts and the name dialog |
+| Terminal text colours | `faifocode_terminal_text_colors_tests` (Lite), `faifocode_terminal_profile_app_tests` (macOS) | Colours read from the painted view: the default and 16 ANSI colours on every built-in scheme, plain, found and selected; colours that can be read stay exact; fills, reverse, hidden text, chosen colours, joining characters, translucent colours, decorations, and changes of scheme, light or dark mode and profile while a shell runs |
 | Terminal cursor blink | `faifocode_terminal_cursor_blink_tests` (Lite), run at screen scales 1, 1.25, 1.5 and 2 | A blink asks for the cursor's cell alone and draws only the text around it; the window then equals a full repaint, pixel by pixel, for wide, italic, Vietnamese and composed text, each cursor shape, selection, search, links, command blocks and marks; output, scrolling, colours, focus and other changes still repaint |
 | Terminal command blocks | `faifocode_terminal_command_blocks_tests` (Lite), `faifocode_shell_integration_tests` | Exact output when scrolled, wrapped, resized or without a final line break; a start that left the scrollback; signs, tooltip and menus; Re-run without Return, with several lines, control characters, a forged paste mode and a busy pane; restored text that is no block and runs nothing; host actions for a command and for the selection; the directory the shell reported |
 | Send to Agent from a terminal | `faifocode_terminal_attachment_tests`, `faifocode_terminal_send_tests`, `faifocode_machine_terminal_send_tests` (Pro) | What the attachment says about the command, output that tries to leave its quote, mentions and invisible characters, the limit and what was left out, long lines cut between whole characters, private files and orphans, no command in the settings; nothing sent before Send, the file kept until the message is accepted and a refused message restored; the menu, the list, a closed conversation and the preview in the window; in a machine window without its connection, only that machine's conversations, an empty list that says why and fills later, and text that stays in the message. A scripted provider, no quota |
@@ -1058,6 +1112,11 @@ the next urgent message steer that turn, and a later stop still ends it.
 either order or after their turn. A stop kept while the turn starts holds urgent messages until
 the provider has refused that one too, keeps who asked for it, and ends with its turn. The
 same holds for a compaction: only the user's stop of it ends the member's `team_wait`.
+
+Changing what a package installs, a pinned component or a script under `packaging/` runs
+`python3 tests/packaging/test_component_sbom.py`. It needs no build: synthetic packages must
+fail without an SBOM, with an unknown library or without a license text, and a small CMake
+project shows that an install only warns while `cpack` stops.
 
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
@@ -1784,6 +1843,9 @@ checks consume no provider quota and do not verify actual executor cleanup.
 
 `faifocode_approval_question_tests` runs the daemon with a fake provider: what each kind of question
 shows, what the journal, the relay and phones get of it, and which clients may read the exact copy.
+`faifocode_codex_approvals_tests` covers what Codex asks: commands with extra permissions, a network
+host or input for a running terminal, file changes and MCP tools, each with and without the data that
+says what they do. Its fake Codex sends the messages a test wrote, so no other provider is needed.
 `faifocode_approval_card_tests` opens the cards of This Mac and of a remote machine on the same
 questions; `FAIFOCODE_APPROVAL_CAPTURE` names a folder for their light and dark captures. Neither
 uses a provider.

@@ -63,3 +63,25 @@ jobs:
             docker run --rm --network=none -v "$(dirname "$artifact"):/artifacts:ro" \
               faifocode-pro-smoke "/artifacts/$(basename "$artifact")" https://api.ketplus.app
           done
+
+  # Libraries of the build image and of Qt appear only in a package, so the scan of the source tree
+  # (dependency-scan.yml) cannot see them. A job of its own: the packages and their smoke test stay
+  # available when a library has a new vulnerability, and it can be run again alone.
+  scan-sbom:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-pro-engineering-${{ inputs.architecture }}
+          path: packages
+      - name: Install the pinned osv-scanner
+        run: tools/ci/install_osv_scanner.sh
+      - name: Scan the SBOM of both packages
+        run: >-
+          python3 tools/ci/scan_dependencies.py sbom --require-all
+          packages/SBOM-deb.spdx.json packages/SBOM-appimage.spdx.json

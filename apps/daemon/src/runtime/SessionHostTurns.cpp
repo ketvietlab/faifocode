@@ -600,6 +600,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         session.failedTurnId.clear();
         session.completedItems.clear();
         session.completedItemOrder.clear();
+        session.fileChanges.clear();
         endBackgroundTasks(session, QStringLiteral("worker_restart"));
         if (!session.attachedToProvider && !session.startingTurn &&
             session.stored.turnId.isEmpty()) {
@@ -643,6 +644,7 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
             session.failedTurnId.clear();
             session.completedItems.clear();
             session.completedItemOrder.clear();
+            session.fileChanges.clear();
         }
     }
 }
