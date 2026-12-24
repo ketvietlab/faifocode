@@ -666,27 +666,21 @@ diff for generated data, absolute paths, and credentials.
 
 ## Verified merge worktree cleanup
 
-Inspect `merged_worktree_cleanup` in task details for the workflow state and reason.
-`queued` waits for the provider or an idle checkout, `agent` tracks a managed
-attempt, `ready` waits for Git dispatch, and `removing` describes a recorded
-dispatch still being reconciled. `removed` records a Git-confirmed result.
-`kept` records a reason that needs attention. The Team Storage page still offers
-a kept checkout for manual removal after its blocker is resolved. Resolve rejected
-provider credentials in **Settings → Providers**. The default model order, recovery
-requirements and Git protections are documented in ADR 0140.
-For work done with GitHub Copilot, the checkout is kept because the Copilot ACP
-adapter has no enforceable read-only permission mode. No cleanup child is launched.
-If the cleanup journal write still fails after three retries, restore journal writes
-and restart the daemon to resume from the recorded phase. A failed pre-dispatch
-write prevents Git from starting. After Git succeeds, retries save its receipt
-without invoking Git again. A restart reconciles against the saved registration.
+The leader starts it with `team_task_cleanup`; no agent and no background job does. Inspect
+`merged_worktree_cleanup` in task details for the state and reason. `ready` waits for the
+leader's call, `removing` describes a recorded dispatch still being reconciled, `removed`
+records a Git-confirmed result, and `kept` records a reason that needs attention: resolve it
+and call the tool again. The Team Storage page also offers a kept checkout for manual removal.
+A record of an older daemon in `queued` or `agent` is read as `ready`. What is checked, and
+what else goes with the task, is in ADR 0140 ("The leader cleans up").
+
+Nothing retries by itself. When the write before the dispatch fails, Git is not started. When
+the write after it fails, or the daemon stops in between, the record stays `removing` and the
+leader's next call reconciles it against the saved registration.
 If the checkout path has already been reused when the daemon records a removal
 receipt, cleanup records `kept` and preserves the replacement checkout.
-The cleanup child's conversation, in its temporary directory, is archived as soon as its job
-ends, completed or failed, so neither the sidebar nor the phone lists it; the daemon archives
-children that ended under an older version when it starts. A Codex child runs without
-FaifoCode's MCP servers: only a server the Codex process was launched with is disabled,
-because Codex refuses `enabled = false` for a server that names no transport.
+The conversations of cleanup children that an older version started are archived when the
+daemon starts, so neither the sidebar nor the phone lists them.
 
 ## UI and team content language
 

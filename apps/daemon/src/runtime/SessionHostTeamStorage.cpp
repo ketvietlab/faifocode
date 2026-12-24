@@ -4,6 +4,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamGit.h"
 #include "runtime/TeamWorktreeRemoval.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamRules.h"
@@ -15,6 +16,7 @@
 #include <QJsonArray>
 #include <QPointer>
 #include <QStorageInfo>
+#include <QThreadPool>
 
 namespace faifocode::daemon {
 namespace {
@@ -23,6 +25,14 @@ QJsonObject refusedAnswer(const teams::TeamError& error) {
     return {{QStringLiteral("ok"), false},
             {QStringLiteral("error_code"), error.code},
             {QStringLiteral("error_message"), error.message}};
+}
+
+bool isWithin(const QString& path, const QString& folder) {
+    if (path.isEmpty())
+        return false;
+    const QString canonical = QFileInfo(path).canonicalFilePath();
+    const QString where = QDir::cleanPath(canonical.isEmpty() ? path : canonical);
+    return where == folder || where.startsWith(folder + QLatin1Char('/'));
 }
 
 } // namespace
@@ -56,6 +66,31 @@ QString SessionHost::cleanupWorktreeIdentity(const QString& path) const {
     return faifocode::git::linkedWorktreeIdentity(path);
 }
 
+// Neither behind the team's other questions to Git nor behind a removal: the leader waits.
+void SessionHost::askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                               teams::CheckoutFactsDone done) {
+    QThreadPool::globalInstance()->start(
+        [guard = QPointer<SessionHost>(this), team, tasks, done = std::move(done)]() mutable {
+            QHash<QString, teams::CheckoutFacts> facts;
+            QHash<QString, QString> origins;
+            for (const teams::Task& task : tasks) {
+                const QString repository = teams::taskScope(team, task).repository;
+                if (!origins.contains(repository))
+                    origins.insert(repository,
+                                   team_git::completionOrigin(repository).value_or(QString{}));
+                facts.insert(task.id,
+                             {.repositoryId = origins.value(repository),
+                              .head = team_git::taskCommit(team, task),
+                              .identity = faifocode::git::linkedWorktreeIdentity(task.worktree)});
+            }
+            if (!guard)
+                return;
+            QMetaObject::invokeMethod(
+                guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
+                Qt::QueuedConnection);
+        });
+}
+
 void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                             const QJsonObject& request, teams::RemovalDone done) {
     const QString identity = request.value("identity").toString();
@@ -73,8 +108,18 @@ void SessionHost::removeTeamWorktree(const QString& repository, const QString& w
     // A setup that only waits for the user's answer keeps the conversation from being idle.
     if (managedTasks_)
         managedTasks_->dropSetupQuestion(key);
-    if (workspaceWorktreeRemovalPending(worktree) || !conversationRunningIn(worktree).isEmpty()) {
-        done(QStringLiteral("The worktree is busy before Git removal."));
+    if (workspaceWorktreeRemovalPending(worktree)) {
+        done(QStringLiteral("The worktree is being removed already."));
+        return;
+    }
+    const auto within = [key](const QString& folder) { return isWithin(folder, key); };
+    QString busy = conversationRunningIn(worktree);
+    if (!busy.isEmpty())
+        busy += QStringLiteral(" in this worktree. Remove it once the conversation is idle.");
+    else if (managedTasks_)
+        busy = managedTasks_->jobRunningIn(within);
+    if (!busy.isEmpty()) {
+        done(busy);
         return;
     }
     workspaceWorktreesBeingRemoved_.insert(key);
@@ -86,22 +131,105 @@ void SessionHost::removeTeamWorktree(const QString& repository, const QString& w
             return !origin.isEmpty() && teams::completion::repositoryId(url) == origin;
         };
     }
-    // Reserved above, so no setup starts there now; one that runs ends before its files go.
-    auto remove = [this, key, repository, worktree, merged, done = std::move(done),
-                   identity = verified.value("identity").toString(),
-                   reconcileOnly = verified.value("reconcile_only").toBool()] {
-        team_git::removeInBackground(
-            teamWorktreeRemovals_, this, repository, worktree,
-            [this, key, done](const QString& error) {
-                workspaceWorktreesBeingRemoved_.remove(key);
-                done(error);
-            },
-            identity, merged, reconcileOnly);
+    const auto finish = [this, key, done = std::move(done)](const QString& error) {
+        workspaceWorktreesBeingRemoved_.remove(key);
+        done(error);
+    };
+    // Reserved above, so no turn, job or setup starts there now. A setup that runs ends first,
+    // then the idle provider processes, whose helpers stand in the folder.
+    auto close = [this, key, repository, worktree, merged, finish,
+                  identity = verified.value("identity").toString(),
+                  reconcileOnly = verified.value("reconcile_only").toBool()] {
+        closeIdleTransportsIn(key, [=, this](const QString& kept) {
+            if (!kept.isEmpty()) {
+                finish(kept);
+                return;
+            }
+            team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree, finish,
+                                         identity, merged, reconcileOnly);
+        });
     };
     if (managedTasks_)
-        managedTasks_->endSetup(key, std::move(remove));
+        managedTasks_->endSetup(key, std::move(close));
     else
-        remove();
+        close();
+}
+
+void SessionHost::closeIdleTransportsIn(const QString& folder,
+                                        std::function<void(const QString&)> done) {
+    struct Closing final {
+        int waiting{0};
+        QStringList kept;
+    };
+    const auto within = [folder](const QString& where) { return isWithin(where, folder); };
+    const auto nameOf = [this](const QString& id) {
+        const auto session = sessions_.constFind(id);
+        return session == sessions_.cend() || session->stored.title.isEmpty()
+                   ? id
+                   : session->stored.title;
+    };
+    QList<QPair<ProviderAdapter*, QString>> idle;
+    for (auto* adapter : providers_)
+        for (const QString& id : adapter->sessionsStandingIn(within)) {
+            const auto session = sessions_.constFind(id);
+            const QString busy = session == sessions_.cend() ? QString{} : busyWith(*session);
+            if (!busy.isEmpty()) {
+                done(QStringLiteral("“%1” %2 and still has a process in this worktree. Remove it "
+                                    "once the conversation is idle.")
+                         .arg(nameOf(id), busy));
+                return;
+            }
+            idle.append({adapter, id});
+        }
+    if (idle.isEmpty()) {
+        done({});
+        return;
+    }
+    auto closing = std::make_shared<Closing>();
+    closing->waiting = static_cast<int>(idle.size());
+    for (const auto& [adapter, id] : std::as_const(idle))
+        adapter->closeIdleTransport(id, [this, folder, closing, done,
+                                         name = nameOf(id)](const QString& kept) {
+            if (!kept.isEmpty())
+                closing->kept.append(QStringLiteral("“%1” %2").arg(name, kept));
+            if (--closing->waiting > 0)
+                return;
+            if (closing->kept.isEmpty()) {
+                done({});
+                return;
+            }
+            const QString text = closing->kept.join(QStringLiteral("; "));
+            // Codex may not say which process a background command is, so name what stands there.
+            teamWorktreeRemovals_.start([guard = QPointer<SessionHost>(this), folder, text, done] {
+                const QString there = faifocode::git::linkedWorktreeProcesses(folder);
+                if (!guard)
+                    return;
+                QMetaObject::invokeMethod(
+                    guard,
+                    [done,
+                     text = there.isEmpty()
+                                ? text + QLatin1Char('.')
+                                : QStringLiteral("%1. In the worktree: %2.").arg(text, there)] {
+                        done(text);
+                    },
+                    Qt::QueuedConnection);
+            });
+        });
+}
+
+// What keeps a conversation from being idle, or nothing.
+QString SessionHost::busyWith(const Session& session) const {
+    const QString where = QDir::cleanPath(session.stored.worktreePath);
+    // The question of a setup that waits is dropped with the worktree: it holds nothing up.
+    const qsizetype setupQuestions =
+        managedTasks_ && managedTasks_->setupAsks(session.stored.id, where) ? 1 : 0;
+    const bool approvals = approvals_->pendingPage(session.stored.id, session.stored.generation)
+                               .value(QStringLiteral("pending_approvals"))
+                               .toArray()
+                               .size() > setupQuestions;
+    return teams::storage::busy(session.stored.state,
+                                agentConversationOf(session).idle && !session.startingTurn,
+                                approvals);
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {
@@ -110,16 +238,7 @@ QString SessionHost::conversationRunningIn(const QString& path) const {
         const QString where = QDir::cleanPath(session.stored.worktreePath);
         if (where != folder && !where.startsWith(folder + QLatin1Char('/')))
             continue;
-        // The question of a setup that waits is dropped with the worktree: it holds nothing up.
-        const qsizetype setupQuestions =
-            managedTasks_ && managedTasks_->setupAsks(session.stored.id, where) ? 1 : 0;
-        const bool approvals = approvals_->pendingPage(session.stored.id, session.stored.generation)
-                                   .value(QStringLiteral("pending_approvals"))
-                                   .toArray()
-                                   .size() > setupQuestions;
-        const QString busy = teams::storage::busy(
-            session.stored.state, agentConversationOf(session).idle && !session.startingTurn,
-            approvals);
+        const QString busy = busyWith(session);
         if (!busy.isEmpty())
             return QStringLiteral("“%1” %2").arg(
                 session.stored.title.isEmpty() ? session.stored.id : session.stored.title, busy);

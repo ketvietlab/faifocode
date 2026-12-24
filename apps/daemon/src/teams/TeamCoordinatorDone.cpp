@@ -93,8 +93,6 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         });
         pullRequestTimer_->start();
     }
-    // ADR 0140: a merged task's worktree that waited for its conversation is asked again.
-    removeMergedWorktrees(teamId);
     const Team* team = this->team(teamId);
     if (!team || pullRequestChecks_.contains(teamId))
         return;
@@ -375,7 +373,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                        {"repository_id", task.acceptance->repositoryId},
                                        {"acceptance_source", task.acceptance->source}};
             if (!task.worktree.isEmpty())
-                task.mergedWorktreeCleanup = verifiedWorktreeIntent(*team, task, evidence);
+                task.mergedWorktreeCleanup = mergedWorktreeRecord(
+                    *team, task, evidence, host_->cleanupWorktreeIdentity(task.worktree));
             finishTask(
                 *team, task, QStringLiteral("daemon"),
                 commit.isEmpty()
@@ -576,10 +575,6 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
                         .taskId = task.id,
                         .actionable = waitedFor || !openLeft,
                         .actor = actor});
-        // ADR 0140: the worktree stayed through the review; the merged work no longer needs it.
-        if (!task.worktree.isEmpty()) {
-            queueMergedRemoval(team.id, task.id);
-        }
     }
     addHistory(task, actor, kind, reason, data);
     // T-90: the owner does not stay in the worktree of work that is in. It moves to its task
@@ -603,15 +598,23 @@ void TeamCoordinator::noteGoalReached(const Team& team, QList<Update>& updates) 
     const bool allDone = !team.tasks.isEmpty() &&
                          std::all_of(team.tasks.cbegin(), team.tasks.cend(),
                                      [](const Task& task) { return task.state == state::done; });
-    if (allDone)
-        updates.append({.kind = QStringLiteral("goal_reached"),
-                        .text = say(team.language,
-                                    QT_TRANSLATE_NOOP(
-                                        "Team", "Every task is done. Report to the user once what "
-                                                "%1 contains; merging it onward is the user's."))
-                                    .arg(team.integrationBranch),
-                        .actionable = true,
-                        .actor = QStringLiteral("daemon")});
+    if (!allDone)
+        return;
+    QString text = say(team.language,
+                       QT_TRANSLATE_NOOP("Team", "Every task is done. Report to the user once what "
+                                                 "%1 contains; merging it onward is the user's."))
+                       .arg(team.integrationBranch);
+    // ADR 0140: nothing removes these by itself, and no later merge will mention them.
+    if (const QStringList left = mergedWorktreesLeft(team); !left.isEmpty())
+        text += QLatin1Char(' ') +
+                say(team.language,
+                    QT_TRANSLATE_NOOP("Team", "First remove the worktrees of the merged work with "
+                                              "team_task_cleanup: %1."))
+                    .arg(left.join(QStringLiteral(", ")));
+    updates.append({.kind = QStringLiteral("goal_reached"),
+                    .text = text,
+                    .actionable = true,
+                    .actor = QStringLiteral("daemon")});
 }
 
 } // namespace faifocode::daemon::teams

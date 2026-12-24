@@ -77,6 +77,7 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
         member = team->member(owner);
         takeWorktree(*team, *task, *made.worktree);
     }
+    ensurePlaces(*team, *task);
     task->owner = owner;
     if (actor == "user" && !team->planningDocument)
         if (const auto* plan = team->lastMergedPlan())
@@ -159,6 +160,7 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
         member = team->member(owner);
         takeWorktree(*team, *task, *made.worktree);
     }
+    ensurePlaces(*team, *task);
     // The previous owner must not stay in a worktree that is someone else's now. Only a
     // conversation that stands in it has to leave, and the move is stored with the handover:
     // a conversation that cannot move during its turn leaves when the turn ends.

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser-run.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { defaultBrowserCacheDir, enginePreference, selectEngine } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
@@ -84,6 +84,8 @@ export class BrowserService {
     // { preference, cacheDir, allowDownload, probes }; defaults come from
     // FAIFOCODE_BROWSER_ENGINE, FAIFOCODE_BROWSER_CACHE and FAIFOCODE_BROWSER_DOWNLOAD.
     engine = {},
+    // How long the browser stays open for another session after the last one closed.
+    idleCloseMs = 15_000,
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
@@ -96,6 +98,11 @@ export class BrowserService {
     this.engine = null;
     this.launchOptions = {
       headless: true,
+      // The servers close the browser on these signals themselves. A second close from
+      // Playwright kills it, and a killed Chrome leaves its temporary folders behind.
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
       ...launchOptions,
       // WebRTC UDP would bypass the per-session origin proxy.
       args: [...(launchOptions.args ?? []), "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
@@ -109,6 +116,10 @@ export class BrowserService {
     this.sessions = new Map();
     // Sessions still starting count against LIMITS.maxSessions too.
     this.startingSessions = 0;
+    this.idleCloseMs = idleCloseMs;
+    this.idleTimer = null;
+    // Browsers that have not ended yet, each as a promise of its end.
+    this.runningBrowsers = new Set();
     this.snapshots = new Map();
     this.captures = new Map();
     this.diffs = new Map();
@@ -176,11 +187,18 @@ export class BrowserService {
     }
   }
 
+  async launch(options) {
+    const { browser, finished } = await launchBrowser(options);
+    this.runningBrowsers.add(finished);
+    finished.finally(() => this.runningBrowsers.delete(finished));
+    return browser;
+  }
+
   async launchEngine() {
     // Explicit launch options from an embedder win over engine selection.
     if (this.launchOptions.executablePath || this.launchOptions.channel) {
       this.engine = { name: this.launchOptions.channel ?? "custom", source: "launch-options", executablePath: null };
-      return chromium.launch(this.launchOptions);
+      return this.launch(this.launchOptions);
     }
     const engine = await selectEngine({
       ...this.engineOptions,
@@ -190,7 +208,7 @@ export class BrowserService {
     // Playwright gives every launch a temporary user data dir; never a personal profile.
     const options = engine.executablePath ? { ...this.launchOptions, executablePath: engine.executablePath } : this.launchOptions;
     try {
-      const browser = await chromium.launch(options);
+      const browser = await this.launch(options);
       this.engine = engine;
       return browser;
     } catch (error) {
@@ -226,6 +244,21 @@ export class BrowserService {
     return this.browserPromise;
   }
 
+  // Without a session the browser is closed after a short while; the next session starts another.
+  closeWhenIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    if (this.sessions.size + this.startingSessions > 0 || !this.browser) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      const browser = this.browser;
+      this.browser = null;
+      this.browserPromise = null;
+      browser?.close().catch(() => {});
+    }, this.idleCloseMs);
+    this.idleTimer.unref();
+  }
+
   async createSession(options = {}) {
     assertApi(
       this.sessions.size + this.startingSessions < LIMITS.maxSessions,
@@ -234,10 +267,12 @@ export class BrowserService {
       { limit: LIMITS.maxSessions },
     );
     this.startingSessions += 1;
+    clearTimeout(this.idleTimer);
     try {
       return await this.startSession(options);
     } finally {
       this.startingSessions -= 1;
+      this.closeWhenIdle();
     }
   }
 
@@ -1006,6 +1041,7 @@ export class BrowserService {
     await session.context?.close().catch(() => {});
     await session.proxy?.close().catch(() => {});
     await this.purgeSessionEvidence(sessionId);
+    this.closeWhenIdle();
     return { outcome: "closed", sessionId, blockedRequestCount: session.blockedRequestCount };
   }
 
@@ -1047,9 +1083,11 @@ export class BrowserService {
   async close() {
     await this.closeAllSessions();
     const browser = this.browser ?? (this.browserPromise ? await this.browserPromise.catch(() => null) : null);
+    clearTimeout(this.idleTimer);
     this.browser = null;
     this.browserPromise = null;
     await browser?.close().catch(() => {});
+    await Promise.all(this.runningBrowsers);
     if (!this.retainArtifacts) {
       // Remove only directories this service created, and only when empty.
       await fs.rmdir(path.join(this.artifactsDir, "comparisons")).catch(() => {});

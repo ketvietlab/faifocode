@@ -306,9 +306,17 @@ struct Task final {
     QString pullRequest;
     std::optional<risk::Decision> routingDecision;
     std::optional<TaskAcceptance> acceptance;
-    QJsonObject cleanupExecutionContext;
-    // Daemon-owned workflow state, first written with verified PR completion.
+    // ADR 0140: the worktree of verified merged work, from its merge until it is removed
+    // (TeamCoordinatorMergedCleanup.cpp).
     QJsonObject mergedWorktreeCleanup;
+    // ADR 0140: where its members worked (TeamWorkplaces.h), who said that is all of it and
+    // when, and the last number given to a place.
+    QJsonArray workplaces;
+    QJsonObject workplacesConfirmed;
+    int workplacesNumbered{0};
+    // By the id of a place on this computer: how the daemon recognizes it (TeamTaskPlaces.h) and
+    // the name it gets while it is deleted. `error` says why the task has no folder of its own.
+    QJsonObject workplaceRecords;
     // Structured findings of the last completed review; never a permission token.
     std::optional<review_policy::Record> reviewFindings;
     // T-90 (ADR 0123): the repository and integration branch the task works in when they are

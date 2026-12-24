@@ -197,11 +197,7 @@ for line in sys.stdin:
 )PY"
                                              R"PY(    elif method == 'session/set_mode':
         log('set_mode:' + str(params.get('modeId')))
-        if params.get('modeId') == 'ask' and os.environ.get('FAIFOCODE_FAKE_CURSOR_REJECT_ASK'):
-            emit({'jsonrpc': '2.0', 'id': message_id, 'error': {
-                'code': -32000, 'message': 'Read-only mode refused'}})
-        else:
-            emit({'jsonrpc': '2.0', 'id': message_id, 'result': {}})
+        emit({'jsonrpc': '2.0', 'id': message_id, 'result': {}})
     elif method == 'session/set_config_option':
         log('set_config_option:' + str(params.get('configId')) + '=' + str(params.get('value')))
         if params.get('configId') == 'model' and params.get('value'):
