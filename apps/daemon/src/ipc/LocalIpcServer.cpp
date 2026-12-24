@@ -47,9 +47,9 @@ QString lockPathFor(const QString& serverName) {
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
 // sent. The answer to one request is at most a frame, so it always fits under
-// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Atlas bundle
-// reads are answered later, several at a time and each up to a frame: those answers wait for the
-// same mark (sendWhenRead).
+// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Git commands
+// and Atlas bundle reads are answered later, several at a time and each up to a frame: those
+// answers wait for the same mark (sendWhenRead).
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
 // Each is at most a frame, so a client that stopped reading holds up to 32 MiB here. A window has
 // 16 calls under way; the rest is for those it gave up on, which are answered all the same.
@@ -512,8 +512,9 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
-        const auto answer = OwnerAtlasBundles::handles(type) ? &LocalIpcServer::sendWhenRead
-                                                             : &LocalIpcServer::send;
+        const bool canBeLarge =
+            type.startsWith(QStringLiteral("git.")) || OwnerAtlasBundles::handles(type);
+        const auto answer = canBeLarge ? &LocalIpcServer::sendWhenRead : &LocalIpcServer::send;
         host_->handleCommandDeferred(
             request, it->clientId,
             [server = QPointer<LocalIpcServer>(this), guardedSocket, request,

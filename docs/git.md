@@ -191,6 +191,12 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   lets the running ones finish. The outcome of a command that was running when the
   connection closed is unknown to the client, which asks the user to check.
 
+- **Large answers.** Several diffs can be ready before a window on a slow link has read
+  the first. The daemon keeps a finished answer back until the window has read enough,
+  as it does for Atlas (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of
+  taking it for a client that stopped reading. At most 32 answers, Git and Atlas
+  together, are kept for one connection; one more closes it.
+
 When the status after a change made in Source Control cannot be read, on this
 computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No
 try starts once a minute has passed since the change. A refresh for another reason,
