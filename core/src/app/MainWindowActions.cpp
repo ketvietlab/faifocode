@@ -378,7 +378,7 @@ void MainWindow::createActions() {
     addEditorAction(goMenu, QStringLiteral("&Clear Bookmarks"), {},
                     [](EditorWidget& editor) { editor.clearBookmarks(); });
 
-    gitMenu_ = menuBar()->addMenu(QStringLiteral("&Git"));
+    gitMenu_ = menuBar()->addMenu(QStringLiteral("Gi&t"));
     sourceControlAction_ = gitMenu_->addAction(QStringLiteral("Source Control"));
     sourceControlAction_->setCheckable(true);
     sourceControlAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+G")));
