@@ -87,6 +87,7 @@ class GitChangesPanel;
 class GitService;
 class MarkdownPreviewPane;
 class TerminalPanel;
+class MachineTerminals;
 namespace terminal_attachment {
 struct Content;
 }
@@ -397,11 +398,16 @@ class MainWindow final : public QMainWindow {
     TerminalPanel* ensureTerminal();
     void applyTerminalTypography(TerminalPanel* terminal);
     QTabWidget* ensureAgentDetailTabs();
-    TerminalPanel* openAgentTerminalTab();
+    // In a machine window, `terminalId` names a shell already running there.
+    TerminalPanel* openAgentTerminalTab(const QString& directory = {},
+                                        const QString& terminalId = {});
+    void showTerminalPanel();
     // MainWindowTerminalSend.cpp: Send to Agent in the menus of a terminal.
     void offerTerminalText(TerminalPanel* terminal);
     void pickConversationForTerminalText(const terminal_attachment::Content& content);
     void attachTerminalText(const QString& number, const terminal_attachment::Content& content);
+    // A machine window whose connection is not up. Never true for This Mac.
+    [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
@@ -655,6 +661,12 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
     void withMachineWorktree(const QString& path, const QString& repository,
                              std::function<void(const QString& path)> then);
+    // MainWindowMachineTerminal.cpp: the terminal through the machine's daemon.
+    void setupMachineTerminal();
+    [[nodiscard]] bool machineTerminalOpens();
+    // In a tab of its own. With a `terminalId` it shows that shell, otherwise a new one.
+    void openMachineTerminal(const QString& directory, const QString& terminalId = {});
+    MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.

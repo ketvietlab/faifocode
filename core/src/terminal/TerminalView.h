@@ -94,9 +94,12 @@ class TerminalView final : public QAbstractScrollArea {
     // Puts the command at the prompt, where the user can read it and press Return. Several lines
     // go through the paste question unless the shell takes them as one paste.
     void rerunCommand(quint64 id);
-    // Not while a command runs, and only when the shell itself named the command.
+    // Only when the shell itself named the command, and not while a command runs or the terminal
+    // takes no input (TerminalSession::takesInput).
     [[nodiscard]] bool canRerunCommand(const TerminalCommand& command) const;
     [[nodiscard]] bool commandIsRunning() const;
+    // Whether the shell of another machine is out of reach, or what it printed meanwhile is read.
+    [[nodiscard]] bool awaitsConnection() const;
     // What the host adds to the menu of a command.
     void setCommandActions(const QList<TerminalCommandAction>& actions);
     [[nodiscard]] const QList<TerminalCommandAction>& commandActions() const noexcept {
@@ -175,7 +178,8 @@ class TerminalView final : public QAbstractScrollArea {
     [[nodiscard]] QFont noteFont() const;
     // Where a note can go after the text of a row, up to the right margin.
     [[nodiscard]] QRectF spaceAfterText(int absoluteRow) const;
-    // The duration at the end of the prompt's row; empty when the text leaves no room.
+    // The duration at the end of the prompt's row; empty when it is not known or the text leaves no
+    // room.
     [[nodiscard]] QRectF commandLabelRect(const TerminalCommand& command) const;
     [[nodiscard]] QString commandToolTip(const QPoint& position) const;
     [[nodiscard]] bool promptIsFree() const;

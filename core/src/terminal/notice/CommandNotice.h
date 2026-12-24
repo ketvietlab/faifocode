@@ -58,6 +58,7 @@ struct CommandNotice final {
     QString result;  // "Exit code 2 after 1 min 12 s"
 };
 
+// How long it ran; 0 when that is not known, such as for a command that ended unseen.
 [[nodiscard]] qint64 commandMilliseconds(const TerminalCommand& command);
 [[nodiscard]] CommandNotice commandNotice(const TerminalCommand& command);
 

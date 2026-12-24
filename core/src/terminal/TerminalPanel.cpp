@@ -12,9 +12,11 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <utility>
 namespace faifocode {
-TerminalPanel::TerminalPanel(QWidget* parent)
-    : QWidget(parent), tabs_(new QTabWidget(this)), palette_(currentThemePalette()) {
+TerminalPanel::TerminalPanel(QWidget* parent, BackendFactory backends)
+    : QWidget(parent), backends_(std::move(backends)), tabs_(new QTabWidget(this)),
+      palette_(currentThemePalette()) {
     setProperty("kvRole", QStringLiteral("terminalPanel"));
     setMinimumHeight(120);
     tabs_->setObjectName(QStringLiteral("terminalPanelTabs"));
@@ -60,6 +62,8 @@ TerminalPanel::TerminalPanel(QWidget* parent)
     connect(hide, &QAbstractButton::clicked, this, &TerminalPanel::closeRequested);
     connect(tabs_, &QTabWidget::tabCloseRequested, this, [this](int index) {
         auto* tab = tabs_->widget(index);
+        if (auto* terminal = qobject_cast<TerminalTab*>(tab))
+            terminal->stop();
         tabs_->removeTab(index);
         delete tab;
         if (!tabs_->count()) {
@@ -76,8 +80,10 @@ TerminalPanel::TerminalPanel(QWidget* parent)
 TerminalTab* TerminalPanel::currentTab() const {
     return qobject_cast<TerminalTab*>(tabs_->currentWidget());
 }
-void TerminalPanel::addTab(bool startSession) {
-    auto* tab = new TerminalTab(workingDirectory_, {}, tabs_);
+void TerminalPanel::addTab(bool startSession, std::unique_ptr<PtyBackend> backend) {
+    if (!backend && backends_)
+        backend = backends_();
+    auto* tab = new TerminalTab(workingDirectory_, {}, tabs_, std::move(backend));
     if (scheme_)
         tab->applyColorScheme(*scheme_);
     else
@@ -107,6 +113,22 @@ void TerminalPanel::start(const QString& path) {
         tabs_->setTabToolTip(tabs_->currentIndex(), tab->workingDirectory());
         tab->start();
     }
+}
+void TerminalPanel::open(const QString& path, std::unique_ptr<PtyBackend> backend) {
+    // A tab keeps the backend it was made with, so an unused first tab is replaced.
+    TerminalTab* const unused = currentTab();
+    const QString previous = std::exchange(workingDirectory_, path);
+    addTab(true, std::move(backend));
+    if (unused != nullptr && !unused->hasStarted()) {
+        tabs_->removeTab(tabs_->indexOf(unused));
+        delete unused;
+    } else if (!previous.isEmpty())
+        workingDirectory_ = previous;
+}
+void TerminalPanel::stop() {
+    for (int i = 0; i < tabs_->count(); ++i)
+        if (auto* tab = qobject_cast<TerminalTab*>(tabs_->widget(i)))
+            tab->stop();
 }
 void TerminalPanel::typeText(const QString& text) {
     if (auto* tab = currentTab())

@@ -133,12 +133,12 @@ never hidden, and it never reads This Mac.
    - **Worktrees.** Only the machine's daemon removes them, and only those of
      done tasks. This Mac's `git` is never run on a machine's path, so the option
      to discard changes is not offered there.
-5. **Terminal (later).** A pseudo-terminal on the host needs its own daemon
-   operations and decision. Until then the Terminal is disabled in a machine
-   window.
+5. **Terminal.** A pseudo-terminal on the host has its own daemon operations
+   (`pty/1`). On a daemon without them the window says to update FaifoEngine and
+   never opens a shell of This Mac instead.
    Decided in [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md).
 
-5. **Schedules and Pull requests.**
+6. **Schedules and Pull requests.**
    - **Daemon client.** `MainWindow::windowDaemon()` is the one place that picks
      the daemon: the machine's in a machine window, This Mac's elsewhere. It is
      null when the machine's client is gone, never This Mac's instead.

@@ -44,6 +44,19 @@ target_include_directories(faifocode_remote PUBLIC
 )
 faifocode_enable_warnings(faifocode_remote)
 
+# The terminals of a Linux machine, as a backend of the shared terminal. Apart from
+# faifocode_remote, which the daemon links without the terminal, and only with the desktop: a
+# headless build has no terminal.
+if(FAIFOCODE_BUILD_DESKTOP)
+    add_library(faifocode_remote_terminal STATIC
+        src/terminal/DaemonPtyBackend.cpp
+        src/terminal/DaemonPtyBackend.h
+    )
+    target_link_libraries(faifocode_remote_terminal PUBLIC
+        faifocode_remote FaifoCodeCM::terminal_core)
+    faifocode_enable_warnings(faifocode_remote_terminal)
+endif()
+
 # T-56: a team's language, and the team texts in each translated language. Shared by the
 # daemon, which writes a team's Updates and decisions, and the desktop team page.
 add_library(faifocode_team_language STATIC

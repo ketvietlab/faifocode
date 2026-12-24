@@ -57,6 +57,9 @@ class DaemonClient final : public QObject {
     [[nodiscard]] static QString identityRejectedReason();
     // Set before connecting; only transcript-aware Desktop opts into summary-only events.
     void setActivityGroupsEnabled(bool enabled) { activityGroupsEnabled_ = enabled; }
+    // Terminal calls (`pty.*`) are sent at once, beside the limit on other calls: a key must not
+    // wait behind slow Git requests. Without a connection they fail instead of waiting, and
+    // they are never sent again; only `pty.close` waits for the next connection.
     void call(const QString& type, const QJsonObject& payload, const QString& sessionId,
               qint64 generation, ResponseCallback callback, const QString& messageId = {});
     // Whether a call with `payload` fits one frame. A larger one ends the connection.
@@ -79,6 +82,8 @@ class DaemonClient final : public QObject {
     // A daemon push that is not a session event: `tags.changed` (#429) and
     // `runner.pairing.changed` ({ticket_id, state}).
     void noticeReceived(const QString& type, const QJsonObject& payload);
+    // Output and the end of a terminal this connection is attached to (`pty.*`).
+    void terminalEventReceived(const QString& type, const QJsonObject& payload);
     void disconnected(const QString& reason);
     // The hello named `presented` instead of the trusted fingerprint (empty: it named none).
     void hostIdentityRejected(const QString& presented);
@@ -139,6 +144,7 @@ class DaemonClient final : public QObject {
     QByteArray buffer_;
     quint32 expectedSize_{0};
     QHash<QString, QueuedCall> pending_;
+    QHash<QString, QueuedCall> pendingTerminal_;
     QList<QueuedCall> queued_;
     QString socketPath_;
     QString tokenPath_;

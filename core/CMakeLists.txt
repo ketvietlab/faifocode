@@ -206,6 +206,8 @@ target_include_directories(faifocode_workspace PUBLIC
 faifocode_enable_warnings(faifocode_workspace)
 add_library(FaifoCodeCM::workspace ALIAS faifocode_workspace)
 
+include(cmake/ShellIntegration.cmake)
+
 add_library(faifocode_terminal_core STATIC
     src/terminal/PasteGuard.cpp
     src/terminal/PasteGuard.h
@@ -214,8 +216,6 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
-    src/terminal/ShellIntegration.cpp
-    src/terminal/ShellIntegration.h
     src/terminal/TerminalCommandBlock.cpp
     src/terminal/TerminalCommandBlock.h
     src/terminal/TerminalCommandLog.cpp
@@ -237,6 +237,7 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSessionHistory.cpp
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalSessionReplay.cpp
     src/terminal/TerminalSessionText.cpp
     src/terminal/TerminalText.h
     src/terminal/notice/CommandNotice.cpp
@@ -246,21 +247,13 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalTitle.cpp
     src/terminal/TerminalTitle.h
 )
-qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
-    PREFIX "/shell-integration"
-    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/shell-integration"
-    FILES
-        resources/shell-integration/bash/faifocode.bash
-        resources/shell-integration/fish/faifocode.fish
-        resources/shell-integration/zsh/.zshenv
-        resources/shell-integration/zsh/faifocode.zsh
-)
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
 else()
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendPosix.cpp)
 endif()
-target_link_libraries(faifocode_terminal_core PUBLIC Qt6::Core faifocode_vterm)
+target_link_libraries(faifocode_terminal_core PUBLIC
+    Qt6::Core faifocode_shell_integration faifocode_vterm)
 if(UNIX AND NOT APPLE)
     target_link_libraries(faifocode_terminal_core PRIVATE util)
 endif()
@@ -279,6 +272,8 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
     src/terminal/PasteSettingsForm.h
+    src/terminal/TerminalNotice.cpp
+    src/terminal/TerminalNotice.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -1105,6 +1100,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
+
+    add_executable(faifocode_terminal_backend_tests tests/TerminalBackendTest.cpp)
+    target_link_libraries(faifocode_terminal_backend_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_backend_tests)
+    faifocode_cm_add_test(faifocode_terminal_backend_tests faifocode_terminal_backend_tests)
+    set_tests_properties(faifocode_terminal_backend_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_command_notice_tests tests/CommandNoticeTest.cpp)
     target_link_libraries(faifocode_command_notice_tests

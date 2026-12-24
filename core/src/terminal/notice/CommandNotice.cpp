@@ -87,9 +87,7 @@ void CommandNoticeStore::reload() {
 }
 
 qint64 commandMilliseconds(const TerminalCommand& command) {
-    if (!command.startedAt.isValid() || !command.finishedAt.isValid())
-        return 0;
-    return std::max<qint64>(0, command.startedAt.msecsTo(command.finishedAt));
+    return std::max<qint64>(0, command.milliseconds());
 }
 
 CommandNotice commandNotice(const TerminalCommand& command) {

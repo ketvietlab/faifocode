@@ -38,7 +38,8 @@ class LocalIpcServer final : public QObject {
     [[nodiscard]] QString fullServerName() const;
     void close();
     void setClaudeCredentials(ClaudeCredentials* credentials) { credentials_ = credentials; }
-    // The machine's terminals (pty.*, advertised as pty/1); unset, this daemon has none.
+    // The machine's terminals (pty.*, advertised as pty/1 and pty.close_checked/1); unset, this
+    // daemon has none.
     void setTerminals(terminal::TerminalHost* terminals);
     // Answers daemon.hello's host_key_fingerprint (ADR 0119 "Machine identity"); unset, the hello
     // carries none and an SSH client cannot name the machine.
