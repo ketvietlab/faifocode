@@ -446,28 +446,43 @@ void TerminalLinksTest::refusesNetworkPathsWithoutLooking() {
 
 void TerminalLinksTest::opensOnlyTheRealName_data() {
     QTest::addColumn<QString>("name");
-    QTest::addColumn<QString>("onWindows"); // The link that is left there for this output.
-    QTest::newRow("full stop") << QStringLiteral("odd.") << QStringLiteral("odd");
-    QTest::newRow("full stops") << QStringLiteral("odd...") << QString();
-    QTest::newRow("space") << QStringLiteral("odd ") << QStringLiteral("odd");
-    QTest::newRow("full stop in a folder")
-        << QStringLiteral("src/odd.") << QStringLiteral("src/odd");
-    QTest::newRow("folder with a full stop") << QStringLiteral("odd folder./odd") << QString();
+    QTest::addColumn<QString>("onWindows"); // The file that Windows finds for this name.
+    QTest::addColumn<bool>("isLink");       // Whether output with the name links to that file.
+    const auto row = [](const char* title, const char* name, const char* onWindows,
+                        const bool isLink) {
+        QTest::newRow(title) << QString::fromLatin1(name) << QString::fromLatin1(onWindows)
+                             << isLink;
+    };
+    row("full stop", "odd.", "odd", true);
+    row("full stops", "odd...", "odd", false);
+    row("space", "odd ", "odd", true);
+    row("full stop in a folder", "src/odd.", "src/odd", true);
+    row("folder with a full stop", "odd folder./odd", "odd folder/odd", false);
 }
 
 // Windows drops full stops and spaces at the end of a name, so it finds "odd" for "odd.".
 // Elsewhere these are names like any other.
 void TerminalLinksTest::opensOnlyTheRealName() {
     QFETCH(QString, name);
+#ifdef Q_OS_WIN
     QFETCH(QString, onWindows);
+    QFETCH(bool, isLink);
+    const QString real = onWindows;
+    const QString link = isLink ? real : QString();
+#else
+    const QString real = name;
+    // A name in the output never ends in a space.
+    const QString link = name.endsWith(QLatin1Char(' ')) ? QString() : name;
+#endif
     QTemporaryDir directory;
     const QString root = QFileInfo(directory.path()).canonicalFilePath();
     const QString file = root + QLatin1Char('/') + name;
-    QVERIFY(QDir().mkpath(QFileInfo(file).path()));
-    QFile created(file);
+    const QString realFile = root + QLatin1Char('/') + real;
+    QVERIFY(QDir().mkpath(QFileInfo(realFile).path()));
+    QFile created(realFile);
     QVERIFY(created.open(QIODevice::WriteOnly));
     created.close();
-    QVERIFY(QFileInfo(file).isFile());
+    QVERIFY(decideTerminalPath(real, {root, {}}).opens());
 
     const TerminalLinkPlace place{root, {}};
     const QString url = QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded());
@@ -485,12 +500,6 @@ void TerminalLinksTest::opensOnlyTheRealName() {
     TerminalSession session;
     session.feedOutput(inDirectory(root) + name.toUtf8());
     const auto found = findTerminalLink(session, 0, 0);
-#ifdef Q_OS_WIN
-    const QString link = onWindows;
-#else
-    // A name in the output never ends in a space.
-    const QString link = name.endsWith(QLatin1Char(' ')) ? QString() : name;
-#endif
     QCOMPARE(found.has_value(), !link.isEmpty());
     if (found) {
         QCOMPARE(found->text, link);
