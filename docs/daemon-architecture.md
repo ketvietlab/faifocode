@@ -1631,6 +1631,22 @@ Upgrade continues to require a strictly newer `replacement_version`. An older
 daemon that lacks the stop operation refuses safely; the installer never sends
 a fake future version or kills an existing daemon as an uninstall fallback.
 
+### Holding for a Store update (ADR 2026-12-08)
+
+Owner-local commands, used while Windows replaces the package:
+
+- `daemon.stop_for_update` answers `daemon_busy`, with what runs in `error_message`, while an
+  agent turn, a background job or task, a team check, a terminal or a paired device's session is
+  open, and `update_in_progress` while another connection holds. Otherwise, unless `probe` is
+  set, it holds: from then on the engine starts no work, delivers no queued agent message or job
+  wake, fires no scheduled run, refuses commands of remote clients with `daemon_restarting` and
+  stops polling the hosted service for commands. Reads still answer.
+- `daemon.release_update_hold` resumes; so does the holding connection closing.
+- `daemon.finish_update` quits the held engine. Both answer `not_held` to any other connection.
+
+In the Store package an engine with no client connected also does this by itself
+(`service/StoreUpdateIdle`), through the same gate.
+
 ## Scheduled runs (ADR 0126)
 
 The daemon owns schedules that send a prompt at a time or on a recurrence, including

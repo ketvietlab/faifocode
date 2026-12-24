@@ -31,9 +31,47 @@ cost we do not have yet. The FaifoCode product is registered in the Microsoft St
 
 ## Consequences
 
-- The ZIP remains for machines without the Store; its signing requirement is unchanged.
+- The ZIP is not published: without a signing certificate Windows ships through the Store only
+  (decided 2026-12-24). The `package` target still builds it for testing.
 - Each Store submission needs a new project version (the fourth part stays `0`).
 - The package carries the logos at every Windows scale and at the taskbar's target sizes, with
   a `resources.pri` (added 2026-12-23).
-- FaifoCode has no updater of its own on Windows: Settings → Updates of the Store package opens
-  the Store's updates page, and that of the ZIP says to replace it by hand (added 2026-12-23).
+- FaifoCode downloads, signs and installs nothing itself on Windows. The Store package checks,
+  downloads and installs through the Store's own API (below); the ZIP says to replace it by
+  hand.
+
+## Updates without cutting agents off (added 2026-12-24)
+
+Windows cannot replace a package while one of its processes runs: it closes them, and an agent's
+turn, a background job or a terminal would end with them. FaifoEngine keeps running with no
+window, so an install could also never happen.
+
+1. **The manifest defers.** `uap17:UpdateWhileInUse` is `defer`: from Windows 11 24H2 an update
+   waits while a process of the package runs. Earlier Windows ignores it and closes them.
+2. **FaifoCode picks the time.** The Store package reports a new version in the sidebar and in
+   Settings → Updates, downloads it in the background when the user allows it, and installs on
+   "Restart now". While an agent turn, a background job, a terminal or a paired device's session
+   runs, or another FaifoCode window is open, it says what it waits for and installs nothing.
+3. **The engine holds before an install.** `daemon.stop_for_update` looks and holds in one step:
+   a held engine starts no turn, job or scheduled run, delivers no queued message, takes no
+   command from a phone or paired device and stops asking the hosted service for work. A failed
+   install releases the hold, and so does losing the connection that asked for it.
+4. **A helper reopens.** A hidden `powershell.exe` from `System32`, started outside the package
+   and given only validated values on its command line, waits for the process to exit and for
+   the new version, then opens FaifoCode (or runs `faifoctl daemon start`). Nothing is installed
+   before the helper says it watches.
+5. **An engine with no window steps aside** once a downloaded version is waiting and it has been
+   quiet for five minutes: no client of this computer's owner, nothing running or queued, no
+   scheduled run within five minutes and no remote request within five. It tries once a day.
+6. **One failure message.** The Store reports only that an install did not complete, so every
+   failure, including `0x80073D02` (a process still runs), keeps FaifoCode and the engine
+   running and offers the Store's page. It is not retried on its own.
+
+Measured with a sideloaded test package on Windows Server 2022, Server 2025 and Windows 11 24H2:
+the deferral, the closing of processes, the deferred registration and that the helper survives
+and reopens. **Not tested: the real Store path** (`StoreContext` answering, a download and an
+install of a published update), which needs a published package.
+
+Limits: before Windows 11 24H2 an update the Store starts by itself (not one FaifoCode asks for)
+still closes a running FaifoCode. The app, not the helper, asks before closing documents, so
+such an update closes unsaved ones.

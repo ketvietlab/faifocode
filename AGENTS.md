@@ -106,6 +106,8 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
 - `modules/remote`: daemon IPC client, relay (Control v2) client, and the
   `faifocode_control_crypto` keys/credentials/sign-in target the daemon also links.
 - `modules/computer`: computer use settings and provider MCP launch.
+- `modules/store`: Microsoft Store updates of the Windows package (ADR 2026-12-08): the Store
+  API, the relaunch helper and the choices the desktop and the daemon share; Qt Core only.
 - `modules/runner`: runner job support; `src/snapshot` creates, packs and applies worktree
   snapshots with the system git; `src/pairing` holds the pairing token, fingerprints,
   confirmation code, signed payloads and pin records shared by the daemon and the runner;

@@ -144,7 +144,12 @@ Turning production mode off in an existing production build does not reset its
 cached control URL. Never repurpose that directory for staging/QA; verify the
 resulting daemon's `--build-info` against the intended deployment before use.
 
-Windows packages are a ZIP built by `cmake --build --preset daemon-release --target package`
+Windows reaches users through the [Microsoft Store](#microsoft-store-submission) only (decided
+2026-12-24): there is no signing certificate, and no Windows ZIP is published. The package checks,
+downloads and installs its updates from inside FaifoCode
+([ADR](decisions/2026-12-08-windows-store-msix.md)).
+
+For testing, a ZIP is built by `cmake --build --preset daemon-release --target package`
 (`release` for the desktop), checked with `packaging/windows/VerifyStagedTree.cmake` after
 unzipping; see [development](development.md#windows-package). They are unsigned: until
 Authenticode signing exists, sign every `.exe` and `.dll` under `bin\` before the ZIP is
@@ -207,6 +212,20 @@ The item looks for process-launch calls and for names such as `cmd`, `powershell
 starting shells, Git and agent CLIs is what the terminal and the agents do. The consequence is
 that those features are not expected to work on Windows in S mode, which blocks such programs.
 A failure of any other item needs its own review before an upload.
+
+After the first published update, try on a real Store install what a sideloaded package cannot
+show (ADR 2026-12-08), on Windows 11 24H2 or later and on an earlier Windows:
+
+- Settings → Updates finds the new version and downloads it.
+- "Restart now" with nothing running installs and reopens FaifoCode.
+- With an agent turn running it says what it waits for, and the turn finishes.
+- With every window closed and the engine idle, the engine installs and starts again, and a
+  phone reaches it afterwards.
+- With the Store's automatic updates on, note what the Store does to a running FaifoCode.
+- With the app closed, a failed or refused install leaves a message and a working engine.
+
+Also compare the Certification Kit's report with the previous submission's: the update helper
+adds a `powershell.exe` launch to the blocked-executables item.
 
 In Partner Center:
 
