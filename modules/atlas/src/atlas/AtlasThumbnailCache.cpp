@@ -1,13 +1,34 @@
 #include "atlas/AtlasThumbnailCache.h"
 #include "FaifoTokens.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
+#include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QImageReader>
 #include <QPainter>
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace faifocode {
+namespace {
+
+// Of a machine's screens only formats that hold their own pixels are drawn: an SVG can name other
+// images, and those would be read from this disk.
+QImage machineImage(const QString& path) {
+    static const QList<QByteArray> formats{"png", "jpeg", "jpg", "webp", "gif", "bmp"};
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly))
+        return {};
+    // The format is that of the bytes that are drawn, whatever takes the file's place meanwhile.
+    QByteArray bytes = file.readAll();
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer);
+    return formats.contains(reader.format()) ? reader.read() : QImage{};
+}
+
+} // namespace
 
 AtlasThumbnailCache::AtlasThumbnailCache(QObject* parent) : QObject(parent) {
     pool_.setMaxThreadCount(2);
@@ -30,7 +51,7 @@ QString AtlasThumbnailCache::cacheKey(const AtlasDescriptor& atlas) {
         .arg(screenModified);
 }
 
-QImage AtlasThumbnailCache::request(const AtlasDescriptor& atlas) {
+QImage AtlasThumbnailCache::request(const AtlasDescriptor& atlas, const Origin origin) {
     const QString key = cacheKey(atlas);
     if (auto* cached = cache_.object(key))
         return *cached;
@@ -48,7 +69,8 @@ QImage AtlasThumbnailCache::request(const AtlasDescriptor& atlas) {
         insert(key, image);
         emit thumbnailReady(key, image);
     });
-    watcher->setFuture(QtConcurrent::run(&pool_, [atlas] { return render(atlas); }));
+    watcher->setFuture(
+        QtConcurrent::run(&pool_, [atlas, origin] { return render(atlas, origin); }));
     return {};
 }
 
@@ -66,11 +88,12 @@ void AtlasThumbnailCache::insert(const QString& key, const QImage& image) {
             cachedBytes_ += int(value->sizeInBytes());
 }
 
-QImage AtlasThumbnailCache::render(const AtlasDescriptor& atlas) {
+QImage AtlasThumbnailCache::render(const AtlasDescriptor& atlas, const Origin origin) {
     constexpr int width = 440;
     constexpr int height = 240;
     if (!atlas.screens.isEmpty()) {
-        const QImage source(atlas.screens.first().localPath);
+        const auto& path = atlas.screens.first().localPath;
+        const QImage source = origin == Origin::Machine ? machineImage(path) : QImage(path);
         if (!source.isNull())
             return source
                 .scaled(width, height, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation)

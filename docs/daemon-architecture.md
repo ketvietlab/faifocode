@@ -970,6 +970,32 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
   dropped (`search_expired`).
 
+### Atlas bundles of a machine
+
+A machine window lists and copies `*.ketatlas` bundles with three requests, advertised as
+`fs.bundles/1` (`OwnerAtlasBundles`, apps/daemon/src/workspace; see the
+[decision](decisions/2026-12-22-linux-machine-atlas.md)). Like the other `fs.*` they are for
+the local socket only. They read; nothing is written, installed or started on the host, and
+`atlas.*` stays what a paired phone uses.
+
+| Request | Payload | Reply |
+| --- | --- | --- |
+| `fs.find_bundles` | `path`, a registered worktree; optional `manifest`, the absolute path of one `atlas.json` in it, to describe only that bundle | `bundles`: `path`, `title`, `description`, `screens`, `flow_count`, `flows`, `size`, `modified`; `truncated` |
+| `fs.list_bundle` | `path`, the bundle's folder | `files`: `name`, `size`, `sha256`; `empty_folders`, those without a listed file; `size`; `left_out`: `links`, `hidden`, `other` |
+| `fs.read_bundle` | `path`, `files`: `name`, `size`, `sha256` as listed | `contents`, base64, in the order asked for |
+
+- **Scope.** The folder must lie in a registered worktree (`outside_workspace`) and not be a
+  link itself (`linked`). Files are opened folder by folder without following a link, as in
+  "Opening and saving" above. Links, dotfiles, pipes and names that are not UTF-8 are left
+  out of the listing and counted.
+- **One state.** `fs.read_bundle` answers only when every file still has its listed digest
+  (`conflict` otherwise). A larger file comes through `fs.read_part`; the window compares the
+  whole of it with the listing.
+- **Limits.** 4,000 files, 64 MiB for a bundle and 16 MiB for a file, checked before anything
+  is hashed (`too_large`); 20,000 entries and 32 folders deep; 448 KiB of names in a listing
+  and 768 KiB of found bundles, so that a reply fits its frame; 64 files and 512 KiB for one
+  `fs.read_bundle`.
+
 ### Terminals of a Linux machine
 
 The daemon of a Linux host runs shells for a machine window

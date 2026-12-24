@@ -5,6 +5,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <memory>
+
 class QListWidget;
 class QLineEdit;
 class QLabel;
@@ -14,7 +16,13 @@ class QAbstractButton;
 class QStackedWidget;
 class QWebView;
 
+namespace faifo {
+class Banner;
+}
+
 namespace faifocode {
+class MachineAtlasCopy;
+
 class AtlasTab final : public QWidget {
     Q_OBJECT
   public:
@@ -22,6 +30,10 @@ class AtlasTab final : public QWidget {
     ~AtlasTab() override;
     QString atlasPath() const { return atlas_.path; }
     QString atlasId() const { return atlas_.path.isEmpty() ? QString{} : atlas_.atlasId(); }
+    // The folder the preview shows: the bundle's, or that of its copy for one on a machine.
+    QString servedDirectory() const;
+    // Off when the owner reloads the preview itself; otherwise a machine's Atlas reloads here.
+    void setReloadsCopy(bool reloads) { reloadsCopy_ = reloads; }
     QString preferredFlowId() const { return preferredFlowId_; }
     bool isDeferred() const { return deferred_; }
     void openAtlas(const AtlasDescriptor& atlas);
@@ -45,6 +57,12 @@ class AtlasTab final : public QWidget {
   private:
     void populate();
     void launch();
+    void retry();
+    void useCopyOf(const AtlasDescriptor& atlas);
+    void copyChanged();
+    void showCopyProgress();
+    void updateCopyNotice();
+    void updateMachineLibrary(bool hasAtlases);
     void installKetAtlas();
     void handleIndexChanged();
     void ensureVisibleThumbnails();
@@ -66,6 +84,8 @@ class AtlasTab final : public QWidget {
     QLabel* status_;
     QLabel* installCommand_;
     QLabel* lastValidNotice_;
+    faifo::Banner* copyNotice_;
+    QAbstractButton* refreshLibrary_{nullptr};
     QAbstractButton* retry_;
     QAbstractButton* locate_;
     QAbstractButton* install_;
@@ -83,6 +103,11 @@ class AtlasTab final : public QWidget {
     QTimer flowProbe_;
     QTimer missingBundle_;
     QString preferredFlowId_;
+    // Set while the Atlas shown is on a machine; the viewer serves this copy.
+    std::shared_ptr<MachineAtlasCopy> copy_;
+    QTimer copyReload_;
+    bool waitingForCopy_{false};
+    bool reloadsCopy_{true};
     bool deferred_{false};
     bool active_{true};
     bool applyingStyle_{false};
