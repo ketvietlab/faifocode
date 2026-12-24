@@ -265,7 +265,9 @@ void TerminalTextColorsTest::hiddenTextStaysHidden() {
                                 "\x1b[30;40mM\x1b[0m \x1b[7;97;107mM\x1b[0m \x1b[90mM");
     for (const int column : {0, 2, 4, 6, 8}) {
         const Painted painted = terminal.colorsAt(0, column);
-        QVERIFY2(painted.text == painted.fill, qPrintable(QStringLiteral("column %1").arg(column)));
+        // Smoothing the edges of a letter may round its own color by one step.
+        QVERIFY2(distance(painted.text, painted.fill) <= 3,
+                 qPrintable(described(QStringLiteral("column %1").arg(column), painted, white)));
     }
     const Painted accident = terminal.colorsAt(0, 10);
     QVERIFY(contrast(accident.text, accident.fill) >= 4.5);
