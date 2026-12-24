@@ -1388,7 +1388,9 @@ If anything is added after the preview, the `plan` changes and the daemon refuse
 without `teams/1` removes repositories as before. The ids stay on the local protocol: paired devices cannot preview or remove
 a repository. A removal confirmed without a connection waits for it with the same `plan`,
 so the daemon refuses it when it would take other teams, conversations or worktrees by
-then. New turns in a conversation that was already in the plan do not change it.
+then. New turns in a conversation that was already in the plan do not change it. The `plan`
+also covers the version of the rules that decide what is deleted, so one made by a daemon
+with other rules is refused.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git

@@ -17,6 +17,10 @@
 namespace faifocode::daemon {
 namespace {
 
+// Part of every plan. Raise it when what a removal deletes (conversations, teams or worktrees) is
+// decided differently, so a plan confirmed under other rules is refused.
+constexpr int removalRulesVersion = 2;
+
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
@@ -281,8 +285,8 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QJsonArray teamIdentities;
     for (const auto id : teamIds)
         teamIdentities.append(QString::number(id));
-    const QJsonArray identity{repository, conversationIdentities, teamIdentities,
-                              checkoutIdentities, toKeep};
+    const QJsonArray identity{removalRulesVersion, repository,         conversationIdentities,
+                              teamIdentities,      checkoutIdentities, toKeep};
     const auto token = QString::fromLatin1(
         QCryptographicHash::hash(QJsonDocument(identity).toJson(QJsonDocument::Compact),
                                  QCryptographicHash::Sha256)

@@ -10,6 +10,7 @@
 #include "service/DaemonService.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -890,6 +891,54 @@ class HeadlessDaemonTest final : public QObject {
         const auto changed = repositoryCommand(host, previewRequest);
         QCOMPARE(changed.value("team_count").toInt(), 1);
         QCOMPARE(changed.value("team_ids").toArray(), QJsonArray{ids.at(1)});
+    }
+
+    // A confirmed removal can wait for a reconnection and reach a daemon of another version, whose
+    // rules delete other conversations. Without teams both would otherwise make the same plan.
+    void aPlanFromOtherRemovalRulesIsRefused() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(initializeGit(path));
+        const auto repository = QFileInfo(path).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "ready-conversation";
+        session.worktreePath = repository;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        const auto stored = journal.sessions();
+        QCOMPARE(stored.size(), 1);
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto preview =
+            repositoryCommand(host, command("workspace.repository.preview", repository));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("conversation_count").toInt(), 1);
+        QVERIFY(preview.value("team_ids").toArray().isEmpty());
+        QVERIFY(preview.value("remove_worktrees").toArray().isEmpty());
+
+        // The plan as daemons made it before it carried the version of the rules.
+        const QJsonArray conversation{stored.first().id, stored.first().generation};
+        const QJsonArray unversioned{repository, QJsonArray{QJsonValue(conversation)}, QJsonArray{},
+                                     QJsonArray{}, preview.value("keep_worktrees").toArray()};
+        auto older = preview;
+        older.insert("plan", QString::fromLatin1(
+                                 QCryptographicHash::hash(
+                                     QJsonDocument(unversioned).toJson(QJsonDocument::Compact),
+                                     QCryptographicHash::Sha256)
+                                     .toHex()));
+        QCOMPARE(repositoryCommand(host, removal(repository, older)).value("error_code"),
+                 QJsonValue("repository_plan_changed"));
+        QCOMPARE(journal.sessions().size(), 1);
+
+        const auto removed = repositoryCommand(host, removal(repository, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(journal.sessions().isEmpty());
     }
 
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
