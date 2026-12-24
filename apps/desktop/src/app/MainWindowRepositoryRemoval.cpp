@@ -198,17 +198,31 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                 window->statusBar()->showMessage(tr("Update FaifoEngine on this machine."), 9000);
                 return;
             }
-            // A daemon that does not send `sidebar_repository_shown` can count a team here that
-            // this window lists elsewhere, because its saved folder is gone on the machine.
-            const auto listed =
-                window->teams_ == nullptr ? 0 : window->teams_->sidebarTeams(path).size();
-            if (keepAll && plan.value("team_count").toInteger() > listed) {
+            // The daemon deletes the teams it places here when it answers; the user confirms the
+            // ones on screen. A folder that came or went in between can swap one for another.
+            const auto listed = window->activityBar_->repositoryList()->listedTeams(path);
+            const auto named = plan.value("team_ids");
+            QSet<QString> planned;
+            for (const auto value : named.toArray())
+                planned.insert(value.toString());
+            const bool unnamed =
+                !named.isArray() && (plan.value("team_count").toInteger() > 0 || !listed.isEmpty());
+            if (unnamed || planned != listed) {
                 window->setRepositoryRemovalPending(path, false);
-                window->statusBar()->showMessage(
-                    tr("%1 was not removed: that would delete a team not listed under it. Update "
-                       "FaifoEngine on this machine, or delete that team first.")
-                        .arg(name),
-                    9000);
+                const QString reason =
+                    !unnamed ? tr("the teams listed under it have changed. Check them and try "
+                                  "again.")
+                    : window->machine_.isRemote()
+                        ? tr("this FaifoEngine does not say which teams that would delete. Update "
+                             "FaifoEngine on this machine.")
+                        : tr("this FaifoEngine does not say which teams that would delete. Update "
+                             "FaifoEngine on this computer.");
+                window->statusBar()->showMessage(tr("%1 was not removed: %2").arg(name, reason),
+                                                 9000);
+                // What the sidebar shows is out of date, and nothing else may announce it.
+                if (window->teams_ != nullptr)
+                    window->teams_->refresh();
+                window->scheduleSidebarRefresh(true);
                 return;
             }
             const auto kept = keptWorktrees(plan);

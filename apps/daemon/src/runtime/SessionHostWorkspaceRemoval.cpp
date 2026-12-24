@@ -185,9 +185,9 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
 
     QList<qint64> teamIds;
     QSet<QString> members;
-    // Members of a team whose saved placement is this repository, but which is listed in the one
-    // it works in because this folder is gone. They stay with their team.
-    QSet<QString> movedMembers;
+    // Members of the teams that stay. Each is listed under its team, wherever its conversation
+    // was created, so it stays too.
+    QSet<QString> keptMembers;
     QStringList otherWorktreeUsers;
     for (const auto* team : teams_->teams()) {
         // A removal takes the teams the sidebar lists under the repository.
@@ -211,11 +211,11 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
             for (const auto& member : team->memberSessions())
                 members.insert(member);
         } else {
+            otherWorktreeUsers.append(identity(team->repository));
             for (const auto& task : team->tasks)
                 otherWorktreeUsers.append(identity(task.worktree));
-            if (team->sidebarRepository && identity(*team->sidebarRepository) == wanted)
-                for (const auto& member : team->memberSessions())
-                    movedMembers.insert(member);
+            for (const auto& member : team->memberSessions())
+                keptMembers.insert(member);
         }
     }
 
@@ -223,7 +223,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QSet<QString> affectedSessions;
     for (const auto& row : *stored) {
         const bool owned = members.contains(row.id) ||
-                           (!movedMembers.contains(row.id) &&
+                           (!keptMembers.contains(row.id) &&
                             (row.sidebarRepository ? identity(*row.sidebarRepository) == wanted
                                                    : inRepository(row.conversationPath)));
         const bool usesRepository = inRepository(row.worktreePath);
@@ -279,7 +279,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
         conversationIdentities.append(QJsonArray{row.id, row.generation});
     QJsonArray teamIdentities;
     for (const auto id : teamIds)
-        teamIdentities.append(id);
+        teamIdentities.append(QString::number(id));
     const QJsonArray identity{repository, conversationIdentities, teamIdentities,
                               checkoutIdentities, toKeep};
     const auto token = QString::fromLatin1(
@@ -291,6 +291,7 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
                 {"plan", token},
                 {"conversation_count", conversations.size()},
                 {"team_count", teamIds.size()},
+                {"team_ids", teamIdentities},
                 {"remove_worktrees", toRemove},
                 {"keep_worktrees", toKeep}};
     if (confirmedPlan != token)

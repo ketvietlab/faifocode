@@ -84,6 +84,11 @@ class ScriptedDaemon final : public QObject {
             repositoryChanged(socket, path, removed);
     }
     int removals{0};
+    // The teams a removal would delete, as the preview names them; an older engine only counts.
+    QJsonArray plannedTeams{"7"};
+    bool namesPlannedTeams{true};
+    // What the preview's plan is called; a removal confirmed with another one is refused.
+    QString plan{"daemon-plan"};
     // The commands it was sent.
     QStringList commands;
     // What each git.worktree.add asked for; the new checkout is listed from then on.
@@ -100,6 +105,11 @@ class ScriptedDaemon final : public QObject {
                       {{"message_type", envelope.value("message_type").toString() + ".result"},
                        {"correlation_id", envelope.value("message_id")},
                        {"payload", QJsonObject{{"ok", false}, {"error_message", refusal}}}});
+    }
+    // Takes connections again after stop().
+    [[nodiscard]] bool restart(const QString& socketPath) {
+        QLocalServer::removeServer(socketPath);
+        return server_.listen(socketPath);
     }
     // Closes every connection and takes no more, as an engine that stopped.
     void stop() {
@@ -134,6 +144,8 @@ class ScriptedDaemon final : public QObject {
         teams.replace(0, team);
         teamList_.insert("teams", teams);
     }
+    // The list from the next time it is asked for: nothing announces it.
+    void setTeams(const QJsonArray& teams) { teamList_.insert("teams", teams); }
     // What the engine sends when a team changes by itself.
     void changeTeam(QJsonObject fields) {
         fields.insert("revision", ++revision_);
@@ -236,20 +248,26 @@ class ScriptedDaemon final : public QObject {
             payload.insert("path", path);
         } else if (type == "workspace.repository.preview") {
             payload = {{"ok", true},
-                       {"plan", "daemon-plan"},
+                       {"plan", plan},
                        {"conversation_count", 2},
-                       {"team_count", 1},
+                       {"team_count", plannedTeams.size()},
                        {"remove_worktrees", QJsonArray{"/fixture/clean"}},
                        {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
                                                                  {"reason", "Untracked files"}}}}};
             // A machine's window asks to keep every worktree.
             if (envelope.value("payload").toObject().value("keep_worktrees").toBool())
                 payload.insert("remove_worktrees", QJsonArray{});
+            if (namesPlannedTeams)
+                payload.insert("team_ids", plannedTeams);
         } else if (type == "workspace.repository.remove" ||
                    type == "workspace.repository.restore") {
             const auto arguments = envelope.value("payload").toObject();
             const auto path = arguments.value("path").toString();
-            if (type == "workspace.repository.remove" && arguments.value("plan") == "daemon-plan") {
+            if (type == "workspace.repository.remove" && arguments.value("plan") != plan) {
+                payload = {{"ok", false},
+                           {"error_code", "repository_plan_changed"},
+                           {"error_message", "The repository changed. Review the removal again."}};
+            } else if (type == "workspace.repository.remove") {
                 removedRepository = path;
                 ++removals;
                 payload.insert("keep_worktrees",
@@ -352,6 +370,34 @@ bool listsPullRequest(faifocode::MainWindow& window, const int number) {
         if (button->isVisible() && button->property("pullRequestNumber").toInt() == number)
             return true;
     return false;
+}
+
+// The teams the sidebar draws under a repository.
+QStringList listedTeams(const faifocode::MainWindow& window, const QString& repository) {
+    QStringList ids;
+    for (const auto* folder : window.findChildren<QWidget*>("productTeamFolder"))
+        if (folder->property("repositoryPath").toString() == repository)
+            ids.append(folder->property("teamId").toString());
+    ids.sort();
+    return ids;
+}
+
+// Chooses Remove in the repository's menu; false while it is not offered.
+bool requestRemoval(faifocode::MainWindow& window, const QString& repository) {
+    auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+    const std::unique_ptr<QMenu> menu(list ? list->createRepositoryMenu(repository, &window)
+                                           : nullptr);
+    auto* action = menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+    if (action == nullptr || !action->isEnabled())
+        return false;
+    action->trigger();
+    return true;
+}
+
+// The engine's workspace list names the repository.
+void listRepository(ScriptedDaemon& daemon, const QString& path) {
+    daemon.workspaces = {
+        QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
 }
 
 } // namespace
@@ -1232,14 +1278,16 @@ class TeamSidebarWindowTest final : public QObject {
                 };
                 QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
                 QTRY_VERIFY(remove());
+                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
                 QTRY_VERIFY(window.statusBar()->currentMessage().contains(
-                    "that would delete a team not listed under it"));
-                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                    "does not say which teams that would delete. Update FaifoEngine on this "
+                    "machine"));
                 QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
                 QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
                 QCOMPARE(teamGroup(), QString("/srv/earlier"));
 
-                // An updated engine says where the team is listed, so the count agrees.
+                // An updated engine says where the team is listed and which teams it deletes.
+                daemon.namesPlannedTeams = true;
                 daemon.changeTeam({{"sidebar_repository_shown", repository}});
                 QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), repository, 10000);
                 QVERIFY(remove());
@@ -1251,12 +1299,141 @@ class TeamSidebarWindowTest final : public QObject {
             [](ScriptedDaemon& daemon, const QString& path) {
                 daemon.workspaces = {
                     QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                daemon.namesPlannedTeams = false;
                 daemon.setTeam({{"sidebar_repository", "/srv/earlier"}});
                 auto session = daemon.sessions.first().toObject();
                 session.insert("sidebar_repository_path", "/srv/earlier");
                 daemon.sessions = {session};
             },
             true);
+    }
+
+    // An older engine only counts the teams it would delete, so it is not asked to delete any,
+    // even when the count is that of the teams listed.
+    void anEngineThatOnlyCountsTeamsRemovesNoRepositoryWithTeams_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::addColumn<QString>("update");
+        QTest::newRow("This Mac") << false << "would delete. Update FaifoEngine on this computer";
+        QTest::newRow("Linux machine")
+            << true << "would delete. Update FaifoEngine on this machine";
+    }
+
+    void anEngineThatOnlyCountsTeamsRemovesNoRepositoryWithTeams() {
+        QFETCH(bool, onMachine);
+        QFETCH(QString, update);
+        withSidebarWindow(
+            [update](faifocode::MainWindow& window, ScriptedDaemon& daemon,
+                     const QString& repository) {
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
+                daemon.namesPlannedTeams = false;
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(update));
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                // Without teams there is nothing to name.
+                const QString elsewhere = QFileInfo(repository).dir().filePath("elsewhere");
+                QVERIFY(QDir().mkpath(elsewhere));
+                daemon.changeTeam({{"sidebar_repository", elsewhere}});
+                daemon.plannedTeams = {};
+                QTRY_VERIFY(!listedTeams(window, repository).contains("7"));
+                QVERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+            },
+            false, listRepository, onMachine);
+    }
+
+    // Two teams work in one repository and are placed in others. One placement folder is back
+    // and the other is gone since the sidebar was drawn, so the engine would delete the team
+    // that is not listed here, and the number of teams is the same.
+    void aRepositoryIsNotRemovedWithAnotherTeamThanTheOneListed_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aRepositoryIsNotRemovedWithAnotherTeamThanTheOneListed() {
+        QFETCH(bool, onMachine);
+        const auto placement = [](const QString& repository, const QString& name) {
+            return QFileInfo(repository).dir().filePath(name);
+        };
+        // Only a machine says where its teams are listed; This Mac looks at its own disk.
+        const auto teams = [onMachine, placement](const QString& repository, const QString& gone) {
+            QJsonArray list;
+            for (const auto& [id, name] : {std::pair{"7", "first"}, std::pair{"8", "second"}}) {
+                auto row = team(repository);
+                row.insert("id", id);
+                row.insert("name", name);
+                row.insert("members", QJsonArray{});
+                row.insert("sidebar_repository", placement(repository, name));
+                if (onMachine && gone == name)
+                    row.insert("sidebar_repository_shown", repository);
+                list.append(row);
+            }
+            return list;
+        };
+        withSidebarWindow(
+            [teams, placement](faifocode::MainWindow& window, ScriptedDaemon& daemon,
+                               const QString& repository) {
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
+                QVERIFY(QDir().mkpath(placement(repository, "first")));
+                QVERIFY(QDir(placement(repository, "second")).removeRecursively());
+                daemon.setTeams(teams(repository, "second"));
+                daemon.plannedTeams = {"8"};
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
+                    "the teams listed under it have changed"));
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+
+                // The sidebar now lists the team that would go, and asking again shows the plan.
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"8"}, 10000);
+                QVERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+            },
+            false,
+            [teams, placement](ScriptedDaemon& daemon, const QString& path) {
+                listRepository(daemon, path);
+                QVERIFY(QDir().mkpath(placement(path, "second")));
+                daemon.setTeams(teams(path, "first"));
+            },
+            onMachine);
+    }
+
+    // Confirmed while the engine is away, the removal waits for it with the plan the user saw.
+    // The plan is different by then: nothing is deleted and the repository stays listed.
+    void aRemovalConfirmedWhileAwayKeepsItsPlan_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aRemovalConfirmedWhileAwayKeepsItsPlan() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
+                QTRY_VERIFY(requestRemoval(window, repository));
+                faifo::Dialog* dialog = nullptr;
+                QTRY_VERIFY(
+                    (dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
+                    dialog->isOpen());
+                daemon.stop();
+                QTest::qWait(300);
+                dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                QTest::qWait(300);
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+                daemon.plan = "another-plan";
+                daemon.plannedTeams = {"8"};
+                QVERIFY(daemon.restart(qEnvironmentVariable("FAIFOCODE_DAEMON_SOCKET")));
+                QTRY_COMPARE_WITH_TIMEOUT(daemon.commands.count("workspace.repository.remove"), 1,
+                                          30000);
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
+                    "The repository changed. Review the removal again."));
+                QCOMPARE(daemon.removals, 0);
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
+            },
+            false, listRepository, onMachine);
     }
 
     // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,

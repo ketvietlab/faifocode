@@ -133,6 +133,8 @@ class SidebarRepositoryList final : public QWidget {
     void setRepositoryRemovalAvailable(bool available) { repositoryRemovalAvailable_ = available; }
     // While a repository is being removed its menu says so instead of offering it again.
     void setRepositoryRemovalPending(const QString& path, bool pending);
+    // The ids of the teams drawn under a repository, which is what the user can see there.
+    [[nodiscard]] QSet<QString> listedTeams(const QString& path) const;
     // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 

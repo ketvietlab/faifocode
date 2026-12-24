@@ -1360,22 +1360,29 @@ session are not published: its events read ungrouped and its group pages answer
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a
 repository from Agent Workspace. `workspace.repository.preview {path}` names an
-absolute main checkout and returns the conversation and team counts,
+absolute main checkout and returns the conversation and team counts, `team_ids`,
 `remove_worktrees`, `keep_worktrees` with reasons, and a `plan` fingerprint.
 `workspace.repository.remove {path, plan}` rebuilds that plan on the daemon. A
 changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
-repositories' conversations and teams retain their worktrees.
+repositories' conversations and teams retain their worktrees. A member of a team that
+stays is never deleted, also when its own conversation was created in the removed
+repository: it is listed under its team.
 
 Both operations accept `keep_worktrees: true`, which keeps every linked worktree
 with its reason. A machine window always sends it (ADR 0144). The option is part of
 the plan, so a preview made with it cannot confirm a removal without it.
 
-A machine window stops after the preview when `team_count` is higher than the number of
-teams it lists under the repository. This happens with a daemon that does not send
-`sidebar_repository_shown`: it counts a team whose placement folder is gone in the
-repository the team works in, while the window lists it under the saved placement.
+Every window stops after the preview when `team_ids` are not exactly the teams its
+sidebar shows under the repository, and reads the teams again. Where a team is listed
+depends on whether its placement folder exists, so one team can take another's place
+without the count changing. A daemon that sends no `team_ids` is not asked to remove a
+repository when it counts a team or the sidebar shows one; the window says to update
+FaifoEngine. The ids stay on the local protocol: paired devices cannot preview or remove
+a repository. A removal confirmed without a connection waits for it with the same `plan`,
+so the daemon refuses it when it would take other teams, conversations or worktrees by
+then. New turns in a conversation that was already in the plan do not change it.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
