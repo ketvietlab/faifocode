@@ -441,6 +441,8 @@ add_library(faifocode_git_ui STATIC
     src/git/GitChangesPanel.cpp
     src/git/GitChangesPanelActions.cpp
     src/git/GitChangesPanel.h
+    src/git/GitDiffHeader.cpp
+    src/git/GitDiffHeader.h
     src/git/GitDiffView.cpp
     src/git/GitDiffView.h
 )

@@ -213,8 +213,14 @@ QByteArray CloudCrypto::publicKey(const QByteArray& privateBytes, const int keyT
 QJsonObject CloudCrypto::publicKeys(QString* error) {
     const QByteArray agreement =
         privateKey(QStringLiteral("agreement-private-key"), EVP_PKEY_X25519, error);
+    // A key the store refused is not a key OpenSSL rejected: deriving from it would replace the
+    // store's reason, the one the user can act on.
+    if (agreement.isEmpty())
+        return {};
     const QByteArray signing =
         privateKey(QStringLiteral("signing-private-key"), EVP_PKEY_ED25519, error);
+    if (signing.isEmpty())
+        return {};
     const QByteArray agreementPublic = publicKey(agreement, EVP_PKEY_X25519, error);
     const QByteArray signingPublic = publicKey(signing, EVP_PKEY_ED25519, error);
     if (agreementPublic.size() != 32 || signingPublic.size() != 32)

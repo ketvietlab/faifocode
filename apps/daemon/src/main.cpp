@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlDatabase>
+#include <QSslSocket>
 #include <QTextStream>
 
 #include <utility>
@@ -100,6 +101,14 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         QTextStream(stdout) << "faifoengine runtime ok\n";
+        // Reported, not required: a daemon used only over SSH works without TLS. Callers compare
+        // standard output, so this goes to standard error.
+        QTextStream(stderr) << "TLS "
+                            << (QSslSocket::supportsSsl()
+                                    ? QSslSocket::activeBackend() + QStringLiteral(": ") +
+                                          QSslSocket::sslLibraryVersionString()
+                                    : QStringLiteral("unavailable"))
+                            << '\n';
         return 0;
     }
 

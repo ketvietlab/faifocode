@@ -20,7 +20,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 from artifact_inventory import bind_artifacts, encoded, write_evidence
-from payload_evidence import extract_payload, reconcile_recipe_sources
+from payload_evidence import OPENSSL_LIBRARIES, extract_payload, reconcile_recipe_sources
 from notice_supplements import install_supplements
 
 
@@ -75,13 +75,35 @@ def verified_runtime(cache, arch, pin):
     return path
 
 
+# What a desktop session needs beyond the libraries. Qt deploys a platform plugin only when the
+# recipe names it, and the others by type, so a recipe or SDK change can drop one silently: the
+# application would then not start, or lose its file dialogs or input methods.
+SESSION_PLUGINS = [
+    # A Wayland window without XWayland: platform, xdg-shell role, OpenGL and window frames.
+    "platforms/libqwayland.so",
+    "wayland-shell-integration/libxdg-shell.so",
+    "wayland-graphics-integration-client/libqt-plugin-wayland-egl.so",
+    "wayland-decoration-client/libadwaita.so",
+    # An X11 window, and OpenGL in it.
+    "platforms/libqxcb.so",
+    "xcbglintegrations/libqxcb-egl-integration.so",
+    "xcbglintegrations/libqxcb-glx-integration.so",
+    # The desktop's own file dialogs.
+    "platformthemes/libqxdgdesktopportal.so",
+    # Typing through IBus or Fcitx on X11, and dead keys.
+    "platforminputcontexts/libcomposeplatforminputcontextplugin.so",
+    "platforminputcontexts/libibusplatforminputcontextplugin.so",
+]
+
+
 def validate_prefix(prefix):
     required = ["bin/faifocode-pro", "bin/faifoengine", "bin/faifoctl", "faifocode-pro",
                 "bin/qt.conf", "libexec/qt.conf", "lib/libQt6Core.so.6", "lib/libQt6Widgets.so.6",
                 "lib/libQt6PrintSupport.so.6", "lib/libQt6SvgWidgets.so.6",
                 "lib/libQt6Core5Compat.so.6", "libexec/QtWebEngineProcess",
                 "resources/qtwebengine_resources.pak", "qml/QtQuick/qmldir",
-                "plugins/platforms/libqoffscreen.so", "plugins/platforms/libqxcb.so",
+                "plugins/platforms/libqoffscreen.so", "lib/libQt6WaylandClient.so.6",
+                *("plugins/" + name for name in SESSION_PLUGINS),
                 "plugins/sqldrivers/libqsqlite.so",
                 "share/applications/faifocode-pro.desktop",
                 "share/icons/hicolor/512x512/apps/faifocode-pro.png",
@@ -110,6 +132,39 @@ def validate_prefix(prefix):
                 raise ValueError(f"Symlink escapes the installed runtime: {path.relative_to(prefix)}") from error
 
 
+def openssl_libraries(cache):
+    """The OpenSSL 3 libraries this build linked, and the distribution package they come from."""
+    libraries = []
+    for name, key in zip(OPENSSL_LIBRARIES, ("OPENSSL_SSL_LIBRARY", "OPENSSL_CRYPTO_LIBRARY")):
+        linked = Path(cache.get(key, ""))
+        source = linked.parent / name
+        if not linked.is_absolute() or not source.is_file():
+            raise ValueError(f"{name} was not found beside the library in {key}")
+        if linked.resolve() != source.resolve():
+            raise ValueError(f"{key} is not the {name} that would be bundled")
+        libraries.append(source.resolve())
+    query = ["dpkg-query", "--show", "--showformat", "${source:Package} ${source:Version}\n"]
+    owner = run("dpkg-query", "--search", libraries[0], capture_output=True, text=True).stdout
+    origin = run(*query, owner.rsplit(": ", 1)[0], capture_output=True, text=True).stdout.split()
+    if len(origin) != 2 or origin[0] != "openssl" or not re.match(r"(\d+:)?3\.", origin[1]):
+        raise ValueError("The bundled OpenSSL must be version 3 from the distribution's openssl source")
+    return libraries, {"version": origin[1],
+                       "sourceUrl": "https://launchpad.net/ubuntu/+source/openssl/" + origin[1]}
+
+
+def bundle_openssl(prefix, libraries):
+    """Only the AppImage carries OpenSSL: the deb depends on the distribution's package, which
+    receives its security updates, while an AppImage user may have another major version only."""
+    for name, source in zip(OPENSSL_LIBRARIES, libraries):
+        destination = prefix / "lib" / name
+        if destination.exists() or destination.is_symlink():
+            raise ValueError(f"The installed runtime already contains {name}")
+        shutil.copyfile(source, destination)
+        destination.chmod(0o644)
+    # libssl must find the libcrypto beside it, whatever loaded it.
+    run("patchelf", "--set-rpath", "$ORIGIN", prefix / "lib" / OPENSSL_LIBRARIES[0])
+
+
 def build_info(prefix, expected_url):
     result = run(prefix / "faifocode-pro", "--build-info", capture_output=True, text=True)
     info = json.loads(result.stdout)
@@ -120,9 +175,9 @@ def build_info(prefix, expected_url):
     return info
 
 
-def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
+def write_sbom(prefix, out, info, version, qt_version, arch, pin, openssl, epoch):
     created = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    identity = json.dumps([info, version, qt_version, arch, pin], sort_keys=True)
+    identity = json.dumps([info, version, qt_version, arch, pin, openssl], sort_keys=True)
     sbom = {
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
         "name": f"FaifoCode-{version}-{arch}",
@@ -137,6 +192,11 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
              "filesAnalyzed": False, "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION",
              "copyrightText": "NOASSERTION",
              "comment": "Engineering build. Exact Qt third-party notices and corresponding-source offer remain publication gates."},
+            {"SPDXID": "SPDXRef-OpenSSL", "name": "OpenSSL", "versionInfo": openssl["version"],
+             "downloadLocation": openssl["sourceUrl"], "filesAnalyzed": False,
+             "licenseConcluded": "Apache-2.0", "licenseDeclared": "Apache-2.0",
+             "copyrightText": "See OpenSSL-Apache-2.0.txt",
+             "comment": "libssl.so.3 and libcrypto.so.3 of the build distribution, in the AppImage only; the run path of libssl.so.3 is changed. The deb depends on the distribution's package."},
             {"SPDXID": "SPDXRef-AppImageRuntime", "name": "AppImage type2 runtime",
              "versionInfo": pin["sourceCommit"], "downloadLocation": pin["sourceUrl"],
              "filesAnalyzed": False, "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION",
@@ -243,13 +303,16 @@ def main():
     runtime_cache = build / "linux-package-cache"
     runtime_cache.mkdir(exist_ok=True)
     runtime = verified_runtime(runtime_cache, arch, pin)
-    write_sbom(prefix, out, info, args.version, args.qt_version, arch, pin, epoch)
+    libraries, openssl = openssl_libraries(cache)
+    write_sbom(prefix, out, info, args.version, args.qt_version, arch, pin, openssl, epoch)
     source_commit = run("git", "-C", REPO, "rev-parse", "HEAD", capture_output=True,
                         text=True).stdout.strip()
     if not source_commit.startswith(info["build_revision"]):
         raise ValueError("Installed build identity differs from the packaging source commit")
-    artifacts = [make_deb(prefix, work, out, args.version, deb_arch, epoch),
-                 make_appimage(prefix, appdir, work, out, args.version, arch, runtime, epoch)]
+    # Both formats share the prefix: the deb is assembled before the AppImage's own OpenSSL.
+    deb = make_deb(prefix, work, out, args.version, deb_arch, epoch)
+    bundle_openssl(prefix, libraries)
+    artifacts = [deb, make_appimage(prefix, appdir, work, out, args.version, arch, runtime, epoch)]
     metadata = {"edition": "pro", "architecture": arch, "version": args.version,
                 "qtVersion": args.qt_version, "daemonBuildInfo": info,
                 "sourceDateEpoch": epoch, "sourceCommit": source_commit,
@@ -260,7 +323,7 @@ def main():
         layout = extract_payload(artifact, payload, kind, run, runtime)
         evidence = out / (kind + "-evidence")
         write_evidence(payload, evidence, source_commit, "linux-" + arch, epoch)
-        reconcile_recipe_sources(payload, evidence, kind, source_commit, args.version, pin)
+        reconcile_recipe_sources(payload, evidence, kind, source_commit, args.version, pin, openssl)
         binding = bind_artifacts(evidence, [artifact], out / "BUILD-METADATA.json", base_dir=out)
         binding["payloadLayout"] = layout
         (evidence / "ARTIFACT-EVIDENCE.json").write_bytes(encoded(binding))

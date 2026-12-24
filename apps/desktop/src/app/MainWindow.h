@@ -124,6 +124,8 @@ class MainWindow final : public QMainWindow {
     // processes or daemon; what has not moved to the machine yet is disabled with the reason.
     MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
+    // The open folder, empty when there is none.
+    [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
     // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
     // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
     void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
