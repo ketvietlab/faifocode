@@ -130,6 +130,45 @@ class ScanSecretsTest(unittest.TestCase):
         commit = self.commit(f"{fake_token()}.txt", "clean\n")
         self.assertFinds(f"github-pat: a file name of commit {commit[:12]}")
 
+    def test_moving_a_file_to_a_name_with_a_secret_fails(self):
+        base = self.commit("a.txt", "clean\n")
+        self.git("mv", "a.txt", f"{fake_token()}.txt")
+        self.git("commit", "--quiet", "-m", "Move a file")
+        self.assertFinds("github-pat: a file name of commit", base=base)
+
+    def test_editing_a_file_whose_name_is_on_the_base_passes(self):
+        base = self.commit(f"{fake_token()}.txt", "clean\n")
+        self.commit(f"{fake_token()}.txt", "still clean\n")
+        self.assertClean(base=base)
+
+    def test_removing_or_moving_away_a_name_on_the_base_passes(self):
+        self.commit(f"{fake_token(1)}.txt", "one\n")
+        base = self.commit(f"{fake_token(2)}.txt", "two\n")
+        self.git("rm", "--quiet", f"{fake_token(1)}.txt")
+        self.git("commit", "--quiet", "-m", "Remove a file")
+        self.git("mv", f"{fake_token(2)}.txt", "clean.txt")
+        self.git("commit", "--quiet", "-m", "Move a file")
+        self.assertClean(base=base)
+
+    def test_solving_a_conflict_in_a_file_whose_name_is_on_the_base_passes(self):
+        name = f"{fake_token()}.txt"
+        self.git("switch", "--quiet", "integration")
+        self.commit(name, "first\n")
+        self.git("switch", "--quiet", "-C", "topic")
+        self.commit(name, "topic\n")
+        self.git("switch", "--quiet", "integration")
+        base = self.commit(name, "integration\n")
+        self.git("switch", "--quiet", "topic")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("merge", "--quiet", "integration")
+        self.commit(name, "both\n", "Merge integration")
+        self.assertClean(base=base)
+
+    def test_name_on_the_base_that_holds_a_value_is_not_printed(self):
+        base = self.commit(f"{fake_token(2)}.txt", "clean\n")
+        self.commit(f"{fake_token(2)}.txt", fake_token(1) + "\n")
+        self.assertFinds("github-pat: line 1", "in a file whose name", base=base)
+
     def test_file_name_with_the_value_of_a_message_is_not_printed(self):
         value = "".join(random.Random(6).choices(string.ascii_letters + string.digits, k=40))
         self.commit(f"{value}.txt", fake_token() + "\n", f'Set api_key = "{value}"')

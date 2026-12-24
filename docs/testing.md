@@ -345,10 +345,11 @@ version for the same reason. No job in the matrix uses provider quota.
 
 The `secret-scan` job of the `public-tree-hygiene` workflow runs
 [gitleaks](https://github.com/gitleaks/gitleaks) on every pull request. It reads
-the changes, file names and messages of the commits the pull request adds,
+the changes, new file names and messages of the commits the pull request adds,
 including edits made while merging, and prints the rule, file, line and commit of
 a finding, never its value. When a file name may hold the value, the name is left
-out too. A secret that a later commit removes still fails. To run the same scan
+out too. A secret that a later commit removes still fails. Editing or removing a
+file that is already on the base does not report its name. To run the same scan
 before pushing, install gitleaks 8.30.1 and Git 2.35 or later:
 
 ```sh

@@ -3,8 +3,8 @@
 
     python3 tools/ci/scan_secrets.py origin/integration HEAD
 
-Reads the changes, file names and messages of the commits in HEAD that BASE does not have, so older
-history never fails a pull request. Prints where a finding is, never its value: a file name that may
+Reads the changes, new file names and messages of the commits in HEAD that BASE does not have, so
+older history never fails a pull request. Prints where a finding is, never its value: a file name that may
 hold the value is left out. Exits 0 when nothing is found, 1 for findings and 2 when the scan could
 not run. See "Secret scan" in docs/testing.md.
 """
@@ -118,18 +118,25 @@ def scan(repo, base, head):
     def message(commit):
         return git(repo, "show", "--no-patch", "--format=%B", commit)
 
-    def names(commit):
-        return git(repo, "show", "--diff-merges=remerge", "--format=", "--name-only", "-z",
-                   commit).replace(b"\0", b"\n")
+    def names(commit, *options):
+        # Without rename detection, a moved file is its old name removed and its new name added.
+        return git(repo, "show", "--diff-merges=remerge", "--no-renames", "--format=",
+                   "--name-only", "-z", *options, commit).replace(b"\0", b"\n")
+
+    def new_names(commit):
+        # Editing or removing a file does not bring in its name.
+        return names(commit, "--diff-filter=A")
 
     # remerge shows what a merge commit changed by hand; git leaves merge commits out by default.
     findings = gitleaks(repo, "git", f"--log-opts=--diff-merges=remerge {base}..{head}", ".")
     message_lines, message_texts = scan_each(repo, commits, message, "the message")
-    name_lines, _ = scan_each(repo, commits, names, "a file name")
+    name_lines, _ = scan_each(repo, commits, new_names, "a file name")
 
     texts = [reported_lines(repo, finding) for finding in findings]
     # Without every text that holds a value, or with a value in some name, no name is known safe.
-    hide_all = None in texts or bool(name_lines)
+    # That includes the older names of files these commits only edit or remove.
+    hide_all = None in texts or bool(
+        findings and gitleaks(repo, "stdin", stdin=b"\n".join(map(names, commits))))
     lines = []
     for finding in findings:
         place = f"line {finding['StartLine']}, commit {finding['Commit'][:12]}"
