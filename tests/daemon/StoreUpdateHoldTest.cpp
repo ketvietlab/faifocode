@@ -141,6 +141,23 @@ class StoreUpdateHoldTest final : public QObject {
         QCOMPARE(shutdown.size(), 1);
     }
 
+    // A phone's command that arrives at the moment of the hold is refused, not lost: the
+    // engine stops asking the hosted service while held, so it is sent again later.
+    void aRemoteCommandIsRefusedWhileHeld() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QCOMPARE(fixture.host->sinceRemoteRequestMs(), qint64{-1});
+        QVERIFY(fixture.host->holdForUpdate());
+        const QJsonObject refused =
+            fixture.host->handleCommand(daemon_wire::request("session.task.start", "remote-1",
+                                                             turnPayload(fixture, "from a phone")),
+                                        "cloud-control-v2");
+        QVERIFY2(QJsonDocument(refused).toJson().contains("daemon_restarting"),
+                 QJsonDocument(refused).toJson().constData());
+        QVERIFY(fixture.host->sinceRemoteRequestMs() >= 0);
+        QVERIFY(!fixture.host->hasActiveSessions());
+    }
+
     void queuedMessagesWaitAndArriveAfterRelease() {
         Fixture fixture;
         QVERIFY(fixture.open());
