@@ -313,15 +313,19 @@ void TerminalTextColorsTest::joiningCharactersKeepTheirColour() {
     QFETCH(bool, joins);
     Terminal terminal(light());
     const QByteArray text = QString::fromUcs4(&character, 1).toUtf8();
-    terminal.session.feedOutput("\x1b[97m" + text + "\x1b[0m  \x1b[7m" + text);
+    terminal.session.feedOutput("\x1b[?25l\x1b[3;9H\x1b[97m" + text);
     // A full block leaves no corner of its cell, so the page's color comes from elsewhere.
     const QColor page = pageOf(light());
     const QImage image = terminal.image();
     bool kept = false;
     bool moved = false;
-    const QRect cell = terminal.cell(0, 0);
-    for (int y = cell.top(); y <= cell.bottom(); ++y)
-        for (int x = cell.left(); x <= cell.right(); ++x) {
+    // Without a Powerline font the system may use another font's character for the same code, drawn
+    // beside the cell.
+    const QRect cell = terminal.cell(2, 8);
+    const QRect area =
+        cell.adjusted(-2 * cell.width(), -cell.height() / 2, 2 * cell.width(), cell.height() / 2);
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x) {
             kept = kept || image.pixelColor(x, y) == white;
             moved = moved || contrast(image.pixelColor(x, y), page) > 1.5;
         }

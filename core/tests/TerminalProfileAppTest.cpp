@@ -6,6 +6,7 @@
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/settings/ProfileListView.h"
 #include "terminal_app/settings/ProfilesWindow.h"
+#include "ui/theme/ColorScheme.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -203,19 +204,21 @@ class TerminalProfileAppTest final : public QObject {
         window.resize(640, 400);
         window.show();
         TerminalTab* tab = window.currentTab();
-        const QColor white(Qt::white);
+        const auto schemeWhite = [](const SchemeKind kind) {
+            return builtinColorScheme(kind).terminal.value(QStringLiteral("ansi15"));
+        };
         QTRY_VERIFY(tab->view()->visibleText().contains(QStringLiteral("MMMM")));
         QTRY_VERIFY(whiteText(tab).lightness() < 128);
 
         faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Dark);
-        QTRY_COMPARE(whiteText(tab), white);
+        QTRY_COMPARE(whiteText(tab), schemeWhite(SchemeKind::Dark));
         faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
         QTRY_VERIFY(whiteText(tab).lightness() < 128);
 
         TerminalProfile edited = store().profile(id);
         edited.colors.insert(QStringLiteral("bg"), QStringLiteral("#104010"));
         store().update(edited);
-        QCOMPARE(whiteText(tab), white);
+        QCOMPARE(whiteText(tab), schemeWhite(SchemeKind::Light));
         edited.colors.remove(QStringLiteral("bg"));
         store().update(edited);
         QVERIFY(whiteText(tab).lightness() < 128);
