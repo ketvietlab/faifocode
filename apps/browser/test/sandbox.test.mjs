@@ -98,6 +98,23 @@ test("a refused sandbox is named as the reason, without advice to turn it off", 
   }
 });
 
+test("Edge is used only without Chrome, and a refusal then leads to Chrome", { skip: scripts }, async (t) => {
+  const root = temporaryRoot(t);
+  const { executablePath } = recorder(root, "FATAL:zygote_host_impl_linux.cc(129)] No usable sandbox!");
+  const failure = async (installed) => {
+    const service = new BrowserService({
+      engine: { preference: "auto", cacheDir: root, probes: { findSystemBrowser: (name) => (installed.includes(name) ? executablePath : null) } },
+    });
+    t.after(() => service.close());
+    return service.createSession().then(() => assert.fail("started"), (error) => error);
+  };
+  assert.equal((await failure(["chrome", "msedge"])).data.engine, "chrome");
+  const error = await failure(["msedge"]);
+  assert.deepEqual(error.data, { engine: "msedge", reason: "sandbox" });
+  assert.match(error.message, /Microsoft Edge could not start its sandbox/);
+  if (process.platform === "linux") assert.match(error.message, /Install Google Chrome/);
+});
+
 test("the advice on Linux names a browser that can use its sandbox there", () => {
   for (const name of ["bundled", "msedge", "playwright"]) assert.match(sandboxUnavailable({ name }, "linux").message, /Install Google Chrome/);
   assert.doesNotMatch(sandboxUnavailable({ name: "chrome" }, "linux").message, /Install/);

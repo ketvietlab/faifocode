@@ -213,7 +213,7 @@ export function sandboxUnavailable({ name }, platform = process.platform) {
     // for Edge can cancel each other, so only Chrome is recommended.
     advice = name === "chrome"
       ? "This system does not let it create user namespaces, as in many containers and for root. An administrator can allow them."
-      : "This system does not let it create user namespaces. Install Google Chrome, which Ubuntu allows to, or ask an administrator to allow them.";
+      : "This system does not let it create user namespaces. Install Google Chrome, which Ubuntu lets create them, or ask an administrator to allow them.";
   }
   return unavailable(`${ENGINE_TITLES[name] ?? name} could not start its sandbox, and FaifoCode does not use a browser without one. ${advice}`, {
     engine: name,
