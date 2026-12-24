@@ -145,9 +145,6 @@ for line in sys.stdin:
                                            {'reasoningEffort': 'high'},
                                            {'reasoningEffort': 'xhigh'},
                                            {'reasoningEffort': 'max'}]}]
-        if os.environ.get('FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG'):
-            models.append({'model': 'haiku', 'displayName': 'Claude Haiku',
-                           'provider': 'claude', 'defaultReasoningEffort': 'low'})
         emit({'id': message_id, 'result': {'data': models}})
 )PY"
                                              R"PY(    elif method == 'turn/start':

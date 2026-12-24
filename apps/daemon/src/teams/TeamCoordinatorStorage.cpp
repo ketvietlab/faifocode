@@ -1,8 +1,11 @@
 // ADR 0114 §10: the disk under a team's worktrees, and the removal of a done task's worktree.
-// Both are the user's, from the desktop's team page: there is no agent tool for either, and
-// nothing here pauses a team or removes a worktree on its own.
+// Both are the user's, from the desktop's team page; the leader reaches the removal of merged
+// work alone, through team_task_cleanup (ADR 0140). Nothing here pauses a team or removes a
+// worktree on its own.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamWorkplaces.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -122,10 +125,10 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
     if (!team)
         return TeamError{QStringLiteral("team_not_found"),
                          QStringLiteral("The team no longer exists.")};
-    // Agents have no tool for it, and the daemon serves team.* only to the desktop; this
-    // keeps any other caller out as well. ADR 0140: the daemon itself removes the worktree of
-    // work that was merged.
-    if (actor != QStringLiteral("user") && actor != QStringLiteral("daemon"))
+    // The daemon serves team.* only to the desktop; this keeps any other caller out as well.
+    // ADR 0140: the leader removes the worktrees of merged work, never another one.
+    const bool byLeader = actor != QStringLiteral("user");
+    if (byLeader && !isLeader(*team, actor))
         return TeamError{QStringLiteral("role_forbidden"),
                          QStringLiteral("Only you remove a worktree, from the team page.")};
     const Task* task = team->task(taskId);
@@ -137,10 +140,13 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
             QStringLiteral("%1 is not done; only a done task's worktree is removed.").arg(taskId));
     const QString path = task->worktree;
     const QJsonObject verified = task->mergedWorktreeCleanup;
-    const bool automatic = actor == QStringLiteral("daemon") && !verified.isEmpty();
-    if (automatic &&
-        ((verified.value("state") != "ready" && verified.value("state") != "removing") ||
-         verified.value("path") != path || verified.value("accepted_head") != task->headCommit ||
+    if (byLeader && verified.isEmpty())
+        return TeamError{QStringLiteral("role_forbidden"),
+                         QStringLiteral("%1 was not closed by a merge FaifoCode verified; only the "
+                                        "user removes its worktree, from the team page.")
+                             .arg(taskId)};
+    if (byLeader &&
+        (verified.value("path") != path || verified.value("accepted_head") != task->headCommit ||
          verified.value("accepted_branch") != task->branch ||
          verified.value("pull_request") != task->pullRequest ||
          verified.value("repository") != taskScope(*team, *task).repository ||
@@ -149,8 +155,10 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
             QStringLiteral("The task no longer matches the verified merge and worktree."));
     // T-90: the worktree belongs to the repository the task worked in.
     const QString repository = taskScope(*team, *task).repository;
-    const bool recovering = automatic && verified.value("reconcile_only").toBool();
-    if (path.isEmpty() || (!QFileInfo(path).isDir() && !recovering))
+    // The folder of a verified merge can be gone already: Git's registration then goes, too.
+    const QFileInfo checkout(path);
+    const bool gone = byLeader && !checkout.exists() && !checkout.isSymLink();
+    if (path.isEmpty() || (!checkout.isDir() && !gone))
         return notRemoved(QStringLiteral("%1 has no worktree on disk.").arg(taskId));
     if (canonical(path) == canonical(repository))
         return notRemoved(QStringLiteral("%1 is the repository's main checkout, which is "
@@ -162,12 +170,31 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
     if (worktreeRemovals_.contains(path))
         return notRemoved(QStringLiteral("%1 is being removed already.").arg(path));
     // An open task in the same folder has work that is not merged.
+    const QString folder = canonical(path);
     for (const Team& board : teams_)
         for (const Task& other : board.tasks)
             if ((board.id != teamId || other.id != taskId) && other.state != state::done &&
-                !other.worktree.isEmpty() && canonical(other.worktree) == canonical(path))
+                !other.worktree.isEmpty() && canonical(other.worktree) == folder)
                 return notRemoved(
                     QStringLiteral("%1 also works in %2 and is not done.").arg(other.id, path));
+    // ADR 0140: what others use in it would go with it. The user, who sees the folder, decides.
+    if (!byLeader)
+        return std::nullopt;
+    places::Request others;
+    protectPlaces(teamId, taskId, others);
+    const auto isInside = [&](const QString& place) {
+        return QFileInfo::exists(place) &&
+               (canonical(place) + QLatin1Char('/')).startsWith(folder + QLatin1Char('/'));
+    };
+    for (auto place = others.inUse.cbegin(); place != others.inUse.cend(); ++place)
+        if (isInside(place.key()))
+            return notRemoved(QStringLiteral("%1 also works in %2 and is not done.")
+                                  .arg(place.value(), place.key()));
+    for (auto place = others.shared.cbegin(); place != others.shared.cend(); ++place)
+        if (isInside(place.key()))
+            return notRemoved(
+                QStringLiteral("%1 is there, which is reported as shared with other work.")
+                    .arg(place.value()));
     return std::nullopt;
 }
 
@@ -182,19 +209,18 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
     const QString path = task->worktree;
     const QString repository = taskScope(*team, *task).repository;
     auto cleanup = task->mergedWorktreeCleanup;
-    const bool verified = actor == QStringLiteral("daemon") && !cleanup.isEmpty();
-    if (verified) {
+    const bool byLeader = actor != QStringLiteral("user");
+    if (byLeader) {
         const auto before = cleanup;
-        // The removal worker probes the verified origin. Record the attempt first so a
-        // timed-out probe can use the same bounded retry as the other Git checks.
+        // Recorded first: a daemon that stops here finds the task again and finishes it when
+        // the leader asks.
         cleanup.insert("state", "removing");
-        if (before.value("state") != "removing")
-            cleanup.insert("git_attempt", before.value("git_attempt").toInt() + 1);
-        if (!updateVerifiedWorktreeCleanup(teamId, taskId, before, cleanup)) {
-            done(
-                {.error = TeamError{"journal_error", "The cleanup dispatch could not be recorded."},
-                 .teamId = teamId},
-                {});
+        for (const auto key : {"reason", "at", "by"})
+            cleanup.remove(key);
+        if (!updateMergedWorktree(teamId, taskId, before, cleanup)) {
+            done({.error = TeamError{"journal_error", "The cleanup could not be recorded."},
+                  .teamId = teamId},
+                 {});
             return;
         }
     }
@@ -217,9 +243,12 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
                 done(result, note);
             });
     };
-    if (verified)
-        host_->askRemoveVerifiedWorktree(repository, path, cleanup, std::move(onRemoved));
-    else
+    const QFileInfo checkout(path);
+    if (byLeader) {
+        auto request = cleanup;
+        request.insert("reconcile_only", !checkout.exists() && !checkout.isSymLink());
+        host_->askRemoveVerifiedWorktree(repository, path, request, std::move(onRemoved));
+    } else
         host_->askRemoveWorktree(repository, path, std::move(onRemoved));
 }
 
@@ -246,7 +275,7 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
     auto moves = std::make_shared<Moves>();
     moves->waiting = static_cast<int>(inFolder.size());
     const QJsonObject dispatch =
-        actor == QStringLiteral("daemon") && task ? task->mergedWorktreeCleanup : QJsonObject{};
+        actor != QStringLiteral("user") && task ? task->mergedWorktreeCleanup : QJsonObject{};
     const auto finish = [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, moves,
                          actor, dispatch, done = std::move(done)] {
         if (!guard)
@@ -304,21 +333,25 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
         auto kept = dispatch;
         kept.insert("state", "kept");
         kept.insert("reason", reason);
-        (void)updateVerifiedWorktreeCleanup(teamId, taskId, dispatch, kept, true);
+        (void)updateMergedWorktree(teamId, taskId, dispatch, kept);
         done({.error = TeamError{"worktree_path_reused", reason}, .teamId = teamId}, {});
         return;
     }
     removed->worktree.clear();
+    workplaces::worktreeRemoved(*removed, path, actor);
     if (!removed->mergedWorktreeCleanup.isEmpty()) {
         removed->mergedWorktreeCleanup.insert(QStringLiteral("state"), QStringLiteral("removed"));
         removed->mergedWorktreeCleanup.remove(QStringLiteral("reason"));
+        removed->mergedWorktreeCleanup.insert(
+            QStringLiteral("at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+        removed->mergedWorktreeCleanup.insert(QStringLiteral("by"), actor);
     }
-    const bool automatic = actor == QStringLiteral("daemon");
+    const bool byLeader = actor != QStringLiteral("user");
     QString text =
-        (automatic ? say(now->language,
-                         QT_TRANSLATE_NOOP("Team", "FaifoCode removed the worktree %1: the "
-                                                   "task's work is merged."))
-                   : say(now->language, QT_TRANSLATE_NOOP("Team", "You removed the worktree %1.")))
+        (byLeader
+             ? say(now->language, QT_TRANSLATE_NOOP("Team", "The leader removed the worktree %1: "
+                                                            "the task's work is merged."))
+             : say(now->language, QT_TRANSLATE_NOOP("Team", "You removed the worktree %1.")))
             .arg(path);
     if (!moved.isEmpty())
         text += QLatin1Char(' ') +
@@ -334,18 +367,15 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
                            {QStringLiteral("moved"), QJsonArray::fromStringList(moved)},
                            {QStringLiteral("not_moved"), QJsonArray::fromStringList(stayed)}};
     addHistory(*removed, actor, QStringLiteral("worktree_removed"), text, data);
-    const auto failed = commit(*now, before, actor,
-                               {{.kind = QStringLiteral("worktree_removed"),
-                                 .text = QStringLiteral("%1: %2").arg(taskId, text),
-                                 .taskId = taskId,
-                                 .actionable = false,
-                                 .data = data}});
-    if (failed && !dispatch.isEmpty() &&
-        retryVerifiedCleanupJournal(
-            teamId, taskId, [this, teamId, taskId, path, actor, dispatch, moved, stayed, done] {
-                recordWorktreeRemoval(teamId, taskId, path, actor, dispatch, moved, stayed, done);
-            }))
-        return;
+    // The leader has it as the answer of its own call; its next digest does not repeat it.
+    const QList<Update> updates =
+        byLeader ? QList<Update>{}
+                 : QList<Update>{{.kind = QStringLiteral("worktree_removed"),
+                                  .text = QStringLiteral("%1: %2").arg(taskId, text),
+                                  .taskId = taskId,
+                                  .actionable = false,
+                                  .data = data}};
+    const auto failed = commit(*now, before, actor, updates);
     done({.error = failed, .teamId = teamId}, note);
 }
 

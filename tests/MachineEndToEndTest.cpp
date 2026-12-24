@@ -1249,10 +1249,11 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(offers(quickOpen, "found/c.log"), patience);
         QVERIFY(!offers(quickOpen, "ignored/no.txt"));
-        // Its Atlases would come from This Mac's disk, where this path also exists here.
+        // Its Atlases are the machine's too, though this path also exists here.
         auto* atlases = remote->findChild<AtlasIndex*>();
         QVERIFY(atlases != nullptr);
-        QCOMPARE(atlases->workspaceRoot(), QString());
+        QVERIFY(atlases->onMachine());
+        QCOMPARE(atlases->workspaceRoot(), worktree);
         quickOpen->setQuery("c.log");
         screenshot(quickOpen, "ssh-machine-quick-open");
         emit quickOpen->entryActivated("file:" + worktree + "/found/c.log");
@@ -1578,8 +1579,10 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(files->rootPath(), QString());
         QCOMPARE(tree->model()->rowCount(), 0);
         QCOMPARE(watchedFolders(), QStringList{});
+        QCOMPARE(remote->findChild<AtlasIndex*>()->workspaceRoot(), QString());
         QVERIFY(QFile::remove(second + "/listed.txt"));
         QVERIFY(addSecond());
+        QCOMPARE(remote->findChild<AtlasIndex*>()->workspaceRoot(), secondRepository);
         QTRY_COMPARE_WITH_TIMEOUT(watchedFolders(), QStringList{secondRepository}, patience);
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
 

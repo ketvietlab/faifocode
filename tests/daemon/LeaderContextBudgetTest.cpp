@@ -389,12 +389,16 @@ class LeaderContextBudgetTest final : public QObject {
 
     // The schemas FaifoCode serves. What a provider adds of its own, such as Codex's
     // `additional_tools`, is not the host's and is not measured here.
+    //
+    // ADR 0140 added team_task_cleanup for the leader and team_task_places for every role, about
+    // 2,150 and 1,200 bytes. The leader had 630 bytes of room left and a reviewer 830, so those
+    // two bounds went up by 2,000 and 500; a developer's did not have to.
     void toolSchemas_data() {
         QTest::addColumn<QString>("role");
         QTest::addColumn<int>("bound");
-        QTest::newRow("leader") << "leader" << 34000;
+        QTest::newRow("leader") << "leader" << 36000;
         QTest::newRow("developer") << "developer" << 20500;
-        QTest::newRow("reviewer") << "reviewer" << 17500;
+        QTest::newRow("reviewer") << "reviewer" << 18000;
         QTest::newRow("no team") << "" << 15500;
     }
     void toolSchemas() {
@@ -458,6 +462,10 @@ class LeaderContextBudgetTest final : public QObject {
         QVERIFY(fields("reviewer", "team_task_update").isEmpty());
         QVERIFY(fields("leader", "team_status").contains("updates_before"));
         QVERIFY(!fields("developer", "team_status").contains("updates_before"));
+        QVERIFY(fields("leader", "team_task_places").contains("cleaned"));
+        for (const auto* role : {"developer", "reviewer"})
+            QCOMPARE(fields(role, "team_task_places"),
+                     QStringList({"confirm", "places", "task_id", "withdraw"}));
         for (const auto* role : {"leader", "developer", "reviewer"})
             QVERIFY(fields(role, "team_tasks").contains("entry"));
     }

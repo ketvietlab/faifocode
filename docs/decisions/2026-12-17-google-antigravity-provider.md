@@ -23,8 +23,8 @@ config options before its prompt, and a model the session does not offer
 fails the turn before anything is sent.
 
 Antigravity's ACP modes are `default`, `accept-edits`, `auto` and `plan`. Its
-`plan` mode still edits, so Antigravity offers no read-only profile, cannot
-run a verified cleanup child, and cannot retry a read-only message. Ask for
+`plan` mode still edits, so Antigravity offers no read-only profile
+and cannot retry a read-only message. Ask for
 permission maps to `default`; Full access maps to `auto`, and FaifoCode
 approves what Antigravity still asks about. As a reviewer it is treated like
 Cursor: it reviews only with Full access, and the daemon checks the reviewed

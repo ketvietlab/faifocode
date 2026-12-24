@@ -324,9 +324,6 @@ class LocalJournal final {
     bool recordTurnCheckout(const StoredSession& session, qint64 cursor, const QString& path);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
-    [[nodiscard]] QString turnProviderInCheckout(const QString& sessionId, qint64 generation,
-                                                 const QString& path, const QString& before,
-                                                 const QString& currentProvider) const;
     [[nodiscard]] QString recordedTurnCheckoutRoot(const StoredSession& session, qint64 revision,
                                                    qint64 acceptedCursor) const;
     [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
@@ -582,6 +579,9 @@ class LocalJournal final {
     // were saved. `read` is false when the journal could not be read.
     [[nodiscard]] QJsonObject teamSettings(bool* read = nullptr) const;
     bool saveTeamSettings(const QJsonObject& settings, QString* error = nullptr);
+    // ADR 0140: six characters, made once, that tell what this daemon's tasks make on a computer
+    // from what another daemon's do. Empty when the journal could not keep it.
+    [[nodiscard]] QString daemonLabel();
     [[nodiscard]] std::optional<qint64> teamOfSession(const QString& sessionId) const;
     [[nodiscard]] std::optional<qint64> appendTeamUpdate(const TeamUpdateRecord& update,
                                                          QString* error = nullptr);

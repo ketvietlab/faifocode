@@ -34,6 +34,8 @@ class MachineWatch final : public QObject {
 
     void setDirectories(const QStringList& directories);
     void setFiles(const QStringList& files);
+    // What the open Atlas bundles need besides those.
+    void setAtlases(const QStringList& directories, const QStringList& files);
     // The checkout whose Git status the window shows.
     void setCheckout(const QString& path);
 
@@ -54,6 +56,8 @@ class MachineWatch final : public QObject {
     QPointer<remote::DaemonClient> daemon_;
     QStringList directories_;
     QStringList files_;
+    QStringList atlasDirectories_;
+    QStringList atlasFiles_;
     QString checkout_;
     // What this connection was last asked to watch.
     QJsonObject sent_;
