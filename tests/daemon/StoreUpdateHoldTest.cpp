@@ -5,7 +5,9 @@
 #include "AgentTestFixture.h"
 #include "DaemonWireClient.h"
 
+#include <QDir>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace faifocode::daemon;
@@ -16,8 +18,10 @@ namespace {
 const QByteArray token("local-test-token-with-at-least-32-bytes");
 
 struct Engine final {
-    explicit Engine(Fixture& fixture)
-        : server(fixture.host.get(), fixture.directory.filePath("u.sock"), token) {}
+    explicit Engine(Fixture& fixture) : server(fixture.host.get(), sockets.filePath("s"), token) {}
+    // A directory of its own with a short name: a socket path under the fixture's is too long
+    // for macOS.
+    QTemporaryDir sockets{QDir::tempPath() + "/su-XXXXXX"};
     LocalIpcServer server;
     daemon_wire::WireClient client;
     int sent{0};
