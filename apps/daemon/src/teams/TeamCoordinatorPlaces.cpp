@@ -48,6 +48,15 @@ bool isLeftElsewhere(const QJsonObject& place) {
                QStringLiteral("removed");
 }
 
+// Whether a reported folder is `folder` or in it, by name alone: nobody looks at the other machine.
+bool isNamedWithin(QString path, QString folder) {
+    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    folder.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    // A disk that tells "Work" from "work" loses nothing by this: the place only stays.
+    return path.compare(folder, Qt::CaseInsensitive) == 0 ||
+           path.startsWith(folder + QLatin1Char('/'), Qt::CaseInsensitive);
+}
+
 places::Identity identityFrom(const QJsonObject& record) {
     return {.volume = text(record, "volume"), .file = text(record, "file")};
 }
@@ -277,16 +286,19 @@ void TeamCoordinator::pumpPlaces() {
         const QString machine = text(place, "machine");
         const QString kind = text(place, "kind");
         const QString path = text(place, "path");
-        if (machine != QStringLiteral("local")) {
-            if (isLeftElsewhere(place))
-                told.append(
-                    kept(id, QStringLiteral("It is on %1, not on this computer.").arg(machine)));
+        if (!workplaces::isLeft(place) && !isLeftElsewhere(place))
             continue;
-        }
-        if (!workplaces::isLeft(place))
-            continue;
+        // Before the machine: the next step for a place elsewhere is to remove it there.
         if (place.value(QStringLiteral("shared")).toBool()) {
             told.append(kept(id, QStringLiteral("Reported as shared with other work.")));
+            continue;
+        }
+        if (machine != QStringLiteral("local")) {
+            const QString others = usedElsewhere(team->id, task->id, place);
+            told.append(
+                kept(id, others.isEmpty()
+                             ? QStringLiteral("It is on %1, not on this computer.").arg(machine)
+                             : others));
             continue;
         }
         QJsonObject record = task->workplaceRecords.value(id).toObject();
@@ -357,6 +369,36 @@ void TeamCoordinator::protectPlaces(const qint64 teamId, const QString& taskId,
                     request.inUse.insert(path, other.id);
             }
         }
+}
+
+// Why a place on another machine stays for the sake of others, as protectPlaces has it here; empty
+// when no task reported anything against it.
+QString TeamCoordinator::usedElsewhere(const qint64 teamId, const QString& taskId,
+                                       const QJsonObject& place) const {
+    const QString machine = text(place, "machine");
+    const QString path = text(place, "path");
+    for (const Team& board : std::as_const(teams_))
+        for (const Task& other : board.tasks) {
+            const bool open =
+                other.state != state::done && (board.id != teamId || other.id != taskId);
+            for (const QJsonValue& value : other.workplaces) {
+                const QJsonObject theirs = value.toObject();
+                if (!isLeftElsewhere(theirs) ||
+                    text(theirs, "machine").compare(machine, Qt::CaseInsensitive) != 0)
+                    continue;
+                const QString there = text(theirs, "path");
+                const bool holds = isNamedWithin(there, path);
+                if (theirs.value(QStringLiteral("shared")).toBool()) {
+                    if (holds)
+                        return QStringLiteral("%1 of %2 is there, which is reported as shared with "
+                                              "other work.")
+                            .arg(text(theirs, "id"), other.id);
+                } else if (open && (holds || isNamedWithin(path, there))) {
+                    return QStringLiteral("%1 also works there and is not done.").arg(other.id);
+                }
+            }
+        }
+    return {};
 }
 
 // The first cleanup that waits has its outcome: `told` of what the host was not asked about.

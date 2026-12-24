@@ -194,6 +194,10 @@ task of which only shared places are left. A folder that holds a shared place st
 for; a folder inside a shared one goes only by its own name or marker. The answer gives each volume's free space before and after. It adds up no folder sizes:
 APFS clones and hard links make such a sum wrong.
 
+On another machine the daemon looks at nothing, but it compares what tasks reported there, by name.
+A place is given to the leader to remove only when it is not shared, holds no shared place and no
+open task reported it, a folder in it or a folder around it.
+
 ### Limits
 
 - Windows: nothing outside worktrees is made or removed, as nobody can say who uses it.

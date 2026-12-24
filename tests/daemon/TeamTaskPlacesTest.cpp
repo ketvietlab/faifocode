@@ -495,6 +495,55 @@ class TeamTaskPlacesTest final : public QObject {
         QCOMPARE(host_->requests.size(), 1);
     }
 
+    // Nobody is told to remove on another machine what others use there.
+    void whatOthersUseElsewhereIsNotToBeRemoved() {
+        const auto on = [](const char* machine, const char* path, const bool shared = false) {
+            return QJsonObject{
+                {"machine", machine}, {"path", path}, {"kind", "cache"}, {"shared", shared}};
+        };
+        const QString id = assigned();
+        report(id, {on("builder", "/cache/all", true), on("builder", "/work/a"),
+                    on("builder", "/work/b"), on("builder", "/work/c/build"),
+                    on("builder", "/work/d"), on("other", "/work/a"), on("builder", "/work/own/x"),
+                    on("windows", "D:\\Work\\e")});
+        const QString open = assigned("Open");
+        report(open, {on("builder", "/work/b"), on("builder", "/work/c")});
+        const QString done = assigned("Done");
+        report(done, {on("Builder", "/work/a/cache", true), on("builder", "/work/d"),
+                      on("builder", "/work/own", true), on("windows", "d:/work/e/cache", true)});
+        merge(done);
+        merge(id);
+        const auto check = [&](const QList<std::pair<QString, QString>>& expected) {
+            const QJsonObject row = rowOf(clean({id}), id);
+            for (const auto& [place, reason] : expected) {
+                const QJsonObject said = placeIn(row, place);
+                const QByteArray json = QJsonDocument(said).toJson();
+                QCOMPARE(said["state"].toString(), QStringLiteral("kept"));
+                QVERIFY2(said["reason"].toString().contains(reason), json.constData());
+                QVERIFY2(!said["next"].toString().isEmpty(), json.constData());
+                QVERIFY2(said["next"].toString().contains("Remove exactly") ==
+                             reason.startsWith("It is on"),
+                         json.constData());
+            }
+        };
+        const QString shared = QStringLiteral("reported as shared");
+        const QString used = open + " also works there";
+        // What a merged task had for itself, another machine's and a folder in a shared one are
+        // not in the way.
+        check({{"W-4", "Reported as shared"},
+               {"W-5", shared},
+               {"W-6", used},
+               {"W-7", used},
+               {"W-8", "It is on builder"},
+               {"W-9", "It is on other"},
+               {"W-10", "It is on builder"},
+               {"W-11", shared}});
+        // Nobody uses it any more.
+        report(id, {on("builder", "/cache/all", false)});
+        merge(open);
+        check({{"W-4", "It is on builder"}, {"W-6", "It is on builder"}});
+    }
+
     void theirCleanupDoesNotWaitForTheWorktrees() {
         const QString id = assigned();
         merge(id);

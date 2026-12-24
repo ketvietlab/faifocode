@@ -1294,6 +1294,7 @@ class TeamCoordinator : public QObject {
     void cleanPlaces(const PlaceCleanup& cleanup);
     void pumpPlaces();
     void protectPlaces(qint64 teamId, const QString& taskId, places::Request& request) const;
+    QString usedElsewhere(qint64 teamId, const QString& taskId, const QJsonObject& place) const;
     void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
     void addWorktreeReminder(TeamMessage& digest);
     struct DeleteRun;
