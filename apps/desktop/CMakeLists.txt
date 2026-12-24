@@ -852,6 +852,8 @@ if(APPLE)
     set_property(TARGET faifocode_pro PROPERTY QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS
         "${PROJECT_SOURCE_DIR}/modules/ai/src/agent/qml"
     )
+    include("${PROJECT_SOURCE_DIR}/cmake/ComponentSbom.cmake")
+    faifocode_component_sbom_script(faifocode_sbom_script PRODUCT desktop)
     # Use an explicit deploy script so Homebrew's symlinked QML plugins can be
     # materialized before macdeployqt inspects and rewrites their dependencies.
     # Copying those symlinks verbatim would leave a package tied to /opt/homebrew.
@@ -876,6 +878,9 @@ qt6_deploy_runtime_dependencies(
         \"-executable=FaifoCode.app/Contents/Helpers/faifocode_job_executor\"
 )
 set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode.app\")
+set(SBOM_STAGE \"\${FAIFOCODE_APP_BUNDLE}\")
+include(\"${faifocode_sbom_script}\")
+set(FAIFOCODE_BUNDLE_CHANGED TRUE)
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"
     )
     install(SCRIPT "${faifocode_qt_deploy_script}" COMPONENT Runtime)

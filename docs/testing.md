@@ -378,6 +378,59 @@ other binary files, and it only knows the formats gitleaks has rules for. To
 update gitleaks, change the version and the
 SHA-256 in the workflow together, using the checksum file of that release.
 
+### Dependency scan
+
+The `dependency-scan` workflow asks [OSV](https://osv.dev) (through osv-scanner)
+and, for Qt, the [NVD](https://nvd.nist.gov) about every npm package in the two lock
+files and every third-party version listed in `packaging/components.json`. It
+builds nothing. It runs on a pull request that changes one of those files, and once
+a day on `integration`, because a new vulnerability appears without a change here.
+
+| Result | Meaning |
+| --- | --- |
+| `VULNERABLE` | Score of 7.0 or more, or no score. Fails |
+| `EXCEPTION` | Would fail, but has an entry in the exception list |
+| `NOT CHECKED` | The database did not answer, or no longer reports an old version known to be vulnerable. Never counts as clean. Fails, except that an unreachable NVD only warns on a pull request |
+| `NOT TRACKED` | No database follows this component, so its releases must be read by hand |
+
+Code hidden inside another component is always listed as `NOT TRACKED`: Chromium in Qt
+WebEngine and the libraries linked into the Claude CLI. They are the `untracked` entries of
+`packaging/components.json`. Embedded data, such as color themes, has no code to look up
+and is not printed.
+
+To run it before pushing, install osv-scanner in the version that
+`tools/ci/install_osv_scanner.sh` pins:
+
+```sh
+python3 tools/ci/scan_dependencies.py source --require-all
+python3 tests/ci/test_scan_dependencies.py
+```
+
+When it reports something:
+
+- **A fixed version exists:** upgrade. For a pinned component, change the version in
+  the build file and in `packaging/components.json` together; the scan refuses a
+  list that no longer matches the build.
+- **No fixed version, or the vulnerable code is not used:** add `id`, `component`,
+  `reason` and `expires` (90 days ahead at most) to
+  `tools/ci/dependency-exceptions.json`. An expired entry fails again. This file is
+  public: if the vulnerability can be reached in the application, leave that out and
+  report it privately (`SECURITY.md`).
+- **`NOT CHECKED`:** run the job again later. Do not add an exception for it.
+
+GitHub mails a failed daily run to the account that last changed the `cron` line of
+the workflow, if that account has Actions notifications on. Nobody else is told, so
+look at the workflow's page before a release. The daily run starts only once the
+workflow is on the default branch, and GitHub turns it off after 60 days without
+activity in the repository.
+
+The versions of libraries that come from the build machine, such as OpenSSL on
+macOS, are not in the source tree. They are checked from the SBOM of a package:
+`linux-pro-packages.yml` does it for the deb and the AppImage in its `scan-sbom` job, the
+other packages are scanned by hand; see [Release process](release-process.md#component-sbom).
+The NVD can take weeks to add the affected
+versions to a new entry, so an empty answer for Qt is weaker than one from OSV.
+
 ### Lite on a local Windows machine
 
 `tools/windows/win-run.sh` (see `docs/development.md`, Windows) runs the Lite
@@ -1059,6 +1112,11 @@ the next urgent message steer that turn, and a later stop still ends it.
 either order or after their turn. A stop kept while the turn starts holds urgent messages until
 the provider has refused that one too, keeps who asked for it, and ends with its turn. The
 same holds for a compaction: only the user's stop of it ends the member's `team_wait`.
+
+Changing what a package installs, a pinned component or a script under `packaging/` runs
+`python3 tests/packaging/test_component_sbom.py`. It needs no build: synthetic packages must
+fail without an SBOM, with an unknown library or without a license text, and a small CMake
+project shows that an install only warns while `cpack` stops.
 
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a

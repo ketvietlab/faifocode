@@ -18,10 +18,13 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent.parent
+sys.path.insert(0, str(REPO / "packaging"))
+import component_sbom
 INSTALL_ROOT = "usr/lib/faifocode-runner"
 SYSTEM_LIBRARY_DIRS = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 REQUIRED = ["bin/faifocode-runner", "bin/faifocode_job_executor", "bin/qt.conf",
@@ -160,6 +163,22 @@ def depends(libraries):
     return ["libc6 (>= 2.39)" if name == "libc6" else name for name in packages]
 
 
+def write_sbom(prefix, cache, version):
+    """The license texts and the SBOM of the package; an unknown component stops it."""
+    licenses = prefix / "share/licenses/faifocode"
+    licenses.mkdir(parents=True, exist_ok=True)
+    for text in [REPO / "LICENSE", REPO / "THIRD_PARTY_NOTICES.md", *(REPO / "third_party/licenses").iterdir()]:
+        shutil.copyfile(text, licenses / text.name)
+    qt = Path(cache["Qt6_DIR"]).resolve().parents[2]
+    run("cmake", f"-DSTAGE={prefix}", f"-DQT_SBOM_DIR={qt / 'sbom'}", "-P", REPO / "packaging/QtNotices.cmake")
+    qt_core = next((prefix / "lib").glob("libQt6Core.so.6.*"))
+    component_sbom.collect(prefix, "runner", version, [f"qt@{qt_core.name.partition('.so.')[2]}={qt}"],
+                           epoch=int(os.environ["SOURCE_DATE_EPOCH"]))
+    problems, _ = component_sbom.check(prefix)
+    if problems:
+        raise ValueError("The component SBOM is not complete: " + "; ".join(problems))
+
+
 def copy_file(source, target, mode):
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
@@ -233,6 +252,7 @@ def main():
             raise ValueError(f"The runner reports {reported!r}, the project is {upstream}")
         check_prefix(prefix, args.build)
         packages = depends(system_libraries(prefix))
+        write_sbom(prefix, cache, upstream)
         artifact = make_deb(prefix, work, args.out, f"{upstream}-{args.revision}", arch,
                             packages, args.test_only)
     sums = args.out / "SHA256SUMS"
