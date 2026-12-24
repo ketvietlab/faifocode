@@ -77,6 +77,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   build workflow, not integration PRs (ADR 0030). Release signing and the
   dependency source/notice audit remain publication gates;
   see `linux-desktop-packaging.md`.
+- The Linux desktop app runs on X11 (XWayland first) or as a native Wayland client, keeps one running app per
+  profile and display, shows waiting conversations on the taskbar, and uses the desktop's
+  file dialogs where a portal offers them.
 
 - Appearance mounts a searchable canonical scheme library with source labels and
   swatches, local import variant/review/preview, export, duplication and deletion.
@@ -555,8 +558,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Failed, abandoned and interrupted copies become history purge work.
 
 - Session deletion commits the tombstone, cleanup work and per-generation state
-  with one bounded history batch (ADR 0093). Remaining history is unreachable and
-  drained in bounded event-loop passes; the tombstone outlives the purge marker.
+  without deleting bulky history (ADR 0093). That history is unreachable and
+  drained in short event-loop passes; the tombstone outlives the purge marker.
 
 - Daemon Atlas readiness requires a complete line for the owned viewer port and
   ignores partial/embedded/truncated-prefix or post-stop output (ADR 0083). Start
@@ -1287,6 +1290,12 @@ future directory without first defining and testing its contract.
 The terminal records commands, their output and exit codes, and the shell's directory for zsh,
 bash and fish (#602, [ADR](decisions/2026-12-22-terminal-shell-integration.md)). Nothing shows them
 yet; the features of #599 build on them. PowerShell and cmd have no script.
+
+With Cmd (Ctrl outside macOS) held, the terminal underlines the file, web address or OSC 8 hyperlink
+under the pointer, and a click opens it (#607, [ADR](decisions/2026-12-23-terminal-links.md)): a file
+at its line in the editor of FaifoCode and FaifoCode Pro, or in its default application from
+FaifoTerm. In a terminal of another machine only web and mail addresses open. Folders are not links,
+and the editor goes to the line but not the column.
 
 Desktop consumes the CM terminal with search, selection, clear scrollback and restart controls. Markdown opens in an embedded Preview by default; the floating Preview/Source control is centered horizontally, 100 logical pixels above the document bottom. Source Control keeps Diff as the default and adds Preview/Source for the right-hand Git revision. Content width is capped at 960 px; switching retains the rendered preview and source undo/cursor state.
 

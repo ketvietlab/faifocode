@@ -178,7 +178,7 @@ void TerminalView::runSelectionAction(const TerminalSelectionAction& action) {
 }
 
 std::optional<TerminalSelection> TerminalView::selection() const {
-    TerminalSelection selected{selectedText(), std::nullopt};
+    TerminalSelection selected{selectedText(), std::nullopt, session_.machineName()};
     if (selected.text.trimmed().isEmpty())
         return std::nullopt;
     const auto [first, last] = std::minmax(selectionAnchor_, selectionHead_, positionLess);

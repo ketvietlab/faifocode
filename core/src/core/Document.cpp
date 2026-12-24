@@ -168,10 +168,15 @@ bool Document::changedOnDisk() const {
         return false;
     }
     if (fileSystem_) {
-        const auto status = fileSystem_->stat(filePath_);
+        // A machine answers from an event loop, in which the tab that owns this document may
+        // close: nothing of the document is read after that.
+        const QString path = filePath_;
+        const qint64 size = diskSize_;
+        const QByteArray loadedDigest = diskDigest_.toHex();
+        const auto status = fileSystem_->stat(path);
         // A machine that cannot answer says nothing changed; a save reports what went wrong.
         return status.ok &&
-               (!status.exists || status.size != diskSize_ || status.sha256 != diskDigest_.toHex());
+               (!status.exists || status.size != size || status.sha256 != loadedDigest);
     }
     const QFileInfo info(filePath_);
     if (!info.exists() || info.size() != diskSize_) {

@@ -255,7 +255,16 @@ class AgentSessionManager final : public QObject {
     using SessionPtr = std::shared_ptr<Session>;
     struct ImageSend;
     using ImageSendPtr = std::shared_ptr<ImageSend>;
-    void forgetDeletedConversation(const SessionPtr& target);
+    // After a deletion the daemon answered or announced, the saved workspace and the lists
+    // follow shortly after, once for all deletions that arrive together.
+    enum class DeletedBy { Here, Daemon };
+    void forgetDeletedConversation(const SessionPtr& target, DeletedBy by = DeletedBy::Here);
+    static constexpr int deletionUpdateDelayMs = 30;
+    // Hides the conversation while its deletion is on the way, or shows it again in its place.
+    // Conversations marked together change the lists once.
+    void setDeleting(const SessionPtr& target, bool deleting);
+    // Neither archived nor on its way out.
+    [[nodiscard]] static bool isListed(const SessionPtr& session);
 
     [[nodiscard]] SessionPtr ensureSession(const QString& worktreePath);
     // The composer's attachments as provider input after `text`: images by path (and as file

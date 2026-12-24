@@ -14,6 +14,10 @@
 
 namespace faifocode::daemon::transport {
 namespace {
+// Received messages that may wait for the link's thread. The link reads no more from SCTP while
+// that many do, which closes the peer's send window.
+constexpr int queueLimit = 64;
+
 // Only SHA-2 digests of at least 256 bits are accepted as an expected fingerprint.
 QString fingerprintText(const rtc::CertificateFingerprint& value) {
     using Algorithm = rtc::CertificateFingerprint::Algorithm;
@@ -32,9 +36,10 @@ struct WebRtcPeerLink::Impl {
     struct Delivery {
         std::mutex mutex;
         WebRtcPeerLink* owner{nullptr};
-        std::atomic<int> pending{0};
+        std::atomic<int> pending{0}; // received messages the Qt thread has not taken yet
+        std::atomic<bool> closing{false};
         std::atomic<int> channels{0};
-        std::atomic<bool> overflow{false};
+        std::atomic<bool> oversized{false};
     };
     std::shared_ptr<Delivery> delivery = std::make_shared<Delivery>();
     std::shared_ptr<rtc::PeerConnection> peer;
@@ -70,8 +75,12 @@ struct WebRtcPeerLink::Impl {
     }
 
     // Both roles use the same bounded configuration. Returns nothing for refused ICE servers.
-    static std::optional<rtc::Configuration> configuration(const QJsonArray& iceServers) {
+    std::optional<rtc::Configuration> configuration(const QJsonArray& iceServers) const {
         rtc::Configuration config;
+        // No library thread waits for the Qt thread: this one may itself wait for them.
+        config.receiveGate = [state = delivery] {
+            return state->closing || state->pending < queueLimit;
+        };
         config.disableFingerprintVerification = false;
         config.maxMessageSize = FrameCodec::messageLimit;
         if (iceServers.size() > 8)
@@ -154,8 +163,8 @@ struct WebRtcPeerLink::Impl {
                                              reopened, QDateTime::currentDateTimeUtc(), changed);
     }
 
-    // Taking the mutex only protects the short enqueue operation against destruction;
-    // no native callback waits for the Qt event loop. Queued callbacks are cancelled by Qt.
+    // Taking the mutex only protects the short enqueue operation against destruction. Queued
+    // callbacks are cancelled by Qt.
     static void post(const std::shared_ptr<Delivery>& state,
                      std::function<void(WebRtcPeerLink*)> fn) {
         std::lock_guard lock(state->mutex);
@@ -170,51 +179,47 @@ struct WebRtcPeerLink::Impl {
             },
             Qt::QueuedConnection);
     }
-    void attach(WebRtcPeerLink* owner, const std::shared_ptr<rtc::DataChannel>& channel) {
-        const auto label = channel->label();
+    static void postReady(const std::shared_ptr<Delivery>& state) {
+        post(state, [](auto* target) {
+            auto& impl = *target->impl_;
+            if (!impl.open && std::all_of(impl.channels.begin(), impl.channels.end(),
+                                          [](const auto& ch) { return ch && ch->isOpen(); })) {
+                if (!impl.trusted(target))
+                    return;
+                impl.open = true;
+                impl.reportPath(target, false);
+                emit target->opened();
+            }
+        });
+    }
+    // Checks a channel and gives it its callbacks, on the thread that announced it, so that the
+    // library keeps nothing it received uncounted. Returns its index, or -1 for a refused one.
+    static int bind(const std::shared_ptr<Delivery>& state, rtc::DataChannel& channel) {
+        const auto label = channel.label();
         const int index = label == "control" ? 0 : label == "events" ? 1 : label == "bulk" ? 2 : -1;
-        const auto reliability = channel->reliability();
-        if (index < 0 || channels[size_t(index)] || reliability.unordered ||
-            reliability.maxPacketLifeTime || reliability.maxRetransmits) {
-            channel->close();
-            owner->close();
-            return;
+        const auto reliability = channel.reliability();
+        if (index < 0 || reliability.unordered || reliability.maxPacketLifeTime ||
+            reliability.maxRetransmits) {
+            channel.close(); // nothing it still receives is kept
+            return -1;
         }
-        channels[size_t(index)] = channel;
-        const auto state = delivery;
-        const auto ready = [state] {
-            post(state, [](auto* target) {
-                auto& impl = *target->impl_;
-                if (!impl.open && std::all_of(impl.channels.begin(), impl.channels.end(),
-                                              [](const auto& ch) { return ch && ch->isOpen(); })) {
-                    if (!impl.trusted(target))
-                        return;
-                    impl.open = true;
-                    impl.reportPath(target, false);
-                    emit target->opened();
-                }
-            });
-        };
-        channel->onOpen(ready);
-        channel->onClosed([state] { post(state, [](auto* target) { target->close(); }); });
-        channel->setBufferedAmountLowThreshold(64 * 1024);
-        channel->onBufferedAmountLow(
+        channel.onOpen([state] { postReady(state); });
+        channel.onClosed([state] { post(state, [](auto* target) { target->close(); }); });
+        channel.setBufferedAmountLowThreshold(64 * 1024);
+        channel.onBufferedAmountLow(
             [state] { post(state, [](auto* target) { emit target->writable(); }); });
-        channel->onMessage([state, index](rtc::message_variant message) {
+        channel.onMessage([state, index](rtc::message_variant message) {
             const bool binary = std::holds_alternative<rtc::binary>(message);
             const auto size = std::visit([](const auto& bytes) { return bytes.size(); }, message);
             if (size > size_t(FrameCodec::messageLimit)) {
-                if (!state->overflow.exchange(true))
+                // Only one close notification for this can be pending at a time.
+                if (!state->oversized.exchange(true))
                     post(state, [](auto* target) { target->close(); });
                 return;
             }
-            if (state->pending.fetch_add(1) >= 64) {
-                state->pending.fetch_sub(1);
-                // Only one overflow close notification can be pending at a time.
-                if (!state->overflow.exchange(true))
-                    post(state, [](auto* target) { target->close(); });
+            if (state->closing)
                 return;
-            }
+            ++state->pending; // before this thread asks the gate for more
             const auto bytes = std::visit(
                 [](const auto& data) {
                     return QByteArray(reinterpret_cast<const char*>(data.data()),
@@ -222,13 +227,24 @@ struct WebRtcPeerLink::Impl {
                 },
                 message);
             post(state, [state, index, bytes, binary](auto* target) {
-                state->pending.fetch_sub(1);
+                if (state->pending.fetch_sub(1) == queueLimit && target->impl_->peer)
+                    target->impl_->peer->resumeReceive();
                 if (!target->impl_->trusted(target))
                     return;
                 emit target->received(static_cast<Channel>(index), bytes, binary);
             });
         });
-        ready();
+        return index;
+    }
+    // Takes a bound channel into the link, on the Qt thread.
+    void keep(WebRtcPeerLink* owner, int index, const std::shared_ptr<rtc::DataChannel>& channel) {
+        if (index < 0 || channels[size_t(index)]) {
+            channel->close();
+            owner->close();
+            return;
+        }
+        channels[size_t(index)] = channel;
+        postReady(delivery); // it may have opened before the link held it
     }
 };
 
@@ -249,7 +265,7 @@ bool WebRtcPeerLink::answer(const QString& offer, const QJsonArray& iceServers) 
     if (impl_->peer || impl_->stopped || offer.toUtf8().size() > 16 * 1024)
         return false;
     try {
-        auto config = Impl::configuration(iceServers);
+        auto config = impl_->configuration(iceServers);
         if (!config)
             return false;
         const auto state = impl_->delivery;
@@ -263,7 +279,10 @@ bool WebRtcPeerLink::answer(const QString& offer, const QJsonArray& iceServers) 
                     Impl::post(state, [](auto* target) { target->close(); });
                 return;
             }
-            Impl::post(state, [channel](auto* target) { target->impl_->attach(target, channel); });
+            const int index = Impl::bind(state, *channel);
+            Impl::post(state, [index, channel](auto* target) {
+                target->impl_->keep(target, index, channel);
+            });
         });
         impl_->peer->setRemoteDescription(rtc::Description(offer.toStdString(), "offer"));
         return true;
@@ -278,7 +297,7 @@ bool WebRtcPeerLink::offer(const QJsonArray& iceServers) {
     if (impl_->peer || impl_->stopped)
         return false;
     try {
-        auto config = Impl::configuration(iceServers);
+        auto config = impl_->configuration(iceServers);
         if (!config)
             return false;
         // One explicit offer after all three channels exist, not one per channel.
@@ -293,7 +312,8 @@ bool WebRtcPeerLink::offer(const QJsonArray& iceServers) {
             Impl::post(state, [](auto* target) { target->close(); });
         });
         for (const char* label : {"control", "events", "bulk"}) {
-            impl_->attach(this, impl_->peer->createDataChannel(label));
+            const auto channel = impl_->peer->createDataChannel(label);
+            impl_->keep(this, Impl::bind(state, *channel), channel);
             if (impl_->stopped)
                 return false;
         }
@@ -389,6 +409,8 @@ QString WebRtcPeerLink::normalizedFingerprint(const QString& fingerprint) {
     return {};
 }
 
+int WebRtcPeerLink::queuedMessages() const { return impl_->delivery->pending; }
+
 quint64 WebRtcPeerLink::buffered(Channel channel) const {
     const auto& ch = impl_->channels.at(size_t(channel));
     return ch ? ch->bufferedAmount() : 0;
@@ -397,8 +419,13 @@ quint64 WebRtcPeerLink::buffered(Channel channel) const {
 void WebRtcPeerLink::close() {
     if (std::exchange(impl_->stopped, true))
         return;
-    if (impl_->peer)
+    // The library's own close finishes only while it reads from SCTP, so a full link reads on
+    // and drops what arrives.
+    impl_->delivery->closing = true;
+    if (impl_->peer) {
         impl_->peer->close();
+        impl_->peer->resumeReceive();
+    }
     emit closed();
 }
 } // namespace faifocode::daemon::transport

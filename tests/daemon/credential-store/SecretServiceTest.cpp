@@ -104,6 +104,26 @@ class SecretServiceTest final : public QObject {
         configure({});
         QVERIFY(restarted.remove("private-key", &error));
     }
+    // A new account: the service runs, and there is no default collection to store a key in.
+    void aMissingDefaultCollectionIsNamed() {
+        QTemporaryDir dir;
+        CredentialStore store("synthetic", secretServiceCredentialBackend(connection_),
+                              dir.filePath("legacy.json"));
+        configure("no-collection");
+        QString error;
+        QVERIFY(store.read("private-key", &error).isEmpty());
+        QVERIFY2(error.contains("no default keyring"), qPrintable(error));
+        QVERIFY(!store.write("private-key", "synthetic", &error));
+        QVERIFY2(error.contains("no default keyring"), qPrintable(error));
+        configure("locked");
+        QVERIFY(store.read("private-key", &error).isEmpty());
+        QVERIFY2(error.contains("locked"), qPrintable(error));
+        // Once the user has created it, the same store works without a restart.
+        configure({});
+        QVERIFY2(store.write("private-key", "synthetic", &error), qPrintable(error));
+        QCOMPARE(store.read("private-key"), "synthetic");
+        QVERIFY(store.remove("private-key", &error));
+    }
     void malformedReplyIsNotMissingStorage() {
         QTemporaryDir dir;
         CredentialStore store("synthetic", secretServiceCredentialBackend(connection_),

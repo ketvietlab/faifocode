@@ -119,9 +119,10 @@ class MachineTerminalSendTest final : public QObject {
         const auto actions = terminal_->findChild<TerminalView*>()->selectionActions();
         QCOMPARE(actions.size(), 1);
         QCOMPARE(actions.constFirst().text, QStringLiteral("Send Selection to Agent…"));
-        TerminalSelection selection;
-        selection.text = QStringLiteral("broken");
-        actions.constFirst().run(selection);
+        auto* pane = terminal_->findChild<TerminalView*>();
+        pane->selectCommandOutput(
+            terminal_->findChild<TerminalSession*>()->commands().constLast().id);
+        pane->runSelectionAction(actions.constFirst());
         QVERIFY(picker());
     }
     void send(const bool selection) { selection ? sendSelection() : sendCommand(); }
@@ -280,7 +281,10 @@ class MachineTerminalSendTest final : public QObject {
         QCOMPARE(view()->attachments().size(), 1);
         const QString file =
             view()->attachments().constFirst().toMap().value(QStringLiteral("path")).toString();
-        QVERIFY(view()->terminalAttachmentText(file).contains(QStringLiteral("| broken")));
+        const QString text = view()->terminalAttachmentText(file);
+        QVERIFY(text.contains(QStringLiteral("| broken")));
+        QVERIFY(text.section(QLatin1Char('\n'), 0, 0)
+                    .endsWith(QStringLiteral("a terminal on the machine \"devbox\".")));
 
         // The user sends it anyway, and the route gives up.
         QSignalSpy failed(manager(), &AgentSessionManager::errorOccurred);

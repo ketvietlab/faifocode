@@ -112,7 +112,9 @@ Qt application shell
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks
   to overwrite, reload or cancel (`editor/DiskChangePrompt`). Clean tabs are refreshed
-  when the app becomes active. Reloads detect the encoding again unless the user chose
+  when the app becomes active. In Pro that starts once Qt has finished the focus change,
+  one pass at a time: a machine's files are asked about in a nested event loop, in which a
+  tab or window may close. Reloads detect the encoding again unless the user chose
   one. Files above 256 MiB are refused. Text is loaded with an explicit length, so NUL
   bytes survive a save. A hibernated tab stays read-only until its file is read again,
   and Save or Save As reads it first and refuses if that fails.
@@ -189,6 +191,15 @@ Qt application shell
     ([Agent Workspace](agent-workspace.md#text-from-a-terminal)); Lite and FaifoTerm add nothing.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
+
+  Links ([ADR](decisions/2026-12-23-terminal-links.md)): `findTerminalLink()` looks at one cell, and
+  only while the user holds Cmd (Ctrl outside macOS) over it. `TerminalLinkPolicy` is the only place
+  that says what may open; it is given the session's directory and machine, and refuses every file
+  of another computer. A web or mail address goes to the system; a file comes out of
+  `TerminalView`, `TerminalTab` and `TerminalPanel` as `fileLinkActivated(path, line, column)`.
+  FaifoTerm gives it to the default application (`openTerminalFile`), Lite opens it in its editor
+  (`openDefinitionLocation`), and Pro in `MainWindow::openResolvedTranscriptFile`, the way files of a
+  transcript open.
 
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the

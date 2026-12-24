@@ -20,7 +20,9 @@ namespace disk_change {
 [[nodiscard]] bool confirmSave(QWidget* parent, EditorWidget* editor);
 
 // Brings clean, loaded tabs up to date with their files. Modified tabs are left alone and are
-// caught by confirmSave; hibernated tabs read the file when they are next shown.
+// caught by confirmSave; hibernated tabs read the file when they are next shown. With tabs of
+// another machine this waits in an event loop: do not call it while Qt changes the focus, and
+// expect `tabs` and its window to be gone afterwards.
 void refreshCleanTabs(QTabWidget* tabs);
 
 } // namespace disk_change

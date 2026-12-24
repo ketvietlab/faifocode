@@ -24,7 +24,9 @@ struct Checkout {
 
 // Uses Git's NUL-delimited registry. The first checkout is always kept.
 [[nodiscard]] QList<Checkout> repositoryCheckouts(const QString& repository, QString* error);
-[[nodiscard]] QString worktreeRemovalRefusal(const QString& worktree);
+// Fills keepReason for each checkout without one. Checks several checkouts at a time and reads
+// the processes once for all of them; removeCheckedWorktree reads them again before it deletes.
+void checkWorktreeRemovals(QList<Checkout>& checkouts);
 [[nodiscard]] QString removeCheckedWorktree(const QString& repository, const Checkout& checkout);
 [[nodiscard]] QString pruneWorktrees(const QString& repository);
 

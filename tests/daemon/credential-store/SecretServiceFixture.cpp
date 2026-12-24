@@ -1,5 +1,6 @@
 #include "cloud/SecretServiceCredentialBackend.h"
 #include <QCoreApplication>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusVariant>
@@ -22,9 +23,18 @@ class Service final : public QDBusVirtualObject {
             mode_ = request.arguments().first().toString();
         else if (method == "Counts")
             out = {prompts_, dismissed_};
-        else if (method == "Get")
+        else if (method == "ReadAlias")
+            out = {QVariant::fromValue(QDBusObjectPath(
+                mode_ == "no-collection" ? "/" : "/org/freedesktop/secrets/collection/login"))};
+        else if (method == "Get") {
+            // gnome-keyring's answer before the account has a default collection.
+            if (mode_ == "no-collection") {
+                connection.send(request.createErrorReply(QDBusError::UnknownMethod,
+                                                         "Object does not exist at path"));
+                return true;
+            }
             out = {QVariant::fromValue(QDBusVariant(mode_ == "locked"))};
-        else if (method == "SearchItems") {
+        } else if (method == "SearchItems") {
             QList<QDBusObjectPath> paths;
             if (exists_)
                 paths.append(QDBusObjectPath("/org/freedesktop/secrets/item"));

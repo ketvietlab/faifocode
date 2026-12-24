@@ -71,6 +71,7 @@ add_library(faifocode_desktop_support STATIC
     src/remote/RemoteConnectionsIntro.h
     src/app/RepositoryMetadataStore.cpp
     src/app/RepositoryMetadataStore.h
+    src/app/DesktopSession.h
     src/app/RepositoryRouter.cpp
     src/app/RepositoryRouter.h
     src/app/SpotlightDialog.cpp
@@ -227,6 +228,19 @@ target_link_libraries(faifocode_desktop_support PUBLIC
 )
 if(APPLE)
     target_link_libraries(faifocode_desktop_support PUBLIC "-framework CoreImage" "-framework AppKit")
+endif()
+if(UNIX)
+    # Used by the app on Linux only; built on macOS too so its tests run there.
+    target_sources(faifocode_desktop_support PRIVATE src/app/AppInstance.cpp src/app/AppInstance.h)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Qt6 6.11 REQUIRED COMPONENTS DBus GuiPrivate)
+    target_sources(faifocode_desktop_support PRIVATE
+        src/app/EmbeddedWindowInput.cpp src/app/EmbeddedWindowInput.h
+        src/app/LinuxDisplay.cpp src/app/LinuxDisplay.h
+        src/app/LinuxFileDialogs.cpp src/app/LinuxFileDialogs.h
+        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h)
+    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus PRIVATE Qt6::GuiPrivate)
 endif()
 target_include_directories(faifocode_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

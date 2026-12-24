@@ -3,7 +3,9 @@
 #include "terminal/PtyProcess.h"
 #include "terminal/TerminalCommandBlock.h"
 #include "terminal/TerminalCommandLog.h"
+#include "terminal/TerminalHyperlinks.h"
 #include "terminal/TerminalLineMap.h"
+#include "terminal/TerminalLinkFinder.h"
 #include "terminal/TerminalMarks.h"
 #include "terminal/TerminalOsc.h"
 #include "terminal/TerminalText.h"
@@ -21,6 +23,24 @@
 class QTimer;
 
 namespace faifocode {
+
+// A line as it was printed, joined from the rows it wraps over, with the cell of each UTF-16 unit.
+struct TerminalWrappedLine final {
+    QString text;
+    QVector<int> rows;
+    QVector<int> columns;
+    QVector<qsizetype> rowStarts; // Where each row begins in the text.
+
+    // The unit shown at a cell; -1 when there is none.
+    [[nodiscard]] qsizetype indexAt(int row, int column) const;
+};
+
+// Text that a program linked with OSC 8.
+struct TerminalHyperlink final {
+    QString target;
+    bool printedHere{true}; // Not while the shell was on another computer.
+    QVector<TerminalCellRange> cells;
+};
 
 // Widgets-independent terminal state. It owns the PTY and the VT parser while
 // widgets remain responsible only for presentation and user interaction.
@@ -101,6 +121,10 @@ class TerminalSession final : public QObject {
                                       int lastColumn) const;
     // Whether the row continues the wrapped line above it.
     [[nodiscard]] bool rowContinues(int absoluteRow) const;
+
+    [[nodiscard]] TerminalWrappedLine wrappedLineAt(int absoluteRow) const;
+    // The target is program output: open one only through TerminalLinkPolicy.
+    [[nodiscard]] std::optional<TerminalHyperlink> hyperlinkAt(int absoluteRow, int column) const;
 
     // What the shell's marks (OSC 133 and OSC 7) say; see docs/architecture.md. They are program
     // output: show them, but never run, open or send something only because of them.
@@ -217,8 +241,9 @@ class TerminalSession final : public QObject {
     // TerminalSessionHistory.cpp
     [[nodiscard]] bool fitsScreen(const HistoryRow& row, int columns) const;
     [[nodiscard]] bool primaryRowContinues(int absoluteRow) const;
-    [[nodiscard]] QString printedRow(int absoluteRow, int firstColumn, int lastColumn,
-                                     bool wraps) const;
+    // `columns` gets the column of each character.
+    [[nodiscard]] QString printedRow(int absoluteRow, int firstColumn, int lastColumn, bool wraps,
+                                     QVector<int>* columns = nullptr) const;
 
     // TerminalSessionCommands.cpp
     [[nodiscard]] TerminalCommandLog::Position outputEnd() const;
@@ -241,6 +266,17 @@ class TerminalSession final : public QObject {
     [[nodiscard]] TerminalLineMap::Screen primaryScreen() const;
     [[nodiscard]] QString typedCommand(TerminalCommandLog::Position end) const;
     [[nodiscard]] TerminalCommand describe(const TerminalCommandLog::Record& record) const;
+
+    // TerminalSessionLinks.cpp
+    void readHyperlink(const QByteArray& text, bool truncated);
+    void endHyperlink();
+    [[nodiscard]] TerminalHyperlinkLog& shownHyperlinks();
+    [[nodiscard]] int rowOfHyperlinkLine(qint64 line) const;
+    [[nodiscard]] QVector<TerminalCellRange>
+    cellsBetween(const TerminalHyperlinkLog::Position& first,
+                 const TerminalHyperlinkLog::Position& last) const;
+    [[nodiscard]] QString textBetween(const TerminalHyperlinkLog::Position& first,
+                                      const TerminalHyperlinkLog::Position& last) const;
 
     PtyProcess process_;
     VTerm* terminal_{nullptr};
@@ -265,6 +301,8 @@ class TerminalSession final : public QObject {
     qint64 firstLine_{0}; // Id of row 0
     TerminalOscReader osc_;
     TerminalCommandLog commands_;
+    TerminalHyperlinkLog hyperlinks_;
+    TerminalHyperlinkLog alternateHyperlinks_;
     quint64 lastMarkedCommand_{0};
     bool pasteModeLeftOn_{false}; // Bracketed paste was on when the last command ended.
     std::optional<QString> reportedDirectory_;

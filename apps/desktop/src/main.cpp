@@ -1,8 +1,15 @@
 #include "app/ApplicationAttributes.h"
+#ifdef Q_OS_LINUX
+#include "app/AppInstance.h"
+#include "app/EmbeddedWindowInput.h"
+#include "app/LinuxDisplay.h"
+#include "app/LinuxFileDialogs.h"
+#endif
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
 #include "app/RepositoryRouter.h"
+#include "cloud/OpenSslProvider.h"
 #include "remote/LinuxMachines.h"
 #include "ui/InterfaceFont.h"
 #include "ui/Theme.h"
@@ -25,11 +32,13 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QtWebView/QtWebView>
 
 #include <cstdio>
 #include <functional>
+#include <optional>
 
 int main(int argc, char* argv[]) {
     QElapsedTimer startupTimer;
@@ -50,10 +59,21 @@ int main(int argc, char* argv[]) {
     // provider CLIs (Homebrew, nvm and other Node version managers). The daemon it starts
     // inherits it.
     faifocode::tool_locations::addToolDirectoriesToPath();
+    faifocode::control_crypto::keepDefaultProviderLoaded();
     QtWebView::initialize();
     faifocode::applyApplicationAttributes();
+#ifdef Q_OS_LINUX
+    // Read first: the first window this process shows would use the token up.
+    const QString activationToken = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+    std::optional<faifocode::LinuxDisplay> display(std::in_place);
+    std::optional<faifocode::LinuxFileDialogs> fileDialogs(std::in_place);
+#endif
     QApplication app(argc, argv);
 #ifdef Q_OS_LINUX
+    fileDialogs.reset();
+    display.reset();
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
+        new faifocode::EmbeddedWindowInput(&app);
     // Installed-package diagnostic: inspect a real child, never the app's own
     // environment, and do not print unrelated variables (tokens, credentials).
     if (app.arguments().contains(QStringLiteral("--check-child-environment"))) {
@@ -99,6 +119,30 @@ int main(int argc, char* argv[]) {
         QCoreApplication::setApplicationName(QStringLiteral("FaifoCode-Profile-") +
                                              QString::number(qHash(QDir(profile).absolutePath())));
     }
+
+#ifdef Q_OS_LINUX
+    // Every click on a launcher starts the executable again: hand the request to the running app.
+    std::optional<faifocode::AppInstance> instance;
+    if (!qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
+        using faifocode::AppInstance;
+        instance.emplace(
+            AppInstance::directory(
+                QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation),
+                QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)),
+            AppInstance::currentKey());
+        const auto role =
+            instance->start({AppInstance::existingPaths(app.arguments().mid(1)), activationToken});
+        if (role == AppInstance::Role::Forwarded)
+            return 0;
+        if (role == AppInstance::Role::NotResponding) {
+            QMessageBox::warning(
+                nullptr, QStringLiteral("FaifoCode is not responding"),
+                QStringLiteral("FaifoCode is already running but does not respond. Wait for it, "
+                               "or end its process, then open FaifoCode again."));
+            return 1;
+        }
+    }
+#endif
 
     faifocode::ThemeManager theme(app);
     faifocode::InterfaceUiFont::apply(app, theme.interfaceTextPixels());
@@ -208,6 +252,26 @@ int main(int argc, char* argv[]) {
     if (!openedArgument) {
         window->restoreLastWorkspace();
     }
+#ifdef Q_OS_LINUX
+    if (instance) {
+        instance->setHandler(
+            [&machineWindows, &repositories](const faifocode::LaunchRequest& request) {
+                // Qt's Wayland platform spends this on the next window that asks for the focus.
+                if (!request.activationToken.isEmpty())
+                    qputenv("XDG_ACTIVATION_TOKEN", request.activationToken.toUtf8());
+                if (request.paths.isEmpty())
+                    machineWindows.raiseLastUsed();
+                for (const auto& path : request.paths) {
+                    if (QFileInfo(path).isDir()) {
+                        if (!machineWindows.raiseFolder(path))
+                            repositories.openFolder(path);
+                    } else if (auto* target = machineWindows.showThisMac()) {
+                        target->openFile(path);
+                    }
+                }
+            });
+    }
+#endif
     // Benchmarks of a large install open Agent Workspace, which lists every conversation, without
     // a keystroke that would take the focus from whatever the user is doing.
     if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_AGENT_WORKSPACE")) {

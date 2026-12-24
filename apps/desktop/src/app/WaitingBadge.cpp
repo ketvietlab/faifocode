@@ -1,5 +1,9 @@
 #include "app/WaitingBadge.h"
 
+#ifdef Q_OS_LINUX
+#include "app/LinuxLauncherBadge.h"
+#endif
+
 #include <QGuiApplication>
 #include <QVariantMap>
 
@@ -50,8 +54,14 @@ void WaitingBadge::apply() {
     if (count == applied_)
         return;
     applied_ = count;
-    if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
-        app->setBadgeNumber(count);
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (app == nullptr)
+        return;
+#ifdef Q_OS_LINUX
+    setLinuxLauncherBadge(count);
+#else
+    app->setBadgeNumber(count);
+#endif
 }
 
 } // namespace faifocode

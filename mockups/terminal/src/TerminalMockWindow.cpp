@@ -14,6 +14,7 @@
 #include "ProfilePreview.h"
 #include "ProfilesWindow.h"
 #include "terminal/TerminalCommandMenu.h"
+#include "terminal/TerminalLinkOpener.h"
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
@@ -464,6 +465,10 @@ faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::Terminal
     connect(pane, &faifocode::TerminalTab::titleChanged, this, &TerminalMockWindow::showTitles);
     connect(pane, &faifocode::TerminalTab::statusMessageRequested, this,
             &TerminalMockWindow::showStatus);
+    connect(pane, &faifocode::TerminalTab::fileLinkActivated, this, [this](const QString& path) {
+        if (const QString problem = faifocode::openTerminalFile(path); !problem.isEmpty())
+            showStatus(problem);
+    });
     return pane;
 }
 
