@@ -478,15 +478,20 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("stale_context"));
     }
 
+    // Through a Runner, the one way Windows can start a setup; a local one passes the same gate.
     void aSetupIsNotStartedWhileAnUpdateHoldsTheEngine() {
-        Local l;
-        const auto digest = l.preview().value("digest");
-        QVERIFY(l.host->holdForUpdate());
-        const auto reply = l.begin({{"digest", digest}, {"approve", true}});
+        managed_remote_test::Joined j;
+        prepare(j);
+        QVERIFY(j.host->holdForUpdate());
+        QJsonObject payload{{"runs_on", QJsonArray{"os:linux"}}};
+        payload.insert("digest", j.run("session.setup.preview", payload).value("digest"));
+        payload.insert("approve", true);
+        payload.insert("client_request_id", "setup");
+        const auto reply = j.run("session.setup.start", payload);
         QCOMPARE(reply.value("error_code").toString(), QStringLiteral("daemon_restarting"));
-        QVERIFY(l.job().isEmpty());
-        l.host->releaseUpdateHold();
-        QVERIFY(l.approve().value("ok").toBool());
+        QVERIFY(status(j).isEmpty());
+        j.host->releaseUpdateHold();
+        QVERIFY(!queuedSetup(j, {}).isEmpty());
     }
 
     void aRunnerTakesTheWholeSetupAsOneJob() {
