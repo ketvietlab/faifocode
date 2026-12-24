@@ -16,10 +16,10 @@ namespace {
 
 struct Rig final {
     Rig() {
-        auto store = std::make_unique<store_fakes::FakeStore>(&calls);
-        auto helper = std::make_unique<store_fakes::FakeRelauncher>(&calls);
-        this->store = store.get();
-        this->helper = helper.get();
+        auto fakeStore = std::make_unique<store_fakes::FakeStore>(&calls);
+        auto fakeHelper = std::make_unique<store_fakes::FakeRelauncher>(&calls);
+        store = fakeStore.get();
+        helper = fakeHelper.get();
         StoreUpdateEngine engine;
         engine.ownerPresent = [this] { return owner; };
         engine.quiet = [this](const QDateTime&) { return quiet; };
@@ -29,11 +29,11 @@ struct Rig final {
         };
         engine.release = [this] { calls.append("release"); };
         engine.finish = [this] { calls.append("finish"); };
-        auto preferences =
+        auto fakePreferences =
             std::make_unique<faifocode::store::UpdatePreferences>(directory.filePath("u.ini"));
-        this->preferences = preferences.get();
-        idle = std::make_unique<StoreUpdateIdle>(std::move(engine), std::move(store),
-                                                 std::move(helper), std::move(preferences));
+        preferences = fakePreferences.get();
+        idle = std::make_unique<StoreUpdateIdle>(std::move(engine), std::move(fakeStore),
+                                                 std::move(fakeHelper), std::move(fakePreferences));
     }
 
     // One step each minute, `minutes` times.

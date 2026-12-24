@@ -16,12 +16,12 @@ namespace {
 // The updater with a fake Store, helper and application, all writing into one list of calls.
 struct Rig final {
     Rig() {
-        auto store = std::make_unique<store_fakes::FakeStore>(&calls);
-        auto helper = std::make_unique<store_fakes::FakeRelauncher>(&calls);
-        this->store = store.get();
-        this->helper = helper.get();
+        auto fakeStore = std::make_unique<store_fakes::FakeStore>(&calls);
+        auto fakeHelper = std::make_unique<store_fakes::FakeRelauncher>(&calls);
+        store = fakeStore.get();
+        helper = fakeHelper.get();
         updater = std::make_unique<StoreAppUpdater>(
-            std::move(store), std::move(helper),
+            std::move(fakeStore), std::move(fakeHelper),
             std::make_unique<faifocode::store::UpdatePreferences>(directory.filePath("u.ini")));
         StoreUpdateHost host;
         host.holdEngine = [this](bool probe, std::function<void(bool, const QString&)> done) {
