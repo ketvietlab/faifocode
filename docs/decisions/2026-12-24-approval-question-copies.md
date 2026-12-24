@@ -54,7 +54,11 @@ For what Codex asks (`runtime/CodexApprovals.h`):
 
 For a tool call of any provider, the outgoing copy leaves out every string that looks secret and
 every value whose field name does, at any depth. The names are matched by part, so `author` or
-`token_count` is hidden as well; the question then says that something is hidden.
+`token_count` is hidden as well; the question then says that something is hidden. The same rule
+covers a command given as a list of arguments, where the value after an option such as `--token` is
+an entry of its own, and permissions this version does not know. It is applied to the JSON value,
+before that becomes text. The names that a server gives itself and its tools are redacted like any
+other text.
 
 FaifoCode answers these requests for one time only. It does not offer the wider choices that Codex
 has, such as for the rest of the session or for every similar command.

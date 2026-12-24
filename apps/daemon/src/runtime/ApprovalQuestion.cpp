@@ -117,25 +117,39 @@ void insertRedactedCommand(QJsonObject& question, const RedactedText& command,
     addToReason(question, sentences);
 }
 
-void insertOutgoingCommand(QJsonObject& question, const QString& command,
-                           const QJsonObject& environment, const QStringList& sentences,
-                           const bool recordCut = false) {
-    const auto valueless = withoutValues(command, environment);
-    auto redacted = redactCloudText(valueless.text);
-    redacted.hidden = redacted.hidden || valueless.hidden;
-    insertRedactedCommand(question, redacted, sentences, recordCut);
+// A command is text, or a list of arguments that is redacted before it becomes text.
+RedactedText redactedCommand(const QJsonValue& command, const QJsonObject& environment = {}) {
+    if (command.isString()) {
+        const auto valueless = withoutValues(command.toString(), environment);
+        auto redacted = redactCloudText(valueless.text);
+        redacted.hidden = redacted.hidden || valueless.hidden;
+        return redacted;
+    }
+    auto source = command;
+    RedactedText redacted;
+    if (command.isArray() && !environment.isEmpty()) {
+        QJsonArray arguments;
+        for (const auto& argument : command.toArray()) {
+            const auto valueless = withoutValues(argument.toString(), environment);
+            redacted.hidden = redacted.hidden || valueless.hidden;
+            arguments.append(argument.isString() ? QJsonValue(valueless.text) : argument);
+        }
+        source = arguments;
+    }
+    redacted.text = commandText(redactedJson(source, redacted.hidden));
+    return redacted;
 }
 
-QString processCommand(const QJsonObject& execution) {
-    const auto command = execution.value("shell_command").toString();
-    return command.isEmpty() ? QString::fromUtf8(QJsonDocument(execution.value("argv").toArray())
-                                                     .toJson(QJsonDocument::Compact))
-                             : command;
+QJsonValue processCommand(const QJsonObject& execution) {
+    const auto command = execution.value("shell_command");
+    return command.toString().isEmpty() ? QJsonValue(execution.value("argv").toArray()) : command;
 }
 
 // Provider text shown next to the command. Everything else in the details is an identifier.
+const QStringList providerNames{QStringLiteral("server_name"), QStringLiteral("tool_title")};
+
 void showProviderText(QJsonObject& details) {
-    for (const auto& key : {QStringLiteral("server_name"), QStringLiteral("tool_title")})
+    for (const auto& key : providerNames)
         if (details.value(key).isString())
             details.insert(key, shortVisibleLine(details.value(key).toString(), providerNameBytes));
     if (details.value("reason").isString()) {
@@ -163,17 +177,20 @@ QJsonObject localProviderQuestion(QJsonObject question, const QString& command) 
 }
 
 // A provider's question before what it will do is in it. The agent writes the reason and may
-// repeat the command there, so the outgoing one is redacted as well.
+// repeat the command there, and a server names itself and its tools, so the outgoing copies of
+// these are redacted as well.
 struct ProviderDraft final {
     ApprovalQuestion question;
     bool hidden{false};
 };
 ProviderDraft providerDraft(const QJsonObject& details, const QuestionNotes& notes) {
     ProviderDraft draft{{details, details}, notes.hidden};
-    if (details.value("reason").isString()) {
-        const auto reason = redactCloudText(details.value("reason").toString());
-        draft.question.outgoing.insert("reason", reason.text);
-        draft.hidden = draft.hidden || reason.hidden;
+    for (const auto& key : providerNames + QStringList{QStringLiteral("reason")}) {
+        if (!details.value(key).isString())
+            continue;
+        const auto redacted = redactCloudText(details.value(key).toString());
+        draft.question.outgoing.insert(key, redacted.text);
+        draft.hidden = draft.hidden || redacted.hidden;
     }
     showProviderText(draft.question.local);
     showProviderText(draft.question.outgoing);
@@ -201,57 +218,13 @@ ApprovalQuestion askProvider(const QJsonObject& details, const QString& local,
     return withNotes(draft.question, notes);
 }
 
-// Each string on its own: once it is JSON, a value no longer follows its name the way
-// redactCloudText() looks for it.
-QJsonValue redactedInput(const QJsonValue& value, bool& hidden) {
-    const auto text = [&hidden](const QString& source) {
-        const auto redacted = redactCloudText(source);
-        hidden = hidden || redacted.hidden;
-        return redacted.text;
-    };
-    if (value.isString())
-        return text(value.toString());
-    if (value.isArray()) {
-        // Arguments of a command: ["--token", "..."].
-        static const QRegularExpression option(QStringLiteral("\\A--?[A-Za-z][\\w-]*\\z"));
-        QJsonArray items;
-        bool secretNext = false;
-        for (const auto& item : value.toArray()) {
-            hidden = hidden || secretNext;
-            items.append(secretNext ? QJsonValue(QStringLiteral("[redacted]"))
-                                    : redactedInput(item, hidden));
-            const auto name = item.toString();
-            secretNext = !secretNext && isSecretFieldName(name) && option.match(name).hasMatch();
-        }
-        return items;
-    }
-    if (!value.isObject())
-        return value;
-    const auto source = value.toObject();
-    // A list of headers or variables: {"name": "API_KEY", "value": "..."}.
-    const bool namesSecret = isSecretFieldName(source.value("name").toString()) ||
-                             isSecretFieldName(source.value("key").toString());
-    QJsonObject fields;
-    for (auto it = source.begin(); it != source.end(); ++it) {
-        const bool secret = !it.value().isNull() && !it.value().isBool() &&
-                            (isSecretFieldName(it.key()) || (namesSecret && it.key() == "value"));
-        hidden = hidden || secret;
-        fields.insert(text(it.key()), secret ? QJsonValue(QStringLiteral("[redacted]"))
-                                             : redactedInput(it.value(), hidden));
-    }
-    return fields;
-}
-
 QString inputText(const QJsonValue& input) {
     if (input.isObject() || input.isArray()) {
         const auto document =
             input.isObject() ? QJsonDocument(input.toObject()) : QJsonDocument(input.toArray());
         return QString::fromUtf8(document.toJson(QJsonDocument::Indented)).trimmed();
     }
-    // Qt writes only objects and arrays as documents.
-    const auto list =
-        QString::fromUtf8(QJsonDocument(QJsonArray{input}).toJson(QJsonDocument::Compact));
-    return list.sliced(1, list.size() - 2);
+    return compactJson(input);
 }
 
 QString toolCallText(const QString& tool, const QJsonObject& input) {
@@ -273,7 +246,67 @@ QString toolCallText(const QString& tool, const QJsonObject& input) {
     return QStringLiteral("%1: %2").arg(tool, summary);
 }
 
+// The same call for the outgoing copy. The name comes from the provider, like the input.
+template <typename Text>
+RedactedText redactedCall(const QString& tool, const QJsonValue& input, Text text) {
+    auto name = redactCloudText(tool);
+    const auto shown = redactedJson(input, name.hidden);
+    return {text(name.text, shown), name.hidden};
+}
+
 } // namespace
+
+QString compactJson(const QJsonValue& value) {
+    // Qt writes only objects and arrays as documents.
+    const auto list =
+        QString::fromUtf8(QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact));
+    return list.sliced(1, list.size() - 2);
+}
+
+QJsonValue redactedJson(const QJsonValue& value, bool& hidden) {
+    const auto text = [&hidden](const QString& source) {
+        const auto redacted = redactCloudText(source);
+        hidden = hidden || redacted.hidden;
+        return redacted.text;
+    };
+    if (value.isString())
+        return text(value.toString());
+    if (value.isArray()) {
+        // Arguments of a command: ["--token", "..."].
+        static const QRegularExpression option(QStringLiteral("\\A--?[A-Za-z][\\w-]*\\z"));
+        QJsonArray items;
+        bool secretNext = false;
+        for (const auto& item : value.toArray()) {
+            hidden = hidden || secretNext;
+            items.append(secretNext ? QJsonValue(QStringLiteral("[redacted]"))
+                                    : redactedJson(item, hidden));
+            const auto name = item.toString();
+            secretNext = !secretNext && isSecretFieldName(name) && option.match(name).hasMatch();
+        }
+        return items;
+    }
+    if (!value.isObject())
+        return value;
+    const auto source = value.toObject();
+    // A list of headers or variables: {"name": "API_KEY", "value": "..."}.
+    const bool namesSecret = isSecretFieldName(source.value("name").toString()) ||
+                             isSecretFieldName(source.value("key").toString());
+    QJsonObject fields;
+    for (auto it = source.begin(); it != source.end(); ++it) {
+        const bool secret = !it.value().isNull() && !it.value().isBool() &&
+                            (isSecretFieldName(it.key()) || (namesSecret && it.key() == "value"));
+        hidden = hidden || secret;
+        fields.insert(text(it.key()), secret ? QJsonValue(QStringLiteral("[redacted]"))
+                                             : redactedJson(it.value(), hidden));
+    }
+    return fields;
+}
+
+QString commandText(const QJsonValue& command) {
+    return command.isString()                          ? command.toString()
+           : command.isUndefined() || command.isNull() ? QString()
+                                                       : compactJson(command);
+}
 
 QString shortVisibleLine(const QString& text, const qsizetype bytes) {
     const auto shown = visiblePrefix(text, bytes, VisibleLimit::JsonBytes, VisibleLines::Escaped);
@@ -315,7 +348,7 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
         reason(QStringLiteral("Run in the background: %1?").arg(oneLine(title)));
         question.local.insert("command", visibleText(text));
         question.local.insert("command_complete", true);
-        insertOutgoingCommand(question.outgoing, text, {}, {});
+        insertRedactedCommand(question.outgoing, redactedCommand(text), {});
         return question;
     }
     auto command = processCommand(execution);
@@ -343,16 +376,17 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
     const auto environmentText = environmentSentence(environment);
     const QStringList sentences =
         environmentText.isEmpty() ? QStringList{} : QStringList{environmentText};
-    insertOutgoingCommand(question.outgoing, outgoingCommand, environment, sentences, recordCut);
+    insertRedactedCommand(question.outgoing, redactedCommand(outgoingCommand, environment),
+                          sentences, recordCut);
     addToReason(question.local, sentences);
     if (!environment.isEmpty())
         question.local.insert("environment", environmentRows(environment));
     auto exact = question.local;
-    exact.insert("command", visibleText(command));
+    exact.insert("command", visibleText(commandText(command)));
     exact.insert("command_complete", true);
     question.local = encodedSize(exact) <= maximumApprovalQuestionBytes
                          ? exact
-                         : localProviderQuestion(question.local, command);
+                         : localProviderQuestion(question.local, commandText(command));
     return question;
 }
 
@@ -365,9 +399,9 @@ bool fitsApprovalQuestion(const QString& title, const QJsonObject& execution) {
            encodedSize(question.local) <= maximumApprovalQuestionBytes;
 }
 
-ApprovalQuestion providerQuestion(const QJsonObject& details, const QString& command,
+ApprovalQuestion providerQuestion(const QJsonObject& details, const QJsonValue& command,
                                   const QuestionNotes& notes, const QString& cwd) {
-    auto question = askProvider(details, command, redactCloudText(command), notes);
+    auto question = askProvider(details, commandText(command), redactedCommand(command), notes);
     if (!cwd.isEmpty())
         question.local.insert("cwd", shortVisibleLine(cwd, directoryBytes));
     return question;
@@ -385,20 +419,20 @@ ApprovalQuestion visibleTextQuestion(const QJsonObject& details, const VisiblePr
 
 ApprovalQuestion toolCallQuestion(const QString& tool, const QJsonObject& input,
                                   const QJsonObject& details) {
-    RedactedText outgoing;
-    outgoing.text = toolCallText(tool, redactedInput(input, outgoing.hidden).toObject());
+    const auto outgoing =
+        redactedCall(tool, input, [](const QString& name, const QJsonValue& shown) {
+            return toolCallText(name, shown.toObject());
+        });
     return askProvider(details, toolCallText(tool, input), outgoing, {});
 }
 
 ApprovalQuestion toolInputQuestion(const QString& tool, const QJsonValue& input,
                                    const QJsonObject& details) {
-    const auto text = [&tool](const QJsonValue& value) {
-        return tool.isEmpty() ? inputText(value)
-                              : QStringLiteral("%1: %2").arg(tool, inputText(value));
+    const auto text = [](const QString& name, const QJsonValue& value) {
+        return name.isEmpty() ? inputText(value)
+                              : QStringLiteral("%1: %2").arg(name, inputText(value));
     };
-    RedactedText outgoing;
-    outgoing.text = text(redactedInput(input, outgoing.hidden));
-    return askProvider(details, text(input), outgoing, {});
+    return askProvider(details, text(tool, input), redactedCall(tool, input, text), {});
 }
 
 } // namespace faifocode::daemon

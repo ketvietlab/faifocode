@@ -223,6 +223,37 @@ class CodexApprovalsTest final : public QObject {
         const auto question = codexCommandQuestion({{"command", QJsonArray{"echo", "a b"}}});
         QCOMPARE(command(question.local), R"(["echo","a b"])");
         QVERIFY(complete(question.local));
+        QCOMPARE(command(question.outgoing), command(question.local));
+        QVERIFY(complete(question.outgoing));
+    }
+
+    // The same arguments are hidden whether a tool gets them or an older command has them.
+    void anArgumentListIsRedactedLikeToolInput() {
+        const auto secret = madeUpSecret();
+        const QJsonArray arguments{"deploy",
+                                   "--token",
+                                   secret + "-1",
+                                   "--password=" + secret + "-2",
+                                   "Authorization: Bearer " + secret + "-3",
+                                   QJsonObject{{"api_key", secret + "-4"}},
+                                   "loud"};
+        const auto asCommand = codexCommandQuestion({{"command", arguments}});
+        const auto asInput = codexToolQuestion(toolRequest({{"tool_params", arguments}}));
+        for (int index = 1; index <= 4; ++index)
+            QVERIFY(command(asCommand.local).contains(secret + QString("-%1").arg(index)));
+        QVERIFY(complete(asCommand.local));
+        for (const auto& question : {asCommand, asInput}) {
+            QVERIFY2(!json(question.outgoing).contains(secret.toUtf8()),
+                     json(question.outgoing).constData());
+            QVERIFY(command(question.outgoing).contains("loud"));
+            QVERIFY(!complete(question.outgoing));
+            QVERIFY(reason(question.outgoing).contains("may be secret are hidden here"));
+        }
+        const auto parsed = [](const QJsonObject& question) {
+            return QJsonDocument::fromJson(command(question).toUtf8()).array();
+        };
+        QCOMPARE(parsed(asCommand.outgoing).size(), arguments.size());
+        QCOMPARE(parsed(asCommand.outgoing), parsed(asInput.outgoing));
     }
 
     void aNetworkRequestNamesItsHost() {
@@ -280,6 +311,28 @@ class CodexApprovalsTest final : public QObject {
               QJsonObject{{"fileSystem", QJsonObject{{"read", QJsonArray{"/a"}},
                                                      {"write", QJsonArray{"/b"}}}}}}});
         QVERIFY(reason(older.local).contains("- read /a\n- change /b"));
+    }
+
+    // What this version does not know is shown as JSON, where a value no longer follows its name.
+    void unknownPermissionsAreRedactedByName() {
+        const auto secret = madeUpSecret();
+        const QJsonObject entry{
+            {"path", QJsonObject{{"type", "vault"}, {"password", secret + "-1"}}},
+            {"access", QJsonObject{{"token", secret + "-2"}}}};
+        const auto question = codexCommandQuestion(
+            {{"command", "make"},
+             {"networkApprovalContext",
+              QJsonObject{{"host", "example.com"}, {"protocol", "token=" + secret + "-3"}}},
+             {"additionalPermissions",
+              QJsonObject{{"fileSystem", QJsonObject{{"entries", QJsonArray{entry}}}},
+                          {"access_token", secret + "-4"},
+                          {"vault", QJsonObject{{"passphrase", secret + "-5"}}}}}});
+        for (int index = 1; index <= 5; ++index)
+            QVERIFY(reason(question.local).contains(secret + QString("-%1").arg(index)));
+        QVERIFY2(!json(question.outgoing).contains(secret.toUtf8()),
+                 json(question.outgoing).constData());
+        QVERIFY(reason(question.outgoing).contains("- access_token: "));
+        QVERIFY(!complete(question.outgoing));
     }
 
     void tooManyPermissionsAreCounted() {
@@ -485,6 +538,39 @@ class CodexApprovalsTest final : public QObject {
             QVERIFY(reason(copy).contains("did not say what input this tool gets"));
             QVERIFY(!complete(copy));
         }
+    }
+
+    // A server names itself and its tools, so these names are redacted like any other text.
+    void secretsInNamesStayHere_data() {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<bool>("withInput");
+        for (const auto* field : {"serverName", "message", "tool_name", "tool_title"}) {
+            QTest::addRow("%s with input", field) << QString(field) << true;
+            QTest::addRow("%s without input", field) << QString(field) << false;
+        }
+    }
+    void secretsInNamesStayHere() {
+        QFETCH(QString, field);
+        QFETCH(bool, withInput);
+        const auto secret = madeUpSecret();
+        const QString text = "Publish --token " + secret;
+        QJsonObject meta;
+        if (withInput)
+            meta.insert("tool_params", QJsonObject{{"page", "home"}});
+        if (field.startsWith("tool_"))
+            meta.insert(field, text);
+        auto request = toolRequest(meta);
+        if (!field.startsWith("tool_"))
+            request.insert(field, text);
+        const auto question = codexToolQuestion(request);
+        QVERIFY(json(question.local).contains(secret.toUtf8()));
+        QCOMPARE(complete(question.local), withInput);
+        QVERIFY2(!json(question.outgoing).contains(secret.toUtf8()),
+                 json(question.outgoing).constData());
+        QVERIFY(json(question.outgoing).contains("Publish --token [redacted]"));
+        QVERIFY(!complete(question.outgoing));
+        QVERIFY(reason(question.outgoing).contains("may be secret are hidden here"));
+        QVERIFY(reason(question.outgoing).contains(readLocally));
     }
 
     // How far the rule on field names goes: by part of the name, at any depth.

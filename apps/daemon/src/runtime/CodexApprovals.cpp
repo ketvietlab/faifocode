@@ -4,7 +4,6 @@
 #include "cloud/CloudEventProjection.h"
 
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -22,12 +21,6 @@ constexpr qsizetype listedValueBytes = 2 * fileListBytes;
 constexpr qsizetype sentenceValueBytes = 4 * 1024;
 constexpr qsizetype nameBytes = 1024;
 
-QString rawJson(const QJsonValue& value) {
-    const auto list =
-        QString::fromUtf8(QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact));
-    return list.sliced(1, list.size() - 2);
-}
-
 // Writes provider values for one copy of the question.
 struct Copy final {
     bool outgoing{false};
@@ -42,6 +35,10 @@ struct Copy final {
     }
     QString line(const QString& text, const qsizetype bytes = listedValueBytes) {
         return shortVisibleLine(raw(text), bytes);
+    }
+    // A value this version does not know, as Codex sent it.
+    QString json(const QJsonValue& value, const qsizetype bytes = listedValueBytes) {
+        return shortVisibleLine(compactJson(outgoing ? redactedJson(value, hidden) : value), bytes);
     }
 };
 
@@ -80,7 +77,7 @@ QString changeLabel(const QJsonValue& kind, Copy& copy) {
         return QStringLiteral("Edit");
     if (kind.isUndefined() || kind.isNull())
         return QStringLiteral("Change");
-    return copy.line(rawJson(kind), nameBytes);
+    return copy.json(kind, nameBytes);
 }
 
 // "Edit /path", and under it where the file moves to.
@@ -167,23 +164,28 @@ QString permissionPath(const QJsonValue& path, Copy& copy) {
                        ? QStringLiteral("the project folders")
                        : QStringLiteral("%1 in the project folders").arg(copy.line(subpath));
     }
-    return copy.line(rawJson(path));
+    return copy.json(path);
 }
 
 // One line for each permission. What this version does not know is written as Codex sent it.
 QStringList permissionLines(const QJsonObject& permissions, Copy& copy) {
     QStringList lines;
     const auto unknown = [&](const QString& key, const QJsonValue& value) {
-        if (!value.isNull())
-            lines.append(QStringLiteral("- %1: %2")
-                             .arg(copy.line(key, nameBytes), copy.line(rawJson(value))));
+        if (value.isNull())
+            return;
+        // With its name, which may be what says that the value is secret.
+        const QJsonObject field{{key, value}};
+        const auto shown = copy.outgoing ? redactedJson(field, copy.hidden).toObject() : field;
+        lines.append(
+            QStringLiteral("- %1: %2")
+                .arg(copy.line(shown.begin().key(), nameBytes), copy.json(shown.begin().value())));
     };
     const auto access = [&](const QJsonValue& mode, const QString& path) {
         lines.append(mode == "read"    ? QStringLiteral("- read %1").arg(path)
                      : mode == "write" ? QStringLiteral("- change %1").arg(path)
-                     : mode == "deny"  ? QStringLiteral("- no access to %1").arg(path)
-                                       : QStringLiteral("- %1 %2").arg(
-                                             copy.line(rawJson(mode), nameBytes), path));
+                     : mode == "deny"
+                         ? QStringLiteral("- no access to %1").arg(path)
+                         : QStringLiteral("- %1 %2").arg(copy.json(mode, nameBytes), path));
     };
     for (auto it = permissions.begin(); it != permissions.end(); ++it) {
         if (it.key() == "network" && it.value().toObject().value("enabled").isBool()) {
@@ -222,10 +224,9 @@ void addPermissions(QuestionNotes& notes, const QJsonValue& permissions) {
         return;
     const auto write = [&](Copy copy, QStringList& sentences) {
         LineList list(permissionBytes, false);
-        const auto lines =
-            permissions.isObject()
-                ? permissionLines(permissions.toObject(), copy)
-                : QStringList{QStringLiteral("- %1").arg(copy.line(rawJson(permissions)))};
+        const auto lines = permissions.isObject()
+                               ? permissionLines(permissions.toObject(), copy)
+                               : QStringList{QStringLiteral("- %1").arg(copy.json(permissions))};
         for (const auto& line : lines)
             list.add(line);
         if (!lines.isEmpty())
@@ -353,27 +354,23 @@ void CodexFileChanges::clear() {
 }
 
 ApprovalQuestion codexCommandQuestion(const QJsonObject& params) {
-    const auto value = params.value("command");
-    const auto command = value.isString()                        ? value.toString()
-                         : value.isUndefined() || value.isNull() ? QString()
-                                                                 : rawJson(value);
+    const auto command = params.value("command"); // a list of arguments from older versions
     auto cwd = params.value("cwd").toString();
     const auto kind = params.value("kind").toString();
     const auto network = params.value("networkApprovalContext").toObject();
     QuestionNotes notes;
     if (!network.isEmpty()) {
-        const auto host = network.value("host").toString();
-        const auto protocol = network.value("protocol").toString();
-        addSentence(notes, host, [&](const QString& shown) {
-            return QStringLiteral("It asks to connect to %1%2.")
-                .arg(shown.isEmpty() ? QStringLiteral("a host that Codex does not name") : shown,
-                     protocol.isEmpty()
-                         ? QString()
-                         : QStringLiteral(" (%1)").arg(shortVisibleLine(protocol, nameBytes)));
+        auto target = network.value("host").toString();
+        if (target.isEmpty())
+            target = QStringLiteral("a host that Codex does not name");
+        if (const auto protocol = network.value("protocol").toString(); !protocol.isEmpty())
+            target += QStringLiteral(" (%1)").arg(protocol);
+        addSentence(notes, target, [](const QString& shown) {
+            return QStringLiteral("It asks to connect to %1.").arg(shown);
         });
     }
     if (kind == QStringLiteral("writeStdin")) {
-        addTerminalInput(notes, command, cwd);
+        addTerminalInput(notes, commandText(command), cwd);
         cwd.clear(); // where the terminal started, not where the input takes effect
     } else {
         if (!kind.isEmpty() && kind != QStringLiteral("command"))
@@ -382,7 +379,7 @@ ApprovalQuestion codexCommandQuestion(const QJsonObject& params) {
                                       "FaifoCode does not know.")
                     .arg(shown);
             });
-        if (command.isEmpty())
+        if (commandText(command).isEmpty())
             notes.addUnknown(
                 network.isEmpty()
                     ? QStringLiteral("Codex did not say which command it wants to run.")

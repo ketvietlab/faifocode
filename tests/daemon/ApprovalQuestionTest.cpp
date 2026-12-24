@@ -254,6 +254,32 @@ class ApprovalQuestionTest final : public QObject {
         const auto question = processQuestion(
             {{"argv", QJsonArray{"rm", "a b", "c"}}, {"cwd", "/w"}, {"env_delta", QJsonObject{}}});
         QCOMPARE(question.local.value("command").toString(), "[\"rm\",\"a b\",\"c\"]");
+        QCOMPARE(question.outgoing.value("command"), question.local.value("command"));
+        QVERIFY(question.outgoing.value("command_complete").toBool());
+    }
+
+    // As a list, an option and its value are two entries.
+    void argumentsAreRedactedOneByOne() {
+        const QString secret = "made-up-" + QString::number(918273645);
+        const auto question = processQuestion(
+            {{"argv", QJsonArray{"deploy", "--token", secret + "-1", "in " + secret + "-2", "c"}},
+             {"cwd", "/w"},
+             {"env_delta", QJsonObject{{"PLACE", secret + "-2"}}}});
+        QVERIFY(question.local.value("command").toString().contains(secret + "-1"));
+        QVERIFY(question.local.value("command_complete").toBool());
+        QCOMPARE(question.outgoing.value("command").toString(),
+                 R"(["deploy","--token","[redacted]","in [redacted]","c"])");
+        QVERIFY(!json(question.outgoing).contains(secret.toUtf8()));
+        QVERIFY(!question.outgoing.value("command_complete").toBool(true));
+    }
+
+    void aToolNameIsRedactedToo() {
+        const QString secret = "made-up-" + QString::number(918273645);
+        const auto question =
+            toolCallQuestion("Run --token " + secret, {{"command", "ls"}}, {{"reason", "Look"}});
+        QVERIFY(question.local.value("command").toString().contains(secret));
+        QCOMPARE(question.outgoing.value("command").toString(), "Run --token [redacted]: ls");
+        QVERIFY(!question.outgoing.value("command_complete").toBool(true));
     }
 
     void aSetupShowsItsCommandsUnlessTheirRecordWasCut() {

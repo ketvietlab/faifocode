@@ -65,11 +65,25 @@ struct QuestionNotes final {
 // One line of provider text, all of it visible, with an ellipsis when it takes more than `bytes`.
 [[nodiscard]] QString shortVisibleLine(const QString& text, qsizetype bytes);
 
+// `value` as JSON on one line, whatever its type.
+[[nodiscard]] QString compactJson(const QJsonValue& value);
+
+// A command as it is shown: text as it is, a list of arguments as JSON, nothing when there is none.
+[[nodiscard]] QString commandText(const QJsonValue& command);
+
+// `value` without what may be secret: strings that look like it, values whose field name does, and
+// the argument after an option such as --token. Sets `hidden` when something was taken out.
+// Redact JSON with this before it becomes text: there a value no longer follows its name the way
+// redactCloudText() looks for it.
+[[nodiscard]] QJsonValue redactedJson(const QJsonValue& value, bool& hidden);
+
 // The outgoing copy has room for this many characters of what will run.
 inline constexpr qsizetype outgoingCommandCharacters = 4096;
 
-// A command a provider waits to run, with its own `details`, in `cwd` when that is known.
-[[nodiscard]] ApprovalQuestion providerQuestion(const QJsonObject& details, const QString& command,
+// A command a provider waits to run, as text or a list of arguments, with its own `details`, in
+// `cwd` when that is known.
+[[nodiscard]] ApprovalQuestion providerQuestion(const QJsonObject& details,
+                                                const QJsonValue& command,
                                                 const QuestionNotes& notes = {},
                                                 const QString& cwd = {});
 
