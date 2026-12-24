@@ -530,6 +530,10 @@ class DaemonTranscriptWindowTest final : public QObject {
                                           .toObject();
         QVERIFY(!reference.isEmpty());
         QVERIFY(journal.deleteSession("session", 1));
+        // ADR 0093: the deletion leaves the history to later passes.
+        while (journal.purgeDeletedSessionHistory() == LocalJournal::HistoryPurge::Progress) {
+        }
+        QVERIFY(!journal.hasPendingHistoryPurge());
         const auto fragment =
             journal.largeEventFragment("session", 1, reference.value("transfer_id").toString(), 0);
         QCOMPARE(fragment.errorCode, "large_event_not_found");

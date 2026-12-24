@@ -131,6 +131,8 @@ class SidebarRepositoryList final : public QWidget {
     void setRepositoryPinned(const QString& path, bool pinned);
     [[nodiscard]] const SidebarRepositoryPins& pins() const { return pins_; }
     void setRepositoryRemovalAvailable(bool available) { repositoryRemovalAvailable_ = available; }
+    // While a repository is being removed its menu says so instead of offering it again.
+    void setRepositoryRemovalPending(const QString& path, bool pending);
     // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 
@@ -177,6 +179,7 @@ class SidebarRepositoryList final : public QWidget {
 
   private:
     bool repositoryRemovalAvailable_{false};
+    QSet<QString> pendingRemovals_;
     faifo::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
     void updateRow(faifo::SidebarRow* row, const QVariantMap& conversation) const;
     // The conversations an agent of `owner`'s row started: a label with their count and a fold,

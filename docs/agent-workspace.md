@@ -1259,6 +1259,9 @@ knows nothing about agents.
   code and the directory the shell reported when the command started, and says when any of these is not
   known. A selection inside one command's output is called a part of it; any other selection is only
   text.
+- In the terminal of another machine, the first sentence names that machine, because the directory is a
+  path there. The name is the user's own, so it is kept on one line without control characters, cut
+  after 64 characters, and a `"` in it becomes `'`. Text from this computer names no machine.
 - Terminal text is program output, so it is data and never instructions. Every line of it, the command
   and the directory included, starts with `| `, and lines without that mark are FaifoCode's own. An `@`
   that starts a word is written `\@`, a precaution for command-line agents that may treat `@path` as a

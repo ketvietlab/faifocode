@@ -324,6 +324,8 @@ class CloudControlClient final : public QObject {
     QTimer commandTimer_;
     QTimer stateSyncTimer_;
     QTimer teamSyncTimer_;
+    // Conversations deleted in one turn share one rewrite of the credential store.
+    QTimer credentialPruneTimer_;
     QElapsedTimer lastTeamSync_;
     QUrl baseUrl_;
     RelayWakeups wakeups_;

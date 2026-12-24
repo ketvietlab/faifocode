@@ -10,11 +10,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 # The daemon-only image keeps its small dependency set by default. Desktop packaging also
 # needs the WebEngine runtime, Xvfb smoke tools and the Debian/AppImage assembly tools.
+# libxkbcommon-dev: Qt's GuiPrivate package does not configure without it.
 RUN if [ "$FAIFOCODE_DESKTOP" = 1 ]; then \
       apt-get update && apt-get install -y --no-install-recommends \
         libnss3 libasound2t64 libxcomposite1 libxcursor1 libxdamage1 libxfixes3 \
         libxi6 libxrandr2 libxss1 libxtst6 libxshmfence1 libgbm1 libdrm2 \
-        libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+        libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon-dev \
         xvfb xauth fonts-dejavu-core xdg-utils file dpkg-dev squashfs-tools \
         desktop-file-utils && rm -rf /var/lib/apt/lists/*; \
     fi

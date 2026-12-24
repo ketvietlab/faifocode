@@ -124,6 +124,8 @@ class MainWindow final : public QMainWindow {
     // processes or daemon; what has not moved to the machine yet is disabled with the reason.
     MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
+    // The open folder, empty when there is none.
+    [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
     // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
     // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
     void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
@@ -373,6 +375,8 @@ class MainWindow final : public QMainWindow {
                               BulkAction action);
     void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
                               bool discardChanges);
+    void setTeamRemovalHidden(const QStringList& teams,
+                              const QList<QPair<QString, QString>>& conversations, bool hidden);
     void removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees, bool discardChanges);
     void reportSidebarBulkAction(const BulkPlan& plan, int failed);
     void showNewTeamDialog(const QString& repository);
@@ -482,6 +486,7 @@ class MainWindow final : public QMainWindow {
     // when that machine is gone.
     [[nodiscard]] remote::DaemonClient* repositoryDaemon();
     void removeSidebarRepository(const QString& path);
+    void setRepositoryRemovalPending(const QString& path, bool pending);
     void restoreSidebarRepository(const QString& path);
     void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
     void openSidebarConversation(const QString& worktreePath, const QString& conversationId);
@@ -742,10 +747,17 @@ class MainWindow final : public QMainWindow {
     QTimer* machineWatchTimer_{nullptr};
     QTimer* machineFileTimer_{nullptr};
     QSet<QString> machineChangedFiles_;
-    bool readingMachineFile_{false};
     void setupMachineWatch();
     void updateMachineWatch();
     void refreshNextMachineFile();
+    // Coming back to the application reads the files that changed meanwhile. One reading of open
+    // files runs at a time, for this and for the machine's notices: each waits for the machine
+    // in an event loop.
+    QTimer* openFilesTimer_{nullptr};
+    bool readingOpenFiles_{false};
+    bool openFilesDue_{false};
+    void refreshOpenFiles();
+    void finishReadingOpenFiles();
     [[nodiscard]] QList<EditorWidget*> machineEditors() const;
     [[nodiscard]] QList<ImageView*> machineImageViews() const;
     MachineSearch* machineTextSearch_{nullptr};
@@ -787,6 +799,15 @@ class MainWindow final : public QMainWindow {
     QStringList sidebarRepositoryRoots_;
     QSet<QString> removedSidebarRepositories_;
     QSet<QString> pendingRepositoryRemovals_;
+    // Rows the user confirmed for removal, hidden until the engine answers. Never saved: a
+    // removal that did not happen shows them again. A conversation's own deletion is hidden by
+    // AgentSessionManager; those here still wait for their team's.
+    struct SidebarRemovals {
+        QSet<QString> repositories;
+        QSet<QString> teams;
+        QSet<QString> conversations;
+    };
+    SidebarRemovals sidebarRemovals_;
     QSet<QString> explicitlyOpenedRepositories_;
     QHash<QString, QString> sidebarRepositoryByPath_;
     QSet<QString> sidebarRepositoryLookups_;

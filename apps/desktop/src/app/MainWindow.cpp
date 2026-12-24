@@ -432,10 +432,17 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
             statusBar()->showMessage(error, 4000);
         }
     });
+    // Qt reports the application as active before it tells the newly focused window. A machine's
+    // files are asked about in an event loop, which could delete that window under Qt, so the
+    // tabs wait until the focus change is over.
+    openFilesTimer_ = new QTimer(this);
+    openFilesTimer_->setSingleShot(true);
+    openFilesTimer_->setInterval(0);
+    connect(openFilesTimer_, &QTimer::timeout, this, &MainWindow::refreshOpenFiles);
     connect(qApp, &QApplication::applicationStateChanged, this,
             [this](const Qt::ApplicationState state) {
                 if (state == Qt::ApplicationActive) {
-                    disk_change::refreshCleanTabs(tabs_);
+                    openFilesTimer_->start();
                     git_->scheduleRefresh(0);
                     refreshAgentWorktrees();
                 }

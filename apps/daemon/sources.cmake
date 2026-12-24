@@ -155,6 +155,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/WorktreeBranches.h
     src/cloud/WorktreeRepositories.cpp
     src/cloud/WorktreeRepositories.h
+    src/cloud/PathIdCache.cpp
+    src/cloud/PathIdCache.h
     src/cloud/WorktreeRevisionCache.cpp
     src/cloud/WorktreeRevisionCache.h
     src/cloud/OwnedElsewhereSessions.cpp

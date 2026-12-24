@@ -1,5 +1,6 @@
 #include "editor/EditorWidget.h"
 
+#include <QPointer>
 #include <ScintillaMessages.h>
 
 namespace faifocode {
@@ -24,7 +25,11 @@ Document::Result EditorWidget::reloadFromDisk() {
     // Read before changing the live document. Size/mtime alone miss quick equal-size edits.
     // A copy keeps a user-chosen encoding; otherwise it is detected again.
     Document latest = *document_;
-    const auto loaded = latest.reload(document_->filePath());
+    // Reading a machine's file runs an event loop, in which this tab may close.
+    const QPointer<EditorWidget> self(this);
+    const auto loaded = latest.reload(latest.filePath());
+    if (!self)
+        return {true, {}};
     if (!loaded.ok)
         return {false, loaded.error};
     if (loaded.content == text()) {

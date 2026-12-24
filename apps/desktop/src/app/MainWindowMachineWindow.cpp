@@ -433,6 +433,9 @@ void MainWindow::refreshMachineSidebar() {
             const QString clean = QDir::cleanPath(path);
             for (const QVariant& value : agentManager_->conversations(path)) {
                 QVariantMap conversation = value.toMap();
+                if (sidebarRemovals_.conversations.contains(
+                        conversation.value(QStringLiteral("id")).toString()))
+                    continue;
                 if (!conversation.value(QStringLiteral("started")).toBool() &&
                     !conversation.value(QStringLiteral("running")).toBool() &&
                     conversation.value(QStringLiteral("title")).toString() ==
@@ -449,7 +452,8 @@ void MainWindow::refreshMachineSidebar() {
                                                : QDir::cleanPath(known);
                 const bool selected =
                     clean == current && conversation.value(QStringLiteral("active")).toBool();
-                if (removedSidebarRepositories_.contains(repository))
+                if (removedSidebarRepositories_.contains(repository) ||
+                    sidebarRemovals_.repositories.contains(repository))
                     continue;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
@@ -476,6 +480,8 @@ void MainWindow::refreshMachineSidebar() {
     QHash<QString, QVector<SidebarTeam>> teamsByRepository;
     for (const QString& root : std::as_const(roots)) {
         auto folders = takeSidebarTeams(root, machineTeams, conversationsByRepository);
+        folders.removeIf(
+            [this](const SidebarTeam& team) { return sidebarRemovals_.teams.contains(team.id); });
         for (const auto& team : folders)
             for (const auto& member : team.members)
                 if (member.toMap().value(QStringLiteral("selected")).toBool())
@@ -490,7 +496,13 @@ void MainWindow::refreshMachineSidebar() {
     repositories.reserve(roots.size());
     for (const QString& root : std::as_const(roots)) {
         // A team can still name a repository taken off the machine's list.
-        if (removedSidebarRepositories_.contains(root))
+        if (removedSidebarRepositories_.contains(root) ||
+            sidebarRemovals_.repositories.contains(root))
+            continue;
+        // Named only by conversations now listed under their team, or on their way out.
+        if (!machineRepositories_.contains(root) &&
+            conversationsByRepository.value(root).isEmpty() &&
+            teamsByRepository.value(root).isEmpty())
             continue;
         repositories.append({.path = root,
                              .name = QFileInfo(root).fileName(),

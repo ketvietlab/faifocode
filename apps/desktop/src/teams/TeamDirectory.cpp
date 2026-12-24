@@ -297,11 +297,17 @@ QList<QJsonObject> TeamDirectory::sidebarTeams(const QString& repository) const 
 QHash<QString, QList<QJsonObject>> TeamDirectory::sidebarTeamsByRepository() const {
     QHash<QString, QList<QJsonObject>> grouped;
     for (const auto& team : teams()) {
-        const QString repository =
+        if (!onMachine()) {
+            grouped[sidebarRepositoryKey(teamSidebarRepository(team))].append(team);
+            continue;
+        }
+        // ADR 0144: only the machine can tell that a placement folder is gone, and says so.
+        const QString placement =
             team.value(QStringLiteral("sidebar_repository"))
                 .toString(team.value(QStringLiteral("repository")).toString());
-        grouped[onMachine() ? repositoryKey(repository) : sidebarRepositoryKey(repository)].append(
-            team);
+        grouped[repositoryKey(
+                    team.value(QStringLiteral("sidebar_repository_shown")).toString(placement))]
+            .append(team);
     }
     return grouped;
 }

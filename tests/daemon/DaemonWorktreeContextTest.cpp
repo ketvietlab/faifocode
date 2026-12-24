@@ -11,6 +11,7 @@
 #include "runtime/ResponseGuidance.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/Team.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -175,6 +176,52 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(known.value("sidebar_repository_path").toString(), f.a);
         QCOMPARE(known.value("worktree_path").toString(), f.b);
         QCOMPARE(f.journal->conversationSidebarRepository(session), std::optional<QString>{f.b});
+    }
+
+    // Other machines group a member by its team's placement, which the host resolves.
+    void aTeamWhosePlacementIsGoneIsListedInItsRepository() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        f.host.reset();
+        const auto gone = QDir(QFileInfo(f.directory.path()).canonicalFilePath()).filePath("gone");
+        teams::Team team;
+        team.name = "Moved checkout";
+        team.repository = f.b;
+        team.sidebarRepository = gone;
+        team.members = {{.sessionId = "conversation", .role = teams::role::leader, .name = "Lead"}};
+        const auto id =
+            f.journal->insertTeam(team.repository, teams::toJson(team), team.memberSessions());
+        QVERIFY(id);
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        const auto placement = [&](const QString& request) {
+            return f.call("session.list", request)
+                .value("sessions")
+                .toArray()
+                .first()
+                .toObject()
+                .value("sidebar_team_repository_path")
+                .toString();
+        };
+        // A window of another machine reads the same from the team itself.
+        const auto shown = [&](const QString& request) {
+            return f.call("team.list", request)
+                .value("teams")
+                .toArray()
+                .first()
+                .toObject()
+                .value("sidebar_repository_shown");
+        };
+        // The team works in a linked worktree, whose main checkout is the group.
+        QCOMPARE(placement("placement-gone"), f.a);
+        QCOMPARE(shown("shown-gone").toString(), f.a);
+        // Only the listing changed, so the folder takes the team back.
+        const auto documents = f.journal->teamDocuments();
+        QCOMPARE(documents.size(), 1);
+        QCOMPARE(documents.first().value("sidebar_repository").toString(), gone);
+        QVERIFY(!documents.first().contains("sidebar_repository_shown"));
+        QVERIFY(QDir().mkpath(gone));
+        QCOMPARE(placement("placement-back"), gone);
+        QVERIFY(shown("shown-back").isUndefined());
     }
 
     void sidebarPlacementSurvivesExecutionUpdatesAndReopen() {

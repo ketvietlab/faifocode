@@ -1,5 +1,6 @@
 #include "git/GitDiffView.h"
 #include "editor/SyntaxDefinition.h"
+#include "git/GitDiffHeader.h"
 #include "git/GitRevisionContent.h"
 #include "preview/MarkdownModeController.h"
 
@@ -20,10 +21,8 @@
 #include <QEvent>
 #include <QFileInfo>
 #include <QFontMetrics>
-#include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
-#include <QLabel>
 #include <QMetaObject>
 #include <QPainter>
 #include <QRegularExpression>
@@ -96,30 +95,6 @@ constexpr unsigned int message(const Scintilla::Message value) {
 QColor qtColor(const sptr_t value) {
     return QColor(static_cast<int>(value & 0xff), static_cast<int>((value >> 8) & 0xff),
                   static_cast<int>((value >> 16) & 0xff));
-}
-
-QString scopeText(const GitDiffMode mode) {
-    switch (mode) {
-    case GitDiffMode::Staged:
-        return QStringLiteral("STAGED");
-    case GitDiffMode::Unstaged:
-        return QStringLiteral("WORKING TREE");
-    case GitDiffMode::Combined:
-        return QStringLiteral("ALL CHANGES");
-    }
-    return {};
-}
-
-QString scopeProperty(const GitDiffMode mode) {
-    switch (mode) {
-    case GitDiffMode::Staged:
-        return QStringLiteral("staged");
-    case GitDiffMode::Unstaged:
-        return QStringLiteral("unstaged");
-    case GitDiffMode::Combined:
-        return QStringLiteral("combined");
-    }
-    return {};
 }
 
 } // namespace
@@ -600,10 +575,7 @@ class DiffTextDelegate final : public QStyledItemDelegate {
 
 GitDiffView::GitDiffView(QWidget* parent)
     : QWidget(parent), model_(new GitDiffModel(this)), table_(new QTableView(this)),
-      syntaxEngine_(new EditorWidget(this)), fileLabel_(new QLabel(this)),
-      pathLabel_(new QLabel(this)), scopeLabel_(new QLabel(this)), statsLabel_(new QLabel(this)),
-      openButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)),
-      contextButton_(new faifo::Button({}, faifo::ButtonVariant::Ghost, this)),
+      syntaxEngine_(new EditorWidget(this)), header_(new GitDiffHeader(this)),
       codeScroll_(new QScrollBar(Qt::Horizontal, this)) {
     revisionContent_ = new GitRevisionContent(this);
     markdownModes_ = new MarkdownModeController(table_, [this] { return revisionText_; }, true);
@@ -616,59 +588,6 @@ GitDiffView::GitDiffView(QWidget* parent)
             });
     setProperty("kvRole", QStringLiteral("gitDiff"));
     setAttribute(Qt::WA_StyledBackground, true);
-
-    auto* titleLayout = new QHBoxLayout;
-    titleLayout->setContentsMargins(0, 0, 0, 0);
-    titleLayout->setSpacing(8);
-    fileLabel_->setProperty("kvRole", QStringLiteral("diffFile"));
-    scopeLabel_->setProperty("kvRole", QStringLiteral("diffScope"));
-    statsLabel_->setProperty("kvRole", QStringLiteral("diffStats"));
-    titleLayout->addWidget(fileLabel_);
-    titleLayout->addWidget(scopeLabel_);
-    titleLayout->addStretch();
-    titleLayout->addWidget(statsLabel_);
-
-    pathLabel_->setProperty("kvRole", QStringLiteral("diffPath"));
-    pathLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-
-    openButton_->setText(QStringLiteral("Open File"));
-    openButton_->setProperty("kvRole", QStringLiteral("diffAction"));
-    openButton_->setToolTip(QStringLiteral("Open the working file"));
-
-    contextButton_->setProperty("kvRole", QStringLiteral("diffAction"));
-    contextButton_->setCheckable(true);
-    contextButton_->setChecked(hideUnchangedRows_);
-    contextButton_->setToolTip(QStringLiteral("Toggle unchanged context rows"));
-    updateContextButton();
-
-    auto* copyButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
-    copyButton->setText(QStringLiteral("Copy Diff"));
-    copyButton->setProperty("kvRole", QStringLiteral("diffAction"));
-
-    auto* refreshButton = new faifo::Button({}, faifo::ButtonVariant::Ghost, this);
-    refreshButton->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")));
-    refreshButton->setProperty("kvRole", QStringLiteral("sidebarAction"));
-    refreshButton->setToolTip(QStringLiteral("Refresh this diff"));
-    refreshButton->setAccessibleName(QStringLiteral("Refresh this diff"));
-
-    auto* headerTextLayout = new QVBoxLayout;
-    headerTextLayout->setContentsMargins(0, 0, 0, 0);
-    headerTextLayout->setSpacing(2);
-    headerTextLayout->addLayout(titleLayout);
-    headerTextLayout->addWidget(pathLabel_);
-
-    auto* headerLayout = new QHBoxLayout;
-    headerLayout->setContentsMargins(14, 9, 10, 9);
-    headerLayout->setSpacing(7);
-    headerLayout->addLayout(headerTextLayout, 1);
-    headerLayout->addWidget(openButton_);
-    headerLayout->addWidget(contextButton_);
-    headerLayout->addWidget(copyButton);
-    headerLayout->addWidget(refreshButton);
-
-    auto* header = new QWidget(this);
-    header->setProperty("kvRole", QStringLiteral("diffHeader"));
-    header->setLayout(headerLayout);
 
     table_->setProperty("kvRole", QStringLiteral("diffTable"));
     table_->setModel(model_);
@@ -705,23 +624,22 @@ GitDiffView::GitDiffView(QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(header);
+    layout->addWidget(header_);
     layout->addWidget(table_, 1);
     layout->addWidget(codeScroll_);
 
-    connect(openButton_, &QAbstractButton::clicked, this,
+    connect(header_, &GitDiffHeader::openRequested, this,
             [this] { emit openFileRequested(filePath_); });
-    connect(contextButton_, &QAbstractButton::toggled, this, [this](const bool checked) {
-        hideUnchangedRows_ = checked;
+    connect(header_, &GitDiffHeader::unchangedRowsHiddenChanged, this, [this](const bool hidden) {
+        hideUnchangedRows_ = hidden;
         model_->setHideUnchangedRows(hideUnchangedRows_);
         model_->applySyntax(filePath_, *syntaxEngine_, palette_, scheme_.get());
         updateLineNumberColumns();
-        updateContextButton();
         updateSpans();
     });
-    connect(copyButton, &QAbstractButton::clicked, this,
+    connect(header_, &GitDiffHeader::copyRequested, this,
             [this] { QApplication::clipboard()->setText(rawDiff_); });
-    connect(refreshButton, &QAbstractButton::clicked, this,
+    connect(header_, &GitDiffHeader::refreshRequested, this,
             [this] { emit refreshRequested(filePath_, mode_); });
 }
 
@@ -744,7 +662,7 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
     mode_ = mode;
     rawDiff_ = diff;
     palette_ = palette;
-    openButton_->setEnabled(remoteFile_ || QFileInfo::exists(filePath_));
+    header_->setOpenEnabled(remoteFile_ || QFileInfo::exists(filePath_));
     model_->setHideUnchangedRows(hideUnchangedRows_);
     model_->setDiff(diff);
     model_->applyTheme(palette, scheme_.get());
@@ -790,21 +708,8 @@ void GitDiffView::applyColorScheme(const ColorScheme& scheme) {
 }
 
 void GitDiffView::updateHeader() {
-    const QFileInfo file(filePath_);
-    fileLabel_->setText(file.fileName());
-    pathLabel_->setText(filePath_);
-    pathLabel_->setToolTip(filePath_);
-    scopeLabel_->setText(scopeText(mode_));
-    scopeLabel_->setProperty("diffMode", scopeProperty(mode_));
-    scopeLabel_->style()->unpolish(scopeLabel_);
-    scopeLabel_->style()->polish(scopeLabel_);
-    statsLabel_->setText(
-        QStringLiteral("+%1  −%2").arg(model_->additions()).arg(model_->deletions()));
-}
-
-void GitDiffView::updateContextButton() {
-    contextButton_->setText(hideUnchangedRows_ ? QStringLiteral("Show Context")
-                                               : QStringLiteral("Hide Context"));
+    header_->setFile(filePath_, mode_);
+    header_->setStats(model_->additions(), model_->deletions());
 }
 
 void GitDiffView::updateLineNumberColumns() {

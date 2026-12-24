@@ -45,9 +45,14 @@ Qt application shell
   `TerminalViewPainting`, `TerminalViewInput` (keyboard and input methods),
   `TerminalViewSelection` (with the clipboard and mouse), `TerminalViewSearch`,
   `TerminalViewMarks`, `TerminalViewCommands` and `TerminalViewContextMenu`;
-  `TerminalView.cpp` has setup, theme and geometry. `FaifoCodeCM::terminal` remains a compatibility target for
-  the complete UI. `TerminalSession` gives each line an id that keeps naming the
-  same text: `lineAt` and `rowOfLine` convert, and `linesMoved` reports a reflow
+  `TerminalView.cpp` has setup, theme and geometry. Links are outside the view:
+  `TerminalLinkFinder` reads one line of the session, `TerminalLinkText` finds the
+  names in it and `TerminalLinkPolicy` decides what may open (all in
+  `terminal_core`), while `TerminalLinkPointer` handles the pointer, underline, card
+  and click, and `TerminalLinkOpener` hands a target to the system.
+  `FaifoCodeCM::terminal` remains a compatibility target for the complete UI.
+  `TerminalSession` gives each line an id that keeps naming the same text: `lineAt`
+  and `rowOfLine` convert, and `linesMoved` reports a reflow
   after a resize, inserted or deleted lines and an erased screen. `TerminalMarks`
   holds the marks and bookmarks on those ids; `toJson` and `restore` save them
   with a tab's text, and each mark records whether the user, a Return at a prompt

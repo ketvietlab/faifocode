@@ -2,6 +2,7 @@
 
 #include "DaemonClient.h"
 #include "app/MainWindow.h"
+#include "app/RepositoryRouter.h"
 #include "remote/LinuxMachines.h"
 #include "ssh/SshMachineBackend.h"
 
@@ -71,9 +72,38 @@ MainWindow* MachineWindows::showThisMac(const QString& machineId) {
     return window;
 }
 
+bool MachineWindows::raiseFolder(const QString& path) {
+    const QString folder = RepositoryRouter::canonicalPath(path);
+    for (const auto& window : std::as_const(thisMac_)) {
+        if (window == nullptr || window->workspaceRoot().isEmpty() ||
+            RepositoryRouter::canonicalPath(window->workspaceRoot()) != folder)
+            continue;
+        if (window->isMinimized())
+            window->showNormal();
+        window->show();
+        window->raise();
+        window->activateWindow();
+        return true;
+    }
+    return false;
+}
+
+void MachineWindows::raiseLastUsed() {
+    if (lastUsed_ == nullptr || !lastUsed_->isVisible()) {
+        showThisMac();
+        return;
+    }
+    if (lastUsed_->isMinimized())
+        lastUsed_->showNormal();
+    lastUsed_->raise();
+    lastUsed_->activateWindow();
+}
+
 bool MachineWindows::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::WindowActivate) {
         auto* window = qobject_cast<MainWindow*>(watched);
+        if (window != nullptr)
+            lastUsed_ = window;
         if (window != nullptr && !window->windowMachine().isRemote()) {
             thisMac_.removeAll(window);
             thisMac_.prepend(window);

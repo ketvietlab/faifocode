@@ -297,65 +297,6 @@ QWidget[kvRole="gitDiff"] {
     background: {{panelBackground}};
 }
 
-QWidget[kvRole="diffHeader"] {
-    min-height: 48px;
-    border-bottom: 1px solid {{border}};
-    background: {{panelSubtle}};
-}
-
-QLabel[kvRole="diffFile"] {
-    color: {{textMain}};
-    font-size: 13px;
-    font-weight: 700;
-}
-
-QLabel[kvRole="diffPath"] {
-    color: {{textMuted}};
-    font-size: 11px;
-}
-
-QLabel[kvRole="diffScope"] {
-    min-height: 18px;
-    padding: 0 7px;
-    border: 1px solid {{borderStrong}};
-    border-radius: 4px;
-    background: {{surfaceRaised}};
-    color: {{textSecondary}};
-    font-size: 9px;
-    font-weight: 700;
-}
-
-QLabel[kvRole="diffScope"][diffMode="staged"] {
-    border-color: {{positive}};
-    color: {{positive}};
-}
-
-QLabel[kvRole="diffScope"][diffMode="unstaged"] {
-    border-color: {{accent}};
-    color: {{accentText}};
-}
-
-QLabel[kvRole="diffStats"] {
-    color: {{textMuted}};
-    font-size: 11px;
-}
-
-QToolButton[kvRole="diffAction"] {
-    min-height: 26px;
-    max-height: 26px;
-    padding: 0 9px;
-    border-color: {{border}};
-    background: {{panelBackground}};
-    color: {{textSecondary}};
-    font-size: 11px;
-}
-
-QToolButton[kvRole="diffAction"]:hover {
-    border-color: {{borderStrong}};
-    background: {{surfaceHover}};
-    color: {{textMain}};
-}
-
 QTableView[kvRole="diffTable"] {
     border: 0;
     outline: 0;
@@ -593,24 +534,6 @@ QPushButton[kvRole="findClose"] {
 QPushButton[kvRole="findClose"]:hover {
     background: {{surfaceHover}};
     color: {{danger}};
-}
-
-QToolButton[kvRole="sidebarAction"] {
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: {{textMuted}};
-    font-size: 14px;
-}
-
-QToolButton[kvRole="sidebarAction"]:hover {
-    background: {{surfaceHover}};
-    color: {{textMain}};
 }
 )QSS");
 

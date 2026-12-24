@@ -34,14 +34,20 @@ int TerminalSession::rowOfLine(const qint64 line) const {
 
 int TerminalSession::oscCallback(const int command, const VTermStringFragment fragment,
                                  void* user) {
-    if (command != 7 && command != 133)
+    if (command != 7 && command != 8 && command != 133)
         return 0;
     auto* session = static_cast<TerminalSession*>(user);
-    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
-    if (!session->osc_.append(fragment) || session->alternateScreen_)
+    if (!session->osc_.append(fragment))
         return 1;
     const QByteArray& text = session->osc_.text();
     const bool truncated = session->osc_.truncated();
+    if (command == 8) {
+        session->readHyperlink(text, truncated);
+        return 1;
+    }
+    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
+    if (session->alternateScreen_)
+        return 1;
     if (command == 7) {
         static const QString localHostName = QSysInfo::machineHostName();
         // The name of another machine is not known here, so a directory that names a host counts
@@ -167,6 +173,7 @@ void TerminalSession::resizeScreen() {
         if (poppedRows.at(index))
             faifocode_vterm_continue_primary_row(vterm_obtain_state(terminal_), popped - index);
     noteMovedLines(TerminalLineMap::resized(firstLine, before, pushed, popped, primaryScreen()));
+    alternateHyperlinks_.clear(); // Full-screen programs draw again.
     emitMarkChanges();
 }
 
@@ -190,6 +197,7 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
         history_.last().wraps = false;
     const TerminalLineMap map = TerminalLineMap::erased(firstScreenLine());
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
     // Clearing again before anything scrolled says nothing new.
     if (movedLines_.isEmpty() || !movedLines_.constLast().isErased() ||
         movedLines_.constLast().firstMovedLine() != map.firstMovedLine())
@@ -199,6 +207,8 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
 void TerminalSession::resetMarks() {
     firstLine_ += rows_;
     commands_.clear();
+    hyperlinks_.clear();
+    alternateHyperlinks_.clear();
     pasteModeLeftOn_ = false;
     movedLines_.clear();
     reportedDirectory_.reset();
@@ -220,6 +230,7 @@ void TerminalSession::abandonRunningCommand() {
 
 void TerminalSession::emitMarkChanges() {
     commands_.dropBefore(firstLine_);
+    hyperlinks_.dropBefore(firstLine_);
     const QVector<TerminalLineMap> maps = std::exchange(movedLines_, {});
     for (const TerminalLineMap& map : maps)
         marks_.moveLines(map);

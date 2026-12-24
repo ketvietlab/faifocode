@@ -40,7 +40,9 @@
 #include <QLineEdit>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMap>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPointer>
 #include <QProcess>
 #include <QQuickItem>
@@ -53,6 +55,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -85,6 +88,19 @@ class ScriptedDaemon final : public QObject {
     QStringList commands;
     // What each git.worktree.add asked for; the new checkout is listed from then on.
     QJsonArray addedWorktrees;
+    // Commands of these types wait until answerHeld(), which refuses them when given a reason.
+    QStringList holds;
+    [[nodiscard]] qsizetype heldCount() const { return held_.size(); }
+    void answerHeld(const QString& refusal = {}) {
+        for (const auto& [socket, envelope] : std::exchange(held_, {}))
+            if (refusal.isEmpty())
+                answer(socket, envelope);
+            else
+                write(socket,
+                      {{"message_type", envelope.value("message_type").toString() + ".result"},
+                       {"correlation_id", envelope.value("message_id")},
+                       {"payload", QJsonObject{{"ok", false}, {"error_message", refusal}}}});
+    }
     // Closes every connection and takes no more, as an engine that stopped.
     void stop() {
         server_.close();
@@ -166,73 +182,88 @@ class ScriptedDaemon final : public QObject {
             buffer.remove(0, qsizetype(size) + 4);
             const QString type = envelope.value("message_type").toString();
             commands.append(type);
-            QJsonObject payload{{"ok", true}};
-            if (type == "daemon.hello") {
-                payload.insert(
-                    "features",
-                    QJsonArray::fromStringList(
-                        QStringList{"teams/1", "workspace.repository_remove/1"} + features));
-                payload.insert("capabilities", QJsonArray{"session.read"});
-            } else if (type == "team.list")
-                payload = teamList_;
-            else if (type == "team.update") {
-                auto changes = envelope.value("payload").toObject();
-                changes.remove("team_id");
-                changes.insert("revision", ++revision_);
-                setTeam(changes);
-                payload.insert("team", teamList_.value("teams").toArray().first());
-            } else if (type == "session.list")
-                payload.insert("sessions", sessions);
-            else if (type == "pull_requests.get") {
-                const auto asked = envelope.value("payload").toObject();
-                payload.insert("freshness", "current");
-                payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
-                                                          asked.value("id").toString()));
-            } else if (type == "workspace.list") {
-                payload.insert("workspaces", workspaces);
-                if (!removedRepository.isEmpty())
-                    payload.insert("removed_repositories", QJsonArray{removedRepository});
-            } else if (type == "git.branches") {
-                payload.insert("current", "main");
-                payload.insert("local", QJsonArray{"main"});
-                payload.insert("remote", QJsonArray{});
-            } else if (type == "git.worktree.add") {
-                const auto asked = envelope.value("payload").toObject();
-                addedWorktrees.append(asked);
-                const QString path = asked.value("path").toString() + "-added";
-                workspaces.append(QJsonObject{
-                    {"path", path}, {"repository_path", asked.value("path")}, {"available", true}});
-                payload.insert("path", path);
-            } else if (type == "workspace.repository.preview") {
-                payload = {
-                    {"ok", true},
-                    {"plan", "daemon-plan"},
-                    {"conversation_count", 2},
-                    {"team_count", 1},
-                    {"remove_worktrees", QJsonArray{"/fixture/clean"}},
-                    {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
-                                                              {"reason", "Untracked files"}}}}};
-            } else if (type == "workspace.repository.remove" ||
-                       type == "workspace.repository.restore") {
-                const auto arguments = envelope.value("payload").toObject();
-                const auto path = arguments.value("path").toString();
-                if (type == "workspace.repository.remove" &&
-                    arguments.value("plan") == "daemon-plan") {
-                    removedRepository = path;
-                    ++removals;
-                    payload.insert("keep_worktrees",
-                                   QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
-                                                          {"reason", "Untracked files"}}});
-                    repositoryChanged(socket, path, true);
-                } else if (type == "workspace.repository.restore" && path == removedRepository) {
-                    removedRepository.clear();
-                    repositoryChanged(socket, path, false);
-                }
-            }
-            write(socket, {{"message_type", type + ".result"},
-                           {"correlation_id", envelope.value("message_id")},
-                           {"payload", payload}});
+            if (holds.contains(type))
+                held_.append({socket, envelope});
+            else
+                answer(socket, envelope);
         }
+    }
+    void answer(QLocalSocket* socket, const QJsonObject& envelope) {
+        const QString type = envelope.value("message_type").toString();
+        QJsonObject payload{{"ok", true}};
+        if (type == "daemon.hello") {
+            payload.insert("features",
+                           QJsonArray::fromStringList(
+                               QStringList{"teams/1", "workspace.repository_remove/1"} + features));
+            payload.insert("capabilities", QJsonArray{"session.read"});
+        } else if (type == "team.list")
+            payload = teamList_;
+        else if (type == "team.update") {
+            auto changes = envelope.value("payload").toObject();
+            changes.remove("team_id");
+            changes.insert("revision", ++revision_);
+            setTeam(changes);
+            payload.insert("team", teamList_.value("teams").toArray().first());
+        } else if (type == "session.list")
+            payload.insert("sessions", sessions);
+        else if (type == "team.delete")
+            teamList_.insert("teams", QJsonArray{});
+        else if (type == "session.delete") {
+            QJsonArray left;
+            for (const auto value : std::as_const(sessions))
+                if (value.toObject().value("session_id") != envelope.value("session_id"))
+                    left.append(value);
+            sessions = left;
+        } else if (type == "pull_requests.get") {
+            const auto asked = envelope.value("payload").toObject();
+            payload.insert("freshness", "current");
+            payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
+                                                      asked.value("id").toString()));
+        } else if (type == "workspace.list") {
+            payload.insert("workspaces", workspaces);
+            if (!removedRepository.isEmpty())
+                payload.insert("removed_repositories", QJsonArray{removedRepository});
+        } else if (type == "git.branches") {
+            payload.insert("current", "main");
+            payload.insert("local", QJsonArray{"main"});
+            payload.insert("remote", QJsonArray{});
+        } else if (type == "git.worktree.add") {
+            const auto asked = envelope.value("payload").toObject();
+            addedWorktrees.append(asked);
+            const QString path = asked.value("path").toString() + "-added";
+            workspaces.append(QJsonObject{
+                {"path", path}, {"repository_path", asked.value("path")}, {"available", true}});
+            payload.insert("path", path);
+        } else if (type == "workspace.repository.preview") {
+            payload = {{"ok", true},
+                       {"plan", "daemon-plan"},
+                       {"conversation_count", 2},
+                       {"team_count", 1},
+                       {"remove_worktrees", QJsonArray{"/fixture/clean"}},
+                       {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                                 {"reason", "Untracked files"}}}}};
+            // A machine's window asks to keep every worktree.
+            if (envelope.value("payload").toObject().value("keep_worktrees").toBool())
+                payload.insert("remove_worktrees", QJsonArray{});
+        } else if (type == "workspace.repository.remove" ||
+                   type == "workspace.repository.restore") {
+            const auto arguments = envelope.value("payload").toObject();
+            const auto path = arguments.value("path").toString();
+            if (type == "workspace.repository.remove" && arguments.value("plan") == "daemon-plan") {
+                removedRepository = path;
+                ++removals;
+                payload.insert("keep_worktrees",
+                               QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                      {"reason", "Untracked files"}}});
+                repositoryChanged(socket, path, true);
+            } else if (type == "workspace.repository.restore" && path == removedRepository) {
+                removedRepository.clear();
+                repositoryChanged(socket, path, false);
+            }
+        }
+        write(socket, {{"message_type", type + ".result"},
+                       {"correlation_id", envelope.value("message_id")},
+                       {"payload", payload}});
     }
     static void repositoryChanged(QLocalSocket* socket, const QString& path, bool removed) {
         write(socket, {{"message_type", "workspace.repository.changed"},
@@ -255,6 +286,7 @@ class ScriptedDaemon final : public QObject {
     QJsonObject teamList_;
     QLocalServer server_;
     QHash<QLocalSocket*, QByteArray> buffers_;
+    QList<QPair<QLocalSocket*, QJsonObject>> held_;
 };
 
 QJsonObject member(const QString& session, const QString& role, const QString& name) {
@@ -957,10 +989,13 @@ class TeamSidebarWindowTest final : public QObject {
             auto* confirm = dialog->findChild<faifo::Button*>("repositoryRemovalConfirm");
             QVERIFY(confirm);
             QCOMPARE(confirm->variant(), faifo::ButtonVariant::Danger);
+            QVERIFY(menuAction());
+            QVERIFY(!remove->isEnabled());
             cancel->click();
             QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
             QCOMPARE(daemon.removals, 0);
             QVERIFY(menuAction());
+            QVERIFY(remove->isEnabled());
             remove->trigger();
             QTRY_VERIFY((dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
                         dialog->isOpen());
@@ -1097,6 +1132,247 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.features = features;
                 daemon.workspaces = {QJsonObject{
                     {"path", "/srv/shop"}, {"repository_path", "/srv/shop"}, {"available", true}}};
+            },
+            true);
+    }
+
+    // The group leaves the sidebar on the confirmation, before the engine answers. A refusal
+    // puts it back and says why.
+    void aRemovedRepositoryLeavesAtOnceAndReturnsWhenRefused_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aRemovedRepositoryLeavesAtOnceAndReturnsWhenRefused() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+                QVERIFY(list);
+                const auto action = [&](QMenu* menu) {
+                    return menu ? menu->findChild<QAction*>("productRepositoryRemoveAction")
+                                : nullptr;
+                };
+                const auto listed = [&] {
+                    const std::unique_ptr<QMenu> menu(
+                        list->createRepositoryMenu(repository, &window));
+                    return action(menu.get()) != nullptr;
+                };
+                const auto confirm = [&] {
+                    const std::unique_ptr<QMenu> menu(
+                        list->createRepositoryMenu(repository, &window));
+                    auto* remove = action(menu.get());
+                    if (remove == nullptr || !remove->isEnabled())
+                        return false;
+                    remove->trigger();
+                    faifo::Dialog* dialog = nullptr;
+                    if (!QTest::qWaitFor([&] {
+                            dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                            return dialog != nullptr && dialog->isOpen();
+                        }))
+                        return false;
+                    dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                    return QTest::qWaitFor([&] { return daemon.heldCount() == 1; });
+                };
+                QTRY_VERIFY(listed());
+                daemon.holds = {"workspace.repository.remove"};
+                QVERIFY(confirm());
+                QTRY_VERIFY(!listed());
+                QCOMPARE(daemon.removals, 0);
+                // Only the engine's word is saved: a window opened now would list it.
+                QVERIFY(!QSettings()
+                             .value("agentWorkspace/removedRepositories")
+                             .toStringList()
+                             .contains(repository));
+
+                daemon.answerHeld("A conversation is running.");
+                QTRY_VERIFY(listed());
+                QVERIFY(
+                    window.statusBar()->currentMessage().contains("A conversation is running."));
+
+                QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QVERIFY(confirm());
+                QTRY_VERIFY(!listed());
+                daemon.answerHeld();
+                QTRY_COMPARE(daemon.removals, 1);
+                QTest::qWait(300);
+                QVERIFY(!listed());
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+            },
+            onMachine);
+    }
+
+    // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
+    // while the engine still has the team and then while it still has the conversations.
+    void deletedRowsLeaveAtOnceAndReturnWhenRefused_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void deletedRowsLeaveAtOnceAndReturnWhenRefused() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                const auto idOf = [&](const QString& session) {
+                    for (const auto& path : manager->conversationPaths())
+                        for (const auto& value : manager->conversations(path))
+                            if (value.toMap().value("sessionId") == session)
+                                return value.toMap().value("id").toString();
+                    return QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(!idOf("s-dev1").isEmpty() && !idOf("s-solo").isEmpty(),
+                                         10000);
+                const QString member = idOf("s-dev1");
+                const QString solo = idOf("s-solo");
+                const QString kept = idOf("s-kept");
+                // The rows in the order they are shown; the team by its id.
+                const auto rows = [&window] {
+                    QMap<int, QString> shown;
+                    const auto add = [&](const QWidget* row, const char* id) {
+                        if (row->isVisible())
+                            shown.insert(row->mapTo(&window, QPoint()).y(),
+                                         row->property(id).toString());
+                    };
+                    for (const auto* row :
+                         window.findChildren<QAbstractButton*>("productConversationButton"))
+                        add(row, "conversationId");
+                    for (const auto* folder : window.findChildren<QWidget*>("productTeamFolder"))
+                        add(folder, "teamId");
+                    return QStringList(shown.values());
+                };
+                QTRY_VERIFY(rows().contains("7") && rows().contains(member) &&
+                            rows().contains(solo) && rows().contains(kept));
+                const QStringList before = rows();
+                const auto archiveTeam = [&] {
+                    QTimer::singleShot(0, &window, [] {
+                        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                        QVERIFY(menu);
+                        auto* chosen = menu->findChild<QAction*>("sidebarSelectionArchive");
+                        QVERIFY(chosen);
+                        menu->setActiveAction(chosen);
+                        QTest::keyClick(menu, Qt::Key_Return);
+                    });
+                    emit window.findChild<faifocode::SidebarRepositoryList*>()
+                        ->selectionContextMenuRequested({}, {"7"});
+                    QAbstractButton* accept = nullptr;
+                    if (!QTest::qWaitFor([&] {
+                            for (auto* dialog :
+                                 window.findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
+                                if (dialog->isOpen())
+                                    accept = dialog->findChild<QAbstractButton*>(
+                                        "sidebarBulkActionAccept");
+                            return accept != nullptr;
+                        }))
+                        return false;
+                    accept->click();
+                    return QTest::qWaitFor([&] { return daemon.heldCount() == 1; });
+                };
+                daemon.holds = {"team.delete", "session.delete"};
+                QVERIFY(archiveTeam());
+                const QStringList others = [&] {
+                    auto left = before;
+                    left.removeAll("7");
+                    left.removeAll(member);
+                    return left;
+                }();
+                QTRY_COMPARE(rows(), others);
+                QVERIFY(!daemon.commands.contains("session.delete"));
+                daemon.answerHeld("The team is busy.");
+                QTRY_COMPARE(rows(), before);
+                QTRY_VERIFY(!faifocode::agentDialogOpen(&window, "sidebarBulkActionDialog"));
+
+                QVERIFY(archiveTeam());
+                daemon.answerHeld();
+                QTRY_COMPARE(daemon.commands.count("session.delete"), 1);
+                QTest::qWait(200);
+                QCOMPARE(rows(), others);
+                // Sent already: asking again sends nothing.
+                QVERIFY(manager->deleteConversation(repository, member));
+                QTest::qWait(50);
+                QCOMPARE(daemon.commands.count("session.delete"), 1);
+                daemon.answerHeld("A turn just started.");
+                // The team is gone, so its member is among the repository's conversations.
+                QTRY_COMPARE(rows().size(), 3);
+                QVERIFY(rows().contains(member));
+                for (auto* notice : window.findChildren<QMessageBox*>("conversationDeletionError"))
+                    notice->accept();
+
+                QSignalSpy lists(manager, &faifocode::AgentSessionManager::conversationsChanged);
+                QVERIFY(manager->deleteConversation(repository, solo));
+                QVERIFY(manager->deleteConversation(repository, member));
+                QTRY_COMPARE(daemon.heldCount(), 2);
+                QTRY_COMPARE(rows(), QStringList{kept});
+                QCOMPARE(lists.size(), 1);
+                QSignalSpy finished(manager,
+                                    &faifocode::AgentSessionManager::conversationDeletionFinished);
+                daemon.answerHeld();
+                QTRY_COMPARE(finished.size(), 2);
+                for (const auto& deletion : std::as_const(finished))
+                    QCOMPARE(deletion.at(2).toString(), QString{});
+                QTest::qWait(200);
+                QCOMPARE(rows(), QStringList{kept});
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                for (const auto& [id, title] :
+                     {std::pair{"s-solo", "Refund endpoint"}, std::pair{"s-kept", "Kept"}}) {
+                    auto session = daemon.sessions.first().toObject();
+                    session.insert("session_id", id);
+                    session.insert("title", title);
+                    session.insert("number", QString(id).right(4));
+                    session.insert("worktree_path", session.value("conversation_path"));
+                    daemon.sessions.append(session);
+                }
+            },
+            onMachine);
+    }
+
+    // Whether a team's placement folder is gone is the machine's to say: the same paths may
+    // exist, or not, on This Mac.
+    void aMachineSaysWhereATeamWithoutItsFolderIsListed() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                const auto teamGroup = [&window] {
+                    for (auto* folder : window.findChildren<QWidget*>("productTeamFolder"))
+                        if (folder->property("teamId") == QStringLiteral("7"))
+                            return folder->property("repositoryPath").toString();
+                    return QString{};
+                };
+                const auto groups = [&window] {
+                    QStringList paths;
+                    for (auto* group : window.findChildren<QWidget*>("productRepositoryGroup"))
+                        paths.append(group->property("repositoryPath").toString());
+                    return paths;
+                };
+                // The placement is missing here and the repository is not, but the machine said
+                // nothing: its word stands, as with an engine that does not send the field.
+                QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    window.findChildren<QAbstractButton*>("productConversationButton").size(), 1,
+                    10000);
+                daemon.changeTeam({{"sidebar_repository_shown", repository}});
+                QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), repository, 10000);
+                // Its member moved with it, so the old path leaves no empty group.
+                QTRY_COMPARE(groups(), QStringList{repository});
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString&) {
+                daemon.setTeam({{"sidebar_repository", "/srv/earlier"}});
+                auto session = daemon.sessions.first().toObject();
+                session.insert("sidebar_repository_path", "/srv/earlier");
+                daemon.sessions = {session};
             },
             true);
     }

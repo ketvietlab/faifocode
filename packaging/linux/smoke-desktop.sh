@@ -49,6 +49,17 @@ while IFS= read -r library; do
   check_linkage "$library"
 done < <(find "$prefix/lib" "$prefix/plugins" "$prefix/qml" -type f \( -name '*.so' -o -name '*.so.[0-9]*' \))
 test "$linkage_ok" = 1
+# TLS: Qt loads OpenSSL 3 itself, so ldd does not show that it can. The AppImage uses its own
+# copy, which the deb must not have.
+"$prefix/bin/faifoengine" --check-runtime 2>&1 | tee "$work/check-runtime.log"
+grep -q '^TLS openssl: OpenSSL 3\.' "$work/check-runtime.log"
+for library in libssl.so.3 libcrypto.so.3; do
+  loaded=$(ldd "$prefix/bin/faifoengine" | awk -v name="$library" '$1 == name {print $3}')
+  case "$artifact" in
+    *.AppImage) test "$(readlink -f "$loaded")" = "$prefix/lib/$library" ;;
+    *) test ! -e "$prefix/lib/$library" ;;
+  esac
+done
 "$prefix/lib/faifocode/faifocode-browser/bin/node" --version
 export FAIFOCODE_DAEMON_DATA_DIR="$work/daemon-data" FAIFOCODE_DAEMON_SOCKET="$work/daemon.sock"
 daemon_pid=
@@ -90,4 +101,25 @@ unset LD_LIBRARY_PATH QT_PLUGIN_PATH QML2_IMPORT_PATH QTWEBENGINE_TEST_ORIGINAL
 timeout 60 xvfb-run -a "$launcher" > "$work/gui.log" 2>&1 || { cat "$work/gui.log"; exit 1; }
 grep '^FAIFOCODE_STARTUP_MS=' "$work/gui.log"
 if grep -E 'module .* is not installed|Cannot load library|Could not load the Qt platform plugin' "$work/gui.log"; then exit 1; fi
-echo 'Clean SDK-free smoke passed: installed GUI, daemon/CLI, token permissions and runtime linkage; network disabled.'
+# A Wayland session without XWayland: no DISPLAY to fall back to, and Qt chooses the platform.
+(
+  unset DISPLAY QT_QPA_PLATFORM
+  export XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=wayland-smoke
+  weston --backend=headless --renderer=pixman --socket="$WAYLAND_DISPLAY" --idle-time=0 \
+    > "$work/weston.log" 2>&1 &
+  weston_pid=$!
+  trap 'kill -TERM "$weston_pid"; wait "$weston_pid" || true' EXIT
+  for attempt in $(seq 1 100); do
+    if [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then break; fi
+    sleep .1
+  done
+  test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || { cat "$work/weston.log"; exit 1; }
+  WAYLAND_DEBUG=client timeout 60 "$launcher" > "$work/wayland.log" 2>&1 || {
+    grep -v 'wl_\|xdg_' "$work/wayland.log" | tail -n 40
+    exit 1
+  }
+  grep '^FAIFOCODE_STARTUP_MS=' "$work/wayland.log"
+  # The window reached the compositor as an application window.
+  grep -q 'xdg_surface.*get_toplevel' "$work/wayland.log"
+)
+echo 'Clean SDK-free smoke passed: installed GUI on X11 and Wayland, daemon/CLI, token permissions and runtime linkage; network disabled.'

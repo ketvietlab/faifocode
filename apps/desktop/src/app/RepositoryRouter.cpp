@@ -1,4 +1,5 @@
 #include "app/RepositoryRouter.h"
+#include "app/DesktopSession.h"
 #include "app/RepositoryMetadataStore.h"
 
 #include <QCoreApplication>
@@ -58,8 +59,10 @@ RepositoryLocation locateRepository(const QString& path) {
 }
 
 QString endpointForIdentity(const QString& identity) {
-    const auto key =
+    auto key =
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + ":" + identity;
+    if (const QString display = desktopSessionDisplay(); !display.isEmpty())
+        key += '\n' + display;
     return "faifocode-repo-v2-" +
            QString::fromLatin1(
                QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
@@ -384,6 +387,23 @@ void RepositoryRouter::activate(const QString& path) {
         return;
     }
     requestRemote(location.identity, normalized);
+}
+
+void RepositoryRouter::openFolder(const QString& path) {
+    const auto folder = canonicalPath(path);
+    const auto location = locateRepository(folder);
+    if (QFileInfo(folder).isDir() && folder != location.worktree) {
+        emit openRequested(folder);
+        return;
+    }
+    if (auto* window = windows_.value(location.identity).data()) {
+        // Even when the checkout is the registered one: the window can show a folder inside it.
+        emit worktreeRequested(window, location.worktree);
+        raiseWindow(window);
+        remember(location.worktree);
+        return;
+    }
+    activate(folder);
 }
 
 void RepositoryRouter::openFile(const QString& filePath) {

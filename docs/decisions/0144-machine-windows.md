@@ -127,6 +127,10 @@ never hidden, and it never reads This Mac.
      (`git.worktrees/1`); without it, a new conversation starts in the
      repository. Unsent decision answers are stored per machine, because each
      daemon numbers its own teams.
+   - **Missing placement folder.** Only the daemon can tell that the folder a team
+     is listed under is gone. Its team documents then carry
+     `sidebar_repository_shown`, the repository the team is listed in instead, and
+     the window follows it. Without the field the saved placement is used.
    - **Away.** The last known teams stay visible and read-only. A change is
      refused, also one confirmed in a dialog that was already open; it is never
      queued for the reconnection.

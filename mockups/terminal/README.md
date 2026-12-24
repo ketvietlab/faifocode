@@ -32,6 +32,9 @@ What the mock owns:
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
   the profile's id, so renaming or reordering keeps it. The shipped view draws a blinking block
   cursor only, so another cursor shape shows in the preview but not in the mock's tabs;
+- links (#607): hold Cmd over a file name, a web address or text a program linked (OSC 8) to
+  underline it; a card shows where linked text goes, and Cmd with a right-click offers Open Link and
+  Copy Link. All of it is the shipped `core/src/terminal/TerminalLinkPointer`;
 - repository tabs (#608): a tab shows `repository · branch`, the folder of a linked worktree in
   parentheses and a dot for uncommitted changes; its tooltip has the full path. A folder outside any
   repository keeps its name and a renamed tab shows only its own title. File > New Tab in Worktree
@@ -92,6 +95,15 @@ FaifoTermMock --lost-folder=~/projects/old-api --screenshot=lost.png
 FaifoTermMock --demo --resumed --marks --screenshot=resumed.png
 FaifoTermMock --resume-notice=crashed --screenshot=notice.png     # or damaged
 FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
+```
+
+`--links=<text>` prints sample links and holds Cmd over the one with that text; `--link-menu`
+right-clicks it:
+
+```sh
+FaifoTermMock --links=main.cpp --screenshot=link.png
+FaifoTermMock --links=1190 --dark --screenshot=target.png    # OSC 8: the card shows the target
+FaifoTermMock --links=1188 --link-menu --screenshot=menu.png
 ```
 
 `--menu` also takes `newWindowMenu`, `newTabMenu` and `openGroupMenu`; it draws the menu bar in the window, so the

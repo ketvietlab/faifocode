@@ -96,6 +96,7 @@ void TerminalPanel::addTab(bool startSession, std::unique_ptr<PtyBackend> backen
     tabs_->setCurrentIndex(index);
     connect(tab, &TerminalTab::statusMessageRequested, this,
             &TerminalPanel::statusMessageRequested);
+    connect(tab, &TerminalTab::fileLinkActivated, this, &TerminalPanel::fileLinkActivated);
     connect(tab, &TerminalTab::titleChanged, this, [this, tab](const QString& title) {
         const int index = tabs_->indexOf(tab);
         if (index >= 0)
