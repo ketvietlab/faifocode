@@ -42,6 +42,13 @@ QFrame* cardFrame(QWidget* parent, const QString& objectName) {
     return card;
 }
 
+// Its height follows its width. The least a layout with wrapped text asks for is measured at its
+// narrowest, and a scroll area would give the cards that much too tall a space.
+class CardColumn final : public QWidget {
+  public:
+    QSize minimumSizeHint() const override { return {}; }
+};
+
 } // namespace
 
 MachineApprovalCards::MachineApprovalCards(QWidget* parent) : QWidget(parent) {
@@ -53,7 +60,7 @@ MachineApprovalCards::MachineApprovalCards(QWidget* parent) : QWidget(parent) {
     scroll_->setWidgetResizable(true);
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll_->viewport()->setAutoFillBackground(false);
-    content_ = new QWidget;
+    content_ = new CardColumn;
     content_->setAutoFillBackground(false);
     auto* cards = new QVBoxLayout(content_);
     cards->setContentsMargins(0, 0, 0, 0);

@@ -101,6 +101,7 @@ class CodeBlock final : public QWidget {
           copy_(new faifo::IconButton(faifo::Icons::icon(u"copy"), QObject::tr("Copy code"), this)),
           row_(new QHBoxLayout(this)) {
         setObjectName(name);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
         text_->setObjectName(name + QStringLiteral("Text"));
         text_->setAccessibleName(QObject::tr("Code"));
         copy_->setVariant(faifo::ButtonVariant::Ghost);

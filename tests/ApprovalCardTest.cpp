@@ -24,6 +24,8 @@
 #include <QTextEdit>
 #include <QtTest>
 
+#include <utility>
+
 using namespace faifocode;
 using namespace faifocode::test;
 using agent_workspace_test::findVisibleItem;
@@ -142,15 +144,17 @@ struct RemoteCard {
     }
 };
 
+// As the application: one, before any window.
+ThemeManager* appTheme = nullptr;
+
 template <typename Grab> void capture(const QString& name, Grab grab) {
     const auto folder = qEnvironmentVariable("FAIFOCODE_APPROVAL_CAPTURE");
     if (folder.isEmpty())
         return;
-    ThemeManager theme(*qApp);
-    for (const auto& [mode, suffix] : {std::pair{ThemeManager::Mode::Light, "light"},
-                                       std::pair{ThemeManager::Mode::Dark, "dark"}}) {
-        theme.previewMode(mode);
-        QImage image = grab(theme.palette());
+    for (const auto& [mode, suffix] : {std::pair{ThemeManager::Mode::Dark, "dark"},
+                                       std::pair{ThemeManager::Mode::Light, "light"}}) {
+        appTheme->previewMode(mode);
+        QImage image = grab(appTheme->palette());
         QVERIFY(image.save(QDir(folder).filePath(name + "-" + suffix + ".png")));
     }
 }
@@ -175,6 +179,11 @@ void captureRemote(RemoteCard& remote, const QString& name) {
 class ApprovalCardTest final : public QObject {
     Q_OBJECT
   private slots:
+    void initTestCase() {
+        appTheme = new ThemeManager(*qApp);
+        appTheme->previewMode(ThemeManager::Mode::Light);
+    }
+    void cleanupTestCase() { delete std::exchange(appTheme, nullptr); }
     void theQuestionTheDirectoryAndEveryLineAreShown() {
         const auto request = backgroundRequest(multiLine);
         LocalCard local;
@@ -207,7 +216,7 @@ class ApprovalCardTest final : public QObject {
         QCOMPARE(local.text("approvalCommand", "code"), command);
         QVERIFY(local.text("approvalCommandNote").startsWith("163 lines, "));
         QVERIFY(local.shown("approvalCommand")->height() > 160 * 12);
-        QVERIFY(local.bottom("approvalCommandNote") > local.bottom("approvalCommand"));
+        QTRY_VERIFY(local.bottom("approvalCommandNote") > local.bottom("approvalCommand"));
         QVERIFY(local.bottom("approvalAcceptButton") > local.bottom("approvalCommandNote"));
         captureLocal(local, "long");
 
@@ -294,6 +303,32 @@ class ApprovalCardTest final : public QObject {
         // The title used to be all a remote card showed.
         QCOMPARE(remote.code("machineApprovalCommand"), "make\\u{202E} all");
         captureRemote(remote, "older-daemon");
+    }
+
+    // The text follows the theme, and a block is no taller than its lines.
+    void theRemoteCardFollowsTheThemeAndItsText() {
+        const QJsonObject request{{"approval_id", "ap-1"},
+                                  {"kind", "approval"},
+                                  {"background_task", true},
+                                  {"cwd", "/w"},
+                                  {"command", "make"}};
+        RemoteCard remote;
+        QVERIFY(remote.open(request));
+        const auto* text = remote.view.findChild<QTextEdit*>("machineApprovalCommandText");
+        const auto* block = remote.view.findChild<QWidget*>("machineApprovalCommand");
+        QVERIFY(text && block);
+        QTRY_VERIFY(block->height() <= text->height() + 48);
+        QTRY_VERIFY(text->height() < 40);
+        for (const auto mode : {ThemeManager::Mode::Dark, ThemeManager::Mode::Light}) {
+            appTheme->previewMode(mode);
+            const bool dark = mode == ThemeManager::Mode::Dark;
+            QTRY_COMPARE(text->palette().color(QPalette::Text).lightness() > 128, dark);
+            for (const auto* label : remote.card()->findChildren<QLabel*>())
+                if (label->objectName() == "machineApprovalDirectory" ||
+                    label->text() == remote.card()->question())
+                    QTRY_COMPARE(label->palette().color(QPalette::WindowText).lightness() > 128,
+                                 dark);
+        }
     }
 
     void whatAnAgentWroteIsNotMarkup() {

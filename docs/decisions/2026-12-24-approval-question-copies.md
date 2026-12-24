@@ -32,8 +32,8 @@ Both copies follow the same rules:
 - Line breaks and tabs stay. Other control characters, formatting characters (bidirectional and
   zero-width ones), blank characters other than the space, and unassigned ones are written as
   `\u{...}` (`modules/tools/src/VisibleText.h`).
-- Redaction finds the same parts as `sanitizeCloudText()`; only the control characters it drops are
-  put back, outside the parts it takes out.
+- Redaction takes out at least what `sanitizeCloudText()` does. The control characters that drops
+  are put back outside those parts, and the result is redacted once more with its lines.
 
 A local question takes at most 192 KiB, so a page of pending questions always holds it. At the Ask
 permission, a background command that does not fit is refused with `command_too_long_to_review`; the

@@ -306,18 +306,21 @@ class ApprovalQuestionTest final : public QObject {
     void redactionKeepsTheLayoutAndNothingElse_data() {
         QTest::addColumn<QString>("source");
         QTest::addColumn<bool>("hidden");
-        const auto row = [](const char* name, const QString& source, const bool hidden) {
-            QTest::newRow(name) << source << hidden;
+        QTest::addColumn<QString>("shown"); // when the lines let more be found
+        const auto row = [](const char* name, const QString& source, const bool hidden,
+                            const QString& shown = {}) {
+            QTest::newRow(name) << source << hidden << shown;
         };
         row("plain", "make\n\tall", false);
         row("assignment", "token=s3cr3t next", true);
         row("assignment over lines", "token=\ns3cr3t\nnext", true);
         row("inside the secret", "password=s3c\nr3t end", true);
         row("inside the key", "pass\nword=s3cr3t", true);
-        row("option", "x --api-key\ns3cr3t y", true);
+        row("option", "x --api-key\ns3cr3t y", true, "x --api-key\n[redacted] y");
         row("option and space", "x --secret \ns3cr3t y", true);
         row("bearer", "Bearer abc\ndef.ghi", true);
-        row("basic", "a\nBasic  Zm9v\r\nb", true);
+        row("basic", "a\nBasic  Zm9v\r\nb", true, "a\nBasic  [redacted]\r\nb");
+        row("start of a line", "ls\nPASSWORD=s3cr3t\nmake", true, "ls\nPASSWORD=[redacted]\nmake");
         row("url", "curl https://user:pw@example.test/a?token=s3cr3t\nls", true);
         row("url over lines", "curl https://example.test/\na?key=s3cr3t#f", true);
         row("whole url", "https://user:pw@example.test/a?b=c", true);
@@ -330,8 +333,12 @@ class ApprovalQuestionTest final : public QObject {
     void redactionKeepsTheLayoutAndNothingElse() {
         QFETCH(QString, source);
         QFETCH(bool, hidden);
+        QFETCH(QString, shown);
         const auto redacted = redactCloudText(source);
-        QCOMPARE(withoutControls(redacted.text), sanitizeCloudText(source));
+        if (shown.isEmpty())
+            QCOMPARE(withoutControls(redacted.text), sanitizeCloudText(source));
+        else
+            QCOMPARE(redacted.text, shown);
         QCOMPARE(redacted.hidden, hidden);
         QVERIFY2(!withoutControls(redacted.text).contains("s3cr3t"), qPrintable(redacted.text));
         if (!hidden)
@@ -399,7 +406,8 @@ class ApprovalQuestionTest final : public QObject {
         const auto relayed = host.handleCommand(request("session.pending_approvals", {}, "owner"),
                                                 "cloud-control-v2");
         const auto remote = relayed.value("pending_approvals").toArray().first().toObject();
-        QCOMPARE(remote.value("command").toString(), "echo token=[redacted]\necho done");
+        // A value may go on in the next line, so what touches it is hidden as well.
+        QCOMPARE(remote.value("command").toString(), "echo token=[redacted] done");
         QVERIFY(!remote.value("command_complete").toBool(true));
         QVERIFY(!json(relayed).contains(secret.toUtf8()));
         for (const auto* type : {"session.transcript_window", "session.events_after"}) {

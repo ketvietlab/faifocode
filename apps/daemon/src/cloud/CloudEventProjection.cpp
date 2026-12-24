@@ -229,6 +229,20 @@ QString replaceCapture(const QString& value, const QRegularExpression& expressio
     return written;
 }
 
+// Same redactions as the desktop TranscriptSanitizer::text.
+QString redactValues(QString value, QList<qsizetype>* origins) {
+    static const QRegularExpression assignment(QStringLiteral(
+        R"((?i)\b(token|password|passwd|secret|api[_-]?key|authorization|cookie)=([^\s&]+))"));
+    static const QRegularExpression option(QStringLiteral(
+        R"((?i)(--(?:token|password|secret|api[_-]?key|authorization)\s+)([^\s]+))"));
+    static const QRegularExpression bearer(
+        QStringLiteral(R"((?i)(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~+\-/=]+))"));
+    const auto redacted = [](const QString&) { return QStringLiteral("[redacted]"); };
+    value = replaceCapture(value, assignment, 2, origins, redacted);
+    value = replaceCapture(value, option, 2, origins, redacted);
+    return replaceCapture(value, bearer, 2, origins, redacted);
+}
+
 QString sanitizedText(const QString& source, QList<qsizetype>* origins) {
     QString value;
     value.reserve(source.size());
@@ -245,17 +259,7 @@ QString sanitizedText(const QString& source, QList<qsizetype>* origins) {
     if (possibleUrl.isValid() && !possibleUrl.scheme().isEmpty() &&
         value.contains(QStringLiteral("://")) && !value.contains(whitespace))
         return replaceCapture(value, everything, 1, origins, sanitizeCloudUrl);
-    // Same redactions as the desktop TranscriptSanitizer::text.
-    static const QRegularExpression assignment(QStringLiteral(
-        R"((?i)\b(token|password|passwd|secret|api[_-]?key|authorization|cookie)=([^\s&]+))"));
-    static const QRegularExpression option(QStringLiteral(
-        R"((?i)(--(?:token|password|secret|api[_-]?key|authorization)\s+)([^\s]+))"));
-    static const QRegularExpression bearer(
-        QStringLiteral(R"((?i)(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~+\-/=]+))"));
-    const auto redacted = [](const QString&) { return QStringLiteral("[redacted]"); };
-    value = replaceCapture(value, assignment, 2, origins, redacted);
-    value = replaceCapture(value, option, 2, origins, redacted);
-    value = replaceCapture(value, bearer, 2, origins, redacted);
+    value = redactValues(value, origins);
     // The scheme is the run of scheme characters before "://", from its first letter. Matching
     // starts only where such a run starts and never backtracks into it, so a long run without
     // "://" costs linear time even when PCRE2 has no JIT (a hardened-runtime process).
@@ -293,6 +297,12 @@ RedactedText redactCloudText(const QString& value) {
         result.text += sanitized.at(index);
     }
     restoreUntil(value.size());
+    // With its lines back, a value at the start of one stands apart from the line before.
+    const QString byLine = redactValues(result.text, nullptr);
+    if (byLine != result.text) {
+        result.text = byLine;
+        result.hidden = true;
+    }
     return result;
 }
 
