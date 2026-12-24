@@ -2,6 +2,7 @@
 // another provider calls one: the exact copy for this machine and SSH, and the redacted one that
 // the journal, the relay and phones get.
 #include "runtime/CodexApprovals.h"
+#include "ApprovalLeaves.h"
 #include "FakeClaude.h"
 #include "FakeCodex.h"
 #include "protocol/DaemonProtocol.h"
@@ -571,6 +572,121 @@ class CodexApprovalsTest final : public QObject {
         QVERIFY(!complete(question.outgoing));
         QVERIFY(reason(question.outgoing).contains("may be secret are hidden here"));
         QVERIFY(reason(question.outgoing).contains(readLocally));
+    }
+
+    // Codex's message repeats the names, inside a sentence of its own.
+    void namesInAMessageAreRedactedLikeTheName() {
+        const auto secret = madeUpSecret();
+        for (const auto& name : textsWithSecret(secret)) {
+            auto request =
+                toolRequest({{"tool_name", name}, {"tool_params", QJsonObject{{"page", "home"}}}});
+            request.insert("message", "Allow docs to run tool \"" + name + "\"?");
+            const auto question = codexToolQuestion(request);
+            QVERIFY(reason(question.local).contains(secret));
+            QVERIFY2(!json(question.outgoing).contains(secret.toUtf8()),
+                     json(question.outgoing).constData());
+            QVERIFY(reason(question.outgoing).contains("Allow docs to run tool"));
+            QVERIFY(!complete(question.outgoing));
+        }
+    }
+
+    // Every text Codex can send, one at a time: it is not in the outgoing copy, which says that
+    // something is missing, and the outgoing copy has no field that is not listed here.
+    void noTextOfARequestGoesOutUnredacted_data() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QJsonObject>("request");
+        QTest::addColumn<QStringList>("notShownHere");
+        QTest::addColumn<QStringList>("fields");
+        const QJsonObject permissions{
+            {"network", QJsonObject{{"mode", "limited"}}},
+            {"fileSystem",
+             QJsonObject{
+                 {"entries",
+                  QJsonArray{QJsonObject{{"access", "read"},
+                                         {"path", QJsonObject{{"type", "path"}, {"path", "/a"}}}},
+                             QJsonObject{{"access", "write"},
+                                         {"path", QJsonObject{{"type", "glob_pattern"},
+                                                              {"pattern", "*.txt"}}}}}},
+                 {"other", QJsonArray{"x"}}}},
+            {"vault", QJsonObject{{"place", "north"}}}};
+        const QStringList common{"command", "command_complete", "item_id", "reason",
+                                 "request_type"};
+        const QJsonObject commandRequest{
+            {"itemId", "item-1"},
+            {"command", "make"},
+            {"cwd", "/work"},
+            {"kind", "command"},
+            {"reason", "Build it"},
+            {"networkApprovalContext", QJsonObject{{"host", "example.com"}, {"protocol", "https"}}},
+            {"additionalPermissions", permissions}};
+        QTest::newRow("command") << "command" << commandRequest << QStringList{} << common;
+        auto older = commandRequest;
+        older.insert("command", QJsonArray{"make", "all", QJsonObject{{"place", "north"}}});
+        QTest::newRow("older command") << "command" << older << QStringList{} << common;
+        auto terminal = commandRequest;
+        terminal.insert("kind", "writeStdin");
+        terminal.insert("command", "write_stdin --session-id 12 'yes'");
+        QTest::newRow("terminal") << "command" << terminal << QStringList{} << common;
+        QTest::newRow("files")
+            << "files"
+            << QJsonObject{{"itemId", "item-1"},
+                           {"reason", "Fix it"},
+                           {"grantRoot", "/work"},
+                           {"changes",
+                            QJsonArray{QJsonObject{
+                                {"path", "/a"},
+                                {"kind", QJsonObject{{"type", "update"}, {"move_path", "/b"}}},
+                                {"diff", "+line"}}}}}
+            << QStringList{} << common;
+        const auto tool = toolRequest(
+            {{"tool_name", "publish"},
+             {"tool_title", "Publish"},
+             {"tool_params",
+              QJsonObject{
+                  {"page", "home"},
+                  {"items", QJsonArray{"a", QJsonObject{{"name", "b"}, {"value", "c"}}}}}}});
+        const QStringList unused{"_meta.codex_approval_kind", "mode", "requestedSchema.type"};
+        const QStringList toolFields{"command",      "command_complete", "reason",
+                                     "request_type", "server_name",      "tool_title"};
+        QTest::newRow("tool") << "tool" << tool << unused << toolFields;
+        auto withoutMessage = tool;
+        withoutMessage.remove("message");
+        QTest::newRow("tool without message") << "tool" << withoutMessage << unused << toolFields;
+        auto withoutInput = tool;
+        withoutInput.insert("_meta", QJsonObject{{"tool_title", "Publish"}});
+        QTest::newRow("tool without input")
+            << "tool" << withoutInput << unused.sliced(1) << toolFields;
+    }
+    void noTextOfARequestGoesOutUnredacted() {
+        QFETCH(QString, type);
+        QFETCH(QJsonObject, request);
+        QFETCH(QStringList, notShownHere);
+        QFETCH(QStringList, fields);
+        const auto ask = [&type](const QJsonObject& params) {
+            if (type == "files")
+                return fileQuestion(params.value("changes").toArray(), params);
+            return type == "tool" ? codexToolQuestion(params) : codexCommandQuestion(params);
+        };
+        QCOMPARE(ask(request).outgoing.keys(), fields);
+        const auto secret = madeUpSecret();
+        for (const auto& text : textsWithSecret(secret)) {
+            QStringList unseen;
+            for (const auto& [where, changed] : withEachText(request, text)) {
+                // An identifier: it stays what Codex sent, for clients to compare.
+                if (where == "itemId")
+                    continue;
+                const auto question = ask(changed.toObject());
+                const auto outgoing = json(question.outgoing);
+                QVERIFY2(!outgoing.contains(secret.toUtf8()),
+                         qPrintable(where + ": " + QString::fromUtf8(outgoing)));
+                QCOMPARE(question.outgoing.keys(), fields);
+                if (!json(question.local).contains(secret.toUtf8()))
+                    unseen.append(where);
+                else if (where != "cwd") // the outgoing copy never has the directory
+                    QVERIFY2(!complete(question.outgoing), qPrintable(where));
+            }
+            QCOMPARE(unseen, notShownHere);
+        }
     }
 
     // How far the rule on field names goes: by part of the name, at any depth.

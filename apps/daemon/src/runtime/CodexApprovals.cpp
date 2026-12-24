@@ -246,14 +246,15 @@ void addPermissions(QuestionNotes& notes, const QJsonValue& permissions) {
         notes.outgoingComplete = false;
 }
 
-// A sentence with one provider value in it, for each copy.
-template <typename Sentence>
-void addSentence(QuestionNotes& notes, const QString& value, Sentence sentence) {
+// A sentence with provider text in it, for each copy. `value` writes that text with Copy::raw(),
+// one provider value at a time.
+template <typename Value, typename Sentence>
+void addSentence(QuestionNotes& notes, Value value, Sentence sentence) {
     Copy local;
     Copy outgoing{true};
-    const auto shown = local.line(value, sentenceValueBytes);
+    const auto shown = shortVisibleLine(value(local), sentenceValueBytes);
     notes.local.append(sentence(shown));
-    notes.outgoing.append(sentence(outgoing.line(value, sentenceValueBytes)));
+    notes.outgoing.append(sentence(shortVisibleLine(value(outgoing), sentenceValueBytes)));
     notes.hidden = notes.hidden || outgoing.hidden;
     if (shown.endsWith(QChar(0x2026)))
         notes.localComplete = notes.outgoingComplete = false;
@@ -360,11 +361,14 @@ ApprovalQuestion codexCommandQuestion(const QJsonObject& params) {
     const auto network = params.value("networkApprovalContext").toObject();
     QuestionNotes notes;
     if (!network.isEmpty()) {
-        auto target = network.value("host").toString();
-        if (target.isEmpty())
-            target = QStringLiteral("a host that Codex does not name");
-        if (const auto protocol = network.value("protocol").toString(); !protocol.isEmpty())
-            target += QStringLiteral(" (%1)").arg(protocol);
+        const auto target = [&network](Copy& copy) {
+            const auto host = network.value("host").toString();
+            const auto protocol = network.value("protocol").toString();
+            return (host.isEmpty() ? QStringLiteral("a host that Codex does not name")
+                                   : copy.raw(host)) +
+                   (protocol.isEmpty() ? QString{}
+                                       : QStringLiteral(" (%1)").arg(copy.raw(protocol)));
+        };
         addSentence(notes, target, [](const QString& shown) {
             return QStringLiteral("It asks to connect to %1.").arg(shown);
         });
@@ -374,11 +378,13 @@ ApprovalQuestion codexCommandQuestion(const QJsonObject& params) {
         cwd.clear(); // where the terminal started, not where the input takes effect
     } else {
         if (!kind.isEmpty() && kind != QStringLiteral("command"))
-            addSentence(notes, kind, [](const QString& shown) {
-                return QStringLiteral("Codex calls this request \"%1\", which this version of "
-                                      "FaifoCode does not know.")
-                    .arg(shown);
-            });
+            addSentence(
+                notes, [&](Copy& copy) { return copy.raw(kind); },
+                [](const QString& shown) {
+                    return QStringLiteral("Codex calls this request \"%1\", which this version of "
+                                          "FaifoCode does not know.")
+                        .arg(shown);
+                });
         if (commandText(command).isEmpty())
             notes.addUnknown(
                 network.isEmpty()
@@ -394,11 +400,14 @@ ApprovalQuestion codexFileChangeQuestion(const QJsonObject& params,
     const auto proposed = changes.find(params.value("itemId").toString());
     QuestionNotes notes;
     if (const auto root = params.value("grantRoot").toString(); !root.isEmpty())
-        addSentence(notes, root, [](const QString& shown) {
-            return QStringLiteral("It also asks to change any file in %1 until this conversation "
-                                  "ends.")
-                .arg(shown);
-        });
+        addSentence(
+            notes, [&](Copy& copy) { return copy.raw(root); },
+            [](const QString& shown) {
+                return QStringLiteral(
+                           "It also asks to change any file in %1 until this conversation "
+                           "ends.")
+                    .arg(shown);
+            });
     if (proposed.files.isEmpty() && proposed.filesLeftOut == 0) {
         notes.addUnknown(QStringLiteral("Codex has not said which files it wants to change."));
         return visibleTextQuestion(itemDetails(QStringLiteral("file_change"), params), {}, {},

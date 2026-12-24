@@ -57,8 +57,14 @@ every value whose field name does, at any depth. The names are matched by part, 
 `token_count` is hidden as well; the question then says that something is hidden. The same rule
 covers a command given as a list of arguments, where the value after an option such as `--token` is
 an entry of its own, and permissions this version does not know. It is applied to the JSON value,
-before that becomes text. The names that a server gives itself and its tools are redacted like any
-other text.
+before that becomes text.
+
+No text goes out as it came. In a provider's question, everything but the identifiers `item_id` and
+`request_type` is redacted, value by value, also a field that is added later. In a background
+command's question, so are its title, directory and agent settings. Each value is redacted before it
+becomes part of a sentence, and a name that a provider's own message repeats is taken out there too.
+Two tests replace every text of a request in turn and check the whole outgoing copy, including which
+fields it has (`noTextOf...` in `ApprovalQuestionTest` and `CodexApprovalsTest`).
 
 FaifoCode answers these requests for one time only. It does not offer the wider choices that Codex
 has, such as for the rest of the session or for every similar command.
