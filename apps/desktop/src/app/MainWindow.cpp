@@ -668,25 +668,28 @@ bool MainWindow::restoreLastWorkspace() {
     return true;
 }
 
-void MainWindow::closeEvent(QCloseEvent* event) {
+bool MainWindow::confirmDocumentsBeforeQuit() {
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
-        if (editor != nullptr && !maybeCloseEditor(editor)) {
-            event->ignore();
-            return;
-        }
+        if (editor != nullptr && !maybeCloseEditor(editor))
+            return false;
     }
     if (agentDetailTabs_ != nullptr) {
         for (int index = 0; index < agentDetailTabs_->count(); ++index) {
             auto* editor = qobject_cast<EditorWidget*>(agentDetailTabs_->widget(index));
-            if (editor != nullptr && !maybeCloseEditor(editor)) {
-                event->ignore();
-                return;
-            }
+            if (editor != nullptr && !maybeCloseEditor(editor))
+                return false;
         }
     }
     saveWorkspaceState();
-    event->accept();
+    return true;
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (confirmDocumentsBeforeQuit())
+        event->accept();
+    else
+        event->ignore();
 }
 
 } // namespace faifocode

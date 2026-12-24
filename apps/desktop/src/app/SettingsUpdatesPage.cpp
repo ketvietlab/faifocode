@@ -49,6 +49,9 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
     later_ = new faifo::Button(tr("Later"), faifo::ButtonVariant::Ghost);
     later_->setObjectName(QStringLiteral("updatesLater"));
     card_->addAction(later_);
+    store_ = new faifo::Button(tr("Open Microsoft Store updates"), faifo::ButtonVariant::Secondary);
+    store_->setObjectName(QStringLiteral("updatesOpenStore"));
+    card_->addAction(store_);
     // No release notes here: Sparkle's window shows them.
     layout->addWidget(card_);
     layout->addSpacing(14);
@@ -70,15 +73,17 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
 
     // Sparkle's prompt for a downloaded update installs it and relaunches; turns keep running
     // in the daemon, which the new Desktop replaces once it is idle (ADR 0003).
-    connect(restart_, &QAbstractButton::clicked, this, [this] { updater_.checkForUpdates(); });
+    connect(restart_, &QAbstractButton::clicked, this, [this] { updater_.restartToUpdate(); });
+    connect(store_, &QAbstractButton::clicked, this, [this] { updater_.openStore(); });
     connect(later_, &QAbstractButton::clicked, this, [this] {
         laterVersion_ = updater_.pendingVersion();
         refresh();
     });
     connect(check_, &QAbstractButton::clicked, this, [this] { updater_.checkForUpdates(); });
-    // Where Windows installs FaifoCode's versions there is no feed to check: the Store package
-    // offers the Store's updates page, and the ZIP has nothing to press.
-    const auto source = updater_.externalUpdates();
+    // Where nothing in FaifoCode updates it there is nothing to choose: a Store package that
+    // cannot ask the Store offers the Store's updates page, and the ZIP has nothing to press.
+    const auto source =
+        updater_.installsInApp() ? AppUpdater::ExternalUpdates::None : updater_.externalUpdates();
     if (source != AppUpdater::ExternalUpdates::None) {
         automaticChecks_->hide();
         automaticDownloads_->hide();
@@ -110,9 +115,18 @@ SettingsUpdatesPage::SettingsUpdatesPage(AppUpdater& updater, QWidget* parent)
 void SettingsUpdatesPage::refresh() {
     const bool configured = updater_.isConfigured();
     const bool checks = configured && updater_.automaticallyChecksForUpdates();
-    const auto source = updater_.externalUpdates();
+    const bool inApp = updater_.installsInApp();
+    const auto source = inApp ? AppUpdater::ExternalUpdates::None : updater_.externalUpdates();
     const bool fromStore = source == AppUpdater::ExternalUpdates::MicrosoftStore;
-    if (fromStore)
+    if (inApp)
+        intro_->setText((checks ? tr("You have FaifoCode %1 from the Microsoft Store. FaifoCode "
+                                     "checks for updates every day and installs them when you "
+                                     "restart.")
+                                : tr("You have FaifoCode %1 from the Microsoft Store. FaifoCode "
+                                     "checks for updates when you ask and installs them when you "
+                                     "restart."))
+                            .arg(QCoreApplication::applicationVersion()));
+    else if (fromStore)
         intro_->setText(tr("You have FaifoCode %1 from the Microsoft Store. The Store downloads "
                            "and installs new versions; FaifoCode does not update itself.")
                             .arg(QCoreApplication::applicationVersion()));
@@ -148,7 +162,8 @@ void SettingsUpdatesPage::refresh() {
         card_->setTitle(tr("FaifoCode %1").arg(pending));
         badge_->setText(tr("Available"));
         badge_->setTone(faifo::BadgeTone::Accent);
-        card_->setDetail(tr("Check for updates to review and install it."));
+        card_->setDetail(inApp ? tr("Check for updates to download it.")
+                               : tr("Check for updates to review and install it."));
     } else {
         card_->setTitle(tr("FaifoCode %1").arg(QCoreApplication::applicationVersion()));
         const QDateTime checked = updater_.lastUpdateCheck();
@@ -160,8 +175,29 @@ void SettingsUpdatesPage::refresh() {
                                             .toString(checked.toLocalTime(), QLocale::ShortFormat))
                              : tr("FaifoCode has not checked for updates yet."));
     }
+    // An install in progress, one that waits and one that failed say so over the above.
+    const QString waiting = updater_.waitingReason();
+    const QString failure = updater_.errorText();
+    if (updater_.installing()) {
+        badge_->setText(tr("Installing"));
+        badge_->setTone(faifo::BadgeTone::Accent);
+        card_->setDetail(tr("Installing the update. FaifoCode reopens when it is done."));
+    } else if (!failure.isEmpty()) {
+        badge_->setText(tr("Failed"));
+        badge_->setTone(faifo::BadgeTone::Danger);
+        card_->setDetail(failure);
+    } else if (!waiting.isEmpty()) {
+        badge_->setText(tr("Waiting"));
+        badge_->setTone(faifo::BadgeTone::Warning);
+        card_->setDetail(tr("Not installed yet. %1").arg(waiting));
+    }
     // UpdateCard shows its action row once it has an action; hide the row with its buttons.
-    restart_->parentWidget()->setVisible(downloaded && laterVersion_ != pending);
+    const bool restartOffered = downloaded && laterVersion_ != pending && !updater_.installing();
+    const bool storeOffered = updater_.offersStorePage();
+    restart_->setVisible(restartOffered);
+    later_->setVisible(restartOffered);
+    store_->setVisible(storeOffered);
+    restart_->parentWidget()->setVisible(restartOffered || storeOffered);
     restart_->setEnabled(updater_.canCheckForUpdates());
 
     check_->setEnabled(fromStore || (configured && updater_.canCheckForUpdates()));

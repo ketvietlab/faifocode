@@ -68,6 +68,10 @@ class DaemonClient final : public QObject {
     // new socket replaces the previous one; null ends the current connection.
     void adoptConnection(QLocalSocket* socket);
 
+    // While suspended no client of this process starts an engine: during a Store update a new
+    // engine of the old package would keep the install from taking effect.
+    static void setLaunchSuspended(bool suspended);
+
     [[nodiscard]] static QString defaultSocketPath();
     [[nodiscard]] static QString defaultStatePath();
     [[nodiscard]] static QString defaultTokenPath();

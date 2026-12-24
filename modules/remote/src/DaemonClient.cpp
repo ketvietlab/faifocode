@@ -23,12 +23,15 @@
 #include <QUuid>
 #include <QVersionNumber>
 
+#include <atomic>
+
 #include <algorithm>
 #include <utility>
 
 namespace faifocode::remote {
 namespace {
 
+std::atomic_bool launchSuspended{false};
 constexpr int protocolVersion = 0;
 constexpr int supportedProtocolMinor = 1;
 constexpr qsizetype maximumFrameBytes = 1024 * 1024;
@@ -472,7 +475,11 @@ QString DaemonClient::daemonLogPath() {
     return path;
 }
 
+void DaemonClient::setLaunchSuspended(const bool suspended) { launchSuspended = suspended; }
+
 void DaemonClient::launchDaemon() {
+    if (launchSuspended)
+        return;
     if (adopted_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
         return;
     }

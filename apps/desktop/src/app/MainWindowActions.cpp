@@ -731,9 +731,11 @@ void MainWindow::showSettingsSection(const QString& id) {
 
 void MainWindow::checkForUpdates() {
     auto& updater = AppUpdater::instance();
-    if (updater.isConfigured() && updater.canCheckForUpdates())
+    const bool check = updater.isConfigured() && updater.canCheckForUpdates();
+    if (check)
         updater.checkForUpdates();
-    else
+    // Sparkle shows its own window; the Store updater reports on the Updates page.
+    if (!check || updater.installsInApp())
         showUpdateSettings();
 }
 
