@@ -12,6 +12,7 @@
 #include "SidebarDestinations.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -196,6 +197,84 @@ class ConversationViewsTest final : public QObject {
         QCOMPARE(git->snapshot().repositoryRoot, checkout);
         QCOMPARE(git->snapshot().files.size(), 1);
         QVERIFY(git->snapshot().files.constFirst().hasUnstagedChange());
+    }
+
+    // The Git view opens the first change's diff itself. Clicking that change in Source Control
+    // shows the same diff, so it must reuse the tab rather than add a second one beside it.
+    void aClickReusesTheDiffTheGitViewOpened_data() {
+        QTest::addColumn<bool>("newFile");
+        QTest::addColumn<bool>("stageFirst");
+        QTest::addColumn<bool>("editAgain");
+        QTest::newRow("working tree") << false << false << false;
+        QTest::newRow("new file") << true << false << false;
+        QTest::newRow("staged") << false << true << false;
+        QTest::newRow("staged and edited again") << false << true << true;
+    }
+
+    void aClickReusesTheDiffTheGitViewOpened() {
+        QFETCH(bool, newFile);
+        QFETCH(bool, stageFirst);
+        QFETCH(bool, editAgain);
+        QTemporaryDir repository;
+        const QString root = QFileInfo(repository.path()).canonicalFilePath();
+        QVERIFY(run(root, {"init", "-q", "-b", "main"}));
+        QVERIFY(run(root, {"config", "user.email", "views@example.invalid"}));
+        QVERIFY(run(root, {"config", "user.name", "Views"}));
+        QVERIFY(run(root, {"config", "commit.gpgsign", "false"}));
+        const QString notes = QDir(root).filePath("notes.txt");
+        // A new file is one the start commit does not have.
+        const QString committed =
+            newFile ? QStringLiteral("kept.txt") : QStringLiteral("notes.txt");
+        QVERIFY(writeFile(QDir(root).filePath(committed), "first\n"));
+        QVERIFY(run(root, {"add", "."}));
+        QVERIFY(run(root, {"commit", "-q", "-m", "Start"}));
+        QVERIFY(writeFile(notes, "first\nsecond\n"));
+        if (stageFirst)
+            QVERIFY(run(root, {"add", "notes.txt"}));
+        if (editAgain)
+            QVERIFY(writeFile(notes, "first\nsecond\nthird\n"));
+
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1440, 900);
+        window.openFolder(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        QTRY_VERIFY(gitStatusRead(window));
+        auto* git = window.findChild<GitService*>();
+        QVERIFY(git);
+        QSignalSpy diffs(git, &GitService::diffReady);
+
+        window.findChild<QAction*>(QStringLiteral("gitViewAction"))->trigger();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+        QVERIFY(tabs && tree);
+        QTRY_VERIFY(!diffs.isEmpty());
+        QCOMPARE(diffTabs(tabs), 1);
+
+        QTRY_VERIFY(tree->isVisible());
+        const auto rows =
+            tree->findItems(QStringLiteral("notes.txt"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!rows.isEmpty());
+        // The first of the rows is the one in Changes when the file is in both groups.
+        const QPoint row = tree->visualItemRect(rows.constFirst()).center();
+        for (int click = 0; click < 2; ++click) {
+            diffs.clear();
+            QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, row);
+            QTRY_VERIFY(!diffs.isEmpty());
+            QCOMPARE(diffTabs(tabs), 1);
+            // A second click soon after the first would be a double click, which opens the file.
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+        }
+
+        // Enter on the row still opens the file itself.
+        tree->setFocus();
+        tree->setCurrentItem(rows.constFirst());
+        const int before = tabs->count();
+        QTest::keyClick(tree, Qt::Key_Return);
+        QTRY_COMPARE(tabs->count(), before + 1);
+        QCOMPARE(diffTabs(tabs), 1);
     }
 
     // WorkspaceScreen.preferredChat: below 1600 points the explorer and the change list give up

@@ -1277,6 +1277,12 @@ future directory without first defining and testing its contract.
 - The daemon owns active Codex processes. Desktop terminal processes stay in the public CM
   runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
   a paired phone is designed there and not implemented.
+- Windows screen readers can lose the menu bar while a Quick view is embedded with
+  `QWidget::createWindowContainer` (Agent Workspace and its header bar). Qt's
+  `QAccessibleQuickWindow::parent()` answers the application, so the UI Automation
+  provider's next-sibling step leaves the embedded view for the main window again and
+  the tree repeats. The broken parent is reproducible offscreen on any platform; Narrator
+  itself has not been tried, and no workaround is implemented.
 
 ## Supported verification
 
