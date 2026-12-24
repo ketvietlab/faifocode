@@ -241,7 +241,7 @@ class ApprovalCardTest final : public QObject {
 
     // Blank lines or spaces cannot push a part of the command out of sight without a sign.
     void gapsAreCountedAndLongLinesWrap() {
-        const QString command = "echo start" + QString(80, '\n') + "echo below; " +
+        const QString command = "echo start" + QString(80, '\n') + "echo below;" +
                                 QString(400, ' ') + "echo right" + QString(500, 'x');
         LocalCard local;
         QVERIFY(local.open(backgroundRequest(command)));

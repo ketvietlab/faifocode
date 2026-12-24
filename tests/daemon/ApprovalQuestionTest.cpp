@@ -454,10 +454,11 @@ class ApprovalQuestionTest final : public QObject {
         // What cannot be shown in full is refused, not asked about.
         auto unreadable = spec;
         unreadable.insert("client_request_id", "unreadable");
-        unreadable.insert("execution_spec",
-                          QJsonObject{{"explicit_shell_command", QString(30000, QChar(0x200B))},
-                                      {"cwd", cwd},
-                                      {"env_delta", QJsonObject{}}});
+        unreadable.insert(
+            "execution_spec",
+            QJsonObject{{"explicit_shell_command", QString(20000, QChar(0x200B))},
+                        {"cwd", cwd},
+                        {"env_delta", QJsonObject{{"PAD", QString(10000, QChar(0x200B))}}}});
         const auto denied = user.call(request("session.task.start", unreadable, "owner"));
         QCOMPARE(denied.value("error_code").toString(), "command_too_long_to_review");
         QCOMPARE(user.approvals().size(), 1);
