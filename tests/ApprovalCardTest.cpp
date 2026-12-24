@@ -24,7 +24,6 @@
 #include <QTextEdit>
 #include <QtTest>
 
-#include <algorithm>
 #include <utility>
 
 using namespace faifocode;
@@ -130,15 +129,10 @@ struct RemoteCard {
         if (!QTest::qWaitFor([this] { return catalog.conversations().size() == 1; }))
             return false;
         view.openConversation("linux-1");
-        return QTest::qWaitFor([this] { return card() != nullptr && polished(); });
-    }
-    // Qt polishes a new widget on the next pass of the event loop. Until then a theme change is
-    // undone: the application's stylesheet puts back the colours it saved at creation.
-    bool polished() const {
-        const auto widgets = card()->findChildren<QWidget*>();
-        return card()->height() > 0 && std::ranges::all_of(widgets, [](const QWidget* widget) {
-                   return !widget->isVisible() || widget->testAttribute(Qt::WA_WState_Polished);
-               });
+        // Qt shows and polishes the new card on a later pass of the event loop. A theme change
+        // before that is undone: polishing puts back the colours saved at creation.
+        return QTest::qWaitFor(
+            [this] { return card() != nullptr && card()->isVisible() && card()->height() > 0; });
     }
     faifo::QuestionCard* card() const {
         return view.findChild<faifo::QuestionCard*>("machineApprovalCard");
