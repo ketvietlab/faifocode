@@ -2510,8 +2510,8 @@ button, Cancel focus, removal and reopening; a removed repository, a deleted tea
 deleted conversations leaving the sidebar before the engine answers and returning when it
 refuses, each in a This Mac window and in a Linux machine's; a machine's team whose
 placement folder is gone, listed where its daemon says; no removal, in either window, when
-the daemon would delete another team than the one shown, or while it does not name its teams
-and has one anywhere or has not listed them yet; a member's row staying under its team when the
+the daemon would delete another team than the one shown, or when it does not name its teams
+and its plan deletes a conversation, team or worktree; a member's row staying under its team when the
 repository of its own conversation is removed; a
 removal confirmed while the engine is away, refused when the plan changed by then; it also
 checks that selecting a team member whose task runs in another repository's checkout adds no group for

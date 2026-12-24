@@ -173,7 +173,6 @@ void TeamDirectory::refresh() {
     const QPointer<TeamDirectory> alive(this);
     // Only the newest request counts: an older one that fails must not start a second retry.
     const int request = ++listRequest_;
-    listed_ = false;
     transport_(QStringLiteral("team.list"), {},
                [alive, request](const QJsonObject& result, const QString& error) {
                    if (!alive || !alive->available_ || request != alive->listRequest_)
@@ -188,7 +187,6 @@ void TeamDirectory::refresh() {
                        return;
                    }
                    alive->retryDelayMs_ = alive->firstRetry_;
-                   alive->listed_ = true;
                    alive->teams_.clear();
                    for (const auto& value : result.value(QStringLiteral("teams")).toArray()) {
                        const QJsonObject team = value.toObject();

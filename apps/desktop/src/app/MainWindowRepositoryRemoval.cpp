@@ -205,26 +205,29 @@ void MainWindow::removeSidebarRepository(const QString& path) {
             QSet<QString> planned;
             for (const auto value : named.toArray())
                 planned.insert(value.toString());
-            // A daemon that does not name them also deletes, uncounted, the conversations members
-            // of other teams have here. It is asked only while it has no team at all.
-            const auto unnamed = [window, named] {
-                return !named.isArray() &&
-                       (window->teams_ == nullptr || !window->teams_->knownEmpty());
-            };
-            const auto refuse = [window, path, name](const QString& reason) {
+            // A daemon that has teams but does not name them also deletes the conversations members
+            // of other teams have here, and may delete a worktree one of those teams works in. It
+            // removes only a repository whose plan deletes nothing. The plan's fingerprint covers
+            // conversations, teams and worktrees, so the daemon refuses it once there is any.
+            auto* daemon = window->repositoryDaemon();
+            const bool unnamed =
+                !named.isArray() && (daemon == nullptr || daemon->hasFeature("teams/1"));
+            const bool deletesNothing = plan.value("conversation_count").toInteger() == 0 &&
+                                        plan.value("team_count").toInteger() == 0 &&
+                                        worktrees.isEmpty();
+            if ((unnamed && !deletesNothing) || planned != listed) {
+                const QString updateEngine =
+                    keepAll ? tr("this FaifoEngine does not say which teams that would delete. "
+                                 "Update FaifoEngine on this machine.")
+                            : tr("this FaifoEngine does not say which teams that would delete. "
+                                 "Update FaifoEngine on this computer.");
                 window->setRepositoryRemovalPending(path, false);
-                window->statusBar()->showMessage(tr("%1 was not removed: %2").arg(name, reason),
-                                                 9000);
-            };
-            const QString updateEngine =
-                keepAll ? tr("this FaifoEngine does not say which teams that would delete. Update "
-                             "FaifoEngine on this machine.")
-                        : tr("this FaifoEngine does not say which teams that would delete. Update "
-                             "FaifoEngine on this computer.");
-            if (unnamed() || planned != listed) {
-                refuse(unnamed() ? updateEngine
-                                 : tr("the teams listed under it have changed. Check them and try "
-                                      "again."));
+                window->statusBar()->showMessage(
+                    tr("%1 was not removed: %2")
+                        .arg(name, unnamed ? updateEngine
+                                           : tr("the teams listed under it have changed. Check "
+                                                "them and try again.")),
+                    9000);
                 // What the sidebar shows is out of date, and nothing else may announce it.
                 if (window->teams_ != nullptr)
                     window->teams_->refresh();
@@ -258,7 +261,7 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                     [window, path] { window->setRepositoryRemovalPending(path, false); });
             const auto token = plan.value("plan").toString();
             connect(dialog, &faifo::Dialog::accepted, window,
-                    [window, path, name, token, kept, request, unnamed, refuse, updateEngine] {
+                    [window, path, name, token, kept, request] {
                         auto* daemon = window->repositoryDaemon();
                         if (daemon == nullptr || !daemon->hasFeature(feature) ||
                             window->selectedMachineId_ != "local") {
@@ -269,11 +272,6 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                                     : tr("Reconnect to FaifoEngine on this computer to remove the "
                                          "repository."),
                                 9000);
-                            return;
-                        }
-                        // A team can have been created while the plan was on screen.
-                        if (unnamed()) {
-                            refuse(updateEngine);
                             return;
                         }
                         QJsonObject confirmed = request;

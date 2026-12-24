@@ -1378,11 +1378,14 @@ Every window stops after the preview when `team_ids` are not exactly the teams i
 sidebar shows under the repository, and reads the teams again. Where a team is listed
 depends on whether its placement folder exists, so one team can take another's place
 without the count changing. Both sides place a team by the same key, so one placed in a
-linked worktree belongs to the main checkout. A daemon that sends no `team_ids` also
-deletes, without counting them, the conversations that members of other teams have in the
-repository. It is asked to remove one only while the window knows that it has no team at
-all; otherwise, also while its teams are still being read, the window says to update
-FaifoEngine. The ids stay on the local protocol: paired devices cannot preview or remove
+linked worktree belongs to the main checkout. A daemon with `teams/1` that sends no
+`team_ids` also deletes the conversations that members of other teams have in the
+repository, and can delete a worktree such a team works in. It is asked to remove a
+repository only when its plan has no conversation, team or worktree to delete and the
+sidebar lists no team there; otherwise the window says to update FaifoEngine. So a
+repository that still has conversations cannot be removed until such a daemon is updated.
+If anything is added after the preview, the `plan` changes and the daemon refuses. A daemon
+without `teams/1` removes repositories as before. The ids stay on the local protocol: paired devices cannot preview or remove
 a repository. A removal confirmed without a connection waits for it with the same `plan`,
 so the daemon refuses it when it would take other teams, conversations or worktrees by
 then. New turns in a conversation that was already in the plan do not change it.

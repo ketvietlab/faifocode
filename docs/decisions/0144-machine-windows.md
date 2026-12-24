@@ -132,9 +132,9 @@ never hidden, and it never reads This Mac.
      `sidebar_repository_shown`, the repository the team is listed in instead, and
      the window follows it. Without the field the saved placement is used. A
      repository is removed only when the teams the daemon would delete, by id, are
-     the ones the window shows under it; a daemon that does not name them needs an
-     update first, unless it has no team at all. The same holds in a This Mac
-     window. A member stays listed under its team when the repository its own
+     the ones the window shows under it. A daemon that has teams but does not name
+     them removes only a repository with nothing to delete, and needs an update for
+     any other. The same holds in a This Mac window. A member stays listed under its team when the repository its own
      conversation was created in is removed.
    - **Away.** The last known teams stay visible and read-only. A change is
      refused, also one confirmed in a dialog that was already open; it is never
