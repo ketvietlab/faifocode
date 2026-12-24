@@ -9,11 +9,13 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLocalSocket>
 #include <QMutex>
 #include <QProcess>
@@ -24,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QUuid>
+#include <QtEndian>
 #include <QtTest>
 
 #include <algorithm>
@@ -237,6 +240,62 @@ QJsonObject request(const QString& type, const QJsonObject& payload) {
             {"sent_at", protocol::timestamp()},
             {"payload", payload}};
 }
+
+// A window's socket that can leave what the daemon sends unread.
+class SlowWindow final {
+  public:
+    SlowWindow(const LocalIpcServer& server, const QString& token) {
+        socket.setReadBufferSize(1024); // What is not read stays with the daemon.
+        socket.connectToServer(server.fullServerName());
+        connected = socket.waitForConnected();
+        send("daemon.hello", {{"token", token}, {"client_id", "window-1"}});
+    }
+
+    void send(const QString& type, const QJsonObject& payload) {
+        socket.write(protocol::encodeFrame(request(type, payload)));
+    }
+
+    // The answers read so far, the one to daemon.hello first.
+    qsizetype read() {
+        buffer_ += socket.readAll();
+        while (buffer_.size() >= 4) {
+            const auto length = qsizetype(qFromBigEndian<quint32>(buffer_.constData()));
+            if (buffer_.size() - 4 < length)
+                break;
+            const auto frame = QJsonDocument::fromJson(buffer_.mid(4, length)).object();
+            if (frame.contains("correlation_id"))
+                answers.append(frame.value("payload").toObject());
+            buffer_.remove(0, 4 + length);
+        }
+        return answers.size();
+    }
+
+    QLocalSocket socket;
+    QList<QJsonObject> answers;
+    bool connected{false};
+
+  private:
+    QByteArray buffer_;
+};
+
+// A file of an Atlas bundle whose answer takes more than half of one frame.
+struct LargeBundle final {
+    explicit LargeBundle(const QString& root) : path(root + "/shop.ketatlas") {
+        ready = QDir().mkpath(path) && writeFile(path + "/large.html", bytes);
+    }
+
+    QJsonObject question() const {
+        const auto digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+        return {{"path", path},
+                {"files", QJsonArray{QJsonObject{{"name", "large.html"},
+                                                 {"size", bytes.size()},
+                                                 {"sha256", QString::fromLatin1(digest)}}}}};
+    }
+
+    QByteArray bytes{QByteArray(500 * 1024, 'a')};
+    QString path;
+    bool ready{false};
+};
 
 // The two commands GitService sends together for every refresh of a window.
 const QList<QStringList> refreshCommands{
@@ -537,6 +596,100 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTRY_VERIFY(status.value("ok").toBool());
         QTest::qWait(settleMs);
         QCOMPARE(git.commits(), 0);
+    }
+
+    // Atlas answers wait for the window to read, and Git commands wait for a slot. Both go with
+    // the connection, and the next window is served.
+    void aClosedConnectionTakesItsUnreadAtlasAnswersAndItsCommit() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        const LargeBundle bundle(git.root);
+        QVERIFY(bundle.ready);
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        const QString token(40, 'k');
+        LocalIpcServer server(&host, git.directory.filePath("ipc.sock"), token.toUtf8());
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+
+        SlowWindow leaving(server, token);
+        QVERIFY(leaving.connected);
+        for (int window = 0; window < 2; ++window) {
+            for (const auto& arguments : refreshCommands)
+                leaving.send("git.run", command(git.root, arguments));
+        }
+        QTRY_COMPARE(git.waitingReads(), 4);
+        leaving.send("git.run", command(git.root, {"commit", "-m", "Never answered"}));
+        for (int file = 0; file < 8; ++file)
+            leaving.send("fs.read_bundle", bundle.question());
+        // Time for the Atlas answers to be ready: two fill the socket and six are kept back.
+        QTest::qWait(1'000);
+        QCOMPARE(server.connectionCount(), 1);
+
+        leaving.socket.abort();
+        QTRY_COMPARE(server.connectionCount(), 0);
+        git.openGate();
+        SlowWindow next(server, token);
+        QVERIFY(next.connected);
+        next.socket.setReadBufferSize(0);
+        next.send("git.run", command(git.root, refreshCommands.first()));
+        next.send("fs.read_bundle", bundle.question());
+        QTRY_COMPARE(next.read(), 3);
+        for (const auto& answer : std::as_const(next.answers))
+            QVERIFY(answer.value("ok").toBool());
+        QTest::qWait(settleMs);
+        QCOMPARE(git.commits(), 0);
+    }
+
+    // Over a slow link several large answers are ready before the first is read. The daemon must
+    // not take the window for one that stopped reading.
+    void aSlowWindowGetsEveryLargeAnswer_data() {
+        QTest::addColumn<int>("differences");
+        QTest::addColumn<int>("files");
+        QTest::newRow("Atlas alone") << 0 << 4;
+        QTest::newRow("Git alone") << 4 << 0;
+        QTest::newRow("Git beside Atlas") << 4 << 4;
+    }
+    void aSlowWindowGetsEveryLargeAnswer() {
+        QFETCH(int, differences);
+        QFETCH(int, files);
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(writeFile(git.root + "/notes.md", QByteArray(500 * 1024, 'b') + '\n'));
+        const LargeBundle bundle(git.root);
+        QVERIFY(bundle.ready);
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        const QString token(40, 'k');
+        LocalIpcServer server(&host, git.directory.filePath("ipc.sock"), token.toUtf8());
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+
+        SlowWindow window(server, token);
+        QVERIFY(window.connected);
+        for (int file = 0; file < files; ++file)
+            window.send("fs.read_bundle", bundle.question());
+        for (int difference = 0; difference < differences; ++difference)
+            window.send("git.run", command(git.root, {"diff", "--no-ext-diff", "--no-color",
+                                                      "--submodule=short", "--find-renames", "--",
+                                                      ":(literal)notes.md"}));
+        QTest::qWait(2'000); // Time for every answer to be ready while none is read.
+        QCOMPARE(server.connectionCount(), 1);
+        window.socket.setReadBufferSize(0);
+        QTRY_COMPARE_WITH_TIMEOUT(window.read(), 1 + differences + files, 20'000);
+        int large = 0;
+        for (const auto& answer : window.answers.mid(1)) {
+            QVERIFY2(answer.value("ok").toBool(),
+                     qPrintable(answer.value("error_message").toString()));
+            large += QJsonDocument(answer).toJson().size() > 600 * 1024 ? 1 : 0;
+        }
+        QCOMPARE(large, differences + files);
     }
 
     // A client keeps its id when it reconnects, and its old socket can close after that.
