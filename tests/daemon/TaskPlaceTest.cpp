@@ -861,7 +861,14 @@ class TaskPlaceTest final : public QObject {
         QVERIFY(write(repository_ + "/.gitignore", "build/\n"));
         QVERIFY(commitFile(repository_, "second"));
         QVERIFY(addRemote());
+#ifdef Q_OS_MACOS
+        // On the system's disk: macOS can refuse to mount an image on or from an external one.
+        const QTemporaryDir disk("/private/tmp/faifocode-disks-XXXXXX");
+        QVERIFY(disk.isValid());
+        const QString worktree = disk.filePath("wt");
+#else
         const QString worktree = at("elsewhere/wt");
+#endif
         const QString inside = worktree + "/build/mount";
         QVERIFY(git(repository_, {"worktree", "add", "-q", "--detach", worktree}));
         QVERIFY(QDir().mkpath(inside));
@@ -879,9 +886,7 @@ class TaskPlaceTest final : public QObject {
             QSKIP("A folder cannot be mounted here without an administrator.");
         QVERIFY(run(bwrap, mounted + removal, &said));
 #else
-        // On the system's disk, as above.
-        const QTemporaryDir images("/private/tmp/faifocode-disks-XXXXXX");
-        const QString image = images.filePath("disk.dmg");
+        const QString image = disk.filePath("disk.dmg");
         const QString file = inside + "/file";
         if (!run("/usr/bin/hdiutil",
                  {"create", "-quiet", "-size", "8m", "-fs", "APFS", "-volname", "inside", image}) ||
