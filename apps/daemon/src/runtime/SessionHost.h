@@ -82,6 +82,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
     // Whether `clientId` came over the owner's local socket, not the hosted service.
     [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // An event as a local client is shown it: a request still waiting carries its exact question
+    // (ApprovalQuestion.h), which the event itself, bound for the journal and the relay, does not.
+    [[nodiscard]] QJsonObject localEvent(const QJsonObject& event) const;
     // The registered checkouts the owner's fs.* and git.run operations may reach.
     [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
@@ -339,6 +342,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
+    void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
     void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
                               CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
@@ -362,15 +367,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     }
 
   private:
-    [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request,
-                                               bool bindCurrentProjection) const;
+                                               bool bindCurrentProjection, bool localClient) const;
     [[nodiscard]] QJsonObject transcriptLargeEvent(const QJsonObject& request) const;
     // session.output.read / session.media.read: bounded reads a phone asks for on demand.
     [[nodiscard]] QJsonObject ephemeralRead(const QJsonObject& request);
     // session.media.read for a caller that can wait: the preview is made off the main thread.
     void mediaReadDeferred(const QJsonObject& request, CommandCallback done);
-    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request) const;
+    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request, bool localClient) const;
     // A local client may hand the provider images by path; a remote one (the phone) stages them
     // as attachments first, since it cannot see the Mac's files and must not name them.
     // `agentOrigin` (ADR 0027) marks a turn an agent message started.
@@ -1118,6 +1122,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
     QThreadPool ownerWorkspaceGit_;
+    QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{

@@ -93,6 +93,7 @@ struct Content;
 }
 class ThemeManager;
 class AtlasIndex;
+class MachineAtlasResults;
 class AtlasTab;
 class AtlasBuilderTab;
 class AtlasConversationPanel;
@@ -748,6 +749,16 @@ class MainWindow final : public QMainWindow {
     QTimer* machineFileTimer_{nullptr};
     QSet<QString> machineChangedFiles_;
     void setupMachineWatch();
+    // MainWindowMachineAtlas.cpp: the machine's Atlas bundles, found through its daemon and shown
+    // from copies on this computer. The reason they are unavailable now, empty when they work
+    // and in a This Mac window.
+    [[nodiscard]] QString machineAtlasUnavailableReason() const;
+    void setupMachineAtlas();
+    void followMachineAtlases();
+    void watchMachineAtlases();
+    MachineAtlasResults* machineAtlasResults_{nullptr};
+    // Whether changes on the machine are reported in this connection.
+    bool machineWatchLimited_{false};
     void updateMachineWatch();
     void refreshNextMachineFile();
     // Coming back to the application reads the files that changed meanwhile. One reading of open

@@ -75,6 +75,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_continue_tests
     faifocode_managed_task_fork_tests
     faifocode_managed_task_ipc_tests
+    faifocode_approval_question_tests
     faifocode_managed_task_origin_host_tests
     faifocode_managed_task_remote_host_tests
     faifocode_managed_task_remote_jobs_tests
@@ -180,6 +181,8 @@ faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFi
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
 target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_owner_atlas_bundles_tests OwnerAtlasBundlesTest.cpp)
+target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -410,6 +413,8 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
+    faifocode_add_daemon_test(faifocode_approval_question_tests ApprovalQuestionTest.cpp)
+    add_dependencies(faifocode_approval_question_tests faifocode_job_executor)
     faifocode_add_daemon_test(faifocode_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
     add_dependencies(faifocode_managed_task_host_tests faifocode_job_executor)
     add_dependencies(faifocode_managed_task_ipc_tests faifocode_job_executor faifoengine)

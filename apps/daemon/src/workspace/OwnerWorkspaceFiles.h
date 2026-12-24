@@ -50,6 +50,9 @@ class OwnerWorkspaceFiles final {
 
     // Where `supplied` leads once links are followed, when that is inside a root; else empty.
     [[nodiscard]] QString resolvedInside(const QString& supplied) const;
+    // The outermost root that holds the resolved path `target`, else empty. Checkouts nest; going
+    // down from this one leaves no folder on the way unexamined.
+    [[nodiscard]] QString outermostRoot(const QString& target) const;
 
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;

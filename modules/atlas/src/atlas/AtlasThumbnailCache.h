@@ -19,7 +19,9 @@ class AtlasThumbnailCache final : public QObject {
     explicit AtlasThumbnailCache(QObject* parent = nullptr);
     ~AtlasThumbnailCache() override;
 
-    QImage request(const AtlasDescriptor& atlas);
+    // Whose files the descriptor names: this user's, or copied from a Linux machine.
+    enum class Origin { ThisComputer, Machine };
+    QImage request(const AtlasDescriptor& atlas, Origin origin = Origin::ThisComputer);
     int cachedBytes() const { return cachedBytes_; }
     int pendingCount() const { return pending_.size(); }
     static QString cacheKey(const AtlasDescriptor& atlas);
@@ -28,7 +30,7 @@ class AtlasThumbnailCache final : public QObject {
     void thumbnailReady(const QString& key, const QImage& image);
 
   private:
-    static QImage render(const AtlasDescriptor& atlas);
+    static QImage render(const AtlasDescriptor& atlas, Origin origin);
     void insert(const QString& key, const QImage& image);
 
     static constexpr int maximumBytes = 64 * 1024 * 1024;

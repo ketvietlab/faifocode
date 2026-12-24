@@ -3,6 +3,7 @@
 #include "FaifoSidebarTree.h"
 #include "FakeSshLink.h"
 #include "LoopbackDaemon.h"
+#include "OpenedMachine.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
@@ -85,15 +86,6 @@ esac
                                                               QFileDevice::ExeOwner));
 }
 
-QByteArray git(const QString& worktree, const QStringList& arguments) {
-    QProcess process;
-    process.start("git", QStringList{"-C", worktree, "-c", "user.name=Machine Test", "-c",
-                                     "user.email=test@example.invalid"} +
-                             arguments);
-    process.waitForFinished();
-    return process.readAllStandardOutput().trimmed();
-}
-
 // The labels a window shows, joined, for a check of what the user reads.
 QString words(const QWidget* window) {
     QStringList all;
@@ -108,43 +100,6 @@ QString pullRequestsNotice(const QWidget& window) {
     return notice != nullptr ? notice->text() : QString{};
 }
 
-// A machine in the app's one set, connected over the fixture's sshd, with a This Mac window and
-// the machine's own window.
-struct OpenedMachine {
-    OpenedMachine(const QString& store, LinuxSshMachines::LinkFactory link,
-                  const QString& workspace) {
-        QObject::connect(&machines, &LinuxMachines::machinesChanged, &windows,
-                         [this](const QStringList& ids, const QStringList&) { listed = ids; });
-        machines.attachSshBackend(store, std::move(link));
-        mac = windows.showThisMac();
-        mac->openFolder(workspace);
-    }
-    ~OpenedMachine() {
-        delete remote.data();
-        delete mac.data();
-    }
-    bool open() {
-        if (listed.isEmpty() || !windows.openMachine(listed.first()))
-            return false;
-        remote = windows.machineWindow(listed.first());
-        return remote != nullptr && remote->windowMachine().daemon != nullptr &&
-               remote->windowMachine().daemon->isReady();
-    }
-
-    ThemeManager theme{*qApp};
-    LinuxMachines machines;
-    MachineWindows windows{machines, [this](const WindowMachine& machine) {
-                               auto* window = new MainWindow(theme, machine);
-                               window->setAttribute(Qt::WA_DeleteOnClose);
-                               window->useLinuxMachines(&machines);
-                               window->resize(1100, 760);
-                               return window;
-                           }};
-    QStringList listed;
-    QPointer<MainWindow> mac;
-    QPointer<MainWindow> remote;
-};
-
 } // namespace
 
 class MachineServicesEndToEndTest final : public QObject {
@@ -153,37 +108,6 @@ class MachineServicesEndToEndTest final : public QObject {
   private:
     QTemporaryDir settings_;
     QTemporaryDir workspace_;
-
-    // One conversation of the machine, as the user opens it from the sidebar.
-    static void openConversation(MainWindow& window, const QString& worktree) {
-        bool done = false;
-        QString failure;
-        window.windowMachine().daemon->call("session.start_turn",
-                                            {{"worktree_path", worktree}, {"prompt", "continue"}},
-                                            {}, -1, [&](const QJsonObject&, const QString& error) {
-                                                done = true;
-                                                failure = error;
-                                            });
-        QTRY_VERIFY_WITH_TIMEOUT(done, patience);
-        QVERIFY2(failure.isEmpty(), qPrintable(failure));
-        const auto row = [&window]() -> faifo::SidebarRow* {
-            for (auto* candidate : window.findChildren<faifo::SidebarRow*>())
-                if (candidate->isVisibleTo(&window) &&
-                    candidate->text() == QStringLiteral("continue"))
-                    return candidate;
-            return nullptr;
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, patience);
-        QTest::mouseClick(row(), Qt::LeftButton);
-        auto* agent = window.findChild<AgentWorkspaceView*>("agentWorkspaceView");
-        QTRY_VERIFY_WITH_TIMEOUT(!agent->activePath().isEmpty(), patience);
-    }
-
-    static LinuxSshMachines::LinkFactory over(const SshFixture& fixture) {
-        return [&fixture](const SshTarget& target) {
-            return std::make_unique<SshTunnelLink>(target, fixture.options());
-        };
-    }
 
   private slots:
     void initTestCase() {
@@ -556,6 +480,38 @@ class MachineServicesEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(teams->isReadOnly(), patience);
         QVERIFY(words(pane).contains("octo/widgets #7"));
         QVERIFY(button() != nullptr && button()->isEnabled());
+    }
+
+    // A saved machine has no id of its own until its daemon answers. Its window, opened before
+    // that, stays its only one: two would replace each other's watches on the shared connection.
+    void aMachineKeepsItsWindowOnceItHasItsId() {
+        QTemporaryDir store;
+        const QString socket =
+            QStringLiteral("faifocode-machine-named-%1").arg(QCoreApplication::applicationPid());
+        FakeDaemon daemon(socket);
+        {
+            SshMachineStore saved(store.filePath("machines.json"));
+            QVERIFY(saved.add({"build-node-01", {}, 0}));
+        }
+        OpenedMachine opened(
+            store.filePath("machines.json"),
+            [socket](const SshTarget&) { return std::make_unique<FakeLink>(socket); },
+            workspace_.path());
+        QTRY_COMPARE(opened.listed.size(), 1);
+        const QString before = opened.listed.first();
+        QVERIFY(before.startsWith("ssh:"));
+        QVERIFY(opened.windows.openMachine(before));
+        const QPointer<MainWindow> window = opened.windows.machineWindow(before);
+        QVERIFY(window != nullptr);
+
+        opened.machines.model()->requestConnect(before);
+        QTRY_VERIFY(!opened.listed.first().startsWith("ssh:"));
+        const QString named = opened.listed.first();
+        QTRY_VERIFY(opened.open());
+        QCOMPARE(opened.remote.data(), window.data());
+        QCOMPARE(opened.windows.machineWindow(named), window.data());
+        QCOMPARE(opened.windows.machineWindow(before), nullptr);
+        QVERIFY(window->isVisible());
     }
 
     // The machine's daemon has no gh: the window names that machine, never This Mac.

@@ -107,6 +107,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     setWindowTitle(QStringLiteral("FaifoCode"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
+    if (machine_.isRemote())
+        setupMachineAtlas();
     refreshAtlasIndex();
     resize(1100, 720);
     setMinimumSize(680, 420);
@@ -594,8 +596,8 @@ void MainWindow::openFolder(const QString& folderPath) {
 void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
     if (machine_.isRemote()) {
         // ADR 0144: a folder on the machine. Its conversations open here and its Files read the
-        // machine; Source Control and Atlas are not on the machine yet, and nothing of it is
-        // resolved on This Mac or remembered among This Mac's recent folders.
+        // machine, as do Source Control and Atlas; nothing of it is resolved on This Mac or
+        // remembered among This Mac's recent folders.
         Q_UNUSED(explicitlyOpened)
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
@@ -609,6 +611,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         syncAgentWorkspaceContext(true);
         setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode")
                            .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
+        refreshAtlasIndex();
         return;
     }
     const QFileInfo folder(folderPath);

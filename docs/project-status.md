@@ -460,9 +460,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   removing a repository from the machine's list work there too. Teams are the
   machine's daemon's too (list, page, creation, decisions, planning), read-only
   while it is away. Search, Replace All and Quick Open run on the machine through
-  its daemon (`search/1`). Terminals
-  run there too (`pty/1`): a shell keeps running when the connection is lost or
-  the window closes, and the next window offers it. Closing its tab ends it. Shell
+  its daemon (`search/1`). Atlas lists the machine's bundles and shows an open one
+  from a private copy that follows it (`fs.bundles/1`); nothing is installed on the
+  machine, and renderers do not run. Terminals run there too (`pty/1`): a shell keeps
+  running when the connection is lost or the window closes, and the next window
+  offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
 
