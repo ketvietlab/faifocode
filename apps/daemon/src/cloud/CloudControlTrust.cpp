@@ -376,6 +376,10 @@ void CloudControlClient::approvePairing(const QJsonObject& payload, LocalCallbac
                                 invalidateSenderKeys();
                                 signaling_->devicePinChanged(device.value("id").toString());
                                 // The next heartbeat gives the device the catalogue key.
+                                QString keyError;
+                                if (!worktreeCatalogKey_.admit(device.value("id").toString(),
+                                                               &keyError))
+                                    lastError_ = keyError;
                                 worktreeCatalogKey_.retryNow();
                                 stateSyncTimer_.start(0);
                                 callback({{QStringLiteral("ok"), true},

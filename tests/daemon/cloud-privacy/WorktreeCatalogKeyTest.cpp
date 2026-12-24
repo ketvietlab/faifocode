@@ -352,8 +352,49 @@ class WorktreeCatalogKeyTest final : public QObject {
         r03::failWrites = false;
         const QJsonArray rows{worktree("a", "A")};
         QCOMPARE(machine.sealed(rows), rows);
-        // The relay's list may still name it once; the key is new either way.
-        QVERIFY(machine.deliver({kept.row, lost.row}) > generation);
+        // The relay's list may still name it; the key is new and not for it.
+        const auto next = machine.next({kept.row, lost.row});
+        QVERIFY(next && next->generation > generation);
+        QCOMPARE(next->recipients, QStringList{"kept/1"});
+    }
+
+    void aRemovedDeviceTheRelayStillListsGetsNoKeyUntilPairedAgain() {
+        Machine machine;
+        Phone kept("kept"), lost("lost"), early("early");
+        machine.pin(kept);
+        machine.pin(lost);
+        machine.pin(early);
+        // Removed before there is any key, and one removed after it had the key.
+        QVERIFY(!machine.key.retire("early"));
+        const QJsonArray devices{kept.row, lost.row, early.row};
+        const auto first = machine.next(devices);
+        QVERIFY(first);
+        QCOMPARE(first->recipients, (QStringList{"kept/1", "lost/1"}));
+        QVERIFY(machine.key.delivered(*first, 202, Machine::answer(first->generation)));
+        QVERIFY(machine.key.retire("lost"));
+
+        const auto second = machine.next(devices);
+        QVERIFY(second && second->generation > first->generation);
+        QCOMPARE(second->recipients, QStringList{"kept/1"});
+        QVERIFY(machine.key.delivered(*second, 202, Machine::answer(second->generation)));
+
+        // A restart and a later key remember it.
+        WorktreeCatalogKey restarted{
+            &machine.store, {[&] { return machine.seconds; }, [&] { return machine.steady; }}};
+        restarted.offer(true);
+        QVERIFY(restarted.retire("kept"));
+        QVERIFY(restarted.admit("kept", &machine.error));
+        const auto third = restarted.nextDelivery(machine.enrollment, devices, &machine.error);
+        QVERIFY(third);
+        QCOMPARE(third->recipients, QStringList{"kept/1"});
+        QVERIFY(restarted.delivered(*third, 202, Machine::answer(third->generation)));
+
+        // Paired again, it gets the key in use.
+        QVERIFY(restarted.admit("lost", &machine.error));
+        const auto again = restarted.nextDelivery(machine.enrollment, devices, &machine.error);
+        QVERIFY(again);
+        QCOMPARE(again->generation, third->generation);
+        QCOMPARE(again->recipients, QStringList{"lost/1"});
     }
 
     void aLostOrDamagedKeyIsReplacedByALaterOne_data() {
@@ -409,6 +450,7 @@ class WorktreeCatalogKeyTest final : public QObject {
             QVERIFY(generation > last);
             last = generation;
             QVERIFY(machine.key.retire("lost"));
+            QVERIFY(machine.key.admit("lost", &machine.error));
         }
     }
 
@@ -518,6 +560,7 @@ class WorktreeCatalogKeyTest final : public QObject {
         const qint64 generation = machine.deliver({phone.row});
         QCOMPARE(generation, WorktreeCatalogKey::maximumRelayGeneration + 1);
         QVERIFY(machine.key.retire("phone"));
+        QVERIFY(machine.key.admit("phone", &machine.error));
         QCOMPARE(machine.deliver({phone.row}), generation + 1);
     }
 

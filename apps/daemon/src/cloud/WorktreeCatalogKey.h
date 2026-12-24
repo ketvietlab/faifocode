@@ -20,7 +20,8 @@ class CredentialStore;
 // The key that seals the names in this machine's worktree catalogue, from its creation to its
 // replacement (docs/decisions/2026-12-24-sealed-worktree-names.md). It is wrapped to each paired
 // device like a session key and sent on its own route; rows are sealed with it only once the relay
-// holds it. A device that loses its pairing never receives the next key.
+// holds it. A device that loses its pairing never receives the next key, even while the relay's
+// list still names it, until it is paired again.
 //
 // It decides and stores; CloudControlClient makes the requests and reports their answers here.
 class WorktreeCatalogKey final {
@@ -80,8 +81,11 @@ class WorktreeCatalogKey final {
     // The relay refused a heartbeat for its sealed names.
     void pauseSealing();
 
-    // A device lost its pairing. True when it had this key, which then seals nothing new.
+    // A device lost its pairing: no later key goes to it. True when it had this key, which then
+    // seals nothing new.
     [[nodiscard]] bool retire(const QString& deviceId);
+    // The device was paired again. False when the credential store did not take it.
+    [[nodiscard]] bool admit(const QString& deviceId, QString* error);
     // Ends the wait after a failed delivery: a device was paired.
     void retryNow();
     // The key for the devices in `devices` that this machine trusts and that lack it, making a
@@ -104,6 +108,8 @@ class WorktreeCatalogKey final {
         bool accepted{false};
         bool retired{false};
         QHash<QString, Wrap> wraps;
+        // Devices retired and not paired again. Kept from one key to the next.
+        QSet<QString> removed;
     };
     struct SealedRow {
         QString scope;
@@ -133,8 +139,8 @@ class WorktreeCatalogKey final {
     // The latest generation the relay said it holds, and the keys made because of it.
     qint64 relayGeneration_{0};
     int relayRenewals_{0};
-    // A retirement the store did not take.
-    bool retirePending_{false};
+    // Retirements the store did not take.
+    QSet<QString> retirePending_;
     quint64 lastDelivery_{0};
     quint64 unanswered_{0};
     // "generation/device/key version" -> when to send it again.

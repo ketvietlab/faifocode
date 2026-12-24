@@ -33,6 +33,7 @@ it always increases. Devices accept only the newest one.
 | First paired device | A new key, wrapped to it |
 | Another device is paired | The same key, wrapped to it at once |
 | A device that has the key is revoked, removed elsewhere, or has new keys | A new key without it; nothing new is sealed with the old one |
+| A revoked device that the device list still names | No key until it is paired again on this machine |
 | The device list or the pins cannot be read | Nothing: that is not a removed device |
 | Another account, machine, machine key or hosted service | A new key |
 | The stored key or its record is missing or damaged | A new key with a later generation |
@@ -53,6 +54,8 @@ heartbeat that announces a prepared conversation. It used to send an empty list,
 worktrees from phones until the next full heartbeat.
 
 **Older services keep working.** Both sides announce `worktrees.sealed/1`. Without it nothing new is sent.
+After a restart, a key the service accepted before seals from the first heartbeat, before the service has
+answered again.
 A heartbeat refused for its sealed names is sent again without them, so the machine stays online. After
 another refusal of a heartbeat the names are blamed only if the same heartbeat is accepted without them.
 The daemon tries again an hour later and after a sign-in.

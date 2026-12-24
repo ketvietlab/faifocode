@@ -59,7 +59,7 @@ void WorktreeCatalogKey::reset() {
     relayGeneration_ = 0;
     relayRenewals_ = 0;
     skips_ = 0;
-    retirePending_ = false;
+    retirePending_.clear();
     unanswered_ = 0;
     resendAt_.clear();
     rows_.clear();
@@ -95,6 +95,8 @@ WorktreeCatalogKey::Record WorktreeCatalogKey::read(const CredentialStore& view,
         record.wraps.insert(entry.key(), {wrap.value(QStringLiteral("envelope")).toObject(),
                                           wrap.value(QStringLiteral("sent")).toBool()});
     }
+    for (const QJsonValue& device : object.value(QStringLiteral("removed")).toArray())
+        record.removed.insert(device.toString());
     if (record.generation == 0)
         record.scope.clear();
     return record;
@@ -105,14 +107,18 @@ bool WorktreeCatalogKey::write(const CredentialStore& view, const Record& record
     for (auto entry = record.wraps.cbegin(); entry != record.wraps.cend(); ++entry)
         wraps.insert(entry.key(), QJsonObject{{QStringLiteral("envelope"), entry->envelope},
                                               {QStringLiteral("sent"), entry->sent}});
-    return view.write(recordAccount,
-                      QJsonDocument(QJsonObject{{QStringLiteral("scope"), record.scope},
-                                                {QStringLiteral("generation"), record.generation},
-                                                {QStringLiteral("accepted"), record.accepted},
-                                                {QStringLiteral("retired"), record.retired},
-                                                {QStringLiteral("wraps"), wraps}})
-                          .toJson(QJsonDocument::Compact),
-                      error);
+    QStringList removed(record.removed.cbegin(), record.removed.cend());
+    removed.sort();
+    return view.write(
+        recordAccount,
+        QJsonDocument(QJsonObject{{QStringLiteral("scope"), record.scope},
+                                  {QStringLiteral("generation"), record.generation},
+                                  {QStringLiteral("accepted"), record.accepted},
+                                  {QStringLiteral("retired"), record.retired},
+                                  {QStringLiteral("wraps"), wraps},
+                                  {QStringLiteral("removed"), QJsonArray::fromStringList(removed)}})
+            .toJson(QJsonDocument::Compact),
+        error);
 }
 
 bool WorktreeCatalogKey::seal(const Enrollment& enrollment, QJsonArray* rows, QString* error) {
@@ -130,7 +136,7 @@ bool WorktreeCatalogKey::seal(const Enrollment& enrollment, QJsonArray* rows, QS
             const QString catalog = worktreeCatalogId(enrollment.machineId);
             // Sealing makes a missing key, which no device could then open: never seal without it.
             const bool usable = record.scope == scope && record.accepted && !record.retired &&
-                                !retirePending_ &&
+                                retirePending_.isEmpty() &&
                                 crypto.holdsSessionKey(catalog, record.generation, failure);
             if (!failure->isEmpty())
                 return false;
@@ -202,16 +208,45 @@ bool WorktreeCatalogKey::retire(const QString& deviceId) {
             held = std::any_of(recipients.begin(), recipients.end(), [&](const QString& recipient) {
                 return deviceOf(recipient) == deviceId;
             });
-            if (!held || record.retired)
+            // Only a device this machine knows is remembered, so the record stays small whatever
+            // ids are announced.
+            const bool known = held || DevicePins(&view).pinned(deviceId, failure);
+            if (!failure->isEmpty())
+                return false;
+            const bool retiring = held && !record.retired;
+            if (!retiring && (!known || record.removed.contains(deviceId)))
                 return true;
-            record.retired = true;
+            record.retired = record.retired || held;
+            record.removed.insert(deviceId);
             return write(view, record, failure);
         },
         &error);
     // Without the store it is unknown whether the device had the key: assume it did.
-    if (!ready)
-        retirePending_ = held = true;
+    if (!ready) {
+        retirePending_.insert(deviceId);
+        held = true;
+    }
     return held;
+}
+
+bool WorktreeCatalogKey::admit(const QString& deviceId, QString* error) {
+    const bool ready = store_->batch(
+        [&](CredentialStore& view, QString* failure) {
+            Record record = read(view, failure);
+            if (!failure->isEmpty())
+                return false;
+            // A key it had is still replaced when its retirement was not recorded.
+            if (retirePending_.contains(deviceId))
+                record.retired = true;
+            else if (!record.removed.contains(deviceId))
+                return true;
+            record.removed.remove(deviceId);
+            return write(view, record, failure);
+        },
+        error);
+    if (ready)
+        retirePending_.remove(deviceId);
+    return ready;
 }
 
 bool WorktreeCatalogKey::take(CredentialStore& view, const Enrollment& enrollment,
@@ -224,16 +259,25 @@ bool WorktreeCatalogKey::take(CredentialStore& view, const Enrollment& enrollmen
     Record record = read(view, error);
     if (!error->isEmpty())
         return false;
+    const qsizetype remembered = record.removed.size();
+    record.removed.unite(retirePending_);
+    bool changed = record.removed.size() != remembered;
+    // The relay's list may still name a device after its removal.
+    QJsonArray paired;
     QSet<QString> recipients;
-    for (const QJsonValue& device : trusted)
+    for (const QJsonValue& device : trusted) {
+        if (record.removed.contains(device.toObject().value(QStringLiteral("id")).toString()))
+            continue;
+        paired.append(device);
         recipients.insert(recipientOf(device.toObject()));
+    }
 
     CloudCrypto crypto(&view);
     const QString scope = scopeOf(enrollment);
     const QString catalog = worktreeCatalogId(enrollment.machineId);
     const auto wrapped = record.wraps.keys();
     // A device that had the key is no longer paired, or has new keys.
-    const bool lost = record.retired || retirePending_ ||
+    const bool lost = record.retired || !retirePending_.isEmpty() ||
                       !std::all_of(wrapped.begin(), wrapped.end(), [&](const QString& recipient) {
                           return recipients.contains(recipient);
                       });
@@ -246,13 +290,11 @@ bool WorktreeCatalogKey::take(CredentialStore& view, const Enrollment& enrollmen
         return false;
     if (recipients.isEmpty()) {
         // Nobody to make a key for; the one there is seals nothing new.
-        if (record.scope != scope || !renew || record.retired)
-            return true;
-        record.retired = true;
-        return write(view, record, error);
+        if (record.scope == scope && renew && !record.retired)
+            record.retired = changed = true;
+        return !changed || write(view, record, error);
     }
 
-    bool changed = false;
     if (renew) {
         const qint64 generation = std::max(
             {qint64(1), clock_.unixSeconds(), record.generation + 1, relayGeneration_ + 1});
@@ -267,11 +309,11 @@ bool WorktreeCatalogKey::take(CredentialStore& view, const Enrollment& enrollmen
                 error))
             return false;
         // `crypto` may still hold a key removed here, but never one of the new generation.
-        record = {scope, generation, false, false, {}};
+        record = {scope, generation, false, false, {}, record.removed};
         changed = true;
     }
     const qint64 now = clock_.steadyMilliseconds();
-    for (const QJsonValue& value : trusted) {
+    for (const QJsonValue& value : std::as_const(paired)) {
         const QJsonObject device = value.toObject();
         const QString recipient = recipientOf(device);
         if (resendAt_.value(resendKey(record.generation, recipient)) > now ||
@@ -314,7 +356,7 @@ WorktreeCatalogKey::nextDelivery(const Enrollment& enrollment, const QJsonArray&
         error);
     if (!ready)
         return std::nullopt;
-    retirePending_ = false;
+    retirePending_.clear();
     if (delivery.envelopes.isEmpty())
         return std::nullopt;
     delivery.id = unanswered_ = ++lastDelivery_;

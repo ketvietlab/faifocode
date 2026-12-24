@@ -7,6 +7,8 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -157,6 +159,13 @@ bool DevicePins::unpin(const QString& deviceId, QString* error) const {
     pins.insert(QStringLiteral("version"), 1);
     pins.insert(QStringLiteral("devices"), devices);
     return write(pins, error);
+}
+
+bool DevicePins::pinned(const QString& deviceId, QString* error) const {
+    const QJsonObject devices = read(error).value(QStringLiteral("devices")).toObject();
+    const QString prefix = deviceId + QLatin1Char('/');
+    return std::ranges::any_of(devices.keys(),
+                               [&](const QString& key) { return key.startsWith(prefix); });
 }
 
 bool DevicePins::trustsKeys(const QString& deviceId, const int keyVersion,
