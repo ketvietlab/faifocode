@@ -66,6 +66,8 @@ QString terminalTitle(const TerminalTitleSettings& settings, const TerminalTitle
     add(terminalTitleText(settings.customTitle));
     if (source.exitCode.has_value()) {
         add(QStringLiteral("Exited (%1)").arg(*source.exitCode));
+    } else if (source.ended) {
+        add(QStringLiteral("Ended"));
     } else {
         if (shown.isEmpty() && has(TerminalTitlePart::ProgramTitle)) {
             const QString program = terminalTitleText(source.programTitle);

@@ -17,6 +17,9 @@ QJsonObject failed(const char* code, const QString& message) {
 }
 
 QJsonObject notFound() { return failed("not_found", QStringLiteral("This terminal has ended.")); }
+QJsonObject attachedElsewhere() {
+    return failed("attached_elsewhere", QStringLiteral("This terminal is open in another window."));
+}
 
 QJsonObject invalidRequest() {
     return failed("invalid_request", QStringLiteral("The terminal request is not valid."));
@@ -89,6 +92,15 @@ void TerminalHost::handle(const quint64 connection, const QString& type, const Q
         return;
     }
     if (type == "pty.close") {
+        // A client that says which attachment it had does not mean to end another one's shell.
+        const QString current = session->attachment();
+        const QString client = payload.value("client_id").toString();
+        if (payload.contains("attachment_id") && !current.isEmpty() &&
+            payload.value("attachment_id").toString() != current &&
+            (client.isEmpty() || client != session->client().id)) {
+            reply(attachedElsewhere());
+            return;
+        }
         close(session, std::move(reply));
         return;
     }
@@ -139,9 +151,11 @@ QJsonObject TerminalHost::open(const quint64 connection, const QJsonObject& payl
                       QStringLiteral("This machine already has %1 terminals open. Close one first.")
                           .arg(limits_.sessions));
     QString error;
-    auto shell = HostShell::start(directory, *grid, &error);
+    auto shell =
+        HostShell::start(directory, *grid, payload.value("shell_integration").toBool(), &error);
     if (!shell)
         return failed("start_failed", error);
+    const QString integration = shell->integration();
     auto* session = new TerminalSession(std::move(shell), directory, *grid, limits_, ports(), this);
     connect(session, &TerminalSession::ended, this, [this, session] { sessionEnded(session); });
     sessions_.append(session);
@@ -149,9 +163,8 @@ QJsonObject TerminalHost::open(const quint64 connection, const QJsonObject& payl
     if (!sweep_.isActive())
         sweep_.start();
     qInfo("terminal %s opened", qUtf8Printable(session->id()));
-    // The files of shell integration (#602) are not carried by the daemon yet.
-    QJsonObject result = session->attach(connection, 0, std::nullopt);
-    result.insert("shell_integration", "none");
+    QJsonObject result = session->attach(connection, 0, std::nullopt, {});
+    result.insert("shell_integration", integration);
     return succeeded(result);
 }
 
@@ -166,15 +179,19 @@ QJsonObject TerminalHost::attach(const quint64 connection, const QJsonObject& pa
         return invalidRequest();
     const QString current = session->attachment();
     const quint64 previous = session->connection();
+    const TerminalSession::Client client{payload.value("client_id").toString(),
+                                         payload.value("attempt").toInteger()};
     if (!current.isEmpty()) {
         // The client itself, back on a new connection before the loss of the old one was noticed.
-        const bool returning = payload.value("previous_attachment_id").toString() == current;
+        // It does not know its attachment when the answer to its last attempt was lost.
+        const bool returning = payload.value("previous_attachment_id").toString() == current ||
+                               (!client.id.isEmpty() && client.id == session->client().id &&
+                                client.attempt > session->client().attempt);
         if (!returning && !payload.value("take_over").toBool())
-            return failed("attached_elsewhere",
-                          QStringLiteral("This terminal is open in another window."));
+            return attachedElsewhere();
         session->detach(returning ? QString{} : QStringLiteral("taken_over"));
     }
-    const QJsonObject result = session->attach(connection, offset, grid);
+    const QJsonObject result = session->attach(connection, offset, grid, client);
     if (!current.isEmpty())
         shareRoom(previous);
     return succeeded(result);

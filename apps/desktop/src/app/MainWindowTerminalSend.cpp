@@ -1,7 +1,9 @@
 #include "app/MainWindow.h"
 
+#include "DaemonClient.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "agent/ProviderDisplay.h"
 #include "agent/TerminalAttachment.h"
 #include "app/SpotlightDialog.h"
@@ -62,16 +64,22 @@ void MainWindow::pickConversationForTerminalText(const terminal_attachment::Cont
     picker->setAttribute(Qt::WA_DeleteOnClose);
     // A list that is on screen keeps its order: it must not move under the pointer.
     const auto filled = std::make_shared<bool>(false);
-    const auto fill = [this, picker, filled] {
+    const auto* server = agentManager_->appServer();
+    const auto fill = [this, picker, filled, server] {
         if (*filled)
             return;
         const QVector<SpotlightEntry> entries = conversationEntries(*agentManager_);
-        *filled = !entries.isEmpty() && !agentManager_->isRestoring();
+        const bool loading =
+            agentManager_->isRestoring() || (server != nullptr && server->isRestoring());
+        *filled = !entries.isEmpty() && !loading;
         const QString placeholder = tr("Send to which conversation?");
         if (!entries.isEmpty())
             picker->setTexts(placeholder, tr("No matching conversations"),
                              tr("Search by number, title or folder."));
-        else if (agentManager_->isRestoring())
+        else if (machineIsOffline())
+            picker->setTexts(placeholder, tr("%1 is not connected.").arg(machine_.name),
+                             tr("Its conversations appear here once it is connected again."));
+        else if (loading)
             picker->setTexts(placeholder, tr("Loading conversations…"), {});
         else
             picker->setTexts(placeholder, tr("No conversations yet"),
@@ -79,8 +87,17 @@ void MainWindow::pickConversationForTerminalText(const terminal_attachment::Cont
         picker->setEntries(entries);
     };
     fill();
-    connect(agentManager_, &AgentSessionManager::conversationsChanged, picker, fill);
-    connect(agentManager_, &AgentSessionManager::restoreStateChanged, picker, fill);
+    // Queued: the server can say that it is done while it still names one conversation after
+    // another, and a list filled then would keep only the first.
+    connect(agentManager_, &AgentSessionManager::conversationsChanged, picker, fill,
+            Qt::QueuedConnection);
+    connect(agentManager_, &AgentSessionManager::restoreStateChanged, picker, fill,
+            Qt::QueuedConnection);
+    if (server != nullptr)
+        connect(server, &CodexAppServer::restoreStateChanged, picker, fill, Qt::QueuedConnection);
+    if (machine_.daemon)
+        connect(machine_.daemon, &remote::DaemonClient::readyChanged, picker, fill,
+                Qt::QueuedConnection);
     connect(picker, &SpotlightDialog::entryActivated, this,
             [this, content](const QString& number) { attachTerminalText(number, content); });
     picker->show();
@@ -114,6 +131,15 @@ void MainWindow::attachTerminalText(const QString& number,
         selectMachine(QStringLiteral("local"));
     openSidebarConversation(path, id);
     agentWorkspace_->focusPrompt();
+    if (machineIsOffline())
+        statusBar()->showMessage(
+            tr("%1 is not connected. The text is in the message to @agent/%2, not sent.")
+                .arg(machine_.name, number),
+            6000);
+}
+
+bool MainWindow::machineIsOffline() const {
+    return machine_.isRemote() && (!machine_.daemon || !machine_.daemon->isReady());
 }
 
 } // namespace faifocode

@@ -1230,7 +1230,10 @@ terminal, attach terminal text to a conversation (#606). They are in the embedde
 FaifoCode Pro. `MainWindowTerminalSend.cpp` adds them through the terminal's host actions, so `core/`
 knows nothing about agents.
 
-- A list of the numbered conversations on this computer opens. Choosing one opens that conversation
+- A list of the numbered conversations on this computer opens; in the window of a Linux machine, those
+  of that machine. Without a connection to it, an empty list says so and fills when it is back; text
+  attached meanwhile waits in the composer, and the status bar says so. Choosing one opens that
+  conversation
   with the text as an attachment beside whatever its composer already holds. Nothing is sent and no
   running turn is steered; the user's own Send does that. A conversation that closed meanwhile gets
   nothing, and a message with 16 attachments takes no more.

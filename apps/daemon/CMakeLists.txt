@@ -130,6 +130,7 @@ target_sources(faifocode_daemon_core PRIVATE
 target_link_libraries(faifocode_daemon_core PUBLIC
     faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output
     FaifoCodeCM::core)
+target_link_libraries(faifocode_daemon_core PRIVATE FaifoCodeCM::shell_integration)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")

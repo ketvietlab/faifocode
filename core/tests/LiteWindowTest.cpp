@@ -557,6 +557,7 @@ class LiteWindowTest final : public QObject {
         faifocode::TerminalCommand command;
         command.exitCode = 1;
         command.finishedAt = QDateTime::currentDateTimeUtc();
+        command.finishedAtIsExact = true;
         command.startedAt = command.finishedAt.addSecs(-60);
         const auto badge = [](const QTabWidget* tabs, const int index) {
             return dynamic_cast<faifocode::AttentionBadge*>(

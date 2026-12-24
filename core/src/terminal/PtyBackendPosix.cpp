@@ -158,7 +158,8 @@ class PosixPtyBackend final : public PtyBackend {
 
         const QByteArray shellBytes = QFile::encodeName(shellPath_);
         // Encoded before the fork, so the child does no work in Qt.
-        ShellStart shell = shellStartFor(shellPath_, launch_, shellIntegrationEnabled());
+        ShellStart shell =
+            shellStartFor(shellPath_, launch_, shellIntegrationEnabled(), qgetenv("ZDOTDIR"));
         std::vector<char*> arguments;
         for (QByteArray& argument : shell.arguments)
             arguments.push_back(argument.data());

@@ -1,5 +1,6 @@
 #include "terminal/TerminalTab.h"
 #include "terminal/RunCommand.h"
+#include "terminal/TerminalNotice.h"
 
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
@@ -26,8 +27,9 @@ QString displayNameForDirectory(const QString& path) {
 } // namespace
 
 TerminalTab::TerminalTab(const QString& workingDirectory, const QString& commandPath,
-                         QWidget* parent)
-    : QWidget(parent), session_(this), terminal_(new TerminalView(session_, this)),
+                         QWidget* parent, std::unique_ptr<PtyBackend> backend)
+    : QWidget(parent), session_(this, std::move(backend)),
+      terminal_(new TerminalView(session_, this)),
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)),
       pendingCommandPath_(commandPath), title_(displayNameForDirectory(workingDirectory_)) {
@@ -50,6 +52,7 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
             });
     connect(&session_, &TerminalSession::started, this, [this] {
         titleSource_.exitCode.reset();
+        titleSource_.ended = false;
         titleSource_.runningCommand.clear();
         setProgramTitle({});
         if (!pendingCommandPath_.isEmpty()) {
@@ -139,11 +142,22 @@ TerminalTab::TerminalTab(const QString& workingDirectory, const QString& command
         if (titleSettings_.parts.testFlag(TerminalTitlePart::Dimensions))
             refreshTitle();
     });
+    if (!session_.machineName().isEmpty()) {
+        // A file of this computer cannot run there.
+        pendingCommandPath_.clear();
+        connect(&session_, &TerminalSession::failed, this, [this] {
+            titleSource_.ended = true;
+            titleSource_.runningCommand.clear();
+            refreshTitle();
+        });
+        auto* notice = new TerminalNotice(session_, *this);
+        connect(notice, &TerminalNotice::restartRequested, this, &TerminalTab::restart);
+    }
 }
 
 TerminalTab::~TerminalTab() {
-    stop();
-    // The view uses the session until it is gone: a focused one still reports losing the focus.
+    session_.detach();
+    // The view tells the session when it loses the focus, so it goes first.
     delete terminal_;
 }
 

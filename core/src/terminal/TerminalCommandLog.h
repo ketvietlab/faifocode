@@ -30,13 +30,23 @@ struct TerminalCommand final {
     // or when it was one of another computer.
     QString directory;
     std::optional<int> exitCode; // Unset while running, and when the shell did not say
+    // Invalid when not known: the command started while nobody read its terminal, on another
+    // machine. finishedAt then only tells that it ended, and there is no duration.
     QDateTime startedAt;
     QDateTime finishedAt; // Invalid while running
+    // False when finishedAt is only when the end was noticed: it was read in output from before
+    // the connection came back, or the terminal was lost. There is no duration then either, and
+    // finishedAt must not be shown as the time the command ended.
+    bool finishedAtIsExact{false};
 
     [[nodiscard]] bool isRunning() const { return !finishedAt.isValid(); }
-    // 0 while running.
+    // Whether it is known how long the command took: it ended, and both times are when it happened.
+    [[nodiscard]] bool hasDuration() const {
+        return !isRunning() && startedAt.isValid() && finishedAtIsExact;
+    }
+    // 0 without a duration.
     [[nodiscard]] qint64 milliseconds() const {
-        return isRunning() ? 0 : startedAt.msecsTo(finishedAt);
+        return hasDuration() ? startedAt.msecsTo(finishedAt) : 0;
     }
     // The rows of the prompt, the command and its output.
     [[nodiscard]] int firstRow() const { return promptRow >= 0 ? promptRow : outputRow; }
@@ -66,17 +76,22 @@ class TerminalCommandLog final {
         std::optional<int> exitCode;
         QDateTime startedAt;
         QDateTime finishedAt;
+        bool finishedAtIsExact{false};
 
         [[nodiscard]] qint64 firstLine() const { return promptLine >= 0 ? promptLine : outputLine; }
     };
 
-    void promptStarted(Position at);
+    // `timeIsExact`: the mark is read as the shell prints it, so a command it ends ended now.
+    void promptStarted(Position at, bool timeIsExact = true);
     void inputStarted(Position at);
     // Where the text of the command starts, when the marks said so and nothing runs yet.
     [[nodiscard]] std::optional<Position> input() const;
     void outputStarted(Position at, const QString& command, bool commandIsExact,
-                       const QString& directory);
-    void finished(Position at, std::optional<int> exitCode);
+                       const QString& directory,
+                       const QDateTime& startedAt = QDateTime::currentDateTimeUtc());
+    void finished(Position at, std::optional<int> exitCode, bool timeIsExact = true);
+    // Closes the running command without counting it among those that ended.
+    void abandoned(Position at);
 
     void moveLines(const TerminalLineMap& map);
     // Forgets commands that ended above `line`, the oldest one still kept.
@@ -90,6 +105,8 @@ class TerminalCommandLog final {
     [[nodiscard]] QVector<Record> takeFinished();
 
   private:
+    bool close(Position at, std::optional<int> exitCode, bool timeIsExact);
+
     std::deque<Record> records_; // Only the last one can be running.
     QVector<Record> finished_;
     std::optional<Position> prompt_;

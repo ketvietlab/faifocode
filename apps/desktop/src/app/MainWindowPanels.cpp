@@ -1,3 +1,4 @@
+#include "app/MachineTerminals.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
@@ -105,7 +106,9 @@ TerminalPanel* MainWindow::ensureTerminal() {
         return terminal_;
     }
 
-    terminal_ = new TerminalPanel(mainSplit_);
+    terminal_ = new TerminalPanel(mainSplit_, machineTerminals_ != nullptr
+                                                  ? machineTerminals_->backends()
+                                                  : TerminalPanel::BackendFactory{});
     terminal_->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal_);
     offerTerminalText(terminal_);
@@ -173,15 +176,21 @@ QTabWidget* MainWindow::ensureAgentDetailTabs() {
     return agentDetailTabs_;
 }
 
-TerminalPanel* MainWindow::openAgentTerminalTab() {
+TerminalPanel* MainWindow::openAgentTerminalTab(const QString& directory,
+                                                const QString& terminalId) {
+    const QString root = !directory.isEmpty()        ? directory
+                         : !workspaceRoot_.isEmpty() ? workspaceRoot_
+                                                     : QDir::homePath();
     auto* detailTabs = ensureAgentDetailTabs();
-    auto* terminal = new TerminalPanel(detailTabs);
+    auto* terminal = new TerminalPanel(detailTabs, machineTerminals_ != nullptr
+                                                       ? machineTerminals_->backends(terminalId)
+                                                       : TerminalPanel::BackendFactory{});
     // The detail tab is the terminal's tab, so the panel's own tab bar would be a second one.
     terminal->setSingleSession(true);
     terminal->applyColorScheme(theme_.colorScheme());
     applyTerminalTypography(terminal);
     offerTerminalText(terminal);
-    terminal->start(workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
+    terminal->start(root);
     connect(terminal, &TerminalPanel::closeRequested, this, [this, terminal] {
         if (agentDetailTabs_ == nullptr) {
             return;
@@ -196,7 +205,7 @@ TerminalPanel* MainWindow::openAgentTerminalTab() {
 
     const int index =
         detailTabs->addTab(terminal, QStringLiteral("Terminal %1").arg(++agentTerminalSerial_));
-    detailTabs->setTabToolTip(index, workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
+    detailTabs->setTabToolTip(index, root);
     detailTabs->setCurrentIndex(index);
     updateAgentDetailTabs();
     terminal->focusTerminal();
@@ -212,6 +221,9 @@ void MainWindow::closeAgentDetailTab(const int index) {
         editor != nullptr && !maybeCloseEditor(editor)) {
         return;
     }
+    // A shell of another machine would go on without its tab.
+    if (auto* terminal = qobject_cast<TerminalPanel*>(tab))
+        terminal->stop();
     agentDetailTabs_->removeTab(index);
     tab->deleteLater();
     updateAgentDetailTabs();
@@ -434,7 +446,8 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
 }
 
 void MainWindow::typeInTerminal(const QString& command) {
-    if (refuseOnMachine(tr("The terminal")))
+    // The commands set up This Mac.
+    if (refuseOnMachine(tr("Typing this command in the terminal")))
         return;
     // Beside the conversation in Agent Workspace, below the page elsewhere. The command is typed,
     // never run: the user presses Return.
@@ -457,25 +470,29 @@ void MainWindow::typeInTerminal(const QString& command) {
     panel->focusTerminal();
 }
 
+// Before the shell starts, so that it starts with the size it is shown at.
+void MainWindow::showTerminalPanel() {
+    ensureTerminal()->show();
+    const int availableHeight = qMax(420, mainSplit_->height());
+    const int terminalHeight = qBound(160, availableHeight / 3, 300);
+    mainSplit_->setSizes({availableHeight - terminalHeight, terminalHeight});
+    const QSignalBlocker blocker(terminalAction_);
+    terminalAction_->setChecked(true);
+}
+
 void MainWindow::setTerminalVisible(const bool visible) {
     if (visible && atlasWorkspaceMode_)
         return;
-    if (visible && refuseOnMachine(tr("The terminal")))
+    if (visible && !machineTerminalOpens())
         return;
     if (visible) {
         if (agentWorkspaceMode_) {
             openAgentTerminalTab();
             return;
         }
-        auto* terminal = ensureTerminal();
-        terminal->show();
-        const int availableHeight = qMax(420, mainSplit_->height());
-        const int terminalHeight = qBound(160, availableHeight / 3, 300);
-        mainSplit_->setSizes({availableHeight - terminalHeight, terminalHeight});
-        terminal->start(workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
-        terminal->focusTerminal();
-        const QSignalBlocker blocker(terminalAction_);
-        terminalAction_->setChecked(true);
+        showTerminalPanel();
+        terminal_->start(workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_);
+        terminal_->focusTerminal();
         return;
     }
 

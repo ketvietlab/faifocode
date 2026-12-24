@@ -31,9 +31,11 @@ QString textToPlace(QString command) {
     return command;
 }
 
+// Empty when the command ended and nobody knows how long it took.
 QString labelText(const TerminalCommand& command) {
-    return command.isRunning() ? QStringLiteral("Running")
-                               : terminal_command::duration(command.milliseconds());
+    if (command.isRunning())
+        return QStringLiteral("Running");
+    return command.hasDuration() ? terminal_command::duration(command.milliseconds()) : QString();
 }
 
 } // namespace
@@ -95,7 +97,11 @@ void TerminalView::selectCommandOutput(const quint64 id) {
 }
 
 bool TerminalView::promptIsFree() const {
-    return session_.isRunning() && !session_.alternateScreen() && !session_.commandIsRunning();
+    return session_.takesInput() && !session_.alternateScreen() && !session_.commandIsRunning();
+}
+
+bool TerminalView::awaitsConnection() const {
+    return session_.isRunning() && !session_.takesInput();
 }
 
 bool TerminalView::commandIsRunning() const { return session_.commandIsRunning(); }
@@ -127,7 +133,8 @@ void TerminalView::askThenPlace(const QString& command, const bool runsLines) {
             if (view == nullptr)
                 return;
             view->pasteQuestion_.clear();
-            // A command may have started, or the shell ended, while the question was open.
+            // A command may have started, or the shell or its connection ended, while the question
+            // was open.
             if (choice == PasteChoice::Cancel || !view->promptIsFree())
                 return;
             if (choice == PasteChoice::PasteAsOneLine)
@@ -303,7 +310,7 @@ QString TerminalView::commandToolTip(const QPoint& position) const {
     // Rich text only to wrap; everything the program said is escaped.
     text = text.isEmpty() ? QString() : QStringLiteral("<p>%1</p>").arg(text.toHtmlEscaped());
     QString status = terminal_command::status(*command);
-    if (!command->isRunning())
+    if (command->hasDuration())
         status += QStringLiteral(" · ") + terminal_command::duration(command->milliseconds());
     text += QStringLiteral("<p>%1</p>").arg(status.toHtmlEscaped());
     if (!command->outputIsComplete)
