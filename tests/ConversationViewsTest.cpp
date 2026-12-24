@@ -2,6 +2,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/ConversationViewLayout.h"
 #include "app/MainWindow.h"
+#include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -268,12 +269,25 @@ class ConversationViewsTest final : public QObject {
             QTest::qWait(QApplication::doubleClickInterval() + 50);
         }
 
-        // Enter on the row still opens the file itself.
+        // Activating the row still opens the file itself.
+        const auto fileIsOpen = [tabs, &notes] {
+            for (int index = 0; index < tabs->count(); ++index) {
+                const auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index));
+                if (editor != nullptr && editor->document().filePath() == notes)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(!fileIsOpen());
         tree->setFocus();
         tree->setCurrentItem(rows.constFirst());
-        const int before = tabs->count();
+#ifdef Q_OS_MACOS
+        // Return does not activate a row on macOS, so the activation is sent itself.
+        Q_EMIT tree->itemActivated(rows.constFirst(), 0);
+#else
         QTest::keyClick(tree, Qt::Key_Return);
-        QTRY_COMPARE(tabs->count(), before + 1);
+#endif
+        QTRY_VERIFY(fileIsOpen());
         QCOMPARE(diffTabs(tabs), 1);
     }
 
