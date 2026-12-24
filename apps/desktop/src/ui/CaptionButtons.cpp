@@ -7,6 +7,8 @@
 #include <QHBoxLayout>
 #include <QPainter>
 
+#include <utility>
+
 namespace faifocode {
 
 CaptionButton::CaptionButton(const Kind kind, QWidget* parent)
@@ -46,12 +48,19 @@ void CaptionButton::setRestores(const bool restores) {
     update();
 }
 
+void CaptionButton::setQuiet(const bool quiet) {
+    if (quiet == quiet_)
+        return;
+    quiet_ = quiet;
+    update();
+}
+
 void CaptionButton::paintEvent(QPaintEvent*) {
     const auto theme = faifo::Appearance::instance().theme();
     const bool pressed = nativePressed_ || isDown();
     const bool hovered = pressed || nativeHovered_ || underMouse();
     QPainter painter(this);
-    QColor ink = faifo::Tokens::color(u"color-ink", theme);
+    QColor ink = faifo::Tokens::color(quiet_ && !hovered ? u"text-muted" : u"color-ink", theme);
     if (hovered && kind_ == Kind::Close) {
         QColor danger = faifo::Tokens::color(u"color-danger", theme);
         danger.setAlphaF(pressed ? 0.8F : 1.0F);
@@ -95,8 +104,8 @@ void CaptionButton::paintEvent(QPaintEvent*) {
     }
 }
 
-int CaptionButtons::widthFor(const qreal zoom) {
-    return 3 * qRound(faifo::Appearance::scale(kButtonWidth, zoom));
+int CaptionButtons::widthFor(const qreal zoom, const int buttons) {
+    return buttons * qRound(faifo::Appearance::scale(kButtonWidth, zoom));
 }
 
 CaptionButtons::CaptionButtons(QWidget* parent)
@@ -113,24 +122,57 @@ CaptionButtons::CaptionButtons(QWidget* parent)
             [this] { update(); });
 }
 
-void CaptionButtons::setMaximized(const bool maximized) { maximize_->setRestores(maximized); }
+CaptionButton* CaptionButtons::button(const CaptionButton::Kind kind) const {
+    switch (kind) {
+    case CaptionButton::Kind::Minimize:
+        return minimize_;
+    case CaptionButton::Kind::Maximize:
+        return maximize_;
+    case CaptionButton::Kind::Close:
+        break;
+    }
+    return close_;
+}
 
-void CaptionButtons::setOnTabRow(const bool onTabRow) {
-    if (onTabRow == onTabRow_)
-        return;
-    onTabRow_ = onTabRow;
+void CaptionButtons::updateAll() {
     update();
     for (auto* each : {minimize_, maximize_, close_})
         each->update();
+}
+
+void CaptionButtons::setKinds(const QList<CaptionButton::Kind>& kinds) {
+    if (kinds == kinds_)
+        return;
+    kinds_ = kinds;
+    for (const auto kind :
+         {CaptionButton::Kind::Minimize, CaptionButton::Kind::Maximize, CaptionButton::Kind::Close})
+        button(kind)->setVisible(kinds_.contains(kind));
+    placeButtons();
+}
+
+void CaptionButtons::setMaximized(const bool maximized) { maximize_->setRestores(maximized); }
+
+void CaptionButtons::setActive(const bool active) {
+    for (auto* each : {minimize_, maximize_, close_})
+        each->setQuiet(!active);
+}
+
+void CaptionButtons::setSurface(const Surface surface) {
+    if (surface == surface_)
+        return;
+    surface_ = surface;
+    updateAll();
+}
+
+void CaptionButtons::setOnTabRow(const bool onTabRow) {
+    setSurface(onTabRow ? Surface::TabRow : Surface::Page);
 }
 
 void CaptionButtons::setDimmed(const bool dimmed) {
     if (dimmed == dimmed_)
         return;
     dimmed_ = dimmed;
-    update();
-    for (auto* each : {minimize_, maximize_, close_})
-        each->update();
+    updateAll();
 }
 
 void CaptionButtons::paintEvent(QPaintEvent*) {
@@ -139,25 +181,34 @@ void CaptionButtons::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     QColor surface = faifo::Tokens::color(u"page-bg", theme);
     QColor rule = faifo::Tokens::color(u"panel-border", theme);
-    if (onTabRow_) {
+    if (surface_ == Surface::TabRow) {
         const auto row = faifo::tabBarRecipe(theme);
         surface = row.background;
         rule = row.border;
+    } else if (surface_ == Surface::Sidebar) {
+        surface = faifo::Tokens::color(u"sidebar-bg", theme);
     }
     painter.fillRect(rect(), surface);
-    painter.fillRect(QRect(0, height() - 1, width(), 1), rule);
+    if (surface_ != Surface::Sidebar)
+        painter.fillRect(QRect(0, height() - 1, width(), 1), rule);
     if (dimmed_)
         painter.fillRect(rect(), faifo::modalBackdrop(theme));
 }
 
 void CaptionButtons::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    const int button = width() / 3;
+    placeButtons();
+}
+
+void CaptionButtons::placeButtons() {
+    if (kinds_.isEmpty())
+        return;
+    const int each = width() / int(kinds_.size());
     int x = 0;
-    for (auto* each : {minimize_, maximize_, close_}) {
+    for (const auto kind : std::as_const(kinds_)) {
         // Above the rule, so a hovered button does not cover it.
-        each->setGeometry(x, 0, button, height() - 1);
-        x += button;
+        button(kind)->setGeometry(x, 0, each, height() - 1);
+        x += each;
     }
 }
 

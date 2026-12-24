@@ -2,10 +2,10 @@
 
 #include "ui/CaptionButtons.h"
 #include "ui/OneBandHeader.h"
+#include "ui/ShownDialogs.h"
 #include "ui/TitleBand.h"
 
 #include "FaifoAppearance.h"
-#include "FaifoDialog.h"
 
 #include <QApplication>
 #include <QMainWindow>
@@ -31,7 +31,7 @@ bool WindowsTitleBar::available() {
 
 WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
     : QObject(window), window_(window), header_(header), buttons_(new CaptionButtons(window)) {
-    header->setButtonsWidget(buttons_);
+    header->addButtonsWidget(buttons_);
     window_->setWindowFlags(window_->windowFlags() | Qt::ExpandedClientAreaHint |
                             Qt::NoTitleBarBackgroundHint);
     window_->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
@@ -62,37 +62,10 @@ WindowsTitleBar::WindowsTitleBar(QMainWindow* window, OneBandHeader* header)
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this, takeRoom);
     connect(header, &OneBandHeader::changed, this, [this] { place(); });
     connect(header, &OneBandHeader::endSurfaceChanged, buttons_, &CaptionButtons::setOnTabRow);
-    qApp->installEventFilter(this);
+    connect(new ShownDialogs(window_, this), &ShownDialogs::changed, buttons_,
+            &CaptionButtons::setDimmed);
     takeRoom();
     place();
-}
-
-bool WindowsTitleBar::eventFilter(QObject* watched, QEvent* event) {
-    const auto type = event->type();
-    if (type != QEvent::Show && type != QEvent::Hide)
-        return false;
-    // A dialog drawn inside this window covers the band; the buttons stack above it.
-    if (auto* dialog = qobject_cast<faifo::Dialog*>(watched);
-        dialog && dialog->window() == window_) {
-        if (!dialogs_.contains(dialog)) {
-            dialogs_.append(dialog);
-            // A widget reports its end while it still looks alive, so it is dropped here.
-            connect(dialog, &QObject::destroyed, this, [this](QObject* gone) {
-                dialogs_.removeIf([gone](const QWidget* listed) { return listed == gone; });
-                dimUnderDialogs();
-            });
-        }
-        dimUnderDialogs();
-    }
-    return false;
-}
-
-void WindowsTitleBar::dimUnderDialogs() {
-    if (buttons_ == nullptr)
-        return;
-    buttons_->setDimmed(std::ranges::any_of(dialogs_, [this](const QWidget* dialog) {
-        return dialog->isVisible() && dialog->window() == window_;
-    }));
 }
 
 // Qt 6.11 takes an expanded client area's side borders to be 2 px (times the rounded scale) each
