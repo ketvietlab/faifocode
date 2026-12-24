@@ -112,7 +112,9 @@ Qt application shell
   A `Document` remembers the size and SHA-256 of the bytes it last loaded or saved.
   Saving over a file that changed since then (an agent's edit, a branch switch) asks
   to overwrite, reload or cancel (`editor/DiskChangePrompt`). Clean tabs are refreshed
-  when the app becomes active. Reloads detect the encoding again unless the user chose
+  when the app becomes active. In Pro that starts once Qt has finished the focus change,
+  one pass at a time: a machine's files are asked about in a nested event loop, in which a
+  tab or window may close. Reloads detect the encoding again unless the user chose
   one. Files above 256 MiB are refused. Text is loaded with an explicit length, so NUL
   bytes survive a save. A hibernated tab stays read-only until its file is read again,
   and Save or Save As reads it first and refuses if that fails.

@@ -1,6 +1,8 @@
 #include "FaifoDialog.h"
 #include "core/Document.h"
 #include "core/WorkspaceFileSystem.h"
+#include "editor/DiskChangePrompt.h"
+#include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/WorkspaceFileTreeModel.h"
@@ -14,11 +16,15 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QSignalSpy>
+#include <QTabWidget>
 #include <QTimer>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QtTest>
+
+#include <functional>
+#include <utility>
 
 using namespace faifocode;
 
@@ -36,6 +42,9 @@ class FakeMachine final : public WorkspaceFileSystem {
     QStringList expectations;
     QStringList shown;
     int listings{0};
+    // What happens in this window while the machine answers the next stat or read, once.
+    std::function<void()> duringStat;
+    std::function<void()> duringRead;
 
     [[nodiscard]] QString machineName() const override { return QStringLiteral("build-node"); }
     [[nodiscard]] qint64 maximumFileBytes() const override { return 1024; }
@@ -56,6 +65,8 @@ class FakeMachine final : public WorkspaceFileSystem {
         QTimer::singleShot(0, context, [listing, callback] { callback(listing); });
     }
     [[nodiscard]] Status stat(const QString& path) override {
+        if (const auto step = std::exchange(duringStat, {}))
+            step();
         if (files.contains(path + '/'))
             return {true, {}, true, true, 0, {}};
         if (!files.contains(path))
@@ -63,6 +74,8 @@ class FakeMachine final : public WorkspaceFileSystem {
         return {true, {}, true, false, files.value(path).size(), sha256(files.value(path))};
     }
     [[nodiscard]] ReadResult read(const QString& path) override {
+        if (const auto step = std::exchange(duringRead, {}))
+            step();
         if (!files.contains(path))
             return {false, QStringLiteral("The file no longer exists."), {}, {}};
         return {true, {}, files.value(path), sha256(files.value(path))};
@@ -222,6 +235,51 @@ class MachineFilesTest final : public QObject {
         QCOMPARE(requested.size(), 1);
         QCOMPARE(requested.first().at(0).toString(), QStringLiteral("/srv/repo/fresh.md"));
         QCOMPARE(requested.first().at(1).toString(), QStringLiteral("r-2"));
+    }
+
+    // Waiting for the machine lets the window go on, and the tab being checked may close.
+    void aTabThatClosesWhileItIsCheckedIsLeftAlone_data() {
+        QTest::addColumn<bool>("reading");
+        QTest::newRow("asked whether it changed") << false;
+        QTest::newRow("reading it again") << true;
+    }
+
+    void aTabThatClosesWhileItIsCheckedIsLeftAlone() {
+        QFETCH(bool, reading);
+        FakeMachine machine;
+        QTabWidget tabs;
+        QList<EditorWidget*> editors;
+        for (const QString path : {"/srv/repo/one.md", "/srv/repo/two.md"}) {
+            machine.files.insert(path, "before\n");
+            auto* editor = new EditorWidget;
+            editor->document().setFileSystem(&machine);
+            QVERIFY(editor->loadFile(path).ok);
+            tabs.addTab(editor, path);
+            editors.append(editor);
+        }
+        machine.files["/srv/repo/one.md"] = "after\n";
+        machine.files["/srv/repo/two.md"] = "after\n";
+        (reading ? machine.duringRead : machine.duringStat) = [&] { delete editors.first(); };
+        disk_change::refreshCleanTabs(&tabs);
+        QCOMPARE(tabs.count(), 1);
+        QCOMPARE(editors.last()->text(), QByteArray("after\n"));
+    }
+
+    // A tab unloaded meanwhile stays unloaded, and reads its file when it is shown.
+    void aTabUnloadedWhileItIsCheckedStaysUnloaded() {
+        FakeMachine machine;
+        machine.files.insert("/srv/repo/one.md", "before\n");
+        QTabWidget tabs;
+        auto* editor = new EditorWidget;
+        editor->document().setFileSystem(&machine);
+        QVERIFY(editor->loadFile("/srv/repo/one.md").ok);
+        tabs.addTab(editor, "one.md");
+        machine.files["/srv/repo/one.md"] = "after\n";
+        machine.duringStat = [editor] { QVERIFY(editor->hibernate()); };
+        disk_change::refreshCleanTabs(&tabs);
+        QVERIFY(editor->isHibernated());
+        QVERIFY(editor->refreshFromDisk().ok);
+        QCOMPARE(editor->text(), QByteArray("after\n"));
     }
 
     void aDocumentReadsAndSavesThroughTheMachine() {
