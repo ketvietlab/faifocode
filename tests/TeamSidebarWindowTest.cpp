@@ -1375,14 +1375,22 @@ class TeamSidebarWindowTest final : public QObject {
             [teams, placement](faifocode::MainWindow& window, ScriptedDaemon& daemon,
                                const QString& repository) {
                 QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
-                QVERIFY(QDir().mkpath(placement(repository, "first")));
-                QVERIFY(QDir(placement(repository, "second")).removeRecursively());
-                daemon.setTeams(teams(repository, "second"));
+                // The folders change as the window refuses, just before it reads the list again:
+                // changed any earlier, a redraw of the sidebar could already show the other team.
+                bool refused = false;
+                connect(window.statusBar(), &QStatusBar::messageChanged, &window,
+                        [&refused, &daemon, teams, placement, repository](const QString& message) {
+                            if (refused ||
+                                !message.contains("the teams listed under it have changed"))
+                                return;
+                            refused = QDir().mkpath(placement(repository, "first")) &&
+                                      QDir(placement(repository, "second")).removeRecursively();
+                            daemon.setTeams(teams(repository, "second"));
+                        });
                 daemon.plannedTeams = {"8"};
                 QTRY_VERIFY(requestRemoval(window, repository));
-                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
-                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
-                    "the teams listed under it have changed"));
+                QTRY_VERIFY(refused);
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
                 QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
                 QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
 
