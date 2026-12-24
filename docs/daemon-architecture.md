@@ -443,7 +443,9 @@ heartbeat that lists worktrees gets its rows from `publishedWorktrees()` and lea
 `postHeartbeat()` (`CloudControlWorktreeCatalog.cpp`): a row sent without its sealed names
 loses them, and a heartbeat refused because of them is repeated without them. The list is
 sealed once per heartbeat and repeated in each batch, and batches are split again when
-sessions and list together would exceed 768 KiB.
+sessions and list together would exceed 768 KiB. The heartbeat that announces a prepared
+conversation carries the whole list too, because worktrees left out count as gone. If the
+conversation's own worktree is not in the list, it comes first, within the limit of 100.
 
 Cloud identity keys, session keys, wrapped device keys and account identifiers are
 stored as one transactional record per service in the OS credential store: macOS

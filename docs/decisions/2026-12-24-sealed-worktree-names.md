@@ -48,7 +48,9 @@ device could read anyway; a new or renamed row goes without a sealed copy. An en
 byte while its names and key stay the same, so an unchanged heartbeat stays unchanged.
 
 **Every heartbeat that lists worktrees goes through one function**, because a row sent without its sealed
-names loses them. When the credential store cannot be read, the heartbeat waits instead.
+names loses them. When the credential store cannot be read, the heartbeat waits instead. This includes the
+heartbeat that announces a prepared conversation. It used to send an empty list, which hid the machine's
+worktrees from phones until the next full heartbeat.
 
 **Older services keep working.** Both sides announce `worktrees.sealed/1`. Without it nothing new is sent.
 A heartbeat refused for its sealed names is sent again without them, so the machine stays online. After

@@ -266,6 +266,91 @@ class WorktreeCatalogUploadTest final : public QObject {
         QCOMPARE(f.worktrees().size(), 2);
     }
 
+    void aPreparedConversationKeepsTheList_data() {
+        QTest::addColumn<int>("conversations");
+        QTest::addColumn<bool>("listed");
+        QTest::addColumn<bool>("refused");
+        QTest::newRow("few-worktrees") << 1 << true << false;
+        QTest::newRow("names-refused") << 1 << true << true;
+        QTest::newRow("full-list") << 98 << true << false;
+        // Conversations come first in the list, so these push out every other worktree.
+        QTest::newRow("outside-a-full-list") << 100 << false << false;
+    }
+    void aPreparedConversationKeepsTheList() {
+        QFETCH(int, conversations);
+        QFETCH(bool, listed);
+        QFETCH(bool, refused);
+        Fixture f;
+        f.sealing();
+        for (int i = 0; i < conversations; ++i) {
+            StoredSession session;
+            session.id = QStringLiteral("conversation-%1").arg(i);
+            session.worktreePath = f.root.filePath(QStringLiteral("work-%1").arg(i, 3, 10, u'0'));
+            session.adapter = "codex";
+            session.state = "ready";
+            session.generation = 1;
+            QVERIFY(f.root.mkpath(session.worktreePath));
+            QVERIFY(f.journal.rememberWorktree(session.worktreePath));
+            QVERIFY(f.journal.upsertSession(session));
+        }
+        SessionPreparation draft;
+        draft.sessionId = "draft-session";
+        draft.expiresAt = QDateTime::currentMSecsSinceEpoch() + sessionPreparationTtlMs;
+        draft.owner = "relay:phone";
+        draft.requestId = "draft-1";
+        draft.worktreePath = f.root.filePath("checkout");
+        draft.options = {{"provider", "codex"}};
+        QString error;
+        QVERIFY2(f.journal.prepareSession(draft, &error), qPrintable(error));
+
+        const auto before = Access::worktreeSnapshots(*f.client);
+        const auto worktreeIds = [](const QJsonArray& rows) {
+            QStringList ids;
+            for (const auto& row : rows)
+                ids.append(row.toObject().value("worktreeId").toString());
+            return ids;
+        };
+        const QString own = cloud_control::sourceContext(draft.worktreePath, QByteArray(32, 's'))
+                                .value("worktreeId")
+                                .toString();
+        QCOMPARE(worktreeIds(before).contains(own), listed);
+        if (refused)
+            f.refuseOnce(400, "invalid_worktree_metadata");
+        Access::publishPrepared(
+            *f.client,
+            {{"id", "command-prepare"},
+             {"kind", "session.prepare"},
+             {"content", QJsonObject{{"senderDeviceId", "phone"}, {"senderKeyVersion", 1}}}},
+            {{"ok", true}, {"session_id", draft.sessionId}});
+        QTRY_COMPARE(f.sent("/v2/session-keys:append").size(), 1);
+
+        const auto heartbeats = f.sent(heartbeatRoute);
+        QCOMPARE(heartbeats.size(), refused ? 2 : 1);
+        const auto rows = f.worktrees();
+        QCOMPARE(WorktreeCatalogKey::isSealed(rows), !refused);
+        if (!refused)
+            for (const auto& row : rows)
+                QVERIFY(row.toObject().contains("encryptedMetadata"));
+        const auto ids = worktreeIds(rows);
+        if (listed) {
+            QCOMPARE(ids, worktreeIds(before));
+        } else {
+            QCOMPARE(ids, QStringList{own} + worktreeIds(before).first(99));
+        }
+        QCOMPARE(heartbeats.last()
+                     .value("sessions")
+                     .toArray()
+                     .at(0)
+                     .toObject()
+                     .value("worktreeId")
+                     .toString(),
+                 own);
+
+        // The next heartbeat lists the catalogue alone, so only a place in it lasts.
+        f.beat();
+        QCOMPARE(worktreeIds(f.worktrees()).contains(own), listed);
+    }
+
     void aRevokedPhoneEndsTheKeyAtOnce() {
         Fixture f;
         f.sealing();

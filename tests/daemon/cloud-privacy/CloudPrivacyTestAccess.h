@@ -177,6 +177,10 @@ class CloudPrivacyTestAccess {
     static WorktreeCatalogKey& worktreeCatalogKey(CloudControlClient& client) {
         return client.worktreeCatalogKey_;
     }
+    static void publishPrepared(CloudControlClient& client, const QJsonObject& command,
+                                const QJsonObject& result) {
+        client.publishPreparedSession(command, result, {});
+    }
     static void answerWorktrees(CloudControlClient& client, const QJsonObject& command,
                                 const QJsonObject& listed) {
         client.answerWorktrees(command, listed);

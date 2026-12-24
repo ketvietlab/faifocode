@@ -195,8 +195,9 @@ class CloudControlClient final : public QObject {
     void distributeKeys();
     [[nodiscard]] WorktreeCatalogKey::Enrollment catalogEnrollment() const;
     // The catalogue as it leaves this machine, with sealed names when the relay takes them;
-    // nothing when the credential store cannot be read.
-    [[nodiscard]] std::optional<QJsonArray> publishedWorktrees();
+    // nothing when the credential store cannot be read. A `required` checkout that the catalogue
+    // leaves out comes first, in place of the last one when the catalogue is full.
+    [[nodiscard]] std::optional<QJsonArray> publishedWorktrees(const QString& required = {});
     // Sends a heartbeat, once more without the sealed worktree names when the relay refuses it
     // with them. The callback also gets the worktrees that were sent last.
     using HeartbeatCallback =
@@ -284,6 +285,7 @@ class CloudControlClient final : public QObject {
     [[nodiscard]] static std::optional<bool> sidebarRepositoryVisible(const QString& path);
     // The catalogue without sealed names; heartbeats send publishedWorktrees().
     [[nodiscard]] QJsonArray worktreeSnapshots() const;
+    [[nodiscard]] QJsonObject worktreeSnapshot(const QString& path) const;
     // session.create and worktree.branches.read: checked against the catalog worktree they
     // name, answered sealed to the phone that asked.
     void executeWorktreeCommand(const QJsonObject& command, const QJsonObject& payload,

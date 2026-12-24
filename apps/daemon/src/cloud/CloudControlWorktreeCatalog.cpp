@@ -3,6 +3,8 @@
 
 #include "FaifoCodeProductVersion.h"
 
+#include <algorithm>
+
 // Publishing the worktree catalogue with sealed names, and giving paired devices the key that
 // opens them. Every heartbeat that names worktrees comes through here: the relay drops the sealed
 // names of a row that arrives without them.
@@ -14,8 +16,19 @@ WorktreeCatalogKey::Enrollment CloudControlClient::catalogEnrollment() const {
     return {baseUrl_.toString(), workspaceId_, machineId_, machineKeyVersion_};
 }
 
-std::optional<QJsonArray> CloudControlClient::publishedWorktrees() {
+std::optional<QJsonArray> CloudControlClient::publishedWorktrees(const QString& required) {
     QJsonArray worktrees = worktreeSnapshots();
+    if (!required.isEmpty()) {
+        const QJsonObject entry = worktreeSnapshot(required);
+        const QString id = entry.value(QStringLiteral("worktreeId")).toString();
+        if (std::ranges::none_of(worktrees, [&id](const QJsonValue& listed) {
+                return listed.toObject().value(QStringLiteral("worktreeId")).toString() == id;
+            })) {
+            while (worktrees.size() >= cloud_control::maximumCatalogWorktrees)
+                worktrees.removeLast();
+            worktrees.prepend(entry);
+        }
+    }
     QString error;
     if (!worktreeCatalogKey_.seal(catalogEnrollment(), &worktrees, &error)) {
         lastError_ = error;

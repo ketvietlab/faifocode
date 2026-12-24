@@ -774,7 +774,7 @@ QJsonObject CloudControlClient::sealedSessionMetadata(const QJsonObject& snapsho
 }
 
 QStringList CloudControlClient::catalogWorktreePaths() const {
-    constexpr qsizetype maximumWorktrees = 100;
+    constexpr qsizetype maximumWorktrees = cloud_control::maximumCatalogWorktrees;
     constexpr int pageSize = 128;
     QStringList paths;
     QSet<QString> included;
@@ -829,14 +829,17 @@ QStringList CloudControlClient::catalogWorktreePaths() const {
 
 QJsonArray CloudControlClient::worktreeSnapshots() const {
     QJsonArray worktrees;
-    for (const QString& path : catalogWorktreePaths()) {
-        QJsonObject entry = sourceContext(path, pathIdSalt_);
-        entry.remove(QStringLiteral("branch"));
-        entry.insert(QStringLiteral("catalogRevision"), 0);
-        entry.insert(QStringLiteral("lifecycleRevision"), 0);
-        worktrees.append(entry);
-    }
+    for (const QString& path : catalogWorktreePaths())
+        worktrees.append(worktreeSnapshot(path));
     return worktrees;
+}
+
+QJsonObject CloudControlClient::worktreeSnapshot(const QString& path) const {
+    QJsonObject entry = sourceContext(path, pathIdSalt_);
+    entry.remove(QStringLiteral("branch"));
+    entry.insert(QStringLiteral("catalogRevision"), 0);
+    entry.insert(QStringLiteral("lifecycleRevision"), 0);
+    return entry;
 }
 
 } // namespace faifocode::daemon
