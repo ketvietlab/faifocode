@@ -72,9 +72,10 @@ QJsonObject branchList(const QString& repository, const QString& checkout) {
 } // namespace
 
 void SessionHost::ownerGitCommand(const QString& type, const QJsonObject& payload,
-                                  CommandCallback done, const quint64 connection) {
+                                  CommandCallback done, const quint64 connection,
+                                  const std::chrono::steady_clock::time_point arrived) {
     if (type == "git.run") {
-        ownerWorkspaceGit_.run(connection, payload, std::move(done));
+        ownerWorkspaceGit_.run(connection, payload, std::move(done), arrived);
     } else if (type == "git.discard") {
         OwnerWorkspaceGitQueue::Operation discard;
         discard.path = payload.value("path").toString();
@@ -85,9 +86,9 @@ void SessionHost::ownerGitCommand(const QString& type, const QJsonObject& payloa
             };
         };
         ownerWorkspaceGit_.run(connection, std::move(discard), payload.value("timeout_ms"),
-                               std::move(done));
+                               std::move(done), arrived);
     } else if (type == "git.branches" || type == "git.worktree.add") {
-        ownerWorktreeCommand(type, payload, std::move(done), connection);
+        ownerWorktreeCommand(type, payload, std::move(done), connection, arrived);
     } else {
         done(failure("unknown_operation", "Unknown Git operation."));
     }
@@ -111,7 +112,8 @@ QString SessionHost::ownerRepository(const QString& checkout) const {
 // The branches of a repository on this machine, and a new worktree cut from one of them, for the
 // window of the machine's owner. Phones have their own sealed commands for both (ADR 0111).
 void SessionHost::ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
-                                       CommandCallback done, const quint64 connection) {
+                                       CommandCallback done, const quint64 connection,
+                                       const std::chrono::steady_clock::time_point arrived) {
     const QString supplied = payload.value("path").toString();
     const QString checkout = QDir::isAbsolutePath(supplied) && !supplied.contains(QChar(0))
                                  ? QFileInfo(supplied).canonicalFilePath()
@@ -154,7 +156,7 @@ void SessionHost::ownerWorktreeCommand(const QString& type, const QJsonObject& p
     };
     if (!adding) {
         ownerWorkspaceGit_.run(connection, std::move(operation), payload.value("timeout_ms"),
-                               std::move(done));
+                               std::move(done), arrived);
         return;
     }
     ownerWorkspaceGit_.run(
@@ -178,7 +180,8 @@ void SessionHost::ownerWorktreeCommand(const QString& type, const QJsonObject& p
             }
             done(reply);
             emit noticeReady("workspace.git.changed", {{"path", repository}});
-        });
+        },
+        arrived);
 }
 
 } // namespace faifocode::daemon

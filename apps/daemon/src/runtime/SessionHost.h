@@ -32,6 +32,7 @@
 #include <QTimer>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -96,8 +97,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Whether a team's check still waits for git's answer (ADR 0114, open point 3).
     [[nodiscard]] bool teamChecksPending() const;
     // `connection` names the local socket the request came on; 0 is a caller without one.
-    void handleCommandDeferred(const QJsonObject& request, const QString& clientId,
-                               CommandCallback done, quint64 connection = 0);
+    // `arrived` is when it reached this machine, which can be long before it was read.
+    void handleCommandDeferred(
+        const QJsonObject& request, const QString& clientId, CommandCallback done,
+        quint64 connection = 0,
+        std::chrono::steady_clock::time_point arrived = std::chrono::steady_clock::now());
     // A local socket closed: its Git commands still waiting for a turn never run.
     void connectionClosed(quint64 connection) { ownerWorkspaceGit_.connectionClosed(connection); }
     // ADR 0116: a team command a paired phone sent, already opened and scoped by the cloud
@@ -347,11 +351,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
     [[nodiscard]] QString ownerRepository(const QString& checkout) const;
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
-                         quint64 connection);
+                         quint64 connection, std::chrono::steady_clock::time_point arrived);
     // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
     void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
     void ownerWorktreeCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
-                              quint64 connection);
+                              quint64 connection, std::chrono::steady_clock::time_point arrived);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
                                                const QString& confirmedPlan,
                                                QList<team_git::Checkout>& checkouts);

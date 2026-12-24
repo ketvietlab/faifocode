@@ -1217,6 +1217,13 @@ while the refreshes of two windows hold every slot (real Git behind a script tha
 delays reads), a connection that closes with a commit waiting, order around a change,
 a new worktree without the commit sent after its request,
 the four-command limit, the wait against the client's time, a full queue and shutdown.
+`faifocode_unread_git_commands_tests` covers commands that lie unread because the window
+reads slowly, on every system, with the real daemon, socket and Git. Through
+`DaemonClient`, a commit, a Discard and a new worktree that the window gave up on change
+nothing once the connection moves again, nor do those of an app that sends no
+`timeout_ms`; a commit held for a moment runs. A plain socket covers a request in two
+parts, many at once, a full buffer, a busy event loop, a commit sent just before reading
+resumes and a connection that closes. After each refusal a new commit succeeds.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
 tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`

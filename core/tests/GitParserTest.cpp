@@ -970,7 +970,8 @@ void GitParserTest::theListCatchesUpWhenTheStatusAfterAStageFails_data() {
     QTest::addColumn<int>("failures");
     QTest::addColumn<bool>("changeNotice");
     const QByteArray busy = "Git is busy on this machine. Refresh and try again.";
-    const QByteArray late = "Git did not answer in time. Refresh before retrying.";
+    const QByteArray late = "Git did not answer in time. The command may have run, or may "
+                            "still run. Refresh before retrying.";
     // A change notice from the machine makes the window refresh once more.
     QTest::newRow("busy once") << busy << 1 << false;
     QTest::newRow("no answer once") << late << 1 << false;
@@ -1011,7 +1012,9 @@ void GitParserTest::theListCatchesUpWhenTheStatusAfterAMachineDiscardFails_data(
     QTest::addColumn<QString>("answer");
     QTest::newRow("discarded") << QString();
     // The machine can have discarded the file all the same.
-    QTest::newRow("no answer in time") << "Git did not answer in time. Refresh before retrying.";
+    QTest::newRow("no answer in time")
+        << "Git did not answer in time. The command may have run, or may "
+           "still run. Refresh before retrying.";
 }
 
 void GitParserTest::theListCatchesUpWhenTheStatusAfterAMachineDiscardFails() {

@@ -34,6 +34,11 @@ int clientTimeout(const OwnerWorkspaceGitQueue::Operation& operation, const QJso
                                   maximumClientTimeoutMs));
 }
 
+int waitWithin(const OwnerWorkspaceGitQueue::Operation& operation, const qint64 listeningMs) {
+    return int(
+        std::clamp<qint64>(listeningMs - operation.runMs - answerMarginMs, 0, maximumWaitMs));
+}
+
 } // namespace
 
 OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, QObject* parent)
@@ -53,12 +58,11 @@ int OwnerWorkspaceGitQueue::waitMilliseconds(const QJsonObject& request) {
 
 int OwnerWorkspaceGitQueue::waitMilliseconds(const Operation& operation,
                                              const QJsonValue& timeout) {
-    const int spare = clientTimeout(operation, timeout) - operation.runMs - answerMarginMs;
-    return std::clamp(spare, 0, maximumWaitMs);
+    return waitWithin(operation, clientTimeout(operation, timeout));
 }
 
-void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& request,
-                                 Reply reply) {
+void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& request, Reply reply,
+                                 const std::chrono::steady_clock::time_point arrived) {
     Operation operation;
     operation.path = request.value("path").toString();
     operation.change = changesOwnerWorkspace(request);
@@ -67,19 +71,23 @@ void OwnerWorkspaceGitQueue::run(const quint64 connection, const QJsonObject& re
             return execute(roots, request, answerBy);
         };
     };
-    run(connection, std::move(operation), request.value("timeout_ms"), std::move(reply));
+    run(connection, std::move(operation), request.value("timeout_ms"), std::move(reply), arrived);
 }
 
 void OwnerWorkspaceGitQueue::run(const quint64 connection, Operation operation,
-                                 const QJsonValue& timeout, Reply reply) {
-    const int answerWithin = clientTimeout(operation, timeout) - answerMarginMs;
+                                 const QJsonValue& timeout, Reply reply,
+                                 const std::chrono::steady_clock::time_point arrived) {
+    const auto unread =
+        std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - arrived);
+    const qint64 listening = clientTimeout(operation, timeout) - qint64(unread.count());
+    const qint64 answerWithin = listening - answerMarginMs;
     if (answerWithin <= 0) {
         // Even with a slot free: the client reports a failure before an answer could reach it.
         reply(refusal("git_expired", "This Git command reached the machine too late, so it did "
                                      "not run. Try again."));
         return;
     }
-    const int wait = waitMilliseconds(operation, timeout);
+    const int wait = waitWithin(operation, listening);
     const quint64 id = ++nextId_;
     // One checkout can be written in more than one way, such as with a slash at the end.
     waiting_.append({id, connection, QDir::cleanPath(operation.path), operation.change,

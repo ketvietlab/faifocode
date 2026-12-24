@@ -105,6 +105,11 @@ bool replaysAfterDisconnect(const QString& type) {
 
 QString notConnectedReason() { return QStringLiteral("FaifoEngine is not connected."); }
 
+QString gitNotAnsweredReason() {
+    return QStringLiteral("Git did not answer in time. The command may have run, or may still run. "
+                          "Refresh before retrying.");
+}
+
 // An engine that finds the journal in use waits 5 seconds for it and exits. A new launch comes
 // after that, so a launch lost to an engine that was still closing is made up for.
 constexpr qint64 relaunchAfterMs = 10'000;
@@ -389,8 +394,7 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
-                     : type.startsWith(QStringLiteral("git."))
-                         ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
+                     : type.startsWith(QStringLiteral("git.")) ? gitNotAnsweredReason()
                      : type.startsWith(QStringLiteral("search."))
                          ? QStringLiteral("The machine did not answer in time. Search again.")
                      : type.startsWith(QStringLiteral("fs."))

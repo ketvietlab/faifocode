@@ -2182,7 +2182,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 }
 
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
-                                        CommandCallback done, const quint64 connection) {
+                                        CommandCallback done, const quint64 connection,
+                                        const std::chrono::steady_clock::time_point arrived) {
     const auto request = requestWithPreparationOwner(incoming, clientId);
     if (request.value("message_type") == "session.prepare" ||
         request.value("message_type") == "session.prepare.cancel") {
@@ -2196,7 +2197,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     const auto type = request.value("message_type").toString();
     if (type.startsWith("git.")) {
         if (localClient(clientId))
-            ownerGitCommand(type, request.value("payload").toObject(), std::move(done), connection);
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done), connection,
+                            arrived);
         else
             done(error("forbidden", "Git requires the machine's local socket."));
         return;

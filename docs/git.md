@@ -171,6 +171,14 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   seconds and never into the last 16 seconds of that time, which its own budget
   and the answer need. After that, or when the queue is full, the answer is
   `git_busy`. The desktop does not send a command whose time is already up.
+- **Time spent unread.** The daemon stops reading a window's requests while about 1 MiB
+  of answers waits for that window. The client's time runs from when a command reached
+  the machine, not from when it was read, for every `git.*` operation and also without
+  `timeout_ms`. While requests lie unread, the daemon checks the connection every half
+  second. A command counts from the last check that found nothing on its way, so a busy
+  daemon does not make it younger. When about 1 MiB of requests lies unread, more can
+  wait with the sender: what follows counts from before that point, until nothing has
+  arrived for half a second. Such a command can be refused early but does not run late.
 - **Time to run.** A running command is stopped a second before the client stops
   listening, or after its own 15 seconds if that is sooner, and the answer is
   `git_timeout`. The daemon looks up the checkout and its filters before each
@@ -188,8 +196,17 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   run and will not. When a connection closes, its waiting commands are dropped; those
   the same client sent on a newer connection are not. The desktop does not send
   dropped commands again. When the daemon stops, it drops all waiting commands and
-  lets the running ones finish. The outcome of a command that was running when the
-  connection closed is unknown to the client, which asks the user to check.
+  lets the running ones finish. Commands still unread when their connection closes do
+  not run either. The outcome of a command that was running when the connection closed
+  is unknown to the client, which asks the user to check.
+- **No answer in time.** A command can finish while its answer waits on a slow
+  connection. The window then says that the command may have run, or may still run.
+  Source Control reads the status again, and a commit message stays in its field.
+- **Not covered.** The daemon cannot see how long a command was on its way. When the
+  connection itself stands still, for example while a network is down or a computer
+  sleeps, a command that arrives after the window gave up on it can still run. Time
+  that the machine spends asleep is not counted either. While the daemon reads
+  requests as they come, a command counts from when the daemon notices it.
 
 - **Large answers.** Several diffs can be ready before a window on a slow link has read
   the first. The daemon keeps a finished answer back until the window has read enough,

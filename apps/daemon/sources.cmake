@@ -173,6 +173,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
     src/ipc/LocalIpcServer.h
+    src/ipc/RequestArrivals.cpp
+    src/ipc/RequestArrivals.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp

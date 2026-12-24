@@ -12,6 +12,7 @@
 #include <QStringList>
 #include <QThreadPool>
 
+#include <chrono>
 #include <functional>
 
 namespace faifocode::daemon {
@@ -62,9 +63,13 @@ class OwnerWorkspaceGitQueue final : public QObject {
 
     // `connection` is the socket the request came on, not the client's own id: a client keeps its
     // id when it reconnects, and the old socket can close after the new one is in use.
-    void run(quint64 connection, const QJsonObject& request, Reply reply);
+    // `arrived` is when the request reached this machine, however long it then lay unread: the
+    // client's time runs from there. Every deadline of the command is set from it once, here.
+    void run(quint64 connection, const QJsonObject& request, Reply reply,
+             std::chrono::steady_clock::time_point arrived = std::chrono::steady_clock::now());
     // The same for another operation; `timeout` is the request's `timeout_ms`.
-    void run(quint64 connection, Operation operation, const QJsonValue& timeout, Reply reply);
+    void run(quint64 connection, Operation operation, const QJsonValue& timeout, Reply reply,
+             std::chrono::steady_clock::time_point arrived = std::chrono::steady_clock::now());
     void connectionClosed(quint64 connection);
 
     // How long a request may wait: what its client's `timeout_ms` leaves once the command's own
