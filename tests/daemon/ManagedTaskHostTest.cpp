@@ -3,6 +3,7 @@
 #include "TaskCommands.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/BackgroundTaskSummary.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
@@ -163,6 +164,63 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(listed(), (QJsonObject{{"live_jobs", 0}}));
         QVERIFY(host.liveJobCounts().contains("owner"));
         QCOMPARE(host.liveJobCounts().value("owner"), 0);
+    }
+
+    // The registry is read once for all conversations: each still counts only the jobs it
+    // started itself, in its current generation.
+    void liveJobsAreCountedPerOwnerAndGeneration() {
+        REQUIRE_LOCAL_JOBS();
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")),
+                               directory.filePath("provider.log")));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        for (const auto* id : {"owner", "second", "idle"})
+            QVERIFY(seed(journal, cwd, id));
+        CodexAdapter adapter(directory.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QList<std::pair<QString, QString>> started;
+        for (const auto& [owner, count] : {std::pair{"owner", 2}, std::pair{"second", 1}}) {
+            for (int i = 0; i < count; ++i) {
+                auto input = process(cwd, task_commands::sleepFor(30));
+                input.insert("client_request_id", QString("request-%1").arg(i));
+                const auto reply = command(host, "session.task.start", input, owner);
+                QVERIFY2(reply.value("ok").toBool(),
+                         qPrintable(reply.value("error_message").toString()));
+                started.append({owner, reply.value("task").toObject().value("task_id").toString()});
+            }
+        }
+        const auto listed = [&] {
+            QHash<QString, int> counts;
+            for (const auto value : command(host, "session.list").value("sessions").toArray()) {
+                const auto session = value.toObject();
+                counts.insert(session.value("session_id").toString(),
+                              session.value("background_task_summary")
+                                  .toObject()
+                                  .value("live_jobs")
+                                  .toInt(-1));
+            }
+            return counts;
+        };
+        const QHash<QString, int> expected{{"owner", 2}, {"second", 1}, {"idle", 0}};
+        QCOMPARE(host.liveJobCounts(), expected);
+        QCOMPARE(listed(), expected);
+
+        const ManagedTaskBridge::LiveJobs jobs{
+            {"owner",
+             {{{"task_id", "old"}, {"owner_generation", 1}},
+              {{"task_id", "current"}, {"owner_generation", 2}}}}};
+        const auto current = ManagedTaskBridge::jobsOf(jobs, {"owner", 2, {}});
+        QCOMPARE(current.size(), 1);
+        QCOMPARE(current.first().value("task_id").toString(), QStringLiteral("current"));
+        QVERIFY(ManagedTaskBridge::jobsOf(jobs, {"second", 2, {}}).isEmpty());
+
+        for (const auto& [owner, id] : std::as_const(started))
+            QVERIFY(
+                command(host, "session.task.stop", {{"task_id", id}}, owner).value("ok").toBool());
+        const QHash<QString, int> ended{{"owner", 0}, {"second", 0}, {"idle", 0}};
+        QTRY_COMPARE_WITH_TIMEOUT(host.liveJobCounts(), ended, 10000);
     }
 
     void ownerReceivesReadyCompletionsInOneTurnDuringFrequentEvents() {
