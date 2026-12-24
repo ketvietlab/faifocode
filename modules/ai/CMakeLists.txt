@@ -37,6 +37,8 @@ add_library(faifocode_ai STATIC
     src/agent/DaemonAgentNotes.h
     src/agent/DaemonTranscriptNotices.cpp
     src/agent/DaemonTranscriptNotices.h
+    src/agent/ApprovalDetails.cpp
+    src/agent/ApprovalDetails.h
     src/agent/DaemonTranscriptProjection.cpp
     src/agent/DaemonTranscriptProjection.h
     src/agent/TeamTranscriptBlocks.cpp

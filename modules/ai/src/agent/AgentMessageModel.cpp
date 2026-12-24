@@ -63,6 +63,7 @@ AgentMessageModel::AgentMessageModel(QObject* parent) : QAbstractListModel(paren
                              "questionData",
                              "questionAnswerData",
                              "decisionData",
+                             "approvalData",
                              "teamBlockData",
                              "messageKey",
                              "category",
@@ -412,6 +413,8 @@ QVariantMap AgentMessageModel::normalized(QVariantMap item) {
     item.insert("questionAnswerData", item.value("questionAnswers", QVariantMap{}).toMap());
     if (!item.contains("decisionData"))
         item.insert("decisionData", QVariantMap{});
+    if (!item.contains("approvalData"))
+        item.insert("approvalData", QVariantMap{});
     item.insert("teamBlockData", item.value("teamBlock", QVariantMap{}).toMap());
     QString detailsData;
     const QString detailsRef = retainPayload(item.value("details", QVariantMap{}),

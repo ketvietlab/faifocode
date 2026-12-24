@@ -11,3 +11,6 @@ a2ede2b90f28f29225d6496ca0e014e9ec986e21:tests/daemon/SnapshotKeysTest.cpp:gener
 
 # The Git blob ID of the text "hello" and a newline.
 4b73ef08d1cc3cf465ebf570e534d7796557e64c:core/tests/CodeIntelTest.cpp:sourcegraph-access-token:220
+
+# A made-up header value in the test that such values are left out of an approval question.
+e1ebfee781cd4a48dcb560545e5c5d10b7a6125d:tests/daemon/ApprovalQuestionTest.cpp:curl-auth-header:224

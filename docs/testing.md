@@ -1750,6 +1750,14 @@ surface at 125% zoom, with the product sidebar hidden as in the embedded workspa
 `FAIFOCODE_BACKGROUND_CAPTURE_DIR` saves their Qt Quick offscreen captures. These
 checks consume no provider quota and do not verify actual executor cleanup.
 
+### Approval questions
+
+`faifocode_approval_question_tests` runs the daemon with a fake provider: what each kind of question
+shows, what the journal, the relay and phones get of it, and which clients may read the exact copy.
+`faifocode_approval_card_tests` opens the cards of This Mac and of a remote machine on the same
+questions; `FAIFOCODE_APPROVAL_CAPTURE` names a folder for their light and dark captures. Neither
+uses a provider.
+
 ### Claude background tasks
 
 The shared MCP/provider surface has a narrow offline Qt target:

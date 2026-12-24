@@ -36,12 +36,18 @@ class ApprovalBroker final : public QObject {
     [[nodiscard]] QString request(const QString& sessionId, qint64 generation,
                                   const QJsonValue& providerRequestId, const QString& kind,
                                   const QJsonObject& details, int timeoutMs = 0,
-                                  bool managedTask = false);
+                                  bool managedTask = false, const QJsonObject& localDetails = {});
     [[nodiscard]] ApprovalResolution resolve(const QString& approvalId, const QString& sessionId,
                                              qint64 generation, const QString& expectedKind,
                                              const QJsonObject& resolution);
+    // Local clients (this machine and SSH) read the exact question; every other reader, and any
+    // caller that does not say, gets the copy that may leave this machine (ApprovalQuestion.h).
+    enum class Audience { Outgoing, Local };
     [[nodiscard]] QJsonObject pendingPage(const QString& sessionId, qint64 generation,
-                                          const QString& afterId = {}) const;
+                                          const QString& afterId = {},
+                                          Audience audience = Audience::Outgoing) const;
+    // The exact question of a request still waiting; empty when there is none.
+    [[nodiscard]] QJsonObject localDetails(const QString& approvalId) const;
     void cancelPending(const QString& sessionId, qint64 generation,
                        bool includeManagedTasks = true);
     void cancelRequest(const QString& approvalId);
@@ -75,6 +81,8 @@ class ApprovalBroker final : public QObject {
         QJsonObject details;
         int revision{1};
         bool managedTask{false};
+        // Never in a signal, the journal or a log: it can hold secrets.
+        QJsonObject localDetails;
     };
 
     void expireRequests();

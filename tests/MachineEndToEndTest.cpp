@@ -408,7 +408,7 @@ class MachineEndToEndTest final : public QObject {
         const QString created = view->openSessionId();
 
         // The approval card answers through the machine's backend; the transcript updates.
-        QPushButton* approve = nullptr;
+        QAbstractButton* approve = nullptr;
         // On a timeout: the live events of the new conversation and what the view shows.
         const auto approvalState = [&] {
             QStringList seen;
@@ -419,7 +419,7 @@ class MachineEndToEndTest final : public QObject {
             return "events=" + seen.join(',') + " transcript=" + transcriptRows(*view).join('|') +
                    " cards=" + (cards && cards->isVisibleTo(view) ? "shown" : "hidden");
         };
-        QTRY_VERIFY2_WITH_TIMEOUT((approve = view->findChild<QPushButton*>("machineApprove")) !=
+        QTRY_VERIFY2_WITH_TIMEOUT((approve = view->findChild<QAbstractButton*>("machineApprove")) !=
                                           nullptr &&
                                       approve->isVisibleTo(view) && approve->isEnabled(),
                                   qPrintable(approvalState()), patience);
@@ -429,8 +429,8 @@ class MachineEndToEndTest final : public QObject {
         screenshot(&window, "ssh-window");
         screenshotPicker(bar, "ssh-picker");
         QTRY_VERIFY_WITH_TIMEOUT(
-            view->findChild<QPushButton*>("machineApprove") == nullptr ||
-                !view->findChild<QPushButton*>("machineApprove")->isVisibleTo(view),
+            view->findChild<QAbstractButton*>("machineApprove") == nullptr ||
+                !view->findChild<QAbstractButton*>("machineApprove")->isVisibleTo(view),
             patience);
         QCOMPARE(view->openSessionId(), created);
 
@@ -1910,16 +1910,16 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE(view->openSessionId(), QStringLiteral("opaque-session"));
         QTRY_VERIFY_WITH_TIMEOUT(transcriptRows(*view).join('\n').contains("relay history prompt"),
                                  patience);
-        QPushButton* approve = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((approve = view->findChild<QPushButton*>("machineApprove")) !=
+        QAbstractButton* approve = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((approve = view->findChild<QAbstractButton*>("machineApprove")) !=
                                          nullptr &&
                                      approve->isVisibleTo(view) && approve->isEnabled(),
                                  patience);
         approve->click();
         QTRY_VERIFY_WITH_TIMEOUT(approved, patience);
         QTRY_VERIFY_WITH_TIMEOUT(
-            view->findChild<QPushButton*>("machineApprove") == nullptr ||
-                !view->findChild<QPushButton*>("machineApprove")->isVisibleTo(view),
+            view->findChild<QAbstractButton*>("machineApprove") == nullptr ||
+                !view->findChild<QAbstractButton*>("machineApprove")->isVisibleTo(view),
             patience);
         // A turn: the host's events reach the transcript through the Relay's event poll.
         auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");

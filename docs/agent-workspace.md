@@ -124,7 +124,9 @@ transcript windows carry `event_type` and the data as `payload`.
 - **Approvals and questions.** Cards answer through the conversation's machine;
   an answer that fails marks the card expired. A question card answers every
   question of the request at once (single or multiple options, a custom or
-  secret answer), as the daemon refuses a partial answer.
+  secret answer), as the daemon refuses a partial answer. An approval card shows
+  what This Mac's card shows (below), from the same `ApprovalDetails`. The cards
+  take at most half of the view and scroll, with the buttons at the end.
 - **Following a conversation.** Deselecting a conversation, switching machines
   or closing the view calls `MachineBackend::conversationClosed()`. After a
   reconnect the listing says whether its turn still runs. A conversation outside
@@ -437,9 +439,14 @@ current-window value.
   `cursor/ask_question` requests are blocking: FaifoCode presents a structured
   Question card and returns the selected option ids, never acknowledging the
   request as skipped. Tool/file approvals use the mock's Approval card:
-  "Approval needed · <tool>" (Command, File change, `server.tool`, Claude or
-  Cursor tool), the reason, and the whole command in a code block, with Allow
-  once and Deny. A settled approval is one note: Approved, Denied or Approval
+  "Approval needed · <tool>" (Background task, Command, File change,
+  `server.tool`, Claude or Cursor tool), the reason, the directory, the whole
+  command in a code block and the environment variables a background task sets or
+  removes, with Allow once and Deny. Below the command the card counts its lines
+  and characters and names long runs of blank lines or spaces. Characters that
+  would be invisible are written as `\u{...}`. When the daemon is too old to say
+  whether the command is complete, the card says that it may not be
+  ([decision](decisions/2026-12-24-approval-question-copies.md)). A settled approval is one note: Approved, Denied or Approval
   expired, then the tool and command. `approval.resolved` records
   `answers.decision`, so a restored transcript and other clients show how it
   ended; older journals read "Approval closed". Question and
