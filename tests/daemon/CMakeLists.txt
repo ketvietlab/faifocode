@@ -653,6 +653,16 @@ qt_add_executable(faifocode_control_crypto_parity_tests ControlCryptoParityTest.
 faifocode_enable_warnings(faifocode_control_crypto_parity_tests)
 target_link_libraries(faifocode_control_crypto_parity_tests PRIVATE Qt6::Test faifocode_control_crypto)
 add_test(NAME faifocode_control_crypto_parity_tests COMMAND faifocode_control_crypto_parity_tests)
+# Reads the vectors that every client of the sealed worktree catalogue shares, and writes them.
+qt_add_executable(faifocode_worktree_catalog_fixture_tests WorktreeCatalogFixtureTest.cpp
+    WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
+faifocode_enable_warnings(faifocode_worktree_catalog_fixture_tests)
+target_compile_definitions(faifocode_worktree_catalog_fixture_tests PRIVATE
+    FAIFOCODE_WORKTREE_CATALOG_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/worktree-catalog/v1.json")
+target_link_libraries(faifocode_worktree_catalog_fixture_tests PRIVATE
+    Qt6::Test faifocode_control_crypto)
+add_test(NAME faifocode_worktree_catalog_fixture_tests
+    COMMAND faifocode_worktree_catalog_fixture_tests)
 include(credential-store/NativeTests.cmake)
 faifocode_add_daemon_test(faifocode_daemon_path_id_cache_tests PathIdCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_revision_cache_tests WorktreeRevisionCacheTest.cpp)

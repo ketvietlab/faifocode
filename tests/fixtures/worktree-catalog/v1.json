@@ -1,0 +1,599 @@
+{
+    "checks": {
+        "worktrees": [
+            "sender",
+            "key",
+            "signature",
+            "contentIds"
+        ],
+        "wrappedKeys": [
+            "catalog",
+            "generation",
+            "sender",
+            "recipient",
+            "signature"
+        ]
+    },
+    "description": "Public test vectors of the sealed worktree names. Every key here is published for tests and must never be used for anything else. A private key is the SHA-256 of the UTF-8 text of its seed: a raw Ed25519 seed for signing, a raw X25519 private key for agreement, an AES-256 key for a catalogue. The reader is `device`. It first takes `wrappedKeys` in order, then opens `worktrees`. `failedCheck` is the first check that fails when checks run in the order of `checks`; an app may use another order as long as it rejects.",
+    "device": {
+        "agreementKeySeed": "faifocode public test key v1/device_00000000-0000-4000-8000-000000000004/agreement",
+        "agreementPublicKey": "9Vqj3YfUNiS1I-xdARjf81Now8rbZXBFvsi70DXJ2ho",
+        "id": "device_00000000-0000-4000-8000-000000000004",
+        "keyVersion": 2,
+        "signingKeySeed": "faifocode public test key v1/device_00000000-0000-4000-8000-000000000004/signing",
+        "signingPublicKey": "e-YY0nYPkb2C0cUmrtK-FXsWM0OPHjYNwHJC1FzAwSU"
+    },
+    "machines": [
+        {
+            "agreementKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000002/agreement",
+            "agreementPublicKey": "AeKMxmd6u8u3xoct-da2Gvk93bKRxPvvkWbWPdiVmRo",
+            "catalogGeneration": 1800000000,
+            "catalogKeyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+            "catalogKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000002/catalog/1800000000",
+            "id": "machine_00000000-0000-4000-8000-000000000002",
+            "keyVersion": 3,
+            "signingKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000002/signing",
+            "signingPublicKey": "lag9OQl1ZhZ6BxQhxsAV1rov7FU15V4sah9sAYHGjuY"
+        },
+        {
+            "agreementKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000003/agreement",
+            "agreementPublicKey": "bdD76PQuqmOx-ZTLmqBIt9wRA30tw_OF4WVQ3a7HAUA",
+            "catalogGeneration": 1800000000,
+            "catalogKeyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000003:1800000000:1",
+            "catalogKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000003/catalog/1800000000",
+            "id": "machine_00000000-0000-4000-8000-000000000003",
+            "keyVersion": 1,
+            "signingKeySeed": "faifocode public test key v1/machine_00000000-0000-4000-8000-000000000003/signing",
+            "signingPublicKey": "XgK8r_-OE1h22pPadYDOx1ROoC-aDRGzm3EkTwOfW98"
+        }
+    ],
+    "version": 1,
+    "workspaceId": "workspace_00000000-0000-4000-8000-000000000001",
+    "worktrees": [
+        {
+            "associatedData": "[\"ketplus\",2,\"worktree-metadata\",\"workspace_00000000-0000-4000-8000-000000000001\",\"machine_00000000-0000-4000-8000-000000000002\",\"repository_plain\",\"worktree_plain\",\"worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1\",1,\"machine_00000000-0000-4000-8000-000000000002\",3]",
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "7AJNzinyucoNHjvGulLFlv49HJdEjuEsipGt2RAfCa-ajXFGyP8Bk27ZceuXk-vyqxKOnR8NKFvXDjBsmmHmbjId5I6rLCNsabKojy6uEEnIsha0o83LA2z4jGmceB0dnyb0pXWbuQC1nvZ4nmTHcaWdl95CIoROici-Hgdt5KWsQ7Q",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "lI_zsrq1JXzJpli0",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "hS9pfNDnfD7FTI0G3JW4imV-f6lncjQS3dr5M_oiLPuSHQ3KyZ6NcwWUlyrNKpVAZ0UKhJf5SeaIqSIzEW0EDw",
+                    "tag": "u1lbiNR6qqI2FS17TXTg0w",
+                    "version": 1
+                }
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "plain",
+            "names": {
+                "repositoryId": "repository_plain",
+                "repositoryLabel": "sample-app",
+                "worktreeId": "worktree_plain",
+                "worktreeLabel": "sample-app-login"
+            },
+            "reason": "Plain names.",
+            "repositoryId": "repository_plain",
+            "worktreeId": "worktree_plain"
+        },
+        {
+            "associatedData": "[\"ketplus\",2,\"worktree-metadata\",\"workspace_00000000-0000-4000-8000-000000000001\",\"machine_00000000-0000-4000-8000-000000000002\",\"repository_vietnamese\",\"worktree_vietnamese\",\"worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1\",1,\"machine_00000000-0000-4000-8000-000000000002\",3]",
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "2rgg2P1X-l9lPf1etbeoLpb3U6zKEJ-Zb93qG1jVTzhQYTr2l6Bi7rteuGWpU2XMaTk7aI_wTiJ5O7GmU8oKM_vm8JFDNczq4mEPin4ANm4NI2qtTxwvbck8pOw5DpjGQ4QyK5FoIP2fIxcaHQOyqwMPlgd5kb2mcrg4CPGc1qgDDze3ltHDvZM8YxZD05Mmh4vh70A1a6vfcLCslK4",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "z-VnvXyEXpcMJ2hs",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "uz630hgdzGcN0ZEPvayqZtINMslWg_braWFWUsLOWivRbw76DlHX4QFvOY-sMiGWye_wAcoJQo2rOJoUw7ecDg",
+                    "tag": "q3z6CFt2LPanhQtst0J5xw",
+                    "version": 1
+                }
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "vietnamese",
+            "names": {
+                "repositoryId": "repository_vietnamese",
+                "repositoryLabel": "Ứng dụng mẫu",
+                "worktreeId": "worktree_vietnamese",
+                "worktreeLabel": "Sửa lỗi đăng nhập"
+            },
+            "reason": "Names outside ASCII.",
+            "repositoryId": "repository_vietnamese",
+            "worktreeId": "worktree_vietnamese"
+        },
+        {
+            "associatedData": "[\"ketplus\",2,\"worktree-metadata\",\"workspace_00000000-0000-4000-8000-000000000001\",\"machine_00000000-0000-4000-8000-000000000002\",\"repository_json_escapes\",\"worktree_json_escapes\",\"worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1\",1,\"machine_00000000-0000-4000-8000-000000000002\",3]",
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "QzI58gN0MBPblwJEzyIlvYR7VO3gRDzrdbf8g2JSzs60JrWscQNIbrKL1rOQu0FAaLYC6qX3w2Bw_t-_JcGQI_8uOb-XY_uXAkJqkQaowbHAVGGGrtaZG7IYFnFv2hd-bjjwzSGCnTNrUmzJcn3dDQvM8Pu2Wp5eUSVPXjAJECPv-D1oPb9m28HcYZhqb3gMYXMvz9tf91vN",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "xwGQQijMHCReJ86L",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "9B3SHGk6ZXW5RF0kfwVXIKv225qYMmP2ArURm1aGfswaH0s09fYR653EfHKowedEppHseqYHTdHEFdGrmD_DBQ",
+                    "tag": "uKaauqhwcZnAoW_NQfVPQA",
+                    "version": 1
+                }
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "json_escapes",
+            "names": {
+                "repositoryId": "repository_json_escapes",
+                "repositoryLabel": "a \"quoted\" name",
+                "worktreeId": "worktree_json_escapes",
+                "worktreeLabel": "back\\slash/tab\t"
+            },
+            "reason": "Names that JSON escapes.",
+            "repositoryId": "repository_json_escapes",
+            "worktreeId": "worktree_json_escapes"
+        },
+        {
+            "associatedData": "[\"ketplus\",2,\"worktree-metadata\",\"workspace_00000000-0000-4000-8000-000000000001\",\"machine_00000000-0000-4000-8000-000000000002\",\"repository_long\",\"worktree_long\",\"worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1\",1,\"machine_00000000-0000-4000-8000-000000000002\",3]",
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "UTTRW7C7C_foHGJUlg_RSmZOkt2o22DFvUH-SXwjPFmuFdd3-OFlQhfzuWzdzOiQldrLRJEbK7fUFTb-xqkAoUqzbR1wR1yrj_G2nmbtVhYHtYxFUE7OdLkJGJ3ZCnlEFTjT8rlcDEjePvJ71q4JCT2KB4Zc9griGNPT2pgsdV4_hp4Tfts0uDgWzae6aVwIEQaHyTwJZSb1JdTXpVHviysk5iJnDjenjB-AV3QZgXoKREPj121V304I6kgXL9-Q2YZJaVFO_jcyMFJMKFd4BBXqnYDSXJpPXc_nMBKZzQQxrQMs6Jsfp3Fn0FdFEutY4BeMv2nsfe33fC8q43zfC-7FPIJXiH7dKsgyjL35SOPTnw10Bw_YgZGGT5VMjgcKeAuEW77ID_93GdVjeMcaNQINyL2SlH61UcRgcxZyFu3Ni49qjZTj0-z05gFcRO-0miODm9W2P8oc00Y1X6pqS9ywaXVgO6-RQxidOm2u4YKUIOzHyp5ZmEvXf0-cHgcZ_YSCV_zeHaHzL8hRnjNAuRGXqaptF-cpnlDO9yW2Wy5MN_IMiP2JS_zX7Arv8n4ZMP8NQV-SYjJ8swK-Jnt5rL8puoO0_vTQc_P6bA6DS7PUqS27R_EiqVYgqtd8jqi5AgcG1f41sC-UQWgyc6YShdBXh7hl4s8Utti8opoGPWOuYO5EOGWRsJXhYpNScmh-V_vB3-lreRo8zTOPMIPXHUWUpz068q_Wy-fOuQ4NUiBJncBpBEkvUz2XyCvOW41AA_z0tbY_NmgL29ritDduWazbzJ9MIJFUBN5z22E5fnOrgIRIxzCwUmBxXZKH8wBg5s7MquYEv4XutQqde9lIUb5uO5xCeFBG5lRA4O9e-n-V9JFqAB69_LxhlM5nRyq8tanuIjNqguiJ__nAYYAaO4c90OmxrvFivoNd2kaXYM3Rw4HRywliEMpVbeQQOZOAna-BAXWNPa8e01LZ6NbMqonSdgMbO3kqS2ljsKPkCdLj4vIl7xjnTcm1ZGvbg043ReNLn4I4nIgTvJln9TWCgEe-ZpyodShtRWZMkhspcuzorYpkw79KaVMc-do98mysO96sgPy-aAwU9JpRrRd2sa2aPYTH_fyOV9U8cLgIuUcVjWdgtWYlbpcNe1xx9saqF6xRC2BCNKm_BxTA1Zx-N-cnuyfchSNUBZa0r6QAko54L2X3zLeVRHnTg1C168ZrVDjvNM-D-Oro7S4stNICbHQ-WAq2aAkuEjYQz_qsWwHxgyIGIUqFy7U5fFUa24fP9yGVyYzcqhvVJh2LSafSyfEUxrFVTk2koa6vqc945_fhHspWO-oO3lKp6sS7vPspTpfu5iiRh360ZdoDd1yJ8ZwrANTKu69XDSjR9xFDW-DPiQt1qphPyfTND3RaIFSMsnGPNqmZCgUgj88lySebW8nMJB9E-YQHz-c3bP0hmGzEnABvDiYYM6u6S8S5H8M-DSccXlmDWuw5-9BeETAL1INN",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "mOe3nApolpnVv6jC",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "UbrzAG1inqL7BU1eXtyyHAzXTr1GEYibqzTqLd4VX9QQx7vPZgG0WaV0EAUK_jaFh_fKoxe9nrflmK2xVwM8Dw",
+                    "tag": "K1hg2KhlCeGIbIXWoZsw4w",
+                    "version": 1
+                }
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "long",
+            "names": {
+                "repositoryId": "repository_long",
+                "repositoryLabel": "ệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệệ",
+                "worktreeId": "worktree_long",
+                "worktreeLabel": "a😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+            },
+            "reason": "Longer names are cut to at most 512 bytes of UTF-8, never inside a character.",
+            "repositoryId": "repository_long",
+            "worktreeId": "worktree_long"
+        },
+        {
+            "associatedData": "[\"ketplus\",2,\"worktree-metadata\",\"workspace_00000000-0000-4000-8000-000000000001\",\"machine_00000000-0000-4000-8000-000000000003\",\"repository_sample\",\"worktree_sample\",\"worktree-catalog:machine_00000000-0000-4000-8000-000000000003:1800000000:1\",1,\"machine_00000000-0000-4000-8000-000000000003\",1]",
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "40-YtNUol33t-0v9y3dMDfCc30RkZvnefutxASHsX-cnR_5vWPgXzaRWgQFbQ6iDIzJcY2AixQr4Q0M8IDh0re44HZJXF4JmfGdhWb0xNoV0LCTJFxxs54Tyo1KpV5FXRAydlrgjqoM7Rdfs9uOk8SmLOyEF13855OFiS4x8yzqbm9P9ZQ",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000003:1800000000:1",
+                    "nonce": "A-zLhi1N1Q9MZQtj",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000003",
+                    "senderKeyVersion": 1,
+                    "signature": "ccYJNm9PYHQ3rbH-LhcHlRHlhfchHjHlhpxwHZNjzETykn-a4f7z3Rna-aL0rL7IGk0kRGCi-Z4eCH3jpsLaCg",
+                    "tag": "MT3Xxgn4MSJ3tmbciipiWA",
+                    "version": 1
+                }
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000003",
+            "name": "other_machine",
+            "names": {
+                "repositoryId": "repository_sample",
+                "repositoryLabel": "sample-app",
+                "worktreeId": "worktree_sample",
+                "worktreeLabel": "sample-app-login"
+            },
+            "reason": "A worktree of the second machine, sealed with that machine's key.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "5DqXFCQFkq1nh_8H55WNxQ3dgZgcvMe75jYNiDmd4c-KbQtBg-pODvsgzdX0mitEkE739-QqYQ8imqNhGd9_YdNunF9stLUm07at6Yyk2iiOpgaSKiK3y-k2UOyabmMsaF9n2BReUSyCq5YDjTcazXgEWK7Y-rmg9Sv7qkUNYuL9xI1loA",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "zHMwBbO74VFI6QdM",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "Zz-d8wVIWJlE5mpv_1hxZGmLs3i5Zg8HzYYrtTUt1s5FWpXW_SoHwXdqkfsDbcYQM42js5gThg7RclJ4QwJbBQ",
+                    "tag": "_i3-99W0i8q14JCUO80V3A",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "moved_to_other_worktree",
+            "reason": "A genuine envelope of worktree_sample, shown for another worktree.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_other"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "s1L5C0iKRjM6-hdrluhnmiDJf6uUvpy5rsrk4x07E4oan2Ex9HBRYqr_cd9Cb9SYMnDHKt16Y4s90JjOc7fLC0noLjGWjijyC9ACG5Ku5q5ksgpJB8nhhlyGpvQDrK79KQ0vUE2ztUi0OH_dhhLdHx6knHxRf7koBNPNleJKTp6wKZOUwQ",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "b3wVOClvYUqybAkV",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "ivQgGDyFITLmJQwT-9YFoZ5hiSy9kkfY7nSpR29rPDSqrGbL3ZR2p-ZzWxKd2Tc3fZRZ-LEJwmQhf3z4XBlwDg",
+                    "tag": "fMo7xRyoUxcZbYH_hX4CKg",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "moved_to_other_repository",
+            "reason": "A genuine envelope of repository_sample, shown for another repository.",
+            "repositoryId": "repository_other",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "y3VXfZiH_pnmDUZWN0nrU7_Vyb1yFOP12Z-t_9iAyQVPuSQI9-NfUXSi7a-2HedDn9wwEGGmp7ilr09dALa_O4o-F1t2t3KmGuqHtj5h8OKDxBYKmUFjnX_2GGbva65DJXuDAjXG36D2ez0ZWCleDOzizINuA3Nf4YmUGDOkBjB2Am256Q",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "PtbtmvGq14VHJh_4",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "323tkbN7aXAe6zkFo05lMKUJ-MiRthVoIjKYT4wiApuw0ndQX5JHTFTP2SgcI8KDFzfFkykdyS-egJMT9u3XDQ",
+                    "tag": "Z-40V69sydD5UnVwzGNYjQ",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "sender",
+            "machineId": "machine_00000000-0000-4000-8000-000000000003",
+            "name": "moved_to_other_machine",
+            "reason": "A genuine envelope of the first machine, shown for the second.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "7jq2g-PIHG621nHYGwDYdAIsmXUOlykpM8JkATbvNsYCGpyr7vIF_ZgFQ6k68u17SazLY_s_33eSOLt1LQvLCP7qj3sUY1hDabNeCb0CXewNLGidu1fKDqy1aT82PazpD-MxWNj53GyaiIl0YxGa0t80rxodDv4zOUKXWHhehw7hJwUWKg",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000003:1800000000:1",
+                    "nonce": "AcXrA_qYhxiur_Ng",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000003",
+                    "senderKeyVersion": 1,
+                    "signature": "mQ80j4hIwCXe65JHbl0Sh4HwOqhB-8LzW2H5Ca6jNT_B1PGFqZLWIKYK9vm_oXNg_Iporj4HKq3Ao0OE4wzNBw",
+                    "tag": "ffubY9sxTrP9gN09u_i5Tw",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000003",
+            "name": "relabelled_for_other_machine",
+            "reason": "As above, with the sender and the key id rewritten to the second machine's.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "DkPYeeJ2gegdPh6gv8SQ-BIU1S5423RZzoUbzqIAtajRvNMYpurTXKVR_9259F1jxBef-e1xNWgXF_t25j_3hOJbq73VyhUhyBOHDOE_6z2Fm9DupQjZarw_g_-WXLeVzbw4qE31S0UHa0VewcLtUWf1wP2wC4vUFBUo-JTYSIzVaJvhRw",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000001:1",
+                    "nonce": "h5XYf5g3OOiuStDi",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "Mq5LoQyQsiaTLhzIOGU9cE4RZOVF4vX1xm24uRx5k_Ef39aNIx9yhCmePJ_RiZut5GBMsCWQ7T8Ncqq9i4kpBQ",
+                    "tag": "99px2IoBgh4YsPsXrxCMlQ",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "key",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "unknown_key",
+            "reason": "Genuine, but sealed with a key this device was not given.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "A5xTtjenruj2SmF6FhSDps4w3EtVsgGKpUkMuRUxdHkkw1nLQBR6kCkd1mpKa8INVnbsFGHE8S0l2miYHLjG5v8UGrPvT4arA80e_TNBP_hyN4diXU5T9W1hmhxlyLo4l8W7KR9G80xgqdZjBOLEFpkqAnOf8cHM9A6SIY6MgDp_TTOhbg",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "5LG15FrVMiTflo2I",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "cKhlax4iaifWZsZZseFldnFwNlQXM7610T2Ay9UK3zf22lbFbQPLFQEjHXIEcX_yOOm4APZKL7oKGgKwitywBg",
+                    "tag": "FDfmRXYINljcHText7-9Sg",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "ciphertext_changed",
+            "reason": "One byte of the ciphertext was changed.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "4cdrXz-UnwFAcLjLZYEAQUhG2SBRPiALFomjQjz5__kieMvffUR-2BSdf1EPyGVJapEYSeYf47CSTZ8WsLBFUD-lqJ_4vOV8hzXZPIZkRLQ-PiIHyCe5MgC5BfMNGUqQ8e-__bLQABhwpVMtL0kJzRfbLmXkQeMDP6x9hgp1IBZWOmRIHQ",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "d1othc9nG5kcGwK1",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "zUQ5yEabRhJtlHaktQshNimDqyEU6-4UkC86FrEzsYhyJtl8ZCHOmOGw4fBwfeft89OOWzst0jnyc8l4_9gJAQ",
+                    "tag": "Yrk94X7tOXtTdodHrkGW1Q",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "signed_by_other_machine",
+            "reason": "Sealed with this machine's key and naming it, but another machine signed it.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        },
+        {
+            "encryptedMetadata": {
+                "content": {
+                    "algorithm": "A256GCM",
+                    "ciphertext": "n7B50jepNmNy-oE8mZ-ni_ubvpui8ePxnpLSVywls1Gd29oOg1UmYE32FFlL09AHanJdEMAYmTs7cKlltnB8COBkwxD2lk5alE5XT0Ss2Qqen_X3-4-xYTkDjaOFUXpALj3tGQyd26QXK-Jl3g0GgEsih0PTFsxp137hEDh-0YA",
+                    "keyEpoch": 1,
+                    "keyId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002:1800000000:1",
+                    "nonce": "p3jf_qfXmwhu1aZB",
+                    "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                    "senderKeyVersion": 3,
+                    "signature": "GsF6Ed0pmou_aWsNXyP4a3zG1dQWhIVbwaDsEde5Duc6o7f1gNI8FkWVsk-bv6FMTqvjayzfuL0cItJnF5kEAQ",
+                    "tag": "NAgtR5OKTONqur4fUJhJ7g",
+                    "version": 1
+                }
+            },
+            "expected": "reject",
+            "failedCheck": "contentIds",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "content_ids_differ",
+            "reason": "Signed and readable, but the content names another worktree.",
+            "repositoryId": "repository_sample",
+            "worktreeId": "worktree_sample"
+        }
+    ],
+    "wrappedKeys": [
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "kIR52-UERb4oNmA8Nokyh9mVi9a0j7vXTgMMG26QK3o",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "DXJ55Td9gjceXl3-Odkn7ZGM9jUDvnfeA1fuYGo9TzQ",
+                "keyEpoch": 1,
+                "nonce": "FwbEHV6djsIOKCFy",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "a6C3sXUojlaaqIt1jZylF1dXy5nYK-QlL5sbDqlkG7JLE6ITOeROoORCvsJ-3LIClOlh_5xqnk5az4YK20BkCw",
+                "tag": "hYIROt2_mYBSX_fHBXJYag",
+                "version": 1
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "own_key",
+            "reason": "Signed by the machine and wrapped for this device."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "aw9RTrWVdbmTSeZu85hBucOUZJt0lQPrEx1eEcHhBYw",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "abkF432OqRm4YgaEpZUv0ffePN6CAtx03-HlxAoM1XM",
+                "keyEpoch": 1,
+                "nonce": "qQ9LKe1Bj0ZAYEd3",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000003",
+                "senderKeyVersion": 1,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000003",
+                "signature": "RtYROIWwIV8dzJc_SIDYUcVIgydxt_AOVpP94Z4SrmoZydPv-L6APeobkv0eDkdsHVNafODi4gy2G274jJC3BA",
+                "tag": "XZwliln8APnD2AqolAaVFQ",
+                "version": 1
+            },
+            "expected": "accept",
+            "machineId": "machine_00000000-0000-4000-8000-000000000003",
+            "name": "other_machine_key",
+            "reason": "A second machine of the account has a key of its own."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "Q0bP-akGuysBOe6maM9ao1n4YVozD3-dul0tlXhK7fk",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "o5W5SYt2guJZcVmXMbq69Ujdx9zL4VfyrkbWHv5OPA8",
+                "keyEpoch": 1,
+                "nonce": "aiPz70uMw-_3p4F9",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000005",
+                "recipientKeyVersion": 1,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "UQ60prLFu5M2FJLc6E-OXTTU_ykSaZF8alAyPQby8NinsfXf_8vfUc1IpdRssCGxpsGVgr4J1utIQ75hq13vDQ",
+                "tag": "LuaotUVY4dig_OQlkz3uuw",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "recipient",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "for_other_device",
+            "reason": "Wrapped for another paired device."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "Kbkcqqx4PwosT0Hu27sM8zGpcWJ8m-7HwfKlxtKiWq4",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "v_Vt2l4-cJACMf4UyJQnZu-kgQTHDQwsCOu_iPhnfFY",
+                "keyEpoch": 1,
+                "nonce": "qsqJVBIPwyoBh7Qe",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "AsqGG-jqp6brnnZF_Wd3PKNdrp0JFj1QE_lNUtnOupo2WSEHX6nzYawcqZ3mzDrYjykqIbicsR9f1eCBUWiLDA",
+                "tag": "J2r0HimkKVdG_89MSl9UOA",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "readdressed",
+            "reason": "Wrapped for another device, then the recipient was rewritten."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "i5-zoNrBxrxlk9AEItpDpBzlRTGGJ6e1avOJkboUdTA",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "5JWdz1IGc6bD44Rka6oPT4lXljECYiUEpd5dnIRltEg",
+                "keyEpoch": 1,
+                "nonce": "SCtemSxX_JotaW3-",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 1,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "JMUP6V_pY3Oz85EZ596frYV5TcF1Ad9BdvSRHD4mD5XkkkIHIrXqncG5v9XWxDlDKQM5jmyBCAtYyufSRDF-Bg",
+                "tag": "k1jwe7y3Ih7nyhWwEnmIdQ",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "recipient",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "other_recipient_key_version",
+            "reason": "Wrapped for an earlier key version of this device."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "ZhEAtg2IpIn0ejF1TKcWlu9blxjyEuhilL4DwaFsysw",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "n8hQCacMNA5s7U58aUMlA-jeKEK_2whaJKDX67fCo0g",
+                "keyEpoch": 1,
+                "nonce": "dTxmc9fWJcUh3v34",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "O6bPnGrrKpBt4lpBpHveiB4P-fDZLCWRyEbwevHxocoRYSyA5q7OvzS3t-3_wG5Y6x5WKDBu9iyLAlmAanNTDQ",
+                "tag": "jyNV53iyml8jqvbHSFLJ5Q",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "signed_by_other_machine",
+            "reason": "Names this machine, but another machine signed it."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "4LLd9W5INrv8_Jz6Y0i0IpRV5oQEbp7r6OAMUsbTsjM",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "nYzS6nnKsIrirz2fApvzUpS9_AxjxWe0OumByrK7nRM",
+                "keyEpoch": 1,
+                "nonce": "MepIK2ZxrzmH2-nl",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000003",
+                "signature": "yV74Lsa36Imoe3T7m66GDgrE5lF6gE61k8uSjzui7k5sMu5kZAqfRwWjK4Qlgq8FwqvA-P9Og-okPTEnYGgeDw",
+                "tag": "nVRTg4w444UcyrQYD_en3g",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "catalog",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "catalog_of_other_machine",
+            "reason": "This machine signed a key for the catalogue of another machine."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "EAKULwqpljB87DBxJz-Q3xEcIkfd8Aeu9XkTNBiwKzE",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "flQagPnqvUWjPrt-LGeTOcGHC3bTuwzo-WMcmHnGIh8",
+                "keyEpoch": 1,
+                "nonce": "CA0orP2JoB7RvEXa",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1799999999,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "sXhTPRarWM2KY13t4aQyAb1_51wLVs516LwhOEtiPW3bWuD0PCTpxUga8030CcDTpBhfu8KUXCI3LbcqB-EeAA",
+                "tag": "4wCnS760ZJn8VMLbCTBTMQ",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "generation",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "older_generation",
+            "reason": "Genuine, but older than the newest generation of this machine."
+        },
+        {
+            "envelope": {
+                "algorithm": "X25519-HKDF-SHA256-A256GCM",
+                "ciphertext": "A2hmt3U3svgEFiUsjATcXYgWzmanf_H2TUY9XOFhKjA",
+                "createdAt": "2027-01-15T08:00:00.000Z",
+                "ephemeralPublicKey": "AQMoPHv2OxHXLDfOMN3yqwZJtRTsIYw8Wuqi_CiQjVo",
+                "keyEpoch": 1,
+                "nonce": "6TC2jtCKH865zaPV",
+                "recipientDeviceId": "device_00000000-0000-4000-8000-000000000004",
+                "recipientKeyVersion": 2,
+                "senderDeviceId": "machine_00000000-0000-4000-8000-000000000002",
+                "senderKeyVersion": 3,
+                "sessionGeneration": 1800000000,
+                "sessionId": "worktree-catalog:machine_00000000-0000-4000-8000-000000000002",
+                "signature": "HXRNOJG7R1kpqDrlApG3vuZOJZBD3Evnfwtuu570A5_uB1rqU1Ml9eUnflC-m7YwI1zGW4mgJLQWcJ5Xh0EkDA",
+                "tag": "apGFkje1HneY86Uq1vMZsg",
+                "version": 1
+            },
+            "expected": "reject",
+            "failedCheck": "signature",
+            "machineId": "machine_00000000-0000-4000-8000-000000000002",
+            "name": "ciphertext_changed",
+            "reason": "One byte of the ciphertext was changed."
+        }
+    ]
+}
