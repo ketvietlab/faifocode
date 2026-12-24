@@ -502,15 +502,19 @@ class TeamTaskPlacesTest final : public QObject {
                 {"machine", machine}, {"path", path}, {"kind", "cache"}, {"shared", shared}};
         };
         const QString id = assigned();
-        report(id, {on("builder", "/cache/all", true), on("builder", "/work/a"),
-                    on("builder", "/work/b"), on("builder", "/work/c/build"),
-                    on("builder", "/work/d"), on("other", "/work/a"), on("builder", "/work/own/x"),
-                    on("windows", "D:\\Work\\e")});
+        report(id,
+               {on("builder", "/cache/all", true), on("builder", "/work/a"),
+                on("builder", "/work/b"), on("builder", "/work/c/build"), on("builder", "/work/d"),
+                on("other", "/work/a"), on("builder", "/work/own/x"), on("windows", "D:\\Work\\e"),
+                on("windows", "D:\\work\\f"), on("windows", "D:\\work\\\\g"),
+                on("windows", "\\\\nas\\work\\h"), on("windows", "D:\\work\\i")});
         const QString open = assigned("Open");
-        report(open, {on("builder", "/work/b"), on("builder", "/work/c")});
+        report(open, {on("builder", "/work/b"), on("builder", "/work/c"),
+                      on("windows", "D:/work/g//cache"), on("windows", "\\\\nas/work//h")});
         const QString done = assigned("Done");
         report(done, {on("Builder", "/work/a/cache", true), on("builder", "/work/d"),
-                      on("builder", "/work/own", true), on("windows", "d:/work/e/cache", true)});
+                      on("builder", "/work/own", true), on("windows", "d:/work/e/cache", true),
+                      on("windows", "D:/work//f/cache", true), on("windows", "D:/work//i2", true)});
         merge(done);
         merge(id);
         const auto check = [&](const QList<std::pair<QString, QString>>& expected) {
@@ -537,7 +541,12 @@ class TeamTaskPlacesTest final : public QObject {
                {"W-8", "It is on builder"},
                {"W-9", "It is on other"},
                {"W-10", "It is on builder"},
-               {"W-11", shared}});
+               {"W-11", shared},
+               // A repeated separator names the same folder.
+               {"W-12", shared},
+               {"W-13", used},
+               {"W-14", used},
+               {"W-15", "It is on windows"}});
         // Nobody uses it any more.
         report(id, {on("builder", "/cache/all", false)});
         merge(open);

@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QUuid>
 
 #include <algorithm>
@@ -50,8 +51,10 @@ bool isLeftElsewhere(const QJsonObject& place) {
 
 // Whether a reported folder is `folder` or in it, by name alone: nobody looks at the other machine.
 bool isNamedWithin(QString path, QString folder) {
-    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    folder.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    // Windows takes either separator, and several in a row for one.
+    static const QRegularExpression separators(QStringLiteral("[\\\\/]+"));
+    path.replace(separators, QStringLiteral("/"));
+    folder.replace(separators, QStringLiteral("/"));
     // A disk that tells "Work" from "work" loses nothing by this: the place only stays.
     return path.compare(folder, Qt::CaseInsensitive) == 0 ||
            path.startsWith(folder + QLatin1Char('/'), Qt::CaseInsensitive);
