@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QWidget>
 
+class QScrollArea;
+
 namespace faifocode {
 
 class MachineConversationSession;
@@ -19,11 +21,18 @@ class MachineApprovalCards final : public QWidget {
     void setSession(MachineConversationSession* session);
     void refresh();
 
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+
   private:
+    void fitHeight();
     QWidget* createCard(const QJsonObject& request, bool canAct);
     QWidget* createQuestionCard(const QJsonObject& request, bool canAct);
 
     MachineConversationSession* session_{nullptr};
+    QScrollArea* scroll_{nullptr};
+    QWidget* content_{nullptr};
 };
 
 } // namespace faifocode

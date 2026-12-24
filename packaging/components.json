@@ -262,17 +262,17 @@
         "desktop"
       ],
       "name": "FaifoQt",
-      "version": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
+      "version": "1129e6184f7280577070be04668a32d1332ef1e6",
       "license": "MPL-2.0",
       "notices": [
         "FaifoQt-MPL-2.0.txt"
       ],
-      "url": "https://github.com/ketvietlab/faifo-qt/tree/100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
+      "url": "https://github.com/ketvietlab/faifo-qt/tree/1129e6184f7280577070be04668a32d1332ef1e6",
       "linkage": "static",
       "pins": [
         {
           "file": "core/cmake/Dependencies.cmake",
-          "text": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e"
+          "text": "1129e6184f7280577070be04668a32d1332ef1e6"
         }
       ],
       "advisories": {

@@ -22,9 +22,6 @@ class ManagedTaskBridge final : public QObject {
     explicit ManagedTaskBridge(SessionHost* host);
     ~ManagedTaskBridge() override;
     bool initialize(QString* error);
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& request,
-                          std::function<bool()> current,
-                          std::function<void(const QString&, const QString&)> done);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void command(const QJsonObject& request, const QString& clientId, Done done, bool agentCaller,
                  std::optional<AgentMutationGrant> origin = std::nullopt);
@@ -54,6 +51,9 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] QString
     removalBlocker(const QSet<QString>& sessions,
                    const std::function<bool(const QString&)>& inRepository) const;
+    // The job that runs in a folder `within` accepts, in words, whoever owns it; empty when none
+    // does. A worktree's setup is not one: it ends with the worktree (endSetup).
+    [[nodiscard]] QString jobRunningIn(const std::function<bool(const QString&)>& within) const;
     // Whether `owner` has a job that is not ended and will wake it. A worktree setup wakes
     // nobody when it succeeds, so nobody waits for one.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
@@ -62,7 +62,15 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
     }
+    // Every owner's jobs that have not ended, by session id: one read of the registry for a
+    // caller that goes through many conversations. Nothing when the registry could not be read.
+    using LiveJobs = QHash<QString, QList<QJsonObject>>;
+    [[nodiscard]] std::optional<LiveJobs> liveJobs() const;
+    // The jobs in `jobs` that `owner` started in its current generation.
+    [[nodiscard]] static QList<QJsonObject> jobsOf(const LiveJobs& jobs,
+                                                   const BackgroundTaskOwner& owner);
     [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner);
+    [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner, const LiveJobs& jobs);
     // Who started each agent child, by child session id (ADR 0143 §6).
     [[nodiscard]] QHash<QString, QJsonObject> agentOrigins() const {
         return ledger_.agentOrigins();
@@ -164,7 +172,6 @@ class ManagedTaskBridge final : public QObject {
     std::unique_ptr<ManagedTaskRuntime> runtime_;
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};
     std::unique_ptr<QTemporaryDir> memoryDirectory_;
-    QHash<QString, std::shared_ptr<QTemporaryDir>> cleanupDirectories_;
     QHash<QString, QPair<QString, QString>> permissions_; // private route -> (task, approval)
     QTimer timer_;
     QString error_;

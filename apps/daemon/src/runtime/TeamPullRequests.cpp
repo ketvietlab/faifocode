@@ -1,6 +1,8 @@
 // ADR 0118: the pull request probe. `gh` is the tool the app's agents already use and sign in
 // with; without it, or offline, every pull request is unknown and nothing is marked done.
 #include "runtime/TeamPullRequests.h"
+
+#include "ProcessEnvironment.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamGitHubChecks.h"
 #include "runtime/TeamPullRequestStreams.h"
@@ -38,7 +40,7 @@ QString findGh() {
 }
 
 QProcessEnvironment ghEnvironment() {
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     environment.remove(QStringLiteral("GH_DEBUG"));
     environment.remove(QStringLiteral("GH_FORCE_TTY"));
     environment.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
@@ -357,7 +359,7 @@ QHash<QString, QString> findLinks(const QList<Lookup>& lookups, const QString& p
         QProcess process;
         if (!lookup.directory.isEmpty())
             process.setWorkingDirectory(lookup.directory);
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        QProcessEnvironment environment = tool_locations::processEnvironment();
         environment.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
         environment.insert(QStringLiteral("GH_NO_UPDATE_NOTIFIER"), QStringLiteral("1"));
         environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
@@ -411,7 +413,7 @@ teams::ReviewComment comment(const QString& directory, const QString& url, const
     QProcess process;
     if (!directory.isEmpty())
         process.setWorkingDirectory(directory);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
     environment.insert(QStringLiteral("GH_NO_UPDATE_NOTIFIER"), QStringLiteral("1"));
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));

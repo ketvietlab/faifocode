@@ -133,6 +133,7 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                       QStringLiteral("Branch: %1, against %2")
                           .arg(task.branch, taskScope(team, task).integrationBranch),
                       QStringLiteral("Worktree: %1").arg(task.worktree)};
+    lines << placeLines(task);
     if (TeamCoordinator::recordsPullRequest(task))
         lines << QStringLiteral("Pull request: %1").arg(task.pullRequest);
     if (!task.headCommit.isEmpty())

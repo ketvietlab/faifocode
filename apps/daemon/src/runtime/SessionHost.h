@@ -82,6 +82,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
     // Whether `clientId` came over the owner's local socket, not the hosted service.
     [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // An event as a local client is shown it: a request still waiting carries its exact question
+    // (ApprovalQuestion.h), which the event itself, bound for the journal and the relay, does not.
+    [[nodiscard]] QJsonObject localEvent(const QJsonObject& event) const;
     // The registered checkouts the owner's fs.* and git.run operations may reach.
     [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
@@ -184,6 +187,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     friend class ManagedTaskBridge;
     friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
+    friend class WorktreeRemovalHostTest;
     void initializeManagedTasks();
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
@@ -205,7 +209,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
-        bool verifiedCleanupChild{false};
         qint64 submittedContextRevision{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
@@ -339,6 +342,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
+    void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
     void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
                               CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
@@ -362,15 +367,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     }
 
   private:
-    [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request,
-                                               bool bindCurrentProjection) const;
+                                               bool bindCurrentProjection, bool localClient) const;
     [[nodiscard]] QJsonObject transcriptLargeEvent(const QJsonObject& request) const;
     // session.output.read / session.media.read: bounded reads a phone asks for on demand.
     [[nodiscard]] QJsonObject ephemeralRead(const QJsonObject& request);
     // session.media.read for a caller that can wait: the preview is made off the main thread.
     void mediaReadDeferred(const QJsonObject& request, CommandCallback done);
-    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request) const;
+    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request, bool localClient) const;
     // A local client may hand the provider images by path; a remote one (the phone) stages them
     // as attachments first, since it cannot see the Mac's files and must not name them.
     // `agentOrigin` (ADR 0027) marks a turn an agent message started.
@@ -610,16 +614,30 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    void askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                      teams::CheckoutFactsDone done) override;
+    // ADR 0140 (SessionHostTaskPlaces.cpp): the folders of a team task and their removal.
+    teams::places::Made makeTaskPlaces(const QString& repository, const QString& name,
+                                       const QString& marker) override;
+    [[nodiscard]] teams::places::Identity placeIdentity(const QString& path) const override;
+    [[nodiscard]] bool isTaskPlace(const QString& path, const teams::places::Identity& identity,
+                                   const QString& marker) const override;
+    void askRemovePlaces(const teams::places::Request& request,
+                         teams::places::Removed done) override;
+    void askFreeSpace(const QStringList& paths, bool simulators,
+                      teams::places::FreeSpace done) override;
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                          CleanupAgentGuard current, CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;
     [[nodiscard]] QString conversationRunningIn(const QString& path) const override;
     [[nodiscard]] QList<teams::FolderConversation>
     conversationsIn(const QString& path) const override;
+    [[nodiscard]] QString busyWith(const Session& session) const;
+    // Ends the idle Codex and ACP processes FaifoCode started for `folder`, also those of
+    // conversations that work elsewhere now. `done` gets why one stays, or an empty text.
+    void closeIdleTransportsIn(const QString& folder, std::function<void(const QString&)> done);
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
@@ -665,6 +683,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                     const QString& id) const override;
     teams::RoutingEvidence routingEvidence_;
     QHash<QString, QJsonObject> routingReplies_;
+    void prepareTeamCleanup(const QString& sessionId, const QJsonObject& payload,
+                            std::function<void()> then);
+    // Set only while the broker reads it.
+    QJsonObject cleanupReply_;
     int routingVerifications_{0};
     [[nodiscard]] agent_messaging::TeamRoleContext teamContextFor(const QString& sessionId) const;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;
@@ -1084,6 +1106,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Worktree deletions for teams. Kept apart from Git checks so a large deletion does not
     // block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
+    [[nodiscard]] QStringList turnPlaces(const Session& session, const QJsonObject& options) const;
+    struct PlacesRemoval;
+    void clearNextPlace(const std::shared_ptr<PlacesRemoval>& removal);
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
     QThreadPool teamBranchNames_;
@@ -1118,6 +1143,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
     QThreadPool ownerWorkspaceGit_;
+    QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{

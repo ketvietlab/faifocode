@@ -398,15 +398,15 @@ class MachineCompositionTest final : public QObject {
         catalog.setBackend(&ssh);
         QTRY_COMPARE(catalog.conversations().size(), 1);
         view.openConversation("linux-1");
-        QTRY_COMPARE(view.findChildren<QFrame*>("machineApprovalCard").size(), 1);
+        QTRY_COMPARE(view.findChildren<QWidget*>("machineApprovalCard").size(), 1);
 
         // Disabled while the machine cannot act.
         ssh.setState(State::Reconnecting, "Connection lost.");
-        QVERIFY(!view.findChild<QPushButton*>("machineApprove")->isEnabled());
+        QVERIFY(!view.findChild<QAbstractButton*>("machineApprove")->isEnabled());
         ssh.setState(State::Connected);
-        QTRY_VERIFY(view.findChild<QPushButton*>("machineApprove")->isEnabled());
+        QTRY_VERIFY(view.findChild<QAbstractButton*>("machineApprove")->isEnabled());
 
-        view.findChild<QPushButton*>("machineApprove")->click();
+        view.findChild<QAbstractButton*>("machineApprove")->click();
         const auto resolved = ssh.calls("resolveApproval");
         QCOMPARE(resolved.size(), 1);
         QCOMPARE(resolved.first().sessionId, QStringLiteral("linux-1"));
@@ -415,15 +415,15 @@ class MachineCompositionTest final : public QObject {
                               {"resolution", QJsonObject{{"decision", "accept"}}}}));
         QVERIFY(other.calls("resolveApproval").isEmpty());
         ssh.deliver(journalEvent("linux-1", 9, "approval.resolved", {{"approval_id", "ap-1"}}));
-        QTRY_VERIFY(view.findChildren<QFrame*>("machineApprovalCard").isEmpty());
+        QTRY_VERIFY(view.findChildren<QWidget*>("machineApprovalCard").isEmpty());
 
         // An answer that fails marks the card expired.
         ssh.deliver(journalEvent("linux-1", 10, "approval.requested", {{"approval_id", "ap-1"}}));
-        QTRY_COMPARE(view.findChildren<QFrame*>("machineApprovalCard").size(), 1);
+        QTRY_COMPARE(view.findChildren<QWidget*>("machineApprovalCard").size(), 1);
         resolveError = "The approval expired.";
-        view.findChild<QPushButton*>("machineDecline")->click();
-        QTRY_VERIFY(view.findChild<QFrame*>("machineApprovalCard")->property("expired").toBool());
-        QVERIFY(view.findChild<QPushButton*>("machineApprove") == nullptr);
+        view.findChild<QAbstractButton*>("machineDecline")->click();
+        QTRY_VERIFY(view.findChild<QWidget*>("machineApprovalCard")->property("expired").toBool());
+        QVERIFY(view.findChild<QAbstractButton*>("machineApprove") == nullptr);
     }
 
     void connectionsSyncRegistersReplacesAndForgets() {
@@ -488,11 +488,11 @@ class MachineCompositionTest final : public QObject {
         QCOMPARE(view.openSessionId(), QStringLiteral("relay-2"));
 
         // A queued approval answer that fails on the host marks the card expired.
-        QTRY_COMPARE(view.findChildren<QFrame*>("machineApprovalCard").size(), 1);
-        view.findChild<QPushButton*>("machineApprove")->click();
+        QTRY_COMPARE(view.findChildren<QWidget*>("machineApprovalCard").size(), 1);
+        view.findChild<QAbstractButton*>("machineApprove")->click();
         QCOMPARE(reason->text(), QStringLiteral("Sent. Waiting for the machine to confirm…"));
         relay.complete("resolveApproval-cmd", {}, "approval_expired");
-        QTRY_VERIFY(view.findChild<QFrame*>("machineApprovalCard")->property("expired").toBool());
+        QTRY_VERIFY(view.findChild<QWidget*>("machineApprovalCard")->property("expired").toBool());
         QCOMPARE(reason->text(), QStringLiteral("approval_expired"));
     }
 

@@ -26,6 +26,15 @@
 #include <QVBoxLayout>
 
 namespace faifocode {
+namespace {
+// For names, paths and errors that a bundle or its machine wrote: never read as HTML.
+QLabel* plainLabel(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setTextFormat(Qt::PlainText);
+    label->setText(text);
+    return label;
+}
+} // namespace
 
 AtlasConversationPanel::AtlasConversationPanel(AtlasIndex* index, QWidget* parent)
     : QWidget(parent), index_(index) {
@@ -94,10 +103,10 @@ void AtlasConversationPanel::render() {
         delete item;
     }
     const auto viewers = ManagedAtlasViewers::instance()->viewers();
-    QSet<QString> localPaths;
+    QSet<QString> listed;
     int localCount = 0;
     for (const auto& atlas : index_->atlases()) {
-        localPaths.insert(atlas.path);
+        listed.insert(atlas.atlasId());
         if (!atlas.title.contains(search_->text(), Qt::CaseInsensitive) &&
             !atlas.relativePath.contains(search_->text(), Qt::CaseInsensitive))
             continue;
@@ -106,18 +115,30 @@ void AtlasConversationPanel::render() {
     }
     count_->setText(
         tr("%1 Atlas%2").arg(localCount).arg(localCount == 1 ? QString{} : QStringLiteral("es")));
-    if (localCount == 0) {
-        auto* empty =
-            new QLabel(search_->text().isEmpty()
-                           ? tr("No Atlases in this worktree. Ask your Agent to create one.")
-                           : tr("No Atlases match your search."),
-                       rows_);
+    const bool partial = index_->error().isEmpty() && index_->isPartial();
+    if (partial) {
+        auto* notAll = plainLabel(
+            tr("Not all Atlases in this worktree on %1 are listed.").arg(index_->machineName()),
+            rows_);
+        notAll->setObjectName(QStringLiteral("conversationAtlasPartial"));
+        notAll->setWordWrap(true);
+        rowsLayout_->addWidget(notAll);
+    }
+    if (localCount == 0 && !(partial && search_->text().isEmpty())) {
+        // A machine's list takes a moment, and may not be there at all.
+        const QString text = !index_->error().isEmpty() ? index_->error()
+                             : !index_->isLoaded()
+                                 ? tr("Reading Atlases on %1...").arg(index_->machineName())
+                             : search_->text().isEmpty()
+                                 ? tr("No Atlases in this worktree. Ask your Agent to create one.")
+                                 : tr("No Atlases match your search.");
+        auto* empty = plainLabel(text, rows_);
         empty->setWordWrap(true);
         rowsLayout_->addWidget(empty);
     }
     bool headingAdded = false;
     for (const auto& viewer : viewers) {
-        if (localPaths.contains(viewer.atlas.path) ||
+        if (listed.contains(viewer.atlas.atlasId()) ||
             (!search_->text().isEmpty() &&
              !viewer.atlas.title.contains(search_->text(), Qt::CaseInsensitive)))
             continue;
@@ -140,27 +161,30 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
     auto* body = new QVBoxLayout(row);
     body->setContentsMargins(12, 10, 12, 10);
     body->setSpacing(6);
-    auto* title = new QLabel(atlas.title, row);
+    auto* title = plainLabel(atlas.title, row);
     title->setObjectName(QStringLiteral("conversationAtlasRowTitle"));
     title->setWordWrap(true);
     body->addWidget(title);
     auto* stats =
-        new QLabel(tr("%1 flows · %2 screens").arg(atlas.flowCount).arg(atlas.screens.size()), row);
+        new QLabel(tr("%1 flows · %2 screens").arg(atlas.flowCount).arg(atlas.screenCount), row);
     stats->setObjectName(QStringLiteral("conversationAtlasStats"));
     stats->setProperty("atlasMeta", true);
     body->addWidget(stats);
-    auto* meta = new QLabel(elsewhere ? atlas.workspaceRoot : atlas.relativePath, row);
+    const QString root = atlas.onMachine()
+                             ? tr("%1 on %2").arg(atlas.workspaceRoot, atlas.machineName)
+                             : atlas.workspaceRoot;
+    auto* meta = plainLabel(elsewhere ? root : atlas.relativePath, row);
     meta->setProperty("atlasMeta", true);
     meta->setTextInteractionFlags(Qt::TextSelectableByMouse);
     body->addWidget(meta);
     auto* actions = new QHBoxLayout;
     const auto viewers = ManagedAtlasViewers::instance()->viewers();
     auto viewer = std::find_if(viewers.begin(), viewers.end(), [&atlas](const auto& item) {
-        return item.atlas.path == atlas.path;
+        return item.atlas.atlasId() == atlas.atlasId();
     });
     const bool active = viewer != viewers.end();
     const bool ready = active && viewer->state == ManagedAtlasViewers::State::Running;
-    const auto error = ManagedAtlasViewers::instance()->errorFor(atlas.path);
+    const auto error = ManagedAtlasViewers::instance()->errorFor(atlas.atlasId());
     if (active) {
         auto* status = new faifo::Badge(
             ready                                                   ? tr("Running")
@@ -170,7 +194,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
         status->setProperty("atlasMeta", true);
         actions->addWidget(status);
     } else if (!error.isEmpty()) {
-        auto* status = new QLabel(error, row);
+        auto* status = plainLabel(error, row);
         status->setProperty("atlasMeta", true);
         status->setWordWrap(true);
         body->addWidget(status);
@@ -204,7 +228,7 @@ void AtlasConversationPanel::addAtlasRow(QVBoxLayout* layout, const AtlasDescrip
         stop->setEnabled(viewer->state != ManagedAtlasViewers::State::Stopping);
         stop->setAccessibleName(tr("Stop viewer for %1").arg(atlas.title));
         connect(stop, &QAbstractButton::clicked, this,
-                [atlas] { ManagedAtlasViewers::instance()->stop(atlas.path); });
+                [atlas] { ManagedAtlasViewers::instance()->stop(atlas.atlasId()); });
         actions->addWidget(stop);
     }
     body->addLayout(actions);

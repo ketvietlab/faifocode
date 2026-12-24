@@ -13,6 +13,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerAtlas.cpp
     src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
@@ -60,6 +61,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskSpec.cpp
     src/runtime/ManagedTaskBridge.cpp
     src/runtime/ManagedTaskPermissions.cpp
+    src/runtime/ApprovalQuestion.cpp
+    src/runtime/ApprovalQuestion.h
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
@@ -67,7 +70,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskAgentJobs.cpp
     src/runtime/ManagedTaskWorktree.cpp
     src/runtime/ManagedTaskWorktree.h
-    src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
     src/runtime/ManagedTaskSetup.cpp
@@ -274,6 +276,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamRules.cpp
     src/teams/TeamRules.h
     src/teams/TeamSteps.cpp
+    src/teams/TeamWorkplaces.cpp
+    src/teams/TeamWorkplaces.h
+    src/teams/TeamTaskPlaces.h
     src/teams/TeamSteps.h
     src/teams/TeamAgentTasks.cpp
     src/teams/TeamAgentTasks.h
@@ -302,7 +307,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
-    src/teams/TeamCoordinatorVerifiedCleanup.cpp
+    src/teams/TeamCoordinatorMergedCleanup.cpp
+    src/teams/TeamCoordinatorPlaces.cpp
     src/teams/TeamCoordinatorDelete.cpp
     src/teams/TeamCoordinatorStorage.cpp
     src/teams/TeamCoordinatorWaits.cpp
@@ -346,6 +352,15 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
+    src/runtime/SessionHostTaskPlaces.cpp
+    src/runtime/TaskPlaceContents.cpp
+    src/runtime/TaskPlaceContents.h
+    src/runtime/TaskPlaceFolders.cpp
+    src/runtime/TaskPlaceFolders.h
+    src/runtime/TaskPlaceRemoval.cpp
+    src/runtime/TaskPlaceRemoval.h
+    src/runtime/TaskPlaceSimulators.cpp
+    src/runtime/TaskPlaceSimulators.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
     src/runtime/TeamPullRequestStreams.cpp
@@ -385,6 +400,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerAtlasBundles.cpp
+    src/workspace/OwnerAtlasBundles.h
     src/workspace/OwnerFileParts.cpp
     src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp

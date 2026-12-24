@@ -174,6 +174,30 @@ class MachineWatchTest final : public QObject {
         QCOMPARE(unavailable.size(), 1);
     }
 
+    // The open Atlases are watched beside the Explorer, and what both show counts once.
+    void atlasesAreWatchedBesideTheExplorer() {
+        FakeDaemon daemon(directory_.filePath("fake.sock"));
+        QVERIFY(daemon.listening);
+        faifocode::remote::DaemonClient client;
+        faifocode::MachineWatch watch(&client);
+        watch.setDirectories({"/srv/repo", "/srv/repo/a.ketatlas"});
+        watch.setAtlases({"/srv/repo/a.ketatlas", "/srv/repo/a.ketatlas/screens"},
+                         {"/srv/repo/a.ketatlas/atlas.json"});
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(daemon.count("fs.watch"), 1);
+        const auto sent = daemon.requests.last().value("payload").toObject();
+        QCOMPARE(sent.value("directories").toArray(),
+                 (QJsonArray{"/srv/repo", "/srv/repo/a.ketatlas", "/srv/repo/a.ketatlas/screens"}));
+        QCOMPARE(sent.value("files").toArray(), QJsonArray{"/srv/repo/a.ketatlas/atlas.json"});
+
+        watch.setAtlases({}, {});
+        QTRY_COMPARE(daemon.count("fs.watch"), 2);
+        const auto later = daemon.requests.last().value("payload").toObject();
+        QCOMPARE(later.value("directories").toArray(),
+                 (QJsonArray{"/srv/repo", "/srv/repo/a.ketatlas"}));
+        QVERIFY(later.value("files").toArray().isEmpty());
+    }
+
   private:
     QTemporaryDir directory_;
 };

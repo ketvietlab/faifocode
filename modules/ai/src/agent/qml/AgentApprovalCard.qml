@@ -13,6 +13,8 @@ Item {
     required property bool pending
     required property var answerData
     required property var questions
+    // The rest of what it will run (agent/ApprovalDetails.h).
+    property var details: ({})
     // What it asks to use ("Command", "faifocode_browser.browser_open") and how it ended.
     property string tool: ""
     property string status: ""
@@ -26,6 +28,20 @@ Item {
     readonly property string toolLabel: tool.length > 0 ? tool : "Tool"
 
     signal decisionSubmitted(var answers)
+
+    component DetailText: Text {
+        visible: text.length > 0
+        width: parent ? parent.width : 0
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: FaifoTheme.t.textSecondary
+        font.family: FaifoTheme.fontFamily
+        font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
+    }
+
+    function detail(name) {
+        return (details || {})[name] || "";
+    }
 
     function optionId(label) {
         for (const option of decisionQuestion.options || []) {
@@ -60,13 +76,45 @@ Item {
         visible: root.open
         label: "Approval needed · " + root.toolLabel
         // Without a reason, the command is the question; the code block below shows it.
-        question: root.prompt.length > 0 ? root.prompt : "Allow the agent to continue?"
+        // The kit wraps it between words, so a long word gets places to break (U+200B).
+        question: root.prompt.length > 0 ? root.prompt.replace(/([^\s]{40})/g, "$1\u200b") : "Allow the agent to continue?"
+        DetailText {
+            objectName: "approvalDirectory"
+            text: root.detail("directory").length > 0 ? "Runs in " + root.detail("directory") : ""
+        }
         Kit.FaifoCodeBlock {
             objectName: "approvalCommand"
             visible: root.command.length > 0
             width: parent.width
             code: root.command
             language: "sh"
+        }
+        // Below the command, by the buttons: how much there was to read.
+        DetailText {
+            objectName: "approvalCommandNote"
+            text: root.detail("commandNote")
+        }
+        DetailText {
+            objectName: "approvalEnvironmentLabel"
+            text: root.detail("environment").length > 0 ? "Environment variables it changes" : ""
+        }
+        Kit.FaifoCodeBlock {
+            objectName: "approvalEnvironment"
+            visible: root.detail("environment").length > 0
+            width: parent.width
+            code: root.detail("environment")
+        }
+        DetailText {
+            objectName: "approvalEnvironmentNote"
+            text: root.detail("environmentNote")
+        }
+        Kit.FaifoBanner {
+            objectName: "approvalNotice"
+            visible: message.length > 0
+            width: parent.width
+            tone: Kit.FaifoTheme.BannerTone.Warning
+            title: root.detail("noticeTitle")
+            message: root.detail("notice")
         }
         footer: [
             Kit.FaifoButton {
@@ -116,7 +164,9 @@ Item {
             Text {
                 id: noteText
                 objectName: "approvalOutcomeText"
-                readonly property string message: root.toolLabel + (root.command.length > 0 ? " · " + root.command : "")
+                // A record of the decision, not the place to read a long command.
+                readonly property string shownCommand: root.command.length > 1000 ? root.command.slice(0, 1000) + "…" : root.command
+                readonly property string message: root.toolLabel + (shownCommand.length > 0 ? " · " + shownCommand : "")
                 width: parent.width - FaifoTheme.px(22, FaifoTheme.zoom)
                 wrapMode: Text.Wrap
                 // The command is the agent's text, so it is escaped for StyledText.

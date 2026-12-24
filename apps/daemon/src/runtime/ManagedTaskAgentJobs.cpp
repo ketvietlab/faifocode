@@ -82,8 +82,7 @@ QJsonObject ManagedTaskBridge::agentStartFacts(const QJsonObject& task) const {
     // Two writers in one checkout see each other's edits (§3).
     const auto writes = [](const QJsonObject& execution) {
         return execution.value("isolation") != "worktree" &&
-               execution.value("origin_execution_policy") != "read-only" &&
-               !execution.value("verified_cleanup").toBool();
+               execution.value("origin_execution_policy") != "read-only";
     };
     if (!writes(execution))
         return facts;
