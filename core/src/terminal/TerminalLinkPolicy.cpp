@@ -9,6 +9,9 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace faifocode {
 namespace {
@@ -30,6 +33,22 @@ bool isNetworkPath(const QString& path) {
         return path.at(index) == QLatin1Char('/') || path.at(index) == QLatin1Char('\\');
     };
     return path.size() > 1 && slash(0) && slash(1);
+}
+
+// Windows drops full stops and spaces at the end of a name and then finds the file without them,
+// so the name that ends a sentence would be another name for a file. This only reads the text.
+bool isNameTheSystemKeeps(const QString& path) {
+#ifdef Q_OS_WIN
+    const QString native = QDir::toNativeSeparators(QDir::cleanPath(path));
+    const auto* const name = reinterpret_cast<const wchar_t*>(native.utf16());
+    QString kept(static_cast<qsizetype>(GetFullPathNameW(name, 0, nullptr, nullptr)), u'\0');
+    kept.resize(GetFullPathNameW(name, static_cast<DWORD>(kept.size()),
+                                 reinterpret_cast<wchar_t*>(kept.data()), nullptr));
+    return kept == native;
+#else
+    Q_UNUSED(path)
+    return true;
+#endif
 }
 
 TerminalLinkDecision decideFileUrl(const QUrl& url, const TerminalLinkPlace& place) {
@@ -102,7 +121,7 @@ TerminalLinkDecision decideTerminalPath(const QString& text, const TerminalLinkP
     if (cleaned.startsWith(QLatin1String("/net/"), Qt::CaseInsensitive) ||
         cleaned.startsWith(QLatin1String("/Network/"), Qt::CaseInsensitive))
         return refuse(TerminalLinkRefusal::OtherComputer);
-    if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isFile())
+    if (!QDir::isAbsolutePath(path) || !isNameTheSystemKeeps(path) || !QFileInfo(path).isFile())
         return refuse(TerminalLinkRefusal::NotAFile);
     // What a symbolic link leads to is what opens, so that is what the user is shown.
     path = QFileInfo(path).canonicalFilePath();

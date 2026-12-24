@@ -62,7 +62,10 @@ class TerminalLinksTest final : public QObject {
     void refusesFilesOfAMachine_data();
     void refusesFilesOfAMachine();
     void opensAddressesInAMachineTerminal();
+    void refusesNetworkPathsWithoutLooking_data();
     void refusesNetworkPathsWithoutLooking();
+    void opensOnlyTheRealName_data();
+    void opensOnlyTheRealName();
     void refusesFoldersAndMissingFiles();
     void showsWhatASymbolicLinkLeadsTo();
     void decidesAgainAtTheClick();
@@ -409,16 +412,90 @@ void TerminalLinksTest::opensAddressesInAMachineTerminal() {
     }
 }
 
+void TerminalLinksTest::refusesNetworkPathsWithoutLooking_data() {
+    using Refusal = TerminalLinkRefusal;
+    QTest::addColumn<QString>("directory");
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<int>("refusal");
+    const auto row = [this](const char* name, const Refusal refusal) {
+        QTest::newRow(name) << root_ << QString::fromLatin1(name) << static_cast<int>(refusal);
+    };
+    // NotAFile would mean that something looked.
+    row("//server/share/a", Refusal::OtherComputer);
+    row("\\\\server\\share\\a", Refusal::OtherComputer);
+    row("/\\server/a", Refusal::OtherComputer);
+    QTest::newRow("shell in a share") << QStringLiteral("//server/share") << QStringLiteral("a")
+                                      << static_cast<int>(Refusal::OtherComputer);
+#ifdef Q_OS_WIN
+    // No automounter: these are folders on this disk, below the shell's directory.
+    constexpr Refusal automounted = Refusal::NotAFile;
+#else
+    constexpr Refusal automounted = Refusal::OtherComputer;
+#endif
+    row("/net/server/a", automounted);
+    row("/tmp/../net/server/a", automounted);
+    row("/Network/Servers/a", automounted);
+}
+
 void TerminalLinksTest::refusesNetworkPathsWithoutLooking() {
-    for (const QString& name :
-         {QStringLiteral("//server/share/a"), QStringLiteral("\\\\server\\share\\a"),
-          QStringLiteral("/\\server/a"), QStringLiteral("/net/server/a"),
-          QStringLiteral("/tmp/../net/server/a"), QStringLiteral("/Network/Servers/a")})
-        QCOMPARE(decideTerminalPath(name, onThisComputer()).refusal,
-                 TerminalLinkRefusal::OtherComputer);
-    QCOMPARE(
-        decideTerminalPath(QStringLiteral("a"), {QStringLiteral("//server/share"), {}}).refusal,
-        TerminalLinkRefusal::OtherComputer);
+    QFETCH(QString, directory);
+    QFETCH(QString, name);
+    QFETCH(int, refusal);
+    QCOMPARE(static_cast<int>(decideTerminalPath(name, {directory, {}}).refusal), refusal);
+}
+
+void TerminalLinksTest::opensOnlyTheRealName_data() {
+    QTest::addColumn<QString>("name");
+    QTest::addColumn<QString>("onWindows"); // The link that is left there for this output.
+    QTest::newRow("full stop") << QStringLiteral("odd.") << QStringLiteral("odd");
+    QTest::newRow("full stops") << QStringLiteral("odd...") << QString();
+    QTest::newRow("space") << QStringLiteral("odd ") << QStringLiteral("odd");
+    QTest::newRow("full stop in a folder")
+        << QStringLiteral("src/odd.") << QStringLiteral("src/odd");
+    QTest::newRow("folder with a full stop") << QStringLiteral("odd folder./odd") << QString();
+}
+
+// Windows drops full stops and spaces at the end of a name, so it finds "odd" for "odd.".
+// Elsewhere these are names like any other.
+void TerminalLinksTest::opensOnlyTheRealName() {
+    QFETCH(QString, name);
+    QFETCH(QString, onWindows);
+    QTemporaryDir directory;
+    const QString root = QFileInfo(directory.path()).canonicalFilePath();
+    const QString file = root + QLatin1Char('/') + name;
+    QVERIFY(QDir().mkpath(QFileInfo(file).path()));
+    QFile created(file);
+    QVERIFY(created.open(QIODevice::WriteOnly));
+    created.close();
+    QVERIFY(QFileInfo(file).isFile());
+
+    const TerminalLinkPlace place{root, {}};
+    const QString url = QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded());
+    for (const TerminalLinkDecision& decision :
+         {decideTerminalPath(name, place), decideTerminalPath(file, place),
+          decideTerminalUrl(url, place)}) {
+#ifdef Q_OS_WIN
+        QCOMPARE(decision.refusal, TerminalLinkRefusal::NotAFile);
+#else
+        QVERIFY(decision.opens());
+        QCOMPARE(decision.target.path, file);
+#endif
+    }
+
+    TerminalSession session;
+    session.feedOutput(inDirectory(root) + name.toUtf8());
+    const auto found = findTerminalLink(session, 0, 0);
+#ifdef Q_OS_WIN
+    const QString link = onWindows;
+#else
+    // A name in the output never ends in a space.
+    const QString link = name.endsWith(QLatin1Char(' ')) ? QString() : name;
+#endif
+    QCOMPARE(found.has_value(), !link.isEmpty());
+    if (found) {
+        QCOMPARE(found->text, link);
+        QCOMPARE(found->decision.target.path, root + QLatin1Char('/') + link);
+    }
 }
 
 void TerminalLinksTest::refusesFoldersAndMissingFiles() {
