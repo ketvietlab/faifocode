@@ -12,6 +12,7 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -21,6 +22,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTimer>
 #include <QUuid>
 #include <QtEndian>
 #include <QtTest>
@@ -222,15 +224,22 @@ class PlainWindow final {
         return id;
     }
 
-    // Reads from now on, until request `id` is answered.
+    // Reads from now on, until request `id` is answered. It reads as the bytes come: macOS passes
+    // 8 KiB at a time, and qWaitFor() would sleep after each of them.
     bool answered(const QString& id) {
+        QEventLoop loop;
+        const auto readMore = [&] {
+            read();
+            if (answers.contains(id))
+                loop.quit();
+        };
+        QObject::connect(&socket, &QLocalSocket::readyRead, &loop, readMore);
+        QTimer::singleShot(20'000, &loop, &QEventLoop::quit);
         socket.setReadBufferSize(0);
-        return QTest::qWaitFor(
-            [&] {
-                read();
-                return answers.contains(id);
-            },
-            20'000);
+        read();
+        if (!answers.contains(id))
+            loop.exec();
+        return answers.contains(id);
     }
     QString error(const QString& id) const {
         return answers.value(id).value("error_code").toString();
