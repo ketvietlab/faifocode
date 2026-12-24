@@ -45,6 +45,12 @@ class TerminalSession final : public QObject {
 
   public:
     enum class State { Running, Ending, Exited };
+    // How a client names itself when it attaches. It counts its attempts, so that one that was
+    // held up on a dead connection does not replace a later one.
+    struct Client final {
+        QString id;
+        qint64 attempt{0};
+    };
     // What a session shares with the others.
     struct Ports final {
         std::function<void(quint64 connection, const QString& type, const QJsonObject&)> send;
@@ -65,6 +71,7 @@ class TerminalSession final : public QObject {
     [[nodiscard]] QString id() const { return id_; }
     [[nodiscard]] State state() const noexcept { return state_; }
     [[nodiscard]] QString attachment() const { return attachment_; }
+    [[nodiscard]] const Client& client() const noexcept { return client_; }
     [[nodiscard]] quint64 connection() const noexcept { return connection_; }
     [[nodiscard]] qint64 unacknowledged() const noexcept { return sent_ - acknowledged_; }
     [[nodiscard]] qint64 inputOffset() const noexcept { return inputOffset_; }
@@ -74,7 +81,8 @@ class TerminalSession final : public QObject {
 
     // Attaches, replacing the previous attachment, and returns what the client needs to
     // continue. Events start only after the caller has answered.
-    QJsonObject attach(quint64 connection, std::optional<qint64> offset, std::optional<Grid> grid);
+    QJsonObject attach(quint64 connection, std::optional<qint64> offset, std::optional<Grid> grid,
+                       Client client);
     // Tells the attached client why, unless it asked for this itself.
     void detach(const QString& reason = {});
     // False when the offset was never sent. The room must be shared again afterwards.
@@ -133,6 +141,7 @@ class TerminalSession final : public QObject {
     QElapsedTimer unusedFor_;
 
     QString attachment_;
+    Client client_;
     quint64 connection_{0};
     qint64 sent_{0};
     qint64 acknowledged_{0};

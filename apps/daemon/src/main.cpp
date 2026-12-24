@@ -1,5 +1,6 @@
 #include "agents/AgentMcpServer.h"
 #include "cloud/CloudControlClient.h"
+#include "cloud/OpenSslProvider.h"
 #include "platform/ProcessTree.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "service/DaemonApplication.h"
@@ -17,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlDatabase>
+#include <QSslSocket>
 #include <QTextStream>
 
 #include <utility>
@@ -36,6 +38,7 @@ int main(int argc, char* argv[]) {
     // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
     // provider CLIs (Homebrew, nvm and other Node version managers).
     faifocode::tool_locations::addToolDirectoriesToPath();
+    faifocode::control_crypto::keepDefaultProviderLoaded();
     DaemonApplication application(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("faifoengine"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
@@ -100,6 +103,14 @@ int main(int argc, char* argv[]) {
             return 1;
         }
         QTextStream(stdout) << "faifoengine runtime ok\n";
+        // Reported, not required: a daemon used only over SSH works without TLS. Callers compare
+        // standard output, so this goes to standard error.
+        QTextStream(stderr) << "TLS "
+                            << (QSslSocket::supportsSsl()
+                                    ? QSslSocket::activeBackend() + QStringLiteral(": ") +
+                                          QSslSocket::sslLibraryVersionString()
+                                    : QStringLiteral("unavailable"))
+                            << '\n';
         return 0;
     }
 

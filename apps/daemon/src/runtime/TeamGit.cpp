@@ -1,8 +1,10 @@
 // ADR 0114: the questions a team asks git. Nothing here reads the session runtime.
 #include "runtime/TeamGit.h"
 
+#include "ProcessEnvironment.h"
 #include "runtime/WorktreeAddition.h"
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -17,7 +19,7 @@ namespace faifocode::daemon::team_git {
 namespace {
 
 QProcessEnvironment gitEnvironment() {
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
@@ -137,7 +139,7 @@ IntegrationFetch runFetch(const teams::Team& team) {
         return IntegrationFetch::noOrigin;
     QProcess process;
     process.setWorkingDirectory(team.repository);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     // An ssh remote asks for no passphrase and no host key: it fails at once instead.
     // GIT_SSH_COMMAND outranks the repository's core.sshCommand, so the command the user
@@ -436,6 +438,35 @@ std::optional<bool> hasUncommittedWork(const QString& worktree) {
     if (!status)
         return std::nullopt;
     return !status->trimmed().isEmpty();
+}
+
+std::optional<QString> completionOrigin(const QString& repository) {
+    if (repository.isEmpty())
+        return QString{};
+    QProcess process;
+    auto environment = tool_locations::processEnvironment();
+    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    process.setProcessEnvironment(environment);
+    process.start(QStringLiteral("git"),
+                  {QStringLiteral("--no-replace-objects"), QStringLiteral("-C"), repository,
+                   QStringLiteral("remote"), QStringLiteral("get-url"), QStringLiteral("origin")});
+    if (!process.waitForStarted(1000) || !process.waitForFinished(1000)) {
+        process.kill(); // Only this bounded, read-only child; never a runtime or peer.
+        process.waitForFinished(1000);
+        return std::nullopt;
+    }
+    if (process.exitStatus() != QProcess::NormalExit)
+        return std::nullopt;
+    // 0: there; 2: git read the repository and it has no such remote; anything else, as for a
+    // repository whose disk is away: git failed, which says nothing about the origin.
+    if (process.exitCode() == 2)
+        return QString{};
+    if (process.exitCode() != 0)
+        return std::nullopt;
+    const QByteArray output = process.readAllStandardOutput();
+    if (output.size() > 4096)
+        return QString{};
+    return teams::completion::repositoryId(QString::fromUtf8(output).trimmed());
 }
 
 std::optional<QString> ownHead(const teams::Team& whole, const teams::Task& task) {

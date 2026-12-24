@@ -14,6 +14,7 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRoutingEvidence.h"
+#include "workspace/OwnerFileParts.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -387,6 +388,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void recordWorktreeActivity(Session& session, const QString& type, const QJsonObject& payload,
                                 qint64 cursor);
     void processDeletionWork();
+    // Several deletions close together share one run.
+    void scheduleDeletionWork();
+    bool deletionWorkScheduled_{false};
     [[nodiscard]] QJsonObject prepareSession(const QJsonObject& request);
     [[nodiscard]] QJsonObject cancelPreparedSession(const QJsonObject& request);
     [[nodiscard]] QJsonObject authorizePreparation(const QJsonObject& request) const;
@@ -397,12 +401,17 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void scheduleHistoryPurge(int delayMs);
     void purgeDeletedHistory();
     bool historyPurgeScheduled_{false};
+    // Retention runs once after a drain, not after every deletion.
+    bool retentionAfterPurge_{false};
     // Drives bounded passes indexing activity behind older history (ADR 0097).
     void scheduleActivityBackfill(int delayMs);
     void backfillActivity();
     bool activityBackfillScheduled_{false};
-    [[nodiscard]] std::optional<QJsonArray>
-    providerCleanupTargets(const StoredSession& session) const;
+    // Every stored conversation and the provider threads it refers to.
+    using ThreadOwnership = QList<QPair<QString, QJsonArray>>;
+    [[nodiscard]] std::optional<ThreadOwnership> readThreadOwnership() const;
+    [[nodiscard]] static std::optional<QJsonArray>
+    providerCleanupTargets(const StoredSession& session, const ThreadOwnership& retained);
     QSet<QString> providerCleanupInFlight_;
     qint64 deletionWorkCursor_{0};
     [[nodiscard]] QJsonObject resolveResource(const QJsonObject& request);
@@ -549,7 +558,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);
     [[nodiscard]] static bool endsWaitingForUser(const Session& session);
-    [[nodiscard]] QJsonObject deleteSession(const QJsonObject& request);
+    // A caller deleting several conversations in one turn reads `ownership` once and passes it to
+    // each deletion, which takes the deleted conversation out of it.
+    [[nodiscard]] QJsonObject deleteSession(const QJsonObject& request,
+                                            ThreadOwnership* ownership = nullptr);
     // With `outcome`, returns an empty object and answers through it once the provider has
     // replied; without it, answers "accepted" as soon as the text is handed to the provider.
     // Steering takes images the same way startTurn does.
@@ -651,8 +663,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
     [[nodiscard]] QString taskCommit(const teams::Team& team,
                                      const teams::Task& task) const override;
-    [[nodiscard]] QString completionRepository(const teams::Team& team,
-                                               const teams::Task& task) const override;
+    [[nodiscard]] std::optional<QString>
+    completionRepository(const teams::Team& team, const teams::Task& task) const override;
+    [[nodiscard]] std::optional<bool> branchExists(const teams::Team& team,
+                                                   const teams::Task& task) const override;
     [[nodiscard]] std::optional<QString> ownHead(const teams::Team& team,
                                                  const teams::Task& task) const override;
     [[nodiscard]] std::optional<teams::TaskDiff> taskDiff(const teams::Team& team,
@@ -1069,6 +1083,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool reviewScratchSweepPending_{false};
     QTemporaryDir attachmentDirectory_;
     McpMediaStore mediaStore_;
+    OwnerFileParts ownerFileParts_;
     // Whether each provider can start a turn (#170); observed failures persist next to the journal.
     ProviderReadiness readiness_;
     AgentBroker* agents_{nullptr};
@@ -1111,8 +1126,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool integrationFetches_;
     // Repository and branch to the leader whose turn wants another fetch after this one.
     QHash<QString, QString> integrationFetchesRunning_;
-    // Worktree deletions for teams and repository removal. Kept apart from Git checks so a
-    // large deletion does not block worktree switches, merge checks or review diffs.
+    // Worktree deletions for teams. Kept apart from Git checks so a large deletion does not
+    // block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
@@ -1143,7 +1158,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QSet<QString> workspaceRepositoryOperations_;
     QSet<QString> workspaceWorktreesBeingRemoved_;
     // Scan worktrees for repository removal without holding the session host or team Git queues.
+    // One thread per repository, so a large one does not hold up the removal of another.
+    static constexpr int workspaceRepositoryThreads = 3;
     QThreadPool workspaceRepositoryGit_;
+    QThreadPool workspaceWorktreeRemovals_;
     QThreadPool ownerWorkspaceGit_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

@@ -103,6 +103,7 @@ struct Machine {
                       "--claude", fixture.path("no-claude"), "--cursor", fixture.path("no-cursor"),
                       "--copilot", fixture.path("no-copilot"), "--antigravity",
                       fixture.path("no-antigravity")});
+        fixture.own(daemon);
         if (!daemon.waitForStarted(5000) ||
             !QTest::qWaitFor(
                 [this] {

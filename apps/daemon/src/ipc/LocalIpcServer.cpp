@@ -324,8 +324,12 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         if (minor >= 1 && hostKeyFingerprint_)
             hostKeyFingerprint = hostKeyFingerprint_();
         QJsonArray features = protocol::features(minor);
-        if (minor >= 1 && terminals_ != nullptr)
+        if (minor >= 1 && terminals_ != nullptr) {
             features.append(QStringLiteral("pty/1"));
+            // pty.close is refused while another client is attached. The first daemons with
+            // pty/1 did not check.
+            features.append(QStringLiteral("pty.close_checked/1"));
+        }
         QJsonObject hello{
             {QStringLiteral("ok"), true},
             {QStringLiteral("protocol_version"), protocol::currentVersion},
@@ -542,7 +546,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         watchWorkspace(socket, request);
         return;
     }
-    const bool read = OwnerWorkspaceWatch::reads(type) && host_->isLocalClient(it->clientId);
+    const bool read = OwnerWorkspaceWatch::reads(type, request.value("payload").toObject()) &&
+                      host_->isLocalClient(it->clientId);
     const QString readPath =
         read ? request.value("payload").toObject().value("path").toString() : QString{};
     const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};

@@ -24,6 +24,9 @@ struct TerminalTitleSettings final {
     QString customTitle;
     TerminalTitleParts parts{TerminalTitlePart::ProgramTitle};
 
+    // Whether the user named the tab or changed its parts, so that no other label replaces them.
+    [[nodiscard]] bool isChosen() const;
+
     bool operator==(const TerminalTitleSettings&) const = default;
 };
 
@@ -37,9 +40,13 @@ struct TerminalTitleSource final {
     int columns{0};
     int rows{0};
     std::optional<int> exitCode; // Set once the shell has ended.
+    bool ended{false};           // It ended and nobody can say how, on another machine.
 };
 
-// One line of text that is safe to draw: no control or direction characters, at most `limit` long.
+// Text that is safe to draw: spaces in place of control characters and line breaks, and none of the
+// characters that hide text or change its direction. Every space stays, for a path.
+[[nodiscard]] QString terminalDrawableText(const QString& text);
+// The same in one short line: single spaces, and at most `limit` characters.
 [[nodiscard]] QString terminalTitleText(const QString& text, int limit = 120);
 [[nodiscard]] QString terminalTitle(const TerminalTitleSettings& settings,
                                     const TerminalTitleSource& source);

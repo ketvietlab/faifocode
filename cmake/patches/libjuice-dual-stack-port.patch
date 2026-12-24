@@ -1,0 +1,60 @@
+diff --git a/src/udp.c b/src/udp.c
+index fddd773..c77bc26 100644
+--- a/src/udp.c
++++ b/src/udp.c
+@@ -44,6 +44,38 @@ static uint16_t get_next_port_in_range(uint16_t begin, uint16_t end) {
+ 	return next;
+ }
+ 
++#ifdef __APPLE__
++// Binding a dual-stack socket to port 0 does not look at IPv4 sockets here: the port may be one an
++// IPv4 socket already holds, which then receives every IPv4 datagram and leaves this one deaf to
++// IPv4. Let IPv4 choose the port, then take it.
++static int bind_ephemeral_dual_stack(socket_t sock, const struct addrinfo *ai) {
++	const int attempts = 16; // a port can still be held by an IPv6 socket
++	for (int i = 0; i < attempts; ++i) {
++		socket_t probe = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
++		if (probe == INVALID_SOCKET)
++			return -1;
++
++		struct sockaddr_in any;
++		memset(&any, 0, sizeof(any));
++		any.sin_family = AF_INET;
++		struct sockaddr_storage addr;
++		socklen_t addrlen = (socklen_t)ai->ai_addrlen;
++		memcpy(&addr, ai->ai_addr, addrlen);
++
++		int ret = -1;
++		if (bind(probe, (const struct sockaddr *)&any, sizeof(any)) == 0) {
++			addr_set_port((struct sockaddr *)&addr, udp_get_port(probe));
++			ret = bind(sock, (const struct sockaddr *)&addr, addrlen);
++		}
++
++		closesocket(probe);
++		if (ret == 0)
++			return 0;
++	}
++	return -1;
++}
++#endif
++
+ static socket_t create_socket_for_addrinfo(const udp_socket_config_t *config,
+                                            const struct addrinfo *ai) {
+ 	// Create socket
+@@ -91,7 +123,15 @@ static socket_t create_socket_for_addrinfo(const udp_socket_config_t *config,
+ 
+ 	// Bind it
+ 	if (config->port_begin == 0 && config->port_end == 0) {
+-		if (bind(sock, ai->ai_addr, (socklen_t)ai->ai_addrlen) == 0) {
++		int bound = -1;
++#ifdef __APPLE__
++		if (ai->ai_family == AF_INET6 && !config->bind_address)
++			bound = bind_ephemeral_dual_stack(sock, ai);
++#endif
++		if (bound != 0)
++			bound = bind(sock, ai->ai_addr, (socklen_t)ai->ai_addrlen);
++
++		if (bound == 0) {
+ 			JLOG_DEBUG("UDP socket bound to %s:%hu",
+ 			           config->bind_address ? config->bind_address : "any", udp_get_port(sock));
+ 			return sock;

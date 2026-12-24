@@ -185,6 +185,42 @@ class ControlCryptoParityTest final : public QObject {
             CloudCrypto::fromBase64Url(keys.value("signingPublicKey").toString()), "bytes",
             signature));
     }
+
+    // A keyring that cannot be read or written keeps its own reason. It used to be replaced by
+    // "Unable to derive public key", from deriving a public key out of no private key.
+    void anUnavailableStoreKeepsItsReason_data() {
+        QTest::addColumn<QString>("unreadable");
+        QTest::addColumn<QString>("unwritable");
+        for (const auto* account : {"agreement-private-key", "signing-private-key"}) {
+            QTest::addRow("read %s", account) << QString::fromLatin1(account) << QString();
+            QTest::addRow("write %s", account) << QString() << QString::fromLatin1(account);
+        }
+    }
+
+    void anUnavailableStoreKeepsItsReason() {
+        QFETCH(QString, unreadable);
+        QFETCH(QString, unwritable);
+        CredentialStore store("parity");
+        r03::failReadsOf = unreadable;
+        r03::failWritesTo = unwritable;
+        QString storeError;
+        if (!unreadable.isEmpty())
+            QVERIFY(store.read(unreadable, &storeError).isEmpty());
+        else
+            QVERIFY(!store.write(unwritable, "x", &storeError));
+        QVERIFY(!storeError.isEmpty());
+        QString error;
+        QVERIFY(CloudCrypto(&store).publicKeys(&error).isEmpty());
+        QCOMPARE(error, storeError);
+
+        // The store works again: the identity is created, and a restart reads the same one.
+        r03::failReadsOf.clear();
+        r03::failWritesTo.clear();
+        const auto keys = CloudCrypto(&store).publicKeys(&error);
+        QCOMPARE(keys.size(), 4);
+        CredentialStore restarted("parity");
+        QCOMPARE(CloudCrypto(&restarted).publicKeys(), keys);
+    }
 };
 
 QTEST_GUILESS_MAIN(ControlCryptoParityTest)

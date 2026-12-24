@@ -1,5 +1,6 @@
 #pragma once
 
+#include "terminal/TerminalCommandBlock.h"
 #include "terminal/TerminalMarks.h"
 #include "ui/Theme.h"
 
@@ -36,6 +37,7 @@ class Dialog;
 
 namespace faifocode {
 
+class TerminalLinkPointer;
 class TerminalSession;
 struct ColorScheme;
 enum class TerminalCursorShape;
@@ -82,17 +84,51 @@ class TerminalView final : public QAbstractScrollArea {
     [[nodiscard]] static bool automaticallyMarksPromptLines();
     static void setAutomaticallyMarksPromptLines(bool automatic);
 
+    // Commands as blocks (TerminalViewCommands.cpp), known from the marks a shell prints. The
+    // command of the line the context menu was opened on; elsewhere the last one that starts at or
+    // above the selection, the line last jumped to, the cursor, or the top of a scrolled view.
+    [[nodiscard]] std::optional<TerminalCommand> currentCommand() const;
+    void copyCommand(quint64 id);
+    // What is left of the output, and a status message when its start is gone.
+    void copyCommandOutput(quint64 id);
+    void selectCommandOutput(quint64 id);
+    // Puts the command at the prompt, where the user can read it and press Return. Several lines
+    // go through the paste question unless the shell takes them as one paste.
+    void rerunCommand(quint64 id);
+    // Only when the shell itself named the command, and not while a command runs or the terminal
+    // takes no input (TerminalSession::takesInput).
+    [[nodiscard]] bool canRerunCommand(const TerminalCommand& command) const;
+    [[nodiscard]] bool commandIsRunning() const;
+    // Whether the shell of another machine is out of reach, or what it printed meanwhile is read.
+    [[nodiscard]] bool awaitsConnection() const;
+    // What the host adds to the menu of a command.
+    void setCommandActions(const QList<TerminalCommandAction>& actions);
+    [[nodiscard]] const QList<TerminalCommandAction>& commandActions() const noexcept {
+        return commandActions_;
+    }
+    void runCommandAction(const TerminalCommandAction& action, quint64 id);
+    // What the host adds to the context menu for the selection.
+    void setSelectionActions(const QList<TerminalSelectionAction>& actions);
+    [[nodiscard]] const QList<TerminalSelectionAction>& selectionActions() const noexcept {
+        return selectionActions_;
+    }
+    void runSelectionAction(const TerminalSelectionAction& action);
+
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QString visibleText() const;
     [[nodiscard]] QString selectedText() const;
     [[nodiscard]] bool hasSelection() const noexcept;
+    [[nodiscard]] std::optional<TerminalSelection> selection() const;
 
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    // A click on a link to a file that may open. `line` and `column` are 0 when it names none.
+    void fileLinkActivated(const QString& path, int line, int column);
 
   protected:
     bool event(QEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     // Tab and Shift+Tab belong to the shell (completion, reverse menus), not to focus
     // navigation; only the search bar moves focus with them.
@@ -124,13 +160,39 @@ class TerminalView final : public QAbstractScrollArea {
         int lastColumn{0};
     };
 
+    // Rows of the viewport and columns; the last ones are included.
+    struct CellArea final {
+        int firstRow{0};
+        int lastRow{0};
+        int firstColumn{0};
+        int lastColumn{0};
+    };
+
+    // One grapheme of the text an input method is composing.
+    struct PreeditCell final {
+        int start{0};
+        QString text;
+        QRect rect;
+    };
+
     void setUpSearch();
+    void setUpLinks();
     void requestRender();
     void updateGeometryFromViewport();
     void updateScrollBar(bool preserveBottom);
     // Blinks only a cursor that can be seen, so an idle terminal without focus never repaints.
     void updateCursorBlink();
-    void paintCursor(QPainter& painter, const QRect& cell) const;
+    // Asks for a repaint of the cursor's cell alone. Whatever else changes on screen has to ask for
+    // its own repaint.
+    void blinkCursor();
+    // The cell the cursor is drawn in, after the composed text before it.
+    [[nodiscard]] QRect cursorRect() const;
+    [[nodiscard]] QVector<PreeditCell> preeditCells() const;
+    // The cells whose text can reach into `area` of the viewport.
+    [[nodiscard]] CellArea cellsReaching(const QRect& area) const;
+    void paintCells(QPainter& painter, const CellArea& cells) const;
+    void paintPreedit(QPainter& painter) const;
+    void paintCursor(QPainter& painter) const;
     void updateSearchGeometry();
     void rebuildSearchMatches();
     void activateSearchMatch(int index);
@@ -138,10 +200,24 @@ class TerminalView final : public QAbstractScrollArea {
     void closeSearch();
     void markPromptLine();
     void addMark(const TerminalMark& mark);
-    void paintMarks(QPainter& painter) const;
+    void paintMarks(QPainter& painter, const CellArea& cells,
+                    const QVector<TerminalCommand>& commands) const;
     void paintBookmark(QPainter& painter, const TerminalMark& bookmark, const QRectF& line) const;
+    void paintCommands(QPainter& painter, const QVector<TerminalCommand>& commands) const;
+    [[nodiscard]] QColor commandColor(const TerminalCommand& command) const;
+    [[nodiscard]] QFont noteFont() const;
+    // Where a note can go after the text of a row, up to the right margin.
+    [[nodiscard]] QRectF spaceAfterText(int absoluteRow) const;
+    // The duration at the end of the prompt's row; empty when it is not known or the text leaves no
+    // room.
+    [[nodiscard]] QRectF commandLabelRect(const TerminalCommand& command) const;
+    [[nodiscard]] QString commandToolTip(const QPoint& position) const;
+    [[nodiscard]] bool promptIsFree() const;
+    void askThenPlace(const QString& command, bool runsLines);
+    void placeAtPrompt(QString command);
     [[nodiscard]] qint64 topLine() const;
     [[nodiscard]] bool jumpedLineIsCurrent() const;
+    void forgetJumpedLine();
     [[nodiscard]] std::pair<qint64, qint64> linesToMark() const;
     void adjustSelectionForTrimmedHistory(int lineCount);
     [[nodiscard]] VTermModifier modifiersFor(QKeyEvent* event) const;
@@ -197,6 +273,9 @@ class TerminalView final : public QAbstractScrollArea {
     qint64 jumpedTopLine_{0};
     std::optional<qint64> contextLine_;
     QPointer<faifo::Dialog> pasteQuestion_;
+    TerminalLinkPointer* links_{nullptr};
+    QList<TerminalCommandAction> commandActions_;
+    QList<TerminalSelectionAction> selectionActions_;
     QWidget* searchBar_{nullptr};
     QLineEdit* searchEdit_{nullptr};
     QLabel* searchStatus_{nullptr};

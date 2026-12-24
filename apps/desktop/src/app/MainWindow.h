@@ -13,6 +13,7 @@
 #include "workspace/WorkspaceFileIndex.h"
 #include "workspace/WorkspaceSearch.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -71,6 +72,7 @@ struct SearchOptions;
 
 class EditorSplitPane;
 class EditorWidget;
+class ImageView;
 class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
@@ -85,6 +87,10 @@ class GitChangesPanel;
 class GitService;
 class MarkdownPreviewPane;
 class TerminalPanel;
+class MachineTerminals;
+namespace terminal_attachment {
+struct Content;
+}
 class ThemeManager;
 class AtlasIndex;
 class AtlasTab;
@@ -118,6 +124,8 @@ class MainWindow final : public QMainWindow {
     // processes or daemon; what has not moved to the machine yet is disabled with the reason.
     MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
+    // The open folder, empty when there is none.
+    [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
     // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
     // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
     void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
@@ -362,6 +370,8 @@ class MainWindow final : public QMainWindow {
                               BulkAction action);
     void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
                               bool discardChanges);
+    void setTeamRemovalHidden(const QStringList& teams,
+                              const QList<QPair<QString, QString>>& conversations, bool hidden);
     void removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees, bool discardChanges);
     void reportSidebarBulkAction(const BulkPlan& plan, int failed);
     void showNewTeamDialog(const QString& repository);
@@ -387,7 +397,16 @@ class MainWindow final : public QMainWindow {
     TerminalPanel* ensureTerminal();
     void applyTerminalTypography(TerminalPanel* terminal);
     QTabWidget* ensureAgentDetailTabs();
-    TerminalPanel* openAgentTerminalTab();
+    // In a machine window, `terminalId` names a shell already running there.
+    TerminalPanel* openAgentTerminalTab(const QString& directory = {},
+                                        const QString& terminalId = {});
+    void showTerminalPanel();
+    // MainWindowTerminalSend.cpp: Send to Agent in the menus of a terminal.
+    void offerTerminalText(TerminalPanel* terminal);
+    void pickConversationForTerminalText(const terminal_attachment::Content& content);
+    void attachTerminalText(const QString& number, const terminal_attachment::Content& content);
+    // A machine window whose connection is not up. Never true for This Mac.
+    [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
@@ -404,7 +423,12 @@ class MainWindow final : public QMainWindow {
     void showAgentDetailTabContextMenu(const QPoint& position);
     void updateAgentDetailTabs();
     bool showAgentFile(const QString& filePath);
-    void openImageTab(const QString& absolutePath);
+    // Returns false when the file should open as text instead.
+    bool openImageTab(const QString& absolutePath);
+    [[nodiscard]] bool opensAsImage(const QString& absolutePath) const;
+    // Null when the image did not load: the user was told why, or *openAsText is set.
+    ImageView* loadImageView(const QString& absolutePath, bool* openAsText);
+    void reloadImageView(ImageView* view);
     bool showAgentDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void setTerminalVisible(bool visible);
     // Type in Terminal (#170): opens a terminal with `command` typed for the user to run.
@@ -457,6 +481,7 @@ class MainWindow final : public QMainWindow {
     // when that machine is gone.
     [[nodiscard]] remote::DaemonClient* repositoryDaemon();
     void removeSidebarRepository(const QString& path);
+    void setRepositoryRemovalPending(const QString& path, bool pending);
     void restoreSidebarRepository(const QString& path);
     void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
     void openSidebarConversation(const QString& worktreePath, const QString& conversationId);
@@ -474,6 +499,12 @@ class MainWindow final : public QMainWindow {
     void openRecordedTranscriptLink(const QString& link, qint64 cursor);
     void openResolvedTranscriptFile(const QString& path, int line, bool followFileContext);
     void openTranscriptUrl(const QUrl& url);
+    // The same for a machine window (MainWindowMachineLinks.cpp).
+    [[nodiscard]] QStringList machineWorktrees() const;
+    void openMachineTranscriptLink(const QString& link, bool diff);
+    void openMachineRecordedFile(const QJsonObject& resolved, int line);
+    void openMachineFile(const QString& path, int line, bool followFileContext);
+    void openMachineCheckoutFile(const QString& path, bool diff);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void updateGitSnapshot(const GitSnapshot& snapshot);
@@ -630,6 +661,12 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
     void withMachineWorktree(const QString& path, const QString& repository,
                              std::function<void(const QString& path)> then);
+    // MainWindowMachineTerminal.cpp: the terminal through the machine's daemon.
+    void setupMachineTerminal();
+    [[nodiscard]] bool machineTerminalOpens();
+    // In a tab of its own. With a `terminalId` it shows that shell, otherwise a new one.
+    void openMachineTerminal(const QString& directory, const QString& terminalId = {});
+    MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.
@@ -641,6 +678,26 @@ class MainWindow final : public QMainWindow {
     // The window shows another folder: what was found or is still arriving belongs to the last.
     void resetMachineSearch();
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
+    // Whether the Agent Workspace shows this worktree, by the window's own reading of paths.
+    [[nodiscard]] bool showsWorktree(const QString& path) const;
+    // Asks where the shown conversation's agent runs. A machine's window says so when no answer
+    // comes, and asks again when the machine is back.
+    void readExecutionCheckout(const QString& path);
+    // The shown conversation moved: the questions about where it was before end here.
+    void executionCheckoutMoving(qint64 revision);
+    // The shown conversation moved and the machine refused, with this code, to say where to. Only
+    // the refusal of the newest question decides whether to ask again; answers come in any order.
+    void executionCheckoutMoved(const QString& path, qint64 revision, const QString& errorCode);
+    void askExecutionCheckout(const QString& path, quint64 read, QDeadlineTimer deadline);
+    void executionCheckoutRefused(const QString& path, quint64 read, QDeadlineTimer deadline,
+                                  const QString& errorCode);
+    void executionCheckoutUnanswered(quint64 read);
+    void limitExecutionCheckoutWait(quint64 read);
+    void retryExecutionCheckout();
+    quint64 executionCheckoutRead_{0};
+    // The last move of a shown conversation, and the read its question belongs to.
+    qint64 executionCheckoutMoveRevision_{0};
+    quint64 executionCheckoutMoveRead_{0};
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
@@ -685,11 +742,19 @@ class MainWindow final : public QMainWindow {
     QTimer* machineWatchTimer_{nullptr};
     QTimer* machineFileTimer_{nullptr};
     QSet<QString> machineChangedFiles_;
-    bool readingMachineFile_{false};
     void setupMachineWatch();
     void updateMachineWatch();
     void refreshNextMachineFile();
+    // Coming back to the application reads the files that changed meanwhile. One reading of open
+    // files runs at a time, for this and for the machine's notices: each waits for the machine
+    // in an event loop.
+    QTimer* openFilesTimer_{nullptr};
+    bool readingOpenFiles_{false};
+    bool openFilesDue_{false};
+    void refreshOpenFiles();
+    void finishReadingOpenFiles();
     [[nodiscard]] QList<EditorWidget*> machineEditors() const;
+    [[nodiscard]] QList<ImageView*> machineImageViews() const;
     MachineSearch* machineTextSearch_{nullptr};
     MachineSearchMatcher* machineMatcher_{nullptr};
     MachineSearch* machineFileList_{nullptr};
@@ -729,6 +794,15 @@ class MainWindow final : public QMainWindow {
     QStringList sidebarRepositoryRoots_;
     QSet<QString> removedSidebarRepositories_;
     QSet<QString> pendingRepositoryRemovals_;
+    // Rows the user confirmed for removal, hidden until the engine answers. Never saved: a
+    // removal that did not happen shows them again. A conversation's own deletion is hidden by
+    // AgentSessionManager; those here still wait for their team's.
+    struct SidebarRemovals {
+        QSet<QString> repositories;
+        QSet<QString> teams;
+        QSet<QString> conversations;
+    };
+    SidebarRemovals sidebarRemovals_;
     QSet<QString> explicitlyOpenedRepositories_;
     QHash<QString, QString> sidebarRepositoryByPath_;
     QSet<QString> sidebarRepositoryLookups_;

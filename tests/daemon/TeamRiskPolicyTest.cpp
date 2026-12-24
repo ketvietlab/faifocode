@@ -40,7 +40,9 @@ class Host final : public TeamHostPort {
     int allocations{0};
     QHash<QString, PullRequestFact> pullRequests;
     QString origin{completion::repositoryId("https://github.com/example/project")};
-    QString completionRepository(const Team&, const Task&) const override { return origin; }
+    std::optional<QString> completionRepository(const Team&, const Task&) const override {
+        return origin;
+    }
     void askPullRequests(const Team&, const QStringList&, PullRequestsDone done) override {
         done(pullRequests);
     }

@@ -24,13 +24,30 @@ What the mock owns:
 - Secure Keyboard Entry: the item in the application menu, the labelled lock in
   the tab strip while it is on, after **Show all panes**, and the help it opens. The mock
   only shows the look and never turns on the system's secure input;
+- command notices (#605): the badge on a tab, the mark on an unfocused pane, the badge beside **Show all
+  panes** and Shell > Command Notifications… are the app's (`core/src/terminal/notice`). The mock
+  installs no notifier, so it never sends a system notification;
 - profiles (#609): `ProfilesWindow` is FaifoTerm's Settings window, with the profile list, the
   selected profile's form and its preview; File > New Window and New Tab list the profiles and
   Shell > Profile changes the current tab's. The mock keeps its profiles in memory. A tab holds
   the profile's id, so renaming or reordering keeps it. The shipped view draws a blinking block
   cursor only, so another cursor shape shows in the preview but not in the mock's tabs;
+- links (#607): hold Cmd over a file name, a web address or text a program linked (OSC 8) to
+  underline it; a card shows where linked text goes, and Cmd with a right-click offers Open Link and
+  Copy Link. All of it is the shipped `core/src/terminal/TerminalLinkPointer`;
+- repository tabs (#608): a tab shows `repository · branch`, the folder of a linked worktree in
+  parentheses and a dot for uncommitted changes; its tooltip has the full path. A folder outside any
+  repository keeps its name and a renamed tab shows only its own title. File > New Tab in Worktree
+  lists the repository's worktrees; the tab's context menu adds Copy Path and Reveal in Finder;
 - the Inspector (#610): `InspectorWindow` shows the current tab's titles, processes and information,
   with made-up processes; its signals ask first and change only the made-up list;
+- window groups (#612): the Window menu saves the open windows as a group, opens one and lists them
+  in `GroupsWindow` to rename, delete or open at startup. The groups are made up and stay in memory,
+  and opening one only says so. A pane whose saved folder is gone says it above its text;
+- Resume (#613): `--resumed` shows a pane as it comes back, its saved text without colours above
+  "Session restored" and a new prompt. Settings has "Reopen windows when FaifoTerm starts" below the
+  profiles and "Restore scrollback" in each profile. `--resume-notice` shows what a new window says
+  when the saved windows did not open. Nothing is saved;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -63,20 +80,57 @@ Porto Faifo archives.
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
 FaifoTermMock --demo --light --marks --menu=terminalBookmarksMenu --screenshot=bookmarks.png
+FaifoTermMock --commands=overview --light --screenshot=commands.png  # see below for the other cases
 FaifoTermMock --demo --dark --secure --app-menu --screenshot=secure.png
-FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long
+FaifoTermMock --light --paste-question=lines --screenshot=paste.png   # or control, long, command
 FaifoTermMock --cwd=<folder> --zoom=1.25
 FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
+FaifoTermMock --demo --panes=3 --attention --screenshot=badges.png # failed, successful, bell
+FaifoTermMock --demo --command-notifications --screenshot=notices.png
 FaifoTermMock --settings=dev-server --screenshot=settings.png      # add --scroll for its end
 FaifoTermMock --demo --profile=dev-server --menu=tabProfileMenu --screenshot=menu.png
+FaifoTermMock --demo --save-group=Work --screenshot=save.png      # a name not in use has no question
+FaifoTermMock --groups=list --screenshot=groups.png               # or rename, delete, empty
+FaifoTermMock --lost-folder=~/projects/old-api --screenshot=lost.png
+FaifoTermMock --demo --resumed --marks --screenshot=resumed.png
+FaifoTermMock --resume-notice=crashed --screenshot=notice.png     # or damaged
 FaifoTermMock --demo --inspector --screenshot=inspector.png       # or --signal=Terminate
 ```
 
-`--menu` also takes `newWindowMenu` and `newTabMenu`; it draws the menu bar in the window, so the
+`--links=<text>` prints sample links and holds Cmd over the one with that text; `--link-menu`
+right-clicks it:
+
+```sh
+FaifoTermMock --links=main.cpp --screenshot=link.png
+FaifoTermMock --links=1190 --dark --screenshot=target.png    # OSC 8: the card shows the target
+FaifoTermMock --links=1188 --link-menu --screenshot=menu.png
+```
+
+`--menu` also takes `newWindowMenu`, `newTabMenu` and `openGroupMenu`; it draws the menu bar in the window, so the
 capture shows where the menus open.
 
 `--paste-question` opens the shipped question before a risky paste
 (`core/src/terminal/PasteQuestion`) with sample text; nothing is pasted.
+
+`--commands` runs `demo/commands.sh`, which prints commands with the marks of shell integration, so
+the shipped terminal shows them as blocks: `overview` (succeeded, failed and running), `long` (a
+block longer than the window), `menu` and `tooltip` (on the failed one), `inexact` (the menu when
+the shell did not name the command) and `select` (Select Output). `--menu=terminalCommandMenu`
+opens the same items in the Edit menu.
+
+```sh
+FaifoTermMock --worktrees --tab=1 --screenshot=tabs.png            # add --tooltip for the full path
+FaifoTermMock --worktrees --tab=1 --menu=tabWorktreeMenu --screenshot=tab-menu.png
+FaifoTermMock --worktrees --tab=1 --menu=newWorktreeTabMenu --screenshot=file-menu.png
+FaifoTermMock --worktrees --tab=2 --panes=3 --zoomed --secure --narrow --screenshot=narrow.png
+```
+
+`--worktrees` opens five tabs from fixtures in `MockLocations.cpp`: a main checkout, a linked
+worktree with uncommitted changes, one with a long branch name, a folder outside any repository
+and a renamed tab. The folders are made up; no Git runs in the mock.
+
+Offscreen, Qt's screen is 800 pixels wide and pushes submenus over their parents. Give it a larger
+one with `QT_QPA_PLATFORM=offscreen:configfile=<screens.json>`.
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
 the first tab. `--marks` adds a mark and two bookmarks to its commands; `--menu` then also takes

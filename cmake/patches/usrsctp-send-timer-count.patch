@@ -1,0 +1,25 @@
+diff --git a/usrsctplib/netinet/sctputil.c b/usrsctplib/netinet/sctputil.c
+index b772183..63081df 100755
+--- a/usrsctplib/netinet/sctputil.c
++++ b/usrsctplib/netinet/sctputil.c
+@@ -2643,8 +2643,18 @@ sctp_timer_start(int t_type, struct sctp_inpcb *inp, struct sctp_tcb *stcb,
+ 		         t_type, inp, stcb, net);
+ 		return;
+ 	}
+-	/* At this point we can proceed. */
+-	if (t_type == SCTP_TIMER_TYPE_SEND) {
++	/*
++	 * At this point we can proceed. A send timer which is active but no
++	 * longer pending has fired and its handler waits for the TCB lock. It is
++	 * still counted, and the handler returns without uncounting it when it
++	 * finds the timer restarted. Counting the restart too would leave
++	 * num_send_timers_up above the number of running timers, and the T3
++	 * safeguard would then leave data in flight without a retransmission
++	 * timer.
++	 */
++	if ((t_type == SCTP_TIMER_TYPE_SEND) &&
++	    !((tmr->type == SCTP_TIMER_TYPE_SEND) &&
++	      SCTP_OS_TIMER_ACTIVE(&tmr->timer))) {
+ 		stcb->asoc.num_send_timers_up++;
+ 	}
+ 	tmr->stopped_from = 0;

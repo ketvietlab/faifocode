@@ -3,8 +3,12 @@
 #include "editor/EditorWidget.h"
 
 #include "ui/MessageDialog.h"
+#include <QList>
+#include <QPointer>
 #include <QPushButton>
 #include <QTabWidget>
+
+#include <utility>
 
 namespace faifocode::disk_change {
 
@@ -55,14 +59,22 @@ bool confirmSave(QWidget* parent, EditorWidget* editor) {
 }
 
 void refreshCleanTabs(QTabWidget* tabs) {
+    // Asking another machine about a file runs an event loop, in which a tab or the whole window
+    // may close.
+    QList<QPointer<EditorWidget>> editors;
     for (int index = 0; index < tabs->count(); ++index) {
-        auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index));
-        if (editor == nullptr || editor->isHibernated() || editor->document().isModified() ||
+        if (auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index)))
+            editors.append(editor);
+    }
+    for (const auto& editor : std::as_const(editors)) {
+        if (!editor || editor->isHibernated() || editor->document().isModified() ||
             !editor->document().changedOnDisk()) {
             continue;
         }
-        // A deleted file keeps its last text; saving it asks first.
-        (void)editor->refreshFromDisk();
+        // Closed, or unloaded, while the machine answered. A deleted file keeps its last text;
+        // saving it asks first.
+        if (editor && !editor->isHibernated())
+            (void)editor->refreshFromDisk();
     }
 }
 

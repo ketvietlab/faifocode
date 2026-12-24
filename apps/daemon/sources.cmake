@@ -155,6 +155,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/WorktreeBranches.h
     src/cloud/WorktreeRepositories.cpp
     src/cloud/WorktreeRepositories.h
+    src/cloud/PathIdCache.cpp
+    src/cloud/PathIdCache.h
     src/cloud/WorktreeRevisionCache.cpp
     src/cloud/WorktreeRevisionCache.h
     src/cloud/OwnedElsewhereSessions.cpp
@@ -385,6 +387,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerFileParts.cpp
+    src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
     src/workspace/OwnerTrash.cpp

@@ -79,8 +79,11 @@ class Client final : public QObject {
         return replies_.take(id);
     }
 
-    QJsonObject open(const QString& path) {
-        return call("pty.open", {{"path", path}, {"rows", 24}, {"columns", 80}});
+    QJsonObject open(const QString& path, const QJsonObject& more = {}) {
+        QJsonObject payload{{"path", path}, {"rows", 24}, {"columns", 80}};
+        for (auto field = more.begin(); field != more.end(); ++field)
+            payload.insert(field.key(), field.value());
+        return call("pty.open", payload);
     }
 
     QJsonObject attach(QJsonObject payload) {
@@ -234,6 +237,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(daemon.listening);
         Client owner(daemon.endpoint());
         QVERIFY(owner.hello_.value("features").toArray().contains("pty/1"));
+        QVERIFY(owner.hello_.value("features").toArray().contains("pty.close_checked/1"));
         const QJsonObject payload{{"path", daemon.root}, {"rows", 24}, {"columns", 80}};
         for (const char* type : {"pty.open", "pty.list", "pty.attach", "pty.write", "pty.close"}) {
             const auto request = envelope(QLatin1String(type), payload);
@@ -259,6 +263,7 @@ class MachineTerminalTest final : public QObject {
         QVERIFY(plain.listen());
         Client other(plain.serverName());
         QVERIFY(!other.hello_.value("features").toArray().contains("pty/1"));
+        QVERIFY(!other.hello_.value("features").toArray().contains("pty.close_checked/1"));
         QCOMPARE(code(other.call("pty.open", payload)), QString("unsupported"));
     }
 
@@ -297,6 +302,28 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(listed.first().toObject().value("path").toString(), daemon.root + "/sub");
         QVERIFY(listed.first().toObject().value("attached").toBool());
         QVERIFY(client.inOrder);
+    }
+
+    // The scripts are files of the daemon, loaded without a change to the user's own.
+    void aShellMarksItsPromptsWhenAsked() {
+        Daemon daemon;
+        Client client(daemon.endpoint());
+        const auto opened = client.open(daemon.root + "/sub", {{"shell_integration", true}});
+        QVERIFY2(opened.value("ok").toBool(), QJsonDocument(opened).toJson());
+        const QString shell = QFileInfo(opened.value("shell").toString()).fileName();
+        const bool known = QStringList{"bash", "fish", "zsh"}.contains(shell);
+        QCOMPARE(opened.value("shell_integration").toString(), known ? shell : QString("none"));
+        if (!known)
+            QSKIP("There is no script for this account's shell.");
+        const QByteArray directory =
+            "\x1b]7;file://" + QFile::encodeName(daemon.root + "/sub") + '\a';
+        QTRY_VERIFY_WITH_TIMEOUT(client.output.contains(directory), wait);
+        client.type("(exit 7)\n");
+        QTRY_VERIFY_WITH_TIMEOUT(client.output.contains("\x1b]133;D;7"), wait);
+        QVERIFY(client.output.contains("\x1b]133;C"));
+        // Nothing of it is left in what the shell passes on.
+        client.type("printf '@left=%s;' \"$(env | grep -c FAIFOCODE_)\"\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("left"), QByteArray("0"), wait);
     }
 
     // A link in the checkout's place may lead anywhere. A checkout that moved and left the link
@@ -537,6 +564,76 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(code(back.type("x")), QString("not_attached"));
         QCOMPARE(daemon.terminals->openCount(), 1);
         QVERIFY(first.attach({{"terminal_id", second.terminal}}).value("ok").toBool());
+    }
+
+    // Its connection was lost before it heard of its attachment.
+    void aClientThatMissedTheAnswerIsKnownAgain() {
+        Daemon daemon;
+        Client first(daemon.endpoint());
+        first.open(daemon.root);
+        const QString terminal = first.terminal;
+        const auto attempt = [&terminal, known = first.attachment](const char* id, int number) {
+            return QJsonObject{{"terminal_id", terminal},
+                               {"previous_attachment_id", known},
+                               {"client_id", id},
+                               {"attempt", number}};
+        };
+        Client unheard(daemon.endpoint());
+        QVERIFY(unheard.attach(attempt("one", 2)).value("ok").toBool());
+        // An earlier attempt that was held up, or another client, does not replace it.
+        QCOMPARE(code(first.attach(attempt("one", 1))), QString("attached_elsewhere"));
+        QCOMPARE(code(first.attach(attempt("two", 3))), QString("attached_elsewhere"));
+        QCOMPARE(code(first.attach(attempt("", 3))), QString("attached_elsewhere"));
+        Client back(daemon.endpoint());
+        QVERIFY(back.attach(attempt("one", 3)).value("ok").toBool());
+        QVERIFY(unheard.detachments.isEmpty());
+
+        // Another window took over: the first one no longer has a claim.
+        Client other(daemon.endpoint());
+        QVERIFY(other
+                    .attach({{"terminal_id", terminal},
+                             {"client_id", "two"},
+                             {"attempt", 1},
+                             {"take_over", true}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(code(back.attach(attempt("one", 4))), QString("attached_elsewhere"));
+    }
+
+    void closingEndsNoShellOfAnotherWindow() {
+        Daemon daemon;
+        Client first(daemon.endpoint());
+        first.open(daemon.root);
+        const auto mine = first.target();
+        Client other(daemon.endpoint());
+        QVERIFY(other
+                    .attach({{"terminal_id", first.terminal},
+                             {"client_id", "two"},
+                             {"attempt", 1},
+                             {"take_over", true}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(code(first.call("pty.close", mine)), QString("attached_elsewhere"));
+        // Picked from a list that was made before the other window opened it.
+        QCOMPARE(
+            code(first.call("pty.close", {{"terminal_id", first.terminal}, {"attachment_id", ""}})),
+            QString("attached_elsewhere"));
+        QCOMPARE(daemon.terminals->openCount(), 1);
+        // The other window did not hear of its attachment, but names itself.
+        QVERIFY(first
+                    .call("pty.close", {{"terminal_id", first.terminal},
+                                        {"attachment_id", ""},
+                                        {"client_id", "two"}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(daemon.terminals->openCount(), 0);
+
+        // Nobody has it any more.
+        first.open(daemon.root);
+        const auto left = first.target();
+        QVERIFY(first.call("pty.detach", left).value("ok").toBool());
+        QVERIFY(other.call("pty.close", left).value("ok").toBool());
+        QCOMPARE(daemon.terminals->openCount(), 0);
     }
 
     void aSlowClientStopsTheProgramButADeadOneDoesNot() {

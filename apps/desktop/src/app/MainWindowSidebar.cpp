@@ -36,6 +36,13 @@ QString normalizedPath(const QString& path) {
 } // namespace
 
 QString MainWindow::activeSidebarRepository() const {
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's paths are compared as text, never resolved on This Mac.
+        const bool shown = agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty();
+        const QString path =
+            gitPathForWindow(shown ? agentWorkspace_->executionPath() : workspaceRoot_);
+        return machineRepositoryByWorktree_.value(path, path);
+    }
     if (agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty()) {
         const auto execution = agentWorkspace_->executionPath();
         // A conversation outlives its checkout. Keep its acknowledged repository
@@ -195,6 +202,9 @@ void MainWindow::refreshSidebarRepositories() {
             // Resolved once per worktree: it touches the file system.
             for (const QVariant& value : agentManager_->conversations(path)) {
                 QVariantMap conversation = value.toMap();
+                if (sidebarRemovals_.conversations.contains(
+                        conversation.value(QStringLiteral("id")).toString()))
+                    continue;
                 // The daemon keeps the path a repository had when the conversation began. A
                 // repository that moved and left a link there resolves to the group it has now.
                 const auto fallback =
@@ -254,6 +264,8 @@ void MainWindow::refreshSidebarRepositories() {
     QHash<QString, QVector<SidebarTeam>> teamsByRepository;
     for (const QString& root : std::as_const(roots)) {
         auto folders = takeSidebarTeams(root, sidebarTeams, conversationsByRepository);
+        folders.removeIf(
+            [this](const SidebarTeam& team) { return sidebarRemovals_.teams.contains(team.id); });
         for (const auto& team : folders)
             for (const auto& member : team.members)
                 if (member.toMap().value(QStringLiteral("selected")).toBool()) {
@@ -265,7 +277,13 @@ void MainWindow::refreshSidebarRepositories() {
     QVector<SidebarRepository> repositories;
     repositories.reserve(roots.size());
     for (const QString& root : std::as_const(roots)) {
-        if (removedSidebarRepositories_.contains(root))
+        if (removedSidebarRepositories_.contains(root) ||
+            sidebarRemovals_.repositories.contains(root))
+            continue;
+        // A folder that is gone and holds no row of its own: its members are listed under their
+        // team, in the repository the team works in.
+        if (!root.isEmpty() && conversationsByRepository.value(root).isEmpty() &&
+            teamsByRepository.value(root).isEmpty() && !QFileInfo::exists(root))
             continue;
         repositories.append(
             {.path = root,

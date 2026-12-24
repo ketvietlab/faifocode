@@ -11,6 +11,8 @@ QVariantMap AgentWorkspaceView::inspectAtlasResult(const QString& link) const {
     const auto unavailable = [](const QString& reason) {
         return QVariantMap{{"available", false}, {"error", reason}};
     };
+    if (onOtherMachine())
+        return unavailable(tr("Atlas unavailable in this worktree."));
     const auto local = localLinkPath(link);
     // A path on another machine is opened only when the conversation works on that share.
     if (!local || !transcriptMayOpen(*local, executionPath()))

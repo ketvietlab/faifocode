@@ -1,5 +1,7 @@
 #include "snapshot/SealedGit.h"
 
+#include "ProcessEnvironment.h"
+
 #include <QDir>
 #include <QMutex>
 #include <QMutexLocker>
@@ -91,7 +93,7 @@ QStringList SealedGit::sealedOptions() {
 }
 
 QProcessEnvironment SealedGit::environment() const {
-    const QProcessEnvironment system = QProcessEnvironment::systemEnvironment();
+    const QProcessEnvironment system = tool_locations::processEnvironment();
     QProcessEnvironment environment;
     // Only what is needed to find and start git; nothing that selects a repository or config.
     for (const QString& name : {QStringLiteral("PATH"), QStringLiteral("TMPDIR"),

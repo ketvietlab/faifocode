@@ -61,6 +61,27 @@ faifocode_add_gui_test(faifocode_bundled_browser_runtime_tests BundledBrowserRun
 target_link_libraries(faifocode_bundled_browser_runtime_tests PRIVATE Qt6::Test faifocode_browser_tools FaifoCodeCM::core)
 
 faifocode_add_gui_test(faifocode_spotlight_tests SpotlightTest.cpp)
+if(UNIX)
+    faifocode_add_gui_test(faifocode_app_instance_tests AppInstanceTest.cpp)
+    target_link_libraries(faifocode_app_instance_tests PRIVATE Qt6::Test faifocode_desktop_support)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    faifocode_add_gui_test(faifocode_linux_desktop_services_tests LinuxDesktopServicesTest.cpp)
+    target_link_libraries(faifocode_linux_desktop_services_tests PRIVATE Qt6::Test
+        faifocode_desktop_support)
+    faifocode_add_gui_test(faifocode_embedded_window_input_tests EmbeddedWindowInputTest.cpp)
+    target_link_libraries(faifocode_embedded_window_input_tests PRIVATE Qt6::Test Qt6::Quick
+        faifocode_desktop_support)
+endif()
+# Send to Agent from a terminal (#606), with a scripted provider: no quota.
+faifocode_add_gui_test(faifocode_terminal_attachment_tests TerminalAttachmentTest.cpp)
+target_link_libraries(faifocode_terminal_attachment_tests PRIVATE Qt6::Test faifocode_ai FaifoCodeCM::terminal_core)
+faifocode_add_gui_test(faifocode_terminal_send_tests TerminalSendTest.cpp)
+target_link_libraries(faifocode_terminal_send_tests PRIVATE Qt6::Test Qt6::Quick faifocode_desktop_shell)
+# The same in the window of a Linux machine whose connection is lost, with a stand-in daemon.
+faifocode_add_gui_test(faifocode_machine_terminal_send_tests MachineTerminalSendTest.cpp)
+target_link_libraries(faifocode_machine_terminal_send_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_repository_metadata_tests RepositoryMetadataTest.cpp)
 target_link_libraries(faifocode_repository_metadata_tests PRIVATE Qt6::Test faifocode_desktop_support)
 
@@ -210,6 +231,10 @@ target_link_libraries(faifocode_agent_viewport_tests PRIVATE Qt6::Test faifocode
 
 faifocode_add_gui_test(faifocode_claude_credentials_settings_tests ClaudeCredentialsSettingsTest.cpp)
 target_link_libraries(faifocode_claude_credentials_settings_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
+# Attached text files, from the Agent Workspace to a fake provider.
+faifocode_add_gui_test(faifocode_attachment_send_tests AttachmentSendTest.cpp)
+target_link_libraries(faifocode_attachment_send_tests PRIVATE Qt6::Test faifocode_ai)
 
 faifocode_add_gui_test(faifocode_working_line_tests WorkingLineTest.cpp)
 target_link_libraries(faifocode_working_line_tests PRIVATE Qt6::Test faifocode_desktop_shell)
@@ -436,9 +461,40 @@ target_link_libraries(faifocode_machine_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# ADR 0144: files read again on activation. Freed memory is overwritten, so that reading a tab or
+# window that closed meanwhile fails instead of finding its old bytes.
+faifocode_add_gui_test(faifocode_machine_activation_tests MachineActivationTest.cpp)
+target_include_directories(faifocode_machine_activation_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_activation_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+set_property(TEST faifocode_machine_activation_tests APPEND PROPERTY
+    ENVIRONMENT "MallocScribble=1" "MALLOC_PERTURB_=165")
+
+# ADR 0144: another machine's images and links, with a different file at the same path here.
+faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)
+target_link_libraries(faifocode_machine_images_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 # The window's side of fs.watch against a fake daemon that does not answer, or gets too much.
 faifocode_add_gui_test(faifocode_machine_watch_client_tests MachineWatchTest.cpp)
 target_link_libraries(faifocode_machine_watch_client_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
+# A terminal of another machine against a fake daemon: open, input, reconnect, end.
+faifocode_add_gui_test(faifocode_daemon_pty_backend_tests DaemonPtyBackendTest.cpp)
+target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
+    Qt6::Test
+    faifocode_remote_terminal
+)
+
+faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
+target_link_libraries(faifocode_machine_file_system_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
 )
@@ -493,6 +549,19 @@ target_compile_definitions(faifocode_machine_services_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_services_end_to_end_tests faifocode_fixture_daemon)
 
+# A real shell of a real faifoengine in the machine's window: Linux only, elsewhere the refusal.
+faifocode_add_gui_test(faifocode_machine_terminal_end_to_end_tests MachineTerminalEndToEndTest.cpp)
+target_include_directories(faifocode_machine_terminal_end_to_end_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_terminal_end_to_end_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_terminal_end_to_end_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_terminal_end_to_end_tests faifocode_fixture_daemon)
+
 faifocode_add_gui_test(faifocode_linux_machines_tests LinuxMachinesSectionTest.cpp)
 target_include_directories(faifocode_linux_machines_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_linux_machines_tests PRIVATE
@@ -539,7 +608,8 @@ if(TARGET faifocode_script_launcher)
             faifocode_managed_background_e2e_tests
             faifocode_rate_limits_tests
             faifocode_transcript_file_opening_tests
-            faifocode_working_line_tests)
+            faifocode_working_line_tests
+            faifocode_attachment_send_tests)
         if(TARGET ${target})
             add_dependencies(${target} faifocode_script_launcher)
         endif()

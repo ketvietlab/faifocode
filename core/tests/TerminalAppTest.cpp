@@ -18,7 +18,9 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QHash>
@@ -31,6 +33,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
 
@@ -41,10 +44,14 @@ namespace faifocode {
 class TerminalAppTest final : public QObject {
     Q_OBJECT
 
+  public slots:
+    void recordOpen(const QUrl& url) { opened_.append(url); }
+
   private slots:
     void initTestCase();
     void cleanup();
     void createsAndClosesTabs();
+    void opensLinkedFilesInTheDefaultApplication();
     void newTabsInheritAnUnsavedSchemePreview();
     void editMenuOpensThePasteSettings();
     void drawsTheTabStripActions();
@@ -60,6 +67,9 @@ class TerminalAppTest final : public QObject {
     void composingTextCoversTheCellsUnderIt();
     void inputMethodsRewriteTheWordBeingTyped_data();
     void inputMethodsRewriteTheWordBeingTyped();
+
+  private:
+    QList<QUrl> opened_;
 };
 
 void TerminalAppTest::initTestCase() {
@@ -78,6 +88,27 @@ void TerminalAppTest::cleanup() {
     TerminalProfileStore::shared().reload();
     faifo::Appearance::instance().setZoom(1);
     faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+}
+
+void TerminalAppTest::opensLinkedFilesInTheDefaultApplication() {
+    QTemporaryDir directory;
+    const QString text = directory.filePath(QStringLiteral("notes.txt"));
+    const QString program = directory.filePath(QStringLiteral("tool.jar"));
+    for (const QString& path : {text, program}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(QByteArray::fromHex("504b0304000000")) > 0);
+    }
+    QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "recordOpen");
+    const auto restore =
+        qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); });
+    TerminalWindow window(directory.path());
+    auto* view = window.findChild<TerminalView*>();
+    QVERIFY(view != nullptr);
+    emit view->fileLinkActivated(program, 0, 0);
+    QVERIFY(opened_.isEmpty());
+    emit view->fileLinkActivated(text, 12, 5);
+    QCOMPARE(opened_, QList<QUrl>{QUrl::fromLocalFile(text)});
 }
 
 void TerminalAppTest::createsAndClosesTabs() {

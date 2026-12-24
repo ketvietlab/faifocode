@@ -6,6 +6,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
+#include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -14,6 +15,9 @@
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
+#include "teams/TeamContextLimitField.h"
+#include "teams/TeamContextSettings.h"
+#include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
@@ -32,14 +36,22 @@
 #include <QLabel>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMap>
 #include <QMenu>
+#include <QMessageBox>
+#include <QPointer>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <functional>
+#include <memory>
+#include <utility>
 
 namespace {
 
@@ -61,6 +73,19 @@ class ScriptedDaemon final : public QObject {
     int removals{0};
     // The commands it was sent.
     QStringList commands;
+    // Commands of these types wait until answerHeld(), which refuses them when given a reason.
+    QStringList holds;
+    [[nodiscard]] qsizetype heldCount() const { return held_.size(); }
+    void answerHeld(const QString& refusal = {}) {
+        for (const auto& [socket, envelope] : std::exchange(held_, {}))
+            if (refusal.isEmpty())
+                answer(socket, envelope);
+            else
+                write(socket,
+                      {{"message_type", envelope.value("message_type").toString() + ".result"},
+                       {"correlation_id", envelope.value("message_id")},
+                       {"payload", QJsonObject{{"ok", false}, {"error_message", refusal}}}});
+    }
     // Closes every connection and takes no more, as an engine that stopped.
     void stop() {
         server_.close();
@@ -85,12 +110,23 @@ class ScriptedDaemon final : public QObject {
             write(socket, {{"message_type", "pull_requests.changed"},
                            {"payload", QJsonObject{{"scope", scope}, {"id", id}}}});
     }
-    void setTeamTasks(const QJsonArray& tasks) {
+    void setTeamTasks(const QJsonArray& tasks) { setTeam({{"tasks", tasks}}); }
+    void setTeam(const QJsonObject& fields) {
         auto teams = teamList_.value("teams").toArray();
         auto team = teams.first().toObject();
-        team.insert("tasks", tasks);
+        for (auto it = fields.begin(); it != fields.end(); ++it)
+            team.insert(it.key(), it.value());
         teams.replace(0, team);
         teamList_.insert("teams", teams);
+    }
+    // What the engine sends when a team changes by itself.
+    void changeTeam(QJsonObject fields) {
+        fields.insert("revision", ++revision_);
+        setTeam(fields);
+        for (auto* socket : buffers_.keys())
+            write(socket,
+                  {{"message_type", "team.changed"},
+                   {"payload", QJsonObject{{"team", teamList_.value("teams").toArray().first()}}}});
     }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
@@ -131,51 +167,70 @@ class ScriptedDaemon final : public QObject {
             buffer.remove(0, qsizetype(size) + 4);
             const QString type = envelope.value("message_type").toString();
             commands.append(type);
-            QJsonObject payload{{"ok", true}};
-            if (type == "daemon.hello") {
-                payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
-                payload.insert("capabilities", QJsonArray{"session.read"});
-            } else if (type == "team.list")
-                payload = teamList_;
-            else if (type == "session.list")
-                payload.insert("sessions", sessions);
-            else if (type == "pull_requests.get") {
-                const auto asked = envelope.value("payload").toObject();
-                payload.insert("freshness", "current");
-                payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
-                                                          asked.value("id").toString()));
-            } else if (type == "workspace.list" && !removedRepository.isEmpty())
-                payload.insert("removed_repositories", QJsonArray{removedRepository});
-            else if (type == "workspace.repository.preview") {
-                payload = {
-                    {"ok", true},
-                    {"plan", "daemon-plan"},
-                    {"conversation_count", 2},
-                    {"team_count", 1},
-                    {"remove_worktrees", QJsonArray{"/fixture/clean"}},
-                    {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
-                                                              {"reason", "Untracked files"}}}}};
-            } else if (type == "workspace.repository.remove" ||
-                       type == "workspace.repository.restore") {
-                const auto arguments = envelope.value("payload").toObject();
-                const auto path = arguments.value("path").toString();
-                if (type == "workspace.repository.remove" &&
-                    arguments.value("plan") == "daemon-plan") {
-                    removedRepository = path;
-                    ++removals;
-                    payload.insert("keep_worktrees",
-                                   QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
-                                                          {"reason", "Untracked files"}}});
-                    repositoryChanged(socket, path, true);
-                } else if (type == "workspace.repository.restore" && path == removedRepository) {
-                    removedRepository.clear();
-                    repositoryChanged(socket, path, false);
-                }
-            }
-            write(socket, {{"message_type", type + ".result"},
-                           {"correlation_id", envelope.value("message_id")},
-                           {"payload", payload}});
+            if (holds.contains(type))
+                held_.append({socket, envelope});
+            else
+                answer(socket, envelope);
         }
+    }
+    void answer(QLocalSocket* socket, const QJsonObject& envelope) {
+        const QString type = envelope.value("message_type").toString();
+        QJsonObject payload{{"ok", true}};
+        if (type == "daemon.hello") {
+            payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
+            payload.insert("capabilities", QJsonArray{"session.read"});
+        } else if (type == "team.list")
+            payload = teamList_;
+        else if (type == "team.update") {
+            auto changes = envelope.value("payload").toObject();
+            changes.remove("team_id");
+            changes.insert("revision", ++revision_);
+            setTeam(changes);
+            payload.insert("team", teamList_.value("teams").toArray().first());
+        } else if (type == "session.list")
+            payload.insert("sessions", sessions);
+        else if (type == "team.delete")
+            teamList_.insert("teams", QJsonArray{});
+        else if (type == "session.delete") {
+            QJsonArray left;
+            for (const auto value : std::as_const(sessions))
+                if (value.toObject().value("session_id") != envelope.value("session_id"))
+                    left.append(value);
+            sessions = left;
+        } else if (type == "pull_requests.get") {
+            const auto asked = envelope.value("payload").toObject();
+            payload.insert("freshness", "current");
+            payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
+                                                      asked.value("id").toString()));
+        } else if (type == "workspace.list" && !removedRepository.isEmpty())
+            payload.insert("removed_repositories", QJsonArray{removedRepository});
+        else if (type == "workspace.repository.preview") {
+            payload = {{"ok", true},
+                       {"plan", "daemon-plan"},
+                       {"conversation_count", 2},
+                       {"team_count", 1},
+                       {"remove_worktrees", QJsonArray{"/fixture/clean"}},
+                       {"keep_worktrees", QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                                 {"reason", "Untracked files"}}}}};
+        } else if (type == "workspace.repository.remove" ||
+                   type == "workspace.repository.restore") {
+            const auto arguments = envelope.value("payload").toObject();
+            const auto path = arguments.value("path").toString();
+            if (type == "workspace.repository.remove" && arguments.value("plan") == "daemon-plan") {
+                removedRepository = path;
+                ++removals;
+                payload.insert("keep_worktrees",
+                               QJsonArray{QJsonObject{{"path", "/fixture/dirty"},
+                                                      {"reason", "Untracked files"}}});
+                repositoryChanged(socket, path, true);
+            } else if (type == "workspace.repository.restore" && path == removedRepository) {
+                removedRepository.clear();
+                repositoryChanged(socket, path, false);
+            }
+        }
+        write(socket, {{"message_type", type + ".result"},
+                       {"correlation_id", envelope.value("message_id")},
+                       {"payload", payload}});
     }
     static void repositoryChanged(QLocalSocket* socket, const QString& path, bool removed) {
         write(socket, {{"message_type", "workspace.repository.changed"},
@@ -194,9 +249,11 @@ class ScriptedDaemon final : public QObject {
 
     qint64 cursor_{0};
     qint64 turn_{0};
+    int revision_{1};
     QJsonObject teamList_;
     QLocalServer server_;
     QHash<QLocalSocket*, QByteArray> buffers_;
+    QList<QPair<QLocalSocket*, QJsonObject>> held_;
 };
 
 QJsonObject member(const QString& session, const QString& role, const QString& name) {
@@ -512,6 +569,121 @@ class TeamSidebarWindowTest final : public QObject {
             true);
     }
 
+    // T-17: the usage card of a team member names the limit the team keeps for its role, at once
+    // after Context… saves another one and after another member's conversation is opened. An engine
+    // without the fields compacts its leader above 150,000 tokens.
+    void theUsageCardFollowsTheTeamsContextLimits_data() {
+        QTest::addColumn<bool>("older");
+        QTest::newRow("current engine") << false;
+        QTest::newRow("older engine") << true;
+    }
+    void theUsageCardFollowsTheTeamsContextLimits() {
+        QFETCH(bool, older);
+        withSidebarWindow(
+            [older](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                const auto open = [&window](const QString& session) {
+                    for (auto* row : window.findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (row->property("sessionId").toString() == session) {
+                            row->click();
+                            return true;
+                        }
+                    return false;
+                };
+                const auto card = [&window] {
+                    const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                    const QObject* popup =
+                        agent && agent->isVisible() && agent->quickView()->rootObject()
+                            ? agent->quickView()->rootObject()->findChild<QObject*>(
+                                  "usageLimitsPopover")
+                            : nullptr;
+                    return popup ? popup->property("compactionText").toString() : QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(open("s-lead"), 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    card(), QStringLiteral("Compacts after a turn that ends above 150K tokens"),
+                    10000);
+                if (older)
+                    return;
+
+                auto* teams = window.findChild<faifocode::TeamDirectory*>();
+                QVERIFY(teams);
+                const auto save = [&](const faifocode::team_context::Kind kind, const int choice) {
+                    const QPointer<faifo::Dialog> dialog =
+                        faifocode::teamContextSettings(&window, teams, teams->teams().first());
+                    dialog->findChild<faifocode::TeamContextForm*>()
+                        ->limit(kind)
+                        ->choice()
+                        ->setCurrentIndex(choice);
+                    dialog->findChild<QAbstractButton*>("teamContextSave")->click();
+                };
+                // The choices are Native, 100,000, 150,000, 200,000, …
+                save(faifocode::team_context::Kind::Leader, 3);
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Compacts after a turn that ends above 200K tokens"));
+                save(faifocode::team_context::Kind::Leader, 0);
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Context compaction is managed by the provider"));
+
+                QVERIFY(open("s-dev1"));
+                QTRY_COMPARE(card(),
+                             QStringLiteral("Context compaction is managed by the provider. From "
+                                            "300K tokens, the team's next message starts a new "
+                                            "context"));
+
+                // Under `never` a reviewer's limit applies while its context is still that of an
+                // unfinished task, and no longer once the task is done.
+                const QString limited =
+                    QStringLiteral("Compacts after a review turn that ends above 200K tokens");
+                const QString provider =
+                    QStringLiteral("Context compaction is managed by the provider");
+                const auto reviewing = [&daemon](const QString& rule, const QString& task) {
+                    auto reviewer = member("s-rev", "reviewer", "Review");
+                    if (!task.isEmpty())
+                        reviewer.insert("unfinished_review_task", task);
+                    daemon.changeTeam(
+                        {{"context_reset", rule},
+                         {"reviewer_compact_tokens", 200000},
+                         {"members",
+                          QJsonArray{member("s-lead", "leader", "Lead"),
+                                     member("s-dev1", "developer", "Dev 1"), reviewer}}});
+                };
+                reviewing("task_and_threshold", "T-1");
+                QVERIFY(open("s-rev"));
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
+                reviewing("never", "T-1");
+                QTRY_COMPARE(card(), limited);
+                reviewing("never", {});
+                QTRY_COMPARE(card(), provider);
+            },
+            false,
+            [older](ScriptedDaemon& daemon, const QString& repository) {
+                if (!older)
+                    daemon.setTeam({{"leader_compact_tokens", 150000},
+                                    {"context_reset_tokens", 300000},
+                                    {"reviewer_compact_tokens", 0},
+                                    {"context_reset", "task_and_threshold"},
+                                    {"context_reset_turns", 12},
+                                    {"context_reset_idle_minutes", 60}});
+                const auto session = [&repository](const QString& id, const QString& title,
+                                                   const QString& number) {
+                    return QJsonObject{{"session_id", id},
+                                       {"session_generation", 1},
+                                       {"conversation_path", repository},
+                                       {"worktree_path", repository},
+                                       {"adapter", "codex"},
+                                       {"state", "ready"},
+                                       {"title", title},
+                                       {"number", number}};
+                };
+                daemon.sessions = {session("s-lead", "Lead", "1234"),
+                                   session("s-dev1", "Dev 1", "1235"),
+                                   session("s-rev", "Review", "1236")};
+            });
+    }
+
     // Dev 1 recorded #4 and moved on to another branch, so nothing at the checkout lists it. It
     // opens on the team's page, and its comment counts as read once that page lists it.
     void attentionOpensATeamsPullRequestWhereItIsListed() {
@@ -775,10 +947,13 @@ class TeamSidebarWindowTest final : public QObject {
             auto* confirm = dialog->findChild<faifo::Button*>("repositoryRemovalConfirm");
             QVERIFY(confirm);
             QCOMPARE(confirm->variant(), faifo::ButtonVariant::Danger);
+            QVERIFY(menuAction());
+            QVERIFY(!remove->isEnabled());
             cancel->click();
             QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
             QCOMPARE(daemon.removals, 0);
             QVERIFY(menuAction());
+            QVERIFY(remove->isEnabled());
             remove->trigger();
             QTRY_VERIFY((dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
                         dialog->isOpen());
@@ -788,6 +963,182 @@ class TeamSidebarWindowTest final : public QObject {
             window.openFolder(repository);
             QTRY_VERIFY(menuAction());
         });
+    }
+
+    // The group leaves the sidebar on the confirmation, before the engine answers. A refusal
+    // puts it back and says why.
+    void aRemovedRepositoryLeavesAtOnceAndReturnsWhenRefused() {
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon& daemon,
+                             const QString& repository) {
+            auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+            QVERIFY(list);
+            const auto action = [&](QMenu* menu) {
+                return menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+            };
+            const auto listed = [&] {
+                const std::unique_ptr<QMenu> menu(list->createRepositoryMenu(repository, &window));
+                return action(menu.get()) != nullptr;
+            };
+            const auto confirm = [&] {
+                const std::unique_ptr<QMenu> menu(list->createRepositoryMenu(repository, &window));
+                auto* remove = action(menu.get());
+                if (remove == nullptr || !remove->isEnabled())
+                    return false;
+                remove->trigger();
+                faifo::Dialog* dialog = nullptr;
+                if (!QTest::qWaitFor([&] {
+                        dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                        return dialog != nullptr && dialog->isOpen();
+                    }))
+                    return false;
+                dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                return QTest::qWaitFor([&] { return daemon.heldCount() == 1; });
+            };
+            QTRY_VERIFY(listed());
+            daemon.holds = {"workspace.repository.remove"};
+            QVERIFY(confirm());
+            QTRY_VERIFY(!listed());
+            QCOMPARE(daemon.removals, 0);
+            // Only the engine's word is saved: a window opened now would list it.
+            QVERIFY(!QSettings()
+                         .value("agentWorkspace/removedRepositories")
+                         .toStringList()
+                         .contains(repository));
+
+            daemon.answerHeld("A conversation is running.");
+            QTRY_VERIFY(listed());
+            QVERIFY(window.statusBar()->currentMessage().contains("A conversation is running."));
+
+            QTRY_VERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+            QVERIFY(confirm());
+            QTRY_VERIFY(!listed());
+            daemon.answerHeld();
+            QTRY_COMPARE(daemon.removals, 1);
+            QTest::qWait(300);
+            QVERIFY(!listed());
+        });
+    }
+
+    // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
+    // while the engine still has the team and then while it still has the conversations.
+    void deletedRowsLeaveAtOnceAndReturnWhenRefused() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                const auto idOf = [&](const QString& session) {
+                    for (const auto& path : manager->conversationPaths())
+                        for (const auto& value : manager->conversations(path))
+                            if (value.toMap().value("sessionId") == session)
+                                return value.toMap().value("id").toString();
+                    return QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(!idOf("s-dev1").isEmpty() && !idOf("s-solo").isEmpty(),
+                                         10000);
+                const QString member = idOf("s-dev1");
+                const QString solo = idOf("s-solo");
+                const QString kept = idOf("s-kept");
+                // The rows in the order they are shown; the team by its id.
+                const auto rows = [&window] {
+                    QMap<int, QString> shown;
+                    const auto add = [&](const QWidget* row, const char* id) {
+                        if (row->isVisible())
+                            shown.insert(row->mapTo(&window, QPoint()).y(),
+                                         row->property(id).toString());
+                    };
+                    for (const auto* row :
+                         window.findChildren<QAbstractButton*>("productConversationButton"))
+                        add(row, "conversationId");
+                    for (const auto* folder : window.findChildren<QWidget*>("productTeamFolder"))
+                        add(folder, "teamId");
+                    return QStringList(shown.values());
+                };
+                QTRY_VERIFY(rows().contains("7") && rows().contains(member) &&
+                            rows().contains(solo) && rows().contains(kept));
+                const QStringList before = rows();
+                const auto archiveTeam = [&] {
+                    QTimer::singleShot(0, &window, [] {
+                        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                        QVERIFY(menu);
+                        auto* chosen = menu->findChild<QAction*>("sidebarSelectionArchive");
+                        QVERIFY(chosen);
+                        menu->setActiveAction(chosen);
+                        QTest::keyClick(menu, Qt::Key_Return);
+                    });
+                    emit window.findChild<faifocode::SidebarRepositoryList*>()
+                        ->selectionContextMenuRequested({}, {"7"});
+                    QAbstractButton* accept = nullptr;
+                    if (!QTest::qWaitFor([&] {
+                            for (auto* dialog :
+                                 window.findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
+                                if (dialog->isOpen())
+                                    accept = dialog->findChild<QAbstractButton*>(
+                                        "sidebarBulkActionAccept");
+                            return accept != nullptr;
+                        }))
+                        return false;
+                    accept->click();
+                    return QTest::qWaitFor([&] { return daemon.heldCount() == 1; });
+                };
+                daemon.holds = {"team.delete", "session.delete"};
+                QVERIFY(archiveTeam());
+                const QStringList others = [&] {
+                    auto left = before;
+                    left.removeAll("7");
+                    left.removeAll(member);
+                    return left;
+                }();
+                QTRY_COMPARE(rows(), others);
+                QVERIFY(!daemon.commands.contains("session.delete"));
+                daemon.answerHeld("The team is busy.");
+                QTRY_COMPARE(rows(), before);
+                QTRY_VERIFY(!faifocode::agentDialogOpen(&window, "sidebarBulkActionDialog"));
+
+                QVERIFY(archiveTeam());
+                daemon.answerHeld();
+                QTRY_COMPARE(daemon.commands.count("session.delete"), 1);
+                QTest::qWait(200);
+                QCOMPARE(rows(), others);
+                // Sent already: asking again sends nothing.
+                QVERIFY(manager->deleteConversation(repository, member));
+                QTest::qWait(50);
+                QCOMPARE(daemon.commands.count("session.delete"), 1);
+                daemon.answerHeld("A turn just started.");
+                // The team is gone, so its member is among the repository's conversations.
+                QTRY_COMPARE(rows().size(), 3);
+                QVERIFY(rows().contains(member));
+                for (auto* notice : window.findChildren<QMessageBox*>("conversationDeletionError"))
+                    notice->accept();
+
+                QSignalSpy lists(manager, &faifocode::AgentSessionManager::conversationsChanged);
+                QVERIFY(manager->deleteConversation(repository, solo));
+                QVERIFY(manager->deleteConversation(repository, member));
+                QTRY_COMPARE(daemon.heldCount(), 2);
+                QTRY_COMPARE(rows(), QStringList{kept});
+                QCOMPARE(lists.size(), 1);
+                QSignalSpy finished(manager,
+                                    &faifocode::AgentSessionManager::conversationDeletionFinished);
+                daemon.answerHeld();
+                QTRY_COMPARE(finished.size(), 2);
+                for (const auto& deletion : std::as_const(finished))
+                    QCOMPARE(deletion.at(2).toString(), QString{});
+                QTest::qWait(200);
+                QCOMPARE(rows(), QStringList{kept});
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString&) {
+                for (const auto& [id, title] :
+                     {std::pair{"s-solo", "Refund endpoint"}, std::pair{"s-kept", "Kept"}}) {
+                    auto session = daemon.sessions.first().toObject();
+                    session.insert("session_id", id);
+                    session.insert("title", title);
+                    session.insert("number", QString(id).right(4));
+                    session.insert("worktree_path", session.value("conversation_path"));
+                    daemon.sessions.append(session);
+                }
+            });
     }
 };
 

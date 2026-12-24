@@ -261,6 +261,8 @@ inline constexpr qsizetype maximumWholeHistoryText = 65536;
 
 // Written only by the daemon after validated review/policy acceptance. This is
 // durable provenance, not a caller-supplied receipt or a claim that a merge ran.
+// Version 1 is what earlier daemons wrote; it is judged once, when a team is loaded
+// (completion::upgrade), and is never a valid acceptance afterwards.
 struct TaskAcceptance final {
     QString head;
     QString context;
@@ -268,6 +270,7 @@ struct TaskAcceptance final {
     QString actor;
     QString at;
     QString repositoryId;
+    int version{2};
 };
 
 struct Task final {

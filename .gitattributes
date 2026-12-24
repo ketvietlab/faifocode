@@ -2,6 +2,9 @@
 /third_party/licenses/Solarized-MIT.txt whitespace=-blank-at-eof
 /core/third_party/licenses/Solarized-MIT.txt whitespace=-blank-at-eof
 
+# git apply needs the dependency patches byte for byte; a blank context line is one space.
+/cmake/patches/*.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
+
 # cmd.exe reads batch files unreliably with LF line endings.
 *.cmd text eol=crlf
 *.bat text eol=crlf

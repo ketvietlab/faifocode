@@ -15,7 +15,7 @@ add_library(faifocode_runner_snapshot STATIC
     src/snapshot/WorktreeSnapshot.cpp
     src/snapshot/WorktreeSnapshot.h
 )
-target_link_libraries(faifocode_runner_snapshot PUBLIC Qt6::Core)
+target_link_libraries(faifocode_runner_snapshot PUBLIC Qt6::Core PRIVATE faifocode_tool_locations)
 target_include_directories(faifocode_runner_snapshot PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )

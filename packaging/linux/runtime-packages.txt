@@ -5,6 +5,7 @@ xdg-utils
 fonts-dejavu-core
 libc6
 libstdc++6
+libssl3t64
 libgcc-s1
 libgl1
 libopengl0

@@ -446,6 +446,13 @@ class CloudPrivacyTest final : public QObject {
                      .value("error_code")
                      .toString(),
                  QString("unknown_operation"));
+        for (const auto* kind : {"fs.read_part", "fs.write_begin", "fs.write_part",
+                                 "fs.write_commit", "fs.write_abort"})
+            QCOMPARE(call(QStringLiteral("phone-%1").arg(QLatin1String(kind)), kind,
+                          {{"path", root + "/notes.md"}})
+                         .value("error_code")
+                         .toString(),
+                     QString("unknown_operation"));
         QCOMPARE(call("phone-git", "git.run", {{"path", root}}).value("error_code").toString(),
                  QString("unknown_operation"));
         QCOMPARE(call("phone-text-search", "search.start",
@@ -3930,12 +3937,12 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(!r03::credentials.contains(goneAside));
         QVERIFY(r03::credentials.contains(liveAside));
 
-        // One deleted now loses them as the deletion is announced.
+        // One deleted now loses them once the turn that announced the deletion ends.
         QVERIFY(c.journal.deleteSession("session-synthetic", 1));
         emit c.host.eventReady(
             {{"session_id", "session-synthetic"}, {"event_type", "session.deleted"}});
         for (const QString& account : accounts("session-synthetic"))
-            QVERIFY2(!r03::credentials.contains(account), qPrintable(account));
+            QTRY_VERIFY2(!r03::credentials.contains(account), qPrintable(account));
         QVERIFY(r03::credentials.contains(service + "path-id-salt"));
     }
 

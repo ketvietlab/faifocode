@@ -477,6 +477,14 @@ another snapshot, the machine key rotated or its daily grant renewal is due; or
 in the same heartbeat. Any other failure forgets the digest, so the next
 heartbeat is a full one.
 
+Gathering a heartbeat covers every stored conversation, so its cost must not
+grow with conversations times jobs: the job registry is read once and counted by
+owner (`ManagedTaskBridge::liveJobs`). Worktree revisions are computed by git on
+a thread pool. Code that starts a process on such a thread takes the
+environment from `tool_locations::processEnvironment()`, not from
+`QProcessEnvironment::systemEnvironment()`: on macOS the latter leaves a copy of
+every variable behind on a thread that has no autorelease pool.
+
 The hosted service accepts the rest of a snapshot when it refuses some sessions (owned by
 another enrollment of the Mac, or behind the stored generation) and names them in
 `rejectedSessions`. Until a later heartbeat accepts them, the daemon keeps those
@@ -789,6 +797,10 @@ commands backed by the active adapter's advertised capabilities. Encrypted
 attachments use bounded, individually durable command chunks and a locally
 validated staging journal; see
 [ADR 0007](decisions/0007-capability-configuration-and-attachment-staging.md).
+A staged text file reaches the provider as its own text block, quoted by
+`remote::quotedAttachment` exactly as the Agent Workspace quotes a local file: random
+tags the file cannot contain, its name on one line and its contents unchanged. This marks
+the file as quoted material; it is not a guarantee about what a model does with it.
 
 The 24-hour local staging expiry runs bounded passes at reopen, valid upload begin
 and idle maintenance: at most 32 manifests and 128 chunks share a 1-MiB mutation
@@ -835,6 +847,11 @@ paths are listed and writes are allowed.
   `fs.remove` and `fs.rename` also require the folder holding the named entry to
   resolve inside, since an entry outside may itself be a link leading back in.
   A worktree's root cannot be renamed or removed (`forbidden`).
+- **Opening and saving.** A file is read through descriptors opened folder by folder
+  from the checkout's root without following a link, so a link swapped in after the
+  check is refused; Windows checks each folder just before opening the file. A save
+  goes to the resolved path. `QSaveFile` opens it by name, so a folder swapped for a
+  link in that last moment is still followed.
 - **Replaced roots.** Worktrees are registered by their resolved path. One that no
   longer resolves to itself, or is a link itself, is left out of the scope: files,
   watches and new terminals there answer `outside_workspace`, as search already did.
@@ -848,11 +865,19 @@ paths are listed and writes are allowed.
   lies behind a junction. A Windows `.lnk` shortcut cannot be saved (`unwritable`):
   saving would replace the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
-  frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
+  frame (`too_large`). With the hello feature `fs.parts/1`, `fs.read_part` and
+  `fs.write_begin`, `fs.write_part`, `fs.write_commit` and `fs.write_abort`
+  (`OwnerFileParts`) move files up to 16 MiB in parts of that size, with the
+  same scope, revision check and atomic replacement. A path that leads to another
+  file by the commit is a `conflict`. `fs.list` returns at most 5,000 entries with
+  `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
+- **Regular files only.** A file is opened without waiting and checked on the open
+  descriptor, so a pipe or a device that takes its place, even before
+  `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
   on Linux). When the item is on another disk whose top folder the account
   cannot write, the daemon copies it to the trash in the account's home and then
@@ -879,7 +904,8 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
   end of the connection clears it.
 - **Added entries.** The window reads an entry before it asks to watch it. The daemon
   remembers where each entry led and its file number, size and times when this
-  connection read it with `fs.read` or `fs.list`. An entry the request adds is reported
+  connection read it with `fs.read`, `fs.list` or `fs.read_part` without a `length` (a
+  part with one is a sample of the file's type). An entry the request adds is reported
   once when they differ, however late the request arrives and also when its folder was
   watched already. So is one that was not read on this connection, or was written within
   two seconds of being read, since file times can be that coarse. `reread` leaves that
@@ -945,19 +971,22 @@ The daemon of a Linux host runs shells for a machine window
 ([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
 (apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
 processes in it, and `TerminalHistory` the output that is kept. Hello offers
-`pty/1` on Linux only, and no window uses it yet. The operations are accepted
+`pty/1` and `pty.close_checked/1` on Linux only; the desktop needs both. The
+desktop's side is `DaemonPtyBackend` (modules/remote/src/terminal).
+`DaemonClient` sends `pty.*` outside its limit of 16 calls in flight and never
+sends one again after a lost connection. The operations are accepted
 only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
 on another system answers `unsupported`.
 
 | Request | Payload | Reply |
 | --- | --- | --- |
-| `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
-| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
+| `pty.open` | `path`, `rows`, `columns`; optional `shell_integration` (off when absent) | The attach reply and `shell_integration`: `bash`, `zsh`, `fish` or `none`, what was loaded |
+| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `client_id` with `attempt`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
 | `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
 | `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
 | `pty.resize` | `terminal_id`, `attachment_id`, `rows`, `columns` | |
 | `pty.detach` | `terminal_id`, `attachment_id` | |
-| `pty.close` | `terminal_id` | Sent when the shell and its processes have ended |
+| `pty.close` | `terminal_id`; optional `attachment_id`, `client_id` | Sent when the shell and its processes have ended |
 | `pty.list` | | `terminals`: `terminal_id`, `path`, `shell`, `started_at`, `attached`, `rows`, `columns`, `state`, `program` or `exit_code` and `signal` |
 
 | Event, to the attached client only | Payload besides `terminal_id` and `attachment_id` |
@@ -971,9 +1000,20 @@ on another system answers `unsupported`.
 - **Errors.** `not_found`, `not_attached`, `attached_elsewhere`, `session_limit`,
   `start_failed`, `terminal_exited`, `input_gap`, `input_full`, `input_too_large`,
   `invalid_grid`, `invalid_request`, and those of `fs.*` for `path`.
+- **Shell integration.** When asked, the daemon starts bash, zsh or fish with the
+  scripts of `faifocode_shell_integration`, the same as the app uses for its own
+  terminals. They print OSC 133 and OSC 7 marks as ordinary output. The user's
+  files are read as usual and never edited.
 - **Reconnecting.** A client sends the `offset` it has consumed and its previous
   attachment id. It gets the missing bytes, or a full replay when they are no
-  longer kept.
+  longer kept. When the answer to an attach was lost, the client does not know its
+  attachment: it is known again by its `client_id` and a higher `attempt`. Only the
+  user's choice sends `take_over`.
+- **Closing.** With an `attachment_id`, which may be empty, `pty.close` answers
+  `attached_elsewhere` while another client is attached. A daemon with this check
+  advertises `pty.close_checked/1`; the first ones with `pty/1` lack it. The desktop
+  always sends the id, and waits for the answer to an attach on its way before it
+  closes.
 - **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
   stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
   connection send in turn, one event of at most 48 KiB at a time, and the one
@@ -1346,9 +1386,12 @@ cannot list its worktrees, none is deleted. The folder is returned in
 `keep_worktrees` with that reason. If the folder comes back between the preview and
 the removal, the plan changes and needs a new confirmation.
 
-Git scans run on a dedicated worker and checkout deletion uses the existing
-worktree removal pool. After the scan,
-the host rechecks live activity and confirmed ownership before mutating metadata.
+Git scans and checkout deletion each run on their own workers, one per repository and up
+to three at a time, so a repository can be previewed and removed while another is still
+being removed. A scan checks up to four worktrees at once against one reading of the
+processes' working directories; each deletion reads them again. Deleting and pruning
+worktrees of one repository never overlap, including with a team's own cleanup.
+After the scan, the host rechecks live activity and confirmed ownership before mutating metadata.
 It uses the normal session and team deletion paths, deleting conversations before
 teams to preserve ownership if a conversation cannot be deleted. A partial
 deletion reports the completed counts and asks for a new preview. The host then
@@ -1356,6 +1399,12 @@ unregisters the checkout paths and records the removed repository durably. It
 reserves linked worktrees marked for deletion until the Git worker reports back.
 Each eligible worktree is removed without force. The reply includes actual
 `removed_worktrees`, any `keep_worktrees`, and a `warning` for a prune failure.
+
+Desktop hides what the user confirmed for removal before the daemon answers: the
+repository's group, a deleted team with the conversations deleted after it, and each
+deleted conversation. Nothing of this is saved, and it is not done while the daemon is
+disconnected. A refusal shows the rows again in their place with the reason; the
+notices below and the session catalog stay the authority.
 
 `workspace.list` returns `removed_repositories` alongside the registered workspaces.
 `workspace.repository.changed {path, removed}` informs connected Desktop windows
@@ -1366,10 +1415,9 @@ the repository also restores it, including through the CLI or a paired client.
 A remembered workspace on startup leaves the removal in place.
 
 An idle `session.delete` transaction removes the session and its per-generation
-state, one bounded batch of bulky history and writes a generation tombstone and
-durable deletion work. Remaining history gets a `session_history_purge` marker
-in the same transaction; `SessionHost` drains it one bounded pass per event-loop
-turn, and the tombstone outlives the marker
+state and writes a generation tombstone and durable deletion work. Bulky history
+gets a `session_history_purge` marker in the same transaction; `SessionHost`
+drains it later in short passes, and the tombstone outlives the marker
 ([ADR 0093](decisions/0093-bounded-session-history-purge.md)). Live background tasks must first
 stop. Attached Desktop clients receive `session.deleted`; `session.list` also
 returns `deleted_sessions` so reconnecting clients remove stale persisted entries.

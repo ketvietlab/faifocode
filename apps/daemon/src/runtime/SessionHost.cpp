@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
@@ -334,7 +335,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
-    workspaceRepositoryGit_.setMaxThreadCount(1);
+    workspaceRepositoryGit_.setMaxThreadCount(workspaceRepositoryThreads);
+    workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
     ownerWorkspaceGit_.setMaxThreadCount(4);
     teamRemote_.setMaxThreadCount(1);
     workspacePullRequestPool_.setMaxThreadCount(2);
@@ -693,8 +695,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         // ADR 0144 "The new operations are for the owner only".
         if (!localClient(clientId))
             return error("forbidden", "File operations require the machine's local socket.");
-        result = OwnerWorkspaceFiles(journal_->worktreePaths())
-                     .handle(type, request.value("payload").toObject());
+        const OwnerWorkspaceFiles files(journal_->worktreePaths());
+        const auto payload = request.value("payload").toObject();
+        result = OwnerFileParts::handles(type)
+                     ? ownerFileParts_.handle(files, type, payload, clientId)
+                     : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -1882,7 +1887,7 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
                {QStringLiteral("last_event_cursor"), session->stored.lastCursor}});
 }
 
-QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
+QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnership* ownership) {
     const QString sessionId = request.value(QStringLiteral("session_id")).toString();
     const qint64 generation = request.value(QStringLiteral("session_generation")).toInteger(-1);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
@@ -1923,7 +1928,13 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));
-    const auto targets = providerCleanupTargets(session->stored);
+    std::optional<ThreadOwnership> read;
+    if (ownership == nullptr) {
+        read = readThreadOwnership();
+        ownership = read ? &*read : nullptr;
+    }
+    const auto targets =
+        ownership == nullptr ? std::nullopt : providerCleanupTargets(session->stored, *ownership);
     if (!targets)
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Provider thread ownership could not be read; the conversation "
@@ -1952,6 +1963,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                                  &journalError, cleanup)) {
         return error(QStringLiteral("journal_error"), journalError);
     }
+    ownership->removeIf([&](const auto& owner) { return owner.first == sessionId; });
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
@@ -1971,7 +1983,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                     {"sent_at", protocol::timestamp()},
                     {"payload", QJsonObject{{"operation_id", operationId},
                                             {"lifecycle_revision", lifecycleRevision}}}});
-    QTimer::singleShot(0, this, &SessionHost::processDeletionWork);
+    scheduleDeletionWork();
     const SessionTombstone tombstone = journal_->sessionTombstone(sessionId, generation);
     return ok({{QStringLiteral("accepted"), true},
                {QStringLiteral("applied"), true},
@@ -3089,11 +3101,10 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         }
         claimed.append(attachment.id);
         if (attachment.mediaType == QStringLiteral("text/plain")) {
-            input.append(
-                QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                            {QStringLiteral("text"),
-                             QStringLiteral("Attached file: %1\n<attachment>\n%2\n</attachment>")
-                                 .arg(attachment.name, QString::fromUtf8(attachment.bytes))}});
+            input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                     {QStringLiteral("text"),
+                                      faifocode::remote::quotedAttachment(
+                                          attachment.name, QString::fromUtf8(attachment.bytes))}});
             continue;
         }
         QJsonObject stored =

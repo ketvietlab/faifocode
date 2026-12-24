@@ -115,8 +115,9 @@ QJsonObject TerminalSession::describe() const {
 }
 
 QJsonObject TerminalSession::attach(const quint64 connection, const std::optional<qint64> offset,
-                                    const std::optional<Grid> grid) {
+                                    const std::optional<Grid> grid, Client client) {
     attachment_ = newId();
+    client_ = std::move(client);
     connection_ = connection;
     exitSent_ = false;
     stalled_ = false;
@@ -148,6 +149,7 @@ void TerminalSession::detach(const QString& reason) {
         return;
     const QString attachment = std::exchange(attachment_, {});
     const quint64 connection = std::exchange(connection_, 0);
+    client_ = {};
     sent_ = acknowledged_ = 0;
     ready_ = false;
     stalled_ = false;

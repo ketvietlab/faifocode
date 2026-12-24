@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -24,6 +26,8 @@ class ActivityGroupLoader final : public QObject {
                  qint64 membership = 0);
     void updateSummary(const QString& session, const QString& group, qint64 watermark,
                        qint64 membership = 0);
+    // Whose rows the loaded steps are.
+    void setMachine(mcp_media::Machine machine) { machine_ = machine; }
     void closeExcept(const QString& session);
     QVariantMap details(const QString& session, const QString& group) const;
 
@@ -43,6 +47,7 @@ class ActivityGroupLoader final : public QObject {
     static QString key(const QString& session, const QString& group);
     void request(const QString& key);
     Reader reader_;
+    mcp_media::Machine machine_{mcp_media::Machine::This};
     std::chrono::milliseconds replyTimeout_;
     QHash<QString, State> states_;
 };

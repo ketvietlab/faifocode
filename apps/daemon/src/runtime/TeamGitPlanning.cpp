@@ -1,6 +1,8 @@
 #include "runtime/TeamGit.h"
 #include "runtime/WorktreeAddition.h"
 
+#include "ProcessEnvironment.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
@@ -45,7 +47,7 @@ QString singleParent(const QString& worktree, const QString& commit) {
 std::optional<QString> planningGit(const QString& path, const QString& scratch,
                                    const QStringList& command, const QByteArray& input = {},
                                    const bool isolatedIndex = true) {
-    auto env = QProcessEnvironment::systemEnvironment();
+    auto env = tool_locations::processEnvironment();
     for (const auto& name : env.keys())
         if (name.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             env.remove(name);

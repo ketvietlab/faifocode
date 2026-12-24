@@ -149,6 +149,7 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
         core/src/workspace/WorkspaceSearch.cpp core/src/workspace/WorkspaceSearch.h)
     target_link_libraries(faifocode_headless_workspace_search PUBLIC faifocode_product_data)
     add_library(FaifoCodeCM::workspace_search ALIAS faifocode_headless_workspace_search)
+    include(core/cmake/ShellIntegration.cmake)
 endif()
 
 add_subdirectory(modules/tools)

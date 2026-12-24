@@ -53,14 +53,14 @@ application.
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | Project Nayuki QR Code generator | v1.8.0, commit `720f62bddb7226106071d4728c292cb1df519ceb` | Vendored C++ encoder compiled statically into `faifoctl` and the Windows and Linux desktop; local QR generation | MIT | Ship `Nayuki-QR-Code-generator-MIT.txt` with `faifoctl` and with those desktop packages |
 | KetPlus Syntax | commit `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
-| FaifoQt | commit `a8c0eac0a6d9a9e709c310907311026e269b413d` (no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| FaifoQt | commit `100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e` (hover cards show whole on their first open, PR #82; the bell icon, PR #81; no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
 | tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
 | tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
 | FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
-| Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| Porto Faifo Sans and Porto Faifo Mono | 1.1.2 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `FAIFOCODE_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
 
@@ -76,10 +76,17 @@ https://github.com/neovim/libvterm/blob/v0.3.3/LICENSE
 `cb523763255f241442da1fbdd72c498f33a54b35` (MPL-2.0, the upstream zero-tiebreaker
 fix), usrsctp `fec583d54493f879d2ae44a743423bf8a04371ab` (BSD-3-Clause) and
 plog `94899e0b926ac1b0f4750bfbd495167b4a6ae9ef` (MIT). They are statically linked
-into the daemon; upstream source is unmodified. Media, SRTP, upstream
+into the daemon. libdatachannel, usrsctp and libjuice each carry a local patch, published as
+`cmake/patches/libdatachannel-transports.patch` (MPL-2.0),
+`cmake/patches/usrsctp-send-timer-count.patch` (BSD-3-Clause) and
+`cmake/patches/libjuice-dual-stack-port.patch` (MPL-2.0), each under the licence
+of the files it changes; the other upstream sources are unmodified. Media, SRTP, upstream
 WebSockets, examples and tests are disabled. Qt still owns the hosted service socket.
 OpenSSL Crypto and SSL are dynamic SDK dependencies (Apache-2.0 for supported
 OpenSSL 3+), and must be bundled/audited alongside Qt for a redistributable app.
+The Linux AppImage bundles both from the build distribution, with only the run path of
+`libssl.so.3` changed; its SBOM names the exact source package. The Linux deb bundles neither
+and depends on the distribution's OpenSSL 3 package.
 Source URLs and complete notices ship in `THIRD_PARTY_NOTICES.md` and
 `third_party/licenses`. Upstream development headers/libraries are excluded from
 the product install. This adds no code to `core/`.
@@ -87,7 +94,8 @@ the product install. This adds no code to `core/`.
 ### Qt modules
 
 Linux Pro engineering packages dynamically deploy the Qt 6.11.1 SDK, including
-WebView/WebEngine, and add the pinned AppImage type2 runtime. The runtime's full
+WebView/WebEngine and the Wayland platform plugin (part of qtbase, under the same terms
+as the Qt libraries beside it), and add the pinned AppImage type2 runtime. The runtime's full
 upstream license inventory is in `AppImage-runtime.txt`; its MIT license does not
 replace the licenses of statically linked musl, libfuse, squashfuse, zstd and zlib.
 The pinned runtime's build recipe also declares mimalloc and links fuse3; its
@@ -107,6 +115,9 @@ Core, Gui, Widgets, Network, DBus, WebSockets, Sql, Concurrent,
 Core5Compat, Svg, SvgWidgets,
 Quick, Qml, QuickControls2, WebView
 ```
+
+FaifoText links `DBus` itself on Linux only, for desktop notifications. The module is part
+of `qtbase`, so it adds no package and no notice.
 
 `Qt6::Test` is used only by test executables and is not intended to ship in the
 application bundle.
@@ -209,12 +220,23 @@ drop a notice. The `playwright` package (test runner and CLI) and the MCP client
 SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
 
+### FaifoTerm
+
+FaifoTerm links the Apple system frameworks Foundation and UserNotifications for the notification
+about a finished command (`MacDesktopNotifier.mm`). System frameworks are not distributed with the
+app and add no third-party notices.
+
 ### FaifoComputer
 
 `apps/computer` (ADR 0030) is MPL 2.0 with the rest of the repository. It links only
 Apple system frameworks (AppKit, ApplicationServices, Carbon, CoreGraphics, CryptoKit,
 ImageIO, ScreenCaptureKit, UniformTypeIdentifiers) and has no Swift Package
 dependencies, so it adds no third-party notices.
+
+### FaifoTerm
+
+FaifoTerm's AppleScript support uses Cocoa Scripting from AppKit and Foundation, which are Apple
+system frameworks that Qt already links. It adds no third-party notices and no Swift runtime.
 
 ### Default agent skills
 
@@ -268,10 +290,9 @@ The following gaps exist in the current tree and packaging configuration:
   platform package; a source build does not establish installed-artifact acceptance.
 - The referenced libvterm repository is archived. This does not change its MIT
   license, but upgrades and security maintenance need an explicit upstream or
-  maintained fork. FaifoCode compiles a copy of its `src/screen.c` with a
-  one-character fix to the reflow cursor check, the same one Neovim's copy
-  carries, so that a reflowing resize cannot abort the process
-  (`core/cmake/Dependencies.cmake`).
+  maintained fork. FaifoCode compiles copies of its `src/screen.c`
+  and `src/state.c` with the resize, text and scroll fixes that
+  `core/cmake/Dependencies.cmake` lists and explains.
 - Linux engineering packages include a preliminary three-package SPDX inventory.
   The staged collector now adds file/component inventories and digest-bound review
   inputs, with a fail-closed completeness/integrity check. It does not establish

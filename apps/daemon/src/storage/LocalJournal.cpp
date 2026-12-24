@@ -916,8 +916,8 @@ bool LocalJournal::deleteSession(const QString& sessionId, const qint64 generati
             *error = agentError;
         return false;
     }
-    // Per-generation state is removed here; bulky history gets one bounded batch and
-    // a purge marker for the rest (ADR 0093). The commit makes all of it unreachable.
+    // Per-generation state is removed here; bulky history gets a purge marker and is deleted
+    // later in bounded passes (ADR 0093). The commit makes all of it unreachable.
     for (const QString& table :
          {QStringLiteral("background_tasks"), QStringLiteral("activity_heads"),
           QStringLiteral("activity_backfill"), QStringLiteral("activity_files_backfill"),
@@ -977,9 +977,6 @@ bool LocalJournal::deleteSession(const QString& sessionId, const qint64 generati
         return false;
     }
     transaction = false;
-    // Retention failure must not turn a committed delete into a reported failure.
-    if (!pruneRetention())
-        qWarning("Journal retention pass failed: %s", qUtf8Printable(error_));
     return true;
 }
 

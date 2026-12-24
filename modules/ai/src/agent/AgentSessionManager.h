@@ -1,5 +1,7 @@
 #pragma once
 
+#include "agent/McpToolResultMedia.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -42,7 +44,7 @@ class AgentSessionManager final : public QObject {
     // ADR 0144: the conversations of a machine reached over SSH. Paths are that host's: they are
     // normalized lexically and never resolved or checked on this computer; whether a worktree
     // still exists is the host daemon's to say. Set before the first activation.
-    void setRemoteHost(bool remote) { remoteHost_ = remote; }
+    void setRemoteHost(bool remote);
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
     // How long a message waits, once its images arrived, for what it still needs to know from the
     // machine. Exposed for tests.
@@ -184,6 +186,11 @@ class AgentSessionManager final : public QObject {
     void executionContextChanged(const QString& path, const QString& conversation,
                                  const QString& branch, const QString& executionPath,
                                  qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine is asked where to.
+    void executionContextMoved(const QString& path, const QString& conversation, qint64 revision);
+    // Another machine's conversation moved at `revision`, and the machine could not say where to.
+    void executionContextUnavailable(const QString& path, const QString& conversation,
+                                     qint64 revision, const QString& errorCode);
     void modelsLoaded(const QVariantList& models);
     void messagesReset(const QString& worktreePath, const QVariantList& messages);
     void messagesPrepended(const QString& worktreePath, const QVariantList& messages);
@@ -219,6 +226,9 @@ class AgentSessionManager final : public QObject {
     void activityChanged();
     void ownedWorktreesChanged(const QString& worktreePath);
     void errorOccurred(const QString& message);
+    // A deleted conversation left the list, wherever it was deleted; also when a saved list is
+    // restored after that.
+    void conversationForgotten(const QString& worktreePath, const QString& conversationId);
     void conversationDeletionFinished(const QString& worktreePath, const QString& conversationId,
                                       const QString& error);
     // forkId is empty when the fork failed; error then says why.
@@ -236,13 +246,25 @@ class AgentSessionManager final : public QObject {
     // The machine took the message with these attachments, so its draft can go.
     void imageSendAccepted(const QString& worktreePath, const QString& conversationId,
                            const QVariantList& attachments);
+    // The host answered a submitted message, or the user discarded it unsent. Also comes when a
+    // running turn fails, so only the answer after a submission counts.
+    void submissionSettled(const QString& worktreePath, const QString& conversationId, bool failed);
 
   private:
     struct Session;
     using SessionPtr = std::shared_ptr<Session>;
     struct ImageSend;
     using ImageSendPtr = std::shared_ptr<ImageSend>;
-    void forgetDeletedConversation(const SessionPtr& target);
+    // After a deletion the daemon answered or announced, the saved workspace and the lists
+    // follow shortly after, once for all deletions that arrive together.
+    enum class DeletedBy { Here, Daemon };
+    void forgetDeletedConversation(const SessionPtr& target, DeletedBy by = DeletedBy::Here);
+    static constexpr int deletionUpdateDelayMs = 30;
+    // Hides the conversation while its deletion is on the way, or shows it again in its place.
+    // Conversations marked together change the lists once.
+    void setDeleting(const SessionPtr& target, bool deleting);
+    // Neither archived nor on its way out.
+    [[nodiscard]] static bool isListed(const SessionPtr& session);
 
     [[nodiscard]] SessionPtr ensureSession(const QString& worktreePath);
     // The composer's attachments as provider input after `text`: images by path (and as file
@@ -493,6 +515,9 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QString normalizedPath(const QString& path) const;
     // A path on This Mac, canonical; normalizedPath() for a remote host is lexical only.
     [[nodiscard]] static QString localPath(const QString& path);
+    [[nodiscard]] mcp_media::Machine rowMachine() const noexcept {
+        return remoteHost_ ? mcp_media::Machine::Other : mcp_media::Machine::This;
+    }
     bool remoteHost_{false};
 
     CodexAppServer* server_{nullptr};

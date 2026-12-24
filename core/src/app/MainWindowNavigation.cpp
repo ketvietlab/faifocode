@@ -557,10 +557,10 @@ void MainWindow::openDefinitionLocation(const QString& path, const int line, con
     if (auto* opened = currentEditor();
         opened != nullptr && !opened->isHibernated() &&
         QFileInfo(opened->document().filePath()) == QFileInfo(path)) {
-        if (column < 0) {
-            opened->goToLine(line);
-        } else {
+        if (column >= 0) {
             opened->selectTextRange(line, column, 0);
+        } else if (line > 0) {
+            opened->goToLine(line);
         }
         opened->setFocus();
         lastLocation_ = locationOf(opened);

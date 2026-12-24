@@ -191,6 +191,7 @@ class MainWindow final : public QMainWindow {
     void startSymbolIndex(const QString& root);
     void clearSymbolIndex();
     [[nodiscard]] bool resolveDefinitionFromIndex(EditorWidget* editor, const QString& symbol);
+    // Also opens the file links of the terminal. Without a line (0) the caret stays where it was.
     void openDefinitionLocation(const QString& path, int line, int column = -1);
     void resolveDefinition(EditorWidget* editor, const QString& symbol, const QString& fileToken,
                            const QString& lineText, const QPoint& position);

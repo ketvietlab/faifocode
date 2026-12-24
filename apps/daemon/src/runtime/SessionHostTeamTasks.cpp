@@ -261,6 +261,11 @@ QString SessionHost::taskCommit(const teams::Team& team, const teams::Task& task
     return team_git::taskCommit(team, task);
 }
 
+std::optional<bool> SessionHost::branchExists(const teams::Team& team,
+                                              const teams::Task& task) const {
+    return team_git::branchExists(team, task);
+}
+
 std::optional<QString> SessionHost::ownHead(const teams::Team& team,
                                             const teams::Task& task) const {
     return team_git::ownHead(team, task);
@@ -307,8 +312,9 @@ monitoredBranches(const teams::Team& team, const std::function<QString(const tea
 } // namespace
 
 void SessionHost::watchPullRequests(const teams::Team& team) {
-    const auto branches = monitoredBranches(
-        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); });
+    const auto branches = monitoredBranches(team, [this, &team](const teams::Task& task) {
+        return completionRepository(team, task).value_or(QString{});
+    });
     QSet<QString> routes;
     for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
         routes.insert(*it);
@@ -333,7 +339,10 @@ TeamPullRequestStreams* SessionHost::githubStreams() {
 void SessionHost::askPullRequests(const teams::Team& team, const QStringList& urls,
                                   teams::PullRequestsDone done) {
     auto branches = monitoredBranches(
-        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); },
+        team,
+        [this, &team](const teams::Task& task) {
+            return completionRepository(team, task).value_or(QString{});
+        },
         urls);
     QList<workspace_pull_requests::Link> links;
     if (workspacePullRequests_.contains(QStringLiteral("team:") + QString::number(team.id))) {

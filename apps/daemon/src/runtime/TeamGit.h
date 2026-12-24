@@ -141,6 +141,9 @@ struct IntegrationFreshness final {
                                                    const teams::Task& task);
 // Whether the worktree has changes that are not committed; nothing when git failed.
 [[nodiscard]] std::optional<bool> hasUncommittedWork(const QString& worktree);
+// The opaque id of the repository's origin (ADR 0134). Empty when git answered and there is no
+// usable origin; nothing when git did not answer.
+[[nodiscard]] std::optional<QString> completionOrigin(const QString& repository);
 // What a hand to review reads of the task.
 [[nodiscard]] teams::HandoffFacts handoff(const teams::Team& team, const teams::Task& task);
 // The answers to one check, by task id.

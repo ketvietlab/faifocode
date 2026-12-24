@@ -128,6 +128,9 @@ CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host,
         }
         sync();
     });
+    credentialPruneTimer_.setSingleShot(true);
+    connect(&credentialPruneTimer_, &QTimer::timeout, this,
+            &CloudControlClient::pruneSessionCredentials);
     // ADR 0116 §3: phones learn of a team change from the members' sealed metadata.
     teamSyncTimer_.setSingleShot(true);
     connect(&teamSyncTimer_, &QTimer::timeout, this, [this] {
@@ -146,7 +149,7 @@ CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host,
         // must not wait up to 15s for the next one, or they keep showing it as it was.
         const QString type = event.value(QStringLiteral("event_type")).toString();
         if (type == QStringLiteral("session.deleted")) {
-            pruneSessionCredentials();
+            credentialPruneTimer_.start(0);
             // An Atlas opened for the deleted conversation closes with it.
             const QString session = event.value(QStringLiteral("session_id")).toString();
             const qint64 generation = event.value(QStringLiteral("session_generation")).toInteger();

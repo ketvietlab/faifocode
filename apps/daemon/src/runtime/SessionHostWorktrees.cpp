@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "ProcessEnvironment.h"
 #include "SidebarRepository.h"
 #include "runtime/ApprovalBroker.h"
 #include "storage/RecordedReadEvidence.h"
@@ -88,7 +89,7 @@ QByteArray git(const QString& directory, const QStringList& arguments) {
     if (executable.isEmpty())
         return {};
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const QString& key : environment.keys()) {
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);
@@ -467,6 +468,10 @@ SessionHost::WorktreeListing SessionHost::readWorktreeListing(const QString& ses
         requested.isEmpty() ? listing.sessionCatalogCommon : commonDirectory(listing.catalogRoot);
     if (!listing.catalogRoot.isEmpty() && (requested.isEmpty() || !listing.catalogCommon.isEmpty()))
         listing.entries = worktrees(listing.catalogRoot);
+    // The folder may have been replaced since it was identified, and these are then another
+    // repository's worktrees. Recorded under this one, they could never be listed again.
+    if (!listing.entries.isEmpty() && commonDirectory(listing.catalogRoot) != listing.catalogCommon)
+        listing.entries = {};
     return listing;
 }
 

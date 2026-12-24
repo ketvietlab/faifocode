@@ -97,14 +97,15 @@ class TeamStorageTest final : public QObject {
     // The pull request `url` of the task is merged at the accepted head into integration.
     void merged(const QString& id, const QString& url) {
         const Task& task = get(id);
-        host_.pullRequests.insert(url, {.state = QStringLiteral("merged"),
-                                        .mergeCommit = evidence,
-                                        .error = {},
-                                        .headCommit = task.headCommit,
-                                        .headBranch = task.branch,
-                                        .baseBranch = taskScope(team(), task).integrationBranch,
-                                        .url = url,
-                                        .repositoryId = host_.completionRepository(team(), task)});
+        host_.pullRequests.insert(
+            url, {.state = QStringLiteral("merged"),
+                  .mergeCommit = evidence,
+                  .error = {},
+                  .headCommit = task.headCommit,
+                  .headBranch = task.branch,
+                  .baseBranch = taskScope(team(), task).integrationBranch,
+                  .url = url,
+                  .repositoryId = host_.completionRepository(team(), task).value_or(QString{})});
     }
     const Team& team() { return *teams_->team(team_); }
     const Task& get(const QString& id) { return *team().task(id); }
@@ -557,8 +558,21 @@ class TeamStorageTest final : public QObject {
         // Repository removal keeps a checkout with ignored files; the team's own cleanup
         // removes them with it (checked at the end).
         QVERIFY(write(worktree + "/ignored.txt", "build output\n"));
-        QVERIFY(team_git::worktreeRemovalRefusal(QFileInfo(worktree).canonicalFilePath())
-                    .contains("ignored files"));
+        const QString checkout = QFileInfo(worktree).canonicalFilePath();
+        const auto refusals = [&] {
+            // One with a reason already keeps it; the others are checked together.
+            QList<team_git::Checkout> checkouts{
+                {main, {}, "Main checkout."}, {checkout, {}, {}}, {checkout + "-missing", {}, {}}};
+            team_git::checkWorktreeRemovals(checkouts);
+            QStringList reasons;
+            for (const auto& each : checkouts)
+                reasons.append(each.keepReason);
+            return reasons;
+        };
+        auto reasons = refusals();
+        QCOMPARE(reasons.at(0), QString("Main checkout."));
+        QVERIFY2(reasons.at(1).contains("ignored files"), qPrintable(reasons.at(1)));
+        QVERIFY2(reasons.at(2).contains("missing"), qPrintable(reasons.at(2)));
 
         QVERIFY(git(worktree, {"update-index", "--assume-unchanged", "a.txt"}) != "<failed>");
         QVERIFY(write(worktree + "/a.txt", "keep despite the index flag\n"));
@@ -587,9 +601,13 @@ class TeamStorageTest final : public QObject {
         active.start("sleep", {"30"});
         QVERIFY(active.waitForStarted());
         refused = team_git::removeWorktree(main, worktree);
+        QVERIFY(QFile::remove(worktree + "/ignored.txt"));
+        reasons = refusals();
+        QVERIFY(write(worktree + "/ignored.txt", "build output\n"));
         active.kill();
         QVERIFY(active.waitForFinished());
         QVERIFY2(refused.contains("working directory"), qPrintable(refused));
+        QVERIFY2(reasons.at(1).contains("working directory"), qPrintable(reasons.at(1)));
         QVERIFY(QDir(nested).exists());
 #endif
         QVERIFY(git(main, {"worktree", "lock", worktree}) != "<failed>");
@@ -1567,7 +1585,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
     void aRecoveredBacklogContinuesPastTheRequestLimit() {
         constexpr int count = 201;
         Team backlog = team();
-        const auto origin = host_.completionRepository(backlog, Task{});
+        const auto origin = host_.completionRepository(backlog, Task{}).value_or(QString{});
         for (int number = 1; number <= count; ++number) {
             auto& task = backlog.tasks.emplaceBack();
             task.id = QStringLiteral("T-%1").arg(number);

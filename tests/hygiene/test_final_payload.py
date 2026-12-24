@@ -15,6 +15,9 @@ spec = importlib.util.spec_from_file_location("payload_evidence", ROOT / "packag
 payload = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(payload)
 
+OPENSSL = {"version": "3.0.13-0fixture1",
+           "sourceUrl": "https://launchpad.net/ubuntu/+source/openssl/3.0.13-0fixture1"}
+
 
 class FinalPayloadTest(unittest.TestCase):
     def fixture_archive(self, path, entries, prefix=b""):
@@ -49,7 +52,7 @@ class FinalPayloadTest(unittest.TestCase):
                 "usr/bin/faifocode-pro": b"#!/bin/sh\nexec /opt/faifocode-pro/bin/faifocode-pro\n",
                 "usr/lib/systemd/user/faifocode.service": b"[Service]\n",
                 "opt/faifocode-pro/share/licenses/faifocode/LICENSE": b"Synthetic product license",
-                "DEBIAN/control": b"Package: fixture\n", "DEBIAN/postinst": b"#!/bin/sh\nexit 0\n",
+                "DEBIAN/control": b"Package: fixture\nDepends: libc6, libssl3t64\n", "DEBIAN/postinst": b"#!/bin/sh\nexit 0\n",
                 "usr/share/new-future-component.txt": b"Must not disappear from evidence"})
             stage = root / "payload"
             payload.extract_payload(artifact, stage, "deb", self.extractor_fixture)
@@ -61,13 +64,23 @@ class FinalPayloadTest(unittest.TestCase):
             self.assertEqual(len(names), 7)
             evidence = root / "deb-evidence"
             inventory.write_evidence(stage, evidence, "a" * 40, "fixture", 1)
-            payload.reconcile_recipe_sources(stage, evidence, "deb", "a" * 40, "1.0.0", {})
+            payload.reconcile_recipe_sources(stage, evidence, "deb", "a" * 40, "1.0.0", {}, OPENSSL)
             import json
             review = json.loads((evidence / "COMPONENT-REVIEW.template.json").read_text())
             wrapper = next(c for c in review["components"] if c["id"] == "file:usr/bin/faifocode-pro")
             self.assertEqual(wrapper["license"], "MPL-2.0")
             self.assertIn("a" * 40, wrapper["source"])
             self.assertTrue(wrapper["notices"])
+            control = stage / "DEBIAN/control"
+            declared = control.read_text()
+            control.write_text(declared.replace(", libssl3t64", ""))
+            with self.assertRaisesRegex(ValueError, "does not depend on libssl3t64"):
+                payload.reconcile_recipe_sources(stage, evidence, "deb", "a" * 40, "1.0.0", {}, OPENSSL)
+            control.write_text(declared)
+            (stage / "opt/faifocode-pro/lib").mkdir()
+            (stage / "opt/faifocode-pro/lib/libssl.so.3").write_bytes(b"\x7fELFssl")
+            with self.assertRaisesRegex(ValueError, "must not carry libssl.so.3"):
+                payload.reconcile_recipe_sources(stage, evidence, "deb", "a" * 40, "1.0.0", {}, OPENSSL)
 
     def test_appimage_inventory_contains_actual_runtime_prefix_and_approot(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -79,7 +92,9 @@ class FinalPayloadTest(unittest.TestCase):
             self.fixture_archive(artifact, {"AppRun": b"#!/bin/sh\nexit 0\n",
                 "fixture.desktop": b"[Desktop Entry]\n", "usr/bin/faifocode-pro": b"\x7fELFproduct",
                 "usr/share/licenses/faifocode/LICENSE": b"Synthetic product license",
-                "usr/share/licenses/faifocode/AppImage-runtime.txt": notice},
+                "usr/share/licenses/faifocode/AppImage-runtime.txt": notice,
+                "usr/lib/libssl.so.3": b"\x7fELFssl", "usr/lib/libcrypto.so.3": b"\x7fELFcrypto",
+                "usr/share/licenses/faifocode/OpenSSL-Apache-2.0.txt": b"Synthetic OpenSSL license"},
                 runtime.read_bytes())
             artifact.chmod(0o755)
             stage = root / "payload"
@@ -89,7 +104,7 @@ class FinalPayloadTest(unittest.TestCase):
             self.assertIn("runtime-prefix", names)
             self.assertIn("rootfs/AppRun", names)
             self.assertIn("rootfs/fixture.desktop", names)
-            self.assertEqual(len(names), 6)
+            self.assertEqual(len(names), 9)
             self.assertEqual((stage / "runtime-prefix").read_bytes(), runtime.read_bytes())
             self.assertEqual((stage / "runtime-prefix").stat().st_mode & 0o777, 0o755)
             self.assertEqual(layout["runtimePrefixBytes"], runtime.stat().st_size)
@@ -97,10 +112,24 @@ class FinalPayloadTest(unittest.TestCase):
             inventory.write_evidence(stage, evidence, "a" * 40, "fixture", 1)
             pin = {"sourceCommit": "b" * 40, "sourceUrl": "https://github.com/example/runtime/tree/" + "b" * 40,
                    "licenseSha256": inventory.digest(stage / "rootfs/usr/share/licenses/faifocode/AppImage-runtime.txt")}
-            payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin)
+            payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin, OPENSSL)
+            import json
+            review = json.loads((evidence / "COMPONENT-REVIEW.template.json").read_text())
+            for name in payload.OPENSSL_LIBRARIES:
+                component = next(c for c in review["components"] if c["id"] == "file:rootfs/usr/lib/" + name)
+                self.assertEqual(component["version"], OPENSSL["version"])
+                self.assertEqual(component["license"], "Apache-2.0")
+                self.assertEqual(component["notices"],
+                                 ["rootfs/usr/share/licenses/faifocode/OpenSSL-Apache-2.0.txt"])
+                library = stage / "rootfs/usr/lib" / name
+                content = library.read_bytes()
+                library.unlink()
+                with self.assertRaisesRegex(ValueError, "lacks " + name):
+                    payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin, OPENSSL)
+                library.write_bytes(content)
             (stage / "rootfs/usr/share/licenses/faifocode/AppImage-runtime.txt").write_bytes(b"wrong")
             with self.assertRaisesRegex(ValueError, "notice"):
-                payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin)
+                payload.reconcile_recipe_sources(stage, evidence, "appimage", "a" * 40, "1.0.0", pin, OPENSSL)
             artifact.write_bytes(b"X" + artifact.read_bytes()[1:])
             with self.assertRaisesRegex(ValueError, "differs"):
                 payload.extract_payload(artifact, root / "bad", "appimage", self.extractor_fixture, runtime)

@@ -11,6 +11,7 @@
 #include "runtime/ResponseGuidance.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/Team.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -19,6 +20,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSqlQuery>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -174,6 +176,40 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(known.value("sidebar_repository_path").toString(), f.a);
         QCOMPARE(known.value("worktree_path").toString(), f.b);
         QCOMPARE(f.journal->conversationSidebarRepository(session), std::optional<QString>{f.b});
+    }
+
+    // Other machines group a member by its team's placement, which the host resolves.
+    void aTeamWhosePlacementIsGoneIsListedInItsRepository() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        f.host.reset();
+        const auto gone = QDir(QFileInfo(f.directory.path()).canonicalFilePath()).filePath("gone");
+        teams::Team team;
+        team.name = "Moved checkout";
+        team.repository = f.b;
+        team.sidebarRepository = gone;
+        team.members = {{.sessionId = "conversation", .role = teams::role::leader, .name = "Lead"}};
+        const auto id =
+            f.journal->insertTeam(team.repository, teams::toJson(team), team.memberSessions());
+        QVERIFY(id);
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        const auto placement = [&](const QString& request) {
+            return f.call("session.list", request)
+                .value("sessions")
+                .toArray()
+                .first()
+                .toObject()
+                .value("sidebar_team_repository_path")
+                .toString();
+        };
+        // The team works in a linked worktree, whose main checkout is the group.
+        QCOMPARE(placement("placement-gone"), f.a);
+        // Only the listing changed, so the folder takes the team back.
+        const auto documents = f.journal->teamDocuments();
+        QCOMPARE(documents.size(), 1);
+        QCOMPARE(documents.first().value("sidebar_repository").toString(), gone);
+        QVERIFY(QDir().mkpath(gone));
+        QCOMPARE(placement("placement-back"), gone);
     }
 
     void sidebarPlacementSurvivesExecutionUpdatesAndReopen() {
@@ -1327,6 +1363,49 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(moved.value("worktree_path").toString(), f.b);
         QCOMPARE(moved.value("current_branch").toString(), QStringLiteral("feature"));
     }
+
+#if !defined(Q_OS_WIN) // The stand-in for git is a shell script.
+    // The folder becomes a link to another repository after it was identified and before its
+    // worktrees are listed. Recording that list would refuse the other one's conversations.
+    void aFolderReplacedWhileItIsListedEnrolsNothing() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const QString other = QFileInfo(f.directory.path()).canonicalFilePath() + "/other";
+        QVERIFY(QDir().mkpath(other));
+        QVERIFY(git(other, {"init", "-b", "main"}));
+        const QString away = f.a + "-away";
+        const QString armed = f.directory.filePath("armed");
+        const QString bin = f.directory.filePath("bin");
+        QVERIFY(QDir().mkpath(bin));
+        QFile script(bin + "/git");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\n"
+                                    "if [ \"$1 $2\" = 'worktree list' ] && [ -e '%1' ]; then\n"
+                                    "  rm '%1' && mv '%2' '%3' && ln -s '%4' '%2' && cd '%2'\n"
+                                    "fi\n"
+                                    "exec '%5' \"$@\"\n")
+                         .arg(armed, f.a, away, other, QStandardPaths::findExecutable("git"))
+                         .toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+        qputenv("PATH", QFile::encodeName(bin) + ':' + path);
+
+        QFile arm(armed);
+        QVERIFY(arm.open(QIODevice::WriteOnly));
+        arm.close();
+        const auto replaced = f.call("session.worktrees", "replaced");
+        QVERIFY(!QFile::exists(armed));
+        QCOMPARE(replaced.value("error_code").toString(), QString("worktree_unavailable"));
+        QVERIFY(!f.journal->worktreeRepositories().contains(other));
+
+        QVERIFY(QFile::remove(f.a));
+        QVERIFY(QDir().rename(away, f.a));
+        QVERIFY(f.call("session.worktrees", "back").value("ok").toBool());
+    }
+#endif
 
     // ADR 0105: the desktop picker lists another repository's worktrees before choosing one.
     void listsAnotherRepositoryWithoutSwitchingOrEnrollingIt() {
