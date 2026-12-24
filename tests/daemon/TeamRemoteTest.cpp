@@ -534,6 +534,12 @@ class TeamRemoteTest final : public QObject {
                                    }};
         row = remote::directoryEntry(team, resolved);
         QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("shown:moved"));
+        // The path that local clients read never reaches a paired device.
+        auto local = team;
+        local.insert("sidebar_repository_shown", moved);
+        QCOMPARE(remote::directoryEntry(local, resolved), row);
+        QCOMPARE(remote::summary(local, resolved), remote::summary(team, resolved));
+        QVERIFY(!QJsonDocument(remote::summary(local, resolved)).toJson().contains("_shown"));
         QVERIFY(QDir().mkpath(directory.filePath("origin")));
         team.insert("sidebar_repository", directory.filePath("origin"));
         row = remote::directoryEntry(team, resolved);

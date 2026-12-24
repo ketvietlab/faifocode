@@ -132,6 +132,9 @@ class TeamPage final : public QWidget {
     void restoreFocus(const FocusPlace& place);
     // T-56: the team's language ("en", "vi"), or empty before the team is known.
     [[nodiscard]] QString teamLanguage() const;
+    // ADR 0144: a Linux machine that is away leaves its teams as last known. What would change
+    // them is disabled; reading on, and opening a task or a conversation, still works.
+    void applyReadOnly();
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
@@ -215,6 +218,8 @@ class TeamPage final : public QWidget {
     QTabWidget* pullRequestsTabs_{nullptr};
     PullRequestsPane* pullRequestsPane_{nullptr};
     bool hasOpenPullRequests_{false};
+    // What the page was last built for.
+    bool shownReadOnly_{false};
     QWidget* content_{nullptr};
     // The column of sections, centred in content_.
     QWidget* column_{nullptr};

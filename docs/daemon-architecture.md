@@ -1399,17 +1399,37 @@ session are not published: its events read ungrouped and its group pages answer
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a
 repository from Agent Workspace. `workspace.repository.preview {path}` names an
-absolute main checkout and returns the conversation and team counts,
+absolute main checkout and returns the conversation and team counts, `team_ids`,
 `remove_worktrees`, `keep_worktrees` with reasons, and a `plan` fingerprint.
 `workspace.repository.remove {path, plan}` rebuilds that plan on the daemon. A
 changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
-repositories' conversations and teams retain their worktrees.
+repositories' conversations and teams retain their worktrees. A member of a team that
+stays is never deleted, also when its own conversation was created in the removed
+repository: it is listed under its team.
 
 Both operations accept `keep_worktrees: true`, which keeps every linked worktree
 with its reason. A machine window always sends it (ADR 0144). The option is part of
 the plan, so a preview made with it cannot confirm a removal without it.
+
+Every window stops after the preview when `team_ids` are not exactly the teams its
+sidebar shows under the repository, and reads the teams again. Where a team is listed
+depends on whether its placement folder exists, so one team can take another's place
+without the count changing. Both sides place a team by the same key, so one placed in a
+linked worktree belongs to the main checkout. A daemon with `teams/1` that sends no
+`team_ids` also deletes the conversations that members of other teams have in the
+repository, and can delete a worktree such a team works in. It is asked to remove a
+repository only when its plan has no conversation, team or worktree to delete and the
+sidebar lists no team there; otherwise the window says to update FaifoEngine. So a
+repository that still has conversations cannot be removed until such a daemon is updated.
+If anything is added after the preview, the `plan` changes and the daemon refuses. A daemon
+without `teams/1` removes repositories as before. The ids stay on the local protocol: paired devices cannot preview or remove
+a repository. A removal confirmed without a connection waits for it with the same `plan`,
+so the daemon refuses it when it would take other teams, conversations or worktrees by
+then. New turns in a conversation that was already in the plan do not change it. The `plan`
+also covers the version of the rules that decide what is deleted, so one made by a daemon
+with other rules is refused.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
@@ -1663,6 +1683,16 @@ implements the port. Member agents reach the same coordinator through the `team_
 tools of the faifocode_agents server, with the caller's role checked by the daemon.
 What clients read is bounded by the size of the team, never by its age (ADR 0115):
 - `team.list` and `team.changed` carry the directory form (members only).
+- Every team document for a local client, including one that reaches this daemon over SSH,
+  has an optional `sidebar_repository_shown`: the absolute path of the main checkout the
+  team is listed under while the folder in `sidebar_repository` (`repository` without one)
+  is gone, or is a linked worktree of that checkout. It is worked out for each answer,
+  never saved, and absent when the saved placement stands. A window of
+  another machine follows it, since it cannot check that folder; a window on the same
+  computer checks the folder itself. Older daemons do not send it, and such a window then
+  uses `sidebar_repository`, or `repository` without one. A member agent reads it in
+  `team_get`, next to the paths already there. Paired devices never receive it: their
+  answers are built field by field and carry only the opaque `sidebar_repository_id`.
 - `team.get` carries a summary without history, with the newest page of Updates.
 - History, older Updates and older decisions come page by page.
 - `LocalIpcServer::send` replaces any message too large for one frame with a failure of

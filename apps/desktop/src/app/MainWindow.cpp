@@ -190,8 +190,16 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                     return;
                 }
                 // The action is offered on every repository; open another one in this window.
-                if (!repositoryPath.isEmpty() &&
-                    gitPathForWindow(repositoryPath) != activeSidebarRepository())
+                // Without its worktree form, a machine starts the conversation in the
+                // repository itself, not in the worktree on screen.
+                const bool hasForm =
+                    !machine_.isRemote() ||
+                    (machineWorktreesUnavailableReason().isEmpty() &&
+                     machineRepositories_.contains(machineRepositoryOf(repositoryPath)));
+                const QString current = hasForm || agentWorkspace_ == nullptr
+                                            ? activeSidebarRepository()
+                                            : gitPathForWindow(agentWorkspace_->activePath());
+                if (!repositoryPath.isEmpty() && gitPathForWindow(repositoryPath) != current)
                     openFolder(repositoryPath);
                 setAgentWorkspaceVisible(true);
                 startNewAgentConversation();

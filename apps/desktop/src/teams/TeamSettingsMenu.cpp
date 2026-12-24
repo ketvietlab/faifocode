@@ -86,6 +86,15 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     commands->bind(provider_, key("provider"));
     commands->bind(remove_, key("delete"));
     commands->bind(languages_->menuAction(), key("language"));
+    // ADR 0144: a Linux machine that is away takes no change.
+    if (teams_->isReadOnly()) {
+        menu.setToolTipsVisible(true);
+        for (QAction* action : {create_, merges_, pause_, budget_, review_, context_, repository_,
+                                provider_, reviewer_, remove_, languages_->menuAction()}) {
+            action->setEnabled(false);
+            action->setToolTip(teams_->unavailableReason());
+        }
+    }
 }
 
 void TeamSettingsMenu::send(const QString& what, const QJsonObject& payload,

@@ -2,6 +2,7 @@
 #include "DaemonPaths.h"
 #include "FakeCodex.h"
 #include "LocalOwnerRequest.h"
+#include "SidebarRepository.h"
 #include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -9,6 +10,7 @@
 #include "service/DaemonService.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -694,6 +696,249 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY2(own.value("ok").toBool(), qPrintable(own.value("error_message").toString()));
         QCOMPARE(own.value("team_count").toInt(), 1);
         QCOMPARE(own.value("conversation_count").toInt(), 1);
+    }
+
+    // A member added after its team moved to another repository is recorded there, while the
+    // sidebar lists it under the team, in the repository the team was created in. Removing the
+    // repository the team works in must leave every member, and the worktrees they use, alone.
+    void removingTheRepositoryATeamWorksInKeepsItsMembers() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto placed = root.filePath("placed");
+        const auto current = root.filePath("current");
+        const auto remote = root.filePath("remote.git");
+        const auto used = root.filePath("used");
+        const auto spare = root.filePath("spare");
+        QVERIFY(QDir().mkpath(placed));
+        QVERIFY(initializeGit(placed));
+        QVERIFY(QDir().mkpath(current));
+        QVERIFY(git(current, {"init", "-q", "-b", "main"}));
+        QVERIFY(git(current, {"commit", "--allow-empty", "-qm", "Initial"}));
+        QVERIFY(git(current, {"init", "-q", "--bare", remote}));
+        QVERIFY(git(current, {"remote", "add", "origin", remote}));
+        QVERIFY(git(current, {"push", "-q", "origin", "main"}));
+        QVERIFY(git(current, {"worktree", "add", "-q", "-b", "used", used}));
+        QVERIFY(git(current, {"worktree", "add", "-q", "-b", "spare", spare}));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.adapter = "codex";
+        session.state = "ready";
+        session.id = "leader";
+        session.worktreePath = current;
+        session.sidebarRepository = placed;
+        QVERIFY(journal.upsertSession(session));
+        session.id = "in-a-worktree";
+        session.worktreePath = used;
+        session.sidebarRepository = current;
+        QVERIFY(journal.upsertSession(session));
+        session.id = "no-team";
+        session.worktreePath = current;
+        QVERIFY(journal.upsertSession(session));
+        teams::Team team;
+        team.name = "Moved team";
+        team.repository = current;
+        team.sidebarRepository = placed;
+        team.members = {
+            {.sessionId = "leader", .role = teams::role::leader, .name = "Lead"},
+            {.sessionId = "in-a-worktree", .role = teams::role::developer, .name = "Developer"}};
+        const auto teamId = journal.insertTeam(current, teams::toJson(team), team.memberSessions());
+        QVERIFY(teamId);
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto change = [&](const QString& type, QJsonObject payload) {
+            payload.insert("team_id", QString::number(*teamId));
+            auto request = command(type);
+            request.insert("payload", payload);
+            return repositoryCommand(host, request);
+        };
+        const auto added =
+            change("team.member.add",
+                   {{"role", "developer"}, {"name", "Developer 2"}, {"provider", "codex"}});
+        QVERIFY2(added.value("ok").toBool(), qPrintable(added.value("error_message").toString()));
+        const auto paused = change("team.update", {{"paused", true}});
+        QVERIFY2(paused.value("ok").toBool(), qPrintable(paused.value("error_message").toString()));
+        QStringList members;
+        for (const auto member : paused.value("team").toObject().value("members").toArray())
+            members.append(member.toObject().value("session_id").toString());
+        QCOMPARE(members.size(), 3);
+        const auto conversations = [&] {
+            QStringList ids;
+            for (const auto& stored : journal.sessions())
+                ids.append(stored.id);
+            ids.sort();
+            return ids;
+        };
+        QCOMPARE(conversations().size(), 4);
+
+        const auto preview =
+            repositoryCommand(host, command("workspace.repository.preview", current));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("team_count").toInt(), 0);
+        const int announced = preview.value("conversation_count").toInt();
+        const auto removed = repositoryCommand(host, removal(current, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        members.sort();
+        QCOMPARE(conversations(), members);
+        QCOMPARE(announced, 1);
+        QCOMPARE(journal.teamDocuments().size(), 1);
+        QCOMPARE(removed.value("removed_worktrees").toArray(), QJsonArray{spare});
+        QVERIFY(QFileInfo(used).isDir());
+        QVERIFY(!QFileInfo::exists(spare));
+    }
+
+    // The folder a team was created in is now a linked worktree of another repository, so the
+    // sidebar lists the team there. The engine must count it there too, or the two never agree
+    // and the repository can never be removed.
+    void aTeamPlacedInALinkedWorktreeBelongsToItsMainCheckout() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto main = root.filePath("main");
+        const auto placed = root.filePath("placed");
+        const auto elsewhere = root.filePath("elsewhere");
+        QVERIFY(QDir().mkpath(main));
+        QVERIFY(initializeGit(main));
+        QVERIFY(git(main, {"commit", "--allow-empty", "-qm", "Initial"}));
+        QVERIFY(git(main, {"worktree", "add", "-q", "-b", "placed", placed}));
+        QVERIFY(QDir().mkpath(elsewhere));
+        QVERIFY(initializeGit(elsewhere));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "leader";
+        session.worktreePath = placed;
+        session.sidebarRepository = placed;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        teams::Team team;
+        team.name = "Placed in a worktree";
+        team.repository = placed;
+        team.sidebarRepository = placed;
+        team.members = {{.sessionId = "leader", .role = teams::role::leader, .name = "Lead"}};
+        const auto id = journal.insertTeam(placed, teams::toJson(team), team.memberSessions());
+        QVERIFY(id);
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        // A window of another machine cannot look at the folder: the team says where it is.
+        const auto listed = repositoryCommand(host, command("team.list"))
+                                .value("teams")
+                                .toArray()
+                                .first()
+                                .toObject();
+        QCOMPARE(listed.value("sidebar_repository_shown").toString(), main);
+        QCOMPARE(listed.value("sidebar_repository_shown").toString(),
+                 faifocode::sidebarRepositoryKey(faifocode::teamSidebarRepository(listed)));
+        const auto other =
+            repositoryCommand(host, command("workspace.repository.preview", elsewhere));
+        QVERIFY(other.value("ok").toBool());
+        QVERIFY(other.value("team_ids").toArray().isEmpty());
+
+        const auto preview = repositoryCommand(host, command("workspace.repository.preview", main));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("team_ids").toArray(), QJsonArray{QString::number(*id)});
+        QCOMPARE(preview.value("conversation_count").toInt(), 1);
+        const auto removed = repositoryCommand(host, removal(main, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(journal.teamDocuments().isEmpty());
+        QVERIFY(journal.sessions().isEmpty());
+    }
+
+    // Which team a repository lists depends on folders that come and go. The preview names the
+    // teams, and a plan confirmed for one team never deletes another, also when the request only
+    // arrives after a reconnection.
+    void aConfirmedRemovalNeverTakesAnotherTeam() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto current = root.filePath("current");
+        const auto first = root.filePath("first");
+        const auto second = root.filePath("second");
+        QVERIFY(QDir().mkpath(current));
+        QVERIFY(initializeGit(current));
+        QVERIFY(QDir().mkpath(second));
+        LocalJournal journal(directory.filePath("journal.db"));
+        QJsonArray ids;
+        for (const auto& placement : {first, second}) {
+            teams::Team team;
+            team.name = QFileInfo(placement).fileName();
+            team.repository = current;
+            team.sidebarRepository = placement;
+            const auto id = journal.insertTeam(current, teams::toJson(team), {});
+            QVERIFY(id);
+            ids.append(QString::number(*id));
+        }
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto previewRequest = command("workspace.repository.preview", current);
+        // Over the owner socket, as the desktop asks.
+        const auto confirmed = agent_test::localOwnerRequest(&host, previewRequest);
+        QVERIFY2(confirmed.value("ok").toBool(),
+                 qPrintable(confirmed.value("error_message").toString()));
+        QCOMPARE(confirmed.value("team_count").toInt(), 1);
+        QCOMPARE(confirmed.value("team_ids").toArray(), QJsonArray{ids.at(0)});
+
+        QVERIFY(QDir().mkpath(first));
+        QVERIFY(QDir().rename(second, root.filePath("renamed")));
+        QCOMPARE(repositoryCommand(host, removal(current, confirmed)).value("error_code"),
+                 QJsonValue("repository_plan_changed"));
+        QCOMPARE(journal.teamDocuments().size(), 2);
+        const auto changed = repositoryCommand(host, previewRequest);
+        QCOMPARE(changed.value("team_count").toInt(), 1);
+        QCOMPARE(changed.value("team_ids").toArray(), QJsonArray{ids.at(1)});
+    }
+
+    // A confirmed removal can wait for a reconnection and reach a daemon of another version, whose
+    // rules delete other conversations. Without teams both would otherwise make the same plan.
+    void aPlanFromOtherRemovalRulesIsRefused() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(initializeGit(path));
+        const auto repository = QFileInfo(path).canonicalFilePath();
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "ready-conversation";
+        session.worktreePath = repository;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        const auto stored = journal.sessions();
+        QCOMPARE(stored.size(), 1);
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto preview =
+            repositoryCommand(host, command("workspace.repository.preview", repository));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("conversation_count").toInt(), 1);
+        QVERIFY(preview.value("team_ids").toArray().isEmpty());
+        QVERIFY(preview.value("remove_worktrees").toArray().isEmpty());
+
+        // The plan as daemons made it before it carried the version of the rules.
+        const QJsonArray conversation{stored.first().id, stored.first().generation};
+        const QJsonArray unversioned{repository, QJsonArray{QJsonValue(conversation)}, QJsonArray{},
+                                     QJsonArray{}, preview.value("keep_worktrees").toArray()};
+        auto older = preview;
+        older.insert("plan", QString::fromLatin1(
+                                 QCryptographicHash::hash(
+                                     QJsonDocument(unversioned).toJson(QJsonDocument::Compact),
+                                     QCryptographicHash::Sha256)
+                                     .toHex()));
+        QCOMPARE(repositoryCommand(host, removal(repository, older)).value("error_code"),
+                 QJsonValue("repository_plan_changed"));
+        QCOMPARE(journal.sessions().size(), 1);
+
+        const auto removed = repositoryCommand(host, removal(repository, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(journal.sessions().isEmpty());
     }
 
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
