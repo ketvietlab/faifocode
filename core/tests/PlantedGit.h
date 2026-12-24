@@ -170,6 +170,8 @@ class PlantedGit final {
                git(path({}), {"clone", "-q", "--filter=blob:none", "--no-checkout",
                               QStringLiteral("file://") + source, root}) &&
                git(root, {"read-tree", "HEAD"}) &&
+               QFile::copy(source + QStringLiteral("/.gitattributes"),
+                           root + QStringLiteral("/.gitattributes")) &&
                write(root + QStringLiteral("/edited.txt"), "two\n") &&
                write(root + QStringLiteral("/staged.txt"), "old\n") &&
                write(root + QStringLiteral("/touched.txt"), "same\n") &&
