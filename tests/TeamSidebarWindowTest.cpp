@@ -1403,6 +1403,43 @@ class TeamSidebarWindowTest final : public QObject {
             onMachine);
     }
 
+    // The older engine counts no team here, yet would delete the conversation that a member of the
+    // team listed elsewhere has in the repository.
+    void anEngineThatOnlyCountsTeamsKeepsTheConversationsOfATeamElsewhere_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void anEngineThatOnlyCountsTeamsKeepsTheConversationsOfATeamElsewhere() {
+        QFETCH(bool, onMachine);
+        const auto elsewhere = [](const QString& repository) {
+            return QFileInfo(repository).dir().filePath("elsewhere");
+        };
+        withSidebarWindow(
+            [elsewhere](faifocode::MainWindow& window, ScriptedDaemon& daemon,
+                        const QString& repository) {
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, elsewhere(repository)),
+                                          QStringList{"7"}, 10000);
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
+                    "would delete. Update FaifoEngine"));
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+            },
+            false,
+            [elsewhere](ScriptedDaemon& daemon, const QString& path) {
+                QVERIFY(QDir().mkpath(elsewhere(path)));
+                listRepository(daemon, path);
+                daemon.setTeam({{"sidebar_repository", elsewhere(path)}});
+                daemon.namesPlannedTeams = false;
+                daemon.plannedConversations = 1;
+                daemon.plannedTeams = {};
+                daemon.plannedWorktrees = {};
+            },
+            onMachine);
+    }
+
     // The window lists a team the older engine's plan does not count: the two disagree.
     void anEngineThatOnlyCountsTeamsKeepsARepositoryThatListsOne_data() {
         QTest::addColumn<bool>("onMachine");
