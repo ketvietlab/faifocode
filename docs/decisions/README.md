@@ -74,4 +74,4 @@ decision, retain the old record and link both documents.
 - [Badges and notifications for commands that finish out of sight](2026-12-23-terminal-command-notices.md)
 - [FaifoTerm saves windows in one versioned layout format](2026-12-23-terminal-window-layout-format.md)
 - [FaifoTerm is automated with AppleScript only](2026-12-23-terminal-automation.md)
-- [The team leader cleans up folders on build machines](2026-12-24-build-machine-folders.md) (proposed)
+- [The team leader cleans up folders on build machines](2026-12-24-build-machine-folders.md)
