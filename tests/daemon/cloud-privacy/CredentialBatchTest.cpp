@@ -298,6 +298,33 @@ class CredentialBatchTest final : public QObject {
         QTRY_COMPARE(Access::deliveredSessionKeys(*f.client), 501);
         QCOMPARE(appendSizes(), (QList<qsizetype>{500, 1}));
     }
+    // The relay refuses an approval with more than 500 keys: a phone could never pair.
+    void anApprovalCarriesOneBatchWithArchivedConversationsLast() {
+        Fixture f(1100, 501);
+        QVERIFY(f.journal.setSessionArchived("session-0", 1, "2026-12-01T00:00:00.000Z"));
+        CredentialStore store;
+        const QString archivedWrap = "wrapped-session-0-1-device-synthetic-1";
+        QVERIFY(store.remove(archivedWrap));
+        bool completed = false;
+        QString error;
+        Access::approvePairing(*f.client, "t15", DevicePins::claimDigest("t15", f.device),
+                               [&](const QJsonObject&, const QString& failure) {
+                                   error = failure;
+                                   completed = true;
+                               });
+        QTRY_VERIFY(completed);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QJsonArray keys;
+        for (qsizetype i = 0; i < f.transport.requests.size(); ++i)
+            if (f.transport.requests.at(i).url().path() == "/v2/pairing/tickets/t15/approve")
+                keys = QJsonDocument::fromJson(f.transport.bodies.at(i))
+                           .object()
+                           .value("sessionKeys")
+                           .toArray();
+        QCOMPARE(keys.size(), 500);
+        // The archived conversation is the one left for the next heartbeats.
+        QVERIFY(store.read(archivedWrap).isEmpty());
+    }
     void failedWrapCommitDoesNotApprovePairing() {
         Fixture f(200, 2);
         CredentialStore store;

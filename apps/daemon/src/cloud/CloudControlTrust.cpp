@@ -282,6 +282,10 @@ void CloudControlClient::pairingStatus(const QJsonObject& payload, LocalCallback
                                       DevicePins::confirmationCode(digest));
                     }
                 }
+                const QString approvalError = pairingApprovalErrors_.value(ticketId);
+                if (!approvalError.isEmpty() &&
+                    ticket.value(QStringLiteral("status")).toString() == QStringLiteral("claimed"))
+                    result.insert(QStringLiteral("approval_error"), approvalError);
                 callback(result, {});
             });
     });
@@ -340,8 +344,10 @@ void CloudControlClient::approvePairing(const QJsonObject& payload, LocalCallbac
                     return;
                 }
                 QString cryptoError;
-                const auto envelopes =
-                    sessionKeyEnvelopes(QJsonArray{device}, false, 0, nullptr, &cryptoError);
+                // The relay refuses an approval with more keys than this; the rest follow with
+                // the next heartbeats (distributeKeys).
+                const auto envelopes = sessionKeyEnvelopes(
+                    QJsonArray{device}, false, maximumSessionKeyEnvelopes, nullptr, &cryptoError);
                 if (!cryptoError.isEmpty()) {
                     callback({}, cryptoError);
                     return;
@@ -388,6 +394,7 @@ void CloudControlClient::revokePairing(const QJsonObject& payload, LocalCallback
     const auto fence = accountFence();
     const QString ticketId = payload.value(QStringLiteral("ticket_id")).toString();
     pairingWatches_.remove(ticketId);
+    pairingApprovalErrors_.remove(ticketId);
     if (ticketId.isEmpty()) {
         callback({}, QStringLiteral("A pairing ticket is required."));
         return;

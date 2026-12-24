@@ -149,6 +149,8 @@ class CloudControlClient final : public QObject {
     // ms since the epoch.
     QHash<QString, qint64> pairingWatches_;
     QSet<QString> pairingWatchesBusy_;
+    // Watched ticket -> why its last approval failed, for remote.pairing.status.
+    QHash<QString, QString> pairingApprovalErrors_;
     QTimer* pairingWatchTimer_{nullptr};
     int pairingWatchMilliseconds_{2000};
     void watchPairing(const QString& ticketId, const QJsonValue& expiresAt);
@@ -192,6 +194,8 @@ class CloudControlClient final : public QObject {
     // A deleted generation's history awaits purge but must never leave the machine (ADR 0093).
     [[nodiscard]] bool isLiveGeneration(const QString& sessionId, qint64 generation) const;
     void distributeKeys();
+    // The most envelopes the relay takes in one approval or one append.
+    static constexpr qsizetype maximumSessionKeyEnvelopes = 500;
     // With `deliveries`, leaves out keys the relay accepted within the resend interval and
     // lists the delivery key of each envelope returned, for noteSessionKeysDelivered().
     QJsonArray sessionKeyEnvelopes(const QJsonArray& devices, bool requirePins, qsizetype limit,
