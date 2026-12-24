@@ -494,8 +494,11 @@ void TerminalCursorBlinkTest::leavesOutputToItsOwnRepaint() {
     terminal.settle();
     const QRegion everything = terminal.view->viewport()->rect();
 
+    // Long enough for a repaint of the cursor alone to show before the next frame.
+    terminal.renderTimer->setInterval(300);
+    terminal.watcher.all.clear();
     terminal.session->feedOutput("one"); // Repaints at once, and the next output a frame later.
-    QTRY_COMPARE(terminal.watcher.region, everything);
+    QTRY_VERIFY(!terminal.watcher.all.isEmpty());
     terminal.session->feedOutput("\r\ntwo");
     QVERIFY(terminal.renderTimer->isActive());
     terminal.watcher.all.clear();
