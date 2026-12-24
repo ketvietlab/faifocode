@@ -8,6 +8,7 @@
 #include <QVector>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -43,8 +44,15 @@ struct AtlasDescriptor {
     qint64 size{0};
     QString description;
     QVector<AtlasFlowDescriptor> flows;
+    int screenCount{0};
+    // The Linux machine the bundle is on, empty for this computer. The paths above are then the
+    // machine's and must not be looked up on this disk.
+    QString machineId;
+    QString machineName;
 
-    QString atlasId() const { return path; }
+    bool onMachine() const { return !machineId.isEmpty(); }
+    // The same path can exist here and on a machine.
+    QString atlasId() const { return onMachine() ? machineId + QLatin1Char('\n') + path : path; }
     bool operator==(const AtlasDescriptor&) const = default;
 };
 
@@ -55,11 +63,27 @@ class AtlasIndex final : public QObject {
     explicit AtlasIndex(QObject* parent = nullptr);
     ~AtlasIndex() override;
 
+    // Finds the bundles of a folder on a Linux machine. An `error` keeps the list there is;
+    // `partial` says that the machine has more than it listed.
+    using Found = std::function<void(const QVector<AtlasDescriptor>& manifests,
+                                     const QString& error, bool partial)>;
+    using Finder = std::function<void(const QString& root, const Found& found)>;
+    // From now on the root is on the machine `name`: it is asked through `finder`, never looked
+    // up on this disk, and only refresh() reads it again. Set before setRoot().
+    void setMachine(const QString& name, Finder finder);
+    bool onMachine() const { return static_cast<bool>(finder_); }
+    const QString& machineName() const { return machineName_; }
+
     void setRoot(const QString& root);
     void refresh();
     void scheduleRefresh(int delayMilliseconds = 350);
 
-    bool isIndexing() const { return worker_.isRunning(); }
+    bool isIndexing() const { return finding_ || worker_.isRunning(); }
+    // Whether a machine's list has arrived for this root, and why the last request failed.
+    bool isLoaded() const { return !finder_ || loaded_; }
+    const QString& error() const { return error_; }
+    // Whether a machine's list leaves out some of its bundles.
+    bool isPartial() const { return partial_; }
     const QVector<AtlasDescriptor>& manifests() const { return manifests_; }
     QVector<AtlasDescriptor> atlases() const;
     const QString& workspaceRoot() const { return workspaceRoot_; }
@@ -99,6 +123,7 @@ class AtlasIndex final : public QObject {
     static Snapshot scanSnapshot(const QString& root,
                                  const std::shared_ptr<std::atomic_bool>& cancelled,
                                  const QHash<QString, CacheEntry>& previous, quint64 generation);
+    void askMachine();
     void updateWatcher();
     void verifyWatchedState();
 
@@ -114,6 +139,12 @@ class AtlasIndex final : public QObject {
     quint64 generation_{0};
     qint64 observedRootModified_{0};
     bool pending_{false};
+    Finder finder_;
+    QString machineName_;
+    QString error_;
+    bool finding_{false};
+    bool loaded_{false};
+    bool partial_{false};
 };
 
 } // namespace faifocode

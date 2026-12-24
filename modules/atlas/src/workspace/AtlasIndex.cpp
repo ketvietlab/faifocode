@@ -9,12 +9,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QProcess>
 #include <QSet>
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode {
 namespace {
@@ -159,6 +161,7 @@ AtlasDescriptor parseManifest(const QFileInfo& info, const QString& root) {
         const QString localPath = localScreenPath(url, descriptor.path, descriptor.directory);
         descriptor.screens.append({id, title, url, localPath, remote});
     }
+    descriptor.screenCount = int(descriptor.screens.size());
     for (const auto& value : object.value(QStringLiteral("flows")).toArray()) {
         const auto flow = value.toObject();
         const QString id = flow.value(QStringLiteral("id")).toString();
@@ -238,7 +241,29 @@ AtlasIndex::~AtlasIndex() {
     worker_.waitForFinished();
 }
 
+void AtlasIndex::setMachine(const QString& name, Finder finder) {
+    machineName_ = name;
+    finder_ = std::move(finder);
+}
+
 void AtlasIndex::setRoot(const QString& root) {
+    if (finder_) {
+        const QString remote = root.isEmpty() ? QString{} : QDir::cleanPath(root);
+        if (root_ == remote)
+            return;
+        ++generation_;
+        root_ = remote;
+        workspaceRoot_ = remote;
+        manifests_.clear();
+        error_.clear();
+        loaded_ = false;
+        partial_ = false;
+        finding_ = false; // The answer for the earlier root is dropped.
+        pending_ = false;
+        emit changed();
+        scheduleRefresh(0);
+        return;
+    }
     const QFileInfo info(root);
     const QString normalized = info.isDir() ? info.canonicalFilePath() : QString{};
     if (root_ == normalized)
@@ -272,8 +297,12 @@ void AtlasIndex::refresh() {
     debounce_.stop();
     if (root_.isEmpty())
         return;
-    if (worker_.isRunning()) {
+    if (isIndexing()) {
         pending_ = true;
+        return;
+    }
+    if (finder_) {
+        askMachine();
         return;
     }
     cancelled_ = std::make_shared<std::atomic_bool>(false);
@@ -284,6 +313,31 @@ void AtlasIndex::refresh() {
     worker_.setFuture(QtConcurrent::run([root, previous, cancelled, generation] {
         return scanSnapshot(root, cancelled, previous, generation);
     }));
+}
+
+void AtlasIndex::askMachine() {
+    finding_ = true;
+    finder_(root_, [self = QPointer<AtlasIndex>(this),
+                    generation = generation_](const QVector<AtlasDescriptor>& manifests,
+                                              const QString& error, const bool partial) {
+        if (!self || self->generation_ != generation)
+            return;
+        self->finding_ = false;
+        const bool found = error.isEmpty();
+        const bool differs =
+            self->error_ != error || (found && !self->loaded_) ||
+            (found && (self->manifests_ != manifests || self->partial_ != partial));
+        self->error_ = error;
+        if (found) {
+            self->loaded_ = true;
+            self->partial_ = partial;
+            self->manifests_ = manifests;
+        }
+        if (std::exchange(self->pending_, false))
+            self->scheduleRefresh(0);
+        if (differs)
+            emit self->changed();
+    });
 }
 
 QVector<AtlasDescriptor> AtlasIndex::atlases() const { return visibleAtlases(manifests_); }

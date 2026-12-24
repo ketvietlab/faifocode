@@ -14,7 +14,8 @@ class AtlasProcess final : public QObject {
   public:
     explicit AtlasProcess(QObject* parent = nullptr);
     ~AtlasProcess() override;
-    void start(const AtlasDescriptor& atlas);
+    // `readOnly` turns off the viewer's one kind of write, the progress record.
+    void start(const AtlasDescriptor& atlas, bool readOnly = false);
     void stop();
     bool running() const { return process_.state() != QProcess::NotRunning; }
     static QString cliPath();
@@ -41,5 +42,6 @@ class AtlasProcess final : public QObject {
     quint64 generation_{0};
     bool stopping_{false};
     bool ready_{false};
+    bool readOnly_{false};
 };
 } // namespace faifocode

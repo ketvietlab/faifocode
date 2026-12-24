@@ -69,15 +69,19 @@ OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
 // checked just before the file is opened), so a link put in the way after `target` was resolved is
 // refused.
 bool OwnerWorkspaceFiles::openRegular(const QString& target, QFile* file) const {
-    // Checkouts nest; the outermost leaves no folder on the way unexamined.
-    QString outermost;
-    for (const auto& root : roots_)
-        if (inside(target, root) && (outermost.isEmpty() || root.size() < outermost.size()))
-            outermost = root;
+    const QString outermost = outermostRoot(target);
     qint64 size = 0;
     return !outermost.isEmpty() &&
            workspace_file_access::openBeneath(outermost, target.mid(outermost.size()), file,
                                               &size) == workspace_file_access::OpenResult::Opened;
+}
+
+QString OwnerWorkspaceFiles::outermostRoot(const QString& target) const {
+    QString outermost;
+    for (const auto& root : roots_)
+        if (inside(target, root) && (outermost.isEmpty() || root.size() < outermost.size()))
+            outermost = root;
+    return outermost;
 }
 
 bool OwnerWorkspaceFiles::rootInPlace(const QString& root) {
