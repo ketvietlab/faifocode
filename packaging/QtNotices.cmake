@@ -15,11 +15,6 @@ cmake_minimum_required(VERSION 3.24)
 if(NOT STAGE OR NOT IS_DIRECTORY "${STAGE}")
     message(FATAL_ERROR "Pass -DSTAGE=<install prefix or .app>")
 endif()
-if(NOT QT_SBOM_DIR OR NOT IS_DIRECTORY "${QT_SBOM_DIR}")
-    message(FATAL_ERROR
-        "The Qt SBOM directory was not found (${QT_SBOM_DIR}). The Qt installation must include "
-        "its sbom/ folder to produce Qt-Third-Party-Notices.txt.")
-endif()
 
 if(IS_DIRECTORY "${STAGE}/Contents")
     set(notice_dir "${STAGE}/Contents/Resources/licenses")
@@ -29,8 +24,15 @@ else()
     set(plugin_dir "${STAGE}/plugins")
 endif()
 
-# What an earlier install wrote must not pass for the notices of this one.
+# What an earlier install wrote must not pass for the notices of this one, so it goes before
+# anything else can stop the script.
 file(REMOVE "${notice_dir}/Qt-Third-Party-Notices.txt")
+
+if(NOT QT_SBOM_DIR OR NOT IS_DIRECTORY "${QT_SBOM_DIR}")
+    message(FATAL_ERROR
+        "The Qt SBOM directory was not found (${QT_SBOM_DIR}). The Qt installation must include "
+        "its sbom/ folder to produce Qt-Third-Party-Notices.txt.")
+endif()
 
 file(GLOB staged_files "${STAGE}/bin/Qt6*.dll" "${STAGE}/lib/libQt6*.so*"
     "${STAGE}/Contents/Frameworks/Qt*.framework")
@@ -164,23 +166,32 @@ foreach(document IN LISTS sbom_documents)
     # (docs/release-process.md).
     list(REMOVE_DUPLICATES license_refs)
     foreach(ref IN LISTS license_refs)
-        if(ref IN_LIST seen_refs)
-            continue()
-        endif()
-        list(APPEND seen_refs "${ref}")
+        # Only within the entry of this license: the text of the next one is not its text.
         string(FIND "${content}" "\nLicenseID: ${ref}\n" at)
-        set(text_start -1)
+        set(text "")
         if(NOT at EQUAL -1)
+            math(EXPR at "${at} + 1")
             string(SUBSTRING "${content}" ${at} -1 rest)
-            string(FIND "${rest}" "ExtractedText: <text>" text_start)
+            string(FIND "${rest}" "\nLicenseID: " entry_end)
+            string(SUBSTRING "${rest}" 0 ${entry_end} rest)
+            string(FIND "${rest}" "\nExtractedText: <text>" text_start)
             string(FIND "${rest}" "</text>" text_end)
+            if(NOT text_start EQUAL -1 AND text_end GREATER text_start)
+                math(EXPR text_start "${text_start} + 22")
+                math(EXPR text_length "${text_end} - ${text_start}")
+                string(SUBSTRING "${rest}" ${text_start} ${text_length} text)
+            endif()
         endif()
-        if(text_start EQUAL -1 OR text_end LESS text_start)
+        string(STRIP "${text}" stripped_text)
+        if(stripped_text STREQUAL "")
             message(FATAL_ERROR "${document} names the license ${ref} without its text")
         endif()
-        math(EXPR text_start "${text_start} + 21")
-        math(EXPR text_length "${text_end} - ${text_start}")
-        string(SUBSTRING "${rest}" ${text_start} ${text_length} text)
+        # The identifier belongs to its document, so another repository may use it for other terms.
+        string(SHA256 text_hash "${text}")
+        if("${ref}|${text_hash}" IN_LIST seen_refs)
+            continue()
+        endif()
+        list(APPEND seen_refs "${ref}|${text_hash}")
         string(APPEND license_text_section "\n---- ${ref} ----\n${text}\n")
     endforeach()
 endforeach()

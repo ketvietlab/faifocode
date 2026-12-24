@@ -305,10 +305,52 @@ include(CPack)
         self.assertIn("The notices would be incomplete", output)
         self.assertIn("libqwebp.so", output)
 
+    def test_qt_notices_of_an_earlier_install_go_with_the_qt_documents(self):
+        stage, documents = self.qt_tree("lib/libQt6Core.so.6")
+        self.assertIsNotNone(self.qt_notices(stage, documents)[0])
+        for directory in (documents.with_name("missing"), ""):
+            with self.subTest(directory):
+                self.assertIsNotNone(self.qt_notices(stage, documents)[0])
+                notices, output = self.qt_notices(stage, directory, code=1)
+                self.assertIsNone(notices)
+                self.assertIn("The Qt SBOM directory was not found", output)
+
     def test_qt_notices_need_the_text_of_a_license(self):
         stage, documents = self.qt_tree("lib/libQt6Core.so.6")
         path = documents / "qtbase-6.1.2.spdx"
-        path.write_text(path.read_text().replace("LicenseID: LicenseRef-PCRE2", "LicenseID: LicenseRef-Other"))
+        good = path.read_text()
+        entry = "LicenseID: LicenseRef-PCRE2\nExtractedText: <text>Terms of PCRE2</text>\n"
+        self.assertIn(entry, good)
+        following = "\nLicenseID: LicenseRef-Next\nExtractedText: <text>Terms of Next</text>\n"
+        for case, broken in (
+                ("no entry", entry.replace("LicenseRef-PCRE2", "LicenseRef-Other")),
+                ("no text, last entry", "LicenseID: LicenseRef-PCRE2\n"),
+                ("no text, another entry follows", "LicenseID: LicenseRef-PCRE2\n" + following),
+                ("unfinished text", entry.replace("</text>", "") + following),
+                ("empty text", entry.replace("Terms of PCRE2", "") + following),
+                ("blank text", entry.replace("Terms of PCRE2", " \n\t\n") + following)):
+            with self.subTest(case):
+                path.write_text(good.replace(entry, broken))
+                notices, output = self.qt_notices(stage, documents, code=1)
+                self.assertIsNone(notices)
+                self.assertIn("names the license LicenseRef-PCRE2 without its text", output)
+        path.write_text(good.replace(entry, entry + following))
+        notices, _ = self.qt_notices(stage, documents)
+        self.assertIn("---- LicenseRef-PCRE2 ----\nTerms of PCRE2\n", notices)
+        self.assertNotIn("Terms of Next", notices)
+
+    def test_qt_notices_check_the_license_of_every_repository(self):
+        # A LicenseRef belongs to its document: another repository may use the name for other terms.
+        stage, documents = self.qt_tree("lib/libQt6Core.so.6", "lib/libQt6Svg.so.6")
+        path = documents / "qtsvg-6.1.2.spdx"
+        same_name = path.read_text().replace("LicenseRef-XSVG", "LicenseRef-PCRE2")
+        path.write_text(same_name)
+        notices, _ = self.qt_notices(stage, documents)
+        self.assertIn("Terms of PCRE2", notices)
+        self.assertIn("Terms of XSVG", notices)
+        path.write_text(same_name.replace("Terms of XSVG", "Terms of PCRE2"))
+        self.assertEqual(self.qt_notices(stage, documents)[0].count("Terms of PCRE2"), 1)
+        path.write_text(same_name.replace("Terms of XSVG", ""))
         self.assertIn("without its text", self.qt_notices(stage, documents, code=1)[1])
 
     def test_install_without_sbom_only_warns(self):
