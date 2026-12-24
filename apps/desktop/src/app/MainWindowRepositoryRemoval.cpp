@@ -262,6 +262,12 @@ void MainWindow::removeSidebarRepository(const QString& path) {
             const auto token = plan.value("plan").toString();
             connect(dialog, &faifo::Dialog::accepted, window,
                     [window, path, name, token, kept, request] {
+                        // The client would keep the request and delete a machine's teams once it
+                        // is back; while it is away they are read-only (ADR 0144).
+                        if (window->refuseWhileMachineAway()) {
+                            window->setRepositoryRemovalPending(path, false);
+                            return;
+                        }
                         auto* daemon = window->repositoryDaemon();
                         if (daemon == nullptr || !daemon->hasFeature(feature) ||
                             window->selectedMachineId_ != "local") {
@@ -278,7 +284,8 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                         confirmed.insert("plan", token);
                         window->statusBar()->showMessage(tr("Removing %1…").arg(name));
                         // Gone from the sidebar at once; a refusal puts it back in its place.
-                        // Without a connection the request waits, and so does the row.
+                        // Without a connection to This Mac's engine the request waits, and so does
+                        // the row.
                         if (daemon->isReady()) {
                             window->sidebarRemovals_.repositories.insert(path);
                             window->scheduleSidebarRefresh();

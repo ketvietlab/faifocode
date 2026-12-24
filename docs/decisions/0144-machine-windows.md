@@ -269,7 +269,9 @@ Mac use the machine's daemon:
   Mac, removal also deletes clean linked worktrees; on a machine it changes only
   the list and FaifoCode's own conversations and teams. An older daemon ignores
   the option, so the window refuses when a preview still lists worktrees to
-  delete. Pins stay a This Mac feature, because they are saved by path.
+  delete. A removal confirmed while the machine is away is refused, not queued,
+  because it deletes teams and conversations. Pins stay a This Mac feature,
+  because they are saved by path.
 
 ### Large files travel in parts
 

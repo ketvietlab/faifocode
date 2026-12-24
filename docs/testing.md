@@ -2563,7 +2563,8 @@ placement folder is gone, listed where its daemon says; no removal, in either wi
 the daemon would delete another team than the one shown, or when it does not name its teams
 and its plan deletes a conversation, team or worktree; a member's row staying under its team when the
 repository of its own conversation is removed; a
-removal confirmed while the engine is away, refused when the plan changed by then; it also
+removal confirmed while This Mac's engine is away, refused when the plan changed by then, and one
+confirmed while a Linux machine is away, never sent even when its plan still holds; it also
 checks that selecting a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
 of one name are told apart, how a missing folder is marked, and that a team whose

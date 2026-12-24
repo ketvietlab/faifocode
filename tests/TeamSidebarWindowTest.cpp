@@ -1596,16 +1596,9 @@ class TeamSidebarWindowTest final : public QObject {
             onMachine);
     }
 
-    // Confirmed while the engine is away, the removal waits for it with the plan the user saw.
-    // The plan is different by then: nothing is deleted and the repository stays listed.
-    void aRemovalConfirmedWhileAwayKeepsItsPlan_data() {
-        QTest::addColumn<bool>("onMachine");
-        QTest::newRow("This Mac") << false;
-        QTest::newRow("Linux machine") << true;
-    }
-
+    // Confirmed while This Mac's engine is away, the removal waits for it with the plan the user
+    // saw. The plan is different by then: nothing is deleted and the repository stays listed.
     void aRemovalConfirmedWhileAwayKeepsItsPlan() {
-        QFETCH(bool, onMachine);
         withSidebarWindow(
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
                 QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
@@ -1629,7 +1622,49 @@ class TeamSidebarWindowTest final : public QObject {
                 QCOMPARE(daemon.removals, 0);
                 QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
             },
-            false, listRepository, onMachine);
+            false, listRepository);
+    }
+
+    // A machine that is away has read-only teams. A removal confirmed then is refused, not kept
+    // for the reconnection, where the plan the user saw would still be accepted.
+    void aRemovalConfirmedWhileAMachineIsAwayIsNeverSent() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                const auto memberRows = [&window] {
+                    int count = 0;
+                    for (const auto* row :
+                         window.findChildren<QWidget*>("productConversationButton"))
+                        count += row->property("sessionId") == "s-dev1" ? 1 : 0;
+                    return count;
+                };
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"7"}, 10000);
+                QTRY_COMPARE_WITH_TIMEOUT(memberRows(), 1, 10000);
+                QTRY_VERIFY(requestRemoval(window, repository));
+                QPointer<faifo::Dialog> dialog;
+                QTRY_VERIFY(
+                    (dialog = window.findChild<faifo::Dialog*>("repositoryRemovalDialog")) &&
+                    dialog->isOpen());
+                daemon.stop();
+                auto* teams = window.findChild<faifocode::TeamDirectory*>();
+                QVERIFY(teams);
+                QTRY_VERIFY(teams->isReadOnly());
+                dialog->findChild<faifo::Button*>("repositoryRemovalConfirm")->click();
+                QTRY_VERIFY(!dialog);
+                const QString answer = window.statusBar()->currentMessage();
+                QVERIFY(daemon.restart(qEnvironmentVariable("FAIFOCODE_DAEMON_SOCKET")));
+                QTRY_VERIFY_WITH_TIMEOUT(!teams->isReadOnly(), 30000);
+                QTest::qWait(300);
+                QCOMPARE(daemon.removals, 0);
+                // Asking again works. A kept request would reach the engine before this preview.
+                QTRY_VERIFY_WITH_TIMEOUT(requestRemoval(window, repository), 30000);
+                QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 2);
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+                QCOMPARE(listedTeams(window, repository), QStringList{"7"});
+                QCOMPARE(memberRows(), 1);
+                QCOMPARE(answer, QString("Linux box is not connected."));
+            },
+            true, listRepository, true);
     }
 
     // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
