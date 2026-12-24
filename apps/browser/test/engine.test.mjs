@@ -105,40 +105,48 @@ test("installer child env drops download host overrides and Node preloads", asyn
     PLAYWRIGHT_DOWNLOAD_HOST: "https://evil.example",
     PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: "https://evil.example",
     playwright_download_host: "https://evil.example",
+    npm_config_playwright_download_host: "https://evil.example",
+    npm_package_config_playwright_download_host: "https://evil.example",
     PLAYWRIGHT_BROWSERS_PATH: "/elsewhere",
   });
   assert.deepEqual(env, { PATH: "/usr/bin", HTTPS_PROXY: "http://proxy:3128", PLAYWRIGHT_BROWSERS_PATH: "/cache" });
 });
 
-test("a Chrome for Testing install without INSTALLATION_COMPLETE is not used and is redone", async () => {
-  const fsp = await import("node:fs/promises");
-  const os = await import("node:os");
-  const path = await import("node:path");
-  const { runInstaller } = await import("../src/engine.mjs");
-  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "faifocode-cft-cache-"));
-  const cache = path.join(tmp, "browser-runtime", "chrome");
-  try {
-    const where = JSON.parse(await runInstaller("--where", cache, 15_000, {}));
-    assert.ok(where.executable.startsWith(where.directory + path.sep));
-    await fsp.mkdir(path.dirname(where.executable), { recursive: true });
-    await fsp.writeFile(where.executable, "#!/bin/sh\n", { mode: 0o755 });
-
-    // Executable present, marker missing: a partial install.
-    assert.equal(await runInstaller("--probe", cache, 15_000, {}), null);
-    // --install removes it before downloading; an unreachable proxy makes the download fail fast.
-    await assert.rejects(runInstaller("--install", cache, 120_000, { PATH: process.env.PATH, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9" }));
-    await assert.rejects(fsp.access(where.executable));
-    assert.equal((await fsp.stat(cache)).mode & 0o777, 0o700);
-
-    // Marker present: reused as is.
-    await fsp.mkdir(path.dirname(where.executable), { recursive: true });
-    await fsp.writeFile(where.executable, "#!/bin/sh\n", { mode: 0o755 });
-    await fsp.writeFile(where.marker, "");
-    assert.equal(await runInstaller("--probe", cache, 15_000, {}), where.executable);
-    assert.equal(await runInstaller("--install", cache, 15_000, { HTTPS_PROXY: "http://127.0.0.1:9" }), where.executable);
-  } finally {
-    await fsp.rm(tmp, { recursive: true, force: true });
+test("each way a download fails has its own message", async () => {
+  const failed = (reason) => Object.assign(new Error("detail"), { reason });
+  const select = (probes, options = {}) => selectEngine({ preference: "bundled", cacheDir: "/cache", probes, ...options });
+  for (const [reason, message] of [
+    ["checksum", /does not match the build FaifoCode trusts, so it was deleted/],
+    ["in-use", /a browser is still running from it. Quit every FaifoCode/],
+    ["unsupported", /no Chrome for Testing for this system/],
+    ["failed", /could not be downloaded into \/cache \(offline\?\): detail/],
+  ]) {
+    await assert.rejects(select(fakeProbes({ install: failed(reason) })), (error) => {
+      assert.equal(error.code, "BROWSER_UNAVAILABLE");
+      assert.equal(error.data.reason, reason);
+      assert.match(error.message, message);
+      return true;
+    });
   }
+
+  // A cache that does not match is replaced, or named as the reason when it may not be.
+  const changed = (install) => ({ ...fakeProbes({ install }), findBundledBrowser: async () => { throw failed("mismatch"); } });
+  assert.equal((await select(changed("/new"))).source, "downloaded");
+  await assert.rejects(select(changed("/new"), { allowDownload: false }), (error) => {
+    assert.equal(error.data.reason, "mismatch");
+    assert.match(error.message, /does not match the build FaifoCode trusts and downloads are disabled/);
+    return true;
+  });
+});
+
+test("Playwright's own browser, which nothing checks, is refused by a packaged runtime", async () => {
+  const probes = fakeProbes({ chrome: "/c" });
+  assert.equal((await selectEngine({ preference: "playwright", probes, packaged: false })).name, "playwright");
+  await assert.rejects(selectEngine({ preference: "playwright", probes, packaged: true }), { code: "BROWSER_UNAVAILABLE", message: /source checkout/ });
+  const env = { FAIFOCODE_BROWSER_ENGINE: "playwright" };
+  const probe = (packaged) => probeEngine({ env, probes, packaged, playwrightExecutable: process.execPath });
+  assert.equal((await probe(false)).available, true);
+  assert.equal((await probe(true)).available, false);
 });
 
 test("visual.compare blocks captures from different browser engines", async () => {

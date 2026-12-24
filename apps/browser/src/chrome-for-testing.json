@@ -1,0 +1,36 @@
+{
+  "revision": "1243",
+  "browserVersion": "153.0.8010.12",
+  "platforms": {
+    "mac-arm64": {
+      "folder": "chrome-mac-arm64",
+      "size": 190970181,
+      "sha256": "930e2a2c15addbaca1fe9b07bfa520667bced556d7988707186819cb4279ef3b",
+      "tree": "6fda9882aaedf65767e6ce769d2198011cc9883d656c77372981d14f93dc289c"
+    },
+    "mac-x64": {
+      "folder": "chrome-mac-x64",
+      "size": 201663099,
+      "sha256": "4e12e2b8a297a2eb79c16258e46961c73f8aa2fa6be6b1d3cdbb553fb5d4ef1c",
+      "tree": "1b10b426888071230af990ba9a8538fec608017e4734900cd5b9c95d9d09fbe1"
+    },
+    "linux64": {
+      "folder": "chrome-linux64",
+      "size": 195836009,
+      "sha256": "8aac35011c18f6e2d10696154af89a5728ac2ddd6dc6fad24ffdf243c3fcfd5a",
+      "tree": "6e80895c92593a3083f6870fff2c3865231c0e37b930e30195d73cd1108e5749"
+    },
+    "linux-arm64": {
+      "folder": "chrome-linux-arm64",
+      "size": 195926016,
+      "sha256": "7d8a4b4ff289efe44a06501a519df142c4c18fff7aaf1c1401a3fbb12b3bd069",
+      "tree": "7c8177ce05350c938a4554ffebfc07cd5f03fe60862942aac9f417e95e410ab1"
+    },
+    "win64": {
+      "folder": "chrome-win64",
+      "size": 205123748,
+      "sha256": "415968b02065d4a9e2c10b85f0ae9f489b8fba500e94d9d0a7b7c4852a7234c1",
+      "tree": "443afc9d88cd23c3618c46f46a07cff0bf4a784fcd0f3d6bd53d71ff7178a80e"
+    }
+  }
+}

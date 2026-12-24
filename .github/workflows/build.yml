@@ -131,7 +131,7 @@ jobs:
       - name: Stage and smoke the bundled browser runtime
         working-directory: apps/browser
         env:
-          FAIFOCODE_BROWSER_ENGINE: playwright
+          FAIFOCODE_BROWSER_ENGINE: chrome
         run: |
           out="$RUNNER_TEMP/faifocode-browser-runtime"
           node scripts/package-runtime.mjs --out "$out"
