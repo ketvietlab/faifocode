@@ -346,6 +346,10 @@ faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySe
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
 
+# The Help menu's way to report a problem or AI content.
+faifocode_add_gui_test(faifocode_support_page_tests SupportPageTest.cpp)
+target_link_libraries(faifocode_support_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_settings_integration_tests MainWindowSettingsTest.cpp)
 target_link_libraries(faifocode_settings_integration_tests PRIVATE
     Qt6::Test

@@ -72,6 +72,7 @@ QString GitService::canonicalEntryPath(const QString& path) { return entryPath(p
 GitService::GitService(QObject* parent)
     : QObject(parent), gitExecutable_(QStandardPaths::findExecutable(QStringLiteral("git"))),
       refreshTimer_(new QTimer(this)) {
+    snapshot_.gitMissing = !isAvailable();
     refreshTimer_->setSingleShot(true);
     connect(refreshTimer_, &QTimer::timeout, this, &GitService::refresh);
     const auto gitStateChanged = [this] {
@@ -123,6 +124,8 @@ void GitService::setWorkspacePath(const QString& path) {
     discoveringRepository_ = false;
     watchGitState();
     snapshot_ = {};
+    // A machine's Git is its own: the runner makes Git available whatever this computer has.
+    snapshot_.gitMissing = !isAvailable();
     worktrees_.clear();
     const quint64 generation = ++workspaceGeneration_;
     ++diffGeneration_;

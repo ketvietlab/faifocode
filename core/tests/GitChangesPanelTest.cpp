@@ -1,17 +1,22 @@
 #include "git/GitChangesPanel.h"
+#include "git/GitService.h"
 #include "ui/Theme.h"
 #include "workspace/TreeRowColumns.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoControlRecipes.h"
+#include "FaifoEmptyState.h"
 #include "FaifoSurfaceRecipes.h"
 #include <QAction>
 #include <QDir>
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QtTest>
 
@@ -24,6 +29,7 @@ class GitChangesPanelTest final : public QObject {
     void foldersTakeTheExplorersColumns();
     void aClosedFolderStaysClosedAcrossRefreshes();
     void contextMenuKeepsItsTargetAcrossRefresh();
+    void aComputerWithoutGitSaysSoInsteadOfNoRepository();
 };
 
 void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
@@ -277,6 +283,47 @@ void GitChangesPanelTest::contextMenuKeepsItsTargetAcrossRefresh() {
     emit tree->customContextMenuRequested(position);
     QTRY_COMPARE(requested.size(), 1);
     QCOMPARE(requested.first().at(0).toString(), QStringLiteral("/tmp/faifocode-refresh/one.txt"));
+}
+
+void GitChangesPanelTest::aComputerWithoutGitSaysSoInsteadOfNoRepository() {
+    QTemporaryDir folder;
+    QTemporaryDir nothing;
+    QVERIFY(folder.isValid() && nothing.isValid());
+    const QByteArray path = qgetenv("PATH");
+    const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+
+    faifocode::GitChangesPanel panel;
+    auto* empty = panel.findChild<faifo::EmptyState*>(QStringLiteral("sourceControlEmpty"));
+    auto* commit = panel.findChild<QWidget*>(QStringLiteral("gitCommitButton"));
+    QVERIFY(empty && commit);
+    QCOMPARE(empty->title(), QString());
+    QCOMPARE(empty->message(), QStringLiteral("No Git repository"));
+    QVERIFY(commit->isVisibleTo(&panel));
+
+    qputenv("PATH", QDir::toNativeSeparators(nothing.path()).toLocal8Bit());
+    QVERIFY(QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty());
+    faifocode::GitService git;
+    QVERIFY(git.snapshot().gitMissing);
+    connect(&git, &faifocode::GitService::snapshotChanged, &panel,
+            &faifocode::GitChangesPanel::setSnapshot);
+    // The folder may well hold a repository: without Git nothing can tell.
+    QVERIFY(QDir(folder.path()).mkpath(QStringLiteral(".git")));
+    git.setWorkspacePath(folder.path());
+    QCOMPARE(empty->title(), QStringLiteral("Git not found"));
+    QVERIFY(empty->message().startsWith(
+        QStringLiteral("Source Control needs Git, and none was found on this computer.")));
+    QVERIFY(empty->message().endsWith(QStringLiteral("then restart the app.")));
+    QVERIFY(!commit->isVisibleTo(&panel));
+
+    // A repository on another machine uses that machine's Git.
+    git.setRunner(
+        [](const QStringList&, const QString&, const faifocode::GitService::CommandCallback& done) {
+            done(128, {}, "fatal: not a git repository", true);
+        });
+    QVERIFY(!git.snapshot().gitMissing);
+    QCOMPARE(empty->title(), QString());
+    QCOMPARE(empty->message(), QStringLiteral("No Git repository"));
+    QVERIFY(commit->isVisibleTo(&panel));
 }
 
 QTEST_MAIN(GitChangesPanelTest)

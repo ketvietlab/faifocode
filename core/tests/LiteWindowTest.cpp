@@ -21,6 +21,7 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoChrome.h"
+#include "FaifoEmptyState.h"
 #include "FaifoFileRow.h"
 #include "FaifoNavItem.h"
 #include "FaifoTokens.h"
@@ -41,6 +42,7 @@
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -538,6 +540,61 @@ class LiteWindowTest final : public QObject {
         explorer->revealPath(explorer->rootPath() + QStringLiteral("/docs/guide.md"));
         QVERIFY(root->isChecked());
         QVERIFY(tree->isVisibleTo(&window));
+    }
+
+    // A computer without Git, as a Microsoft Store reviewer's may be: Source Control says so,
+    // and editing, saving and the terminal go on working.
+    void withoutGitSourceControlSaysSoAndTheRestWorks() {
+        QTemporaryDir folder;
+        QTemporaryDir nothing;
+        QVERIFY(folder.isValid() && nothing.isValid());
+        const QString notes = folder.filePath(QStringLiteral("notes.txt"));
+        write(notes, "before\n");
+        const QByteArray path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+#ifdef Q_OS_WIN
+        // The shell still needs Windows itself.
+        const QString system = qEnvironmentVariable("SystemRoot") + QStringLiteral("\\System32");
+        qputenv("PATH", (system + QStringLiteral(";") + system +
+                         QStringLiteral("\\WindowsPowerShell\\v1.0"))
+                            .toLocal8Bit());
+#else
+        qputenv("PATH", nothing.path().toLocal8Bit());
+#endif
+        QVERIFY(QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty());
+
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.resize(1100, 700);
+        window.openFolder(folder.path());
+        window.show();
+        auto* sourceControl = viewAction(window, QStringLiteral("Source Control"));
+        QVERIFY(sourceControl->isEnabled());
+        sourceControl->trigger();
+        auto* changes = window.findChild<faifocode::GitChangesPanel*>();
+        QVERIFY(changes != nullptr);
+        auto* empty = changes->findChild<faifo::EmptyState*>(QStringLiteral("sourceControlEmpty"));
+        QCOMPARE(empty->title(), QStringLiteral("Git not found"));
+
+        window.openFile(notes);
+        auto* editor = window.findChild<faifocode::EditorWidget*>();
+        QVERIFY(editor != nullptr);
+        QTest::keyClicks(editor, QStringLiteral("after "));
+        QVERIFY(editor->document().isModified());
+        auto* save = menuAction(window, QStringLiteral("File"), QStringLiteral("Save"));
+        QVERIFY(save != nullptr);
+        save->trigger();
+        QFile saved(notes);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll().trimmed(), QByteArray("after before"));
+
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        auto* view = window.findChild<faifocode::TerminalView*>();
+        QVERIFY(view != nullptr);
+        QTest::keyClicks(view, QStringLiteral("echo ran > terminal-ran.txt"));
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            QFileInfo(folder.filePath(QStringLiteral("terminal-ran.txt"))).size() > 0, 20000);
     }
 
     void terminalSitsBelowTheEditorOnly() {

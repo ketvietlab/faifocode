@@ -12,7 +12,8 @@ class QLineEdit;
 class QAbstractButton;
 namespace faifo {
 class Banner;
-}
+class EmptyState;
+} // namespace faifo
 class QStackedWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -55,6 +56,8 @@ class GitChangesPanel final : public QWidget {
     [[nodiscard]] QString hintPath(const QString& path) const;
     WorkspaceFileSystem* fileSystem_{nullptr};
 
+    void showEmpty(const QString& message);
+    void showGitMissing();
     void createCommitControls(QVBoxLayout* layout);
     void updateCommitEnabled();
     QLineEdit* commitMessage_{nullptr};
@@ -65,7 +68,8 @@ class GitChangesPanel final : public QWidget {
     QLabel* repositoryLabel_{nullptr};
     QLabel* branchLabel_{nullptr};
     QWidget* repositorySummary_{nullptr};
-    QLabel* emptyLabel_{nullptr};
+    faifo::EmptyState* empty_{nullptr};
+    QWidget* commitControls_{nullptr};
     QStackedWidget* pages_{nullptr};
     QTreeWidget* tree_{nullptr};
     // Folders the user closed, by group and path, kept across Git refreshes.

@@ -310,6 +310,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindow.cpp
     src/app/MainWindow.h
     src/app/MainWindowActions.cpp
+    src/app/SupportPage.cpp
+    src/app/SupportPage.h
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp

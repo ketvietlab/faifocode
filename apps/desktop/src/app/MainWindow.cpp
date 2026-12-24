@@ -168,6 +168,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     setCentralWidget(central);
 
     git_ = new GitService(this);
+    gitSnapshot_ = git_->snapshot(); // Says when Git is missing, before any folder opens.
     createActions();
     setupWindowChrome();
     activityBar_->applyZoom(theme_.interfaceZoomPercent());

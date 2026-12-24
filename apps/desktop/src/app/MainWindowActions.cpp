@@ -6,6 +6,7 @@
 
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
+#include "app/SupportPage.h"
 #include "atlas/AtlasTab.h"
 #include "editor/DocumentFormatControls.h"
 #include "workspace/AtlasIndex.h"
@@ -712,6 +713,12 @@ void MainWindow::createActions() {
     QMenu* aboutMenu = editMenu;
 #else
     QMenu* aboutMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    // The Microsoft Store asks that AI-generated content can be reported to the developer.
+    auto* reportAction = aboutMenu->addAction(tr("Report a Problem or Inappropriate AI Content"));
+    reportAction->setObjectName(QStringLiteral("reportProblemAction"));
+    reportAction->setMenuRole(QAction::NoRole);
+    connect(reportAction, &QAction::triggered, this,
+            [this] { openSupportPage(this, supportPageUrl()); });
 #endif
     auto* aboutAction = aboutMenu->addAction(QStringLiteral("About FaifoCode"));
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
