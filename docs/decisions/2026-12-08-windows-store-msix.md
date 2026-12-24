@@ -57,9 +57,11 @@ window, so an install could also never happen.
    command from a phone or paired device and stops asking the hosted service for work. A failed
    install releases the hold, and so does losing the connection that asked for it.
 4. **A helper reopens.** A hidden `powershell.exe` from `System32`, started outside the package
-   and given only validated values on its command line, waits for the process to exit and for
-   the new version, then opens FaifoCode (or runs `faifoctl daemon start`). Nothing is installed
-   before the helper says it watches.
+   and given only validated values on its command line, waits for the process to exit, then
+   opens FaifoCode (or runs `faifoctl daemon start`). Before 24H2 it first waits for the new
+   version, at most three minutes; from 24H2 it only waits until no process of the package is
+   left, and opening it registers what the Store staged. Nothing is installed before the helper
+   says it watches.
 5. **An engine with no window steps aside** once a downloaded version is waiting and it has been
    quiet for five minutes: no client of this computer's owner, nothing running or queued, no
    scheduled run within five minutes and no remote request within five. It tries once a day.
@@ -69,8 +71,15 @@ window, so an install could also never happen.
 
 Measured with a sideloaded test package on Windows Server 2022, Server 2025 and Windows 11 24H2:
 the deferral, the closing of processes, the deferred registration and that the helper survives
-and reopens. **Not tested: the real Store path** (`StoreContext` answering, a download and an
-install of a published update), which needs a published package.
+and reopens. The shipped helper code, packaged with a small program, reopens the new version on
+Server 2022 and 2025 when the install is under way while that program runs, and the old one when
+no install comes. **Not tested: the real Store path** (`StoreContext` finding, downloading and
+installing a published update), which needs a published package.
+
+From 24H2 this relies on the Store having staged the update before it answers that the install
+completed. An install that arrives after FaifoCode has exited finds it reopened within seconds
+and is refused (measured with a plain sideloaded install: `0x80073D02`); the old version then
+runs and offers the update again.
 
 Limits: before Windows 11 24H2 an update the Store starts by itself (not one FaifoCode asks for)
 still closes a running FaifoCode. The app, not the helper, asks before closing documents, so

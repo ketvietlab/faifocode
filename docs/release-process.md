@@ -217,7 +217,8 @@ After the first published update, try on a real Store install what a sideloaded 
 show (ADR 2026-12-08), on Windows 11 24H2 or later and on an earlier Windows:
 
 - Settings → Updates finds the new version and downloads it.
-- "Restart now" with nothing running installs and reopens FaifoCode.
+- "Restart now" with nothing running installs and reopens FaifoCode. From 24H2 check that it
+  reopens on the new version: the helper does not wait for the Store after FaifoCode exits.
 - With an agent turn running it says what it waits for, and the turn finishes.
 - With every window closed and the engine idle, the engine installs and starts again, and a
   phone reaches it afterwards.
