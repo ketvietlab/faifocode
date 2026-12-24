@@ -16,6 +16,7 @@
 #include "providers/CursorAdapter.h"
 #include "providers/compat/ProviderCapabilities.h"
 #include "runtime/ApprovalBroker.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
@@ -218,30 +219,6 @@ bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
            adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
            adapter == QStringLiteral("antigravity");
-}
-
-// What a tool call will run or touch, for its approval card.
-QString toolCallSummary(const QString& tool, const QJsonObject& input) {
-    constexpr qsizetype maximumSummaryCharacters = 4000;
-    QString summary;
-    for (const QString& key :
-         {QStringLiteral("command"), QStringLiteral("file_path"), QStringLiteral("notebook_path"),
-          QStringLiteral("url"), QStringLiteral("pattern")}) {
-        const QString value = input.value(key).toString();
-        if (!value.isEmpty()) {
-            summary = value;
-            break;
-        }
-    }
-    const QString details = QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Indented));
-    if (summary.isEmpty())
-        summary = details;
-    else if (input.size() > 1)
-        summary = QStringLiteral("%1\n\n%2").arg(summary, details);
-    summary = QStringLiteral("%1: %2").arg(tool, summary);
-    if (summary.size() > maximumSummaryCharacters)
-        summary = summary.left(maximumSummaryCharacters) + QStringLiteral("…");
-    return summary;
 }
 
 // Each agent's catalog entries name that agent, so a merged catalog can be narrowed again.
@@ -566,6 +543,23 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
 
 bool SessionHost::isLocalClient(const QString& clientId) { return localClient(clientId); }
 
+QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
+    if (event.value(QStringLiteral("event_type")) != QStringLiteral("approval.requested"))
+        return event;
+    const QJsonObject payload = event.value(QStringLiteral("payload")).toObject();
+    const QJsonObject details =
+        approvals_->localDetails(payload.value(QStringLiteral("approval_id")).toString());
+    if (details.isEmpty())
+        return event;
+    QJsonObject shown = details;
+    for (const auto& key :
+         {QStringLiteral("approval_id"), QStringLiteral("kind"), QStringLiteral("expires_at")})
+        shown.insert(key, payload.value(key));
+    QJsonObject result = event;
+    result.insert(QStringLiteral("payload"), shown);
+    return result;
+}
+
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
@@ -721,11 +715,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     } else if (type == QStringLiteral("session.activity_group_page")) {
         result = activityGroupPage(request);
     } else if (type == QStringLiteral("session.transcript_window")) {
-        result = transcriptWindow(request);
+        result = transcriptWindow(request, false, localClient(clientId));
     } else if (type == QStringLiteral("session.transcript_large_event")) {
         result = transcriptLargeEvent(request);
     } else if (type == QStringLiteral("session.pending_approvals")) {
-        result = pendingApprovals(request);
+        result = pendingApprovals(request, localClient(clientId));
     } else if (type == QStringLiteral("session.resource.resolve")) {
         result = resolveResource(request);
     } else if (type == QStringLiteral("session.worktrees")) {
@@ -2886,11 +2880,11 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         return;
     }
     // Only a request the broker holds is answered through routeProviderResponse/Error.
-    const auto admit = [this, session, &requestId](const QString& kind,
-                                                   const QJsonObject& details) {
+    const auto admit = [this, session, &requestId](const QString& kind, const QJsonObject& details,
+                                                   const QJsonObject& localDetails = {}) {
         pendingProviderByRequest_.insert(requestKey(requestId), QStringLiteral("codex"));
         (void)approvals_->request(session->stored.id, session->stored.generation, requestId, kind,
-                                  details);
+                                  details, 0, false, localDetails);
     };
     if (method == QStringLiteral("mcpServer/elicitation/request")) {
         const QString serverName = params.value(QStringLiteral("serverName")).toString();
@@ -2913,7 +2907,8 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
-        admit(QStringLiteral("approval"), codex_requests::mcpToolApprovalDetails(params));
+        const auto question = providerQuestion(codex_requests::mcpToolApprovalDetails(params));
+        admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/commandExecution/requestApproval") ||
@@ -2928,7 +2923,9 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         if (params.contains(QStringLiteral("command"))) {
             details.insert(QStringLiteral("command"), params.value(QStringLiteral("command")));
         }
-        admit(QStringLiteral("approval"), details);
+        const auto question =
+            providerQuestion(details, params.value(QStringLiteral("cwd")).toString());
+        admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/tool/requestUserInput")) {
@@ -3509,14 +3506,13 @@ void SessionHost::handleCanonicalPermission(const QString& adapterName, const QJ
         : adapterName == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
         : adapterName == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
                                                        : QStringLiteral("Claude");
-    (void)approvals_->request(
-        it->stored.id, it->stored.generation, taggedRequestId(adapterName, requestId),
-        QStringLiteral("approval"),
-        QJsonObject{
-            {QStringLiteral("command"),
-             toolCallSummary(tool, params.value(QStringLiteral("input")).toObject())},
-            {QStringLiteral("reason"), QStringLiteral("%1 wants to use %2.").arg(label, tool)},
-            {QStringLiteral("request_type"), adapterName + QStringLiteral("_tool")}});
+    const auto question = toolCallQuestion(
+        tool, params.value(QStringLiteral("input")).toObject(),
+        {{QStringLiteral("reason"), QStringLiteral("%1 wants to use %2.").arg(label, tool)},
+         {QStringLiteral("request_type"), adapterName + QStringLiteral("_tool")}});
+    (void)approvals_->request(it->stored.id, it->stored.generation,
+                              taggedRequestId(adapterName, requestId), QStringLiteral("approval"),
+                              question.outgoing, 0, false, question.local);
 }
 
 void SessionHost::handleCanonicalQuestion(const QJsonValue& requestId, const QJsonObject& params,

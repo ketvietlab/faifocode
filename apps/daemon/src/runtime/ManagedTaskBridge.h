@@ -62,7 +62,15 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
     }
+    // Every owner's jobs that have not ended, by session id: one read of the registry for a
+    // caller that goes through many conversations. Nothing when the registry could not be read.
+    using LiveJobs = QHash<QString, QList<QJsonObject>>;
+    [[nodiscard]] std::optional<LiveJobs> liveJobs() const;
+    // The jobs in `jobs` that `owner` started in its current generation.
+    [[nodiscard]] static QList<QJsonObject> jobsOf(const LiveJobs& jobs,
+                                                   const BackgroundTaskOwner& owner);
     [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner);
+    [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner, const LiveJobs& jobs);
     // Who started each agent child, by child session id (ADR 0143 §6).
     [[nodiscard]] QHash<QString, QJsonObject> agentOrigins() const {
         return ledger_.agentOrigins();

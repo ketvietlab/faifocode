@@ -104,8 +104,8 @@ FaifoCode restarted for example, holds up nothing else. Only `setup` runs, never
 - **Nothing changed yet:** the worktree is still what the task started from, and your approval is
   enough.
 - **The Developer already changed something** before the setup's turn came: the member's own
-  permission decides. Full access runs it, Ask asks in that conversation, and a read-only member
-  does not run it. Files that Git ignores do not count as a change.
+  permission decides. Full access runs it, Ask asks in that conversation with the commands of the
+  setup, and a read-only member does not run it. Files that Git ignores do not count as a change.
 - **Not approved, or the file cannot be used:** the setup is left out and the task goes on. The
   Developer's conversation says so once for that version of the file, not for every task.
 - **It fails:** the Developer is woken with the end of the log, and can run the commands again with

@@ -1,5 +1,7 @@
 #include "teams/TeamRoutingEvidence.h"
 
+#include "ProcessEnvironment.h"
+
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -29,7 +31,7 @@ QString digest(const QByteArray& bytes) {
 std::optional<QByteArray> git(const QString& directory, const QStringList& arguments) {
     QProcess process;
     process.setWorkingDirectory(directory);
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const QString& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);

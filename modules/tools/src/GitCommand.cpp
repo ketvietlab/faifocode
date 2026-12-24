@@ -1,5 +1,7 @@
 #include "GitCommand.h"
 
+#include "ProcessEnvironment.h"
+
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -8,7 +10,7 @@ namespace faifocode::git {
 GitAnswer runGit(const QString& directory, const QStringList& arguments, const int timeoutMs,
                  const bool cLocale) {
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
