@@ -566,6 +566,9 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
 }
 
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal())
+            return *refused;
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
@@ -807,7 +810,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
         result.value("error_code") != "team_checkout_blocked" &&
-        result.value("error_code") != "provider_preparation_pending") {
+        result.value("error_code") != "provider_preparation_pending" &&
+        result.value("error_code") != "daemon_restarting") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -1355,6 +1359,9 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                    const QJsonObject& agentOrigin,
                                    const QJsonObject& ownerDecision) {
+    // Every turn starts here, whoever asked for it.
+    if (updateHeld_)
+        return heldForUpdateError();
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -2184,6 +2191,11 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
                                         CommandCallback done, const quint64 connection,
                                         const std::chrono::steady_clock::time_point arrived) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal()) {
+            done(*refused);
+            return;
+        }
     const auto request = requestWithPreparationOwner(incoming, clientId);
     if (request.value("message_type") == "session.prepare" ||
         request.value("message_type") == "session.prepare.cancel") {

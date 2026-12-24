@@ -33,6 +33,7 @@ class SettingsUpdatesPage final : public QWidget {
     faifo::Badge* badge_{nullptr};
     QAbstractButton* restart_{nullptr};
     QAbstractButton* later_{nullptr};
+    QAbstractButton* store_{nullptr};
     QAbstractButton* check_{nullptr};
     QAbstractButton* automaticChecks_{nullptr};
     QAbstractButton* automaticDownloads_{nullptr};

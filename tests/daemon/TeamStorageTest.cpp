@@ -443,14 +443,17 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(again.value("run"), started.value("run"));
         QCOMPARE(again.value("active").toArray().size(), 3);
 
+        QVERIFY(teams_->removalsOpen());
         host_.answer();
         QCOMPARE(host_.removals.size(), 2);
         QCOMPARE(host_.removals.last().second, get(second).worktree);
+        QVERIFY(teams_->removalsOpen());
         QVERIFY(get(first).worktree.isEmpty());
         QCOMPARE(stateOf(teams_->cleanupJson(team_), second), QStringLiteral("removing"));
         host_.answer();
         host_.answer();
         QCOMPARE(host_.removals.size(), 3);
+        QVERIFY(!teams_->removalsOpen());
         const QJsonObject done = teams_->cleanupJson(team_);
         QVERIFY(done.value("active").toArray().isEmpty());
         const QJsonObject last = done.value("last").toObject();

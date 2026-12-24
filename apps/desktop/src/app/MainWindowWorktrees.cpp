@@ -269,6 +269,9 @@ bool MainWindow::restoreArchivedWorktree(const QString& path) {
 }
 
 QVariantList MainWindow::archivedWorktrees() const {
+    // The list is kept on This Mac, for its own worktrees.
+    if (machine_.isRemote())
+        return {};
     QVariantList result;
     for (const QString& path : archivedWorktreePaths()) {
         result.append(QVariantMap{

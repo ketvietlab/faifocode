@@ -65,6 +65,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_daemon_schedule_host_tests
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
+    faifocode_daemon_store_update_hold_tests
     faifocode_async_question_lifetime_tests
     faifocode_session_host_reply_lifetime_tests
     faifocode_relay_attachment_host_tests
@@ -713,6 +714,10 @@ target_link_libraries(faifocode_claude_credentials_tests PRIVATE faifocode_remot
 faifocode_add_daemon_test(faifocode_daemon_relay_wakeups_tests RelayWakeupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_browser_sign_in_tests BrowserSignInTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_upgrade_tests DaemonUpgradeTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_store_update_hold_tests StoreUpdateHoldTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_store_update_idle_tests StoreUpdateIdleTest.cpp)
+target_include_directories(faifocode_daemon_store_update_idle_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 
 if(FAIFOCODE_BUILD_DESKTOP)
 faifocode_add_daemon_test(faifocode_desktop_activity_groups_tests DesktopActivityGroupsTest.cpp)

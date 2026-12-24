@@ -8,6 +8,16 @@ if(DEFINED MANIFEST)
     return()
 endif()
 
+# An update must wait for a running FaifoCode, without raising the oldest Windows supported.
+file(READ "${source}/packaging/windows/msix/AppxManifest.xml.in" template)
+foreach(required IN ITEMS "<uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>"
+        "IgnorableNamespaces=\"uap uap5 uap17 " "MinVersion=\"10.0.19041.0\"")
+    string(FIND "${template}" "${required}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "the package manifest lacks ${required}")
+    endif()
+endforeach()
+
 set(scratch "${CMAKE_CURRENT_BINARY_DIR}/msix-version-test")
 file(REMOVE_RECURSE "${scratch}")
 

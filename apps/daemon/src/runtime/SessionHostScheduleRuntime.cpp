@@ -20,6 +20,8 @@ class HostScheduleRuntime final : public schedule::ScheduleRuntime {
   public:
     explicit HostScheduleRuntime(SessionHost* host) : host_(host) {}
 
+    bool held() const override { return host_->heldForUpdate(); }
+
     schedule::Inspection inspect(const ::faifocode::schedule::Schedule& schedule) const override {
         using Kind = ::faifocode::schedule::TargetKind;
         if (schedule.target.kind == Kind::Conversation)

@@ -285,7 +285,12 @@ add_library(faifocode_app_updater STATIC
     src/update/AppUpdater.cpp
     src/update/AppUpdater.h
 )
-target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+target_link_libraries(faifocode_app_updater
+    PUBLIC Qt6::Core faifocode_store_updates PRIVATE Qt6::Gui)
+target_sources(faifocode_app_updater PRIVATE
+    src/update/StoreAppUpdater.cpp
+    src/update/StoreAppUpdater.h
+)
 if(WIN32)
     target_sources(faifocode_app_updater PRIVATE src/update/WindowsAppUpdater.cpp)
 endif()
@@ -417,6 +422,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/SettingsProvidersPage.h
     src/app/SettingsUpdatesPage.cpp
     src/app/SettingsUpdatesPage.h
+    src/update/StoreUpdateHost.cpp
+    src/update/StoreUpdateHost.h
     src/app/AgentConversationWidth.cpp
     src/app/AgentConversationWidth.h
     src/app/SettingsRows.cpp

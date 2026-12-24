@@ -14,6 +14,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
     src/runtime/SessionHostOwnerAtlas.cpp
+    src/runtime/SessionHostUpdateHold.cpp
     src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
@@ -99,6 +100,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlTrust.cpp
     src/cloud/CloudControlClient.cpp
     src/cloud/CloudControlCommands.cpp
+    src/cloud/CloudControlHeldCommands.cpp
     src/cloud/CloudControlRestore.cpp
     src/cloud/CloudControlSupport.cpp
     src/cloud/CloudControlSupport.h
@@ -174,6 +176,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
+    src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
     src/ipc/RequestArrivals.cpp
     src/ipc/RequestArrivals.h
@@ -436,6 +439,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/WorkspaceExposure.h
     src/service/DaemonService.cpp
     src/service/DaemonService.h
+    src/service/StoreUpdateIdle.cpp
+    src/service/StoreUpdateIdle.h
     src/storage/LocalJournalActivityBackfill.cpp
     src/storage/LocalJournalActivityGroups.cpp
     src/storage/LocalJournalActivityLatest.cpp

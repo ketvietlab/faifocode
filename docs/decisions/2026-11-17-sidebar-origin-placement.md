@@ -48,7 +48,10 @@ including team members, while the user is reading them. A directory called
   paths and paired display identities remain opaque.
 - Local session listings expose `sidebar_repository_path` only when known, otherwise
   `sidebar_repository_fallback_path`. Team members additionally expose their team's
-  display placement. These fields never replace `worktree_path`, context revision,
+  display placement. While a team's placement folder is gone, or is a linked worktree of
+  another checkout, its document in `team.list`
+  and `team.changed` carries the presented repository as `sidebar_repository_shown`, for
+  windows of another machine; it is derived and never saved. These fields never replace `worktree_path`, context revision,
   task scope, membership, or execution authorization.
 - Paired listings receive only host-sealed additive display metadata:
   `sidebarPlacementKnown`, opaque `sidebarRepositoryId`, and `sidebarRepositoryLabel`.

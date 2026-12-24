@@ -1489,13 +1489,22 @@ class TeamTaskProtocolTest final : public QObject {
                             livePlan = round;
                     });
         const auto disconnectEvent = qScopeGuard([&] { disconnect(connection); });
-        auto response = std::make_shared<QJsonObject>();
-        fixture.host->handleCommandDeferred(
+        const auto merge =
             agent_test::request("team.planning.merge", {{"team_id", QString::number(team.id)},
                                                         {"round_id", plan.id},
                                                         {"expected_revision", plan.revision},
-                                                        {"request_id", "merge"}}),
-            "desktop-test", [response](const QJsonObject& reply) { *response = reply; });
+                                                        {"request_id", "merge"}});
+        auto response = std::make_shared<QJsonObject>();
+        const auto answer = [response](const QJsonObject& reply) { *response = reply; };
+        // An update that already holds the engine lets no merge ask Git or the host.
+        QVERIFY2(fixture.host->holdForUpdate(),
+                 qPrintable(fixture.host->updateBlockers().join(u' ')));
+        fixture.host->handleCommandDeferred(merge, "desktop-test", answer);
+        QCOMPARE(response->value("error_code"), QJsonValue("daemon_restarting"));
+        QVERIFY(livePlan.isEmpty());
+        fixture.host->releaseUpdateHold();
+        *response = {};
+        fixture.host->handleCommandDeferred(merge, "desktop-test", answer);
         QCOMPARE(livePlan.value("merge_recovery_available"), QJsonValue(false));
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(fixture.directory.filePath("submitting")), 6000);
         QCOMPARE(currentPlan().value("merge_recovery_available"), QJsonValue(false));

@@ -23,12 +23,15 @@
 #include <QUuid>
 #include <QVersionNumber>
 
+#include <atomic>
+
 #include <algorithm>
 #include <utility>
 
 namespace faifocode::remote {
 namespace {
 
+std::atomic_bool launchSuspended{false};
 constexpr int protocolVersion = 0;
 constexpr int supportedProtocolMinor = 1;
 constexpr qsizetype maximumFrameBytes = 1024 * 1024;
@@ -346,15 +349,20 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     const bool fileOperation =
         type.startsWith(QStringLiteral("fs.")) || type.startsWith(QStringLiteral("search."));
     const bool git = type.startsWith(QStringLiteral("git."));
+    const bool updateRequest = type == QStringLiteral("daemon.stop_for_update") ||
+                               type == QStringLiteral("daemon.finish_update") ||
+                               type == QStringLiteral("daemon.release_update_hold");
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
-        type == QStringLiteral("session.decision.answer") || fileOperation || git) {
+        type == QStringLiteral("session.decision.answer") || fileOperation || git ||
+        updateRequest) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
         const int timeoutMs =
             type == QStringLiteral("session.decision.answer") ? decisionReplyTimeoutMs
             : type == QStringLiteral("git.worktree.add")      ? worktreeRequestTimeoutMs
             : git                                             ? gitRequestTimeoutMs
             : fileOperation                                   ? fileRequestTimeoutMs
+            : updateRequest                                   ? updateRequestTimeoutMs_
                                                               : transcriptRequestTimeoutMs;
         if (git)
             call.deadline.setRemainingTime(timeoutMs);
@@ -394,6 +402,8 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
+                     : type.startsWith(QStringLiteral("daemon."))
+                         ? QStringLiteral("FaifoEngine did not answer in time.")
                      : type.startsWith(QStringLiteral("git.")) ? gitNotAnsweredReason()
                      : type.startsWith(QStringLiteral("search."))
                          ? QStringLiteral("The machine did not answer in time. Search again.")
@@ -490,7 +500,11 @@ QString DaemonClient::daemonLogPath() {
     return path;
 }
 
+void DaemonClient::setLaunchSuspended(const bool suspended) { launchSuspended = suspended; }
+
 void DaemonClient::launchDaemon() {
+    if (launchSuspended)
+        return;
     if (adopted_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
         return;
     }

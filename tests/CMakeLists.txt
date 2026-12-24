@@ -54,6 +54,9 @@ if(APPLE)
     target_link_libraries(faifocode_qa_settings_isolation_tests PRIVATE faifocode_qa_native_settings_probe)
 endif()
 
+faifocode_add_gui_test(faifocode_store_app_updater_tests StoreAppUpdaterTest.cpp)
+target_link_libraries(faifocode_store_app_updater_tests PRIVATE Qt6::Test faifocode_app_updater)
+
 faifocode_add_gui_test(faifocode_codex_browser_tools_tests CodexBrowserToolsTest.cpp)
 target_link_libraries(faifocode_codex_browser_tools_tests PRIVATE Qt6::Test faifocode_browser_tools)
 
