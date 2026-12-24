@@ -389,8 +389,7 @@ current-window value.
   If listing fails, **Antigravity default** keeps the CLI's own choice.
   Model rows offer **Ask for permission** (ACP mode `default`) and **Full access**
   (mode `auto`, with FaifoCode approving what Antigravity still asks). Its `plan`
-  mode still edits, so there is no read-only profile, verified cleanup child or
-  read-only retry. For the same reason a reviewer, or a leader that reviews, runs
+  mode still edits, so there is no read-only profile or read-only retry. For the same reason a reviewer, or a leader that reviews, runs
   on Antigravity only with the team's Full access, as on Codex and Cursor, and
   the daemon checks the reviewed branch after each review.
   When a turn starts and when it ends the adapter reads `agy usage --json`

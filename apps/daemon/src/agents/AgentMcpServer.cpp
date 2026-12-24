@@ -524,12 +524,13 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                 const auto name = tool.toObject().value("name").toString();
                 const bool read =
                     name == "team_get" || name == "team_tasks" || name == "team_status";
+                const bool member = name == "team_task_places";
                 const bool developer = name == "team_task_update" || name == "team_wait" ||
                                        name == "team_task_route_verify";
                 const bool leader = role == "leader" &&
                                     (!name.startsWith("team_planning_") || legacyPlanning) &&
                                     (name != "team_plan_read" || planDocument);
-                if (read || leader || (role == "developer" && developer))
+                if (read || member || leader || (role == "developer" && developer))
                     listed.append(forRole(tool.toObject(), role));
             }
         }

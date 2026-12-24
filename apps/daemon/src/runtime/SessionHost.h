@@ -187,6 +187,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     friend class ManagedTaskBridge;
     friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
+    friend class WorktreeRemovalHostTest;
     void initializeManagedTasks();
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
@@ -208,7 +209,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
-        bool verifiedCleanupChild{false};
         qint64 submittedContextRevision{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
@@ -614,16 +614,30 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    void askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                      teams::CheckoutFactsDone done) override;
+    // ADR 0140 (SessionHostTaskPlaces.cpp): the folders of a team task and their removal.
+    teams::places::Made makeTaskPlaces(const QString& repository, const QString& name,
+                                       const QString& marker) override;
+    [[nodiscard]] teams::places::Identity placeIdentity(const QString& path) const override;
+    [[nodiscard]] bool isTaskPlace(const QString& path, const teams::places::Identity& identity,
+                                   const QString& marker) const override;
+    void askRemovePlaces(const teams::places::Request& request,
+                         teams::places::Removed done) override;
+    void askFreeSpace(const QStringList& paths, bool simulators,
+                      teams::places::FreeSpace done) override;
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                          CleanupAgentGuard current, CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;
     [[nodiscard]] QString conversationRunningIn(const QString& path) const override;
     [[nodiscard]] QList<teams::FolderConversation>
     conversationsIn(const QString& path) const override;
+    [[nodiscard]] QString busyWith(const Session& session) const;
+    // Ends the idle Codex and ACP processes FaifoCode started for `folder`, also those of
+    // conversations that work elsewhere now. `done` gets why one stays, or an empty text.
+    void closeIdleTransportsIn(const QString& folder, std::function<void(const QString&)> done);
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
@@ -669,6 +683,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                     const QString& id) const override;
     teams::RoutingEvidence routingEvidence_;
     QHash<QString, QJsonObject> routingReplies_;
+    void prepareTeamCleanup(const QString& sessionId, const QJsonObject& payload,
+                            std::function<void()> then);
+    // Set only while the broker reads it.
+    QJsonObject cleanupReply_;
     int routingVerifications_{0};
     [[nodiscard]] agent_messaging::TeamRoleContext teamContextFor(const QString& sessionId) const;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;
@@ -1088,6 +1106,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Worktree deletions for teams. Kept apart from Git checks so a large deletion does not
     // block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
+    [[nodiscard]] QStringList turnPlaces(const Session& session, const QJsonObject& options) const;
+    struct PlacesRemoval;
+    void clearNextPlace(const std::shared_ptr<PlacesRemoval>& removal);
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
     QThreadPool teamBranchNames_;

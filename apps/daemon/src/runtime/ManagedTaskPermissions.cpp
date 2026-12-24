@@ -22,14 +22,7 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     const auto recorded = task.value("execution").toObject();
     const auto policy = recorded.value("origin_execution_policy").toString();
     const bool github = task.value("kind") == "github";
-    // The daemon admitted this read-only cleanup under the task's recorded provider.
-    // The conversation can switch providers without changing the verified job.
-    const bool verifiedCleanup = task.value("kind") == "agent" &&
-                                 recorded.value("verified_cleanup") == true &&
-                                 execution.value("origin_execution_policy") == policy &&
-                                 execution.value("verified_cleanup") == true &&
-                                 recorded.value("provider") == execution.value("provider");
-    if (policy == "read-only" && (github || verifiedCleanup)) {
+    if (policy == "read-only" && github) {
         runtime_->permissionResolved(id, true);
         return;
     }
@@ -132,6 +125,21 @@ ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
     return {};
 }
 
+QString ManagedTaskBridge::jobRunningIn(const std::function<bool(const QString&)>& within) const {
+    const auto page = ledger_.nonterminal(/*includeRemoteExecutions=*/true);
+    if (!page.value("ok").toBool())
+        return QStringLiteral("Managed jobs could not be checked. Try again.");
+    for (const auto value : page.value("tasks").toArray()) {
+        const auto task = value.toObject();
+        const auto execution = task.value("execution").toObject();
+        if (!execution.contains("worktree_setup") && within(execution.value("cwd").toString()))
+            return QStringLiteral("The managed job “%1” (%2) runs in this folder. Remove it once "
+                                  "the job has ended.")
+                .arg(task.value("title").toString(), task.value("task_id").toString());
+    }
+    return {};
+}
+
 std::optional<ManagedTaskBridge::LiveJobs> ManagedTaskBridge::liveJobs() const {
     const auto registry = ledger_.nonterminal();
     if (!registry.value("ok").toBool())
@@ -185,8 +193,7 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner, const 
     auto summary = backgroundTaskSummary(active, owned ? current->backgroundTasks : QJsonArray{});
     // The owner's agent children that have not ended, for its sidebar row (ADR 0143 §6).
     const auto liveChildren = std::count_if(active.cbegin(), active.cend(), [](const auto& task) {
-        return task.value("kind") == "agent" &&
-               !task.value("execution").toObject().value("verified_cleanup").toBool();
+        return task.value("kind") == "agent";
     });
     if (liveChildren > 0)
         summary.insert("live_children", qint64(liveChildren));
@@ -209,7 +216,6 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble()) {
         streamedItems_.remove(id);
-        cleanupDirectories_.remove(id);
         finishStartReply(id);
         (void)archiveCleanupChild(ledger_.runtimeTask(id));
         discardUnlaunchedAgent(task);

@@ -637,10 +637,11 @@ std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, qint6
 
 void TeamCoordinator::sendDigest(const qint64 teamId) {
     qint64 lastUpdate = 0;
-    const auto digest = dueDigest(teamId, &lastUpdate);
-    const Team* team = digest ? this->team(teamId) : nullptr;
-    if (!team)
+    auto digest = dueDigest(teamId, &lastUpdate);
+    if (!digest)
         return;
+    addWorktreeReminder(*digest);
+    const Team* team = this->team(teamId);
     digestRead(teamId, lastUpdate);
     wake(*team, *digest);
 }
@@ -664,6 +665,7 @@ QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
     // Posted, not queued in the outbox: the turn that is starting takes it now. It starts no
     // turn of its own, so it is no leader wake a developer's wait would count (noteDelivered).
     digest->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    addWorktreeReminder(*digest);
     if (const QString error = host_->postTeamMessage(*digest); !error.isEmpty()) {
         // Nothing is marked read: the timer or the end of this turn sends the digest instead.
         qWarning("Unable to add the team's digest to its leader's turn: %s", qUtf8Printable(error));

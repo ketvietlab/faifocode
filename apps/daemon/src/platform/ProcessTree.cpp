@@ -1,6 +1,11 @@
 #include "platform/ProcessTree.h"
 
 #include <QObject>
+#include <QPointer>
+#include <QTimer>
+
+#include <memory>
+#include <utility>
 
 #if defined(Q_OS_WIN)
 #include <QScopeGuard>
@@ -170,4 +175,40 @@ bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32)>& launc
     return launch(0) != 0;
 }
 #endif
+
+void endProcessInBackground(QProcess* process, QObject* context, std::function<void()> ended) {
+    constexpr int graceMs = 500;
+    // Queued, because a blocking stop of the same process emits `finished` from inside it.
+    const auto finish = [context = QPointer<QObject>(context), ended = std::move(ended),
+                         settled = std::make_shared<bool>(false)] {
+        if (!context || std::exchange(*settled, true))
+            return;
+        QMetaObject::invokeMethod(context.data(), ended, Qt::QueuedConnection);
+    };
+    if (process == nullptr || process->state() == QProcess::NotRunning) {
+        finish();
+        return;
+    }
+    auto* watch = new QTimer(context);
+    watch->setSingleShot(true);
+    const auto settle = [watch = QPointer<QTimer>(watch), finish] {
+        if (watch)
+            watch->deleteLater();
+        finish();
+    };
+    QObject::connect(process, &QProcess::finished, watch, settle);
+    QObject::connect(process, &QObject::destroyed, watch, settle);
+    QObject::connect(watch, &QTimer::timeout, watch,
+                     [process = QPointer<QProcess>(process), watch, settle,
+                      killed = std::make_shared<bool>(false)] {
+                         if (!process || std::exchange(*killed, true)) {
+                             settle();
+                             return;
+                         }
+                         killProcessTree(process);
+                         watch->start(graceMs);
+                     });
+    watch->start(graceMs);
+    process->terminate();
+}
 } // namespace faifocode::daemon
