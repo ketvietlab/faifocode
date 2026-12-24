@@ -45,9 +45,10 @@ TerminalLinkDecision decideFileUrl(const QUrl& url, const TerminalLinkPlace& pla
 #endif
     TerminalLinkDecision decision = decideTerminalPath(path, {QDir::rootPath(), {}});
     // Programs that name a line put it in the fragment: #12, #L12 or #12:5.
-    static const QRegularExpression place(
+    static const QRegularExpression lineAndColumn(
         QStringLiteral(R"(\AL?([0-9]{1,9})(?::([0-9]{1,9}))?\z)"));
-    if (const auto match = place.match(url.fragment()); match.hasMatch() && decision.opens()) {
+    if (const auto match = lineAndColumn.match(url.fragment());
+        match.hasMatch() && decision.opens()) {
         decision.target.line = match.captured(1).toInt();
         decision.target.column = match.captured(2).toInt();
     }
