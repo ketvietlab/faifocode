@@ -472,11 +472,16 @@ class OwnerAtlasBundlesTest final : public QObject {
             ask("fs.read_bundle",
                 {{"path", bundle_}, {"files", QJsonArray{wanted("large.html", large)}}});
         if (!kept) {
-            QTRY_COMPARE_WITH_TIMEOUT(socket.state(), QLocalSocket::UnconnectedState, patience);
+            // Seen from the engine: with its read buffer full, this socket does not notice.
+            QTRY_COMPARE_WITH_TIMEOUT(server.findChildren<QLocalSocket*>().size(), 0, patience);
+            socket.setReadBufferSize(0);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (readReplies(), socket.state() == QLocalSocket::UnconnectedState), patience);
+            QVERIFY(replies.size() < 2 + listings + requests);
             return;
         }
         QTest::qWait(1'000); // Time for every answer to be ready while none is read.
-        QCOMPARE(socket.state(), QLocalSocket::ConnectedState);
+        QCOMPARE(server.findChildren<QLocalSocket*>().size(), 1);
         socket.setReadBufferSize(0);
         QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2 + listings + requests, patience);
         for (const auto& reply : replies.mid(2 + listings)) {
