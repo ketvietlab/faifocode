@@ -1588,6 +1588,8 @@ the kill switch or Stop changed.
 The sidecar test uses a temporary fake SDK, never an authenticated model. The
 browser suite includes reset-after-denial socket regressions and read-only engine
 readiness checks. CI installs pinned Playwright Chromium for this lane.
+The browser runs only with its sandbox: on Ubuntu 24.04 and later these tests need an installed
+Google Chrome, or `kernel.apparmor_restrict_unprivileged_userns` at 0, which the CI job sets.
 
 The economic context harness also runs fake-SDK tests with no provider quota:
 

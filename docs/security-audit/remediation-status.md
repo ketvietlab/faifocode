@@ -61,12 +61,13 @@ helper surfaces the report names, and a marker test through `GitService`.
 
 ### PS-04
 
-The installer still relies on HTTPS alone and says so in its own comment. A cached
-browser is accepted when its completion marker and executable exist.
+Each supported download has a pinned size and SHA-256, checked before it is unpacked,
+and a pinned hash of its files, checked before every use of the cache. Offline tests
+cover substituted archives and changed caches.
 
-Missing: a trusted digest or publisher signature checked before launch for each
-supported browser download, the same check for the cache, and offline tests with
-substituted files.
+Remaining limits: Google publishes no SHA-256 for these archives, so the pins are
+trusted from review onwards. A program of the same user can change a file between the
+check and the start.
 
 ### PS-05
 
@@ -83,15 +84,15 @@ platform, and a licensing review.
 
 ### PS-06
 
-The worker still does not set `chromiumSandbox: true`, and the
-[production caller](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/mcp.mjs#L17-L22)
-passes no launch options. The pinned `playwright-core` is the same 1.63.0 package
-the report inspected, which disables the sandbox unless that option is `true`. The
-absence of a sandbox-disabling flag in this repository is therefore not a fix.
+The only launch path sets `chromiumSandbox: true` and takes no options from callers. A
+refused sandbox is an error, not a reason to start without one. A test reads the
+arguments that Playwright generates, and another the sandbox of a running browser.
 
-Missing: the option on both launch paths, a failure instead of an unsandboxed
-fallback, a test of the generated arguments, and a check of the running browser on
-each supported platform.
+Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153) and
+Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153). Windows is not checked.
+
+Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
+see [the browser's README](../../apps/browser/README.md#sandbox).
 
 ## Fixed findings: remaining limits
 
