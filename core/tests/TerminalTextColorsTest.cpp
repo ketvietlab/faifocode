@@ -131,8 +131,12 @@ QString described(const QString& where, const Painted& painted, const QColor& or
         .arg(original.name());
 }
 
+// Each translucent layer is rounded to whole color steps when it is painted, by the painter's own
+// rule. Two layers move the contrast by up to 3 percent, so a color at a limit may go either way.
+constexpr double layerRounding = 0.03;
+
 // Every color keeps its exact value where it can be read, and is moved where it cannot.
-void compareEveryColor(Terminal& terminal, int* moved = nullptr) {
+void compareEveryColor(Terminal& terminal, int* moved = nullptr, const double rounding = 0) {
     const QImage image = terminal.image();
     for (int slot = -1; slot < 16; ++slot) {
         const int index = slot + 1;
@@ -140,12 +144,13 @@ void compareEveryColor(Terminal& terminal, int* moved = nullptr) {
             image, terminal.cell(firstRow + index / perRow, 2 * (index % perRow)));
         const QColor original = terminal.schemeColor(slot);
         const QString text = described(QStringLiteral("color %1").arg(slot), painted, original);
-        if (contrast(original, painted.fill) >= 3) {
+        const double before = contrast(original, painted.fill);
+        if (before >= 3 * (1 + rounding) ||
+            (before >= 3 * (1 - rounding) && painted.text == original)) {
             QVERIFY2(painted.text == original, qPrintable(text));
             continue;
         }
-        // Painting a translucent fill may round it differently by one step.
-        QVERIFY2(contrast(painted.text, painted.fill) >= 4.45, qPrintable(text));
+        QVERIFY2(contrast(painted.text, painted.fill) >= 4.5 * (1 - rounding), qPrintable(text));
         if (moved != nullptr)
             ++*moved;
     }
@@ -153,6 +158,7 @@ void compareEveryColor(Terminal& terminal, int* moved = nullptr) {
 
 ColorScheme light() { return builtinColorScheme(SchemeKind::Light); }
 ColorScheme dark() { return builtinColorScheme(SchemeKind::Dark); }
+QColor pageOf(const ColorScheme& scheme) { return scheme.terminal.value(QStringLiteral("bg")); }
 
 const QColor white(Qt::white);
 
@@ -186,7 +192,7 @@ void TerminalTextColorsTest::whiteIsReadableOnTheLightScheme() {
     // The premise: the scheme's white is lost on its background.
     QCOMPARE(terminal.schemeColor(15), white);
     const Painted painted = terminal.colorsAt(0, 0);
-    QCOMPARE(painted.fill, terminal.view.viewport()->palette().color(QPalette::Base));
+    QCOMPARE(painted.fill, pageOf(light()));
     QVERIFY(contrast(white, painted.fill) < 1.2);
     QVERIFY2(contrast(painted.text, painted.fill) >= 4.5,
              qPrintable(described(QStringLiteral("white"), painted, white)));
@@ -236,7 +242,7 @@ void TerminalTextColorsTest::whiteStaysWhiteOnADarkFill() {
 
 void TerminalTextColorsTest::reversedText() {
     Terminal terminal(light());
-    const QColor page = terminal.view.viewport()->palette().color(QPalette::Base);
+    const QColor page = pageOf(light());
     terminal.session.feedOutput("\x1b[7mM\x1b[0m \x1b[7;97mM\x1b[0m \x1b[7;34mM");
     const Painted ordinary = terminal.colorsAt(0, 0);
     QCOMPARE(ordinary.fill, terminal.schemeColor(-1));
@@ -253,7 +259,7 @@ void TerminalTextColorsTest::reversedText() {
 void TerminalTextColorsTest::hiddenTextStaysHidden() {
     ColorScheme scheme = dark();
     // An ANSI color that equals the page is a scheme's accident; the same color twice is not.
-    scheme.terminal[QStringLiteral("ansi8")] = scheme.terminal.value(QStringLiteral("bg"));
+    scheme.terminal[QStringLiteral("ansi8")] = pageOf(scheme);
     Terminal terminal(scheme);
     terminal.session.feedOutput("\x1b[8mM\x1b[0m \x1b[8;90mM\x1b[0m \x1b[8;7mM\x1b[0m "
                                 "\x1b[30;40mM\x1b[0m \x1b[7;97;107mM\x1b[0m \x1b[90mM");
@@ -307,7 +313,7 @@ void TerminalTextColorsTest::joiningCharactersKeepTheirColour() {
     const QByteArray text = QString::fromUcs4(&character, 1).toUtf8();
     terminal.session.feedOutput("\x1b[97m" + text + "\x1b[0m  \x1b[7m" + text);
     // A full block leaves no corner of its cell, so the page's color comes from elsewhere.
-    const QColor page = terminal.view.viewport()->palette().color(QPalette::Base);
+    const QColor page = pageOf(light());
     const QImage image = terminal.image();
     bool kept = false;
     bool moved = false;
@@ -336,13 +342,13 @@ void TerminalTextColorsTest::selectedAndFoundText() {
     auto* status = terminal.view.findChild<QLabel*>(QStringLiteral("terminalSearchStatus"));
     QTRY_VERIFY(status->text().endsWith(QStringLiteral("/ 17")));
     QVERIFY(terminal.colorsAt(firstRow, 0).fill != page);
-    compareEveryColor(terminal);
+    compareEveryColor(terminal, nullptr, layerRounding);
 
     // Both at once: the selection is painted over the matches.
     const QColor found = terminal.colorsAt(firstRow, 2).fill;
     terminal.view.selectAll();
     QVERIFY(terminal.colorsAt(firstRow, 2).fill != found);
-    compareEveryColor(terminal);
+    compareEveryColor(terminal, nullptr, layerRounding);
 }
 
 void TerminalTextColorsTest::translucentColours() {
@@ -359,7 +365,7 @@ void TerminalTextColorsTest::translucentColours() {
 
 void TerminalTextColorsTest::decorationsAreReadable() {
     ColorScheme scheme = light();
-    const QColor page = scheme.terminal.value(QStringLiteral("bg"));
+    const QColor page = pageOf(scheme);
     scheme.terminal[QStringLiteral("fg")] = page;
     scheme.terminal[QStringLiteral("ansi1")] = page;
     Terminal terminal(scheme);
@@ -378,8 +384,8 @@ void TerminalTextColorsTest::decorationsAreReadable() {
     QApplication::sendEvent(&terminal.view, &composing);
     QVERIFY(contrast(terminal.colorsAt(5, 0).text, page) >= 4.5);
 
-    // The line under a link that Cmd or Ctrl and the pointer point at.
-    terminal.session.feedOutput("\x1b[8;1H\x1b]8;;https://example.com\x07     \x1b]8;;\x07");
+    // The line under a link that Cmd or Ctrl and the pointer point at, below its blank middle.
+    terminal.session.feedOutput("\x1b[8;1H\x1b]8;;https://example.com\x07M   M\x1b]8;;\x07");
     const QPoint at = terminal.cell(7, 2).center();
     QVERIFY(terminal.colorsAt(7, 2).text == page);
     QMouseEvent move(QEvent::MouseMove, at, terminal.view.viewport()->mapToGlobal(at), Qt::NoButton,
