@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "ProcessEnvironment.h"
 #include "SidebarRepository.h"
 #include "runtime/ApprovalBroker.h"
 #include "storage/RecordedReadEvidence.h"
@@ -88,7 +89,7 @@ QByteArray git(const QString& directory, const QStringList& arguments) {
     if (executable.isEmpty())
         return {};
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const QString& key : environment.keys()) {
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);

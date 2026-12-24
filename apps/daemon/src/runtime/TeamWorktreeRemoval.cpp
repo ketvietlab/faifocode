@@ -2,6 +2,7 @@
 #include "runtime/TeamWorktreeRemoval.h"
 
 #include "LinkedWorktreeRemoval.h"
+#include "ProcessEnvironment.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -33,7 +34,7 @@ struct GitAnswer final {
 GitAnswer git(const QString& directory, const QStringList& arguments, const int timeoutMs) {
     QProcess process;
     process.setWorkingDirectory(directory);
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QLatin1String("GIT_")))
             environment.remove(key);
