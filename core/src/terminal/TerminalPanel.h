@@ -58,6 +58,8 @@ class TerminalPanel final : public QWidget {
   signals:
     void closeRequested();
     void statusMessageRequested(const QString& message);
+    // A click on a link to a file, for the editor to open.
+    void fileLinkActivated(const QString& path, int line, int column);
     // The user clicked a notification; its tab is already the current one.
     void showRequested();
 

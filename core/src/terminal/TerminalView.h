@@ -37,6 +37,7 @@ class Dialog;
 
 namespace faifocode {
 
+class TerminalLinkPointer;
 class TerminalSession;
 struct ColorScheme;
 enum class TerminalCursorShape;
@@ -122,6 +123,8 @@ class TerminalView final : public QAbstractScrollArea {
   signals:
     void titleChanged(const QString& title);
     void statusMessageRequested(const QString& message);
+    // A click on a link to a file that may open. `line` and `column` are 0 when it names none.
+    void fileLinkActivated(const QString& path, int line, int column);
 
   protected:
     bool event(QEvent* event) override;
@@ -158,6 +161,7 @@ class TerminalView final : public QAbstractScrollArea {
     };
 
     void setUpSearch();
+    void setUpLinks();
     void requestRender();
     void updateGeometryFromViewport();
     void updateScrollBar(bool preserveBottom);
@@ -242,6 +246,7 @@ class TerminalView final : public QAbstractScrollArea {
     qint64 jumpedTopLine_{0};
     std::optional<qint64> contextLine_;
     QPointer<faifo::Dialog> pasteQuestion_;
+    TerminalLinkPointer* links_{nullptr};
     QList<TerminalCommandAction> commandActions_;
     QList<TerminalSelectionAction> selectionActions_;
     QWidget* searchBar_{nullptr};

@@ -90,7 +90,8 @@ bool TerminalSession::rowContinues(const int absoluteRow) const {
 }
 
 QString TerminalSession::printedRow(const int absoluteRow, const int firstColumn,
-                                    const int lastColumn, const bool wraps) const {
+                                    const int lastColumn, const bool wraps,
+                                    QVector<int>* columns) const {
     const bool kept = !alternateScreen_ && absoluteRow >= 0 && absoluteRow < history_.size();
     const int width = kept ? static_cast<int>(history_.at(absoluteRow).cells.size()) : columns_;
     const auto cell = [&](const int column) {
@@ -108,12 +109,16 @@ QString TerminalSession::printedRow(const int absoluteRow, const int firstColumn
         text += character.isEmpty() ? QStringLiteral(" ") : character;
         if (!character.isEmpty())
             written = text.size();
+        if (columns != nullptr)
+            columns->resize(text.size(), column);
         column += isWide(current) ? 2 : 1;
     }
     // A wrapped row ends with a blank where a double-width character did not fit.
     text.truncate(written);
     while (!wraps && text.endsWith(QLatin1Char(' ')))
         text.chop(1);
+    if (columns != nullptr)
+        columns->resize(text.size());
     return text;
 }
 

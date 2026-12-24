@@ -220,8 +220,16 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalCommandBlock.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
+    src/terminal/TerminalHyperlinks.cpp
+    src/terminal/TerminalHyperlinks.h
     src/terminal/TerminalLineMap.cpp
     src/terminal/TerminalLineMap.h
+    src/terminal/TerminalLinkFinder.cpp
+    src/terminal/TerminalLinkFinder.h
+    src/terminal/TerminalLinkPolicy.cpp
+    src/terminal/TerminalLinkPolicy.h
+    src/terminal/TerminalLinkText.cpp
+    src/terminal/TerminalLinkText.h
     src/terminal/TerminalMarks.cpp
     src/terminal/TerminalMarks.h
     src/terminal/TerminalOsc.cpp
@@ -235,6 +243,7 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionCommands.cpp
     src/terminal/TerminalSessionHistory.cpp
+    src/terminal/TerminalSessionLinks.cpp
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
     src/terminal/TerminalSessionReplay.cpp
@@ -272,6 +281,10 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
     src/terminal/PasteSettingsForm.h
+    src/terminal/TerminalLinkOpener.cpp
+    src/terminal/TerminalLinkOpener.h
+    src/terminal/TerminalLinkPointer.cpp
+    src/terminal/TerminalLinkPointer.h
     src/terminal/TerminalNotice.cpp
     src/terminal/TerminalNotice.h
     src/terminal/TerminalTab.cpp
@@ -1145,6 +1158,15 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_terminal_marks_tests)
     faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    add_executable(faifocode_terminal_links_tests tests/TerminalLinksTest.cpp)
+    add_executable(faifocode_terminal_link_pointer_tests tests/TerminalLinkPointerTest.cpp)
+    foreach(target faifocode_terminal_links_tests faifocode_terminal_link_pointer_tests)
+        target_link_libraries(${target} PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
+        faifocode_enable_warnings(${target})
+        faifocode_cm_add_test(${target} ${target})
+        set_tests_properties(${target} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
 
     add_executable(faifocode_terminal_saved_text_tests tests/TerminalSavedTextTest.cpp)
     target_link_libraries(faifocode_terminal_saved_text_tests

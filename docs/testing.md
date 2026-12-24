@@ -351,6 +351,10 @@ The two tests that start real `cmd.exe` shells (`faifocode_pty_backend_tests`,
 `faifocode_terminal_tests`) are `RUN_SERIAL` there, because a cold shell start can
 exceed their wait windows when it competes with the rest of the suite.
 
+Terminal links have `faifocode_terminal_links_tests` (finding them in a session, the rule for what
+opens) and `faifocode_terminal_link_pointer_tests` (hovering and clicking in the view). Both record
+the addresses that would open, so no browser or application starts.
+
 macOS also runs `faifocode_terminal_app_tests`,
 `faifocode_terminal_profile_app_tests`,
 `faifocode_terminal_inspector_tests`, the tab label tests

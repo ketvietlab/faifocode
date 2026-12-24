@@ -1,6 +1,8 @@
 #include "terminal/TerminalView.h"
 
 #include "terminal/TerminalCommandMenu.h"
+#include "terminal/TerminalLinkOpener.h"
+#include "terminal/TerminalLinkPointer.h"
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalSession.h"
 
@@ -12,12 +14,29 @@
 
 namespace faifocode {
 
+void TerminalView::setUpLinks() {
+    links_ = new TerminalLinkPointer(session_, this, [this] {
+        return TerminalLinkPointer::Grid{
+            {leftPadding_, topPadding_}, cellWidth_, cellHeight_, historyOffset()};
+    });
+    connect(links_, &TerminalLinkPointer::refused, this, &TerminalView::statusMessageRequested);
+    connect(links_, &TerminalLinkPointer::activated, this, [this](const auto& target) {
+        if (target.kind == TerminalLinkTarget::Kind::File)
+            emit fileLinkActivated(target.path, target.line, target.column);
+        else if (const QString problem = openTerminalAddress(target.url); !problem.isEmpty())
+            emit statusMessageRequested(problem);
+    });
+}
+
 void TerminalView::contextMenuEvent(QContextMenuEvent* event) {
-    if (session_.mouseTrackingEnabled() && (event->modifiers() & Qt::ShiftModifier) == 0) {
+    const bool onLink = links_->moveTo(event->pos(), event->modifiers());
+    if (!onLink && session_.mouseTrackingEnabled() &&
+        (event->modifiers() & Qt::ShiftModifier) == 0) {
         event->accept();
         return;
     }
     QMenu menu(this);
+    links_->addActions(menu);
     QAction* copyAction =
         menu.addAction(QStringLiteral("Copy"), this, &TerminalView::copySelection);
     copyAction->setEnabled(hasSelection());

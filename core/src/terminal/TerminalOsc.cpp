@@ -38,6 +38,8 @@ void readCommand(const QByteArray& encoded, const bool truncated, TerminalPrompt
     }
 }
 
+} // namespace
+
 bool isThisComputer(const QString& host, const QString& localHostName) {
     const auto normalized = [](QString name) {
         name = name.toLower();
@@ -49,8 +51,6 @@ bool isThisComputer(const QString& host, const QString& localHostName) {
     return name.isEmpty() || name == QLatin1String("localhost") ||
            name == normalized(localHostName);
 }
-
-} // namespace
 
 bool TerminalOscReader::append(const VTermStringFragment& fragment) {
     if (fragment.initial) {
@@ -119,6 +119,17 @@ std::optional<QString> parseWorkingDirectory(const QByteArray& text, const bool 
     if (path.size() > 2 && path.at(2) == QLatin1Char(':') && path.at(1).isLetter())
         path.remove(0, 1);
     return QDir::cleanPath(path);
+}
+
+std::optional<QString> parseHyperlink(const QByteArray& text, const bool truncated) {
+    const qsizetype separator = text.indexOf(';'); // After parameters, of which none is used.
+    if (truncated || separator < 0 || text.size() - separator - 1 > maximumHyperlinkBytes)
+        return std::nullopt;
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    const QString target = decoder(text.sliced(separator + 1));
+    if (decoder.hasError() || std::any_of(target.cbegin(), target.cend(), isControl))
+        return std::nullopt;
+    return target;
 }
 
 } // namespace faifocode
