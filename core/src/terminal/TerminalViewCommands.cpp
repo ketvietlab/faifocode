@@ -152,7 +152,7 @@ void TerminalView::placeAtPrompt(QString command) {
     if (!session_.promptKeepsLineBreaks())
         command.replace(QLatin1Char('\t'), QLatin1Char(' '));
     clearSelection();
-    jumpedLine_.reset();
+    forgetJumpedLine();
     verticalScrollBar()->setValue(verticalScrollBar()->maximum());
     paste(command);
     setFocus();
