@@ -268,8 +268,37 @@ class ApprovalQuestionTest final : public QObject {
         };
         QCOMPARE(ask("npm ci").local.value("command").toString(), "npm ci");
         QVERIFY(ask("npm ci").local.value("reason").toString().contains("worktree changed"));
+        QVERIFY(ask("npm ci").outgoing.value("command_complete").toBool());
         QCOMPARE(ask(QString(maximumRecordedSetupCommands, 'x')).local.value("command").toString(),
                  "set -e\nnpm ci");
+    }
+
+    // The script around the commands holds configuration and paths, which stay on this machine.
+    void aSetupNeverSendsItsScript_data() {
+        QTest::addColumn<int>("recorded");
+        QTest::addColumn<bool>("complete");
+        QTest::newRow("whole") << int(maximumRecordedSetupCommands) - 1 << true;
+        QTest::newRow("may be cut") << int(maximumRecordedSetupCommands) << false;
+    }
+    void aSetupNeverSendsItsScript() {
+        QFETCH(int, recorded);
+        QFETCH(bool, complete);
+        const QString commands(recorded, 'x');
+        const QString script = "SETUP_STATE='/Users/someone/state'\n" + commands + "\nlast-step";
+        const auto question = managedTaskQuestion(
+            {{"task_id", "t"},
+             {"kind", "process"},
+             {"title", "Setup"},
+             {"execution", QJsonObject{{"worktree_setup", QJsonObject{{"commands", commands}}}}}},
+            shellExecution(script), true);
+        QCOMPARE(question.local.value("command").toString(), complete ? commands : script);
+        QVERIFY(question.local.value("command_complete").toBool());
+        QCOMPARE(question.outgoing.value("command").toString(), commands);
+        QCOMPARE(question.outgoing.value("command_complete").toBool(!complete), complete);
+        QVERIFY(!json(question.outgoing).contains("/Users/someone"));
+        const auto reason = question.outgoing.value("reason").toString();
+        QCOMPARE(reason.contains("may be longer than what is shown here"), !complete);
+        QCOMPARE(reason.contains("Read all of it in FaifoCode"), !complete);
     }
 
     void anAgentJobShowsItsPromptOnlyLocally() {
@@ -303,6 +332,25 @@ class ApprovalQuestionTest final : public QObject {
         const auto question = processQuestion(shellExecution(QString(90000, QChar(0x200B))));
         QVERIFY(json(question.local).size() <= maximumApprovalQuestionBytes);
         QVERIFY(!question.local.value("command_complete").toBool(true));
+    }
+
+    // What fits before the job has an id is still whole in the question asked with one.
+    void theLargestCommandThatFitsIsShownInFull() {
+        const auto ask = [](const qsizetype length) {
+            return managedTaskQuestion(
+                {{"task_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                 {"kind", "process"},
+                 {"title", "T"}},
+                shellExecution(QString(length, 'x')), false);
+        };
+        const auto largest = maximumApprovalQuestionBytes - (json(ask(1).local).size() - 1);
+        QVERIFY(fitsApprovalQuestion("T", shellExecution(QString(largest, 'x'))));
+        const auto question = ask(largest);
+        QCOMPARE(json(question.local).size(), maximumApprovalQuestionBytes);
+        QCOMPARE(question.local.value("command").toString().size(), largest);
+        QVERIFY(question.local.value("command_complete").toBool());
+        QVERIFY(!fitsApprovalQuestion("T", shellExecution(QString(largest + 1, 'x'))));
+        QVERIFY(!ask(largest + 1).local.value("command_complete").toBool(true));
     }
 
     // Keeping the layout must not keep anything the plain redaction takes out.

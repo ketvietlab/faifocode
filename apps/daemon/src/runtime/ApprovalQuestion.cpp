@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
+#include <QUuid>
 
 namespace faifocode::daemon {
 namespace {
@@ -99,20 +100,25 @@ RedactedText withoutValues(QString command, const QJsonObject& environment) {
     return result;
 }
 
+// `recordCut`: `command` may itself be only the start, so how much is missing is not known.
 void insertOutgoingCommand(QJsonObject& question, const QString& command,
-                           const QJsonObject& environment, QStringList sentences) {
+                           const QJsonObject& environment, QStringList sentences,
+                           const bool recordCut = false) {
     const auto valueless = withoutValues(command, environment);
     const auto redacted = redactCloudText(valueless.text);
     const auto shown = visiblePrefix(redacted.text, outgoingCommandCharacters);
     const bool hidden = valueless.hidden || redacted.hidden;
     question.insert("command", shown.text);
-    question.insert("command_complete", !hidden && shown.omitted == 0);
+    const bool cut = recordCut || shown.omitted > 0;
+    question.insert("command_complete", !hidden && !cut);
     if (hidden)
         sentences.append(
             QStringLiteral("Parts of the command that may be secret are hidden here."));
-    if (shown.omitted > 0)
+    if (recordCut)
+        sentences.append(QStringLiteral("The command may be longer than what is shown here."));
+    else if (cut)
         sentences.append(notShown(shown.omitted));
-    if (hidden || shown.omitted > 0)
+    if (hidden || cut)
         sentences.append(readItLocally);
     addToReason(question, sentences);
 }
@@ -191,15 +197,20 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
         return question;
     }
     auto command = processCommand(execution);
+    auto outgoingCommand = command;
+    bool recordCut = false;
     if (setup) {
-        // The commands, not the script around them, unless the record of them was cut.
+        // The commands, not the script around them. When their record may be cut, only the local
+        // copy shows the script: it also holds configuration and paths of this machine.
         const auto commands = task.value("execution")
                                   .toObject()
                                   .value("worktree_setup")
                                   .toObject()
                                   .value("commands")
                                   .toString();
-        if (commands.size() < maximumRecordedSetupCommands)
+        outgoingCommand = commands;
+        recordCut = commands.size() >= maximumRecordedSetupCommands;
+        if (!recordCut)
             command = commands;
         reason(QStringLiteral("This worktree changed before its approved setup could start. "
                               "Allow the setup to run on the changed files?"));
@@ -210,7 +221,7 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
     const auto environmentText = environmentSentence(environment);
     const QStringList sentences =
         environmentText.isEmpty() ? QStringList{} : QStringList{environmentText};
-    insertOutgoingCommand(question.outgoing, command, environment, sentences);
+    insertOutgoingCommand(question.outgoing, outgoingCommand, environment, sentences, recordCut);
     addToReason(question.local, sentences);
     if (!environment.isEmpty())
         question.local.insert("environment", environmentRows(environment));
@@ -224,8 +235,10 @@ ApprovalQuestion managedTaskQuestion(const QJsonObject& task, const QJsonObject&
 }
 
 bool fitsApprovalQuestion(const QString& title, const QJsonObject& execution) {
-    const auto question =
-        managedTaskQuestion({{"kind", "process"}, {"title", title}}, execution, false);
+    // The job has no id yet. The one it gets is part of its question and has this length.
+    const auto id = QUuid().toString(QUuid::WithoutBraces);
+    const auto question = managedTaskQuestion(
+        {{"task_id", id}, {"kind", "process"}, {"title", title}}, execution, false);
     return question.local.value("command_complete").toBool() &&
            encodedSize(question.local) <= maximumApprovalQuestionBytes;
 }
