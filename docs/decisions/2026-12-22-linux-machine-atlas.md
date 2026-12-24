@@ -92,8 +92,9 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
   not all Atlases are listed.
 - Several of these replies can be ready before the window has read the first one, and together they
   pass the 2 MiB that may wait for one connection. The daemon keeps a finished reply back until the
-  window has read enough, instead of dropping the connection as it does for a client that stopped
-  reading.
+  window has read enough. It keeps at most 32 for a connection, twice what a window asks for at once
+  and at most 32 MiB; one more drops the connection, as for any client that stopped reading. What is
+  kept goes with the connection.
 - Scanning and hashing run off the daemon's main thread.
 
 On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on this machine."

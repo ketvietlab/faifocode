@@ -51,6 +51,9 @@ QString lockPathFor(const QString& serverName) {
 // reads are answered later, several at a time and each up to a frame: those answers wait for the
 // same mark (sendWhenRead).
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
+// Each is at most a frame, so a client that stopped reading holds up to 32 MiB here. A window has
+// 16 calls under way; the rest is for those it gave up on, which are answered all the same.
+constexpr qsizetype maximumHeldAnswers = 32;
 // Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
 // sent in crumbs.
 constexpr qint64 terminalSpareBytes = 64 * 1024;
@@ -616,6 +619,13 @@ void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envel
     const auto it = connections_.find(socket);
     if (it == connections_.end())
         return;
+    if (it->held.size() >= maximumHeldAnswers) {
+        // As in send(): it reconnects and asks again.
+        qWarning("Dropping a client: %lld answers already wait.",
+                 static_cast<long long>(it->held.size()));
+        socket->abort();
+        return;
+    }
     it->held.append(envelope);
     sendHeld(socket);
 }

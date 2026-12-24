@@ -405,10 +405,25 @@ class OwnerAtlasBundlesTest final : public QObject {
 
     // Found on a real host: over a slow link three full answers were ready before the first was
     // read, and the engine took the window for a client that had stopped reading.
+    // One that asks for much more than a window does and reads nothing is let go, so that the
+    // engine does not keep its answers without end.
+    void aSlowReaderGetsEveryAnswer_data() {
+        QTest::addColumn<int>("requests");
+        QTest::addColumn<bool>("kept");
+        QTest::newRow("a window's most") << 16 << true;
+        QTest::newRow("far more than a window") << 64 << false;
+    }
     void aSlowReaderGetsEveryAnswer() {
-        constexpr int requests = 6; // Together well past what may wait for a client.
+        QFETCH(int, requests);
+        QFETCH(bool, kept);
         const QByteArray large(500 * 1024, 'a');
         QVERIFY(writeFile(bundle_ + "/large.html", large));
+        // Listing this takes a while: every request arrives before the first answer is ready.
+        const QString heavy = root_ + "/heavy.ketatlas";
+        for (const auto* name : {"a", "b", "c"}) {
+            QVERIFY(writeFile(heavy + "/" + name + ".bin", "0"));
+            QVERIFY(QFile::resize(heavy + "/" + name + ".bin", 16 * 1024 * 1024));
+        }
         QCOMPARE(QProcess::execute("git", {"-C", root_, "init", "-q"}), 0);
         LocalJournal journal(base_ + "/journal.db");
         CodexAdapter adapter("/nonexistent/faifocode-test-codex");
@@ -450,14 +465,21 @@ class OwnerAtlasBundlesTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2, patience);
         QVERIFY2(replies.last().value("ok").toBool(), qPrintable(message(replies.last())));
 
+        constexpr int listings = 2; // As many as the engine works on at once.
+        for (int index = 0; index < listings; ++index)
+            ask("fs.list_bundle", {{"path", heavy}});
         for (int index = 0; index < requests; ++index)
             ask("fs.read_bundle",
                 {{"path", bundle_}, {"files", QJsonArray{wanted("large.html", large)}}});
+        if (!kept) {
+            QTRY_COMPARE_WITH_TIMEOUT(socket.state(), QLocalSocket::UnconnectedState, patience);
+            return;
+        }
         QTest::qWait(1'000); // Time for every answer to be ready while none is read.
         QCOMPARE(socket.state(), QLocalSocket::ConnectedState);
         socket.setReadBufferSize(0);
-        QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2 + requests, patience);
-        for (const auto& reply : replies.mid(2)) {
+        QTRY_COMPARE_WITH_TIMEOUT(readReplies(), 2 + listings + requests, patience);
+        for (const auto& reply : replies.mid(2 + listings)) {
             QVERIFY2(reply.value("ok").toBool(), qPrintable(message(reply)));
             QCOMPARE(QByteArray::fromBase64(
                          reply.value("contents").toArray().first().toString().toLatin1()),
