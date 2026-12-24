@@ -1,21 +1,17 @@
 #include "cloud/CloudControlSupport.h"
 
+#include "cloud/PathIdCache.h"
 #include "cloud/WorktreeRepositories.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QMessageAuthenticationCode>
 
 namespace faifocode::daemon::cloud_control {
 
 QString opaquePathId(const QByteArray& kind, const QString& path, const QByteArray& salt) {
-    if (salt.isEmpty())
-        return {};
-    return QString::fromLatin1(QMessageAuthenticationCode::hash(kind + '\n' + path.toUtf8(), salt,
-                                                                QCryptographicHash::Sha256)
-                                   .toHex());
+    static PathIdCache cache;
+    return cache.id(kind, path, salt);
 }
 
 QString sidebarRepositoryId(const QString& repositoryKey, const QByteArray& salt) {
