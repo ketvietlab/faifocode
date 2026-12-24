@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e # FaifoQt: a hover card shows all its text on the first open (PR #82)
+    GIT_TAG 100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e # FaifoQt: the bell icon (PR #81), whole hover cards (PR #82)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

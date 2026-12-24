@@ -17,8 +17,9 @@ class Button;
 }
 
 namespace faifocode {
+class TerminalAttention;
 class TerminalTab;
-}
+} // namespace faifocode
 
 // What the Inspector shows of the current tab.
 struct MockTabDetails final {
@@ -49,6 +50,10 @@ class TerminalMockWindow final : public QMainWindow {
     // The focused pane of the current tab: what the menus act on.
     [[nodiscard]] faifocode::TerminalTab* currentTab() const;
     [[nodiscard]] faifocode::TerminalPaneArea* currentPanes() const;
+
+    // What badges and pane marks look like: the other tabs and panes report a failed command, a
+    // successful one and the bell, in turn.
+    void showSampleAttention();
 
     // The Inspector's side of the window (#610).
     [[nodiscard]] MockTabDetails currentTabDetails() const;
@@ -86,6 +91,7 @@ class TerminalMockWindow final : public QMainWindow {
     void showSecureEntryHelp();
 
     QTabWidget* tabs_;
+    faifocode::TerminalAttention* attention_;
     faifo::Button* showAllPanes_;
     InspectorWindow* inspector_ = nullptr;
     QString customTitle_; // The window's own title; empty follows the current tab.

@@ -242,6 +242,20 @@ add_dependencies(faifocode_remote_ssh_daemon_integration_tests faifocode_fixture
 add_test(NAME faifocode_remote_ssh_daemon_integration_tests
     COMMAND faifocode_remote_ssh_daemon_integration_tests)
 
+# A test that dies under ctest leaves no sshd or daemon holding its output.
+if(NOT WIN32)
+    qt_add_executable(faifocode_ssh_fixture_tests SshFixtureTest.cpp)
+    faifocode_enable_warnings(faifocode_ssh_fixture_tests)
+    target_include_directories(faifocode_ssh_fixture_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
+    target_link_libraries(faifocode_ssh_fixture_tests PRIVATE Qt6::Test faifocode_remote_ssh)
+    target_compile_definitions(faifocode_ssh_fixture_tests PRIVATE
+        FAIFOCODE_TEST_CTEST="${CMAKE_CTEST_COMMAND}"
+        FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+    add_dependencies(faifocode_ssh_fixture_tests faifocode_fixture_daemon)
+    add_test(NAME faifocode_ssh_fixture_tests COMMAND faifocode_ssh_fixture_tests)
+endif()
+
 faifocode_add_daemon_test(faifocode_atlas_live_runtime_tests AtlasLiveRuntimeTest.cpp)
 faifocode_add_daemon_test(faifocode_atlas_live_tunnel_tests AtlasLiveTunnelTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_catalog_cache_tests ProviderCatalogCacheTest.cpp)

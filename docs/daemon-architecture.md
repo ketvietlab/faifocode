@@ -963,19 +963,22 @@ The daemon of a Linux host runs shells for a machine window
 ([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
 (apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
 processes in it, and `TerminalHistory` the output that is kept. Hello offers
-`pty/1` on Linux only, and no window uses it yet. The operations are accepted
+`pty/1` and `pty.close_checked/1` on Linux only; the desktop needs both. The
+desktop's side is `DaemonPtyBackend` (modules/remote/src/terminal).
+`DaemonClient` sends `pty.*` outside its limit of 16 calls in flight and never
+sends one again after a lost connection. The operations are accepted
 only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
 on another system answers `unsupported`.
 
 | Request | Payload | Reply |
 | --- | --- | --- |
-| `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
-| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
+| `pty.open` | `path`, `rows`, `columns`; optional `shell_integration` (off when absent) | The attach reply and `shell_integration`: `bash`, `zsh`, `fish` or `none`, what was loaded |
+| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `client_id` with `attempt`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
 | `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
 | `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
 | `pty.resize` | `terminal_id`, `attachment_id`, `rows`, `columns` | |
 | `pty.detach` | `terminal_id`, `attachment_id` | |
-| `pty.close` | `terminal_id` | Sent when the shell and its processes have ended |
+| `pty.close` | `terminal_id`; optional `attachment_id`, `client_id` | Sent when the shell and its processes have ended |
 | `pty.list` | | `terminals`: `terminal_id`, `path`, `shell`, `started_at`, `attached`, `rows`, `columns`, `state`, `program` or `exit_code` and `signal` |
 
 | Event, to the attached client only | Payload besides `terminal_id` and `attachment_id` |
@@ -989,9 +992,20 @@ on another system answers `unsupported`.
 - **Errors.** `not_found`, `not_attached`, `attached_elsewhere`, `session_limit`,
   `start_failed`, `terminal_exited`, `input_gap`, `input_full`, `input_too_large`,
   `invalid_grid`, `invalid_request`, and those of `fs.*` for `path`.
+- **Shell integration.** When asked, the daemon starts bash, zsh or fish with the
+  scripts of `faifocode_shell_integration`, the same as the app uses for its own
+  terminals. They print OSC 133 and OSC 7 marks as ordinary output. The user's
+  files are read as usual and never edited.
 - **Reconnecting.** A client sends the `offset` it has consumed and its previous
   attachment id. It gets the missing bytes, or a full replay when they are no
-  longer kept.
+  longer kept. When the answer to an attach was lost, the client does not know its
+  attachment: it is known again by its `client_id` and a higher `attempt`. Only the
+  user's choice sends `take_over`.
+- **Closing.** With an `attachment_id`, which may be empty, `pty.close` answers
+  `attached_elsewhere` while another client is attached. A daemon with this check
+  advertises `pty.close_checked/1`; the first ones with `pty/1` lack it. The desktop
+  always sends the id, and waits for the answer to an attach on its way before it
+  closes.
 - **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
   stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
   connection send in turn, one event of at most 48 KiB at a time, and the one

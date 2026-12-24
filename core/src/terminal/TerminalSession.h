@@ -15,6 +15,7 @@
 #include <QString>
 #include <QVector>
 
+#include <memory>
 #include <optional>
 
 #include <vterm.h>
@@ -47,11 +48,20 @@ class TerminalSession final : public QObject {
     Q_OBJECT
 
   public:
-    explicit TerminalSession(QObject* parent = nullptr);
+    // Without a backend, a shell of this computer.
+    explicit TerminalSession(QObject* parent = nullptr, std::unique_ptr<PtyBackend> backend = {});
     ~TerminalSession() override;
 
     [[nodiscard]] bool isRunning() const noexcept;
+    [[nodiscard]] bool isOpening() const noexcept;
+    // Whether what is typed now reaches a program that has shown all of its output: the terminal
+    // runs, is connected and is not reading old output. The same as isRunning() for a terminal of
+    // this computer.
+    [[nodiscard]] bool takesInput() const noexcept;
     [[nodiscard]] QString shellPath() const;
+    // The other machine the shell runs on; empty for this computer. While it is set, no path or
+    // process the terminal names may be used here (PtyBackend::machineName).
+    [[nodiscard]] QString machineName() const;
     // The device the shell runs on, such as /dev/ttys012; empty when no shell runs.
     [[nodiscard]] QString terminalDevice() const;
     [[nodiscard]] int rows() const noexcept;
@@ -71,6 +81,8 @@ class TerminalSession final : public QObject {
     bool start(const QString& workingDirectory);
     bool restart();
     void stop();
+    // The widget goes away; see PtyBackend::detach.
+    void detach();
     void resizeTerminal(int rows, int columns);
     void reset();
     void clearScrollback();
@@ -178,6 +190,11 @@ class TerminalSession final : public QObject {
     void statusMessageRequested(const QString& message);
     void started();
     void exited(int exitCode);
+    // Only from a backend of another machine; see PtyBackend.
+    void opening();
+    void failed(const QString& message);
+    void connectionLost();
+    void connectionRestored();
     // These four come after a whole piece of output was read, so slots may use the session.
     void currentDirectoryChanged(const QString& directory);
     void commandsChanged();
@@ -209,6 +226,17 @@ class TerminalSession final : public QObject {
     void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
+    // reset() without telling that the content changed.
+    void clearTerminal();
+
+    // TerminalSessionReplay.cpp
+    void readReplay(const QByteArray& bytes, const faifocode::PtyReplay& piece);
+    void endReplay();
+    void startOver();
+    void setParserGrid(int rows, int columns);
+    // Whether the output is one that was read before, perhaps by another window: its bells have
+    // rung, its commands were announced, and when they ran is not known.
+    [[nodiscard]] bool readsFromStart() const { return replay_ && replay_->fromStart; }
 
     // TerminalSessionHistory.cpp
     [[nodiscard]] bool fitsScreen(const HistoryRow& row, int columns) const;
@@ -231,6 +259,7 @@ class TerminalSession final : public QObject {
     void resizeScreen();
     void resetMarks();
     void closeRunningCommand();
+    void abandonRunningCommand();
     void emitMarkChanges();
     [[nodiscard]] qint64 firstScreenLine() const { return firstLine_ + history_.size(); }
     [[nodiscard]] TerminalCommandLog::Position cursorLine() const;
@@ -287,6 +316,16 @@ class TerminalSession final : public QObject {
     // the move it reports next.
     int pushedRows_{0};
     QVector<bool> poppedRows_; // Whether each wraps
+
+    struct Replay final {
+        bool fromStart{false};
+        // The view's size. rows_ and columns_ are those of the output being read.
+        int rows{0};
+        int columns{0};
+        bool bell{false}; // One rang in it
+    };
+    std::optional<Replay> replay_; // From the first replayed piece until replayEnded
+    bool connected_{true};         // False between connectionLost and connectionRestored
 
     // While set, what libvterm would send is stored here instead.
     QByteArray* capturedOutput_{nullptr};

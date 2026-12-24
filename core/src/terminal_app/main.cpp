@@ -1,3 +1,4 @@
+#include "terminal_app/MacDesktopNotifier.h"
 #include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "terminal_app/TerminalApplication.h"
@@ -38,6 +39,7 @@ int main(int argc, char* argv[]) {
     faifo::Profile::setCurrent(faifo::Profile::ketPlus());
     faifocode::restoreTerminalAppearance();
     faifo::Style::install(app);
+    faifocode::DesktopNotifier::setShared(faifocode::MacDesktopNotifier::create(&app));
 
     std::unique_ptr<faifocode::SecureKeyboardEntry> secureEntry;
     if (auto system = faifocode::SecureEventInput::forThisSystem()) {

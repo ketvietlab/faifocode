@@ -155,6 +155,16 @@ Qt application shell
   process transport. `PtyProcess` keeps one public API and delegates to a
   `PtyBackend`: `PtyBackendPosix.cpp` (forkpty) or `PtyBackendWindows.cpp` (ConPTY, chosen by
   CMake per platform). The Windows shell is `SHELL` if set, else pwsh, powershell, then cmd.
+  A host may pass its own backend through `TerminalPanel`, `TerminalTab` or `TerminalSession`;
+  `PtyBackend.h` holds its contract (late start, lost connection, replay, detach). Pro uses
+  it for Linux machines: `DaemonPtyBackend` (`modules/remote/src/terminal`, target
+  `faifocode_remote_terminal`) speaks `pty/1` over the machine's `DaemonClient`, and
+  `MachineTerminals` (`apps/desktop/src/app`) gives it to the window and offers the shells
+  that outlived one. `TerminalSessionReplay.cpp` reads the output that a backend kept: the answers
+  the parser would type, the bell and `commandFinished` are held back, and old output is read in
+  the grid it was written for, within `PtyGridLimits`, without resizing the program. Output that was
+  only missed announces its commands and rings at most once, when all of it was read. `takesInput()`
+  tells whether the terminal runs, is connected and is not reading old output.
   `TerminalSession` also reports what the shell says about itself (OSC 133 and OSC 7;
   [ADR](decisions/2026-12-22-terminal-shell-integration.md)):
   - `currentDirectory()` and `currentDirectoryChanged`: the shell's directory, empty while it is on
@@ -163,11 +173,20 @@ Qt application shell
     rows, text, exit code and times. Rows change with scrolling; `id` does not. Rows are -1 when they
     are not kept and while the alternate screen shows. A command has its record, with its text, from
     the moment it starts: `commandsChanged` tells so, and `isRunning()` holds until `commandFinished`,
-    which also comes when the next prompt or the end of the shell is all that says it ended.
+    which also comes when the next prompt or the end of the shell is all that says it ended. When a
+    terminal of another machine is lost (`failed`), its command is closed without `commandFinished`.
+    `startedAt` may be unknown, and `finishedAtIsExact` is false when the end was only noticed later;
+    show a duration only when `hasDuration()`, which needs both.
   - `commandBlock(id)`: a command with the text of its output as it was printed, read when asked for.
     `outputIsComplete` is false when its start left the scrollback. `TerminalPanel::setCommandActions`
     and `TerminalView::setCommandActions` let a host add items to a command's menu; each gets that
-    block after the user chose it, and must treat it as untrusted text.
+    block after the user chose it, and must treat it as untrusted text. `command.directory` is what
+    the shell had reported when the command started; empty means it reported nothing, and it is never
+    guessed from where the shell was started.
+  - `TerminalView::selection()`: the selected text, with its command only when the whole selection is
+    inside that command's output. `setSelectionActions` on the panel or the view adds a host's items
+    for it to the context menu. FaifoCode Pro uses both for Send to Agent
+    ([Agent Workspace](agent-workspace.md#text-from-a-terminal)); Lite and FaifoTerm add nothing.
   - `lineAt()`, `rowOfLine()` and `linesMoved`: ids for lines, for anything that has to remember one.
     An id survives output and trimming; apply the `TerminalLineMap` of each `linesMoved` to it.
 
@@ -182,7 +201,13 @@ Qt application shell
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the
   records, and `ShellIntegration` starts zsh, bash and fish with the scripts in
-  `core/resources/shell-integration`.
+  `core/resources/shell-integration`. It is its own Qt Core target, `faifocode_shell_integration`
+  (`core/cmake/ShellIntegration.cmake`), which the Linux daemon links for the shells of `pty/1`.
+  For a session with a `machineName()`, the directory is a path on that machine: do not open or
+  read it here. `core/src/terminal/notice` turns finished commands and bells into badges and
+  notifications for FaifoTerm and for FaifoText on Linux
+  ([ADR](decisions/2026-12-23-terminal-command-notices.md)). A `TerminalPanel` has them only after
+  `enableCommandNotices()`, which Pro does not call, so a machine window has none either.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a

@@ -41,6 +41,8 @@ void addTerminalCommandActions(QMenu* menu, TerminalView& view, const TerminalCo
         rerun += QStringLiteral(" (Still Running)");
     else if (view.commandIsRunning())
         rerun += QStringLiteral(" (Pane Is Busy)");
+    else if (view.awaitsConnection())
+        rerun += QStringLiteral(" (Not Connected)");
     add(rerun, "terminalRerunCommand", [](TerminalView& v, const quint64 id) {
         v.rerunCommand(id);
     })->setEnabled(view.canRerunCommand(command));
@@ -51,6 +53,23 @@ void addTerminalCommandActions(QMenu* menu, TerminalView& view, const TerminalCo
     for (const TerminalCommandAction& action : actions)
         add(action.text, "terminalHostCommandAction",
             [action](TerminalView& v, const quint64 id) { v.runCommandAction(action, id); });
+}
+
+void addTerminalSelectionActions(QMenu* menu, TerminalView& view) {
+    const QList<TerminalSelectionAction>& actions = view.selectionActions();
+    if (actions.isEmpty())
+        return;
+    const bool enabled = view.selection().has_value();
+    for (const TerminalSelectionAction& action : actions) {
+        QAction* item = menu->addAction(action.text);
+        item->setObjectName(QStringLiteral("terminalHostSelectionAction"));
+        item->setEnabled(enabled);
+        QObject::connect(item, &QAction::triggered, menu,
+                         [target = QPointer<TerminalView>(&view), action] {
+                             if (target != nullptr)
+                                 target->runSelectionAction(action);
+                         });
+    }
 }
 
 void addTerminalCommandMenu(QMenu* menu, const std::function<TerminalView*()>& view) {

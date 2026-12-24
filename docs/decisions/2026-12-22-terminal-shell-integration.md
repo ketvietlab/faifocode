@@ -88,7 +88,9 @@ answers for the visible screen, so `VtermLineInfo.c` reads them for the primary 
 ### Re-run places text and never runs it
 
 Added with command blocks (#603). Re-run is chosen by the user, puts the command at the prompt and
-leaves Return to them. It is off while a command runs in that pane and when `commandIsExact` is false.
+leaves Return to them. It is off while a command runs in that pane, when `commandIsExact` is false,
+and while the terminal takes no input: not started, ended, or on another machine that is out of reach
+or whose old output is still being read.
 The text goes the way of a paste, without control characters. Several lines are sent only to a shell
 that takes them as one bracketed paste; for any other shell the user is asked and can only place them
 joined to one line, whatever their paste settings say. A program can leave bracketed paste on when it

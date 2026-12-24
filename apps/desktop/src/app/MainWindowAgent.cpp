@@ -17,6 +17,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexRateLimits.h"
 #include "agent/ProviderRuntimeStatus.h"
+#include "agent/TerminalAttachment.h"
 #include "app/ExecutionWorktreeDialog.h"
 #include "app/SettingsDialog.h"
 #include "editor/EditorWidget.h"
@@ -131,6 +132,9 @@ void MainWindow::ensureAgentWorkspace() {
         return;
     }
 
+    // Before any window has a draft of its own.
+    static const bool terminalTextSwept = (terminal_attachment::removeOrphans(), true);
+    Q_UNUSED(terminalTextSwept)
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
     markSeenWhenShown(agentWorkspace_);
     attachComposerSchedule();
@@ -491,11 +495,17 @@ void MainWindow::ensureAgentWorkspace() {
             &AgentWorkspaceView::setImageSendState);
     connect(agentManager_, &AgentSessionManager::imageSendAccepted, agentWorkspace_,
             &AgentWorkspaceView::acceptImageSend);
+    connect(agentManager_, &AgentSessionManager::submissionSettled, agentWorkspace_,
+            &AgentWorkspaceView::settleSubmission);
+    connect(agentManager_, &AgentSessionManager::conversationForgotten, agentWorkspace_,
+            &AgentWorkspaceView::dropConversationAttachments);
     connect(agentWorkspace_, &AgentWorkspaceView::imageSendCancelRequested, this,
             [this] { agentManager_->cancelImageSend(agentWorkspace_->activePath()); });
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
-        if (refuseOnMachine(tr("The terminal")))
+        if (machine_.isRemote()) {
+            setTerminalVisible(true);
             return;
+        }
         if (!agentManager_->worktreeExists(agentWorkspace_->activePath())) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to open a terminal."), 7000);

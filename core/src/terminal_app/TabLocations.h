@@ -34,6 +34,8 @@ class TabLocations final : public QObject {
     // Whether the user chose the titles of this tab's panes (TerminalTitleSettings::isChosen).
     // They then name the tab instead of its place in Git.
     void setTitleChosen(QWidget* page, bool chosen);
+    // What the badge on this tab means, for its accessible name. Empty: no badge.
+    void setNotice(QWidget* page, const QString& notice);
 
     [[nodiscard]] QString directory(const QWidget* page) const;
     [[nodiscard]] TabLabel label(const QWidget* page) const;
@@ -52,6 +54,7 @@ class TabLocations final : public QObject {
     struct Tab {
         const QWidget* pane{nullptr}; // Only a key into panes_: it may be gone already.
         bool titleChosen{false};
+        QString notice;
         TabLabel label;
     };
 
@@ -60,6 +63,7 @@ class TabLocations final : public QObject {
     void showLocation(quint64 key, const GitLocation& location);
     void updateTabOf(const QWidget* pane);
     void update(int index);
+    void updateAccessibleName(int index, const Tab& tab);
     [[nodiscard]] bool fits(const QString& text) const;
 
     QTabWidget* tabs_;

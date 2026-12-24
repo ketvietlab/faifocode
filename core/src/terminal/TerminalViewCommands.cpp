@@ -31,9 +31,11 @@ QString textToPlace(QString command) {
     return command;
 }
 
+// Empty when the command ended and nobody knows how long it took.
 QString labelText(const TerminalCommand& command) {
-    return command.isRunning() ? QStringLiteral("Running")
-                               : terminal_command::duration(command.milliseconds());
+    if (command.isRunning())
+        return QStringLiteral("Running");
+    return command.hasDuration() ? terminal_command::duration(command.milliseconds()) : QString();
 }
 
 } // namespace
@@ -95,7 +97,11 @@ void TerminalView::selectCommandOutput(const quint64 id) {
 }
 
 bool TerminalView::promptIsFree() const {
-    return session_.isRunning() && !session_.alternateScreen() && !session_.commandIsRunning();
+    return session_.takesInput() && !session_.alternateScreen() && !session_.commandIsRunning();
+}
+
+bool TerminalView::awaitsConnection() const {
+    return session_.isRunning() && !session_.takesInput();
 }
 
 bool TerminalView::commandIsRunning() const { return session_.commandIsRunning(); }
@@ -127,7 +133,8 @@ void TerminalView::askThenPlace(const QString& command, const bool runsLines) {
             if (view == nullptr)
                 return;
             view->pasteQuestion_.clear();
-            // A command may have started, or the shell ended, while the question was open.
+            // A command may have started, or the shell or its connection ended, while the question
+            // was open.
             if (choice == PasteChoice::Cancel || !view->promptIsFree())
                 return;
             if (choice == PasteChoice::PasteAsOneLine)
@@ -159,6 +166,33 @@ void TerminalView::runCommandAction(const TerminalCommandAction& action, const q
     if (const std::optional<TerminalCommandBlock> block = session_.commandBlock(id);
         block && action.run)
         action.run(*block);
+}
+
+void TerminalView::setSelectionActions(const QList<TerminalSelectionAction>& actions) {
+    selectionActions_ = actions;
+}
+
+void TerminalView::runSelectionAction(const TerminalSelectionAction& action) {
+    if (const std::optional<TerminalSelection> selected = selection(); selected && action.run)
+        action.run(*selected);
+}
+
+std::optional<TerminalSelection> TerminalView::selection() const {
+    TerminalSelection selected{selectedText(), std::nullopt};
+    if (selected.text.trimmed().isEmpty())
+        return std::nullopt;
+    const auto [first, last] = std::minmax(selectionAnchor_, selectionHead_, positionLess);
+    for (const TerminalCommand& command : session_.commandsInRows(first.row, last.row)) {
+        const bool startsInside = first.row >= command.outputRow;
+        // The next prompt can share the last row of output.
+        const bool endsInside =
+            last.row < command.outputEndRow - 1 ||
+            (last.row == command.outputEndRow - 1 &&
+             (command.outputEndColumn == 0 || last.column < command.outputEndColumn));
+        if (startsInside && endsInside)
+            selected.command = command;
+    }
+    return selected;
 }
 
 QColor TerminalView::commandColor(const TerminalCommand& command) const {
@@ -276,7 +310,7 @@ QString TerminalView::commandToolTip(const QPoint& position) const {
     // Rich text only to wrap; everything the program said is escaped.
     text = text.isEmpty() ? QString() : QStringLiteral("<p>%1</p>").arg(text.toHtmlEscaped());
     QString status = terminal_command::status(*command);
-    if (!command->isRunning())
+    if (command->hasDuration())
         status += QStringLiteral(" · ") + terminal_command::duration(command->milliseconds());
     text += QStringLiteral("<p>%1</p>").arg(status.toHtmlEscaped());
     if (!command->outputIsComplete)

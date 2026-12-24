@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 
 namespace faifocode {
 
@@ -21,6 +22,19 @@ struct TerminalCommandBlock final {
 struct TerminalCommandAction final {
     QString text;
     std::function<void(const TerminalCommandBlock&)> run;
+};
+
+// Text the user selected, read when it was asked for. Program output, as above.
+struct TerminalSelection final {
+    QString text;
+    // The command whose output holds the whole selection; unset when any of it is elsewhere.
+    std::optional<TerminalCommand> command;
+};
+
+// Something the host of a terminal can do with the selection, as an item of the context menu.
+struct TerminalSelectionAction final {
+    QString text;
+    std::function<void(const TerminalSelection&)> run;
 };
 
 namespace terminal_command {

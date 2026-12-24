@@ -455,9 +455,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   changes made on the machine without Refresh (`fs.watch/1`). Discard Changes
   (`git.discard/1`), choosing and creating worktrees (`git.worktrees/1`) and
   removing a repository from the machine's list work there too. Search, Replace
-  All and Quick Open run on the machine through its daemon (`search/1`). A Linux
-  daemon can run terminals (`pty/1`), but the window does not show them yet. The
-  window's terminal is a later phase.
+  All and Quick Open run on the machine through its daemon (`search/1`). Terminals
+  run there too (`pty/1`): a shell keeps running when the connection is lost or
+  the window closes, and the next window offers it. Closing its tab ends it. Shell
+  integration is loaded there for bash, zsh and fish. "Type in Terminal" in
+  Settings stays off, because its commands set up This Mac.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -1369,11 +1371,20 @@ row; the tooltip adds the exit code. The context menu, and Edit > Command in Fai
 command, copy or select its exact output, or place the command at the prompt again without running
 it. Each command is also a mark for the jumps above, whatever the setting for Return says. Without
 shell integration nothing is drawn. Text that Resume brings back is only text: its commands keep
-their marks but are no longer blocks. Items from a host, such as asking an agent, are #606.
+their marks but are no longer blocks. A host can add
+items for a command and for the selection. FaifoCode Pro adds **Send to Agent…** and **Send Selection
+to Agent…** to its embedded terminals (#606): the user picks a conversation, the text waits in its
+composer as an attachment, and nothing is sent until the user presses Send. Lite and FaifoTerm have
+neither.
 
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.
+
+FaifoTerm and, on Linux, FaifoText's terminal panel tell when a command of at least 10 s ends out of
+sight (#605): a badge on the tab, a mark on an unfocused pane and a system notification that leads
+back to it. The bell makes a badge. A setting chooses badge only or nothing, and the time. The CPU
+comparison with the #600 baseline is still to be done.
 
 FaifoTerm can be scripted with AppleScript on macOS (#616), and from Shortcuts through its Run
 AppleScript action: windows, tabs, panes, commands and window groups

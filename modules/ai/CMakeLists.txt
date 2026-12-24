@@ -98,6 +98,9 @@ add_library(faifocode_ai STATIC
     src/agent/AgentWorkspaceRenderCache.cpp
     src/agent/AgentWorkspaceSkills.cpp
     src/agent/AgentWorkspaceStreaming.cpp
+    src/agent/AgentWorkspaceTerminalText.cpp
+    src/agent/TerminalAttachment.cpp
+    src/agent/TerminalAttachment.h
     src/agent/AgentWorkspaceTranscriptOnly.cpp
     src/agent/AgentWorkspaceUsage.cpp
     src/agent/AgentWorkspaceBackgroundTasks.cpp
@@ -175,7 +178,7 @@ set_source_files_properties(
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
 foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentPlanningActions AgentEmptyState
-        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip)
+        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip TerminalAttachmentPreview)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"
     )
@@ -323,6 +326,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/ComposerSchedulePopover.qml
         src/agent/qml/AgentComposerAction.qml
         src/agent/qml/AgentAttachmentChip.qml
+        src/agent/qml/TerminalAttachmentPreview.qml
         src/agent/qml/AgentPermissionMenu.qml
         src/agent/qml/AgentSkillsMenu.qml
         src/agent/qml/UsageLimitsPopover.qml

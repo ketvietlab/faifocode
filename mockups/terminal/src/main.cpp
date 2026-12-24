@@ -32,6 +32,8 @@
 //   --resumed                       the demo tab as Resume opens it, above a new prompt
 //   --resume-notice=<reason>        why the windows did not come back: crashed or damaged
 //   --paste-question=<case>         ask before a paste: lines, control, long or command
+//   --attention                     badges for a failed command, a successful one and the bell
+//   --command-notifications         open Shell > Command Notifications
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
@@ -51,6 +53,7 @@
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/CommandNoticeForm.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -333,6 +336,13 @@ int main(int argc, char* argv[]) {
                                    QStringLiteral("text"));
     const QCommandLineOption linkMenu(QStringLiteral("link-menu"),
                                       QStringLiteral("Right-click the link of --links."));
+    const QCommandLineOption attention(
+        QStringLiteral("attention"),
+        QStringLiteral("Badge other tabs and panes for a failed and a successful command and the "
+                       "bell."));
+    const QCommandLineOption commandNotifications(
+        QStringLiteral("command-notifications"),
+        QStringLiteral("Open Shell > Command Notifications."));
     const QCommandLineOption narrow(QStringLiteral("narrow"),
                                     QStringLiteral("Shrink the window to its smallest size."));
     const QCommandLineOption saveGroup(QStringLiteral("save-group"),
@@ -356,12 +366,18 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption noTerminal(
         QStringLiteral("no-terminal"),
         QStringLiteral("Show the Inspector of a session without a terminal here."));
-    parser.addOptions({dark,     light,      zoom,          cwd,       demo,      find,
-                       marks,    commands,   secure,        appMenu,   panes,     zoomed,
-                       profile,  menu,       settings,      scroll,    inspector, signalName,
-                       tabTitle, noTerminal, pasteQuestion, saveGroup, groups,    lostFolder,
-                       narrow,   worktrees,  tab,           tooltip,   resumed,   resumeNotice,
-                       links,    linkMenu,   screenshot});
+    parser.addOptions({dark,       light,      zoom,
+                       cwd,        demo,       find,
+                       marks,      commands,   secure,
+                       appMenu,    panes,      zoomed,
+                       profile,    menu,       settings,
+                       scroll,     inspector,  signalName,
+                       tabTitle,   noTerminal, pasteQuestion,
+                       saveGroup,  groups,     lostFolder,
+                       narrow,     worktrees,  tab,
+                       tooltip,    resumed,    resumeNotice,
+                       screenshot, attention,  commandNotifications,
+                       links,      linkMenu});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -399,6 +415,10 @@ int main(int argc, char* argv[]) {
         qputenv("FAIFOTERM_MOCK_COMMANDS", parser.value(commands).toUtf8());
         window->addTab(first, extractDemoScript(QStringLiteral("commands")), parser.value(profile));
     } else if (parser.isSet(demo)) {
+        if (parser.isSet(attention)) {
+            window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("log")));
+            window->addTab(QDir::homePath(), extractDemoScript(QStringLiteral("server")));
+        }
         window->addTab(QDir::homePath());
         window->addTab(first,
                        extractDemoScript(parser.isSet(resumed) ? QStringLiteral("resumed")
@@ -481,6 +501,14 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(3000, window, [window, text, menu = parser.isSet(linkMenu)] {
             pointAtLink(window, text, menu);
         });
+    if (parser.isSet(attention))
+        QTimer::singleShot(3000, window, [window] {
+            window->activateWindow();
+            window->showSampleAttention();
+        });
+    if (parser.isSet(commandNotifications))
+        QTimer::singleShot(3000, window,
+                           [window] { faifocode::showCommandNoticeSettings(window); });
     if (const QString name = parser.value(saveGroup); !name.isEmpty())
         QTimer::singleShot(3000, window, [window, name] { askToSaveGroup(window, name); });
     if (const QString view = parser.value(groups); !view.isEmpty())

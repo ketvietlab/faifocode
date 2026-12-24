@@ -34,11 +34,12 @@ bool TerminalTitleSettings::isChosen() const {
 QString terminalDrawableText(const QString& text) {
     QString drawable;
     drawable.reserve(text.size());
-    for (const QChar character : text) {
-        if (character.isSpace() || character.category() == QChar::Other_Control)
+    for (const char32_t character : text.toUcs4()) {
+        const QChar::Category category = QChar::category(character);
+        if (QChar::isSpace(character) || category == QChar::Other_Control)
             drawable.append(QLatin1Char(' '));
-        else if (character.category() != QChar::Other_Format)
-            drawable.append(character);
+        else if (category != QChar::Other_Format)
+            drawable.append(QChar::fromUcs4(character));
     }
     return drawable;
 }
@@ -65,6 +66,8 @@ QString terminalTitle(const TerminalTitleSettings& settings, const TerminalTitle
     add(terminalTitleText(settings.customTitle));
     if (source.exitCode.has_value()) {
         add(QStringLiteral("Exited (%1)").arg(*source.exitCode));
+    } else if (source.ended) {
+        add(QStringLiteral("Ended"));
     } else {
         if (shown.isEmpty() && has(TerminalTitlePart::ProgramTitle)) {
             const QString program = terminalTitleText(source.programTitle);

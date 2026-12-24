@@ -18,11 +18,14 @@
 #include "terminal/TerminalMarkMenus.h"
 #include "terminal/TerminalTab.h"
 #include "terminal/TerminalView.h"
+#include "terminal/notice/CommandNoticeForm.h"
+#include "terminal/notice/TerminalAttention.h"
 
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -136,6 +139,26 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     });
 
     createMenus();
+    // The app's own badges; the mock only shows them, without system notifications.
+    const auto panes = [](const QWidget* page) {
+        return qobject_cast<const faifocode::TerminalPaneArea*>(page);
+    };
+    attention_ = new faifocode::TerminalAttention(
+        tabs_,
+        {[panes](const QWidget* page) { return panes(page)->panes(); },
+         [panes](const QWidget* page) { return panes(page)->focusedPane(); },
+         [](faifocode::TerminalTab*) {}},
+        this);
+    // Beside the button that brings the hidden panes back, which draws its icon in one colour.
+    auto* hidden = new faifocode::AttentionBadge(faifocode::AttentionBadge::Place::Tab,
+                                                 showAllPanes_->parentWidget());
+    hidden->setObjectName(QStringLiteral("hiddenPanesBadge"));
+    hidden->hide();
+    qobject_cast<QBoxLayout*>(showAllPanes_->parentWidget()->layout())->insertWidget(0, hidden);
+    connect(attention_, &faifocode::TerminalAttention::changed, this, [this, hidden] {
+        hidden->setAttention(attention_->behindZoomedPane());
+        hidden->setVisible(hidden->attention() != faifocode::Attention::None);
+    });
     QMenu* tabMenu = createTabMenu();
     tabs_->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tabs_->tabBar(), &QWidget::customContextMenuRequested, this,
@@ -281,6 +304,9 @@ void TerminalMockWindow::createMenus() {
                                : QStringLiteral("Show Inspector"));
     });
     inspector->setText(QStringLiteral("Show Inspector"));
+
+    add(shell, QStringLiteral("Command Notifications…"), {},
+        [this] { faifocode::showCommandNoticeSettings(this); });
 
     QMenu* view = menuBar()->addMenu(QStringLiteral("&View"));
     add(view, QStringLiteral("Split Right"), QKeySequence(QStringLiteral("Ctrl+D")),
@@ -435,6 +461,7 @@ faifocode::TerminalTab* TerminalMockWindow::createPane(const faifocode::Terminal
     pane->setProperty("profileId", profile.id);
     pane->applyColorScheme(profileScheme(profile));
     applyTypography(pane);
+    attention_->watch(pane);
     connect(pane, &faifocode::TerminalTab::titleChanged, this, &TerminalMockWindow::showTitles);
     connect(pane, &faifocode::TerminalTab::statusMessageRequested, this,
             &TerminalMockWindow::showStatus);
@@ -457,6 +484,10 @@ void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& 
         faifocode::TerminalPaneSpec{workingDirectory, profileId}, tabs_);
     connect(panes, &faifocode::TerminalPaneArea::focusedPaneChanged, this,
             &TerminalMockWindow::showTitles);
+    connect(panes, &faifocode::TerminalPaneArea::focusedPaneChanged, attention_,
+            &faifocode::TerminalAttention::refresh);
+    connect(panes, &faifocode::TerminalPaneArea::arrangementChanged, attention_,
+            &faifocode::TerminalAttention::refresh);
     connect(panes, &faifocode::TerminalPaneArea::arrangementChanged, this,
             &TerminalMockWindow::showTitles);
     tabs_->setCurrentIndex(tabs_->addTab(panes, panes->focusedPane()->title()));
@@ -470,6 +501,27 @@ void TerminalMockWindow::splitPane(const Qt::Orientation orientation, const QStr
     if (currentPanes() != nullptr && currentPanes()->split(orientation) == nullptr)
         showStatus(QStringLiteral("There is no room for another pane."));
     nextCommand_.clear();
+}
+
+void TerminalMockWindow::showSampleAttention() {
+    int sample = 0;
+    for (int index = 0; index < tabs_->count(); ++index) {
+        const auto* panes = qobject_cast<faifocode::TerminalPaneArea*>(tabs_->widget(index));
+        for (faifocode::TerminalTab* pane : panes->panes()) {
+            if (pane == currentTab())
+                continue;
+            const int kind = sample++ % 3;
+            if (kind == 2) {
+                emit pane->bellRequested();
+                continue;
+            }
+            faifocode::TerminalCommand command;
+            command.exitCode = kind == 0 ? 2 : 0;
+            command.finishedAt = QDateTime::currentDateTimeUtc();
+            command.startedAt = command.finishedAt.addSecs(-7200);
+            emit pane->commandFinished(command);
+        }
+    }
 }
 
 faifocode::TerminalPaneArea* TerminalMockWindow::currentPanes() const {

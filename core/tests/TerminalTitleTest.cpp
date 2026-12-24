@@ -99,6 +99,9 @@ class TerminalTitleTest final : public QObject {
         QCOMPARE(terminalDrawableText(QStringLiteral("/a  b\n\u202Ec")), QStringLiteral("/a  b c"));
         const QString emoji = QString::fromUtf8("😀");
         QCOMPARE(terminalTitleText(QStringLiteral("x") + emoji, 2), QStringLiteral("x"));
+        // Tag characters draw nothing and lie outside the first plane.
+        QCOMPARE(terminalTitleText(QStringLiteral("a\U000E0041\U000E007Fb") + emoji),
+                 QStringLiteral("ab") + emoji);
         QVERIFY(shown(TerminalTitlePart::Arguments,
                       QStringLiteral("run ") + QString(5000, QLatin1Char('y')))
                     .size() <= 80);
@@ -112,6 +115,12 @@ class TerminalTitleTest final : public QObject {
                                 .parts = TerminalTitlePart::ActiveProcess},
                                source),
                  QStringLiteral("API server — Exited (1)"));
+    }
+
+    void aShellThatEndedUnseenIsShownToo() {
+        TerminalTitleSource source = running(QStringLiteral("npm run dev"));
+        source.ended = true;
+        QCOMPARE(terminalTitle({}, source), QStringLiteral("Ended"));
     }
 };
 
