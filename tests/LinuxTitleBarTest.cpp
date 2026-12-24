@@ -1,3 +1,4 @@
+#include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 
 #include "app/MainWindow.h"
@@ -25,6 +26,7 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
@@ -178,6 +180,43 @@ class LinuxTitleBarTest final : public QObject {
         QTRY_VERIFY(frame->leftButtons()->isVisible());
         QTest::mouseClick(frame->leftButtons()->closeButton(), Qt::LeftButton);
         QTRY_VERIFY(!window.isVisible());
+    }
+
+    // Left-hand buttons too are as tall as the row they lead, below 100% as well.
+    void leftButtonsFollowTheZoom_data() {
+        QTest::addColumn<int>("zoom");
+        QTest::addColumn<int>("height");
+        QTest::newRow("90%") << 90 << 40;
+        QTest::newRow("100%") << 100 << 44;
+        QTest::newRow("125%") << 125 << 55;
+    }
+    void leftButtonsFollowTheZoom() {
+        QFETCH(int, zoom);
+        QFETCH(int, height);
+        ThemeManager theme(*qApp);
+        const auto reset = qScopeGuard([&theme] { theme.setInterfaceScale(14, 100); });
+        MainWindow window(theme);
+        window.openFolder(repository_.path());
+        window.resize(1200, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* frame = window.findChild<LinuxTitleBar*>();
+        QVERIFY(frame);
+        frame->setButtonLayout({{Kind::Close, Kind::Minimize, Kind::Maximize}, {}});
+        theme.setInterfaceScale(14, zoom);
+        QTRY_COMPARE(frame->leftButtons()->height(), height);
+        QTRY_COMPARE(window.findChild<ActivityBar*>()->titleBand()->height(), height);
+
+        // The sidebar hidden, they lead the page's own band, then the conversation's header.
+        auto* toggle = window.findChild<QAction*>(QStringLiteral("toggleSidebarAction"));
+        QVERIFY(toggle);
+        toggle->trigger();
+        QTRY_VERIFY(productBand(window)->isVisible());
+        QTRY_COMPARE(productBand(window)->height(), height);
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        QTRY_VERIFY(headerItem(window, "agentWorkspaceHeader"));
+        QTRY_COMPARE(headerItem(window, "agentWorkspaceHeader")->height(), qreal(height));
+        QCOMPARE(frame->leftButtons()->height(), height);
     }
 
     void borderShowsOnlyAroundANormalWindow() {

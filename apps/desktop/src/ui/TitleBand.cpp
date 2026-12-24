@@ -29,10 +29,10 @@ void TitleBand::setWindowButtonsRight(const qreal points) { buttonsRight = qMax<
 qreal TitleBand::windowButtonsRight() { return buttonsRight; }
 
 int TitleBand::bandHeight(const qreal zoom) {
-    // The window buttons are centred in a band kHeight points tall at every zoom, so the band
-    // never shrinks below them.
+    // The system's own window buttons are centred in a band kHeight points tall at every zoom, so
+    // the band never shrinks below them. The menu layout draws its buttons, which follow the zoom.
     const int scaled = qRound(faifo::Appearance::scale(kHeight, zoom));
-    return buttonsRight > 0 ? qMax(kHeight, scaled) : scaled;
+    return buttonsRight > 0 && !menuLayout ? qMax(kHeight, scaled) : scaled;
 }
 
 qreal TitleBand::toggleLeft(const qreal zoom, const qreal buttonsRight) {
