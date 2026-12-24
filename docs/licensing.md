@@ -208,16 +208,16 @@ same pinned Node.js, as `node.exe`, and copies its notices to
 | --- | --- | --- | --- | --- |
 | Node.js | v24.21.0 (sha256 pinned in `apps/browser/runtime/node-runtime.json`) | Unmodified executable, separate process | MIT plus the third-party licenses in Node's `LICENSE` | Ship Node's complete `LICENSE` |
 | playwright-core | 1.63.0 | JavaScript package | Apache-2.0 | Ship the license, `NOTICE` and `ThirdPartyNotices.txt` |
-| @modelcontextprotocol/server, core | 2.0.0 | JavaScript packages | MIT | Ship license texts |
+| @modelcontextprotocol/server, core | 2.3.1 | JavaScript packages | Apache-2.0 | Ship license texts |
 | pixelmatch | 7.2.0 | JavaScript package | ISC | Ship license text |
 | pngjs | 7.0.0 | JavaScript package | MIT | Ship license text |
-| Zod | 4.6.5 | JavaScript package | MIT | Ship license text |
+| Zod | 4.6.6 | JavaScript package | MIT | Ship license text |
 
 `apps/browser/scripts/package-runtime.mjs` copies every production package's
 license and notice files into `faifocode-browser/licenses/` and generates
 `faifocode-browser/THIRD_PARTY_NOTICES.md`, so a dependency update cannot silently
 drop a notice. The `playwright` package (test runner and CLI) and the MCP client
-SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
+SDK 2.3.1 (Apache-2.0) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
 
 ### FaifoTerm
