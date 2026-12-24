@@ -292,6 +292,7 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
     const QJsonObject heartbeatBody{
         {"machineId", machineId_},
         {"controlProtocolVersion", 2},
+        {"capabilities", cloud_control::daemonCapabilities()},
         {"localProtocolVersion", 0},
         {"daemonVersion", QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {"observedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
