@@ -750,6 +750,26 @@ class TerminalBackendTest final : public QObject {
         QCOMPARE(session.currentDirectory(), QString());
     }
 
+    void aCommandAndASelectionNameTheMachine() {
+        const QByteArray ran = "\x1b]133;A\x07$ \x1b]133;B\x07ls\r\n\x1b]133;C\x07one\r\n"
+                               "\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07";
+        const auto machines = [&ran](TerminalSession& session) {
+            TerminalView view(session);
+            session.feedOutput(ran);
+            const quint64 id = session.commands().constLast().id;
+            const auto block = session.commandBlock(id);
+            view.selectCommandOutput(id);
+            const auto selection = view.selection();
+            return block && selection ? QStringList{block->machine, selection->machine}
+                                      : QStringList();
+        };
+        Remote remote;
+        TerminalSession there(nullptr, std::move(remote.owned));
+        QCOMPARE(machines(there), (QStringList{"devbox", "devbox"}));
+        TerminalSession here;
+        QCOMPARE(machines(here), (QStringList{"", ""}));
+    }
+
     void closingATabStopsAndDestroyingItDetaches() {
         QList<std::shared_ptr<Log>> logs;
         auto panel = std::make_unique<TerminalPanel>(nullptr, [&logs] {
