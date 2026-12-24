@@ -15,12 +15,13 @@ The daemon keeps two copies of each approval question (`runtime/ApprovalQuestion
 
 - **Local.** The whole command, file change or tool input, its directory, and the environment
   variables it sets, with their values, or removes. It exists in the daemon's memory only, while the
-  question is pending. The local socket gets it, which serves this machine and SSH: in the live `approval.requested` event, in
-  `session.pending_approvals` and in `session.transcript_window`.
-- **Outgoing.** The journal, the relay, phones and event replay get this one. Values that may
-  be secret are left out, `command` is cut at 4096 characters, and `reason` names the environment
-  variables. `reason` also says when something is hidden or cut and where to read all of it. A worktree setup shows its commands as they were recorded, never the script around
-  them; when that record may be cut, `reason` says so and only the local copy shows the script.
+  question is pending. The local socket gets it, which serves this machine and SSH: in the live
+  `approval.requested` event, in `session.pending_approvals` and in `session.transcript_window`.
+- **Outgoing.** The journal, the relay, phones and event replay get this one. Values that may be
+  secret are left out, `command` is cut at 4096 characters, and `reason` names the environment
+  variables. `reason` also says when something is hidden or cut and where to read all of it. A
+  worktree setup shows its commands as they were recorded, never the script around them; when that
+  record may be cut, `reason` says so and only the local copy shows the script.
 
 An agent's own connection reads neither: `session.pending_approvals` is not one of its operations,
 and it receives no conversation events.
