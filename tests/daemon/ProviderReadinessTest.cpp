@@ -62,6 +62,20 @@ class ProviderReadinessTest final : public QObject {
                  QStringLiteral("npm install -g @openai/codex"));
     }
 
+    // Only Claude's key lives in FaifoCode, and only a macOS engine can store it.
+    void claudeSaysWhenTheEngineCannotStoreAnApiKey() {
+        ProviderReadiness readiness;
+        const QJsonObject claude =
+            readiness.compose(runtime("claude", compat::SupportStatus::Bundled), {}, 100);
+#if defined(Q_OS_MACOS)
+        QVERIFY(!claude.contains(QStringLiteral("api_key_storage")));
+#else
+        QCOMPARE(claude.value(QStringLiteral("api_key_storage")), QJsonValue(false));
+#endif
+        QVERIFY(!readiness.compose(runtime("codex", compat::SupportStatus::Supported), {}, 100)
+                     .contains(QStringLiteral("api_key_storage")));
+    }
+
     void probesAnswerWhenNothingWasReported() {
         ProviderReadiness readiness;
         const auto supported = runtime("codex", compat::SupportStatus::Supported);

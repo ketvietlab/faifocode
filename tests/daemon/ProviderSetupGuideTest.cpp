@@ -116,6 +116,42 @@ class ProviderSetupGuideTest final : public QObject {
         }
     }
 
+    // An engine that cannot store a key says so; no Claude guide may then lead to the key settings.
+    void aHostThatCannotStoreKeysIsNeverOfferedOne() {
+        const auto text = [](const QVariantMap& guide) {
+            QString shown = guide.value("reason").toString() + guide.value("secondary").toString() +
+                            guide.value("primary").toString();
+            for (const QVariant& step : guide.value("steps").toList())
+                shown += step.toMap().value("text").toString();
+            return shown;
+        };
+        for (const auto* state : {"signed_out", "expired", "key_rejected"}) {
+            const QJsonObject readiness{{"state", state}, {"login_command", "claude"}};
+            QJsonObject cannotStore = readiness;
+            cannotStore.insert("api_key_storage", false);
+            const QVariantMap without =
+                provider_setup::guide(provider("claude", cannotStore, "bundled"));
+            QVERIFY2(!text(without).contains("Settings"), qPrintable(text(without)));
+            QVERIFY(without.value("primaryAction").toString() != "settings/providers");
+            QVERIFY(without.value("secondaryAction").toString() != "settings/providers");
+            // An engine that says nothing stores keys, as every macOS engine does.
+            const QVariantMap with =
+                provider_setup::guide(provider("claude", readiness, "bundled"));
+            QVERIFY2(text(with).contains("Settings"), qPrintable(text(with)));
+        }
+        // The subscription sign-in stays.
+        const QVariantMap signedOut = provider_setup::guide(
+            provider("claude",
+                     {{"state", "signed_out"},
+                      {"install_command", "irm https://claude.ai/install.ps1 | iex"},
+                      {"login_command", "claude"},
+                      {"api_key_storage", false}},
+                     "bundled"));
+        QCOMPARE(commands(signedOut),
+                 (QStringList{"irm https://claude.ai/install.ps1 | iex", "claude"}));
+        QVERIFY(!signedOut.value("reason").toString().contains("API key"));
+    }
+
     // `since` is when FaifoCode first saw the failure, so the row says so, with the date.
     void anExpiredSignInSaysWhenItWasReported() {
         const qint64 since = QDateTime(QDate(2026, 11, 7), QTime(9, 12)).toSecsSinceEpoch();

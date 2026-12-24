@@ -170,6 +170,8 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         readiness.value(QStringLiteral("update_command"))
             .toString(provider.value(QStringLiteral("update_command")).toString());
     const QString shownModel = model.isEmpty() ? tr("this model") : model;
+    // Absent from an engine that stores Claude API keys, and from an older one.
+    const bool storesApiKey = readiness.value(QStringLiteral("api_key_storage")).toBool(true);
 
     QVariantMap value{{QStringLiteral("id"), setupId},
                       {QStringLiteral("provider"), id},
@@ -295,15 +297,24 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         // keeps sending: holding the message would leave nothing to find the sign-in.
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("badge"), tr("Not signed in"));
-        value.insert(QStringLiteral("reason"),
-                     tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                        "Claude subscription, signed in through Claude Code, or your own "
-                        "Anthropic API key."));
-        steps << step(tr("Subscription: install Claude Code if you don't have it."), install)
-              << step(tr("Start it, type /login and finish in the browser."), login)
-              << step(tr("API key instead: add it in Settings › Providers › Claude API access."));
-        value.insert(QStringLiteral("secondary"), tr("Add an API key"));
-        value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
+        value.insert(
+            QStringLiteral("reason"),
+            storesApiKey
+                ? tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
+                     "Claude subscription, signed in through Claude Code, or your own "
+                     "Anthropic API key.")
+                : tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
+                     "Claude subscription, signed in through Claude Code."));
+        steps << step(storesApiKey ? tr("Subscription: install Claude Code if you don't have it.")
+                                   : tr("Install Claude Code if you don't have it."),
+                      install)
+              << step(tr("Start it, type /login and finish in the browser."), login);
+        if (storesApiKey) {
+            steps << step(tr("API key instead: add it in Settings › Providers › Claude API "
+                             "access."));
+            value.insert(QStringLiteral("secondary"), tr("Add an API key"));
+            value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
+        }
         value.insert(QStringLiteral("ready"), tr("Claude is signed in"));
         value.insert(QStringLiteral("rows"),
                      rows(provider, {row(tr("Signed in"), tr("No credential found"))}, false));
@@ -348,7 +359,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
               << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
         value.insert(QStringLiteral("primary"), tr("Retry"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
-        if (id == QStringLiteral("claude")) {
+        if (id == QStringLiteral("claude") && storesApiKey) {
             value.insert(QStringLiteral("secondary"), tr("Use an API key"));
             value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
         }
@@ -395,22 +406,42 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("title"), tr("Anthropic rejected your API key"));
         value.insert(QStringLiteral("badge"), tr("Key rejected"));
-        value.insert(QStringLiteral("reason"),
-                     tr("FaifoCode is set to use your Anthropic API key, and Anthropic refused it. "
-                        "The key may have been revoked, or its organization disabled."));
-        value.insert(QStringLiteral("summary"),
-                     tr("Anthropic refuses the saved API key, so Claude turns fail. The key may "
-                        "have been revoked, or its organization disabled."));
         value.insert(QStringLiteral("error"), message);
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
-        steps << step(tr("Create a new key in Anthropic Console › API keys."))
-              << step(tr("Paste it in Settings › Providers › Claude API access and save."))
-              << step(tr("Retry, or set Authentication back to your Claude subscription."), {},
-                      true);
-        value.insert(QStringLiteral("primary"), tr("Open Settings"));
-        value.insert(QStringLiteral("primaryAction"), QStringLiteral("settings/providers"));
-        value.insert(QStringLiteral("secondary"), tr("Retry"));
-        value.insert(QStringLiteral("secondaryAction"), QStringLiteral("retry"));
+        const QString newKey = tr("Create a new key in Anthropic Console › API keys.");
+        if (storesApiKey) {
+            value.insert(
+                QStringLiteral("reason"),
+                tr("FaifoCode is set to use your Anthropic API key, and Anthropic refused it. "
+                   "The key may have been revoked, or its organization disabled."));
+            value.insert(
+                QStringLiteral("summary"),
+                tr("Anthropic refuses the saved API key, so Claude turns fail. The key may "
+                   "have been revoked, or its organization disabled."));
+            steps << step(newKey)
+                  << step(tr("Paste it in Settings › Providers › Claude API access and save."))
+                  << step(tr("Retry, or set Authentication back to your Claude subscription."), {},
+                          true);
+            value.insert(QStringLiteral("primary"), tr("Open Settings"));
+            value.insert(QStringLiteral("primaryAction"), QStringLiteral("settings/providers"));
+            value.insert(QStringLiteral("secondary"), tr("Retry"));
+            value.insert(QStringLiteral("secondaryAction"), QStringLiteral("retry"));
+        } else {
+            // The key comes from the engine host's own Claude configuration.
+            value.insert(QStringLiteral("reason"),
+                         tr("Claude on %1 uses an Anthropic API key, and Anthropic refused it. "
+                            "The key may have been revoked, or its organization disabled.")
+                             .arg(thisComputer(remoteHost)));
+            value.insert(QStringLiteral("summary"),
+                         tr("Anthropic refuses the API key, so Claude turns fail."));
+            steps << step(newKey)
+                  << step(tr("Replace the key where Claude on %1 reads it, such as the "
+                             "ANTHROPIC_API_KEY environment variable, then restart FaifoEngine.")
+                              .arg(thisComputer(remoteHost)))
+                  << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
+            value.insert(QStringLiteral("primary"), tr("Retry"));
+            value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
+        }
         value.insert(QStringLiteral("rows"),
                      rows(provider, {row(tr("Signed in"), tr("API key · rejected"))}, false));
     } else if (setupId == QStringLiteral("limit")) {

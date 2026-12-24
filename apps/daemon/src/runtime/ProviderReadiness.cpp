@@ -1,6 +1,7 @@
 #include "runtime/ProviderReadiness.h"
 
 #include "providers/AntigravityAdapter.h"
+#include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
 
 #include <QDateTime>
@@ -212,6 +213,8 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("install_command", QStringLiteral("curl -fsSL https://claude.ai/install.sh | bash"));
 #endif
         insert("login_command", QStringLiteral("claude"));
+        if (!ClaudeCredentials::keychainStoresKeys())
+            json.insert(QStringLiteral("api_key_storage"), false);
     }
     return json;
 }

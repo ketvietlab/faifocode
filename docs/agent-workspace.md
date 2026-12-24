@@ -1594,7 +1594,8 @@ Changes apply to new queries. If Claude still owns background tasks, finish or s
 those tasks before starting a turn with the changed configuration. Removing a key
 returns new queries to existing runtime authentication; it does not stop active work.
 An old daemon shows an update-required message instead of forwarding credentials to
-another provider. Non-macOS hosts retain inherited runtime authentication.
+another provider. Non-macOS hosts retain inherited runtime authentication, and their
+sign-in guide does not offer to add a key.
 
 The optional query budget and latest-query cost are estimates, not a hard account
 spend cap or bill. Consult Anthropic Console for actual usage. See
