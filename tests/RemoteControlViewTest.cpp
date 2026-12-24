@@ -550,7 +550,7 @@ void RemoteControlViewTest::thisComputerIsNamedForItsSystem() {
     QVERIFY(steps);
     QCOMPARE(steps->text(), QStringLiteral("1.  Scan this code.\n"
                                            "2.  Keep FaifoCode open on your phone.\n"
-                                           "3.  Approve this device on your %1.")
+                                           "3.  This %1 connects it by itself.")
                                 .arg(thisComputerNoun));
 #if !defined(Q_OS_MACOS)
     // Nothing on the page, its pairing dialog or its introduction calls this computer a Mac.
@@ -1045,6 +1045,13 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     // A scan connects the phone: no code to compare and nothing to approve.
     QCOMPARE(pairTitle->text(), QStringLiteral("Your phone scanned the code."));
     captureWindow(view, QStringLiteral("pairing-connecting"));
+    const QJsonObject claimed{
+        {QStringLiteral("status"), QStringLiteral("claimed")},
+        {QStringLiteral("claimedDevice"),
+         QJsonObject{{QStringLiteral("displayName"), QStringLiteral("Pixel 9")}}}};
+    view.showPairing(claimed, {}, QStringLiteral("pairing_claim_mismatch"));
+    captureWindow(view, QStringLiteral("pairing-refused"));
+    view.showPairing(claimed);
     QVERIFY(!qr->isVisible());
     QVERIFY(!pairAction->isVisible());
     QTRY_COMPARE(pairTitle->text(), QStringLiteral("Your phone is ready"));
