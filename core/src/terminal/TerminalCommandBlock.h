@@ -15,6 +15,9 @@ struct TerminalCommandBlock final {
     TerminalCommand command;
     // The rows of output without the last line break. See TerminalCommand::outputIsComplete.
     QString output;
+    // TerminalSession::machineName(): the other machine this ran on, empty for this one. A name the
+    // user gave, so it goes through displayText() too.
+    QString machine{};
 };
 
 // Something the host of a terminal can do with a command, as an item of the command's menu. `run`
@@ -29,6 +32,8 @@ struct TerminalSelection final {
     QString text;
     // The command whose output holds the whole selection; unset when any of it is elsewhere.
     std::optional<TerminalCommand> command;
+    // As in TerminalCommandBlock.
+    QString machine{};
 };
 
 // Something the host of a terminal can do with the selection, as an item of the context menu.

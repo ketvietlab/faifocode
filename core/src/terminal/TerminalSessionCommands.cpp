@@ -50,7 +50,7 @@ std::optional<TerminalCommandBlock> TerminalSession::commandBlock(const quint64 
     const std::optional<TerminalCommand> found = command(id);
     if (!found)
         return std::nullopt;
-    TerminalCommandBlock block{*found, {}};
+    TerminalCommandBlock block{*found, {}, machineName()};
     if (found->outputEndRow > found->outputRow)
         block.output =
             printedText(found->outputRow, 0, found->outputEndRow - 1, found->outputEndColumn - 1);
