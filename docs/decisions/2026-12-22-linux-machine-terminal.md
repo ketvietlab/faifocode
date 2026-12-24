@@ -33,6 +33,11 @@ connected. The operations are named `pty.*` and advertised as the hello feature 
 daemons only. A window on a daemon without it keeps the terminal disabled with "Update FaifoEngine
 on this machine."
 
+The first daemons with `pty/1` ended a session for any client, also while another one was attached.
+Daemons that check it (section 3) advertise `pty.close_checked/1` as well, and the window needs
+both: without the check, a tab closed during an outage could end a shell that another window has
+taken since.
+
 Terminals on This Mac do not change: the app owns them, with no daemon in between.
 
 **This is not `terminal.watch/1`.** The phone design
@@ -84,6 +89,11 @@ They are never broadcast.
 
 - A client that returns after a lost connection names its previous attachment and replaces it, even
   if the daemon has not noticed the loss yet.
+- If the answer to an attach is lost with the connection, the client does not know that attachment.
+  So it also sends a `client_id` of its own and counts its attempts. The daemon knows it again by
+  the id and a higher attempt; an attempt held up on a dead connection cannot replace a later one.
+- `pty.close` names the client's attachment too. It is refused while another client is attached, so
+  a tab closed without a connection cannot end a shell that another window has taken since.
 - Any other client gets `attached_elsewhere`, unless the user chose to take over. The previous
   client is then told with `pty.detached` and the reason `taken_over`. When a session is closed
   under an attached client, the reason is `closed`.
@@ -156,7 +166,9 @@ again.
 
 **Replies are muted for old output.** Output can contain queries, such as the cursor position, that
 a parser answers by typing into the shell. The attach reply gives `live_offset`, and the client
-discards its parser's replies for bytes before it.
+discards its parser's replies for bytes before it. The window also offers no Re-run from the attach
+reply until that output has been read, however late its first bytes come: the prompt it shows until
+then is an old one.
 
 ### 7. The shell and its environment
 
@@ -175,17 +187,14 @@ discards its parser's replies for bytes before it.
   scrollback limit belong to the window and apply to a host's terminal too. A profile's command and
   environment additions are not sent with `pty.open`: they were written for This Mac.
 - **Shell integration ([#602](https://github.com/ketvietlab/faifocode/issues/602)).** The app loads
-  its scripts from its own disk, which the host cannot read. The daemon will carry the same files
-  and load them on the host without editing the user's files. `pty.open` replies with
-  `shell_integration`, what was loaded. The marks are ordinary output, so the protocol does not
-  change. This is built after #602 merges; until then the reply is always `none`. It needs from
-  #602:
-  - The scripts as separate files, `core/resources/shell-integration/{bash,fish,zsh}`.
-  - `shellStartFor()` and the scripts in a small target of their own, as `faifocode_product_data`
-    is, so that the daemon does not link the terminal.
-  - `ZDOTDIR` as an argument of that function. Read from the process environment, it would be the
+  its scripts from its own disk, which the host cannot read. The daemon carries the same files
+  and loads them on the host without editing the user's files. `pty.open` asks for them with
+  `shell_integration`, which follows the app's setting, and the reply's `shell_integration` is what
+  was loaded: `bash`, `zsh`, `fish` or `none`. The marks are ordinary output.
+  - `shellStartFor()` and the scripts are a small target of their own, `faifocode_shell_integration`,
+    so that the daemon does not link the terminal.
+  - `ZDOTDIR` is an argument of that function. Read from the process environment, it would be the
     daemon's and not the user's.
-  - A field in `ShellStart` that says whether scripts are loaded, for the reply.
 
 ### 8. Lifetime and limits
 
@@ -255,7 +264,9 @@ This is for the desktop change, agreed with the terminal's owners first. Nothing
 4. **Replay.** For `reset: true`, a way to reset the parser and set its grid. Up to `live_offset`,
    the parser's replies, the bell and `commandFinished` are muted. When only missed bytes arrive,
    replies are muted, but `commandFinished` is still emitted: the command did finish while the
-   window was away. Setting the parser's grid for old output must not resize the PTY.
+   window was away. Missed bells ring once, at the end. Setting the parser's grid for old output
+   must not resize the PTY, and the grid is held to the limits of `pty.resize`. When a command in
+   old output started or ended is not known, so it has no duration.
 5. **Consumed output.** No new interface. `outputReceived` is a direct connection on one thread, so
    the parser has taken the bytes when `emit` returns, and the remote backend acknowledges them
    then. This becomes a documented contract of `PtyBackend` with a test.
@@ -263,7 +274,9 @@ This is for the desktop change, agreed with the terminal's owners first. Nothing
    calls `stop()` unless a backend overrides it. Closing a tab calls `stop()`. The destructor calls
    `detach()`, so closing the window or quitting leaves the host's shells running, and the next
    window offers the sessions from `pty.list`.
-7. **Host paths and links.** The session has a flag that says it runs on another machine. With it,
+7. **Host paths and links.** The session has a flag that says it runs on another machine
+   (`machineName()`). `currentDirectory()` is then a path on that machine, and it is empty when the
+   shell names a host, because that can be a further one. With the flag,
    paths and `file://` links do not open on This Mac. An `http` or `https` link still opens when
    the user clicks it, except to `localhost` or a loopback address, which would mean This Mac.
 

@@ -19,6 +19,9 @@ class RepositoryRouter final : public QObject {
     void registerWindow(const QString& path, QWidget* window);
     void registerWindowLater(const QString& path, QWidget* window);
     void activate(const QString& path);
+    // Opens exactly `path`, which no window shows. A checkout goes to its repository's window, as
+    // activate() does; a folder inside one opens as itself in a window of its own.
+    void openFolder(const QString& path);
     void openFile(const QString& filePath);
     void openFileDiff(const QString& filePath);
     static QStringList recentRepositories();

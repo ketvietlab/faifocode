@@ -3,7 +3,9 @@
 #include "terminal/PtyProcess.h"
 #include "terminal/TerminalCommandBlock.h"
 #include "terminal/TerminalCommandLog.h"
+#include "terminal/TerminalHyperlinks.h"
 #include "terminal/TerminalLineMap.h"
+#include "terminal/TerminalLinkFinder.h"
 #include "terminal/TerminalMarks.h"
 #include "terminal/TerminalOsc.h"
 #include "terminal/TerminalText.h"
@@ -13,6 +15,7 @@
 #include <QString>
 #include <QVector>
 
+#include <memory>
 #include <optional>
 
 #include <vterm.h>
@@ -21,17 +24,44 @@ class QTimer;
 
 namespace faifocode {
 
+// A line as it was printed, joined from the rows it wraps over, with the cell of each UTF-16 unit.
+struct TerminalWrappedLine final {
+    QString text;
+    QVector<int> rows;
+    QVector<int> columns;
+    QVector<qsizetype> rowStarts; // Where each row begins in the text.
+
+    // The unit shown at a cell; -1 when there is none.
+    [[nodiscard]] qsizetype indexAt(int row, int column) const;
+};
+
+// Text that a program linked with OSC 8.
+struct TerminalHyperlink final {
+    QString target;
+    bool printedHere{true}; // Not while the shell was on another computer.
+    QVector<TerminalCellRange> cells;
+};
+
 // Widgets-independent terminal state. It owns the PTY and the VT parser while
 // widgets remain responsible only for presentation and user interaction.
 class TerminalSession final : public QObject {
     Q_OBJECT
 
   public:
-    explicit TerminalSession(QObject* parent = nullptr);
+    // Without a backend, a shell of this computer.
+    explicit TerminalSession(QObject* parent = nullptr, std::unique_ptr<PtyBackend> backend = {});
     ~TerminalSession() override;
 
     [[nodiscard]] bool isRunning() const noexcept;
+    [[nodiscard]] bool isOpening() const noexcept;
+    // Whether what is typed now reaches a program that has shown all of its output: the terminal
+    // runs, is connected and is not reading old output. The same as isRunning() for a terminal of
+    // this computer.
+    [[nodiscard]] bool takesInput() const noexcept;
     [[nodiscard]] QString shellPath() const;
+    // The other machine the shell runs on; empty for this computer. While it is set, no path or
+    // process the terminal names may be used here (PtyBackend::machineName).
+    [[nodiscard]] QString machineName() const;
     // The device the shell runs on, such as /dev/ttys012; empty when no shell runs.
     [[nodiscard]] QString terminalDevice() const;
     [[nodiscard]] int rows() const noexcept;
@@ -40,6 +70,9 @@ class TerminalSession final : public QObject {
     [[nodiscard]] int contentLineCount() const noexcept;
     [[nodiscard]] bool alternateScreen() const noexcept;
     [[nodiscard]] bool synchronizedOutput() const noexcept;
+    // Output was read that contentChanged has not announced yet, so the grid and the cursor are
+    // ahead of what a view shows.
+    [[nodiscard]] bool hasUnannouncedOutput() const noexcept { return contentChangePending_; }
     [[nodiscard]] bool mouseTrackingEnabled() const noexcept;
     [[nodiscard]] VTermPos cursorPosition() const noexcept;
     [[nodiscard]] bool cursorVisible() const noexcept;
@@ -51,6 +84,8 @@ class TerminalSession final : public QObject {
     bool start(const QString& workingDirectory);
     bool restart();
     void stop();
+    // The widget goes away; see PtyBackend::detach.
+    void detach();
     void resizeTerminal(int rows, int columns);
     void reset();
     void clearScrollback();
@@ -89,6 +124,10 @@ class TerminalSession final : public QObject {
                                       int lastColumn) const;
     // Whether the row continues the wrapped line above it.
     [[nodiscard]] bool rowContinues(int absoluteRow) const;
+
+    [[nodiscard]] TerminalWrappedLine wrappedLineAt(int absoluteRow) const;
+    // The target is program output: open one only through TerminalLinkPolicy.
+    [[nodiscard]] std::optional<TerminalHyperlink> hyperlinkAt(int absoluteRow, int column) const;
 
     // What the shell's marks (OSC 133 and OSC 7) say; see docs/architecture.md. They are program
     // output: show them, but never run, open or send something only because of them.
@@ -154,6 +193,11 @@ class TerminalSession final : public QObject {
     void statusMessageRequested(const QString& message);
     void started();
     void exited(int exitCode);
+    // Only from a backend of another machine; see PtyBackend.
+    void opening();
+    void failed(const QString& message);
+    void connectionLost();
+    void connectionRestored();
     // These four come after a whole piece of output was read, so slots may use the session.
     void currentDirectoryChanged(const QString& directory);
     void commandsChanged();
@@ -185,12 +229,24 @@ class TerminalSession final : public QObject {
     void trimHistory();
     void trackSynchronizedOutput(const QByteArray& bytes);
     void emitContentChangedWhenReady();
+    // reset() without telling that the content changed.
+    void clearTerminal();
+
+    // TerminalSessionReplay.cpp
+    void readReplay(const QByteArray& bytes, const faifocode::PtyReplay& piece);
+    void endReplay();
+    void startOver();
+    void setParserGrid(int rows, int columns);
+    // Whether the output is one that was read before, perhaps by another window: its bells have
+    // rung, its commands were announced, and when they ran is not known.
+    [[nodiscard]] bool readsFromStart() const { return replay_ && replay_->fromStart; }
 
     // TerminalSessionHistory.cpp
     [[nodiscard]] bool fitsScreen(const HistoryRow& row, int columns) const;
     [[nodiscard]] bool primaryRowContinues(int absoluteRow) const;
-    [[nodiscard]] QString printedRow(int absoluteRow, int firstColumn, int lastColumn,
-                                     bool wraps) const;
+    // `columns` gets the column of each character.
+    [[nodiscard]] QString printedRow(int absoluteRow, int firstColumn, int lastColumn, bool wraps,
+                                     QVector<int>* columns = nullptr) const;
 
     // TerminalSessionCommands.cpp
     [[nodiscard]] TerminalCommandLog::Position outputEnd() const;
@@ -206,12 +262,24 @@ class TerminalSession final : public QObject {
     void resizeScreen();
     void resetMarks();
     void closeRunningCommand();
+    void abandonRunningCommand();
     void emitMarkChanges();
     [[nodiscard]] qint64 firstScreenLine() const { return firstLine_ + history_.size(); }
     [[nodiscard]] TerminalCommandLog::Position cursorLine() const;
     [[nodiscard]] TerminalLineMap::Screen primaryScreen() const;
     [[nodiscard]] QString typedCommand(TerminalCommandLog::Position end) const;
     [[nodiscard]] TerminalCommand describe(const TerminalCommandLog::Record& record) const;
+
+    // TerminalSessionLinks.cpp
+    void readHyperlink(const QByteArray& text, bool truncated);
+    void endHyperlink();
+    [[nodiscard]] TerminalHyperlinkLog& shownHyperlinks();
+    [[nodiscard]] int rowOfHyperlinkLine(qint64 line) const;
+    [[nodiscard]] QVector<TerminalCellRange>
+    cellsBetween(const TerminalHyperlinkLog::Position& first,
+                 const TerminalHyperlinkLog::Position& last) const;
+    [[nodiscard]] QString textBetween(const TerminalHyperlinkLog::Position& first,
+                                      const TerminalHyperlinkLog::Position& last) const;
 
     PtyProcess process_;
     VTerm* terminal_{nullptr};
@@ -236,6 +304,8 @@ class TerminalSession final : public QObject {
     qint64 firstLine_{0}; // Id of row 0
     TerminalOscReader osc_;
     TerminalCommandLog commands_;
+    TerminalHyperlinkLog hyperlinks_;
+    TerminalHyperlinkLog alternateHyperlinks_;
     quint64 lastMarkedCommand_{0};
     bool pasteModeLeftOn_{false}; // Bracketed paste was on when the last command ended.
     std::optional<QString> reportedDirectory_;
@@ -249,6 +319,16 @@ class TerminalSession final : public QObject {
     // the move it reports next.
     int pushedRows_{0};
     QVector<bool> poppedRows_; // Whether each wraps
+
+    struct Replay final {
+        bool fromStart{false};
+        // The view's size. rows_ and columns_ are those of the output being read.
+        int rows{0};
+        int columns{0};
+        bool bell{false}; // One rang in it
+    };
+    std::optional<Replay> replay_; // From the first replayed piece until replayEnded
+    bool connected_{true};         // False between connectionLost and connectionRestored
 
     // While set, what libvterm would send is stored here instead.
     QByteArray* capturedOutput_{nullptr};

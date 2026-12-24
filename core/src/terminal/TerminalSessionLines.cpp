@@ -57,6 +57,7 @@ bool TerminalSession::removeLinesBeforeCursor(const qint64 line) {
 
 void TerminalSession::noteMovedLines(const TerminalLineMap& map) {
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
     movedLines_.append(map);
 }
 

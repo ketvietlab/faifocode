@@ -66,6 +66,7 @@ class SshDaemonIntegrationTest : public QObject {
         daemon.start(FAIFOCODE_TEST_DAEMON, {"--socket", fixture.path("daemon.sock"), "--state",
                                              QDir(data).filePath("daemon/journal.sqlite3"),
                                              "--token-file", tokenFile, "--codex", codex});
+        fixture.own(daemon);
         QVERIFY(daemon.waitForStarted(5000));
         const auto stop = qScopeGuard([&daemon] {
             daemon.terminate();

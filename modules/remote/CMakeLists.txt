@@ -44,6 +44,19 @@ target_include_directories(faifocode_remote PUBLIC
 )
 faifocode_enable_warnings(faifocode_remote)
 
+# The terminals of a Linux machine, as a backend of the shared terminal. Apart from
+# faifocode_remote, which the daemon links without the terminal, and only with the desktop: a
+# headless build has no terminal.
+if(FAIFOCODE_BUILD_DESKTOP)
+    add_library(faifocode_remote_terminal STATIC
+        src/terminal/DaemonPtyBackend.cpp
+        src/terminal/DaemonPtyBackend.h
+    )
+    target_link_libraries(faifocode_remote_terminal PUBLIC
+        faifocode_remote FaifoCodeCM::terminal_core)
+    faifocode_enable_warnings(faifocode_remote_terminal)
+endif()
+
 # T-56: a team's language, and the team texts in each translated language. Shared by the
 # daemon, which writes a team's Updates and decisions, and the desktop team page.
 add_library(faifocode_team_language STATIC
@@ -77,7 +90,8 @@ qt_add_resources(faifocode_team_language faifocode_team_translations
 # Control v2 primitives with keys passed in (canonical data, base64url, key fingerprints,
 # Ed25519): QtCore and OpenSSL only, no credential storage, network or IPC.
 add_library(faifocode_control_crypto_primitives STATIC
-    src/cloud/CryptoPrimitives.cpp src/cloud/CryptoPrimitives.h)
+    src/cloud/CryptoPrimitives.cpp src/cloud/CryptoPrimitives.h
+    src/cloud/OpenSslProvider.cpp src/cloud/OpenSslProvider.h)
 target_link_libraries(faifocode_control_crypto_primitives PUBLIC Qt6::Core OpenSSL::Crypto)
 target_include_directories(faifocode_control_crypto_primitives PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")

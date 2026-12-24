@@ -5,8 +5,10 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QProcess>
+#include <QRegularExpression>
 
 #include <algorithm>
+#include <functional>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -15,25 +17,23 @@
 namespace faifocode::git {
 namespace {
 
+bool isIn(const QString& place, const QString& folder) {
+    return place == folder || place.startsWith(folder + QLatin1Char('/'));
+}
+
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
-void addProcess(FolderProcesses& found, const QString& name, const QByteArray& pid) {
+QString processNamed(const QString& name, const QByteArray& pid) {
     QString shown;
     for (const QChar character : name.left(64))
         shown += character.isPrint() ? character : QLatin1Char('?');
-    found.named.append(
-        QStringLiteral("%1 (PID %2)")
-            .arg(shown.isEmpty() ? QStringLiteral("unknown") : shown, QString::fromLatin1(pid)));
+    return QStringLiteral("%1 (PID %2)")
+        .arg(shown.isEmpty() ? QStringLiteral("unknown") : shown, QString::fromLatin1(pid));
 }
 
-bool isIn(const QString& place, const QString& folder, const FolderUse use) {
-    if (place == folder || place.startsWith(folder + QLatin1Char('/')))
-        return true;
-    // The system names open files by their real path. Resolving each of them would touch every
-    // disk and network share the account uses.
-    if (use == FolderUse::Any)
-        return false;
-    const QString canonical = QFileInfo(place).canonicalFilePath();
-    return canonical == folder || canonical.startsWith(folder + QLatin1Char('/'));
+// A folder that is gone keeps the name the system gives it.
+QString resolved(const QString& folder) {
+    const QString canonical = QFileInfo(folder).canonicalFilePath();
+    return canonical.isEmpty() ? folder : canonical;
 }
 
 // Whether the arguments name the folder or something in it. Only compared, never told.
@@ -56,28 +56,49 @@ bool namesFolder(const QByteArray& arguments, const QByteArray& folder) {
 #endif
 
 #if defined(Q_OS_LINUX)
-FolderProcesses readProcesses(const QString& path, const FolderUse use) {
-    FolderProcesses found;
+QString commandName(const QString& directory) {
+    QFile name(directory + QStringLiteral("comm"));
+    return name.open(QIODevice::ReadOnly) ? QString::fromUtf8(name.readAll()).trimmed() : QString{};
+}
+
+// The process directories, or nothing when /proc cannot be read.
+QStringList processIds() {
     const QDir proc(QStringLiteral("/proc"));
     if (!QFileInfo::exists(proc.filePath(QStringLiteral("self/cwd"))))
-        return {.named = {}, .checked = false};
+        return {};
+    return proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)
+        .filter(QRegularExpression(QStringLiteral("^[0-9]")));
+}
+
+ProcessFolders readFolders() {
+    ProcessFolders found;
+    const QStringList ids = processIds();
+    for (const auto& id : ids) {
+        const QString directory = QStringLiteral("/proc/%1/").arg(id);
+        if (const QString cwd = QFileInfo(directory + QStringLiteral("cwd")).symLinkTarget();
+            !cwd.isEmpty())
+            found.processes.append(
+                {resolved(cwd), processNamed(commandName(directory), id.toLatin1())});
+    }
+    found.readable = !ids.isEmpty();
+    return found;
+}
+
+// The system names open files by their real path, so none of them is resolved: that would touch
+// every disk and network share the account uses.
+FolderProcesses readUsers(const QString& path) {
+    FolderProcesses found;
     const auto uses = [&](const QString& directory) {
         const auto target = [&](const QString& link) {
             return QFileInfo(directory + link).symLinkTarget();
         };
-        if (const QString cwd = target(QStringLiteral("cwd"));
-            !cwd.isEmpty() && isIn(cwd, path, use))
-            return true;
-        if (use == FolderUse::WorkingDirectory)
-            return false;
-        if (const QString exe = target(QStringLiteral("exe"));
-            !exe.isEmpty() && isIn(exe, path, use))
+        if (isIn(target(QStringLiteral("cwd")), path) || isIn(target(QStringLiteral("exe")), path))
             return true;
         for (const QString& file :
              QDir(directory + QStringLiteral("fd"))
                  .entryList(QDir::Files | QDir::Dirs | QDir::System | QDir::NoDotAndDotDot))
             if (const QString open = target(QStringLiteral("fd/") + file);
-                open.startsWith(QLatin1Char('/')) && isIn(open, path, use))
+                open.startsWith(QLatin1Char('/')) && isIn(open, path))
                 return true;
         const QByteArray folder = QFile::encodeName(path);
         QFile maps(directory + QStringLiteral("maps"));
@@ -86,92 +107,124 @@ FolderProcesses readProcesses(const QString& path, const FolderUse use) {
         QFile arguments(directory + QStringLiteral("cmdline"));
         return arguments.open(QIODevice::ReadOnly) && namesFolder(arguments.readAll(), folder);
     };
-    for (const auto& process : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const QString directory = QStringLiteral("/proc/%1/").arg(process);
-        if (!process.front().isDigit() || !uses(directory))
-            continue;
-        QFile name(directory + QStringLiteral("comm"));
-        addProcess(found,
-                   name.open(QIODevice::ReadOnly) ? QString::fromUtf8(name.readAll()).trimmed()
-                                                  : QString{},
-                   process.toLatin1());
-    }
+    const QStringList ids = processIds();
+    for (const auto& id : ids)
+        if (const QString directory = QStringLiteral("/proc/%1/").arg(id); uses(directory))
+            found.named.append(processNamed(commandName(directory), id.toLatin1()));
+    found.checked = !ids.isEmpty();
     return found;
 }
 #elif defined(Q_OS_MACOS)
-FolderProcesses readProcesses(const QString& path, const FolderUse use) {
-    FolderProcesses found;
-    const QString account = QString::number(::geteuid());
-    QStringList arguments{QStringLiteral("-nPw"), QStringLiteral("+c"), QStringLiteral("0"),
-                          QStringLiteral("-a"),   QStringLiteral("-u"), account};
-    if (use == FolderUse::WorkingDirectory)
-        arguments << QStringLiteral("-d") << QStringLiteral("cwd");
-    arguments << QStringLiteral("-F0pcn");
+// Runs lsof over the account's processes and gives each place it names, with who is there.
+bool eachPlace(const QStringList& only, const int timeoutMs,
+               const std::function<void(const QByteArray& pid, const QString& name,
+                                        const QByteArray& place)>& give) {
     QProcess process;
-    process.start(QStringLiteral("/usr/sbin/lsof"), arguments);
-    if (!process.waitForFinished(use == FolderUse::Any ? 30000 : 10000) ||
-        process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+    process.start(QStringLiteral("/usr/sbin/lsof"),
+                  QStringList{QStringLiteral("-nPw"), QStringLiteral("+c"), QStringLiteral("0"),
+                              QStringLiteral("-a"), QStringLiteral("-u"),
+                              QString::number(::geteuid())} +
+                      only + QStringList{QStringLiteral("-F0pcn")});
+    if (!process.waitForFinished(timeoutMs) || process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0) {
         process.kill();
         process.waitForFinished(1000);
-        return {.named = {}, .checked = false};
+        return false;
     }
     QByteArray pid;
+    QString name;
+    for (QByteArray field : process.readAllStandardOutput().split('\0')) {
+        if (field.startsWith('\n')) // Ends the set of fields before it.
+            field.remove(0, 1);
+        if (field.startsWith('p')) {
+            pid = field.mid(1);
+            name.clear();
+        } else if (field.startsWith('c')) {
+            name = QString::fromUtf8(field.mid(1));
+        } else if (field.startsWith("n/")) {
+            give(pid, name, field.mid(1));
+        }
+    }
+    return true;
+}
+
+ProcessFolders readFolders() {
+    ProcessFolders found;
+    // Many processes stand in one folder: each is resolved once.
+    QHash<QByteArray, QString> known;
+    found.readable =
+        eachPlace({QStringLiteral("-d"), QStringLiteral("cwd")}, 10000,
+                  [&](const QByteArray& pid, const QString& name, const QByteArray& place) {
+                      auto it = known.find(place);
+                      if (it == known.end())
+                          it = known.insert(place, resolved(QFile::decodeName(place)));
+                      found.processes.append({it.value(), processNamed(name, pid)});
+                  });
+    return found;
+}
+
+// The system names open files by their real path, so none of them is resolved: that would touch
+// every disk and network share the account uses.
+FolderProcesses readUsers(const QString& path) {
     QHash<QByteArray, QString> names;
     QList<QByteArray> users;
     const auto add = [&](const QByteArray& user) {
         if (!users.contains(user))
             users.append(user);
     };
-    // One file is open in many processes: each path is resolved once.
-    QHash<QByteArray, bool> known;
-    for (QByteArray field : process.readAllStandardOutput().split('\0')) {
-        if (field.startsWith('\n')) // Ends the set of fields before it.
-            field.remove(0, 1);
-        if (field.startsWith('p')) {
-            pid = field.mid(1);
-        } else if (field.startsWith('c')) {
-            names.insert(pid, QString::fromUtf8(field.mid(1)));
-        } else if (field.startsWith("n/")) {
-            const QByteArray place = field.mid(1);
-            auto it = known.find(place);
-            if (it == known.end())
-                it = known.insert(place, isIn(QFile::decodeName(place), path, use));
-            if (it.value())
-                add(pid);
-        }
+    if (!eachPlace({}, 30000,
+                   [&](const QByteArray& pid, const QString& name, const QByteArray& place) {
+                       names.insert(pid, name);
+                       if (isIn(QFile::decodeName(place), path))
+                           add(pid);
+                   }))
+        return {.named = {}, .checked = false};
+    QProcess listing;
+    listing.start(QStringLiteral("/bin/ps"), {QStringLiteral("-axww"), QStringLiteral("-o"),
+                                              QStringLiteral("pid=,uid=,args=")});
+    if (!listing.waitForFinished(10000) || listing.exitStatus() != QProcess::NormalExit ||
+        listing.exitCode() != 0) {
+        listing.kill();
+        listing.waitForFinished(1000);
+        return {.named = {}, .checked = false};
     }
-    if (use == FolderUse::Any) {
-        QProcess listing;
-        listing.start(QStringLiteral("/bin/ps"), {QStringLiteral("-axww"), QStringLiteral("-o"),
-                                                  QStringLiteral("pid=,uid=,args=")});
-        if (!listing.waitForFinished(10000) || listing.exitStatus() != QProcess::NormalExit ||
-            listing.exitCode() != 0) {
-            listing.kill();
-            listing.waitForFinished(1000);
-            return {.named = {}, .checked = false};
-        }
-        const QByteArray folder = QFile::encodeName(path);
-        for (const QByteArray& line : listing.readAllStandardOutput().split('\n')) {
-            const QList<QByteArray> fields = line.simplified().split(' ');
-            if (fields.size() >= 3 && fields.at(1) == account.toLatin1() &&
-                namesFolder(line, folder))
-                add(fields.at(0));
-        }
+    const QByteArray account = QByteArray::number(::geteuid());
+    const QByteArray folder = QFile::encodeName(path);
+    for (const QByteArray& line : listing.readAllStandardOutput().split('\n')) {
+        const QList<QByteArray> fields = line.simplified().split(' ');
+        if (fields.size() >= 3 && fields.at(1) == account && namesFolder(line, folder))
+            add(fields.at(0));
     }
+    FolderProcesses found;
     for (const QByteArray& user : std::as_const(users))
-        addProcess(found, names.value(user), user);
+        found.named.append(processNamed(names.value(user), user));
     return found;
 }
 #endif
 
 } // namespace
 
-FolderProcesses processesUsing(const QString& path, const FolderUse use) {
+ProcessFolders processFolders() {
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
-    return readProcesses(path, use);
+    return readFolders();
+#else
+    return {.readable = true, .processes = {}};
+#endif
+}
+
+FolderProcesses processesIn(const QString& path, const ProcessFolders& processes) {
+    FolderProcesses found{.named = {}, .checked = processes.readable};
+    for (const auto& process : processes.processes)
+        if (isIn(process.folder, path))
+            found.named.append(process.named);
+    return found;
+}
+
+FolderProcesses processesUsing(const QString& path) {
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    return readUsers(path);
 #else
     Q_UNUSED(path);
-    Q_UNUSED(use);
     return {};
 #endif
 }

@@ -112,7 +112,7 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY2(result.value("ok").toBool(), qPrintable(QJsonDocument(result).toJson()));
         QVERIFY(result.value("applied").toBool());
         QVERIFY(!ticked);
-        // The command commits one bounded batch; the rest is unreachable purge work.
+        // The command deletes no history; all of it is unreachable purge work.
         QVERIFY2(elapsed < 500, qPrintable(QString::number(elapsed)));
         QVERIFY(journal.hasPendingHistoryPurge());
         QCOMPARE(journal.sessions().size(), 1);
@@ -636,7 +636,7 @@ class ProviderDeletionTest final : public QObject {
                         "payload,sent_at,turn_sequence) SELECT 'deleted',1,i,'assistant.delta',"
                         "'{}',datetime('now'),1 FROM n"),
                  qPrintable(q.lastError().text()));
-        // An ignored purge marker would hide history that the batch left behind.
+        // An ignored purge marker would hide history that nothing deletes any more.
         QVERIFY(q.exec("CREATE TRIGGER fail_purge BEFORE INSERT ON session_history_purge "
                        "BEGIN SELECT RAISE(IGNORE); END"));
         QString error;
@@ -648,6 +648,11 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY2(journal->deleteSession("deleted", 1, "delete-op", 1, &error), qPrintable(error));
         QCOMPARE(journal->sessions().size(), 1);
         QVERIFY(journal->hasPendingHistoryPurge());
+        // However long the conversation is, the command itself deletes none of its history.
+        QVERIFY(q.exec("SELECT count(*) FROM events WHERE session_id='deleted'"));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 5000);
+        q.finish();
         // The tombstone keeps the generation from being restored onto leftover rows,
         // and retention keeps that tombstone until the purge finishes.
         stored.id = "deleted";
@@ -691,6 +696,15 @@ class ProviderDeletionTest final : public QObject {
         QVERIFY(reopened.isOpen());
         QVERIFY(reopened.sessionTombstone("deleted", 1).sessionId.isEmpty());
     }
+    void aConversationWithoutHistoryLeavesNoPurgeWork() {
+        QTemporaryDir dir;
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        QVERIFY(journal.isOpen());
+        QVERIFY(journal.upsertSession({"empty", dir.path(), "codex", {}, {}, "ready"}));
+        QString error;
+        QVERIFY2(journal.deleteSession("empty", 1, "delete-op", 1, &error), qPrintable(error));
+        QVERIFY(!journal.hasPendingHistoryPurge());
+    }
     void ignoredPurgeMarkerDeleteFails() {
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");
@@ -720,7 +734,7 @@ class ProviderDeletionTest final : public QObject {
         QTest::newRow("commit") << "commit";
         QTest::newRow("ignored-tombstone") << "session_tombstones";
         QTest::newRow("ignored-work") << "session_deletion_work";
-        QTest::newRow("ignored-history") << "events";
+        QTest::newRow("ignored-history-marker") << "session_history_purge";
     }
     void failedSessionDeletionRollsBackAndCanRetry() {
         QFETCH(QString, fault);
@@ -754,9 +768,6 @@ class ProviderDeletionTest final : public QObject {
                            "DEFERRABLE INITIALLY DEFERRED)"));
             QVERIFY(q.exec("CREATE TRIGGER fail_delete AFTER DELETE ON sessions "
                            "BEGIN INSERT INTO deletion_child VALUES(1); END"));
-        } else if (fault == "events") {
-            QVERIFY(q.exec("CREATE TRIGGER fail_delete BEFORE DELETE ON events "
-                           "BEGIN SELECT RAISE(IGNORE); END"));
         } else {
             QVERIFY(q.exec(QString("CREATE TRIGGER fail_delete BEFORE INSERT ON %1 "
                                    "BEGIN SELECT RAISE(IGNORE); END")
@@ -780,6 +791,8 @@ class ProviderDeletionTest final : public QObject {
                  qPrintable(error));
         QCOMPARE(journal.sessions().size(), 1);
         QCOMPARE(journal.sessions().first().id, QString("unrelated"));
+        QCOMPARE(journal.purgeDeletedSessionHistory(), LocalJournal::HistoryPurge::Progress);
+        QVERIFY(!journal.hasPendingHistoryPurge());
         QVERIFY(journal.eventsAfter("deleted", 1, 0).isEmpty());
         QCOMPARE(journal.sessionTombstone("deleted", 1).operationId, QString("delete-op"));
         QCOMPARE(journal.deletionWork().size(), 1);

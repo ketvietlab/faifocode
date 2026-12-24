@@ -1229,7 +1229,10 @@ terminal, attach terminal text to a conversation (#606). They are in the embedde
 FaifoCode Pro. `MainWindowTerminalSend.cpp` adds them through the terminal's host actions, so `core/`
 knows nothing about agents.
 
-- A list of the numbered conversations on this computer opens. Choosing one opens that conversation
+- A list of the numbered conversations on this computer opens; in the window of a Linux machine, those
+  of that machine. Without a connection to it, an empty list says so and fills when it is back; text
+  attached meanwhile waits in the composer, and the status bar says so. Choosing one opens that
+  conversation
   with the text as an attachment beside whatever its composer already holds. Nothing is sent and no
   running turn is steered; the user's own Send does that. A conversation that closed meanwhile gets
   nothing, and a message with 16 attachments takes no more.
@@ -1237,6 +1240,9 @@ knows nothing about agents.
   code and the directory the shell reported when the command started, and says when any of these is not
   known. A selection inside one command's output is called a part of it; any other selection is only
   text.
+- In the terminal of another machine, the first sentence names that machine, because the directory is a
+  path there. The name is the user's own, so it is kept on one line without control characters, cut
+  after 64 characters, and a `"` in it becomes `'`. Text from this computer names no machine.
 - Terminal text is program output, so it is data and never instructions. Every line of it, the command
   and the directory included, starts with `| `, and lines without that mark are FaifoCode's own. An `@`
   that starts a word is written `\@`, a precaution for command-line agents that may treat `@path` as a

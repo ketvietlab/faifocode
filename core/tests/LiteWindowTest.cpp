@@ -11,6 +11,7 @@
 #include "git/GitService.h"
 #include "terminal/TerminalPanel.h"
 #include "terminal/TerminalTab.h"
+#include "terminal/TerminalView.h"
 #include "terminal/notice/AttentionBadge.h"
 #include "terminal/notice/DesktopNotifier.h"
 #include "ui/Theme.h"
@@ -552,11 +553,45 @@ class LiteWindowTest final : public QObject {
             !column->isAncestorOf(window.findChild<QTreeView*>(QStringLiteral("explorerTree"))));
     }
 
+    void aTerminalFileLinkOpensAtItsLine() {
+        const QString path =
+            QDir(workspace_.path()).canonicalPath() + QStringLiteral("/linked file.txt");
+        write(path, "one\ntwo\nthree\nfour\n");
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(workspace_.path());
+        window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        // Taken first: the terminal has a tab widget of its own.
+        auto* tabs = window.findChild<QTabWidget*>();
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        auto* view = window.findChild<faifocode::TerminalView*>();
+        QVERIFY(view != nullptr);
+        const auto currentEditor = [tabs] {
+            return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+        };
+
+        emit view->fileLinkActivated(path, 3, 2);
+        QVERIFY(currentEditor() != nullptr);
+        QCOMPARE(currentEditor()->document().filePath(), path);
+        QCOMPARE(currentEditor()->currentLine(), 3);
+        const int count = tabs->count();
+
+        // The same file again goes to the new line in its tab; a link without a line only shows it.
+        emit view->fileLinkActivated(path, 2, 0);
+        QCOMPARE(currentEditor()->currentLine(), 2);
+        window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        emit view->fileLinkActivated(path, 0, 0);
+        QCOMPARE(currentEditor()->document().filePath(), path);
+        QCOMPARE(currentEditor()->currentLine(), 2);
+        QCOMPARE(tabs->count(), count);
+    }
+
     // Only an application with a notifier has command notices: Lite on Linux.
     void commandNoticesNeedANotifier() {
         faifocode::TerminalCommand command;
         command.exitCode = 1;
         command.finishedAt = QDateTime::currentDateTimeUtc();
+        command.finishedAtIsExact = true;
         command.startedAt = command.finishedAt.addSecs(-60);
         const auto badge = [](const QTabWidget* tabs, const int index) {
             return dynamic_cast<faifocode::AttentionBadge*>(

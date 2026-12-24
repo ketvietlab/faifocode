@@ -1,5 +1,6 @@
 #include "storage/LocalJournal.h"
 
+#include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -29,6 +30,10 @@ constexpr HistoryTable historyTables[] = {
     {"replay_projection_state", 1},
     {"work_reports", 1},
 };
+// A pass deletes in slices and commits once this time is spent, so the event loop never waits
+// for a full batch of large rows. Every pass still deletes at least one slice.
+constexpr int sliceRows = 64;
+constexpr qint64 passBudgetMs = 20;
 
 bool isBusy(const QSqlError& error) {
     bool ok = false;
@@ -40,51 +45,81 @@ bool isBusy(const QSqlError& error) {
 bool LocalJournal::purgeHistoryBatch(const QString& sessionId, const qint64 generation,
                                      bool* remaining, QSqlError* error) {
     *remaining = false;
+    QElapsedTimer pass;
+    pass.start();
     for (const auto& table : historyTables) {
-        QSqlQuery query(database_);
-        // The primary key of every history table starts with (session_id, generation).
-        query.prepare(QString("DELETE FROM %1 WHERE rowid IN (SELECT rowid FROM %1 WHERE "
-                              "session_id=? AND generation=? LIMIT %2)")
-                          .arg(QString::fromLatin1(table.name))
-                          .arg(table.rows));
-        query.addBindValue(sessionId);
-        query.addBindValue(generation);
-        if (!query.exec()) {
-            *error = query.lastError();
-            return false;
+        for (int left = table.rows; left > 0;) {
+            const int slice = qMin(left, sliceRows);
+            QSqlQuery query(database_);
+            // The primary key of every history table starts with (session_id, generation).
+            query.prepare(QString("DELETE FROM %1 WHERE rowid IN (SELECT rowid FROM %1 WHERE "
+                                  "session_id=? AND generation=? LIMIT %2)")
+                              .arg(QString::fromLatin1(table.name))
+                              .arg(slice));
+            query.addBindValue(sessionId);
+            query.addBindValue(generation);
+            if (!query.exec()) {
+                *error = query.lastError();
+                return false;
+            }
+            const int deleted = query.numRowsAffected();
+            query.finish();
+            bool more = false;
+            if (!historyRemains(QString::fromLatin1(table.name), sessionId, generation, &more,
+                                error))
+                return false;
+            if (!more)
+                break;
+            // A statement that removes nothing while rows remain (for example an ignoring
+            // trigger) would otherwise retry forever without progress.
+            if (deleted < 1) {
+                *error = QSqlError(QString(),
+                                   QStringLiteral("Session history cleanup made no progress."),
+                                   QSqlError::StatementError);
+                return false;
+            }
+            left -= slice;
+            if (pass.elapsed() >= passBudgetMs) {
+                *remaining = true;
+                return true;
+            }
+            if (left <= 0)
+                *remaining = true;
         }
-        const int deleted = query.numRowsAffected();
-        query.finish();
-        query.prepare(QString("SELECT 1 FROM %1 WHERE session_id=? AND generation=? LIMIT 1")
-                          .arg(table.name));
-        query.addBindValue(sessionId);
-        query.addBindValue(generation);
-        if (!query.exec() || query.lastError().isValid()) {
-            *error = query.lastError();
-            return false;
-        }
-        if (!query.next())
-            continue;
-        // A statement that removes nothing while rows remain (for example an ignoring
-        // trigger) would otherwise retry forever without progress.
-        if (deleted < 1) {
-            *error =
-                QSqlError(QString(), QStringLiteral("Session history cleanup made no progress."),
-                          QSqlError::StatementError);
-            return false;
-        }
-        *remaining = true;
     }
     return true;
+}
+
+bool LocalJournal::historyRemains(const QString& table, const QString& sessionId,
+                                  const qint64 generation, bool* remains, QSqlError* error) {
+    QSqlQuery query(database_);
+    query.prepare(
+        QString("SELECT 1 FROM %1 WHERE session_id=? AND generation=? LIMIT 1").arg(table));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    if (!query.exec()) {
+        *error = query.lastError();
+        return false;
+    }
+    *remains = query.next();
+    if (!query.lastError().isValid())
+        return true;
+    *error = query.lastError();
+    return false;
 }
 
 bool LocalJournal::startHistoryPurge(const QString& sessionId, const qint64 generation,
                                      QString* error) {
     bool remaining = false;
-    if (QSqlError failure; !purgeHistoryBatch(sessionId, generation, &remaining, &failure)) {
-        if (error != nullptr)
-            *error = failure.text();
-        return false;
+    for (const auto& table : historyTables) {
+        if (QSqlError failure; !historyRemains(QString::fromLatin1(table.name), sessionId,
+                                               generation, &remaining, &failure)) {
+            if (error != nullptr)
+                *error = failure.text();
+            return false;
+        }
+        if (remaining)
+            break;
     }
     if (!remaining)
         return true;

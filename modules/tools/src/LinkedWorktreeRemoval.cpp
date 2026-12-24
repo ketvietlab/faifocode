@@ -19,13 +19,7 @@
 namespace faifocode::git {
 namespace {
 
-QString processBlocker(const QString& path) {
-    auto found = processesUsing(path, FolderUse::WorkingDirectory);
-    if (!found.named.isEmpty()) {
-        // The helpers of a process that has just ended follow it within milliseconds.
-        QThread::msleep(300);
-        found = processesUsing(path, FolderUse::WorkingDirectory);
-    }
+QString processBlocker(const FolderProcesses& found) {
     if (!found.checked)
         return QStringLiteral("The processes using this worktree could not be checked.");
     if (found.named.isEmpty())
@@ -319,14 +313,14 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
 }
 
 QString linkedWorktreeProcesses(const QString& worktree) {
-    const auto found =
-        processesUsing(QFileInfo(worktree).canonicalFilePath(), FolderUse::WorkingDirectory);
+    const auto found = processesIn(QFileInfo(worktree).canonicalFilePath(), processFolders());
     return found.named.isEmpty() ? QString{} : namedProcesses(found);
 }
 
-QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
+QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored,
+                              const ProcessFolders& processes) {
     const auto refusal = worktreeRefusal(path, ignored, {});
-    return refusal.isEmpty() ? processBlocker(path) : refusal;
+    return refusal.isEmpty() ? processBlocker(processesIn(path, processes)) : refusal;
 }
 
 QString reconcileMissingLinkedWorktree(const QString& repository, const QString& worktree,
@@ -477,7 +471,13 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     }
     if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
         return QStringLiteral("The worktree changed since it was selected.");
-    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
+    auto standing = processesIn(path, processFolders());
+    if (!standing.named.isEmpty()) {
+        // The helpers of a process that has just ended follow it within milliseconds.
+        QThread::msleep(300);
+        standing = processesIn(path, processFolders());
+    }
+    if (const auto blocker = processBlocker(standing); !blocker.isEmpty())
         return blocker;
     if (!originFiles.unchanged())
         return QStringLiteral("The verified repository origin changed during cleanup.");

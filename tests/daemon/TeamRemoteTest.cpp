@@ -520,6 +520,24 @@ class TeamRemoteTest final : public QObject {
         row = remote::directoryEntry(team, ids);
         QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("repo:origin"));
         QCOMPARE(row.value("repository_id").toString(), QStringLiteral("repo:execution"));
+        // The origin's folder is gone and the team's repository is there: phones group it there.
+        QTemporaryDir directory;
+        const QString moved = directory.filePath("moved");
+        QVERIFY(QDir().mkpath(moved));
+        team.insert("repository", moved);
+        row = remote::directoryEntry(team, ids);
+        QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("repo:moved"));
+        const remote::Ids resolved{.repository = ids.repository,
+                                   .worktree = ids.worktree,
+                                   .sidebarRepository = [](const QString& path) {
+                                       return "shown:" + QFileInfo(path).fileName();
+                                   }};
+        row = remote::directoryEntry(team, resolved);
+        QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("shown:moved"));
+        QVERIFY(QDir().mkpath(directory.filePath("origin")));
+        team.insert("sidebar_repository", directory.filePath("origin"));
+        row = remote::directoryEntry(team, resolved);
+        QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("shown:origin"));
     }
 
     void theReadModelHasTheContractsShape() {

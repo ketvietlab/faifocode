@@ -401,16 +401,24 @@ void MainWindow::deleteTeam(const QString& teamId) {
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     auto* dialog = teamDeleteConfirmation(this, *team, members);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
+        const QString key = TeamCommands::key(teamId, QStringLiteral("delete"));
+        if (teams_->commands()->isPending(key))
+            return;
         const bool withConversations = deletesTeamConversations(dialog);
         const bool withWorktrees = removesTeamWorktrees(dialog);
         QJsonObject payload{{QStringLiteral("team_id"), teamId}};
         if (withWorktrees)
             payload.insert(QStringLiteral("remove_worktrees"), true);
+        const auto deleted =
+            withConversations ? members.conversations : decltype(members.conversations){};
+        setTeamRemovalHidden({teamId}, deleted, true);
         teams_->commands()->send(
-            TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
-            payload,
-            [this, withConversations, withWorktrees, members](const QJsonObject& result,
-                                                              const QString& error) {
+            key, {}, QStringLiteral("team.delete"), payload,
+            [this, window = QPointer<MainWindow>(this), teamId, withWorktrees,
+             deleted](const QJsonObject& result, const QString& error) {
+                if (!window)
+                    return;
+                setTeamRemovalHidden({teamId}, deleted, false);
                 // T-10: the worktrees were removed or kept before the team was deleted, so
                 // they are reported also when the deletion failed.
                 if (withWorktrees) {
@@ -427,9 +435,9 @@ void MainWindow::deleteTeam(const QString& teamId) {
                 }
                 // After the team is gone, so a deleted leader or reviewer does not pause it
                 // first. Each deletion reports its own failure (a turn started meanwhile).
-                if (!withConversations || agentManager_ == nullptr)
+                if (agentManager_ == nullptr)
                     return;
-                for (const auto& [path, id] : members.conversations)
+                for (const auto& [path, id] : deleted)
                     agentManager_->deleteConversation(path, id);
             });
     });

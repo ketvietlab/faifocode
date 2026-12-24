@@ -325,6 +325,13 @@ void SidebarRepositoryList::setRepositoryPinned(const QString& path, const bool 
         setRepositories(repositories_);
 }
 
+void SidebarRepositoryList::setRepositoryRemovalPending(const QString& path, const bool pending) {
+    if (pending)
+        pendingRemovals_.insert(path);
+    else
+        pendingRemovals_.remove(path);
+}
+
 QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget* parent) {
     const auto found = std::find_if(
         repositories_.cbegin(), repositories_.cend(),
@@ -348,7 +355,11 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
     }
     if (repositoryRemovalAvailable_) {
         menu->addSeparator();
-        auto* remove = menu->addAction(faifo::Icons::icon(u"trash"), tr("Remove from workspace…"));
+        const bool pending = pendingRemovals_.contains(path);
+        auto* remove =
+            menu->addAction(faifo::Icons::icon(u"trash"), pending ? tr("Removing from workspace…")
+                                                                  : tr("Remove from workspace…"));
+        remove->setEnabled(!pending);
         remove->setObjectName(QStringLiteral("productRepositoryRemoveAction"));
         remove->setProperty(faifo::Style::kDangerProperty, true);
         connect(remove, &QAction::triggered, this,

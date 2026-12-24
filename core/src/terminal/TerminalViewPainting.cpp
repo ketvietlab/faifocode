@@ -1,11 +1,13 @@
 #include "terminal/TerminalView.h"
 
+#include "terminal/TerminalLinkPointer.h"
 #include "terminal/TerminalProfile.h"
 #include "terminal/TerminalSession.h"
 
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QScrollBar>
 #include <QTextBoundaryFinder>
@@ -17,28 +19,77 @@
 
 namespace faifocode {
 
+namespace {
+
+// A font draws these scripts within their cells but for an overhang, such as an italic's. Other
+// characters may come from a fallback font and be many cells wide, such as U+2E3B or U+FDFD.
+bool staysNearItsCell(const VTermScreenCell& cell) {
+    const uint32_t character = cell.chars[0];
+    return character < 0x0590 || (character >= 0x1E00 && character < 0x2000);
+}
+
+int textBaseline(const QFontMetrics& metrics, const int cellHeight) {
+    return metrics.ascent() + qMax(0, (cellHeight - metrics.height()) / 2);
+}
+
+} // namespace
+
 void TerminalView::paintEvent(QPaintEvent* event) {
-    Q_UNUSED(event)
+    // Qt clips the painter to the area to paint, which for a blink is the cursor's cell. So every
+    // step draws as for the whole viewport and leaves out only what cannot reach that area.
     QPainter painter(viewport());
     painter.fillRect(viewport()->rect(), background_);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
 
+    const CellArea cells = cellsReaching(event->rect());
+    paintCells(painter, cells);
+    links_->paint(painter, foreground_);
+
+    const int offset = historyOffset();
+    const QVector<TerminalCommand> commands =
+        session_.commandsInRows(offset + cells.firstRow, offset + cells.lastRow);
+    paintCommands(painter, commands);
+    paintMarks(painter, cells, commands);
+
+    paintPreedit(painter);
+    if (cursorBlinkOn_ && hasFocus() && cursorInView()) {
+        paintCursor(painter);
+    }
+}
+
+TerminalView::CellArea TerminalView::cellsReaching(const QRect& area) const {
+    // Marks stacked on a letter may enter the row above and an italic the next cells, but no text
+    // reaches past a whole row.
+    constexpr int overhangColumns = 2;
+    const QRect reach = area.adjusted(-overhangColumns * cellWidth_, 1 - cellHeight_,
+                                      overhangColumns * cellWidth_, cellHeight_ - 1)
+                            .translated(-leftPadding_, -topPadding_);
+    return {std::max(0, reach.top() / cellHeight_),
+            std::min(session_.rows() - 1, reach.bottom() / cellHeight_),
+            std::max(0, reach.left() / cellWidth_),
+            std::min(session_.columns() - 1, reach.right() / cellWidth_)};
+}
+
+void TerminalView::paintCells(QPainter& painter, const CellArea& cells) const {
     const int offset = historyOffset();
     const QFont baseFont = font();
-    const QFontMetrics baseMetrics(baseFont);
-    const int baseline = baseMetrics.ascent() + qMax(0, (cellHeight_ - baseMetrics.height()) / 2);
-    for (int row = 0; row < session_.rows(); ++row) {
+    const int baseline = textBaseline(QFontMetrics(baseFont), cellHeight_);
+    for (int row = cells.firstRow; row <= cells.lastRow; ++row) {
         const int y = topPadding_ + row * cellHeight_;
         if (y >= viewport()->height()) {
             break;
         }
         const int absoluteRow = offset + row;
         int span = 1;
-        for (int column = 0; column < session_.columns(); column += span) {
+        // From the first column, so that the walk never starts inside a double-width character.
+        for (int column = 0; column <= cells.lastColumn; column += span) {
             VTermScreenCell cell = cellAtVisiblePosition(row, column);
             // A double-width character is filled and drawn as one piece: filling its right cell
             // afterwards would cover half of it.
             span = TerminalSession::isWide(cell) ? 2 : 1;
+            if (column + span <= cells.firstColumn && staysNearItsCell(cell)) {
+                continue;
+            }
             QColor foreground = colorFor(cell.fg, true);
             QColor background = colorFor(cell.bg, false);
             if (cell.attrs.reverse != 0U) {
@@ -72,56 +123,66 @@ void TerminalView::paintEvent(QPaintEvent* event) {
             }
         }
     }
+}
 
-    const QVector<TerminalCommand> commands =
-        session_.commandsInRows(offset, offset + session_.rows() - 1);
-    paintCommands(painter, commands);
-    paintMarks(painter, commands);
-
-    const VTermPos cursor = session_.cursorPosition();
-    const int cursorRow = cursorDisplayRow();
-    int preeditCursorOffset = 0;
-    if (!preeditText_.isEmpty() && cursorRow >= 0 && cursorRow < session_.rows()) {
-        // Composing text (an IME such as Vietnamese Telex keeps the current word marked) covers
-        // whatever the shell drew under the cursor, such as a zsh autosuggestion, so each
-        // grapheme takes whole cells on a cleared background instead of overdrawing them.
-        const int preeditY = topPadding_ + cursorRow * cellHeight_;
-        QFont preeditFont = baseFont;
-        preeditFont.setUnderline(true);
-        painter.setFont(preeditFont);
-        painter.setPen(foreground_);
-        QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, preeditText_);
-        int start = 0;
-        int cellColumn = cursor.col;
-        while (start < preeditText_.size()) {
-            graphemes.setPosition(start);
-            int end = static_cast<int>(graphemes.toNextBoundary());
-            if (end <= start) {
-                end = static_cast<int>(preeditText_.size());
-            }
-            const QString grapheme = preeditText_.mid(start, end - start);
-            const int span =
-                baseMetrics.horizontalAdvance(grapheme) > cellWidth_ + cellWidth_ / 2 ? 2 : 1;
-            const QRect cellRect(leftPadding_ + cellColumn * cellWidth_, preeditY,
-                                 span * cellWidth_, cellHeight_);
-            painter.fillRect(cellRect, background_);
-            painter.drawText(cellRect.left(), cellRect.top() + baseline, grapheme);
-            if (start < preeditCursor_) {
-                preeditCursorOffset += span * cellWidth_;
-            }
-            cellColumn += span;
-            start = end;
-        }
+QVector<TerminalView::PreeditCell> TerminalView::preeditCells() const {
+    QVector<PreeditCell> cells;
+    if (preeditText_.isEmpty()) {
+        return cells;
     }
-    if (cursorBlinkOn_ && hasFocus() && cursorInView()) {
-        paintCursor(painter, QRect(leftPadding_ + cursor.col * cellWidth_ + preeditCursorOffset,
-                                   topPadding_ + cursorRow * cellHeight_, cellWidth_, cellHeight_));
+    const QFontMetrics metrics(font());
+    const int y = topPadding_ + cursorDisplayRow() * cellHeight_;
+    int x = leftPadding_ + session_.cursorPosition().col * cellWidth_;
+    QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, preeditText_);
+    int start = 0;
+    while (start < preeditText_.size()) {
+        graphemes.setPosition(start);
+        int end = static_cast<int>(graphemes.toNextBoundary());
+        if (end <= start) {
+            end = static_cast<int>(preeditText_.size());
+        }
+        const QString grapheme = preeditText_.mid(start, end - start);
+        const int span = metrics.horizontalAdvance(grapheme) > cellWidth_ + cellWidth_ / 2 ? 2 : 1;
+        cells.append({start, grapheme, QRect(x, y, span * cellWidth_, cellHeight_)});
+        x += span * cellWidth_;
+        start = end;
+    }
+    return cells;
+}
+
+void TerminalView::paintPreedit(QPainter& painter) const {
+    const int cursorRow = cursorDisplayRow();
+    if (preeditText_.isEmpty() || cursorRow < 0 || cursorRow >= session_.rows()) {
+        return;
+    }
+    // Composing text (an IME such as Vietnamese Telex keeps the current word marked) covers
+    // whatever the shell drew under the cursor, such as a zsh autosuggestion, so each
+    // grapheme takes whole cells on a cleared background instead of overdrawing them.
+    const int baseline = textBaseline(QFontMetrics(font()), cellHeight_);
+    QFont preeditFont = font();
+    preeditFont.setUnderline(true);
+    painter.setFont(preeditFont);
+    painter.setPen(foreground_);
+    for (const PreeditCell& cell : preeditCells()) {
+        painter.fillRect(cell.rect, background_);
+        painter.drawText(cell.rect.left(), cell.rect.top() + baseline, cell.text);
     }
 }
 
-void TerminalView::paintCursor(QPainter& painter, const QRect& cell) const {
+QRect TerminalView::cursorRect() const {
+    QRect rect(leftPadding_ + session_.cursorPosition().col * cellWidth_,
+               topPadding_ + cursorDisplayRow() * cellHeight_, cellWidth_, cellHeight_);
+    for (const PreeditCell& cell : preeditCells()) {
+        if (cell.start < preeditCursor_) {
+            rect.translate(cell.rect.width(), 0);
+        }
+    }
+    return rect;
+}
+
+void TerminalView::paintCursor(QPainter& painter) const {
     constexpr int lineWidth = 2;
-    QRect cursor = cell;
+    QRect cursor = cursorRect();
     QColor color = cursorColor_;
     switch (cursorShape_) {
     case TerminalCursorShape::Block:
@@ -168,6 +229,19 @@ void TerminalView::updateCursorBlink() {
     cursorBlinkOn_ = true;
 }
 
+void TerminalView::blinkCursor() {
+    // The cursor may already be elsewhere than on screen, where it would show a second time.
+    if (session_.synchronizedOutput() || session_.hasUnannouncedOutput()) {
+        return;
+    }
+    cursorBlinkOn_ = !cursorBlinkOn_;
+    if (renderPending_) {
+        return; // The next frame paints everything, this phase too.
+    }
+    // One pixel more on each side covers the rounding of a fractional screen scale.
+    viewport()->update(cursorRect().adjusted(-1, -1, 1, 1));
+}
+
 void TerminalView::requestRender() {
     renderPending_ = true;
     if (!renderTimer_->isActive()) {
@@ -190,8 +264,8 @@ VTermScreenCell TerminalView::cellAtVisiblePosition(const int displayRow, const 
     return session_.cellAt(historyOffset() + displayRow, column);
 }
 
-// paintEvent calls the functions below for every cell. They stay in this file so that the compiler
-// can inline them; calls into another file show up as idle CPU on each cursor blink.
+// paintCells calls the functions below for every cell. They stay in this file so that the compiler
+// can inline them.
 int TerminalView::historyOffset() const {
     return session_.alternateScreen() ? 0 : verticalScrollBar()->value();
 }

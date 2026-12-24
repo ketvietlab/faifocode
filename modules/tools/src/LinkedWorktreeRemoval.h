@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FolderProcesses.h"
+
 #include <QString>
 
 #include <functional>
@@ -23,9 +25,10 @@ struct VerifiedMergedHead final {
 
 // What would be lost by removing the checkout at `worktree` (a canonical path): uncommitted,
 // untracked or, with IgnoredFiles::Keep, ignored files; files the index hides from change
-// detection; commits on no remote branch; a process using it as its working directory. The
+// detection; commits on no remote branch; one of `processes` working in it. The
 // refusal in words, or empty. Run off the UI or daemon event loop.
-[[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored);
+[[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored,
+                                            const ProcessFolders& processes);
 
 // The processes whose working directory is in the checkout, as "name (PID n)", up to three and how
 // many more; never their arguments. Empty when there are none, when they could not be read, and

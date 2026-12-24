@@ -105,8 +105,7 @@ void MainWindow::setupMachineWindow() {
     connect(machineFiles_, &MachineFileSystem::entryChanged, git_,
             [this] { git_->scheduleRefresh(); });
     setupMachineWatch();
-    terminalAction_->setEnabled(false);
-    terminalAction_->setToolTip(notOnMachine);
+    setupMachineTerminal();
     activityBar_->showMachine(machine_.id);
     activityBar_->setAddsOnMachine(true);
     activityBar_->setRemoteMachineSelected(true);
@@ -449,7 +448,8 @@ void MainWindow::refreshMachineSidebar() {
                                                : QDir::cleanPath(known);
                 const bool selected =
                     clean == current && conversation.value(QStringLiteral("active")).toBool();
-                if (removedSidebarRepositories_.contains(repository))
+                if (removedSidebarRepositories_.contains(repository) ||
+                    sidebarRemovals_.repositories.contains(repository))
                     continue;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
@@ -469,12 +469,16 @@ void MainWindow::refreshMachineSidebar() {
             : selectedRepository;
     QVector<SidebarRepository> repositories;
     repositories.reserve(roots.size());
-    for (const QString& root : std::as_const(roots))
+    for (const QString& root : std::as_const(roots)) {
+        if (removedSidebarRepositories_.contains(root) ||
+            sidebarRemovals_.repositories.contains(root))
+            continue;
         repositories.append({.path = root,
                              .name = QFileInfo(root).fileName(),
                              .active = !root.isEmpty() && root == activeRepository,
                              .conversations = conversationsByRepository.value(root),
                              .removable = machineRepositories_.contains(root)});
+    }
     sortSidebarRepositories(repositories);
     activityBar_->setRepositories(repositories);
     publishAttention(repositories);

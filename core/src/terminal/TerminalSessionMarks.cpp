@@ -34,17 +34,26 @@ int TerminalSession::rowOfLine(const qint64 line) const {
 
 int TerminalSession::oscCallback(const int command, const VTermStringFragment fragment,
                                  void* user) {
-    if (command != 7 && command != 133)
+    if (command != 7 && command != 8 && command != 133)
         return 0;
     auto* session = static_cast<TerminalSession*>(user);
-    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
-    if (!session->osc_.append(fragment) || session->alternateScreen_)
+    if (!session->osc_.append(fragment))
         return 1;
     const QByteArray& text = session->osc_.text();
     const bool truncated = session->osc_.truncated();
+    if (command == 8) {
+        session->readHyperlink(text, truncated);
+        return 1;
+    }
+    // A full-screen program has no prompts. It may show a shell of its own, as tmux does.
+    if (session->alternateScreen_)
+        return 1;
     if (command == 7) {
         static const QString localHostName = QSysInfo::machineHostName();
-        if (auto directory = parseWorkingDirectory(text, truncated, localHostName))
+        // The name of another machine is not known here, so a directory that names a host counts
+        // as unknown there.
+        if (auto directory = parseWorkingDirectory(
+                text, truncated, session->machineName().isEmpty() ? localHostName : QString()))
             session->reportedDirectory_ = std::move(directory);
     } else if (const auto mark = parsePromptMark(text, truncated)) {
         session->readPromptMark(*mark);
@@ -56,17 +65,18 @@ void TerminalSession::readPromptMark(const TerminalPromptMark& mark) {
     const TerminalCommandLog::Position at = cursorLine();
     switch (mark.kind) {
     case TerminalPromptMark::Kind::Prompt:
-        commands_.promptStarted(at);
+        commands_.promptStarted(at, !replay_);
         break;
     case TerminalPromptMark::Kind::Input:
         commands_.inputStarted(at);
         break;
     case TerminalPromptMark::Kind::Output:
         commands_.outputStarted(at, mark.command.isEmpty() ? typedCommand(at) : mark.command,
-                                mark.commandIsExact, reportedDirectory_.value_or(QString()));
+                                mark.commandIsExact, reportedDirectory_.value_or(QString()),
+                                replay_ ? QDateTime() : QDateTime::currentDateTimeUtc());
         break;
     case TerminalPromptMark::Kind::Finished:
-        commands_.finished(outputEnd(), mark.exitCode);
+        commands_.finished(outputEnd(), mark.exitCode, !replay_);
         pasteModeLeftOn_ = bracketedPasteEnabled();
         break;
     }
@@ -110,6 +120,7 @@ TerminalCommand TerminalSession::describe(const TerminalCommandLog::Record& reco
     command.exitCode = record.exitCode;
     command.startedAt = record.startedAt;
     command.finishedAt = record.finishedAt;
+    command.finishedAtIsExact = record.finishedAtIsExact;
     command.promptRow = rowOfLine(record.promptLine);
     qint64 end = record.outputEndLine;
     command.outputEndColumn = record.outputEndColumn;
@@ -162,6 +173,7 @@ void TerminalSession::resizeScreen() {
         if (poppedRows.at(index))
             faifocode_vterm_continue_primary_row(vterm_obtain_state(terminal_), popped - index);
     noteMovedLines(TerminalLineMap::resized(firstLine, before, pushed, popped, primaryScreen()));
+    alternateHyperlinks_.clear(); // Full-screen programs draw again.
     emitMarkChanges();
 }
 
@@ -185,6 +197,7 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
         history_.last().wraps = false;
     const TerminalLineMap map = TerminalLineMap::erased(firstScreenLine());
     commands_.moveLines(map);
+    hyperlinks_.moveLines(map);
     // Clearing again before anything scrolled says nothing new.
     if (movedLines_.isEmpty() || !movedLines_.constLast().isErased() ||
         movedLines_.constLast().firstMovedLine() != map.firstMovedLine())
@@ -194,6 +207,8 @@ void TerminalSession::noteErasedScreen(const VTermRect& damage) {
 void TerminalSession::resetMarks() {
     firstLine_ += rows_;
     commands_.clear();
+    hyperlinks_.clear();
+    alternateHyperlinks_.clear();
     pasteModeLeftOn_ = false;
     movedLines_.clear();
     reportedDirectory_.reset();
@@ -201,18 +216,29 @@ void TerminalSession::resetMarks() {
 }
 
 void TerminalSession::closeRunningCommand() {
-    commands_.finished(cursorLine(), std::nullopt);
+    // Another machine does not say when its shell exited, which may be before the connection came
+    // back.
+    commands_.finished(cursorLine(), std::nullopt, machineName().isEmpty());
+    emitMarkChanges();
+}
+
+// The terminal is gone, and nobody can tell what became of the command.
+void TerminalSession::abandonRunningCommand() {
+    commands_.abandoned(cursorLine());
     emitMarkChanges();
 }
 
 void TerminalSession::emitMarkChanges() {
     commands_.dropBefore(firstLine_);
+    hyperlinks_.dropBefore(firstLine_);
     const QVector<TerminalLineMap> maps = std::exchange(movedLines_, {});
     for (const TerminalLineMap& map : maps)
         marks_.moveLines(map);
     markCommands();
     marks_.dropBefore(firstLine_);
-    const QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
+    QVector<TerminalCommandLog::Record> finished = commands_.takeFinished();
+    if (readsFromStart())
+        finished.clear();
     const bool changed = commands_.takeChanged();
     const QString directory = currentDirectory();
     const bool moved = std::exchange(announcedDirectory_, directory) != directory;
@@ -223,7 +249,7 @@ void TerminalSession::emitMarkChanges() {
         emit currentDirectoryChanged(directory);
     if (changed)
         emit commandsChanged();
-    for (const TerminalCommandLog::Record& record : finished)
+    for (const TerminalCommandLog::Record& record : std::as_const(finished))
         emit commandFinished(describe(record));
     if (std::exchange(scrollbackCleared_, false))
         emit scrollbackCleared();

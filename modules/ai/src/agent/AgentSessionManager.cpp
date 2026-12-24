@@ -180,7 +180,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                 const auto session = sessionForThread(id);
                 if (session &&
                     (session->daemonGeneration == 0 || session->daemonGeneration == generation))
-                    forgetDeletedConversation(session);
+                    forgetDeletedConversation(session, DeletedBy::Daemon);
             });
     connect(server_, &CodexAppServer::daemonTranscriptInvalidated, this, [this](const QString& id) {
         const auto session = sessionForThread(id);
@@ -394,7 +394,7 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
     const SessionPtr active = sessions_.value(path);
     QVariantList result;
     for (const SessionPtr& session : conversationsByPath_.value(path)) {
-        if (session->archived) {
+        if (!isListed(session)) {
             continue;
         }
         QVariantMap conversation{
@@ -440,7 +440,7 @@ QVariantList AgentSessionManager::numberedConversations() const {
     QList<SessionPtr> numbered;
     for (auto path = conversationsByPath_.cbegin(); path != conversationsByPath_.cend(); ++path)
         for (const SessionPtr& session : path.value())
-            if (!session->archived && !session->number.isEmpty())
+            if (isListed(session) && !session->number.isEmpty())
                 numbered.append(session);
     std::sort(numbered.begin(), numbered.end(),
               [](const SessionPtr& left, const SessionPtr& right) {
@@ -465,7 +465,7 @@ QVariantList AgentSessionManager::archivedConversations() const {
     QVariantList result;
     for (auto path = conversationsByPath_.cbegin(); path != conversationsByPath_.cend(); ++path) {
         for (const SessionPtr& session : path.value()) {
-            if (!session->archived) {
+            if (!session->archived || session->deleting) {
                 continue;
             }
             result.append(
@@ -1483,7 +1483,21 @@ bool AgentSessionManager::cancelWorktree(const QString& worktreePath) {
     return canceled;
 }
 
-void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
+bool AgentSessionManager::isListed(const SessionPtr& session) {
+    return !session->archived && !session->deleting;
+}
+
+void AgentSessionManager::setDeleting(const SessionPtr& target, const bool deleting) {
+    if (std::exchange(target->deleting, deleting) == deleting)
+        return;
+    if (!std::exchange(deferredFlushScheduled_, true))
+        QTimer::singleShot(0, this, &AgentSessionManager::flushDeferredUpdates);
+    ++deferUpdates_;
+    notifyConversationsChanged(target->path);
+    --deferUpdates_;
+}
+
+void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target, const DeletedBy by) {
     const QString path = target->path;
     if (!conversationsByPath_.value(path).contains(target))
         return;
@@ -1499,7 +1513,7 @@ void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
     if (sessions_.value(path) == target) {
         SessionPtr replacement;
         for (auto it = current.crbegin(); it != current.crend(); ++it) {
-            if (!(*it)->archived) {
+            if (isListed(*it)) {
                 replacement = *it;
                 break;
             }
@@ -1521,9 +1535,16 @@ void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
             emitHistoryState(replacement);
         }
     }
+    // The daemon answers a bulk deletion one conversation at a time. Writing the workspace and
+    // rebuilding the lists for each made the last ones wait for all the others.
+    const bool shared = by == DeletedBy::Daemon;
+    if (shared && !std::exchange(deferredFlushScheduled_, true))
+        QTimer::singleShot(deletionUpdateDelayMs, this, &AgentSessionManager::flushDeferredUpdates);
+    deferUpdates_ += shared ? 1 : 0;
     persistWorkspace(path);
-    emit conversationsChanged(path, conversations(path));
-    emit activityChanged();
+    notifyConversationsChanged(path);
+    notifyActivityChanged();
+    deferUpdates_ -= shared ? 1 : 0;
     emit conversationForgotten(path, target->id);
     emit conversationDeletionFinished(path, target->id, {});
 }
@@ -1543,20 +1564,25 @@ bool AgentSessionManager::deleteConversation(const QString& worktreePath,
         return false;
     }
     const SessionPtr target = *found;
-    const auto finish = [this, target] { forgetDeletedConversation(target); };
+    // Already sent: the first request reports for both.
+    if (target->deleting)
+        return true;
     if (target->threadId.isEmpty()) {
-        finish();
+        forgetDeletedConversation(target);
         return true;
     }
+    // Without a connection the request waits for one, so the conversation stays listed.
+    setDeleting(target, server_->isReady());
     serverCall(QStringLiteral("thread/delete"), {{QStringLiteral("threadId"), target->threadId}},
-               [this, path, target, finish](const QJsonObject&, const QString& error) {
+               [this, path, target](const QJsonObject&, const QString& error) {
                    if (!error.isEmpty()) {
+                       setDeleting(target, false);
                        emit conversationDeletionFinished(path, target->id, error);
                        emit errorOccurred(
                            QStringLiteral("The conversation was not deleted: %1").arg(error));
                        return;
                    }
-                   finish();
+                   forgetDeletedConversation(target, DeletedBy::Daemon);
                });
     return true;
 }

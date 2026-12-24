@@ -2,6 +2,8 @@
 
 #if defined(Q_OS_LINUX)
 
+#include "terminal/ShellIntegration.h"
+
 #include <QDeadlineTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -270,7 +272,7 @@ QList<QByteArray> HostShell::environment(const QByteArray& user, const QByteArra
 bool HostShell::noNewPrivileges() { return ::prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1; }
 
 std::unique_ptr<HostShell> HostShell::start(const QString& directory, const Grid grid,
-                                            QString* error) {
+                                            const bool integrated, QString* error) {
     const auto failed = [error](const QString& what, const int code) {
         *error = systemError(what, code);
         return std::unique_ptr<HostShell>{};
@@ -305,6 +307,16 @@ std::unique_ptr<HostShell> HostShell::start(const QString& directory, const Grid
     // A leading "-" makes it a login shell.
     QList<QByteArray> arguments{'-' + user.shell.mid(user.shell.lastIndexOf('/') + 1)};
     QList<QByteArray> variables = environment(user.user, user.home, user.shell);
+    ShellStart scripted;
+    if (integrated) {
+        // No ZDOTDIR: a login on this host has none before the shell's own files set it.
+        scripted = shellStartFor(QFile::decodeName(user.shell), {}, true);
+        if (scripted.integrated) {
+            arguments = scripted.arguments;
+            for (const auto& [variable, value] : scripted.environment)
+                variables.append(variable + '=' + value);
+        }
+    }
     const std::vector<char*> argumentPointers = pointers(arguments);
     const std::vector<char*> variablePointers = pointers(variables);
     const long limit = ::sysconf(_SC_OPEN_MAX);
@@ -345,6 +357,8 @@ std::unique_ptr<HostShell> HostShell::start(const QString& directory, const Grid
     std::unique_ptr<HostShell> shell(new HostShell);
     shell->child_ = child;
     shell->path_ = QFile::decodeName(user.shell);
+    if (scripted.integrated)
+        shell->integration_ = QFileInfo(shell->path_).fileName();
     shell->executable_ = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(child));
     ::fcntl(controller.value, F_SETFL, ::fcntl(controller.value, F_GETFL, 0) | O_NONBLOCK);
     shell->terminal_ = controller.release();
@@ -452,7 +466,7 @@ void HostShell::endNow(const QList<HostShell*>& shells, const int graceMs) {
 namespace faifocode::daemon::terminal {
 
 // Machine terminals are a Linux host's; the app owns the terminals of This Mac.
-std::unique_ptr<HostShell> HostShell::start(const QString&, Grid, QString* error) {
+std::unique_ptr<HostShell> HostShell::start(const QString&, Grid, bool, QString* error) {
     *error = QStringLiteral("Terminals are available on a Linux FaifoEngine only.");
     return {};
 }

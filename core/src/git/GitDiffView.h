@@ -7,14 +7,13 @@
 #include <QWidget>
 #include <memory>
 
-class QLabel;
 class QTableView;
 class QScrollBar;
-class QAbstractButton;
 
 namespace faifocode {
 
 class EditorWidget;
+class GitDiffHeader;
 class GitDiffModel;
 class MarkdownModeController;
 class GitRevisionContent;
@@ -49,18 +48,12 @@ class GitDiffView final : public QWidget {
     QString revisionText_;
 
     void updateSpans();
-    void updateContextButton();
     void updateLineNumberColumns();
 
     GitDiffModel* model_{nullptr};
     QTableView* table_{nullptr};
     EditorWidget* syntaxEngine_{nullptr};
-    QLabel* fileLabel_{nullptr};
-    QLabel* pathLabel_{nullptr};
-    QLabel* scopeLabel_{nullptr};
-    QLabel* statsLabel_{nullptr};
-    QAbstractButton* openButton_{nullptr};
-    QAbstractButton* contextButton_{nullptr};
+    GitDiffHeader* header_{nullptr};
     // Scrolls the code column sideways; the line numbers stay put.
     QScrollBar* codeScroll_{nullptr};
     QString filePath_;

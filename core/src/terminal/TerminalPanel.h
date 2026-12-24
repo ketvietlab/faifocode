@@ -1,9 +1,11 @@
 #pragma once
 
+#include "terminal/PtyBackend.h"
 #include "terminal/TerminalCommandBlock.h"
 #include "ui/Theme.h"
 #include <QList>
 #include <QWidget>
+#include <functional>
 #include <memory>
 
 class QTabWidget;
@@ -20,9 +22,16 @@ class TerminalPanel final : public QWidget {
     Q_OBJECT
 
   public:
-    explicit TerminalPanel(QWidget* parent = nullptr);
+    // Makes the backend of each new tab; without one, a tab runs a shell of this computer.
+    using BackendFactory = std::function<std::unique_ptr<PtyBackend>()>;
+    explicit TerminalPanel(QWidget* parent = nullptr, BackendFactory backends = {});
 
     void start(const QString& workingDirectory);
+    // Shows a terminal that `backend` leads to: in the current tab while that one has not
+    // started, otherwise in a new one.
+    void open(const QString& workingDirectory, std::unique_ptr<PtyBackend> backend);
+    // Ends every shell of the panel, as closing its tabs does.
+    void stop();
     void focusTerminal();
     void applyTheme(const ThemePalette& palette);
     void applyColorScheme(const ColorScheme& scheme);
@@ -49,12 +58,15 @@ class TerminalPanel final : public QWidget {
   signals:
     void closeRequested();
     void statusMessageRequested(const QString& message);
+    // A click on a link to a file, for the editor to open.
+    void fileLinkActivated(const QString& path, int line, int column);
     // The user clicked a notification; its tab is already the current one.
     void showRequested();
 
   private:
     TerminalTab* currentTab() const;
-    void addTab(bool start);
+    void addTab(bool start, std::unique_ptr<PtyBackend> backend = {});
+    BackendFactory backends_;
     QTabWidget* tabs_{nullptr};
     QWidget* actions_{nullptr};
     TerminalAttention* attention_{nullptr};

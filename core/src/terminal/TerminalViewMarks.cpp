@@ -40,6 +40,13 @@ bool TerminalView::jumpedLineIsCurrent() const {
     return jumpedLine_ && topLine() == jumpedTopLine_ && session_.rowOfLine(*jumpedLine_) >= 0;
 }
 
+void TerminalView::forgetJumpedLine() {
+    if (!jumpedLine_)
+        return;
+    jumpedLine_.reset();
+    requestRender(); // Its mark is drawn highlighted.
+}
+
 std::pair<qint64, qint64> TerminalView::linesToMark() const {
     if (selectionActive_) {
         const auto [first, last] = std::minmax(selectionAnchor_.row, selectionHead_.row);
@@ -173,7 +180,8 @@ void TerminalView::clearToPreviousMark() {
     session_.removeLinesBeforeCursor(*mark);
 }
 
-void TerminalView::paintMarks(QPainter& painter, const QVector<TerminalCommand>& commands) const {
+void TerminalView::paintMarks(QPainter& painter, const CellArea& cells,
+                              const QVector<TerminalCommand>& commands) const {
     const QList<TerminalMark>& marks = session_.marks().all();
     if (marks.isEmpty() || session_.alternateScreen())
         return;
@@ -182,9 +190,9 @@ void TerminalView::paintMarks(QPainter& painter, const QVector<TerminalCommand>&
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     auto mark = std::lower_bound(
-        marks.cbegin(), marks.cend(), top,
+        marks.cbegin(), marks.cend(), top + cells.firstRow,
         [](const TerminalMark& candidate, const qint64 line) { return candidate.line < line; });
-    for (; mark != marks.cend() && mark->line < top + session_.rows(); ++mark) {
+    for (; mark != marks.cend() && mark->line <= top + cells.lastRow; ++mark) {
         const int row = static_cast<int>(mark->line - top);
         const QRectF line(0, topPadding_ + row * cellHeight_, viewport()->width(), cellHeight_);
         if (mark->kind == TerminalMarkKind::Bookmark) {

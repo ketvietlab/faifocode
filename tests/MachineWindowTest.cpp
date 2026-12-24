@@ -6,7 +6,9 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/McpToolResultMedia.h"
+#include "app/MachineWindows.h"
 #include "app/MainWindow.h"
+#include "app/RepositoryRouter.h"
 #include "control/ControlV2Client.h"
 #include "daemon/FakeSshLink.h"
 #include "machine/MachineCatalog.h"
@@ -26,12 +28,14 @@
 #include <QFrame>
 #include <QJsonArray>
 #include <QLabel>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <memory>
+#include <vector>
 
 namespace faifocode::remote {
 class RemoteControlTestAccess {
@@ -701,6 +705,62 @@ class MachineWindowTest final : public QObject {
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QVERIFY(!shown(view));
         section->model()->setMachines({}); // no machinesChanged reaches a destroyed fake
+    }
+
+    // What a second launch does with a folder, wired as main() wires it.
+    void aLaunchedFolderOpensAsItself() {
+        const QString root = RepositoryRouter::canonicalPath(workspace_.path()) + "/launched";
+        const QString source = root + "/src";
+        QVERIFY(QDir().mkpath(source));
+        QCOMPARE(QProcess::execute("git", {"init", "-q", root}), 0);
+
+        ThemeManager theme(*qApp);
+        LinuxMachines machines;
+        RepositoryRouter repositories;
+        std::vector<std::unique_ptr<MainWindow>> opened;
+        MachineWindows windows(machines, [&](const WindowMachine& machine) {
+            opened.push_back(std::make_unique<MainWindow>(theme, machine));
+            auto* window = opened.back().get();
+            connect(window, &MainWindow::repositoryOpened, &repositories,
+                    [&repositories, window](const QString& path) {
+                        repositories.registerWindow(path, window);
+                    });
+            return window;
+        });
+        connect(&repositories, &RepositoryRouter::openRequested, this, [&](const QString& path) {
+            opened.push_back(std::make_unique<MainWindow>(theme));
+            auto* window = opened.back().get();
+            windows.adopt(window);
+            window->openFolder(path);
+            window->show();
+        });
+        connect(&repositories, &RepositoryRouter::worktreeRequested, this,
+                [](QWidget* window, const QString& path) {
+                    qobject_cast<MainWindow*>(window)->switchToWorktree(path);
+                });
+        const auto launch = [&](const QString& path) {
+            if (!windows.raiseFolder(path))
+                repositories.openFolder(path);
+        };
+
+        windows.showThisMac()->openFolder(root);
+        QCOMPARE(opened.size(), 1);
+        launch(source);
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened[0]->workspaceRoot(), root);
+        QCOMPARE(opened[1]->workspaceRoot(), source);
+        // Each is found again, by its own folder.
+        launch(source);
+        launch(root);
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened[0]->workspaceRoot(), root);
+        QCOMPARE(opened[1]->workspaceRoot(), source);
+
+        // The repository's window went on to the folder inside: the checkout still opens.
+        opened[0]->openFolder(source);
+        launch(root);
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(opened[0]->workspaceRoot(), root);
     }
 };
 

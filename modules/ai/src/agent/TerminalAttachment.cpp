@@ -17,6 +17,7 @@ namespace faifocode::terminal_attachment {
 namespace {
 
 constexpr qsizetype maximumTitleLength = 120;
+constexpr qsizetype maximumMachineLength = 64;
 constexpr qsizetype maximumDirectoryLength = 4096;
 // A line longer than this is cut instead of left out whole.
 constexpr qsizetype longLineBytes = 4096;
@@ -276,6 +277,18 @@ QString withCut(const QString& detail, const Output& output) {
     return output.cut ? detail + QStringLiteral(" · shortened") : detail;
 }
 
+// Where the text comes from, as the end of the first sentence. Nothing is added for this machine.
+QString terminalOn(const QString& machine, Quoter& quoter) {
+    if (machine.isEmpty())
+        return QStringLiteral("a terminal.");
+    QString name = terminal_command::displayText(machine, maximumMachineLength);
+    if (name.isEmpty())
+        return QStringLiteral("a terminal on another machine.");
+    // The name stands in FaifoCode's own words, so it cannot close its quotation marks.
+    name.replace(QLatin1Char('"'), QLatin1Char('\''));
+    return QStringLiteral("a terminal on the machine \"%1\".").arg(quoter.escaped(name));
+}
+
 QString titleOf(const TerminalCommand& command) {
     const QString title = terminal_command::displayText(command.command, maximumTitleLength);
     return title.isEmpty() ? QStringLiteral("Terminal output") : title;
@@ -314,9 +327,10 @@ Content fromBlock(const TerminalCommandBlock& block) {
         if (!command.outputIsComplete)
             about += QStringLiteral(" Its start is no longer in the terminal's scrollback.");
     }
-    return {assembled(QStringLiteral("A command and its output, copied from a terminal."), facts,
-                      about, output, quoter),
-            titleOf(command), withCut(terminal_command::status(command), output)};
+    const QString source = QStringLiteral("A command and its output, copied from ") +
+                           terminalOn(block.machine, quoter);
+    return {assembled(source, facts, about, output, quoter), titleOf(command),
+            withCut(terminal_command::status(command), output)};
 }
 
 Content fromSelection(const TerminalSelection& selection) {
@@ -327,10 +341,11 @@ Content fromSelection(const TerminalSelection& selection) {
         (selection.command ? QStringLiteral("Output: only the part the user selected, ")
                            : QStringLiteral("Selected text: ")) +
         lineCount(output);
-    return {assembled(selection.command
-                          ? QStringLiteral("Part of a command's output, copied from a terminal.")
-                          : QStringLiteral("Text selected in a terminal."),
-                      facts, about, output, quoter),
+    const QString source =
+        (selection.command ? QStringLiteral("Part of a command's output, copied from ")
+                           : QStringLiteral("Text selected in ")) +
+        terminalOn(selection.machine, quoter);
+    return {assembled(source, facts, about, output, quoter),
             selection.command ? titleOf(*selection.command) : QStringLiteral("Terminal selection"),
             withCut(QStringLiteral("Selected text"), output)};
 }

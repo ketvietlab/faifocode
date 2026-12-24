@@ -51,12 +51,11 @@ QString dateOf(const qint64 ms) {
 }
 
 QString usedBy(const QString& path) {
-    using faifocode::git::FolderUse;
-    auto found = faifocode::git::processesUsing(path, FolderUse::Any);
+    auto found = faifocode::git::processesUsing(path);
     if (!found.named.isEmpty()) {
         // The helpers of a process that has just ended follow it within milliseconds.
         QThread::msleep(300);
-        found = faifocode::git::processesUsing(path, FolderUse::Any);
+        found = faifocode::git::processesUsing(path);
     }
     if (!found.checked)
         return QStringLiteral("The processes using it could not be checked.");

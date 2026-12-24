@@ -674,7 +674,10 @@ class LocalJournal final {
     // reports whether any remains. Fails when a statement makes no progress.
     bool purgeHistoryBatch(const QString& sessionId, qint64 generation, bool* remaining,
                            QSqlError* error);
-    // Inside deleteSession's transaction: the first batch, then a purge marker if any remains.
+    bool historyRemains(const QString& table, const QString& sessionId, qint64 generation,
+                        bool* remains, QSqlError* error);
+    // Inside deleteSession's transaction: a purge marker when the generation has bulky history.
+    // Deletes none of it, so the caller never waits for a long conversation's rows.
     bool startHistoryPurge(const QString& sessionId, qint64 generation, QString* error);
     // At open: refuses a journal newer than journal_format::current before writing anything,
     // and records the current format once every migration has succeeded (ADR 0095).

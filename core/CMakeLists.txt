@@ -206,6 +206,8 @@ target_include_directories(faifocode_workspace PUBLIC
 faifocode_enable_warnings(faifocode_workspace)
 add_library(FaifoCodeCM::workspace ALIAS faifocode_workspace)
 
+include(cmake/ShellIntegration.cmake)
+
 add_library(faifocode_terminal_core STATIC
     src/terminal/PasteGuard.cpp
     src/terminal/PasteGuard.h
@@ -214,14 +216,20 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/RunCommand.h
     src/terminal/PtyProcess.cpp
     src/terminal/PtyProcess.h
-    src/terminal/ShellIntegration.cpp
-    src/terminal/ShellIntegration.h
     src/terminal/TerminalCommandBlock.cpp
     src/terminal/TerminalCommandBlock.h
     src/terminal/TerminalCommandLog.cpp
     src/terminal/TerminalCommandLog.h
+    src/terminal/TerminalHyperlinks.cpp
+    src/terminal/TerminalHyperlinks.h
     src/terminal/TerminalLineMap.cpp
     src/terminal/TerminalLineMap.h
+    src/terminal/TerminalLinkFinder.cpp
+    src/terminal/TerminalLinkFinder.h
+    src/terminal/TerminalLinkPolicy.cpp
+    src/terminal/TerminalLinkPolicy.h
+    src/terminal/TerminalLinkText.cpp
+    src/terminal/TerminalLinkText.h
     src/terminal/TerminalMarks.cpp
     src/terminal/TerminalMarks.h
     src/terminal/TerminalOsc.cpp
@@ -235,8 +243,10 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalSession.h
     src/terminal/TerminalSessionCommands.cpp
     src/terminal/TerminalSessionHistory.cpp
+    src/terminal/TerminalSessionLinks.cpp
     src/terminal/TerminalSessionLines.cpp
     src/terminal/TerminalSessionMarks.cpp
+    src/terminal/TerminalSessionReplay.cpp
     src/terminal/TerminalSessionText.cpp
     src/terminal/TerminalText.h
     src/terminal/notice/CommandNotice.cpp
@@ -246,21 +256,13 @@ add_library(faifocode_terminal_core STATIC
     src/terminal/TerminalTitle.cpp
     src/terminal/TerminalTitle.h
 )
-qt_add_resources(faifocode_terminal_core "faifocode_shell_integration"
-    PREFIX "/shell-integration"
-    BASE "${CMAKE_CURRENT_SOURCE_DIR}/resources/shell-integration"
-    FILES
-        resources/shell-integration/bash/faifocode.bash
-        resources/shell-integration/fish/faifocode.fish
-        resources/shell-integration/zsh/.zshenv
-        resources/shell-integration/zsh/faifocode.zsh
-)
 if(WIN32)
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendWindows.cpp)
 else()
     target_sources(faifocode_terminal_core PRIVATE src/terminal/PtyBackendPosix.cpp)
 endif()
-target_link_libraries(faifocode_terminal_core PUBLIC Qt6::Core faifocode_vterm)
+target_link_libraries(faifocode_terminal_core PUBLIC
+    Qt6::Core faifocode_shell_integration faifocode_vterm)
 if(UNIX AND NOT APPLE)
     target_link_libraries(faifocode_terminal_core PRIVATE util)
 endif()
@@ -279,6 +281,12 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/PasteQuestion.h
     src/terminal/PasteSettingsForm.cpp
     src/terminal/PasteSettingsForm.h
+    src/terminal/TerminalLinkOpener.cpp
+    src/terminal/TerminalLinkOpener.h
+    src/terminal/TerminalLinkPointer.cpp
+    src/terminal/TerminalLinkPointer.h
+    src/terminal/TerminalNotice.cpp
+    src/terminal/TerminalNotice.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
     src/terminal/TerminalPanel.cpp
@@ -433,6 +441,8 @@ add_library(faifocode_git_ui STATIC
     src/git/GitChangesPanel.cpp
     src/git/GitChangesPanelActions.cpp
     src/git/GitChangesPanel.h
+    src/git/GitDiffHeader.cpp
+    src/git/GitDiffHeader.h
     src/git/GitDiffView.cpp
     src/git/GitDiffView.h
 )
@@ -1039,12 +1049,13 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
     target_link_libraries(faifocode_machine_files_tests
-        PRIVATE Qt6::Test faifocode_git_ui faifocode_workspace)
+        PRIVATE Qt6::Test faifocode_editor faifocode_git_ui faifocode_workspace)
     faifocode_enable_warnings(faifocode_machine_files_tests)
 
     faifocode_cm_add_test(faifocode_machine_files_tests faifocode_machine_files_tests)
+    # Freed memory is overwritten, so that reading a closed tab fails.
     set_tests_properties(faifocode_machine_files_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;MallocScribble=1;MALLOC_PERTURB_=165"
     )
 
     add_executable(faifocode_navigation_tests tests/NavigationTest.cpp)
@@ -1106,6 +1117,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_pty_backend_tests)
     faifocode_cm_add_test(faifocode_pty_backend_tests faifocode_pty_backend_tests)
 
+    add_executable(faifocode_terminal_backend_tests tests/TerminalBackendTest.cpp)
+    target_link_libraries(faifocode_terminal_backend_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_backend_tests)
+    faifocode_cm_add_test(faifocode_terminal_backend_tests faifocode_terminal_backend_tests)
+    set_tests_properties(faifocode_terminal_backend_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
     add_executable(faifocode_command_notice_tests tests/CommandNoticeTest.cpp)
     target_link_libraries(faifocode_command_notice_tests
         PRIVATE Qt6::Test FaifoCodeCM::terminal_core
@@ -1140,6 +1161,15 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_terminal_marks_tests)
     faifocode_cm_add_test(faifocode_terminal_marks_tests faifocode_terminal_marks_tests)
+
+    add_executable(faifocode_terminal_links_tests tests/TerminalLinksTest.cpp)
+    add_executable(faifocode_terminal_link_pointer_tests tests/TerminalLinkPointerTest.cpp)
+    foreach(target faifocode_terminal_links_tests faifocode_terminal_link_pointer_tests)
+        target_link_libraries(${target} PRIVATE Qt6::Test FaifoCodeCM::terminal_ui)
+        faifocode_enable_warnings(${target})
+        faifocode_cm_add_test(${target} ${target})
+        set_tests_properties(${target} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
 
     add_executable(faifocode_terminal_saved_text_tests tests/TerminalSavedTextTest.cpp)
     target_link_libraries(faifocode_terminal_saved_text_tests
@@ -1199,6 +1229,26 @@ if(FAIFOCODE_CM_BUILD_TESTS)
             ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
         )
     endif()
+
+    # A blink repaints one cell, and what surrounds it must stay whole at any screen scale.
+    add_executable(faifocode_terminal_cursor_blink_tests tests/TerminalCursorBlinkTest.cpp)
+    target_link_libraries(faifocode_terminal_cursor_blink_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_cursor_blink_tests)
+    foreach(scale 1 1.25 1.5 2)
+        set(test_name faifocode_terminal_cursor_blink_tests_scale_${scale})
+        faifocode_cm_add_test(${test_name} faifocode_terminal_cursor_blink_tests)
+        set_tests_properties(${test_name} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}"
+        )
+        if(WIN32)
+            # Without fonts every character is the same box; see the wide character test above.
+            set_property(TEST ${test_name} APPEND PROPERTY
+                ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
+            )
+        endif()
+    endforeach()
 
     if(APPLE AND TARGET faifocode_terminal_app_ui)
         add_executable(faifocode_terminal_app_tests tests/TerminalAppTest.cpp)

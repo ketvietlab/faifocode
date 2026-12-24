@@ -607,8 +607,21 @@ class TeamStorageTest final : public QObject {
         // Repository removal keeps a checkout with ignored files; the team's own cleanup
         // removes them with it (checked at the end).
         QVERIFY(write(worktree + "/ignored.txt", "build output\n"));
-        QVERIFY(team_git::worktreeRemovalRefusal(QFileInfo(worktree).canonicalFilePath())
-                    .contains("ignored files"));
+        const QString checkout = QFileInfo(worktree).canonicalFilePath();
+        const auto refusals = [&] {
+            // One with a reason already keeps it; the others are checked together.
+            QList<team_git::Checkout> checkouts{
+                {main, {}, "Main checkout."}, {checkout, {}, {}}, {checkout + "-missing", {}, {}}};
+            team_git::checkWorktreeRemovals(checkouts);
+            QStringList reasons;
+            for (const auto& each : checkouts)
+                reasons.append(each.keepReason);
+            return reasons;
+        };
+        auto reasons = refusals();
+        QCOMPARE(reasons.at(0), QString("Main checkout."));
+        QVERIFY2(reasons.at(1).contains("ignored files"), qPrintable(reasons.at(1)));
+        QVERIFY2(reasons.at(2).contains("missing"), qPrintable(reasons.at(2)));
 
         QVERIFY(git(worktree, {"update-index", "--assume-unchanged", "a.txt"}) != "<failed>");
         QVERIFY(write(worktree + "/a.txt", "keep despite the index flag\n"));
@@ -636,10 +649,18 @@ class TeamStorageTest final : public QObject {
         active.setWorkingDirectory(nested);
         active.start("sleep", {"30"});
         QVERIFY(active.waitForStarted());
+        const qint64 holderPid = active.processId();
         refused = team_git::removeWorktree(main, worktree);
+        QVERIFY(QFile::remove(worktree + "/ignored.txt"));
+        reasons = refusals();
+        QVERIFY(write(worktree + "/ignored.txt", "build output\n"));
         active.kill();
         QVERIFY(active.waitForFinished());
         QVERIFY2(refused.contains("working directory"), qPrintable(refused));
+        QVERIFY2(reasons.at(1).contains("working directory"), qPrintable(reasons.at(1)));
+        const QString holder = QString("sleep (PID %1)").arg(holderPid);
+        QVERIFY2(refused.contains(holder), qPrintable(refused));
+        QVERIFY2(reasons.at(1).contains(holder), qPrintable(reasons.at(1)));
         QVERIFY(QDir(nested).exists());
 #endif
         QVERIFY(git(main, {"worktree", "lock", worktree}) != "<failed>");
