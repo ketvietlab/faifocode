@@ -513,7 +513,8 @@ class OwnerAtlasBundlesTest final : public QObject {
         QDirIterator iterator(root_, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden,
                               QDirIterator::Subdirectories);
         while (iterator.hasNext()) {
-            const auto entry = iterator.nextFileInfo();
+            // Asked for each one: the dates Windows gives while listing a folder can be old.
+            const QFileInfo entry(iterator.next());
             entries.append(QString("%1 %2 %3")
                                .arg(entry.filePath())
                                .arg(entry.size())
