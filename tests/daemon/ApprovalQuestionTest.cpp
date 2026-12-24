@@ -316,7 +316,7 @@ class ApprovalQuestionTest final : public QObject {
             "Bash", {{"command", QString(6000, 'y')}, {"description", "Build"}}, {});
         QVERIFY(question.local.value("command_complete").toBool());
         QVERIFY(question.local.value("command").toString().contains("\"description\": \"Build\""));
-        QCOMPARE(question.outgoing.value("command").toString().size(), 4000);
+        QCOMPARE(question.outgoing.value("command").toString().size(), outgoingCommandCharacters);
         QVERIFY(question.outgoing.value("reason").toString().contains("more characters"));
         // The provider already waits, so even a huge input is asked about, and says it was cut.
         const auto huge = toolCallQuestion("Write", {{"content", QString(400000, 'z')}}, {});

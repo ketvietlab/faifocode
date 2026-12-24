@@ -1754,6 +1754,9 @@ checks consume no provider quota and do not verify actual executor cleanup.
 
 `faifocode_approval_question_tests` runs the daemon with a fake provider: what each kind of question
 shows, what the journal, the relay and phones get of it, and which clients may read the exact copy.
+`faifocode_codex_approvals_tests` covers what Codex asks: commands with extra permissions, a network
+host or input for a running terminal, file changes and MCP tools, each with and without the data that
+says what they do. Its fake Codex sends the messages a test wrote, so no other provider is needed.
 `faifocode_approval_card_tests` opens the cards of This Mac and of a remote machine on the same
 questions; `FAIFOCODE_APPROVAL_CAPTURE` names a folder for their light and dark captures. Neither
 uses a provider.

@@ -13,14 +13,13 @@ go. One text cannot do both: what is safe to send is not always all of what will
 
 The daemon keeps two copies of each approval question (`runtime/ApprovalQuestion.h`):
 
-- **Local.** The whole command, its directory, and the environment variables it sets, with their
-  values, or removes. It exists in the daemon's memory only, while the question is pending. The local
-  socket gets it, which serves this machine and SSH: in the live `approval.requested` event, in
+- **Local.** The whole command, file change or tool input, its directory, and the environment
+  variables it sets, with their values, or removes. It exists in the daemon's memory only, while the
+  question is pending. The local socket gets it, which serves this machine and SSH: in the live `approval.requested` event, in
   `session.pending_approvals` and in `session.transcript_window`.
-- **Outgoing.** The journal, the relay, phones and event replay get this one. For a background task,
-  values that may be secret are left out, the command is cut at 4096 characters, and `reason` names
-  the environment variables. `reason` also says when something is hidden or cut and where to read
-  all of it. A worktree setup shows its commands as they were recorded, never the script around
+- **Outgoing.** The journal, the relay, phones and event replay get this one. Values that may
+  be secret are left out, `command` is cut at 4096 characters, and `reason` names the environment
+  variables. `reason` also says when something is hidden or cut and where to read all of it. A worktree setup shows its commands as they were recorded, never the script around
   them; when that record may be cut, `reason` says so and only the local copy shows the script.
 
 An agent's own connection reads neither: `session.pending_approvals` is not one of its operations,
@@ -40,6 +39,24 @@ A local question takes at most 192 KiB, so a page of pending questions always ho
 permission, a background command that does not fit is refused with `command_too_long_to_review`; the
 agent can put it in a script file. A provider's own request already waits for an answer, so it is
 asked about and says that it could not be shown in full.
+
+A question says what a yes allows, or names the part that nobody told FaifoCode; it never guesses.
+For what Codex asks (`runtime/CodexApprovals.h`):
+
+- **Command.** The extra permissions it asks for, one on each line, and the network host. Input for a
+  terminal that is already running says which terminal; Codex does not say what runs there.
+- **File change.** Codex's request names only an item, so the daemon keeps what Codex last said that
+  item changes, in memory, until the item or its turn ends. The local copy has every file, where it
+  moves to and what changes in it. The outgoing copy has the files only. What is kept is bounded, and
+  the question counts what is left out. When Codex has not said which files, the question says so.
+- **Tool of an MCP server.** All of its input, or that Codex did not send it.
+
+For a tool call of any provider, the outgoing copy leaves out every string that looks secret and
+every value whose field name does, at any depth. The names are matched by part, so `author` or
+`token_count` is hidden as well; the question then says that something is hidden.
+
+FaifoCode answers these requests for one time only. It does not offer the wider choices that Codex
+has, such as for the rest of the session or for every similar command.
 
 The cards on This Mac and for a remote machine take their content from one place
 (`modules/ai/src/agent/ApprovalDetails.h`). The number of lines and characters, and any long run of

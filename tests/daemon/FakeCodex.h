@@ -377,6 +377,18 @@ for line in sys.stdin:
             approvals[base + 4] = ('log-finish:other', thread_id, turn_id)
             emit({'id': base + 4, 'method': 'mcpServer/elicitation/request',
                   'params': elicitation('docs')})
+        elif text == 'requests-from-file':
+            # The messages in `<log>.requests`, one JSON object on each line. The turn finishes
+            # once the last request is answered.
+            with open(log_path + '.requests', encoding='utf-8') as source:
+                messages = [json.loads(line) for line in source]
+            requests = [item['id'] for item in messages if 'id' in item]
+            for item in messages:
+                item['params'].update({'threadId': thread_id, 'turnId': turn_id})
+                if 'id' in item:
+                    kind = 'log-finish' if item['id'] == requests[-1] else 'log'
+                    approvals[item['id']] = (kind + ':asked', thread_id, turn_id)
+                emit(item)
         elif text == 'unknown-input':
             # ADR 0015 §5: an unknown notification, a known one missing a required field (twice),
             # an item of an unknown type, then an unknown server request that ends the turn.

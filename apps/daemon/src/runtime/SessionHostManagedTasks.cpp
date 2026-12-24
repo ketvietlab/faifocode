@@ -31,6 +31,7 @@ bool SessionHost::acknowledgeManagedTaskOrigin(Session& session, const QString& 
             session.failedTurnId.clear();
             session.completedItems.clear();
             session.completedItemOrder.clear();
+            session.fileChanges.clear();
             session.providerIdentityEpoch = epoch;
         }
         return true;
