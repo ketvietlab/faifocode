@@ -551,7 +551,15 @@ class LiteWindowTest final : public QObject {
         const QString notes = folder.filePath(QStringLiteral("notes.txt"));
         write(notes, "before\n");
         const QByteArray path = qgetenv("PATH");
-        const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+        const bool hadShell = qEnvironmentVariableIsSet("SHELL");
+        const QByteArray shell = qgetenv("SHELL");
+        const auto restore = qScopeGuard([&path, hadShell, &shell] {
+            qputenv("PATH", path);
+            if (hadShell)
+                qputenv("SHELL", shell);
+            else
+                qunsetenv("SHELL");
+        });
 #ifdef Q_OS_WIN
         // The shell still needs Windows itself.
         const QString system = qEnvironmentVariable("SystemRoot") + QStringLiteral("\\System32");
@@ -560,6 +568,8 @@ class LiteWindowTest final : public QObject {
                             .toLocal8Bit());
 #else
         qputenv("PATH", nothing.path().toLocal8Bit());
+        // Without SHELL the terminal looks for a shell on PATH, which is empty here.
+        qputenv("SHELL", "/bin/sh");
 #endif
         QVERIFY(QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty());
 
