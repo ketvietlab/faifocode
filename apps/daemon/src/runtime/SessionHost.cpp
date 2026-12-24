@@ -333,7 +333,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
-    workspaceRepositoryGit_.setMaxThreadCount(1);
+    workspaceRepositoryGit_.setMaxThreadCount(workspaceRepositoryThreads);
+    workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
     ownerWorkspaceGit_.setMaxThreadCount(4);
     teamRemote_.setMaxThreadCount(1);
     workspacePullRequestPool_.setMaxThreadCount(2);
@@ -1884,7 +1885,7 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
                {QStringLiteral("last_event_cursor"), session->stored.lastCursor}});
 }
 
-QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
+QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnership* ownership) {
     const QString sessionId = request.value(QStringLiteral("session_id")).toString();
     const qint64 generation = request.value(QStringLiteral("session_generation")).toInteger(-1);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
@@ -1925,7 +1926,13 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));
-    const auto targets = providerCleanupTargets(session->stored);
+    std::optional<ThreadOwnership> read;
+    if (ownership == nullptr) {
+        read = readThreadOwnership();
+        ownership = read ? &*read : nullptr;
+    }
+    const auto targets =
+        ownership == nullptr ? std::nullopt : providerCleanupTargets(session->stored, *ownership);
     if (!targets)
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Provider thread ownership could not be read; the conversation "
@@ -1954,6 +1961,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                                  &journalError, cleanup)) {
         return error(QStringLiteral("journal_error"), journalError);
     }
+    ownership->removeIf([&](const auto& owner) { return owner.first == sessionId; });
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
@@ -1973,7 +1981,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                     {"sent_at", protocol::timestamp()},
                     {"payload", QJsonObject{{"operation_id", operationId},
                                             {"lifecycle_revision", lifecycleRevision}}}});
-    QTimer::singleShot(0, this, &SessionHost::processDeletionWork);
+    scheduleDeletionWork();
     const SessionTombstone tombstone = journal_->sessionTombstone(sessionId, generation);
     return ok({{QStringLiteral("accepted"), true},
                {QStringLiteral("applied"), true},

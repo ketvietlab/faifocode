@@ -1347,7 +1347,8 @@ separate source receipts for new fork turns.
   filesystem/scheduler latency is not a correctness threshold.
 - Bounded history purge (ADR 0093): `faifocode_provider_deletion_tests` covers an
   ignored purge marker, tombstone retention while purge is pending, a stalled
-  pass, an ignored marker delete, event-loop draining and reopen. The opt-in
+  pass, an ignored marker delete, event-loop draining, reopen, and that the
+  deletion itself leaves a long history in place. The opt-in
   backlog probe asserts the delete command stays under 500 ms and each purge
   pass under 250 ms. `faifocode_daemon_cloud_privacy_tests` covers 413 retry, late
   202 and a fresh upload of a deleted generation's residual history.
@@ -2495,20 +2496,28 @@ Repository removal also runs `faifocode_headless_daemon_tests` (preview versus
 apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
 failure and retry, restart and restore by opening or creating a conversation,
 a repository whose folder is gone or is a link to a missing disk,
-and responsiveness while Git is blocked), `faifocode_team_storage_tests` (the
-existing worktree cleanup path), and
+a missing folder whose team moved to another repository,
+and responsiveness while Git is blocked, including previewing and removing another
+repository), `faifocode_team_storage_tests` (the existing worktree cleanup path and the
+combined worktree checks), and
 `faifocode_team_sidebar_window_tests` (menu, confirmation details, destructive
-button, Cancel focus, immediate removal and reopening; it also checks that selecting
+button, Cancel focus, removal and reopening; a removed repository, a deleted team and
+deleted conversations leaving the sidebar before the engine answers and returning when it
+refuses; it also checks that selecting
 a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
-of one name are told apart and how a missing folder is marked. The repository fixtures
+of one name are told apart, how a missing folder is marked, and that a team whose
+placement folder is gone is listed in the repository it works in;
+`faifocode_daemon_worktree_context_tests` and `faifocode_team_remote_tests` cover the same
+rule in session listings and for paired devices. The repository fixtures
 use a temporary Git remote and a fake provider. The desktop-shell wiring runs
 the full Pro suite.
 
 `faifocode_provider_deletion_tests` uses fake providers and temporary journals to
 check historical-provider cleanup, shared references, restart retry and unsupported
 provider rejection. `faifocode_desktop_daemon_client_tests` covers deletion reaching
-another attached Desktop client. The standalone Release cloud-privacy lane checks
+another attached Desktop client and that deletions arriving together rebuild the lists
+once. The standalone Release cloud-privacy lane checks
 heartbeat deletion receipts and retry; the FaifoCode deployment owns hosted service tombstone,
 workspace/generation isolation and encrypted-history redaction tests.
 

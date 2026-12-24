@@ -6,8 +6,15 @@
 #include <QJsonDocument>
 #include <QPointer>
 
+#include <utility>
+
 namespace faifocode::daemon {
 namespace {
+// Time left to commands between two purge passes, and to further deletions before their
+// provider cleanup starts.
+constexpr int purgePauseMs = 15;
+constexpr int deletionWorkDelayMs = 50;
+
 std::optional<QJsonArray> threadsOf(const StoredSession& session) {
     const auto document = QJsonDocument::fromJson(session.providerThreads.toUtf8());
     if (!document.isObject())
@@ -38,22 +45,8 @@ std::optional<QJsonArray> threadsOf(const StoredSession& session) {
     }
     return provider_handoff::threadReferences(session.adapter, session.threadId, threads);
 }
-using Ownership = QList<QPair<QString, QJsonArray>>;
-std::optional<Ownership> readOwnership(const LocalJournal& journal) {
-    const auto sessions = journal.readSessions();
-    if (!sessions)
-        return std::nullopt;
-    Ownership result;
-    for (const auto& session : *sessions) {
-        const auto threads = threadsOf(session);
-        if (!threads)
-            return std::nullopt;
-        result.append({session.id, *threads});
-    }
-    return result;
-}
-bool referenced(const Ownership& ownership, const QString& except, const QString& provider,
-                const QString& threadId) {
+bool referenced(const QList<QPair<QString, QJsonArray>>& ownership, const QString& except,
+                const QString& provider, const QString& threadId) {
     const QJsonObject target{{"provider", provider}, {"thread_id", threadId}};
     for (const auto& session : ownership)
         if (session.first != except && session.second.contains(target))
@@ -62,15 +55,29 @@ bool referenced(const Ownership& ownership, const QString& except, const QString
 }
 } // namespace
 
-std::optional<QJsonArray> SessionHost::providerCleanupTargets(const StoredSession& session) const {
+std::optional<SessionHost::ThreadOwnership> SessionHost::readThreadOwnership() const {
+    const auto sessions = journal_->readSessions();
+    if (!sessions)
+        return std::nullopt;
+    ThreadOwnership result;
+    for (const auto& session : *sessions) {
+        const auto threads = threadsOf(session);
+        if (!threads)
+            return std::nullopt;
+        result.append({session.id, *threads});
+    }
+    return result;
+}
+
+std::optional<QJsonArray> SessionHost::providerCleanupTargets(const StoredSession& session,
+                                                              const ThreadOwnership& retained) {
     QJsonArray targets;
-    const auto retained = readOwnership(*journal_);
     const auto owned = threadsOf(session);
-    if (!retained || !owned)
+    if (!owned)
         return std::nullopt;
     for (const auto& value : *owned) {
         const auto target = value.toObject();
-        if (!referenced(*retained, session.id, target.value("provider").toString(),
+        if (!referenced(retained, session.id, target.value("provider").toString(),
                         target.value("thread_id").toString()))
             targets.append(target);
     }
@@ -88,10 +95,12 @@ void SessionHost::scheduleHistoryPurge(const int delayMs) {
 }
 
 void SessionHost::purgeDeletedHistory() {
-    // One pass per event-loop turn keeps IPC responsive while a large history drains.
+    // One short pass at a time, with a pause between passes, keeps commands answered while a
+    // large history drains.
     switch (journal_->purgeDeletedSessionHistory()) {
     case LocalJournal::HistoryPurge::Progress:
-        scheduleHistoryPurge(0);
+        retentionAfterPurge_ = true;
+        scheduleHistoryPurge(purgePauseMs);
         return;
     case LocalJournal::HistoryPurge::Deferred:
         scheduleHistoryPurge(250);
@@ -102,8 +111,19 @@ void SessionHost::purgeDeletedHistory() {
                  qUtf8Printable(journal_->errorString()));
         return;
     case LocalJournal::HistoryPurge::Idle:
+        if (std::exchange(retentionAfterPurge_, false) && !journal_->pruneRetention())
+            qWarning("Journal retention pass failed: %s", qUtf8Printable(journal_->errorString()));
         return;
     }
+}
+
+void SessionHost::scheduleDeletionWork() {
+    if (std::exchange(deletionWorkScheduled_, true))
+        return;
+    QTimer::singleShot(deletionWorkDelayMs, this, [this] {
+        deletionWorkScheduled_ = false;
+        processDeletionWork();
+    });
 }
 
 void SessionHost::scheduleActivityBackfill(const int delayMs) {
@@ -138,6 +158,7 @@ void SessionHost::processDeletionWork() {
         scheduleHistoryPurge(0);
     if (journal_->hasPendingActivityBackfill())
         scheduleActivityBackfill(0);
+    std::optional<ThreadOwnership> retained;
     for (const auto& value : journal_->deletionWork(64, false, deletionWorkCursor_)) {
         const auto work = value.toObject();
         deletionWorkCursor_ = work.value("work_id").toInteger();
@@ -154,7 +175,8 @@ void SessionHost::processDeletionWork() {
             if (providerCleanupInFlight_.contains(key))
                 continue;
             // A retained conversation wins over a queued cleanup, including after restart.
-            const auto retained = readOwnership(*journal_);
+            if (!retained)
+                retained = readThreadOwnership();
             if (!retained) {
                 qWarning("Provider cleanup deferred: retained session ownership is unreadable or "
                          "unsupported.");
@@ -176,11 +198,13 @@ void SessionHost::processDeletionWork() {
                 if (!guard)
                     return;
                 guard->providerCleanupInFlight_.remove(key);
-                const bool missing =
-                    error.contains(thread) && error.contains("not found", Qt::CaseInsensitive);
+                // Codex says "no rollout found for thread id" for a thread it no longer has.
+                const bool missing = error.contains(thread) &&
+                                     (error.contains("not found", Qt::CaseInsensitive) ||
+                                      error.contains("no rollout found", Qt::CaseInsensitive));
                 if (error.isEmpty() || missing) {
                     guard->journal_->completeProviderCleanup(id, generation, provider, thread);
-                    QTimer::singleShot(0, guard, &SessionHost::processDeletionWork);
+                    guard->scheduleDeletionWork();
                 } else {
                     qWarning("Provider thread cleanup deferred (%s): %s", qUtf8Printable(provider),
                              qUtf8Printable(error));

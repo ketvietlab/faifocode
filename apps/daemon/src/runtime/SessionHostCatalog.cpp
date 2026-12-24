@@ -189,8 +189,9 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                          navigationRoot(recorded.isEmpty() ? navigation : recorded));
         }
         if (const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr) {
-            value.insert(QStringLiteral("sidebar_team_repository_path"),
-                         navigationRoot(team->sidebarRepository.value_or(team->repository)));
+            value.insert(
+                QStringLiteral("sidebar_team_repository_path"),
+                navigationRoot(teamSidebarRepository(team->sidebarRepository, team->repository)));
         }
         if (const QString number = numbers.value(stored.id); !number.isEmpty())
             value.insert(QStringLiteral("number"), number);

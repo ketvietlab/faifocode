@@ -265,10 +265,7 @@ QList<QJsonObject> TeamDirectory::sidebarTeams(const QString& repository) const 
 QHash<QString, QList<QJsonObject>> TeamDirectory::sidebarTeamsByRepository() const {
     QHash<QString, QList<QJsonObject>> grouped;
     for (const auto& team : teams())
-        grouped[sidebarRepositoryKey(
-                    team.value(QStringLiteral("sidebar_repository"))
-                        .toString(team.value(QStringLiteral("repository")).toString()))]
-            .append(team);
+        grouped[sidebarRepositoryKey(teamSidebarRepository(team))].append(team);
     return grouped;
 }
 

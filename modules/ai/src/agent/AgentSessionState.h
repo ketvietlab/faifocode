@@ -39,6 +39,8 @@ struct AgentSessionManager::Session final {
     // #125: the last turn ended asking the user to approve or decide ("Waiting for you").
     bool awaitingReply{false};
     bool archived{false};
+    // Its deletion was sent and is not answered yet: no list shows it meanwhile.
+    bool deleting{false};
     // When the daemon recorded the archive (`archived_at`); invalid until the catalog says.
     QDateTime archivedAt;
     // An archive or restore made here that the daemon has not confirmed (ADR 0100).
