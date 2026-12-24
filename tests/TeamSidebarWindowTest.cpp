@@ -1207,6 +1207,58 @@ class TeamSidebarWindowTest final : public QObject {
             onMachine);
     }
 
+    // An older engine does not say that a team's placement folder is gone, but counts the team in
+    // the repository it works in. The user sees it in another group, so nothing is removed.
+    void aMachinesRepositoryIsNotRemovedWithATeamListedElsewhere() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+                QVERIFY(list);
+                const auto remove = [&] {
+                    const std::unique_ptr<QMenu> menu(
+                        list->createRepositoryMenu(repository, &window));
+                    auto* action =
+                        menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+                    if (action == nullptr || !action->isEnabled())
+                        return false;
+                    action->trigger();
+                    return true;
+                };
+                const auto teamGroup = [&window] {
+                    for (auto* folder : window.findChildren<QWidget*>("productTeamFolder"))
+                        if (folder->property("teamId") == QStringLiteral("7"))
+                            return folder->property("repositoryPath").toString();
+                    return QString{};
+                };
+                QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
+                QTRY_VERIFY(remove());
+                QTRY_VERIFY(window.statusBar()->currentMessage().contains(
+                    "that would delete a team not listed under it"));
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+                QCOMPARE(teamGroup(), QString("/srv/earlier"));
+
+                // An updated engine says where the team is listed, so the count agrees.
+                daemon.changeTeam({{"sidebar_repository_shown", repository}});
+                QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), repository, 10000);
+                QVERIFY(remove());
+                QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
+                window.findChild<faifo::Dialog*>("repositoryRemovalDialog")->reject();
+                QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                daemon.setTeam({{"sidebar_repository", "/srv/earlier"}});
+                auto session = daemon.sessions.first().toObject();
+                session.insert("sidebar_repository_path", "/srv/earlier");
+                daemon.sessions = {session};
+            },
+            true);
+    }
+
     // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
     // while the engine still has the team and then while it still has the conversations.
     void deletedRowsLeaveAtOnceAndReturnWhenRefused_data() {

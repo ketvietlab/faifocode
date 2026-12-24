@@ -2505,7 +2505,8 @@ combined worktree checks), and
 button, Cancel focus, removal and reopening; a removed repository, a deleted team and
 deleted conversations leaving the sidebar before the engine answers and returning when it
 refuses, each in a This Mac window and in a Linux machine's; a machine's team whose
-placement folder is gone, listed where its daemon says; it also checks that selecting
+placement folder is gone, listed where its daemon says, and with an older daemon never
+deleted with a repository it is not listed under; it also checks that selecting
 a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
 of one name are told apart, how a missing folder is marked, and that a team whose

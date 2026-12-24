@@ -1372,6 +1372,11 @@ Both operations accept `keep_worktrees: true`, which keeps every linked worktree
 with its reason. A machine window always sends it (ADR 0144). The option is part of
 the plan, so a preview made with it cannot confirm a removal without it.
 
+A machine window stops after the preview when `team_count` is higher than the number of
+teams it lists under the repository. This happens with a daemon that does not send
+`sidebar_repository_shown`: it counts a team whose placement folder is gone in the
+repository the team works in, while the window lists it under the saved placement.
+
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
 cannot list its worktrees, none is deleted. The folder is returned in
@@ -1624,6 +1629,15 @@ implements the port. Member agents reach the same coordinator through the `team_
 tools of the faifocode_agents server, with the caller's role checked by the daemon.
 What clients read is bounded by the size of the team, never by its age (ADR 0115):
 - `team.list` and `team.changed` carry the directory form (members only).
+- Every team document for a local client, including one that reaches this daemon over SSH,
+  has an optional `sidebar_repository_shown`: the absolute path of the main checkout the
+  team is listed under while the folder in `sidebar_repository` is gone. It is worked out
+  for each answer, never saved, and absent when the saved placement stands. A window of
+  another machine follows it, since it cannot check that folder; a window on the same
+  computer checks the folder itself. Older daemons do not send it, and such a window then
+  uses `sidebar_repository`, or `repository` without one. A member agent reads it in
+  `team_get`, next to the paths already there. Paired devices never receive it: their
+  answers are built field by field and carry only the opaque `sidebar_repository_id`.
 - `team.get` carries a summary without history, with the newest page of Updates.
 - History, older Updates and older decisions come page by page.
 - `LocalIpcServer::send` replaces any message too large for one frame with a failure of
