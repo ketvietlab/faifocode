@@ -32,6 +32,10 @@ class AcpAdapter : public ProviderAdapter {
     void cancelUndispatchedTurn(const QString& session, const QString& epoch) override;
     [[nodiscard]] bool turnPreparationPending(const QString& session) const override;
     bool releaseSessionTransport(const QString& sessionId) override;
+    [[nodiscard]] QStringList
+    sessionsStandingIn(const std::function<bool(const QString&)>& within) const override;
+    void closeIdleTransport(const QString& sessionId,
+                            std::function<void(const QString&)> done) override;
     [[nodiscard]] bool ownsIsolatedSession(const QString& session) const {
         return sessionWorkers_.contains(session);
     }
@@ -127,7 +131,7 @@ class AcpAdapter : public ProviderAdapter {
     [[nodiscard]] QString compactUnavailable() const;
     void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, bool strictMode,
-                          bool verifiedCleanup, Callback callback);
+                          Callback callback);
     void applyConfigOptions(const QString& acpSessionId, QList<QPair<QString, QString>> options,
                             std::function<void()> done);
     QString sendPrompt(const TurnState& turn, const QJsonObject& params,
@@ -190,6 +194,8 @@ class AcpAdapter : public ProviderAdapter {
     QSet<QString> cancelledPreparations_;
     // The dedicated worker accepts one host transport epoch.
     QString workerEpoch_;
+    // The folder the worker was started for; its helpers stand there until it ends.
+    QString workerFolder_;
     // Sessions given the FaifoCode browser server, with the file that signals their turn ends.
     QHash<QString, QString> browserSessions_;
     // ADR 0027: each conversation's faifocode_agents server and routing as SessionHost supplied

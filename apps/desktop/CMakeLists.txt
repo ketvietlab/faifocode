@@ -45,6 +45,10 @@ add_library(faifocode_desktop_support STATIC
     src/ui/CaptionButtons.h
     src/ui/OneBandHeader.cpp
     src/ui/OneBandHeader.h
+    src/ui/ShownDialogs.cpp
+    src/ui/ShownDialogs.h
+    src/ui/WindowFrameLayout.cpp
+    src/ui/WindowFrameLayout.h
     src/ui/WindowsTitleBar.cpp
     src/ui/WindowsTitleBar.h
     src/remote/RemoteControlView.cpp
@@ -241,8 +245,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/app/EmbeddedWindowInput.cpp src/app/EmbeddedWindowInput.h
         src/app/LinuxDisplay.cpp src/app/LinuxDisplay.h
         src/app/LinuxFileDialogs.cpp src/app/LinuxFileDialogs.h
-        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h)
-    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus PRIVATE Qt6::GuiPrivate)
+        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h
+        src/ui/LinuxButtonSettings.cpp src/ui/LinuxButtonSettings.h
+        src/ui/LinuxMoveResize.cpp src/ui/LinuxMoveResize.h
+        src/ui/LinuxTitleBar.cpp src/ui/LinuxTitleBar.h)
+    # libxcb asks the X11 window manager what it can do. Qt's X11 plugin loads it as well; the
+    # development package is listed in docs/development.md.
+    find_library(FAIFOCODE_XCB_LIBRARY xcb REQUIRED)
+    find_path(FAIFOCODE_XCB_INCLUDE_DIR xcb/xcb.h REQUIRED)
+    target_include_directories(faifocode_desktop_support PRIVATE "${FAIFOCODE_XCB_INCLUDE_DIR}")
+    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus
+        PRIVATE Qt6::GuiPrivate "${FAIFOCODE_XCB_LIBRARY}")
 endif()
 target_include_directories(faifocode_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"

@@ -3,6 +3,7 @@
 #include "storage/LocalJournal.h"
 
 #include <QJsonDocument>
+#include <QRandomGenerator>
 #include <QSqlError>
 #include <QSqlQuery>
 
@@ -38,7 +39,9 @@ bool LocalJournal::initializeTeams() {
                        "NULL, task_id TEXT NOT NULL, entry INTEGER NOT NULL, text TEXT NOT NULL, "
                        "PRIMARY KEY (team_id, task_id, entry))"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS team_settings (singleton INTEGER PRIMARY KEY "
-                       "CHECK(singleton=1), document TEXT NOT NULL)")};
+                       "CHECK(singleton=1), document TEXT NOT NULL)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS daemon_label (singleton INTEGER PRIMARY KEY "
+                       "CHECK(singleton=1), label TEXT NOT NULL)")};
     for (const QString& statement : statements) {
         if (!query.exec(statement)) {
             setError(query.lastError().text());
@@ -68,6 +71,30 @@ bool LocalJournal::saveTeamSettings(const QJsonObject& settings, QString* error)
     if (error)
         *error = query.lastError().text();
     return false;
+}
+
+QString LocalJournal::daemonLabel() {
+    const auto stored = [this] {
+        QSqlQuery query(database_);
+        return query.exec(QStringLiteral("SELECT label FROM daemon_label WHERE singleton = 1")) &&
+                       query.next()
+                   ? query.value(0).toString()
+                   : QString{};
+    };
+    if (const QString label = stored(); !label.isEmpty())
+        return label;
+    // Without letters and digits that are read as one another.
+    static constexpr QLatin1StringView characters("abcdefghjkmnpqrstuvwxyz23456789");
+    QString label;
+    for (int count = 0; count < 6; ++count)
+        label +=
+            characters.at(QRandomGenerator::system()->bounded(static_cast<int>(characters.size())));
+    QSqlQuery insert(database_);
+    insert.prepare(
+        QStringLiteral("INSERT OR IGNORE INTO daemon_label (singleton, label) VALUES (1, ?)"));
+    insert.addBindValue(label);
+    // A label that is not stored would be another one after a restart.
+    return insert.exec() ? stored() : QString{};
 }
 
 bool LocalJournal::writeTeamMembers(const qint64 teamId, const QStringList& sessions,

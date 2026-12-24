@@ -821,9 +821,10 @@ void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssi
         host_->startAgentTurn(sessionId, receiver->generation, text, turnOrigin, &errorCode);
     if (!error.isEmpty()) {
         turns_.remove(sessionId);
-        if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
-            // The checkout could change even between preflight and admission. Neither
-            // refusal journals input, so a release claim can safely return to the queue.
+        if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked" ||
+            errorCode == "worktree_being_removed") {
+            // The checkout could change even between preflight and admission. None of these
+            // refusals journals input, so a release claim can safely return to the queue.
             if (claimDelivery)
                 for (AgentMessageRecord& message : deliverable) {
                     message.deliveredTurn = 0;

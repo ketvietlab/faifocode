@@ -1,4 +1,5 @@
 #include "agents/AgentToolLaunch.h"
+#include "platform/ProcessTree.h"
 #include "providers/CodexAdapter.h"
 
 #include <QJsonArray>
@@ -58,7 +59,8 @@ void CodexAdapter::startIsolatedWorker(const QString& method, const QJsonObject&
         params.value("config").toObject().value("mcp_servers.faifocode_agents.env").toObject();
     const bool mutationExpected =
         !agentEnvironment.value(QLatin1String(agent_tools::mutationVariable)).toString().isEmpty();
-    sessionWorkers_.insert(session, {worker, epoch, {}, {}, true, mutationExpected});
+    sessionWorkers_.insert(
+        session, {worker, epoch, {}, {}, true, mutationExpected, params.value("cwd").toString()});
     connect(worker, &CodexAdapter::notificationReceived, this,
             [this, session, epoch](const QString& method, const QJsonObject& params) {
                 auto current = sessionWorkers_.find(session);
@@ -256,6 +258,90 @@ bool CodexAdapter::releaseSessionTransport(const QString& session) {
     sessionWorkers_.remove(session);
     delete old.adapter;
     return true;
+}
+
+QStringList
+CodexAdapter::sessionsStandingIn(const std::function<bool(const QString&)>& within) const {
+    QStringList found;
+    for (auto it = sessionWorkers_.cbegin(); it != sessionWorkers_.cend(); ++it)
+        if (it->adapter && !it->folder.isEmpty() && within(it->folder))
+            found.append(it.key());
+    return found;
+}
+
+void CodexAdapter::closeIdleTransport(const QString& session,
+                                      std::function<void(const QString&)> done) {
+    constexpr int answerMs = 5000;
+    const auto old = sessionWorkers_.value(session);
+    const auto busy = [this, session, worker = old.adapter] {
+        const auto current = sessionWorkers_.value(session);
+        return current.adapter != worker || current.preparing ||
+               (worker && !worker->activeTurns_.isEmpty());
+    };
+    const QString running = QStringLiteral("is running or preparing a turn");
+    if (busy()) {
+        done(running);
+        return;
+    }
+    if (!old.adapter || old.adapter->process_->state() == QProcess::NotRunning) {
+        (void)releaseSessionTransport(session);
+        done({});
+        return;
+    }
+    // A command the agent left in the background outlives its turn and ends with the app-server.
+    // Codex names those itself; its MCP servers are not among them.
+    auto answer = [this, session, busy, running, worker = old.adapter, done = std::move(done),
+                   settled = std::make_shared<bool>(false)](const QJsonObject& result,
+                                                            const QString& error) {
+        if (std::exchange(*settled, true))
+            return;
+        if (!worker) { // A turn or a deletion released it while Codex answered.
+            done({});
+            return;
+        }
+        if (busy()) {
+            done(running);
+            return;
+        }
+        if (!error.isEmpty() || !result.value("data").isArray()) {
+            done(QStringLiteral("may still run background commands: Codex could not list them (%1)")
+                     .arg(error.isEmpty() ? QStringLiteral("unknown answer") : error));
+            return;
+        }
+        const auto commands = result.value("data").toArray();
+        if (!commands.isEmpty()) {
+            QStringList pids;
+            for (const auto value : commands)
+                if (const auto pid = value.toObject().value("osPid").toInteger(); pid > 0)
+                    pids.append(QStringLiteral("PID %1").arg(pid));
+            QString text =
+                commands.size() == 1
+                    ? QStringLiteral("still runs 1 background command")
+                    : QStringLiteral("still runs %1 background commands").arg(commands.size());
+            if (!pids.isEmpty())
+                text += QStringLiteral(" (%1)").arg(pids.join(QStringLiteral(", ")));
+            done(text);
+            return;
+        }
+        worker->stopping_ = true;
+        worker->restartTimer_->stop();
+        endProcessInBackground(worker->process_, this, [this, session, worker, done] {
+            // A turn that started meanwhile already released this process.
+            const auto current = sessionWorkers_.value(session);
+            if (worker && current.adapter == worker) {
+                if (worker->process_->state() != QProcess::NotRunning) {
+                    done(QStringLiteral("has a Codex process that did not end (PID %1)")
+                             .arg(worker->process_->processId()));
+                    return;
+                }
+                (void)releaseSessionTransport(session);
+            }
+            done({});
+        });
+    };
+    QTimer::singleShot(answerMs, this, [answer] { answer({}, timedOut); });
+    old.adapter->call("thread/backgroundTerminals/list",
+                      {{"threadId", old.threadId}, {"limit", 100}}, answer);
 }
 
 void CodexAdapter::cancelUndispatchedTurn(const QString& session, const QString& epoch) {

@@ -71,7 +71,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskAgentJobs.cpp
     src/runtime/ManagedTaskWorktree.cpp
     src/runtime/ManagedTaskWorktree.h
-    src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
     src/runtime/ManagedTaskSetup.cpp
@@ -280,6 +279,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamRules.cpp
     src/teams/TeamRules.h
     src/teams/TeamSteps.cpp
+    src/teams/TeamWorkplaces.cpp
+    src/teams/TeamWorkplaces.h
+    src/teams/TeamTaskPlaces.h
     src/teams/TeamSteps.h
     src/teams/TeamAgentTasks.cpp
     src/teams/TeamAgentTasks.h
@@ -308,7 +310,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
-    src/teams/TeamCoordinatorVerifiedCleanup.cpp
+    src/teams/TeamCoordinatorMergedCleanup.cpp
+    src/teams/TeamCoordinatorPlaces.cpp
     src/teams/TeamCoordinatorDelete.cpp
     src/teams/TeamCoordinatorStorage.cpp
     src/teams/TeamCoordinatorWaits.cpp
@@ -352,6 +355,15 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
+    src/runtime/SessionHostTaskPlaces.cpp
+    src/runtime/TaskPlaceContents.cpp
+    src/runtime/TaskPlaceContents.h
+    src/runtime/TaskPlaceFolders.cpp
+    src/runtime/TaskPlaceFolders.h
+    src/runtime/TaskPlaceRemoval.cpp
+    src/runtime/TaskPlaceRemoval.h
+    src/runtime/TaskPlaceSimulators.cpp
+    src/runtime/TaskPlaceSimulators.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
     src/runtime/TeamPullRequestStreams.cpp

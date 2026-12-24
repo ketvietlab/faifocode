@@ -52,6 +52,18 @@ class ProviderAdapter : public QObject {
     // Release only a deleted conversation's dedicated transport. Shared adapters
     // have nothing to release; provider history cleanup remains a separate operation.
     virtual bool releaseSessionTransport(const QString&) { return true; }
+    // The conversations whose dedicated process was started for a folder `within` accepts,
+    // whichever folder the conversation works in now.
+    [[nodiscard]] virtual QStringList
+    sessionsStandingIn(const std::function<bool(const QString& folder)>&) const {
+        return {};
+    }
+    // Ends one conversation's dedicated process between turns without holding the event loop.
+    // `done` gets an empty text once the process has ended, otherwise why it still runs. A turn
+    // that starts meanwhile releases the process itself, and the next one resumes its thread.
+    virtual void closeIdleTransport(const QString&, std::function<void(const QString& kept)> done) {
+        done({});
+    }
     // Requires verified owned-transport drain and replacement MCP bootstrap.
     // Protocol load support or an adapter fixture alone cannot enable this.
     [[nodiscard]] virtual bool supportsManagedMutations() const { return false; }
