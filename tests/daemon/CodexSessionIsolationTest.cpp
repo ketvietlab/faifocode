@@ -217,7 +217,9 @@ class CodexSessionIsolationTest final : public QObject {
         QCOMPARE(adapter.launchedBrowserArguments(b), browserArgs);
         QCOMPARE(adapter.launchedBrowserArguments(a).last(), "fixture.browser=one");
         start(adapter, b, "hold");
-        QTRY_VERIFY(!adapter.sessionWorkers_.value("B").adapter->isIdle());
+        // An unanswered turn/start also counts as busy, and the stop() below would fail it.
+        QTRY_VERIFY(!adapter.sessionWorkers_.value("B").turnId.isEmpty());
+        QVERIFY(!adapter.sessionWorkers_.value("B").adapter->isIdle());
         bool resumed = false;
         adapter.call("thread/resume", setup(folder.path(), "A", "a2", a),
                      [&](const QJsonObject& result, const QString& error) {
@@ -426,6 +428,9 @@ class CodexSessionIsolationTest final : public QObject {
         QSignalSpy stopped(&adapter, &ProviderAdapter::stopped);
         QSignalSpy notifications(&adapter, &CodexAdapter::notificationReceived);
         start(adapter, b, "hold");
+        // B must have a running turn before A crashes. An unanswered turn/start also counts as
+        // busy, and the stop() below would fail it.
+        QTRY_VERIFY(!adapter.sessionWorkers_.value("B").turnId.isEmpty());
         start(adapter, a, "crash");
         QTRY_VERIFY(std::any_of(
             notifications.begin(), notifications.end(), [&](const QList<QVariant>& event) {
