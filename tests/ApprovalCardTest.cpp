@@ -232,8 +232,11 @@ class ApprovalCardTest final : public QObject {
         auto* accept = remote.view.findChild<QAbstractButton*>("machineApprove");
         QVERIFY(accept && accept->visibleRegion().isEmpty());
         captureRemote(remote, "long");
-        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
-        QTRY_VERIFY(!accept->visibleRegion().isEmpty());
+        // The end moves until the card has its final height.
+        QTRY_VERIFY(([&] {
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+            return !accept->visibleRegion().isEmpty();
+        })());
         const auto* text = remote.view.findChild<QTextEdit*>("machineApprovalCommandText");
         QVERIFY(text->height() >= qFloor(text->document()->size().height()));
         captureRemote(remote, "long-end");
