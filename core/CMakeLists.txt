@@ -289,6 +289,8 @@ add_library(faifocode_terminal_ui STATIC
     src/terminal/TerminalNotice.h
     src/terminal/TerminalTab.cpp
     src/terminal/TerminalTab.h
+    src/terminal/TerminalTextColors.cpp
+    src/terminal/TerminalTextColors.h
     src/terminal/TerminalPanel.cpp
     src/terminal/TerminalPanel.h
     src/terminal/TerminalView.cpp
@@ -1226,6 +1228,22 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         # every character as a box, blanks too, and this test compares drawn cells.
         file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" windows_fonts)
         set_property(TEST faifocode_terminal_wide_character_tests APPEND PROPERTY
+            ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
+        )
+    endif()
+
+    add_executable(faifocode_terminal_text_colors_tests tests/TerminalTextColorsTest.cpp)
+    target_link_libraries(faifocode_terminal_text_colors_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_text_colors_tests)
+    faifocode_cm_add_test(faifocode_terminal_text_colors_tests faifocode_terminal_text_colors_tests)
+    set_tests_properties(faifocode_terminal_text_colors_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    if(WIN32)
+        # Without fonts every character is the same box; see the wide character test above.
+        set_property(TEST faifocode_terminal_text_colors_tests APPEND PROPERTY
             ENVIRONMENT "QT_QPA_FONTDIR=${windows_fonts}"
         )
     endif()
