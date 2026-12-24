@@ -1515,8 +1515,9 @@ separate source receipts for new fork turns.
 ### Terminal CPU gate (#599)
 
 A change to the terminal (`core/src/terminal`, `core/src/terminal_app`) made for epic #599 is
-compared with the committed baseline before it merges, on the baseline's machine with nothing
-else running:
+compared with the committed baseline on the baseline's machine with nothing else running. The
+features of the epic were measured after they merged, one build for each merge commit, so that the
+wait for a quiet machine held up no feature (owner's decision, 2026-12-23):
 
 ```sh
 ./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
@@ -1528,10 +1529,13 @@ one and ten idle shells. On a machine that other work shares, use
 `benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
 ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
 marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
-stop and ask the owner; do not merge or start dependent work. Only when the runs of an idle
+stop and ask the owner, and name the merge that caused it. Only when the runs of an idle
 workload differ by more than 7% CPU, judge it by instructions and wakeups instead: neither may
-exceed the variation of the baseline's runs (owner's decision, 2026-12-23). Workloads, columns
-and options are in `benchmarks/README.md`.
+exceed the variation of the baseline's runs (owner's decision, 2026-12-23). The features' rise of
+about 5% in idle instructions was accepted on 2026-12-24. #1164 then took them to about 90% below the
+baseline, so compare idle workloads with a build that has it as well. The numbers of each feature are in
+`benchmarks/results/2026-12-24-terminal-features-macos-m6.md`; workloads, columns and options are in
+`benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 
