@@ -47,11 +47,10 @@ void SessionHost::releaseUpdateHold() {
     if (!updateHeld_)
         return;
     updateHeld_ = false;
-    // Take up what waited: queued messages, job wakes and schedules that came due.
+    // Take up what waited: queued messages and schedules that came due. Job wakes stay
+    // pending in their bridge, whose poll delivers them.
     if (agents_ != nullptr)
         agents_->resume();
-    if (managedTasks_ != nullptr)
-        managedTasks_->dispatchWakes();
     noteSchedulesChanged();
 }
 
