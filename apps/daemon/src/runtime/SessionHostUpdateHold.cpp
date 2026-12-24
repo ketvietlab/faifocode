@@ -1,0 +1,90 @@
+// The one gate that stops new work while Windows replaces FaifoCode's package (ADR 2026-12-08).
+// Everything that starts work asks it before taking the work: turns, managed jobs and their
+// wakes, queued agent messages, schedules and requests from paired devices.
+#include "runtime/SessionHost.h"
+
+#include "agents/AgentBroker.h"
+#include "runtime/ManagedTaskBridge.h"
+#include "schedule/JournalScheduleStore.h"
+#include "storage/LocalJournal.h"
+
+#include <algorithm>
+
+namespace faifocode::daemon {
+
+QStringList SessionHost::updateBlockers() const {
+    const auto turns =
+        std::count_if(sessions_.cbegin(), sessions_.cend(), [](const Session& session) {
+            const QString& state = session.stored.state;
+            return session.startingTurn || state == QStringLiteral("starting") ||
+                   state == QStringLiteral("running") ||
+                   state == QStringLiteral("waiting_for_input") ||
+                   state == QStringLiteral("stopping");
+        });
+    QStringList blockers;
+    if (turns == 1)
+        blockers.append(QStringLiteral("1 agent turn is running."));
+    else if (turns > 1)
+        blockers.append(QStringLiteral("%1 agent turns are running.").arg(turns));
+    if (managedTasks_ && managedTasks_->hasExecutions())
+        blockers.append(QStringLiteral("A background job is running."));
+    if (std::any_of(sessions_.cbegin(), sessions_.cend(),
+                    [](const Session& session) { return hasLiveBackgroundTasks(session); }))
+        blockers.append(QStringLiteral("An agent has a background task running."));
+    if (teamChecksPending())
+        blockers.append(QStringLiteral("A team check is running."));
+    return blockers;
+}
+
+bool SessionHost::holdForUpdate() {
+    if (!updateBlockers().isEmpty())
+        return false;
+    updateHeld_ = true;
+    return true;
+}
+
+void SessionHost::releaseUpdateHold() {
+    if (!updateHeld_)
+        return;
+    updateHeld_ = false;
+    // Take up what waited: queued messages, job wakes and schedules that came due.
+    if (agents_ != nullptr)
+        agents_->resume();
+    if (managedTasks_ != nullptr)
+        managedTasks_->dispatchWakes();
+    noteSchedulesChanged();
+}
+
+QJsonObject SessionHost::heldForUpdateError() {
+    return {{QStringLiteral("ok"), false},
+            {QStringLiteral("error_code"), QStringLiteral("daemon_restarting")},
+            {QStringLiteral("error_message"),
+             QStringLiteral("FaifoEngine is installing an update. Try again in a moment.")}};
+}
+
+std::optional<QJsonObject> SessionHost::remoteRequestRefusal() {
+    remoteRequest_.start();
+    if (updateHeld_)
+        return heldForUpdateError();
+    return std::nullopt;
+}
+
+bool SessionHost::hasQueuedAgentMessages() const {
+    return journal_ != nullptr && !journal_->sessionsWithQueuedAgentMessages().isEmpty();
+}
+
+std::optional<QDateTime> SessionHost::nextScheduledRunAt() const {
+    std::optional<QDateTime> earliest;
+    if (journal_ == nullptr)
+        return earliest;
+    for (const auto& schedule : JournalScheduleStore(journal_).schedules()) {
+        if (!schedule.enabled)
+            continue;
+        const QDateTime due = QDateTime::fromString(schedule.nextRunAt, Qt::ISODate);
+        if (due.isValid() && (!earliest || due < *earliest))
+            earliest = due;
+    }
+    return earliest;
+}
+
+} // namespace faifocode::daemon

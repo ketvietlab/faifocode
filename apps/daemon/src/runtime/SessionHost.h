@@ -18,6 +18,7 @@
 
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -115,6 +116,22 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // validating their advertised snapshot head in one journal read transaction.
     [[nodiscard]] QJsonObject restoreTranscriptWindow(const QJsonObject& request) const;
     [[nodiscard]] bool hasActiveSessions() const;
+    // Store updates (ADR 2026-12-08). While the hold is set this engine takes no new work, so
+    // that Windows can replace the package without cutting a turn off. holdForUpdate() looks and
+    // sets it in one step, so nothing starts in between; it fails while updateBlockers() is not
+    // empty.
+    [[nodiscard]] QStringList updateBlockers() const;
+    [[nodiscard]] bool holdForUpdate();
+    void releaseUpdateHold();
+    [[nodiscard]] bool heldForUpdate() const { return updateHeld_; }
+    [[nodiscard]] static QJsonObject heldForUpdateError();
+    // What an engine with no window also waits for before it steps aside.
+    [[nodiscard]] bool hasQueuedAgentMessages() const;
+    [[nodiscard]] std::optional<QDateTime> nextScheduledRunAt() const;
+    // Milliseconds since a phone or paired device last asked for something; -1 if never.
+    [[nodiscard]] qint64 sinceRemoteRequestMs() const {
+        return remoteRequest_.isValid() ? remoteRequest_.elapsed() : -1;
+    }
     // No turn runs, and no conversation of `provider` has a background task its process runs:
     // that process may be restarted without ending anyone's work.
     [[nodiscard]] bool mayReloadProvider(const QString& provider) const;
@@ -194,6 +211,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void resumeManagedTaskWake(const QString& sessionId, qint64 generation);
     [[nodiscard]] QJsonObject managedTaskSnapshot(const QString& sessionId,
                                                   qint64 generation) const;
+    [[nodiscard]] bool workHeld() const override { return updateHeld_; }
+    // Refuses a remote request while held, and notes that one arrived.
+    [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
+    bool updateHeld_{false};
+    QElapsedTimer remoteRequest_;
     ManagedTaskBridge* managedTasks_{nullptr};
     ClaudeAccountUsage* claudeAccountUsage_{nullptr};
     void readClaudeAccountUsage(const QJsonObject& request, const QString& clientId,

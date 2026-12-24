@@ -189,6 +189,8 @@ class FakeRuntime final : public schedule::ScheduleRuntime {
         return delivery;
     }
 
+    [[nodiscard]] bool held() const override { return holding; }
+
     void emitRun(const documents::Run& run) override { events.append(run); }
 
     void emitChanged(const QString& change, const documents::Schedule&) override {
@@ -196,6 +198,7 @@ class FakeRuntime final : public schedule::ScheduleRuntime {
     }
 
     QList<Record> deliveries;
+    bool holding{false};
     QList<documents::Run> events;
     QStringList changes;
 
@@ -226,6 +229,7 @@ class ScheduleRunnerTest final : public QObject {
     void queuesOneRunWhileBusy();
     void startsQueuedRunWhenTheTurnEnds();
     void skipsWhileBusy();
+    void heldRunnerFiresNothingUntilReleased();
     void missedRunOnceAfterRestart();
     void missedSkipAfterRestart();
     void clockJumpFiresOnce();
@@ -369,6 +373,25 @@ void ScheduleRunnerTest::skipsWhileBusy() {
     QVERIFY(!runs.first().errorMessage.isEmpty());
     QCOMPARE(world.runtime.deliveries.size(), 0);
     QCOMPARE(world.store.schedule(QStringLiteral("s1"))->nextRunAt, nextDay);
+}
+
+void ScheduleRunnerTest::heldRunnerFiresNothingUntilReleased() {
+    World world;
+    world.store.save(makeDaily(QStringLiteral("s1")));
+    world.clock.now_ = at(2026, 11, 13, 8, 0);
+    world.runtime.holding = true;
+
+    world.runner.start();
+    world.runner.alarmFired();
+    const auto refused = world.runner.runNow(QStringLiteral("s1"));
+    QVERIFY(!refused.ok);
+    QCOMPARE(refused.code, QStringLiteral("daemon_restarting"));
+    QVERIFY(world.runtime.deliveries.isEmpty());
+    QVERIFY(world.store.runsFor(QStringLiteral("s1")).isEmpty());
+
+    world.runtime.holding = false;
+    world.runner.schedulesChanged();
+    QCOMPARE(world.runtime.deliveries.size(), 1);
 }
 
 void ScheduleRunnerTest::missedRunOnceAfterRestart() {

@@ -428,6 +428,10 @@ QHash<QString, QJsonObject> SessionHost::teamMetadata() const {
 
 void SessionHost::remoteTeamCommand(const QJsonObject& request, const teams::remote::Ids& ids,
                                     CommandCallback done) {
+    if (const auto refused = remoteRequestRefusal()) {
+        done(*refused);
+        return;
+    }
     const QString type = request.value(QStringLiteral("message_type")).toString();
     // A paired user has no agent-token leader binding. Reject before payload
     // parsing, caching or dispatch, even when it names a real leader session.

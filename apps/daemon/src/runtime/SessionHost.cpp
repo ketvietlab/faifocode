@@ -566,6 +566,9 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
 bool SessionHost::isLocalClient(const QString& clientId) { return localClient(clientId); }
 
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal())
+            return *refused;
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
@@ -1351,6 +1354,9 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                    const QJsonObject& agentOrigin,
                                    const QJsonObject& ownerDecision) {
+    // Every turn starts here, whoever asked for it.
+    if (updateHeld_)
+        return heldForUpdateError();
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -2172,6 +2178,11 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
                                         CommandCallback done) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal()) {
+            done(*refused);
+            return;
+        }
     const auto request = requestWithPreparationOwner(incoming, clientId);
     if (request.value("message_type") == "session.prepare" ||
         request.value("message_type") == "session.prepare.cancel") {

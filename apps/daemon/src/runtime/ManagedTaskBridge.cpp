@@ -243,6 +243,10 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
     auto arguments = request.value("payload").toObject();
     const auto mode = arguments.value("_faifocode_start_reply");
     arguments.remove("_faifocode_start_reply");
+    if (host_->heldForUpdate()) {
+        done(SessionHost::heldForUpdateError());
+        return;
+    }
     if (!mode.isUndefined() && mode != "grace_v1") {
         done(failure("invalid_request", "Unknown managed start reply mode."));
         return;

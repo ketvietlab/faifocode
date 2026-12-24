@@ -114,6 +114,11 @@ void ManagedTaskBridge::retryWakeCheckout(const QString& sessionId) {
 }
 
 void ManagedTaskBridge::dispatchWakes() {
+    // Before a wake is accepted: an accepted one whose turn is refused ends as interrupted.
+    if (host_->heldForUpdate()) {
+        deliveryPending_ = true;
+        return;
+    }
     deliveryPending_ = false;
     // Completions and notices are accepted first; accepted wakes then start owner turns.
     enum Pass { Completions, Notices, Wakes };

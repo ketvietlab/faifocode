@@ -191,6 +191,8 @@ void LocalIpcServer::acceptConnections() {
             socket->deleteLater();
             if (terminals_ != nullptr)
                 terminals_->connectionClosed(id);
+            if (id != 0 && id == updateHolder_)
+                releaseUpdateHold();
         });
         const QPointer<QLocalSocket> guarded(socket);
         QTimer::singleShot(helloTimeoutMs_, this, [this, guarded] {
@@ -406,6 +408,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             });
         return;
     }
+    if (handleUpdate(socket, request, type))
+        return;
     if (type == QStringLiteral("daemon.prepare_upgrade") ||
         type == QStringLiteral("daemon.stop_if_idle")) {
         const QVersionNumber current =

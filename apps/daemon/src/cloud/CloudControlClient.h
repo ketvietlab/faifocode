@@ -67,6 +67,8 @@ class CloudControlClient final : public QObject {
     using LocalCallback = std::function<void(const QJsonObject&, const QString&)>;
 
     CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent = nullptr);
+    // Direct links to paired devices that are open now.
+    [[nodiscard]] int openPeerSessions() const { return peers_ ? peers_->size() : 0; }
     ~CloudControlClient() override;
 
     void start();

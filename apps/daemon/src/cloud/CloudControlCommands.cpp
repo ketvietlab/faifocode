@@ -62,7 +62,9 @@ bool isSealedToMac(const QJsonObject& command) {
 } // namespace
 
 void CloudControlClient::pollCommands() {
-    if (machineId_.isEmpty() || commandPollInFlight_ || !commandPollRetryAt_.hasExpired())
+    // While an update installs, commands stay on the relay for the engine that replaces this one.
+    if (machineId_.isEmpty() || commandPollInFlight_ || !commandPollRetryAt_.hasExpired() ||
+        host_->heldForUpdate())
         return;
     commandPollInFlight_ = true;
     ensureDaemonCredential([this](const bool ready, const QString& error) {

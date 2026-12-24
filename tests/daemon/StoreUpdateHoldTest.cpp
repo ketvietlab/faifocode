@@ -1,0 +1,165 @@
+// ADR 2026-12-08: while Windows replaces the package FaifoEngine takes no new work, and it never
+// lets itself be held while work runs.
+#include "ipc/LocalIpcServer.h"
+
+#include "AgentTestFixture.h"
+#include "DaemonWireClient.h"
+
+#include <QSignalSpy>
+#include <QtTest>
+
+using namespace faifocode::daemon;
+using agent_test::Fixture;
+
+namespace {
+
+const QByteArray token("local-test-token-with-at-least-32-bytes");
+
+struct Engine final {
+    explicit Engine(Fixture& fixture)
+        : server(fixture.host.get(), fixture.directory.filePath("update.sock"), token) {}
+    LocalIpcServer server;
+    daemon_wire::WireClient client;
+    int sent{0};
+
+    bool connect() {
+        if (!server.listen())
+            return false;
+        daemon_wire::authenticate(client, server.serverName(), token);
+        client.takeResponse(QStringLiteral("hello"));
+        return true;
+    }
+};
+
+QJsonObject ask(daemon_wire::WireClient& client, int& sent, const QString& type,
+                const QJsonObject& payload = {}) {
+    const QString id = QStringLiteral("ask-%1").arg(++sent);
+    client.send(daemon_wire::request(type, id, payload));
+    if (!QTest::qWaitFor([&] { return client.hasResponse(id); }, 5000))
+        return {};
+    return client.takeResponse(id).value(QStringLiteral("payload")).toObject();
+}
+
+QString code(const QJsonObject& result) {
+    return result.value(QStringLiteral("error_code")).toString();
+}
+
+QJsonObject turnPayload(const Fixture& fixture, const QString& prompt) {
+    return {{"worktree_path", fixture.directory.path()}, {"prompt", prompt}};
+}
+
+} // namespace
+
+class StoreUpdateHoldTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void anIdleEngineStandsStillUntilReleased() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        Engine engine(fixture);
+        QVERIFY(engine.connect());
+        QSignalSpy shutdown(&engine.server, &LocalIpcServer::shutdownRequested);
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update", {{"probe", true}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(!fixture.host->heldForUpdate());
+        QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+        QVERIFY(fixture.host->heldForUpdate());
+
+        // Nothing starts, whoever asks, and reading goes on.
+        QCOMPARE(code(ask(engine.client, engine.sent, "session.start_turn",
+                          turnPayload(fixture, "codex"))),
+                 QStringLiteral("daemon_restarting"));
+        QCOMPARE(code(ask(engine.client, engine.sent, "session.task.start")),
+                 QStringLiteral("daemon_restarting"));
+        QCOMPARE(code(fixture.host->handleCommand(agent_test::request("session.list"),
+                                                  "cloud-control-v2")),
+                 QStringLiteral("daemon_restarting"));
+        QVERIFY(ask(engine.client, engine.sent, "session.list").value("ok").toBool());
+        QVERIFY(!fixture.host->hasActiveSessions());
+        QCOMPARE(shutdown.size(), 0);
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.release_update_hold").value("ok").toBool());
+        QVERIFY(!fixture.host->heldForUpdate());
+        QVERIFY(!fixture.start("claude", "after release").isEmpty());
+    }
+
+    void aRunningTurnRefusesTheHold() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        Engine engine(fixture);
+        QVERIFY(engine.connect());
+        const QString session = fixture.start("codex", "hang");
+        QVERIFY(!session.isEmpty());
+
+        const QJsonObject refused = ask(engine.client, engine.sent, "daemon.stop_for_update");
+        QCOMPARE(code(refused), QStringLiteral("daemon_busy"));
+        QCOMPARE(refused.value("error_message").toString(),
+                 QStringLiteral("1 agent turn is running."));
+        QVERIFY(!fixture.host->heldForUpdate());
+        QVERIFY(!fixture.host->holdForUpdate());
+        QVERIFY(!engine.server.holdForUpdate());
+    }
+
+    void losingTheHoldingConnectionReleases() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        Engine engine(fixture);
+        QVERIFY(engine.connect());
+        QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+        engine.client.socket_.abort();
+        QTRY_VERIFY(!fixture.host->heldForUpdate());
+    }
+
+    void onlyTheHolderReleasesOrFinishes() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        Engine engine(fixture);
+        QVERIFY(engine.connect());
+        QSignalSpy shutdown(&engine.server, &LocalIpcServer::shutdownRequested);
+        daemon_wire::WireClient other;
+        daemon_wire::authenticate(other, engine.server.serverName(), token);
+        other.takeResponse(QStringLiteral("hello"));
+        int sent = 100;
+        QCOMPARE(engine.server.ownerConnectionCount(), 2);
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.stop_for_update").value("ok").toBool());
+        QCOMPARE(code(ask(other, sent, "daemon.stop_for_update")),
+                 QStringLiteral("update_in_progress"));
+        QCOMPARE(code(ask(other, sent, "daemon.release_update_hold")), QStringLiteral("not_held"));
+        QCOMPARE(code(ask(other, sent, "daemon.finish_update")), QStringLiteral("not_held"));
+        QVERIFY(fixture.host->heldForUpdate());
+        QCOMPARE(shutdown.size(), 0);
+
+        QVERIFY(ask(engine.client, engine.sent, "daemon.finish_update").value("ok").toBool());
+        QCOMPARE(shutdown.size(), 1);
+    }
+
+    void queuedMessagesWaitAndArriveAfterRelease() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString sender = fixture.start("claude", "sender");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(sender, "turn.completed"), 1, 5000);
+        const QString receiver = fixture.start("claude", "receiver");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 1, 5000);
+        QVERIFY(fixture.host->holdForUpdate());
+
+        const QJsonObject sent = fixture.agents(
+            sender, "agents.send", {{"to", fixture.number(receiver)}, {"text", "while held"}});
+        QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+        const QString message = sent.value("message_id").toString();
+        QTest::qWait(300);
+        QCOMPARE(fixture.journal->agentMessage(message)->state, QStringLiteral("queued"));
+        QVERIFY(fixture.host->hasQueuedAgentMessages());
+        QCOMPARE(fixture.count(receiver, "turn.completed"), 1);
+
+        fixture.host->releaseUpdateHold();
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 2, 5000);
+        QCOMPARE(fixture.journal->agentMessage(message)->state, QStringLiteral("delivered"));
+    }
+};
+
+QTEST_GUILESS_MAIN(StoreUpdateHoldTest)
+#include "StoreUpdateHoldTest.moc"
