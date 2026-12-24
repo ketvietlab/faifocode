@@ -1,0 +1,671 @@
+{
+  "schemaVersion": 1,
+  "pinned": [
+    {
+      "id": "qt",
+      "name": "Qt",
+      "license": "LGPL-3.0-only",
+      "notices": [
+        "Qt-LGPL-3.0.txt",
+        "GPL-3.0.txt",
+        "Qt-Third-Party-Notices.txt"
+      ],
+      "url": "https://download.qt.io/official_releases/qt/",
+      "linkage": "files",
+      "pins": [
+        {
+          "file": "packaging/linux/Dockerfile.build",
+          "text": "desktop 6.11.1 ",
+          "version": "6.11.1"
+        },
+        {
+          "file": "tools/windows/install-toolchain.ps1",
+          "text": "$QtVersion = '6.11.3'",
+          "version": "6.11.3"
+        }
+      ],
+      "advisories": {
+        "source": "nvd",
+        "cpe": "qt",
+        "control": "6.5.0"
+      }
+    },
+    {
+      "id": "node",
+      "name": "Node.js",
+      "version": "24.21.0",
+      "license": "MIT",
+      "notices": [
+        "Node.js-LICENSE"
+      ],
+      "url": "https://nodejs.org/dist/v24.21.0/",
+      "linkage": "files",
+      "pins": [
+        {
+          "file": "apps/browser/runtime/node-runtime.json",
+          "text": "\"version\": \"v24.21.0\""
+        }
+      ],
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/nodejs/node",
+        "version": "v{version}",
+        "control": "v20.0.0"
+      }
+    },
+    {
+      "id": "sparkle",
+      "name": "Sparkle",
+      "version": "2.10.0",
+      "license": "MIT",
+      "notices": [
+        "Sparkle-MIT.txt"
+      ],
+      "platforms": [
+        "macos"
+      ],
+      "url": "https://github.com/sparkle-project/Sparkle/tree/2.10.0",
+      "linkage": "files",
+      "pins": [
+        {
+          "file": "cmake/Sparkle.cmake",
+          "text": "faifocode_sparkle_version \"2.10.0\""
+        }
+      ],
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "SwiftURL",
+        "package": "github.com/sparkle-project/Sparkle",
+        "version": "{version}",
+        "control": "2.6.0"
+      }
+    },
+    {
+      "id": "scintilla",
+      "name": "Scintilla",
+      "version": "5.5.2",
+      "license": "HPND",
+      "notices": [
+        "Scintilla.txt"
+      ],
+      "url": "https://github.com/mirror/scintilla/tree/a1c86144eed9e3d2187e3a8b391d11ca909f00d2",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "a1c86144eed9e3d2187e3a8b391d11ca909f00d2"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "ketplus-syntax",
+      "name": "KetPlus Syntax",
+      "version": "d2aaafeb812600d0dc7742d520749f9e263c09f7",
+      "license": "MPL-2.0",
+      "notices": [
+        "KetPlus-Syntax-MPL-2.0.txt"
+      ],
+      "url": "https://github.com/ketvietlab/ketplus-syntax/tree/d2aaafeb812600d0dc7742d520749f9e263c09f7",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "d2aaafeb812600d0dc7742d520749f9e263c09f7"
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "lexilla",
+      "name": "Lexilla",
+      "version": "5.5.2",
+      "license": "HPND",
+      "notices": [
+        "Lexilla.txt"
+      ],
+      "url": "https://github.com/ScintillaOrg/lexilla/tree/3e6f317eed854bc312b4c4453206189d381c7ae7",
+      "linkage": "static",
+      "submoduleOf": "ketplus-syntax",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "d2aaafeb812600d0dc7742d520749f9e263c09f7"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "tree-sitter",
+      "name": "tree-sitter",
+      "version": "0.27.2",
+      "license": "MIT",
+      "notices": [
+        "tree-sitter-MIT.txt"
+      ],
+      "url": "https://github.com/tree-sitter/tree-sitter/tree/3fb7be49145acfb07e33b61ed5689e2b6771b2e9",
+      "linkage": "static",
+      "submoduleOf": "ketplus-syntax",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "d2aaafeb812600d0dc7742d520749f9e263c09f7"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "tree-sitter-typescript",
+      "name": "tree-sitter-typescript",
+      "version": "0.23.2",
+      "license": "MIT",
+      "notices": [
+        "tree-sitter-typescript-MIT.txt"
+      ],
+      "url": "https://github.com/tree-sitter/tree-sitter-typescript/tree/f975a621f4e7f532fe322e13c4f79495e0a7b2e7",
+      "linkage": "static",
+      "submoduleOf": "ketplus-syntax",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "d2aaafeb812600d0dc7742d520749f9e263c09f7"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "tree-sitter-javascript",
+      "name": "tree-sitter-javascript",
+      "version": "0.25.0",
+      "license": "MIT",
+      "notices": [
+        "tree-sitter-javascript-MIT.txt"
+      ],
+      "url": "https://github.com/tree-sitter/tree-sitter-javascript/tree/v0.25.0",
+      "linkage": "static",
+      "submoduleOf": "ketplus-syntax",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "d2aaafeb812600d0dc7742d520749f9e263c09f7"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "libvterm",
+      "name": "libvterm",
+      "version": "0.3.3",
+      "license": "MIT",
+      "notices": [
+        "libvterm-MIT.txt"
+      ],
+      "url": "https://github.com/neovim/libvterm/tree/9d6d2112335080312ef8c36667fa717ded4f7daf",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "9d6d2112335080312ef8c36667fa717ded4f7daf"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "faifo-qt",
+      "name": "FaifoQt",
+      "version": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
+      "license": "MPL-2.0",
+      "notices": [
+        "FaifoQt-MPL-2.0.txt",
+        "Faifo-Design-LICENSE.txt",
+        "Porto-Faifo-OFL-1.1.txt"
+      ],
+      "url": "https://github.com/ketvietlab/faifo-qt/tree/100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "core/cmake/Dependencies.cmake",
+          "text": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e"
+        }
+      ],
+      "advisories": {
+        "source": "own"
+      }
+    },
+    {
+      "id": "miniz",
+      "name": "miniz",
+      "version": "3.1.2",
+      "license": "MIT",
+      "notices": [
+        "miniz-MIT.txt"
+      ],
+      "url": "https://github.com/richgel999/miniz/tree/77d0dce8627735138c51770d1799a1ef48f2117d",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "core/cmake/ThemeInput.cmake",
+          "text": "77d0dce8627735138c51770d1799a1ef48f2117d"
+        }
+      ],
+      "advisories": {
+        "source": "nvd",
+        "cpe": "miniz_project:miniz",
+        "control": "2.0.7"
+      }
+    },
+    {
+      "id": "qrcodegen",
+      "name": "Project Nayuki QR Code generator",
+      "version": "1.8.0",
+      "license": "MIT",
+      "notices": [
+        "Nayuki-QR-Code-generator-MIT.txt"
+      ],
+      "url": "https://github.com/nayuki/QR-Code-generator/tree/720f62bddb7226106071d4728c292cb1df519ceb",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "THIRD_PARTY_NOTICES.md",
+          "text": "720f62bddb7226106071d4728c292cb1df519ceb"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "libdatachannel",
+      "name": "libdatachannel",
+      "version": "0.24.6",
+      "license": "MPL-2.0",
+      "notices": [
+        "libdatachannel-MPL-2.0.txt"
+      ],
+      "url": "https://github.com/paullouisageneau/libdatachannel/tree/6b1e2e620f1e37f0eafeee702eaea0043cb305fd",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "cmake/WebRtc.cmake",
+          "text": "6b1e2e620f1e37f0eafeee702eaea0043cb305fd"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "libjuice",
+      "name": "libjuice",
+      "version": "cb523763255f241442da1fbdd72c498f33a54b35",
+      "license": "MPL-2.0",
+      "notices": [
+        "libjuice-MPL-2.0.txt"
+      ],
+      "url": "https://github.com/paullouisageneau/libjuice/tree/cb523763255f241442da1fbdd72c498f33a54b35",
+      "linkage": "static",
+      "pins": [
+        {
+          "file": "cmake/WebRtc.cmake",
+          "text": "cb523763255f241442da1fbdd72c498f33a54b35"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "usrsctp",
+      "name": "usrsctp",
+      "version": "fec583d54493f879d2ae44a743423bf8a04371ab",
+      "license": "BSD-3-Clause",
+      "notices": [
+        "usrsctp-BSD-3-Clause.txt"
+      ],
+      "url": "https://github.com/sctplab/usrsctp/tree/fec583d54493f879d2ae44a743423bf8a04371ab",
+      "linkage": "static",
+      "submoduleOf": "libdatachannel",
+      "pins": [
+        {
+          "file": "cmake/WebRtc.cmake",
+          "text": "6b1e2e620f1e37f0eafeee702eaea0043cb305fd"
+        }
+      ],
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "commit",
+        "package": "usrsctp",
+        "version": "{version}",
+        "control": "f4e14ab5e12187cb2cf1ddbdc0ee5555aead3f72"
+      }
+    },
+    {
+      "id": "plog",
+      "name": "plog",
+      "version": "94899e0b926ac1b0f4750bfbd495167b4a6ae9ef",
+      "license": "MIT",
+      "notices": [
+        "plog-MIT.txt"
+      ],
+      "url": "https://github.com/SergiusTheBest/plog/tree/94899e0b926ac1b0f4750bfbd495167b4a6ae9ef",
+      "linkage": "static",
+      "submoduleOf": "libdatachannel",
+      "pins": [
+        {
+          "file": "cmake/WebRtc.cmake",
+          "text": "6b1e2e620f1e37f0eafeee702eaea0043cb305fd"
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      }
+    },
+    {
+      "id": "appimage-runtime",
+      "name": "AppImage type2 runtime",
+      "version": "fedfad51acc2860b2916a1eef32ba4a500ff31ef",
+      "license": "MIT",
+      "notices": [
+        "AppImage-runtime.txt"
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "linkage": "files",
+      "url": "https://github.com/AppImage/type2-runtime/tree/fedfad51acc2860b2916a1eef32ba4a500ff31ef",
+      "pins": [
+        {
+          "file": "packaging/linux/appimage-runtime.json",
+          "text": "\"sourceCommit\": \"fedfad51acc2860b2916a1eef32ba4a500ff31ef\""
+        }
+      ],
+      "advisories": {
+        "source": "none",
+        "reason": "The runtime links musl, libfuse, squashfuse, zlib and zstd statically and does not record their versions."
+      }
+    }
+  ],
+  "libraries": [
+    {
+      "id": "openssl",
+      "name": "OpenSSL",
+      "license": "Apache-2.0",
+      "url": "https://github.com/openssl/openssl",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/openssl/openssl",
+        "version": "openssl-{version}",
+        "control": "openssl-3.0.0"
+      },
+      "formulae": [
+        "openssl@4"
+      ],
+      "notices": [
+        "OpenSSL-Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "glib",
+      "name": "GLib",
+      "license": "LGPL-2.1-or-later",
+      "url": "https://gitlab.gnome.org/GNOME/glib",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://gitlab.gnome.org/GNOME/glib",
+        "version": "{version}",
+        "control": "2.66.0"
+      },
+      "formulae": [
+        "glib"
+      ],
+      "notices": [
+        "LGPL-2.1.txt"
+      ]
+    },
+    {
+      "id": "gettext",
+      "name": "GNU gettext runtime (libintl)",
+      "license": "LGPL-2.1-or-later",
+      "url": "https://www.gnu.org/software/gettext/",
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      },
+      "formulae": [
+        "gettext"
+      ],
+      "notices": [
+        "LGPL-2.1.txt"
+      ]
+    },
+    {
+      "id": "icu",
+      "name": "ICU",
+      "license": "Unicode-3.0",
+      "url": "https://github.com/unicode-org/icu",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/unicode-org/icu",
+        "version": "release-{dashed}",
+        "control": "release-66-1"
+      },
+      "formulae": [
+        "icu4c@79"
+      ]
+    },
+    {
+      "id": "harfbuzz",
+      "name": "HarfBuzz",
+      "license": "MIT-Modern-Variant",
+      "url": "https://github.com/harfbuzz/harfbuzz",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/harfbuzz/harfbuzz",
+        "version": "{version}",
+        "control": "8.0.0"
+      },
+      "formulae": [
+        "harfbuzz"
+      ]
+    },
+    {
+      "id": "freetype",
+      "name": "FreeType",
+      "license": "FTL",
+      "url": "https://gitlab.freedesktop.org/freetype/freetype",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://gitlab.freedesktop.org/freetype/freetype",
+        "version": "VER-{dashed}",
+        "control": "VER-2-10-0"
+      },
+      "formulae": [
+        "freetype"
+      ]
+    },
+    {
+      "id": "libpng",
+      "name": "libpng",
+      "license": "libpng-2.0",
+      "url": "https://github.com/pnggroup/libpng",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/pnggroup/libpng",
+        "version": "v{version}",
+        "control": "v1.6.36"
+      },
+      "formulae": [
+        "libpng"
+      ]
+    },
+    {
+      "id": "jpeg-turbo",
+      "name": "libjpeg-turbo",
+      "license": "IJG AND BSD-3-Clause AND Zlib",
+      "url": "https://github.com/libjpeg-turbo/libjpeg-turbo",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/libjpeg-turbo/libjpeg-turbo",
+        "version": "{version}",
+        "control": "2.0.0"
+      },
+      "formulae": [
+        "jpeg-turbo"
+      ]
+    },
+    {
+      "id": "pcre2",
+      "name": "PCRE2",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/PCRE2Project/pcre2",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/PCRE2Project/pcre2",
+        "version": "pcre2-{version}",
+        "control": "pcre2-10.49"
+      },
+      "formulae": [
+        "pcre2"
+      ]
+    },
+    {
+      "id": "dbus",
+      "name": "D-Bus",
+      "license": "AFL-2.1 OR GPL-2.0-or-later",
+      "url": "https://gitlab.freedesktop.org/dbus/dbus",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://gitlab.freedesktop.org/dbus/dbus",
+        "version": "dbus-{version}",
+        "control": "dbus-1.12.0"
+      },
+      "formulae": [
+        "dbus"
+      ]
+    },
+    {
+      "id": "brotli",
+      "name": "Brotli",
+      "license": "MIT",
+      "url": "https://github.com/google/brotli",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/google/brotli",
+        "version": "v{version}",
+        "control": "v1.0.7"
+      },
+      "formulae": [
+        "brotli"
+      ]
+    },
+    {
+      "id": "zstd",
+      "name": "Zstandard",
+      "license": "BSD-3-Clause OR GPL-2.0-only",
+      "url": "https://github.com/facebook/zstd",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/facebook/zstd",
+        "version": "v{version}",
+        "control": "v1.4.0"
+      },
+      "formulae": [
+        "zstd"
+      ]
+    },
+    {
+      "id": "graphite2",
+      "name": "Graphite2",
+      "license": "LGPL-2.1-or-later OR MPL-1.1+ OR GPL-2.0-or-later",
+      "url": "https://github.com/silnrsi/graphite",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/silnrsi/graphite",
+        "version": "{version}",
+        "control": "1.3.5"
+      },
+      "formulae": [
+        "graphite2"
+      ]
+    },
+    {
+      "id": "md4c",
+      "name": "MD4C",
+      "license": "MIT",
+      "url": "https://github.com/mity/md4c",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/mity/md4c",
+        "version": "release-{version}",
+        "control": "release-0.4.7"
+      },
+      "formulae": [
+        "md4c"
+      ]
+    },
+    {
+      "id": "double-conversion",
+      "name": "double-conversion",
+      "license": "BSD-3-Clause",
+      "url": "https://github.com/google/double-conversion",
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      },
+      "formulae": [
+        "double-conversion"
+      ]
+    },
+    {
+      "id": "libb2",
+      "name": "libb2",
+      "license": "CC0-1.0",
+      "url": "https://github.com/BLAKE2/libb2",
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      },
+      "formulae": [
+        "libb2"
+      ]
+    }
+  ]
+}

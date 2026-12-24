@@ -1,0 +1,60 @@
+name: dependency-scan
+
+# Known vulnerabilities in the libraries the application ships: see "Dependency scan" in
+# docs/testing.md. Builds nothing.
+on:
+  pull_request:
+    branches: [integration, develop, main]
+    # tests/ci/test_scan_dependencies.py checks that every scanned file is listed.
+    paths:
+      - .github/workflows/dependency-scan.yml
+      - THIRD_PARTY_NOTICES.md
+      - apps/browser/package-lock.json
+      - apps/browser/runtime/node-runtime.json
+      - apps/daemon/providers/claude-sidecar/package-lock.json
+      - cmake/Sparkle.cmake
+      - cmake/WebRtc.cmake
+      - core/cmake/Dependencies.cmake
+      - core/cmake/ThemeInput.cmake
+      - packaging/components.json
+      - packaging/linux/Dockerfile.build
+      - packaging/linux/appimage-runtime.json
+      - tests/ci/test_scan_dependencies.py
+      - tools/ci/dependency-exceptions.json
+      - tools/ci/scan_dependencies.py
+      - tools/windows/install-toolchain.ps1
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OSV_SCANNER_VERSION: 2.8.1
+      OSV_SCANNER_SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+    steps:
+      # A schedule runs on the default branch, but new versions arrive on integration first.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'schedule' && 'integration' || '' }}
+      - name: Install the pinned osv-scanner
+        run: |
+          mkdir "$RUNNER_TEMP/osv-scanner"
+          scanner="$RUNNER_TEMP/osv-scanner/osv-scanner"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            --output "$scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $scanner" | sha256sum --check --strict
+          chmod +x "$scanner"
+          echo "$RUNNER_TEMP/osv-scanner" >> "$GITHUB_PATH"
+      - name: Check that the scan fails when it should
+        run: python3 tests/ci/test_scan_dependencies.py -v
+        env:
+          REQUIRE_OSV_SCANNER: 1
+      # Only a pull request may pass without the NVD's answer.
+      - name: Scan the dependencies
+        run: python3 tools/ci/scan_dependencies.py source ${{ github.event_name != 'pull_request' && '--require-all' || '' }}
