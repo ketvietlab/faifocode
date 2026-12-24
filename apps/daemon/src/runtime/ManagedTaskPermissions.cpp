@@ -132,21 +132,38 @@ ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
     return {};
 }
 
+std::optional<ManagedTaskBridge::LiveJobs> ManagedTaskBridge::liveJobs() const {
+    const auto registry = ledger_.nonterminal();
+    if (!registry.value("ok").toBool())
+        return std::nullopt;
+    LiveJobs jobs;
+    for (const auto value : registry.value("tasks").toArray()) {
+        const auto task = value.toObject();
+        jobs[task.value("owner_session_id").toString()].append(task);
+    }
+    return jobs;
+}
+
+QList<QJsonObject> ManagedTaskBridge::jobsOf(const LiveJobs& jobs,
+                                             const BackgroundTaskOwner& owner) {
+    auto owned = jobs.value(owner.sessionId);
+    owned.removeIf([&owner](const QJsonObject& task) {
+        return task.value("owner_generation").toInteger() != owner.generation;
+    });
+    return owned;
+}
+
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
+    const auto jobs = liveJobs();
+    return jobs ? snapshot(owner, *jobs) : QJsonObject{};
+}
+
+QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner, const LiveJobs& jobs) {
     auto page = ledger_.list(owner, {}, 16);
     if (!page.value("ok").toBool())
         return {};
     QJsonArray projected;
-    QList<QJsonObject> active;
-    const auto registry = ledger_.nonterminal();
-    if (!registry.value("ok").toBool())
-        return {};
-    for (const auto value : registry.value("tasks").toArray()) {
-        const auto task = value.toObject();
-        if (task.value("owner_session_id") == owner.sessionId &&
-            task.value("owner_generation").toInteger() == owner.generation)
-            active.append(task);
-    }
+    auto active = jobsOf(jobs, owner);
     std::stable_sort(active.begin(), active.end(), [](const auto& a, const auto& b) {
         return a.value("slot_held").toBool() && !b.value("slot_held").toBool();
     });
