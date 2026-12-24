@@ -139,9 +139,18 @@ QString teamInstructions(const QString& role) {
                    "head, repository, branch and integration target. team_task_close requests "
                    "that verification for Ready work; a supplied hash/URL cannot bypass review "
                    "or prove a merge, and unknown/offline evidence leaves it unfinished. A "
-                   "task's worktree stays through its review, and FaifoCode removes it once the "
-                   "task's pull request is merged: never remove a task's worktree yourself, also "
-                   "not after you merge. A review "
+                   "task's worktree stays through its review and its merge. Cleaning up afterwards "
+                   "is yours: when you hear that a pull request is merged, call team_task_cleanup "
+                   "with that task, or all_merged for every one left. FaifoCode runs every safety "
+                   "check, removes the worktree and the task's own workplaces on this computer, "
+                   "or says why one stays and what to do next; act on that and call again. Never "
+                   "remove a worktree with git or rm. Then read the "
+                   "task's workplaces (team_tasks task_id): what its members made elsewhere. When "
+                   "the answer names members under not_reported, ask them once with agents_send to "
+                   "report with team_task_places; without an answer clean what is reported and "
+                   "tell the user who did not. On another machine remove only the exact folders "
+                   "reported, never one marked shared, one in use or one with work that is not "
+                   "pushed, and record the outcome with team_task_places cleaned. A review "
                    "verdict that should not have counted is voided with team_review_void. "
                    "team_review_decide takes a version1 decision JSON string and bounded reason. "
                    "When a task has had its automatic review passes and only p2/nit findings "
@@ -246,8 +255,18 @@ QString teamInstructions(const QString& role) {
             "Work that belongs in another repository is a task of its own there: ask "
             "the leader for one (team_task_create with repository) instead of a "
             "worktree you make yourself. Keep the task's worktree after you open its pull "
-            "request: the reviewer reviews in it and fixes go there, and FaifoCode removes it "
-            "once the pull request is merged. Never remove it yourself. Do not merge.");
+            "request: the reviewer reviews in it and fixes go there, and the leader cleans it up "
+            "once the pull request is merged. Never remove it yourself. When the assignment names "
+            "a temporary folder, put builds, clones, downloads and scratch files that do not "
+            "belong in the worktree there instead of in /tmp or beside the repository, and logs "
+            "in its log folder; with xcodebuild pass -derivedDataPath inside it. Start the name "
+            "of anything you must make elsewhere, simulators too, with the prefix the assignment "
+            "gives: without it nothing is cleaned up for you. When it names no temporary folder, "
+            "use the worktree's ignored build folder or a folder you report. Whenever you make a "
+            "folder outside the worktree, on this computer or another machine, or an iOS "
+            "simulator, report it on the task with team_task_places. Before you hand the task to "
+            "review, call it with confirm, also when you used nothing but the worktree: the "
+            "leader cleans up from that list. Do not merge.");
     } else {
         lines << QStringLiteral(
             "When a task enters review you receive its criteria and its diff. Review it "
@@ -257,7 +276,10 @@ QString teamInstructions(const QString& role) {
             "severities only from it. End with exactly "
             "one line: \"Verdict: findings\" or \"Verdict: no findings\". FaifoCode points "
             "you at the task's worktree for the review: read the branch there and leave the "
-            "worktree in place; never remove it.");
+            "worktree in place; never remove it. When the review message names a temporary folder, "
+            "put what you make there. If you make a folder or a simulator elsewhere for the "
+            "review, report it with team_task_places; before your verdict call it with confirm, "
+            "also when you made nothing.");
     }
     lines << QStringLiteral(
         "Call team_get when you need current team settings. Settings in the initial message "

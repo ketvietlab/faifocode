@@ -306,8 +306,9 @@ void ManagedTaskBridge::dispatchWakes() {
             const auto error = host_->startAgentTurn(owner.sessionId, owner.generation, prompt,
                                                      origin, &errorCode);
             const auto accepted = host_->sessions_.constFind(owner.sessionId);
-            if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
-                // The checkout changed after it was ready. Neither refusal journals input.
+            if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked" ||
+                errorCode == "worktree_being_removed") {
+                // The checkout changed after it was ready. No such refusal journals input.
                 (void)ledger_.deferWakes(eventIds);
                 retryWakeCheckout(owner.sessionId);
                 continue;

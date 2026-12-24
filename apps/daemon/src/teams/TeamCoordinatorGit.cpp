@@ -1,5 +1,6 @@
 // ADR 0114 §1: the git a task command asks for, read before the command runs.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamWorkplaces.h"
 
 #include <QPointer>
 
@@ -107,6 +108,7 @@ void TeamCoordinator::worktreeAnswered(const qint64 teamId, const QString& taskI
 void takeWorktree(const Team& team, Task& task, const TaskWorktree& made) {
     task.branch = made.branch;
     task.worktree = made.worktree;
+    workplaces::worktreeMade(task, made.worktree);
     task.baseCommit = made.baseCommit;
     if (task.repository.isEmpty() && !made.repository.isEmpty() &&
         made.repository != team.repository) {

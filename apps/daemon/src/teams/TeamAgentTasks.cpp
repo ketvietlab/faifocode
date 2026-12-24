@@ -214,6 +214,8 @@ QJsonObject TeamCoordinator::agentStatus(const Team& team, const qint64 offset,
         {"ok", true},         {"team", team.name},     {"revision", team.revision},
         {"counts", counts},   {"tasks", tasks},        {"tasks_total", ordered.size()},
         {"updates", updates}, {"paused", team.paused}, {"open_decisions", team.openDecisions()}};
+    if (const QStringList left = mergedWorktreesLeft(team); !left.isEmpty())
+        result.insert("merged_worktrees_on_disk", QJsonArray::fromStringList(left));
     if (team.paused)
         result.insert("pause_reason", team.pausedReason.left(160));
     if (!team.quiescedReason.isEmpty())

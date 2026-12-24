@@ -3,12 +3,10 @@
 #include "ui/CaptionButtons.h"
 
 #include <QAbstractNativeEventFilter>
-#include <QList>
 #include <QObject>
 #include <QPointer>
 
 class QMainWindow;
-class QWidget;
 
 namespace faifocode {
 
@@ -33,11 +31,9 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     [[nodiscard]] CaptionButtons* buttons() const { return buttons_; }
 
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
     void place();
-    void dimUnderDialogs();
     [[nodiscard]] int clippedWidth() const;
 
     QMainWindow* window_;
@@ -45,9 +41,6 @@ class WindowsTitleBar final : public QObject, public QAbstractNativeEventFilter 
     QPointer<OneBandHeader> header_;
     // Both go with the window's children, in an order this cannot count on.
     QPointer<CaptionButtons> buttons_;
-    // The dialogs shown in this window. Looked up here because the window's child tree cannot be
-    // searched while the window is deleting it, which is when a screen deletes its dialog.
-    QList<QWidget*> dialogs_;
 };
 
 } // namespace faifocode
