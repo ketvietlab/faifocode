@@ -332,6 +332,13 @@ void CloudControlClient::request(const QByteArray& method, const QString& path,
             });
 }
 
+int CloudControlClient::openAtlasViews() const {
+    int views = 0;
+    for (const auto* runtime : findChildren<AtlasLiveRuntime*>())
+        views += runtime->reusable() ? 1 : 0;
+    return views;
+}
+
 void CloudControlClient::stopAtlasRuntimes(
     const std::function<bool(const QObject& runtime)>& matches) {
     for (auto* runtime : findChildren<AtlasLiveRuntime*>()) {

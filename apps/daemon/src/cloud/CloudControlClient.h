@@ -69,6 +69,8 @@ class CloudControlClient final : public QObject {
     CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent = nullptr);
     // Direct links to paired devices that are open now.
     [[nodiscard]] int openPeerSessions() const { return peers_ ? peers_->size() : 0; }
+    // Live Atlas views a paired device has open, until their idle lease ends.
+    [[nodiscard]] int openAtlasViews() const;
     ~CloudControlClient() override;
 
     void start();

@@ -23,7 +23,7 @@ QStringList LocalIpcServer::updateBlockers() const {
         blockers.append(QStringLiteral("1 terminal is open."));
     else if (terminals > 1)
         blockers.append(QStringLiteral("%1 terminals are open.").arg(terminals));
-    if (cloud_ != nullptr && cloud_->openPeerSessions() > 0)
+    if (cloud_ != nullptr && (cloud_->openPeerSessions() > 0 || cloud_->openAtlasViews() > 0))
         blockers.append(QStringLiteral("A paired device is connected."));
     return blockers;
 }

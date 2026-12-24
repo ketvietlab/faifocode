@@ -1636,8 +1636,9 @@ a fake future version or kills an existing daemon as an uninstall fallback.
 Owner-local commands, used while Windows replaces the package:
 
 - `daemon.stop_for_update` answers `daemon_busy`, with what runs in `error_message`, while an
-  agent turn, a background job or task, a team check, a terminal or a paired device's session is
-  open, and `update_in_progress` while another connection holds. Otherwise, unless `probe` is
+  agent turn, a background job or task, a team check, a terminal or a paired device's session (a
+  live Atlas view included, until its idle lease ends) is open, and `update_in_progress` while
+  another connection holds. Otherwise, unless `probe` is
   set, it holds: from then on the engine starts no work, delivers no queued agent message or job
   wake, fires no scheduled run, refuses commands of remote clients with `daemon_restarting` and
   stops polling the hosted service for commands. Reads still answer.
