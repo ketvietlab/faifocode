@@ -511,8 +511,8 @@ target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
 faifocode_add_gui_test(faifocode_machine_atlas_tests MachineAtlasTest.cpp)
 target_link_libraries(faifocode_machine_atlas_tests PRIVATE
     Qt6::Test
-    faifocode_atlas
     faifocode_desktop_shell
+    faifocode_atlas
 )
 
 faifocode_add_gui_test(faifocode_machine_atlas_card_tests MachineAtlasCardTest.cpp)
@@ -597,8 +597,8 @@ target_include_directories(faifocode_machine_atlas_end_to_end_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
 target_link_libraries(faifocode_machine_atlas_end_to_end_tests PRIVATE
     Qt6::Test
-    faifocode_atlas
     faifocode_desktop_shell
+    faifocode_atlas
     faifocode_remote_ssh_backend
 )
 target_compile_definitions(faifocode_machine_atlas_end_to_end_tests PRIVATE
