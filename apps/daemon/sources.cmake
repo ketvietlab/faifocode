@@ -105,7 +105,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlUploadProgress.cpp
     src/cloud/CloudControlForwardOnly.cpp
     src/cloud/CloudControlTeamCommands.cpp
+    src/cloud/CloudControlWorktreeCatalog.cpp
     src/cloud/CloudControlWorktreeCommands.cpp
+    src/cloud/WorktreeCatalogKey.cpp
+    src/cloud/WorktreeCatalogKey.h
     src/cloud/CloudControlPreparations.cpp
     src/cloud/RemoteWorktreeQuota.cpp
     src/cloud/RemoteAudit.cpp

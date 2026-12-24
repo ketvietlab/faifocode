@@ -375,6 +375,9 @@ void CloudControlClient::approvePairing(const QJsonObject& payload, LocalCallbac
                                 legacyPinAdoptionPending_ = false;
                                 invalidateSenderKeys();
                                 signaling_->devicePinChanged(device.value("id").toString());
+                                // The next heartbeat gives the device the catalogue key.
+                                worktreeCatalogKey_.retryNow();
+                                stateSyncTimer_.start(0);
                                 callback({{QStringLiteral("ok"), true},
                                           {QStringLiteral("ticket"), object(approveValue)}},
                                          {});

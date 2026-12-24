@@ -171,6 +171,12 @@ class CloudPrivacyTestAccess {
     static QJsonArray worktreeSnapshots(const CloudControlClient& client) {
         return client.worktreeSnapshots();
     }
+    static void pruneSessionCredentials(CloudControlClient& client) {
+        client.pruneSessionCredentials();
+    }
+    static WorktreeCatalogKey& worktreeCatalogKey(CloudControlClient& client) {
+        return client.worktreeCatalogKey_;
+    }
     static void answerWorktrees(CloudControlClient& client, const QJsonObject& command,
                                 const QJsonObject& listed) {
         client.answerWorktrees(command, listed);

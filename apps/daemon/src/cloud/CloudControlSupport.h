@@ -19,7 +19,8 @@ inline QString responseCode(const QJsonValue& value, const QString& fallback) {
 
 // The capabilities this daemon lists in each heartbeat. `events.forward_only/1` tells the service
 // that the daemon follows its answer: while the answer lists it, events reach clients only as
-// frames and the daemon uploads none.
+// frames and the daemon uploads none. `worktrees.sealed/1`: the daemon seals the names of its
+// worktree catalogue once the answer lists it too.
 // Scoped to a catalog worktree rather than a conversation: these name no session, through the
 // relay or over a peer link.
 inline bool isWorktreeCommand(const QJsonObject& command) {
@@ -30,8 +31,8 @@ inline bool isWorktreeCommand(const QJsonObject& command) {
 }
 
 inline QJsonArray daemonCapabilities() {
-    return QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1", "runner.relay/1",
-                      "events.forward_only/1"};
+    return QJsonArray{"transport.webrtc/1", "teams.remote/1",        "session.prepare/1",
+                      "runner.relay/1",     "events.forward_only/1", "worktrees.sealed/1"};
 }
 
 // Keyed with a per-installation random salt so the relay cannot confirm guessed paths.

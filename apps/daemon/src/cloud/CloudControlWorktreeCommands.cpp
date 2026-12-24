@@ -289,6 +289,12 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
     // Publish discovered opaque targets before returning the picker page, so
     // a newly created Git worktree already has a catalog/grant at selection.
     const auto account = accountFence();
+    const auto worktrees = publishedWorktrees();
+    if (!worktrees) {
+        acknowledgeCommand(command,
+                           {{"ok", false}, {"error_code", "worktree_catalog_unavailable"}});
+        return;
+    }
     const QJsonObject heartbeatBody{
         {"machineId", machineId_},
         {"controlProtocolVersion", 2},
@@ -297,17 +303,18 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
         {"daemonVersion", QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {"observedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"sessions", QJsonArray{}},
-        {"worktrees", worktreeSnapshots()}};
-    request("POST", "/v2/daemon/heartbeat", heartbeatBody, daemonToken_, {},
-            [this, command, result, account](int status, const QJsonValue&, const QString& error) {
-                if (!accountCurrent(account))
-                    return;
-                acknowledgeCommand(
-                    command, status == 202 && error.isEmpty()
-                                 ? result
-                                 : QJsonObject{{"ok", false},
-                                               {"error_code", "worktree_catalog_unavailable"}});
-            });
+        {"worktrees", *worktrees}};
+    postHeartbeat(heartbeatBody, [this, command, result, account](int status, const QJsonValue&,
+                                                                  const QString& error,
+                                                                  const QJsonArray&) {
+        if (!accountCurrent(account))
+            return;
+        acknowledgeCommand(
+            command,
+            status == 202 && error.isEmpty()
+                ? result
+                : QJsonObject{{"ok", false}, {"error_code", "worktree_catalog_unavailable"}});
+    });
 }
 
 } // namespace faifocode::daemon

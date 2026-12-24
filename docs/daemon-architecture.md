@@ -436,6 +436,15 @@ versions go out at once, and an accepted key is sent again an hour later in case
 relay lost it. Keys it skips are not read from the credential store. Signing out forgets
 what was accepted.
 
+The names in the machine's worktree list are sealed with a key of their own, one per machine
+(`WorktreeCatalogKey`; [sealed worktree names](decisions/2026-12-24-sealed-worktree-names.md)).
+It is distributed in the same pass, from the same device list and the current pins. Every
+heartbeat that lists worktrees gets its rows from `publishedWorktrees()` and leaves through
+`postHeartbeat()` (`CloudControlWorktreeCatalog.cpp`): a row sent without its sealed names
+loses them, and a heartbeat refused because of them is repeated without them. The list is
+sealed once per heartbeat and repeated in each batch, and batches are split again when
+sessions and list together would exceed 768 KiB.
+
 Cloud identity keys, session keys, wrapped device keys and account identifiers are
 stored as one transactional record per service in the OS credential store: macOS
 Keychain or Linux Secret Service. Locked, denied or unavailable storage is an error;

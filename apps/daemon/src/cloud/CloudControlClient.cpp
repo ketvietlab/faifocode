@@ -7,6 +7,7 @@
 #include "cloud/ControlEndpoint.h"
 #include "cloud/RemoteAudit.h"
 #include "cloud/WorktreeBranches.h"
+#include "cloud/WorktreeCatalogSeal.h"
 #include "cloud/WorktreeRepositories.h"
 #include "runner/RunnerService.h"
 #include <QUrlQuery>
@@ -95,7 +96,8 @@ QUrl controlBaseUrl() {
 
 CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent)
     : QObject(parent), journal_(journal), host_(host), crypto_(&credentials_), pins_(&credentials_),
-      sessionCredentials_(&credentials_), baseUrl_(controlBaseUrl()),
+      sessionCredentials_(&credentials_), worktreeCatalogKey_(&credentials_),
+      baseUrl_(controlBaseUrl()),
       wakeups_(baseUrl_, [this](std::function<void(const QString&)> answer) {
           ensureDaemonCredential(
               [this, answer = std::move(answer)](const bool ready, const QString&) {
@@ -391,8 +393,10 @@ void CloudControlClient::signOut(LocalCallback callback) {
         QStringLiteral("account-username"),    QStringLiteral("runner-pins"),
         QStringLiteral("events-forward-only")};
     if (otherRelay_.isEmpty() && !credentials_.removeIf(
-                                     [&enrollment](const QString& account) {
+                                     [&enrollment, this](const QString& account) {
                                          return enrollment.contains(account) ||
+                                                WorktreeCatalogKey::isAccount(account,
+                                                                              machineId_) ||
                                                 SessionCredentials::isUploadCursor(account);
                                      },
                                      &removalError)) {
@@ -413,6 +417,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     forwardOnlyReleased_.clear();
     knownUploadedCursors_.clear();
     deliveredSessionKeys_.clear();
+    worktreeCatalogKey_.reset();
     eventUploadLimits_.clear();
     eventUploadBackoff_.clear();
     daemonTokenExpiresAt_ = {};
@@ -432,12 +437,20 @@ bool CloudControlClient::clearUploadProgress(QString* error) {
 
 void CloudControlClient::pruneSessionCredentials() {
     // Only a complete list of live sessions proves the others were deleted.
-    const std::optional<QSet<QString>> live = journal_->sessionIds();
+    std::optional<QSet<QString>> live = journal_->sessionIds();
     if (!live) {
         lastError_ = journal_->errorString();
         return;
     }
+    // The worktree catalogue's key belongs to the machine, not to a conversation. Read from the
+    // store: machineId_ is empty while the enrollment is unread or another relay's.
     QString error;
+    const QByteArray machine = credentials_.read(QStringLiteral("machine-id"), &error);
+    if (!error.isEmpty()) {
+        lastError_ = error;
+        return;
+    }
+    live->insert(worktreeCatalogId(QString::fromUtf8(machine)));
     crypto_.forgetKeys();
     if (!sessionCredentials_.pruneDeleted(*live, &error))
         lastError_ = error;
