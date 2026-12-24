@@ -56,8 +56,8 @@ window, so an install could also never happen.
    "Later" is not remembered: it installs nothing now and keeps "Restart now".
 3. **The engine holds before an install.** `daemon.stop_for_update` looks and holds in one step:
    a held engine starts no turn, job, terminal, fork, worktree setup, agent tool update or
-   scheduled run, delivers no queued message, takes no command from a phone or paired device and
-   stops asking the hosted service for work. A fork already being made refuses the hold, and so
+   scheduled run, writes or merges no team plan, delivers no queued message, takes no command from a
+   phone or paired device and stops asking the hosted service for work. A fork already being made refuses the hold, and so
    do the worktrees of a removed repository while they are deleted; removing a repository is
    refused while held. Work that only memory remembers refuses the hold too: a worktree Git is
    adding for a paired device, until its conversation exists; a worktree setup being planned for

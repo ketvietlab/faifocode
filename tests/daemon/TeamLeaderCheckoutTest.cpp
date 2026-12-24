@@ -483,6 +483,17 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(call(token, changed).value("error_code").toString(),
                  QStringLiteral("planning_conflict"));
         QCOMPARE(ref(path, "HEAD"), drafted.value("commit").toString());
+        // An update that already holds the engine lets Git write no plan.
+        QVERIFY2(fixture.host->holdForUpdate(),
+                 qPrintable(fixture.host->updateBlockers().join(u' ')));
+        auto next = write;
+        next.insert("expected_revision", 1);
+        next.insert("request_id", "draft-2");
+        next.insert("markdown", "# Next plan\n");
+        QCOMPARE(call(token, next).value("error_code").toString(),
+                 QStringLiteral("daemon_restarting"));
+        QCOMPARE(ref(path, "HEAD"), drafted.value("commit").toString());
+        fixture.host->releaseUpdateHold();
         const auto teamId = team.value("id");
         const auto desktop = [&](const QString& op, const QJsonObject& args,
                                  const QString& client = "desktop-test") {
