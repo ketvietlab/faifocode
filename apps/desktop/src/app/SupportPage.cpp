@@ -7,7 +7,7 @@
 
 namespace faifocode {
 
-QUrl supportPageUrl() { return QUrl(QString{}); }
+QUrl supportPageUrl() { return QUrl(QStringLiteral("https://faifo.app/support/")); }
 
 void openSupportPage(QWidget* parent, const QUrl& page) {
     if (!page.isEmpty() && QDesktopServices::openUrl(page))

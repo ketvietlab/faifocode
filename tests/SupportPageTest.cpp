@@ -32,9 +32,9 @@ class SupportPageTest final : public QObject {
 
     void theDeclaredAddressIsAPlainWebPage() {
         const QUrl page = faifocode::supportPageUrl();
-        if (page.isEmpty())
-            return;
+        QVERIFY(page.isValid());
         QCOMPARE(page.scheme(), QStringLiteral("https"));
+        QVERIFY(!page.host().isEmpty());
         QVERIFY(!page.hasQuery());
         QVERIFY(!page.hasFragment());
         QVERIFY(page.userInfo().isEmpty());

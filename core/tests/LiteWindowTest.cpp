@@ -577,8 +577,12 @@ class LiteWindowTest final : public QObject {
         QCOMPARE(empty->title(), QStringLiteral("Git not found"));
 
         window.openFile(notes);
-        auto* editor = window.findChild<faifocode::EditorWidget*>();
+        // The split view holds an editor of its own, so ask the tabs for the one on screen.
+        auto* tabs = window.findChild<QTabWidget*>();
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(editor != nullptr);
+        QCOMPARE(QFileInfo(editor->document().filePath()).canonicalFilePath(),
+                 QFileInfo(notes).canonicalFilePath());
         QTest::keyClicks(editor, QStringLiteral("after "));
         QVERIFY(editor->document().isModified());
         auto* save = menuAction(window, QStringLiteral("File"), QStringLiteral("Save"));
@@ -591,10 +595,18 @@ class LiteWindowTest final : public QObject {
         viewAction(window, QStringLiteral("Terminal"))->trigger();
         auto* view = window.findChild<faifocode::TerminalView*>();
         QVERIFY(view != nullptr);
+        // Typing before the shell has drawn its prompt may be lost.
+        QTRY_VERIFY_WITH_TIMEOUT(!view->visibleText().trimmed().isEmpty(), 20000);
         QTest::keyClicks(view, QStringLiteral("echo ran > terminal-ran.txt"));
         QTest::keyClick(view, Qt::Key_Return);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            QFileInfo(folder.filePath(QStringLiteral("terminal-ran.txt"))).size() > 0, 20000);
+        QFileInfo ran(folder.filePath(QStringLiteral("terminal-ran.txt")));
+        const bool done = QTest::qWaitFor(
+            [ran]() mutable {
+                ran.refresh();
+                return ran.size() > 0;
+            },
+            20000);
+        QVERIFY2(done, qPrintable(view->visibleText()));
     }
 
     void terminalSitsBelowTheEditorOnly() {
