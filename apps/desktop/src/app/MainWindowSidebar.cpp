@@ -274,6 +274,11 @@ void MainWindow::refreshSidebarRepositories() {
     for (const QString& root : std::as_const(roots)) {
         if (removedSidebarRepositories_.contains(root))
             continue;
+        // A folder that is gone and holds no row of its own: its members are listed under their
+        // team, in the repository the team works in.
+        if (!root.isEmpty() && conversationsByRepository.value(root).isEmpty() &&
+            teamsByRepository.value(root).isEmpty() && !QFileInfo::exists(root))
+            continue;
         repositories.append(
             {.path = root,
              .name = root.isEmpty() ? tr("Other conversations") : QFileInfo(root).fileName(),

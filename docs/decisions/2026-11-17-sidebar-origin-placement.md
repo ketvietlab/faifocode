@@ -24,6 +24,16 @@ including team members, while the user is reading them. A directory called
   repository as a fallback, frozen before their next settings/task mutation. This
   does not claim to reconstruct their original creation repository. Member rows
   remain under the team's placement regardless of task execution scope.
+- A team placement whose folder is gone, while the folder of the team's current
+  `repository` is there, is presented as that repository: a main checkout that moved
+  without leaving a link keeps its team in view instead of under a missing group. The
+  host applies this for session listings and paired devices, and Desktop for its own
+  sidebar, through the same `teamSidebarRepository()`. The saved placement does not
+  change, so a disk that is connected again takes the team back. A placement that
+  exists, a known no-repository placement, and a team whose repository is gone too keep
+  the rules above. Paths are only checked on the machine they belong to.
+- Repository removal takes the teams presented under that repository. Removing a missing
+  folder therefore leaves alone a team, and its members, that is presented elsewhere.
 - Legacy conversations keep their persisted navigation path and any recorded
   repository mapping for it as a fallback. They do not acquire an invented origin
   from their current execution directory. There is no bulk history relocation or
@@ -33,7 +43,8 @@ including team members, while the user is reading them. A directory called
   checkout before listing or sealing them. A symlink, another spelling of a path on
   macOS, and a live linked worktree with the same Git common directory share that
   checkout's display key. Unavailable origins retain their saved fallback. Different
-  checkouts with the same basename keep different keys. Desktop tooltips show their
+  checkouts with the same basename keep different keys. A missing folder left with no
+  conversation or team of its own gets no group in the sidebar. Desktop tooltips show their
   paths and paired display identities remain opaque.
 - Local session listings expose `sidebar_repository_path` only when known, otherwise
   `sidebar_repository_fallback_path`. Team members additionally expose their team's

@@ -2501,7 +2501,10 @@ existing worktree cleanup path), and
 button, Cancel focus, immediate removal and reopening; it also checks that selecting
 a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
-of one name are told apart and how a missing folder is marked. The repository fixtures
+of one name are told apart, how a missing folder is marked, and that a team whose
+placement folder is gone is listed in the repository it works in;
+`faifocode_daemon_worktree_context_tests` and `faifocode_team_remote_tests` cover the same
+rule in session listings and for paired devices. The repository fixtures
 use a temporary Git remote and a fake provider. The desktop-shell wiring runs
 the full Pro suite.
 

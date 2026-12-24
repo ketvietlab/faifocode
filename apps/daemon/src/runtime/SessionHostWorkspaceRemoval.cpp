@@ -181,9 +181,14 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
 
     QList<qint64> teamIds;
     QSet<QString> members;
+    // Members of a team whose saved placement is this repository, but which is listed in the one
+    // it works in because this folder is gone. They stay with their team.
+    QSet<QString> movedMembers;
     QStringList otherWorktreeUsers;
     for (const auto* team : teams_->teams()) {
-        const bool owned = identity(team->sidebarRepository.value_or(team->repository)) == wanted;
+        // A removal takes the teams the sidebar lists under the repository.
+        const bool owned =
+            identity(teamSidebarRepository(team->sidebarRepository, team->repository)) == wanted;
         const bool usesRepository =
             owned || identity(team->repository) == wanted ||
             std::ranges::any_of(team->tasks, [&](const auto& task) {
@@ -204,6 +209,9 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
         } else {
             for (const auto& task : team->tasks)
                 otherWorktreeUsers.append(identity(task.worktree));
+            if (team->sidebarRepository && identity(*team->sidebarRepository) == wanted)
+                for (const auto& member : team->memberSessions())
+                    movedMembers.insert(member);
         }
     }
 
@@ -211,8 +219,9 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     QSet<QString> affectedSessions;
     for (const auto& row : *stored) {
         const bool owned = members.contains(row.id) ||
-                           (row.sidebarRepository ? identity(*row.sidebarRepository) == wanted
-                                                  : inRepository(row.conversationPath));
+                           (!movedMembers.contains(row.id) &&
+                            (row.sidebarRepository ? identity(*row.sidebarRepository) == wanted
+                                                   : inRepository(row.conversationPath)));
         const bool usesRepository = inRepository(row.worktreePath);
         if (!owned && !usesRepository)
             continue;

@@ -850,6 +850,116 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(!pane->isVisible());
     }
 
+    void aTeamLeavesAPlacementWhoseFolderIsGone() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString here = directory.path();
+        const QString other = directory.filePath("other");
+        QVERIFY(QDir().mkpath(other));
+        const QString gone = directory.filePath("gone");
+        const auto shown = [](const std::optional<QString>& placement, const QString& repository) {
+            QJsonObject team{{"repository", repository}};
+            if (placement)
+                team.insert("sidebar_repository", *placement);
+            const QString result = faifocode::teamSidebarRepository(placement, repository);
+            // The document form reads the same two fields.
+            return faifocode::teamSidebarRepository(team) == result ? result
+                                                                    : QStringLiteral("differs");
+        };
+        QCOMPARE(shown(gone, here), here);
+        // A placement that is there stays, wherever the team works.
+        QCOMPARE(shown(other, here), other);
+        // Nothing better to show: the saved placement, marked missing, stays.
+        QCOMPARE(shown(gone, directory.filePath("also-gone")), gone);
+        QCOMPARE(shown(gone, QString{}), gone);
+        // Known no-repository stays in Other conversations; a legacy team has no placement.
+        QCOMPARE(shown(QString{}, here), QString{});
+        QCOMPARE(shown(std::nullopt, here), here);
+        QCOMPARE(shown(std::nullopt, gone), gone);
+    }
+
+    // The checkout a team was created in moved to another place and left nothing behind. The
+    // team and its members are listed in the repository it works in, and the old path leaves no
+    // empty group. A folder that comes back takes the team back: nothing was saved.
+    void aTeamFollowsItsRepositoryWhenItsOwnFolderIsGone() {
+        const QString current = folder("current/project");
+        git(current, {"init", "-q", "-b", "main"});
+        git(current, {"commit", "-q", "--allow-empty", "-m", "start"});
+        const QString gone =
+            QDir(QFileInfo(folders_->path()).canonicalFilePath()).filePath("earlier/project");
+        const QJsonObject team{
+            {"id", "11"},
+            {"revision", 1},
+            {"name", "Moved checkout"},
+            {"repository", current},
+            {"sidebar_repository", gone},
+            {"members", QJsonArray{QJsonObject{
+                            {"session_id", "gone-lead"}, {"role", "leader"}, {"name", "Lead"}}}}};
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(current);
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* server = window.findChild<faifocode::CodexAppServer*>();
+        auto* directory = window.findChild<faifocode::TeamDirectory*>();
+        auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+        QVERIFY(server);
+        QVERIFY(directory);
+        QVERIFY(list);
+        directory->setTransport(
+            [&team](const QString&, const QJsonObject&, faifocode::TeamDirectory::Reply reply) {
+                reply({{"ok", true},
+                       {"team", team},
+                       {"teams", QJsonArray{team}},
+                       {"tasks", QJsonArray{}},
+                       {"updates", QJsonArray{}},
+                       {"decisions", QJsonArray{}}},
+                      {});
+            });
+        directory->setAvailable(true);
+        const auto discover = [&](const QString& id) {
+            emit server->daemonSessionDiscovered({{"session_id", id},
+                                                  {"session_generation", 1},
+                                                  {"conversation_path", gone},
+                                                  {"worktree_path", current},
+                                                  {"sidebar_repository_path", gone},
+                                                  {"title", id},
+                                                  {"state", "idle"}});
+        };
+        discover(QStringLiteral("gone-lead"));
+        const auto teamFolder = [&]() -> QWidget* {
+            for (auto* item : window.findChildren<QWidget*>("productTeamFolder"))
+                if (item->property("teamId") == QStringLiteral("11"))
+                    return item;
+            return nullptr;
+        };
+        const auto teamGroup = [&] {
+            auto* item = teamFolder();
+            return item ? item->property("repositoryPath").toString() : QString{};
+        };
+        const auto memberRows = [&] {
+            auto* item = teamFolder();
+            return item ? item->findChildren<QAbstractButton*>("productConversationButton").size()
+                        : 0;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), current, 10000);
+        QTRY_COMPARE(memberRows(), 1);
+        QTRY_VERIFY(!shownOrder(*list).contains(gone));
+        QCOMPARE(shownOrder(*list).count(current), 1);
+
+        // A conversation of its own keeps its missing group, which the user can still remove.
+        discover(QStringLiteral("gone-solo"));
+        QTRY_VERIFY(shownOrder(*list).contains(gone));
+        QCOMPARE(teamGroup(), current);
+
+        QVERIFY(QDir().mkpath(gone));
+        git(gone, {"init", "-q", "-b", "main"});
+        directory->applyEvent("team.changed", {{"team", team}});
+        QTRY_COMPARE(teamGroup(), gone);
+        QTRY_COMPARE(memberRows(), 1);
+    }
+
     void repositoriesOfOneNameSayWhereTheyAre() {
         const auto names = [](const QStringList& paths) {
             QVector<SidebarRepository> repositories;

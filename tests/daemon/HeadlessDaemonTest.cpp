@@ -648,6 +648,54 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(journal.sessions().isEmpty());
     }
 
+    // The sidebar lists such a team in the repository it works in, so removing the missing
+    // folder must leave the team and its members alone, and removing that repository takes them.
+    void removingAMissingFolderKeepsTheTeamThatMovedOn() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto gone = root.filePath("gone");
+        const auto current = root.filePath("current");
+        QVERIFY(QDir().mkpath(current));
+        QVERIFY(initializeGit(current));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "member";
+        session.worktreePath = current;
+        session.sidebarRepository = gone;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        session.id = "stranded";
+        session.worktreePath = gone;
+        QVERIFY(journal.upsertSession(session));
+        teams::Team team;
+        team.name = "Moved checkout";
+        team.repository = current;
+        team.sidebarRepository = gone;
+        team.members = {{.sessionId = "member", .role = teams::role::leader, .name = "Lead"}};
+        QVERIFY(journal.insertTeam(current, teams::toJson(team), team.memberSessions()));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        const auto preview = repositoryCommand(host, command("workspace.repository.preview", gone));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("team_count").toInt(), 0);
+        QCOMPARE(preview.value("conversation_count").toInt(), 1);
+        const auto removed = repositoryCommand(host, removal(gone, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QCOMPARE(journal.teamDocuments().size(), 1);
+        QCOMPARE(journal.sessions().size(), 1);
+        QCOMPARE(journal.sessions().first().id, QStringLiteral("member"));
+
+        const auto own = repositoryCommand(host, command("workspace.repository.preview", current));
+        QVERIFY2(own.value("ok").toBool(), qPrintable(own.value("error_message").toString()));
+        QCOMPARE(own.value("team_count").toInt(), 1);
+        QCOMPARE(own.value("conversation_count").toInt(), 1);
+    }
+
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
