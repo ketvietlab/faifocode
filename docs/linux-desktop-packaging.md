@@ -150,8 +150,10 @@ Wayland compositor that has no XWayland. The root-only test disables the WebEngi
 sandbox inside the disposable container; the shipped launcher never does.
 No browser session, hosted account, provider quota or external network is used.
 
-Artifacts include both packages, `BUILD-METADATA.json`, a preliminary SPDX 2.3
-inventory and `SHA256SUMS`. After assembly, offline extraction inventories the entire
+Artifacts include both packages, `BUILD-METADATA.json`, `SHA256SUMS`, and
+`SBOM-deb.spdx.json` and `SBOM-appimage.spdx.json`, copies of the
+[component SBOM](release-process.md#component-sbom) each package carries. They differ:
+only the AppImage brings OpenSSL and its own runtime. After assembly, offline extraction inventories the entire
 deb (control metadata and wrapper/data tree) and AppImage (actual runtime prefix plus
 SquashFS root). Each format's `deb-evidence/` or `appimage-evidence/` contains a detailed
 file/component SBOM, an unapproved review template and `ARTIFACT-EVIDENCE.json` binding

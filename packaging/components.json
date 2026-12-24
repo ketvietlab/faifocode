@@ -83,6 +83,9 @@
     },
     {
       "id": "scintilla",
+      "products": [
+        "desktop"
+      ],
       "name": "Scintilla",
       "version": "5.5.2",
       "license": "HPND",
@@ -104,6 +107,9 @@
     },
     {
       "id": "ketplus-syntax",
+      "products": [
+        "desktop"
+      ],
       "name": "KetPlus Syntax",
       "version": "d2aaafeb812600d0dc7742d520749f9e263c09f7",
       "license": "MPL-2.0",
@@ -124,6 +130,9 @@
     },
     {
       "id": "lexilla",
+      "products": [
+        "desktop"
+      ],
       "name": "Lexilla",
       "version": "5.5.2",
       "license": "HPND",
@@ -146,6 +155,9 @@
     },
     {
       "id": "tree-sitter",
+      "products": [
+        "desktop"
+      ],
       "name": "tree-sitter",
       "version": "0.27.2",
       "license": "MIT",
@@ -168,6 +180,9 @@
     },
     {
       "id": "tree-sitter-typescript",
+      "products": [
+        "desktop"
+      ],
       "name": "tree-sitter-typescript",
       "version": "0.23.2",
       "license": "MIT",
@@ -190,6 +205,9 @@
     },
     {
       "id": "tree-sitter-javascript",
+      "products": [
+        "desktop"
+      ],
       "name": "tree-sitter-javascript",
       "version": "0.25.0",
       "license": "MIT",
@@ -212,6 +230,9 @@
     },
     {
       "id": "libvterm",
+      "products": [
+        "desktop"
+      ],
       "name": "libvterm",
       "version": "0.3.3",
       "license": "MIT",
@@ -233,6 +254,9 @@
     },
     {
       "id": "faifo-qt",
+      "products": [
+        "desktop"
+      ],
       "name": "FaifoQt",
       "version": "100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e",
       "license": "MPL-2.0",
@@ -255,6 +279,9 @@
     },
     {
       "id": "miniz",
+      "products": [
+        "desktop"
+      ],
       "name": "miniz",
       "version": "3.1.2",
       "license": "MIT",
@@ -277,6 +304,10 @@
     },
     {
       "id": "qrcodegen",
+      "products": [
+        "desktop",
+        "daemon"
+      ],
       "name": "Project Nayuki QR Code generator",
       "version": "1.8.0",
       "license": "MIT",
@@ -484,7 +515,7 @@
     {
       "id": "harfbuzz",
       "name": "HarfBuzz",
-      "license": "MIT-Modern-Variant",
+      "license": "MIT",
       "url": "https://github.com/harfbuzz/harfbuzz",
       "advisories": {
         "source": "osv",
@@ -495,6 +526,9 @@
       },
       "formulae": [
         "harfbuzz"
+      ],
+      "qtNames": [
+        "HarfBuzz-NG"
       ]
     },
     {
@@ -511,6 +545,9 @@
       },
       "formulae": [
         "freetype"
+      ],
+      "qtNames": [
+        "FreeType"
       ]
     },
     {
@@ -527,6 +564,9 @@
       },
       "formulae": [
         "libpng"
+      ],
+      "qtNames": [
+        "LibPNG"
       ]
     },
     {
@@ -543,6 +583,9 @@
       },
       "formulae": [
         "jpeg-turbo"
+      ],
+      "qtNames": [
+        "LibJPEG-turbo"
       ]
     },
     {
@@ -559,6 +602,9 @@
       },
       "formulae": [
         "pcre2"
+      ],
+      "qtNames": [
+        "PCRE2"
       ]
     },
     {
@@ -596,7 +642,7 @@
     {
       "id": "zstd",
       "name": "Zstandard",
-      "license": "BSD-3-Clause OR GPL-2.0-only",
+      "license": "(BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT",
       "url": "https://github.com/facebook/zstd",
       "advisories": {
         "source": "osv",
@@ -612,7 +658,7 @@
     {
       "id": "graphite2",
       "name": "Graphite2",
-      "license": "LGPL-2.1-or-later OR MPL-1.1+ OR GPL-2.0-or-later",
+      "license": "MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later",
       "url": "https://github.com/silnrsi/graphite",
       "advisories": {
         "source": "osv",
@@ -639,6 +685,9 @@
       },
       "formulae": [
         "md4c"
+      ],
+      "qtNames": [
+        "MD4C"
       ]
     },
     {
@@ -665,6 +714,108 @@
       },
       "formulae": [
         "libb2"
+      ]
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "license": "blessing",
+      "url": "https://sqlite.org/",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/sqlite/sqlite",
+        "version": "version-{version}",
+        "control": "version-3.31.0"
+      },
+      "qtNames": [
+        "SQLite"
+      ]
+    },
+    {
+      "id": "zlib",
+      "name": "zlib",
+      "license": "Zlib",
+      "url": "https://github.com/madler/zlib",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/madler/zlib",
+        "version": "v{version}",
+        "control": "v1.2.11"
+      },
+      "qtNames": [
+        "Data Compression Library (zlib)"
+      ]
+    },
+    {
+      "id": "qt-icu",
+      "name": "ICU of the Qt SDK",
+      "license": "Unicode-DFS-2016",
+      "url": "https://github.com/unicode-org/icu",
+      "advisories": {
+        "source": "osv",
+        "ecosystem": "GIT",
+        "package": "https://github.com/unicode-org/icu",
+        "version": "release-{dashed}",
+        "control": "release-66-1"
+      },
+      "notices": [
+        "ICU-73.txt"
+      ],
+      "files": [
+        "libicu*.so.*"
+      ]
+    },
+    {
+      "id": "mesa",
+      "name": "Mesa software renderer of the Qt SDK",
+      "license": "MIT",
+      "url": "https://mesa3d.org/",
+      "advisories": {
+        "source": "none",
+        "reason": "No advisory for any version was found in OSV or the NVD, so an empty answer proves nothing."
+      },
+      "files": [
+        "opengl32sw.dll"
+      ],
+      "noticeGap": "its license text is not installed; Qt's SDK does not carry it"
+    },
+    {
+      "id": "msvc-runtime",
+      "name": "Microsoft Visual C++ and Universal C runtime",
+      "license": "LicenseRef-Microsoft",
+      "url": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files",
+      "advisories": {
+        "source": "none",
+        "reason": "Microsoft updates it with Visual Studio."
+      },
+      "trustName": true,
+      "noticeGap": "covered by Microsoft's redistribution terms, whose text is not installed",
+      "files": [
+        "vcruntime140*.dll",
+        "msvcp140*.dll",
+        "concrt140.dll",
+        "vccorlib140.dll",
+        "ucrtbase.dll",
+        "api-ms-win-*.dll"
+      ]
+    },
+    {
+      "id": "direct3d-compiler",
+      "name": "Microsoft Direct3D shader compilers",
+      "license": "LicenseRef-Microsoft",
+      "url": "https://learn.microsoft.com/windows/win32/direct3dtools/dx-graphics-tools-compiler",
+      "advisories": {
+        "source": "none",
+        "reason": "Microsoft updates it with the Windows SDK."
+      },
+      "trustName": true,
+      "noticeGap": "covered by Microsoft's redistribution terms, whose text is not installed",
+      "files": [
+        "d3dcompiler_47.dll",
+        "dxcompiler.dll",
+        "dxil.dll"
       ]
     }
   ]

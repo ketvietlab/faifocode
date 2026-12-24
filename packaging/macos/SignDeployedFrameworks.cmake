@@ -6,7 +6,7 @@ endif()
 # only Contents/Helpers/faifoengine needs (QtWebSockets) is copied and has
 # its install names rewritten without being signed again. macOS then kills the
 # daemon on launch. Re-sign whatever it left invalid, then the app, whose seal
-# records the nested signatures.
+# records the nested signatures. FAIFOCODE_BUNDLE_CHANGED: files were added since macdeployqt signed.
 file(GLOB deployed_frameworks LIST_DIRECTORIES true
     "${FAIFOCODE_APP_BUNDLE}/Contents/Frameworks/*.framework"
     "${FAIFOCODE_APP_BUNDLE}/Contents/Frameworks/*.dylib"
@@ -34,7 +34,7 @@ foreach(framework IN LISTS deployed_frameworks)
     set(resigned TRUE)
 endforeach()
 
-if(resigned)
+if(resigned OR FAIFOCODE_BUNDLE_CHANGED)
     execute_process(
         COMMAND /usr/bin/codesign --force --sign - "${FAIFOCODE_APP_BUNDLE}"
         RESULT_VARIABLE sign_result

@@ -52,7 +52,7 @@ application.
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | Project Nayuki QR Code generator | v1.8.0, commit `720f62bddb7226106071d4728c292cb1df519ceb` | Vendored C++ encoder compiled statically into `faifoctl` and the Windows and Linux desktop; local QR generation | MIT | Ship `Nayuki-QR-Code-generator-MIT.txt` with `faifoctl` and with those desktop packages |
-| KetPlus Syntax | commit `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
+| KetPlus Syntax | commit `d2aaafeb812600d0dc7742d520749f9e263c09f7` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
 | FaifoQt | commit `100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e` (hover cards show whole on their first open, PR #82; the bell icon, PR #81; no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
 | tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
@@ -282,8 +282,14 @@ using `npm run install:browser` for Playwright's own Chromium in the user cache.
 
 The following gaps exist in the current tree and packaging configuration:
 
-- Exact Qt and deployed Qt third-party notices are not generated yet; these vary
-  by operating system, plugins, and the Qt build used for packaging.
+- `Qt-Third-Party-Notices.txt` is generated from the SBOM of the deployed Qt build on
+  every platform. It names each bundled component with its license, copyright and
+  source, but holds only the license texts that SBOM defines itself, not those of
+  standard identifiers such as MIT or Zlib. On Linux, Chromium (inside Qt WebEngine)
+  brings many more notices than the Qt SBOM lists.
+- Some components of a package have no license text installed: Mesa's software
+  renderer and the Microsoft runtime DLLs on Windows. `component_sbom.py check`
+  prints them as `NOTE`.
 - CMake installs license files and shared About exposes build source revision,
   its public source and installed notices/licenses. Missing source identity or
   installed files are explicit unavailable states. Verify access in each final
@@ -293,10 +299,11 @@ The following gaps exist in the current tree and packaging configuration:
   maintained fork. FaifoCode compiles copies of its `src/screen.c`
   and `src/state.c` with the resize, text and scroll fixes that
   `core/cmake/Dependencies.cmake` lists and explains.
-- Linux engineering packages include a preliminary three-package SPDX inventory.
-  The staged collector now adds file/component inventories and digest-bound review
-  inputs, with a fail-closed completeness/integrity check. It does not establish
-  legal sufficiency, static component completeness or publication approval; see
+- Every package carries `SBOM.spdx.json`, made from the files really installed; a
+  release path stops when it is missing or names an unknown component (see
+  [Component SBOM](release-process.md#component-sbom)). The Linux recipe also makes
+  file/component inventories and digest-bound review inputs. Neither establishes
+  legal sufficiency or publication approval; see
   [artifact inventory](artifact-inventory.md). Exact per-platform release audits,
   corresponding-source availability and final artifact acceptance remain open.
 

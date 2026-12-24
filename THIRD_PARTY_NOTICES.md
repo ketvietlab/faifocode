@@ -10,9 +10,9 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | Component | Version | License file |
 | --- | --- | --- |
 | FaifoCode | `cm-v0.3.6` — https://github.com/ketvietlab/faifocode/tree/cm-v0.3.6 | `FaifoCode-CM-MPL-2.0.txt` |
-| Qt | 6.11 or later | Generated from the exact deployed Qt build before release |
+| Qt | 6.11 or later; the exact version is in `SBOM.spdx.json` | `Qt-LGPL-3.0.txt`, `GPL-3.0.txt`; `Qt-Third-Party-Notices.txt` is generated from the SBOM of the Qt build that was deployed |
 | AppImage type2 runtime (Linux engineering packages) | `fedfad51acc2860b2916a1eef32ba4a500ff31ef` — https://github.com/AppImage/type2-runtime | `AppImage-runtime.txt`; lists static dependencies; their corresponding source/relink obligations remain a publication gate |
-| KetPlus Syntax | `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` — https://github.com/ketvietlab/ketplus-syntax/tree/2a189e6ee279aafa7d1cd2567b00566c8f6ff279 | `KetPlus-Syntax-MPL-2.0.txt` |
+| KetPlus Syntax | `d2aaafeb812600d0dc7742d520749f9e263c09f7` — https://github.com/ketvietlab/ketplus-syntax/tree/d2aaafeb812600d0dc7742d520749f9e263c09f7 | `KetPlus-Syntax-MPL-2.0.txt` |
 | tree-sitter (in KetPlus Syntax) | v0.27.2 — https://github.com/tree-sitter/tree-sitter | `tree-sitter-MIT.txt` |
 | tree-sitter-typescript (in KetPlus Syntax) | v0.23.2 — https://github.com/tree-sitter/tree-sitter-typescript | `tree-sitter-typescript-MIT.txt` |
 | tree-sitter-javascript (in KetPlus Syntax) | v0.25.0 — https://github.com/tree-sitter/tree-sitter-javascript | `tree-sitter-javascript-MIT.txt` |
@@ -21,7 +21,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` | `libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `miniz-MIT.txt` |
 | Project Nayuki QR Code generator (faifoctl; Windows and Linux desktop) | v1.8.0 — https://github.com/nayuki/QR-Code-generator/tree/720f62bddb7226106071d4728c292cb1df519ceb | `Nayuki-QR-Code-generator-MIT.txt` |
-| FaifoQt | `06db6bc424d147c1efc41a450004cc6e454737d2` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | FaifoTerm app icon (`core/assets/brand/faifoterm.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |

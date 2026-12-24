@@ -1098,6 +1098,11 @@ either order or after their turn. A stop kept while the turn starts holds urgent
 the provider has refused that one too, keeps who asked for it, and ends with its turn. The
 same holds for a compaction: only the user's stop of it ends the member's `team_wait`.
 
+Changing what a package installs, a pinned component or a script under `packaging/` runs
+`python3 tests/packaging/test_component_sbom.py`. It needs no build: synthetic packages must
+fail without an SBOM, with an unknown library or without a license text, and a small CMake
+project shows that an install only warns while `cpack` stops.
+
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a
 documented command names a target or test that no CMake file defines. The

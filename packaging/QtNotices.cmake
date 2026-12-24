@@ -1,13 +1,17 @@
-# Writes Qt-Third-Party-Notices.txt for the Qt libraries a staged Windows tree actually carries
+# Writes Qt-Third-Party-Notices.txt for the Qt libraries an installed tree actually carries
 # (docs/licensing.md, "Required distribution files"). The text comes from the SBOM the Qt build
-# installs beside the libraries (<Qt>/sbom/<repository>-<version>.spdx): for every staged Qt6<Name>
-# library, the repository that defines module <Name> contributes the bundled third-party libraries
+# installs (<Qt>/sbom/<repository>-<version>.spdx; Homebrew: share/qt/sbom): for every deployed
+# Qt library, the repository that defines its module contributes the bundled third-party libraries
 # and attribution entries it lists. Granularity is the repository, so an entry may name a library
 # whose code the tree does not use; nothing the tree uses is left out.
+# packaging/component_sbom.py reads the versions and licenses of those entries from this file.
 #
-# Run at install time:  -DSTAGE=<install prefix> -DQT_SBOM_DIR=<Qt>/sbom -P QtNotices.cmake
-if(NOT STAGE OR NOT IS_DIRECTORY "${STAGE}/bin")
-    message(FATAL_ERROR "Pass -DSTAGE=<install prefix>")
+# Run at install time:  -DSTAGE=<install prefix or .app> -DQT_SBOM_DIR=<Qt>/sbom -P QtNotices.cmake
+# A script run with -P inherits no policies, and IN_LIST needs one.
+cmake_minimum_required(VERSION 3.24)
+
+if(NOT STAGE OR NOT IS_DIRECTORY "${STAGE}")
+    message(FATAL_ERROR "Pass -DSTAGE=<install prefix or .app>")
 endif()
 if(NOT QT_SBOM_DIR OR NOT IS_DIRECTORY "${QT_SBOM_DIR}")
     message(FATAL_ERROR
@@ -15,19 +19,30 @@ if(NOT QT_SBOM_DIR OR NOT IS_DIRECTORY "${QT_SBOM_DIR}")
         "its sbom/ folder to produce Qt-Third-Party-Notices.txt.")
 endif()
 
-# Plugins that come from a repository with no Qt6<Name>.dll of its own.
+if(IS_DIRECTORY "${STAGE}/Contents")
+    set(notice_dir "${STAGE}/Contents/Resources/licenses")
+    set(plugin_dir "${STAGE}/Contents/PlugIns")
+else()
+    set(notice_dir "${STAGE}/share/licenses/faifocode")
+    set(plugin_dir "${STAGE}/plugins")
+endif()
+
+# Plugins that come from a repository with no Qt6<Name> library of its own.
 set(plugin_repository_qtimageformats qwebp qtiff qicns qtga qwbmp)
 
-file(GLOB staged_libraries RELATIVE "${STAGE}/bin" "${STAGE}/bin/Qt6*.dll")
+file(GLOB staged_libraries "${STAGE}/bin/Qt6*.dll" "${STAGE}/lib/libQt6*.so.6"
+    "${STAGE}/Contents/Frameworks/Qt*.framework")
 set(wanted_modules "")
 foreach(library IN LISTS staged_libraries)
-    string(REGEX REPLACE "^Qt6(.*)\\.dll$" "\\1" module "${library}")
+    get_filename_component(library "${library}" NAME)
+    string(REGEX REPLACE "^(Qt6|libQt6|Qt)(.*)\\.(dll|so\\.6|framework)$" "\\2" module "${library}")
     list(APPEND wanted_modules "${module}")
 endforeach()
-file(GLOB staged_plugins RELATIVE "${STAGE}/plugins/imageformats" "${STAGE}/plugins/imageformats/*.dll")
+file(GLOB staged_plugins "${plugin_dir}/imageformats/*")
 set(wanted_repositories "")
 foreach(plugin IN LISTS staged_plugins)
     get_filename_component(plugin_name "${plugin}" NAME_WE)
+    string(REGEX REPLACE "^lib" "" plugin_name "${plugin_name}")
     if(plugin_name IN_LIST plugin_repository_qtimageformats)
         list(APPEND wanted_repositories qtimageformats)
     endif()
@@ -154,8 +169,8 @@ if(license_text_section)
     string(APPEND notice "\n\n== License texts defined by the Qt SBOM ==\n${license_text_section}")
 endif()
 if(NOT listed_repositories)
-    message(FATAL_ERROR "No Qt SBOM document matches the Qt libraries staged under ${STAGE}/bin")
+    message(FATAL_ERROR "No Qt SBOM document matches the Qt libraries deployed in ${STAGE}")
 endif()
-file(MAKE_DIRECTORY "${STAGE}/share/licenses/faifocode")
-file(WRITE "${STAGE}/share/licenses/faifocode/Qt-Third-Party-Notices.txt" "${notice}")
+file(MAKE_DIRECTORY "${notice_dir}")
+file(WRITE "${notice_dir}/Qt-Third-Party-Notices.txt" "${notice}")
 message(STATUS "Qt-Third-Party-Notices.txt: ${listed_repositories}")

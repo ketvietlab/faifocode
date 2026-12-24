@@ -33,6 +33,9 @@ class UpdateArchiveCliTest(unittest.TestCase):
             source = source.replace(tool, str(self.bin / Path(tool).name))
         self.script.write_text(source)
         self.script.with_name("update-release-policy.py").write_text(SOURCE.with_name("update-release-policy.py").read_text())
+        (self.root / "repo/packaging/component_sbom.py").write_text(
+            'import os, sys\nassert sys.argv[1:3] == ["check", "--stage"]\n'
+            'sys.exit(1 if os.environ.get("UPDATE_SBOM_FAIL") else 0)\n')
         (self.app / "Contents/MacOS").mkdir()
         (self.app / "Contents/MacOS/faifocode").write_text("synthetic Mach-O")
         self.stub("PlistBuddy", '''import os,sys
@@ -109,6 +112,13 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assert_rejected_before_archive(result)
         self.assertIn("Developer ID", result.stderr)
+
+    def test_release_requires_component_sbom(self):
+        self.env["UPDATE_SBOM_FAIL"] = "1"
+        result = self.run_update()
+        self.assert_rejected_before_archive(result)
+        self.assertIn("component SBOM", result.stderr)
+        self.assertEqual(self.run_update(["--mode", "local-qa"]).returncode, 0)
 
     def test_release_requires_stapled_ticket(self):
         self.env["UPDATE_TICKET"] = "0"

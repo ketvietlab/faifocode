@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The SBOM gate of the release paths: what must stop a package, and what must not stop an install."""
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "packaging"))
+import component_sbom  # noqa: E402
+
+MANIFEST = {
+    "schemaVersion": 1,
+    "pinned": [
+        {"id": "term", "name": "Term", "version": "1.0", "license": "MIT", "linkage": "static",
+         "url": "https://example.invalid/term", "notices": ["Term-MIT.txt"], "products": ["desktop"]}],
+    "libraries": [
+        {"id": "qt", "name": "Qt", "license": "LGPL-3.0-only", "url": "https://example.invalid/qt",
+         "notices": ["LGPL-3.0.txt", "Qt-Third-Party-Notices.txt"]},
+        {"id": "icu", "name": "ICU", "license": "Unicode-3.0", "url": "https://example.invalid/icu",
+         "files": ["libicu*.so.*"], "notices": ["ICU.txt"]}],
+}
+QT_NOTICES = "Yoga 2.0.1\n  License: MIT\n\nMD5\n  License: CC0-1.0\n\n== License texts defined by Qt\n"
+
+
+def elf(build_id, extra=b""):
+    """A 64-bit ELF file with a GNU build ID; `extra` stands for what patchelf or strip changes."""
+    note = struct.pack("<III", 4, len(build_id), 3) + b"GNU\0" + build_id
+    header = (b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 3, 62, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0))
+    return header + struct.pack("<IIQQQQQQ", 4, 4, 120, 0, 0, len(note), len(note), 4) + note + extra
+
+
+class ComponentSbomTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.stage, self.sdk = self.root / "stage", self.root / "sdk"
+        self.licenses = self.stage / "share/licenses/faifocode"
+        self.write(self.stage / "bin/faifoengine", elf(b"own-program"))
+        self.write(self.stage / "lib/libQt6Core.so.6.1.2", elf(b"qt-core", b"changed by patchelf"))
+        self.write(self.stage / "lib/libicuuc.so.73.2", elf(b"icu"))
+        self.write(self.sdk / "lib/libQt6Core.so.6.1.2", elf(b"qt-core"))
+        self.write(self.sdk / "lib/libicuuc.so.73.2", elf(b"icu"))
+        for name in ("LICENSE", "Term-MIT.txt", "LGPL-3.0.txt", "ICU.txt"):
+            self.write(self.licenses / name, b"license text")
+        self.write(self.licenses / "Qt-Third-Party-Notices.txt", QT_NOTICES.encode())
+
+    @staticmethod
+    def write(path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    def collect(self, product="desktop"):
+        return component_sbom.collect(self.stage, product, "1.2.3", [f"qt@6.1.2={self.sdk}"], manifest=MANIFEST)
+
+    def problems(self):
+        return component_sbom.check(self.stage, MANIFEST)[0]
+
+    def packages(self):
+        document = json.loads((self.licenses / "SBOM.spdx.json").read_text())
+        return {package["name"]: package for package in document["packages"]}
+
+    def test_complete_package_passes(self):
+        self.assertEqual(self.collect(), [])
+        self.assertEqual(self.problems(), [])
+        versions = {name: package["versionInfo"] for name, package in self.packages().items()}
+        self.assertEqual(versions, {"FaifoCode": "1.2.3", "Term": "1.0", "Qt": "6.1.2", "ICU": "73.2",
+                                    "Yoga": "2.0.1", "MD5": "NOASSERTION"})
+
+    def test_missing_sbom_fails(self):
+        self.assertEqual(self.problems(), ["The package has no SBOM.spdx.json"])
+
+    def test_foreign_sbom_fails(self):
+        for content in (b"{}", b"not json", b'{"packages": [], "comment": ""}'):
+            self.write(self.licenses / "SBOM.spdx.json", content)
+            self.assertEqual(self.problems(), ["SBOM.spdx.json is not one written by component_sbom.py"])
+
+    def test_library_of_unknown_origin_fails(self):
+        self.write(self.stage / "lib/libmystery.so.1", elf(b"mystery"))
+        self.assertEqual(self.collect(), ["lib/libmystery.so.1"])
+        self.assertEqual(self.problems(), ["Nobody knows which component lib/libmystery.so.1 belongs to"])
+
+    def test_a_library_name_is_not_enough(self):
+        # Another build of Qt under the same name is not the Qt whose version and notices are listed.
+        self.write(self.stage / "lib/libQt6Core.so.6.1.2", elf(b"another"))
+        self.assertEqual(self.collect(), ["lib/libQt6Core.so.6.1.2"])
+        self.assertTrue(self.problems())
+
+    def test_file_added_or_replaced_after_the_sbom_fails(self):
+        self.collect()
+        self.write(self.stage / "lib/libicuuc.so.73.2", elf(b"replaced"))
+        self.write(self.stage / "lib/libnew.so", elf(b"new"))
+        text = "{} is not the file the SBOM describes, or is not in it"
+        self.assertEqual(self.problems(), [text.format("lib/libicuuc.so.73.2"), text.format("lib/libnew.so")])
+
+    def test_missing_license_text_fails(self):
+        self.collect()
+        (self.licenses / "ICU.txt").unlink()
+        self.assertEqual(self.problems(), [
+            "ICU 73.2: the license text share/licenses/faifocode/ICU.txt is not installed"])
+
+    def test_empty_qt_notices_fail(self):
+        self.write(self.licenses / "Qt-Third-Party-Notices.txt", b"")
+        self.collect()
+        self.assertEqual(self.problems(), ["Qt-Third-Party-Notices.txt lists nothing"])
+
+    def test_missing_static_component_fails(self):
+        self.collect()
+        path = self.licenses / "SBOM.spdx.json"
+        document = json.loads(path.read_text())
+        document["packages"] = [package for package in document["packages"] if package["name"] != "Term"]
+        path.write_text(json.dumps(document))
+        self.assertEqual(self.problems(), ["Term is linked into the programs but not in the SBOM"])
+
+    def test_component_is_only_expected_in_its_products(self):
+        self.collect("daemon")
+        self.assertNotIn("Term", self.packages())
+        self.assertEqual(self.problems(), [])
+
+    def test_two_versions_of_a_library_are_refused(self):
+        self.write(self.stage / "lib/libicudata.so.74.1", elf(b"icu-data"))
+        self.write(self.sdk / "lib/libicudata.so.74.1", elf(b"icu-data"))
+        with self.assertRaisesRegex(ValueError, "Two versions of icu"):
+            self.collect()
+
+
+class NoticeListTest(unittest.TestCase):
+    def test_the_source_tree_has_what_the_component_list_names(self):
+        notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
+        manifest = json.loads((ROOT / "packaging/components.json").read_text())
+        for component in manifest["pinned"] + manifest["libraries"]:
+            with self.subTest(component["id"]):
+                version = component.get("version", "")
+                if len(version) == 40:
+                    self.assertTrue(version in notices, f"THIRD_PARTY_NOTICES.md does not name {version}")
+                for name in component.get("notices", []):
+                    self.assertTrue((ROOT / "third_party/licenses" / name).is_file()
+                                    or name in (component_sbom.QT_NOTICES, "Node.js-LICENSE"), name)
+
+
+@unittest.skipUnless(shutil.which("cmake") and shutil.which("cpack"), "needs CMake")
+class SbomCMakeTest(unittest.TestCase):
+    """The real glue scripts in a tiny project: an install warns, a package stops."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        source = self.root / "source"
+        source.mkdir()
+        (source / "THIRD_PARTY_NOTICES.md").write_text("notices")
+        # No native file is installed, so the only thing wrong is what the scripts find missing.
+        (source / "CMakeLists.txt").write_text(f'''
+cmake_minimum_required(VERSION 3.24)
+project(sample VERSION 1.2.3 LANGUAGES NONE)
+set(LICENSES share/licenses/faifocode CACHE STRING "")
+install(FILES THIRD_PARTY_NOTICES.md DESTINATION ${{LICENSES}})
+install(CODE [[
+    set(SBOM_STAGE "${{CMAKE_INSTALL_PREFIX}}")
+    set(SBOM_PYTHON "{sys.executable}")
+    set(SBOM_PRODUCT desktop)
+    set(SBOM_VERSION 1.2.3)
+    set(SBOM_ORIGINS "qt@1={self.root}/missing")
+    set(SBOM_QT_SBOM_DIR "{self.root}/missing")
+    include("{ROOT}/packaging/CollectComponentSbom.cmake")
+]])
+set(CPACK_GENERATOR TGZ)
+set(CPACK_FAIFOCODE_PYTHON "{sys.executable}")
+set(CPACK_FAIFOCODE_PACKAGING_DIR "{ROOT}/packaging")
+set(CPACK_PRE_BUILD_SCRIPTS "{ROOT}/packaging/CheckComponentSbom.cmake")
+include(CPack)
+''')
+        self.source = source
+        self.run_command("cmake", "-S", source, "-B", self.root / "build")
+
+    def run_command(self, *command, code=0):
+        result = subprocess.run([str(part) for part in command], cwd=self.root, text=True, capture_output=True)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode != 0, code != 0, output)
+        return " ".join(output.split())
+
+    def test_qt_notices_list_the_deployed_repositories(self):
+        stage, documents = self.root / "stage", self.root / "sbom"
+        for path in (stage / "lib/libQt6Core.so.6", stage / "plugins/imageformats/libqwebp.so"):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"")
+        documents.mkdir()
+        for repository, module, library in (("qtbase", "Core", "PCRE2"), ("qtimageformats", "None", "WebP"),
+                                            ("qtsvg", "Svg", "XSVG")):
+            (documents / f"{repository}-6.1.2.spdx").write_text(
+                f"\nSPDXID: SPDXRef-Package-{repository}-qt-module-{module}-x\n"
+                f"\nPackageName: Bundled{library}\nPackageVersion: 1.0\nPackageLicenseConcluded: MIT\n"
+                f"PackageCopyrightText: <text>Copyright {library}</text>\n\nPackageName: end\n")
+        self.run_command("cmake", f"-DSTAGE={stage}", f"-DQT_SBOM_DIR={documents}",
+                         "-P", ROOT / "packaging/QtNotices.cmake")
+        notices = (stage / "share/licenses/faifocode/Qt-Third-Party-Notices.txt").read_text()
+        self.assertIn("BundledPCRE2 1.0\n  License: MIT\n  Copyright PCRE2", notices)
+        self.assertIn("BundledWebP 1.0", notices)
+        self.assertNotIn("XSVG", notices)
+
+    def test_install_without_sbom_only_warns(self):
+        output = self.run_command("cmake", "--install", self.root / "build", "--prefix", self.root / "installed")
+        self.assertIn("this tree cannot be released", output)
+
+    def test_package_without_sbom_stops(self):
+        # The gate has to find the package in both layouts: a prefix and a macOS bundle.
+        for licenses in ("share/licenses/faifocode", "Sample.app/Contents/Resources/licenses"):
+            with self.subTest(licenses):
+                self.run_command("cmake", "-S", self.source, "-B", self.root / "build", f"-DLICENSES={licenses}")
+                output = self.run_command("cpack", "--config", self.root / "build/CPackConfig.cmake",
+                                          "-B", self.root / "packages", code=1)
+                self.assertIn("The package has no SBOM.spdx.json", output)
+                self.assertEqual(list((self.root / "packages").glob("*.tar.gz")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

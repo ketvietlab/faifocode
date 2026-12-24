@@ -56,7 +56,8 @@ class DependencyScanTest(unittest.TestCase):
              "pins": [{"file": "Dockerfile", "text": "qt 6.11.1", "version": "6.11.1"}]},
             {"id": "vterm", "name": "VTerm", "version": "0.3",
              "pins": [{"file": "Dockerfile", "text": "install"}],
-             "advisories": {"source": "none", "reason": "Nobody follows it."}}], "libraries": []})
+             "advisories": {"source": "none", "reason": "Nobody follows it."}}],
+            "libraries": [{"id": "png", "name": "PNG", "qtNames": ["LibPNG"], "advisories": OSV_CONTROL}]})
         self.write("Dockerfile", "install qt 6.11.1")
         for name in scan.FETCH_FILES:
             self.write(name, "")
@@ -250,6 +251,14 @@ class DependencyScanTest(unittest.TestCase):
         arguments = self.sbom({"SPDXID": "SPDXRef-x", "name": "Mystery", "versionInfo": "1"},
                               {"SPDXID": "SPDXRef-Component-ssl", "name": "SSL", "versionInfo": "NOASSERTION"})
         self.check(0, "NOT TRACKED  Mystery 1", "NOT TRACKED  SSL NOASSERTION", arguments=arguments)
+
+    def test_sbom_code_bundled_in_qt(self):
+        self.affect("9.8", "ssl-1.6")
+        arguments = self.sbom({"SPDXID": "SPDXRef-Qt-1", "name": "LibPNG", "versionInfo": "1.6"},
+                              {"SPDXID": "SPDXRef-Qt-2", "name": "Yoga", "versionInfo": "2.0.1"},
+                              {"SPDXID": "SPDXRef-Qt-3", "name": "MD5", "versionInfo": "NOASSERTION"})
+        self.check(1, "VULNERABLE   PNG 1.6: CVE-new", "NOT TRACKED  Code bundled in Qt: Only Qt's own advisories "
+                   "cover it. MD5, Yoga 2.0.1", arguments=arguments)
 
     def test_empty_sbom_is_refused(self):
         self.check(2, "lists no packages", arguments=self.sbom())

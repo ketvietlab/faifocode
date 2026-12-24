@@ -91,8 +91,9 @@ The AppImage prefix references its verified upstream source/notice pin; its stat
 dependency license/source obligations remain unresolved until reviewed.
 
 The assembler checks that the installed daemon's short revision matches the full
-packaging source commit. The older `SBOM.spdx.json` inside the package remains
-preliminary; detailed final-payload SPDX is external evidence. `SHA256SUMS` covers
+packaging source commit. The `SBOM.spdx.json` inside the package lists its components
+(see [Component SBOM](release-process.md#component-sbom)); the file-by-file SPDX of the
+final payload is external evidence. `SHA256SUMS` covers
 all generated sidecars and packages recursively. No signing/upload occurs.
 
 ## Review input and fail-closed check

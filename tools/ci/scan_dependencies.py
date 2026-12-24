@@ -91,7 +91,8 @@ def source_items(repo, manifest):
 
 def sbom_items(paths, manifest):
     known = {component["id"]: component for component in manifest["pinned"] + manifest["libraries"]}
-    items = {}
+    bundled = {name: library for library in manifest["libraries"] for name in library.get("qtNames", [])}
+    items, in_qt = {}, set()
     for path in paths:
         packages = read_json(path).get("packages")
         if not isinstance(packages, list) or not packages:
@@ -100,7 +101,14 @@ def sbom_items(paths, manifest):
             name, version = package.get("name", ""), package.get("versionInfo", "NOASSERTION")
             purls = [ref["referenceLocator"] for ref in package.get("externalRefs", [])
                      if ref.get("referenceType") == "purl"]
-            component = known.get(package.get("SPDXID", "").removeprefix("SPDXRef-Component-"))
+            identifier = package.get("SPDXID", "")
+            component = known.get(identifier.removeprefix("SPDXRef-Component-"))
+            if identifier.startswith("SPDXRef-Qt-"):
+                component = bundled.get(name)
+                if not component or version == "NOASSERTION":
+                    in_qt.add(f"{name} {version}".removesuffix(" NOASSERTION"))
+                    continue
+                name = component["name"]
             purl = purls[0] if purls else ""
             if version in ("", "NOASSERTION"):
                 advisories = {"source": "none", "reason": "The package does not say which version it is."}
@@ -110,11 +118,14 @@ def sbom_items(paths, manifest):
                 advisories = UBUNTU_OPENSSL
             elif component:
                 advisories = component["advisories"]
-            elif package.get("SPDXID") == "SPDXRef-Product":
+            elif identifier == "SPDXRef-Product":
                 advisories = {"source": "own"}
             else:
                 advisories = {"source": "none", "reason": "It has no entry in packaging/components.json."}
             items[name, version, json.dumps(advisories, sort_keys=True)] = item(name, version, advisories)
+    if in_qt:
+        items["qt"] = item("Code bundled in Qt", "", {
+            "source": "none", "reason": f"Only Qt's own advisories cover it. {', '.join(sorted(in_qt))}"})
     return list(items.values())
 
 

@@ -20,6 +20,8 @@ jobs:
       - run: python3 -m unittest discover -s tests/hygiene -p 'test_*.py'
       # The package recipes do not run on these pull requests: a renamed target shows here.
       - run: python3 tests/packaging/test_build_recipes.py
+      # What stops a package without a complete SBOM; packages are not built here either.
+      - run: python3 tests/packaging/test_component_sbom.py
       # The build workflow's test sharding; needs no build tree.
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py
