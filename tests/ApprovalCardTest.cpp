@@ -24,6 +24,7 @@
 #include <QTextEdit>
 #include <QtTest>
 
+#include <algorithm>
 #include <utility>
 
 using namespace faifocode;
@@ -129,7 +130,15 @@ struct RemoteCard {
         if (!QTest::qWaitFor([this] { return catalog.conversations().size() == 1; }))
             return false;
         view.openConversation("linux-1");
-        return QTest::qWaitFor([this] { return card() != nullptr && card()->height() > 0; });
+        return QTest::qWaitFor([this] { return card() != nullptr && polished(); });
+    }
+    // Qt polishes a new widget on the next pass of the event loop. Until then a theme change is
+    // undone: the application's stylesheet puts back the colours it saved at creation.
+    bool polished() const {
+        const auto widgets = card()->findChildren<QWidget*>();
+        return card()->height() > 0 && std::ranges::all_of(widgets, [](const QWidget* widget) {
+                   return !widget->isVisible() || widget->testAttribute(Qt::WA_WState_Polished);
+               });
     }
     faifo::QuestionCard* card() const {
         return view.findChild<faifo::QuestionCard*>("machineApprovalCard");
@@ -324,13 +333,14 @@ class ApprovalCardTest final : public QObject {
         QTRY_VERIFY(text->height() < 40);
         for (const auto mode : {ThemeManager::Mode::Dark, ThemeManager::Mode::Light}) {
             appTheme->previewMode(mode);
+            // Colours that a later event puts back would pass right after the change.
+            QTest::qWait(50);
             const bool dark = mode == ThemeManager::Mode::Dark;
-            QTRY_COMPARE(text->palette().color(QPalette::Text).lightness() > 128, dark);
+            QCOMPARE(text->palette().color(QPalette::Text).lightness() > 128, dark);
             for (const auto* label : remote.card()->findChildren<QLabel*>())
                 if (label->objectName() == "machineApprovalDirectory" ||
                     label->text() == remote.card()->question())
-                    QTRY_COMPARE(label->palette().color(QPalette::WindowText).lightness() > 128,
-                                 dark);
+                    QCOMPARE(label->palette().color(QPalette::WindowText).lightness() > 128, dark);
         }
     }
 
