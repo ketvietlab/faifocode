@@ -118,8 +118,14 @@ class ProviderReadinessTest final : public QObject {
         QJsonObject result = readiness.compose(claude, {}, 100);
         QCOMPARE(state(result), QStringLiteral("expired"));
         QCOMPARE(result.value(QStringLiteral("message")).toString(), expired);
+#if defined(Q_OS_WIN)
+        // The installer's folder is not on PATH, so the command adds it for that terminal.
+        QCOMPARE(result.value(QStringLiteral("login_command")).toString(),
+                 QStringLiteral("$env:Path += \";$HOME\\.local\\bin\"; claude"));
+#else
         QCOMPARE(result.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("claude"));
+#endif
         readiness.observe(QStringLiteral("claude"), QStringLiteral("ready"));
         QCOMPARE(state(readiness.compose(claude, {}, 100)), QStringLiteral("ready"));
         // Unknown states are not recorded.

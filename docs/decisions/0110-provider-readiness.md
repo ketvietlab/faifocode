@@ -155,7 +155,9 @@ its guide still names them after the conversation switches.
 - Commands per system, checked on 2026-11-11 against each provider's documentation:
   - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux,
     `irm https://claude.ai/install.ps1 | iex` in Windows PowerShell. Sign-in is `claude`,
-    then `/login`.
+    then `/login`. The Windows installer (checked on 2026-12-24) leaves
+    `%USERPROFILE%\.local\bin` off PATH, so the Windows sign-in command adds it for that
+    terminal: `$env:Path += ";$HOME\.local\bin"; claude`.
   - Codex: `npm install -g @openai/codex` and `codex login`. The API-key sign-in pipes the
     key on standard input: `printenv OPENAI_API_KEY | codex login --with-api-key`, or
     `$env:OPENAI_API_KEY | codex login --with-api-key` on Windows.

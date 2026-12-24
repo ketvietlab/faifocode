@@ -209,10 +209,12 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         // itself updates with FaifoCode.
 #if defined(Q_OS_WIN)
         insert("install_command", QStringLiteral("irm https://claude.ai/install.ps1 | iex"));
+        // The Windows installer leaves its folder off PATH, so a plain `claude` is not found.
+        insert("login_command", QStringLiteral("$env:Path += \";$HOME\\.local\\bin\"; claude"));
 #else
         insert("install_command", QStringLiteral("curl -fsSL https://claude.ai/install.sh | bash"));
-#endif
         insert("login_command", QStringLiteral("claude"));
+#endif
         if (!ClaudeCredentials::keychainStoresKeys())
             json.insert(QStringLiteral("api_key_storage"), false);
     }

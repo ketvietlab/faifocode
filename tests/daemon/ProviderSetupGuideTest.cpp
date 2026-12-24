@@ -118,26 +118,27 @@ class ProviderSetupGuideTest final : public QObject {
 
     // An engine that cannot store a key says so; no Claude guide may then lead to the key settings.
     void aHostThatCannotStoreKeysIsNeverOfferedOne() {
-        const auto text = [](const QVariantMap& guide) {
-            QString shown = guide.value("reason").toString() + guide.value("secondary").toString() +
-                            guide.value("primary").toString();
+        // The key form is reached by a button or by a step that names Settings.
+        const auto sendsToSettings = [](const QVariantMap& guide) {
+            if (guide.value("primaryAction").toString() == "settings/providers" ||
+                guide.value("secondaryAction").toString() == "settings/providers")
+                return true;
             for (const QVariant& step : guide.value("steps").toList())
-                shown += step.toMap().value("text").toString();
-            return shown;
+                if (step.toMap().value("text").toString().contains("Settings"))
+                    return true;
+            return false;
         };
         for (const auto* state : {"signed_out", "expired", "key_rejected"}) {
             const QJsonObject readiness{{"state", state}, {"login_command", "claude"}};
             QJsonObject cannotStore = readiness;
             cannotStore.insert("api_key_storage", false);
-            const QVariantMap without =
-                provider_setup::guide(provider("claude", cannotStore, "bundled"));
-            QVERIFY2(!text(without).contains("Settings"), qPrintable(text(without)));
-            QVERIFY(without.value("primaryAction").toString() != "settings/providers");
-            QVERIFY(without.value("secondaryAction").toString() != "settings/providers");
+            QVERIFY2(
+                !sendsToSettings(provider_setup::guide(provider("claude", cannotStore, "bundled"))),
+                state);
             // An engine that says nothing stores keys, as every macOS engine does.
-            const QVariantMap with =
-                provider_setup::guide(provider("claude", readiness, "bundled"));
-            QVERIFY2(text(with).contains("Settings"), qPrintable(text(with)));
+            QVERIFY2(
+                sendsToSettings(provider_setup::guide(provider("claude", readiness, "bundled"))),
+                state);
         }
         // The subscription sign-in stays.
         const QVariantMap signedOut = provider_setup::guide(
