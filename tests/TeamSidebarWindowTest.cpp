@@ -1390,12 +1390,15 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.plannedTeams = {"8"};
                 QTRY_VERIFY(requestRemoval(window, repository));
                 QTRY_VERIFY(refused);
+                // The sidebar's redraw leaves the reason on screen.
+                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"8"}, 10000);
+                QVERIFY(window.statusBar()->currentMessage().contains(
+                    "the teams listed under it have changed"));
                 QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
                 QVERIFY(!window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
                 QCOMPARE(daemon.commands.count("workspace.repository.remove"), 0);
 
-                // The sidebar now lists the team that would go, and asking again shows the plan.
-                QTRY_COMPARE_WITH_TIMEOUT(listedTeams(window, repository), QStringList{"8"}, 10000);
+                // The sidebar lists the team that would go, so asking again shows the plan.
                 QVERIFY(requestRemoval(window, repository));
                 QTRY_VERIFY(window.findChild<faifo::Dialog*>("repositoryRemovalDialog"));
             },
