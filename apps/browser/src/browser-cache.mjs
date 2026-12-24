@@ -72,10 +72,24 @@ export function writeMarker(directory) {
 
 const isInside = (file, directory) => file === directory || file.startsWith(directory + path.sep);
 
+// Windows lets a folder be moved while a program runs from it, but not that program be written to.
+function hasLockedFile(directory) {
+  for (const entry of fs.readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    try {
+      fs.closeSync(fs.openSync(path.join(entry.parentPath, entry.name), "r+"));
+    } catch (error) {
+      if (error.code === "EBUSY") return true;
+      throw error;
+    }
+  }
+  return false;
+}
+
 /** Whether a process runs a program from `directory`. Throws when that cannot be found out. */
 export async function isInUse(directory) {
-  // Windows does not let go of a folder with a running program: moving it fails instead.
-  if (process.platform === "win32" || !fs.existsSync(directory)) return false;
+  if (!fs.existsSync(directory)) return false;
+  if (process.platform === "win32") return hasLockedFile(directory);
   const real = fs.realpathSync(directory);
   const programs = [];
   if (process.platform === "linux") {
@@ -134,6 +148,7 @@ async function removeStaging(cacheDir) {
 function download(url, file, { size, sha256 }, httpRequest) {
   return new Promise((resolve, reject) => {
     const mismatch = (what) => new InstallError("checksum", `The download has another ${what} than the pinned build`);
+    let fail = reject;
     httpRequest({ url, socketTimeout: SOCKET_TIMEOUT_MS }, (response) => {
       if (response.statusCode !== 200) {
         response.resume();
@@ -143,8 +158,9 @@ function download(url, file, { size, sha256 }, httpRequest) {
       const hash = createHash("sha256");
       const output = fs.createWriteStream(file, { flags: "wx", mode: 0o600 });
       let received = 0;
-      const fail = (error) => {
-        reject(error); // First: closing the connection reports an error of its own.
+      let failure = null;
+      fail = (error) => {
+        failure ??= error; // Closing the connection reports an error of its own.
         response.destroy();
         output.destroy();
       };
@@ -157,12 +173,13 @@ function download(url, file, { size, sha256 }, httpRequest) {
       response.on("error", fail);
       output.on("error", fail);
       output.on("finish", () => {
-        if (received !== size) reject(mismatch("size"));
-        else if (hash.digest("hex") !== sha256) reject(mismatch("SHA-256"));
-        else resolve();
+        if (received !== size) failure ??= mismatch("size");
+        else if (hash.digest("hex") !== sha256) failure ??= mismatch("SHA-256");
       });
+      // Not before: the next attempt creates the same file, and this one may still be opening it.
+      output.on("close", () => (failure ? reject(failure) : resolve()));
       response.pipe(output);
-    }, reject);
+    }, (error) => fail(error));
   });
 }
 

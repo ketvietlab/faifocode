@@ -231,7 +231,7 @@ test("a changed browser that still runs is neither used nor deleted", async (t) 
   await assert.rejects(install(), { reason: "in-use" });
   assert.ok(fs.existsSync(program));
   assert.equal(running.exitCode ?? running.signalCode, null);
-  if (!windows) assert.equal(requests(server), before, "refused before the download");
+  assert.equal(requests(server), before, "refused before the download");
   assert.deepEqual(fs.readdirSync(cacheDir), ["chromium-1"]);
   running.kill();
   await once(running, "exit");

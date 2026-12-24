@@ -88,8 +88,9 @@ The only launch path sets `chromiumSandbox: true` and takes no options from call
 refused sandbox is an error, not a reason to start without one. A test reads the
 arguments that Playwright generates, and another the sandbox of a running browser.
 
-Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153) and
-Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153). Windows is not checked.
+Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153),
+Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153) and Windows 10 build 19045
+(Chrome 159, Edge 159, Chrome for Testing 153). Edge on macOS is not checked.
 
 Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
 see [the browser's README](../../apps/browser/README.md#sandbox).
