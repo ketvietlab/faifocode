@@ -13,6 +13,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerAtlas.cpp
     src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
@@ -60,6 +61,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskSpec.cpp
     src/runtime/ManagedTaskBridge.cpp
     src/runtime/ManagedTaskPermissions.cpp
+    src/runtime/ApprovalQuestion.cpp
+    src/runtime/ApprovalQuestion.h
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
@@ -385,6 +388,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerAtlasBundles.cpp
+    src/workspace/OwnerAtlasBundles.h
     src/workspace/OwnerFileParts.cpp
     src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp

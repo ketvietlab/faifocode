@@ -415,6 +415,15 @@ target_link_libraries(faifocode_machine_composition_tests PRIVATE
     faifocode_desktop_support
 )
 
+faifocode_add_gui_test(faifocode_approval_card_tests ApprovalCardTest.cpp
+    FakeMachineBackend.h MachineHosts.h)
+target_link_libraries(faifocode_approval_card_tests PRIVATE
+    Qt6::Quick
+    Qt6::Test
+    faifocode_ai
+    faifocode_desktop_support
+)
+
 faifocode_add_gui_test(faifocode_machine_attachment_tests MachineAttachmentPanelTest.cpp)
 target_link_libraries(faifocode_machine_attachment_tests PRIVATE Qt6::Test faifocode_desktop_support)
 
@@ -493,6 +502,21 @@ target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
     faifocode_remote_terminal
 )
 
+# A machine's Atlas bundles: the copy viewers read, the list and the browser viewer.
+faifocode_add_gui_test(faifocode_machine_atlas_tests MachineAtlasTest.cpp)
+target_link_libraries(faifocode_machine_atlas_tests PRIVATE
+    Qt6::Test
+    faifocode_atlas
+    faifocode_desktop_shell
+)
+
+faifocode_add_gui_test(faifocode_machine_atlas_card_tests MachineAtlasCardTest.cpp)
+target_include_directories(faifocode_machine_atlas_card_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_atlas_card_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
 target_link_libraries(faifocode_machine_file_system_tests PRIVATE
     Qt6::Test
@@ -561,6 +585,20 @@ target_link_libraries(faifocode_machine_terminal_end_to_end_tests PRIVATE
 target_compile_definitions(faifocode_machine_terminal_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_terminal_end_to_end_tests faifocode_fixture_daemon)
+
+# The Atlases of a machine window, over the same loopback sshd.
+faifocode_add_gui_test(faifocode_machine_atlas_end_to_end_tests MachineAtlasEndToEndTest.cpp)
+target_include_directories(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    Qt6::Test
+    faifocode_atlas
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_atlas_end_to_end_tests faifocode_fixture_daemon)
 
 faifocode_add_gui_test(faifocode_linux_machines_tests LinuxMachinesSectionTest.cpp)
 target_include_directories(faifocode_linux_machines_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -201,7 +201,7 @@ class MachineConversationTest final : public QObject {
         // A live approval request shows its card.
         pending = true;
         ssh.deliver(live(4, "approval.requested", {{"approval_id", "ap-live"}}));
-        QTRY_COMPARE(view.findChildren<QFrame*>("machineApprovalCard").size(), 1);
+        QTRY_COMPARE(view.findChildren<QWidget*>("machineApprovalCard").size(), 1);
 
         // A live list change refreshes the sidebar.
         title = "Fix the build on Linux";

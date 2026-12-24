@@ -24,16 +24,13 @@ bool integerField(const QJsonObject& object, const QString& key) {
 
 } // namespace
 
-QJsonObject SessionHost::transcriptWindow(const QJsonObject& request) const {
-    return transcriptWindow(request, false);
-}
-
 QJsonObject SessionHost::restoreTranscriptWindow(const QJsonObject& request) const {
-    return transcriptWindow(request, true);
+    return transcriptWindow(request, true, false);
 }
 
 QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
-                                          const bool bindCurrentProjection) const {
+                                          const bool bindCurrentProjection,
+                                          const bool localClient) const {
     Session* session = nullptr;
     const QJsonObject failure = const_cast<SessionHost*>(this)->checkedSession(request, &session);
     if (!failure.isEmpty()) {
@@ -163,7 +160,9 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
     if (const auto decision = activeUserDecision(*session); !decision.isEmpty())
         result.insert(QStringLiteral("active_decision_request_id"), decision.value("request_id"));
     // Approval state is current, not an instruction to replay historical requests.
-    const auto approvals = approvals_->pendingPage(session->stored.id, session->stored.generation);
+    const auto approvals = approvals_->pendingPage(
+        session->stored.id, session->stored.generation, {},
+        localClient ? ApprovalBroker::Audience::Local : ApprovalBroker::Audience::Outgoing);
     if (approvals.contains(QStringLiteral("error_code"))) {
         return windowError(approvals.value(QStringLiteral("error_code")).toString(),
                            QStringLiteral("A pending approval exceeds the local page limit."));
@@ -226,7 +225,8 @@ QJsonObject SessionHost::transcriptLargeEvent(const QJsonObject& request) const 
                                                         QByteArray::OmitTrailingEquals))}};
 }
 
-QJsonObject SessionHost::pendingApprovals(const QJsonObject& request) const {
+QJsonObject SessionHost::pendingApprovals(const QJsonObject& request,
+                                          const bool localClient) const {
     Session* session = nullptr;
     const QJsonObject failure = const_cast<SessionHost*>(this)->checkedSession(request, &session);
     if (!failure.isEmpty()) {
@@ -238,8 +238,9 @@ QJsonObject SessionHost::pendingApprovals(const QJsonObject& request) const {
         return windowError(QStringLiteral("invalid_page"),
                            QStringLiteral("Invalid approval boundary."));
     }
-    QJsonObject result =
-        approvals_->pendingPage(session->stored.id, session->stored.generation, after.toString());
+    QJsonObject result = approvals_->pendingPage(
+        session->stored.id, session->stored.generation, after.toString(),
+        localClient ? ApprovalBroker::Audience::Local : ApprovalBroker::Audience::Outgoing);
     if (result.contains(QStringLiteral("error_code"))) {
         return windowError(result.value(QStringLiteral("error_code")).toString(),
                            QStringLiteral("A pending approval exceeds the local page limit."));

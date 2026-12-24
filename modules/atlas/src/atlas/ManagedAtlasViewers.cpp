@@ -3,6 +3,7 @@
 #include "FaifoDialog.h"
 #include "atlas/AtlasProcess.h"
 #include "atlas/AtlasRendererPermission.h"
+#include "machine/MachineAtlasCopies.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -17,6 +18,22 @@
 #include <memory>
 
 namespace faifocode {
+namespace {
+
+QProcessEnvironment environmentFor(const QString& cli) {
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("PATH"), QFileInfo(cli).absolutePath() +
+                                                   QDir::listSeparator() +
+                                                   environment.value(QStringLiteral("PATH")));
+    return environment;
+}
+
+QStringList serveArguments(const AtlasDescriptor& served, const quint16 port) {
+    return {QStringLiteral("serve"),  served.path,           QStringLiteral("--managed"),
+            QStringLiteral("--port"), QString::number(port), QStringLiteral("--no-preload")};
+}
+
+} // namespace
 
 ManagedAtlasViewers::ManagedAtlasViewers(QObject* parent) : QObject(parent) {}
 
@@ -39,73 +56,117 @@ int ManagedAtlasViewers::runningCount() const {
     return count;
 }
 
-QString ManagedAtlasViewers::errorFor(const QString& path) const { return errors_.value(path); }
+QString ManagedAtlasViewers::errorFor(const QString& atlasId) const {
+    return errors_.value(atlasId);
+}
+
+void ManagedAtlasViewers::fail(const AtlasDescriptor& atlas, const QString& error) {
+    errors_.insert(atlas.atlasId(), error);
+    emit changed();
+}
 
 void ManagedAtlasViewers::open(const AtlasDescriptor& atlas, QWidget* anchor) {
-    if (auto pending = permissions_.value(atlas.path)) {
+    const QString id = atlas.atlasId();
+    if (auto pending = permissions_.value(id)) {
         pending->raise();
         pending->setFocus();
         return;
     }
-    permissions_.remove(atlas.path);
-    if (auto existing = processes_.find(atlas.path); existing != processes_.end()) {
+    permissions_.remove(id);
+    if (auto existing = processes_.find(id); existing != processes_.end()) {
         if (existing->viewer.state == State::Running)
             QDesktopServices::openUrl(existing->viewer.url);
         return;
     }
 
-    errors_.remove(atlas.path);
+    errors_.remove(id);
     const QString cli = AtlasProcess::cliPath();
     if (cli.isEmpty() || !QFileInfo::exists(cli)) {
-        errors_.insert(atlas.path,
-                       tr("KetAtlas 0.6.1 or newer is required. Select or install the CLI first."));
-        emit changed();
+        fail(atlas, tr("KetAtlas 0.6.1 or newer is required. Select or install the CLI first."));
+        return;
+    }
+    if (atlas.onMachine()) {
+        openOnMachine(atlas);
         return;
     }
     auto portProbe = std::make_shared<QTcpServer>();
     auto rendererProbe = std::make_shared<QTcpServer>();
     if (!portProbe->listen(QHostAddress::LocalHost, 0)) {
-        errors_.insert(atlas.path, tr("Could not reserve a local viewer port."));
-        emit changed();
+        fail(atlas, tr("Could not reserve a local viewer port."));
         return;
     }
     const bool rendererPortAvailable = rendererProbe->listen(QHostAddress::LocalHost, 0);
     const auto port = portProbe->serverPort();
     const auto rendererPort = rendererProbe->serverPort();
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("PATH"), QFileInfo(cli).absolutePath() +
-                                                   QDir::listSeparator() +
-                                                   environment.value(QStringLiteral("PATH")));
+    const auto environment = environmentFor(cli);
     const auto permission = AtlasRendererPermission::read(atlas, environment, rendererPort);
     if (!permission.present || !permission.error.isEmpty() || !anchor || !rendererPortAvailable) {
         if (!permission.error.isEmpty())
-            errors_.insert(atlas.path, permission.error);
+            errors_.insert(id, permission.error);
         else if (permission.present && !rendererPortAvailable)
-            errors_.insert(atlas.path,
-                           tr("Could not reserve a renderer port. Opening static content."));
+            errors_.insert(id, tr("Could not reserve a renderer port. Opening static content."));
         portProbe->close();
         rendererProbe->close();
         launch(atlas, cli, environment, port, rendererPort, nullptr);
         return;
     }
     auto* dialog = rendererPermissionDialog(anchor, permission);
-    permissions_.insert(atlas.path, dialog);
+    permissions_.insert(id, dialog);
     connect(dialog, &faifo::Dialog::finished, this,
             [this, atlas, cli, environment, port, rendererPort, permission, dialog, portProbe,
              rendererProbe](bool accepted) {
-                if (permissions_.value(atlas.path) != dialog)
+                if (permissions_.value(atlas.atlasId()) != dialog)
                     return; // Stop/revocation removes the pending request before rejecting it.
-                permissions_.remove(atlas.path);
+                permissions_.remove(atlas.atlasId());
                 portProbe->close();
                 rendererProbe->close();
                 launch(atlas, cli, environment, port, rendererPort,
                        accepted ? &permission : nullptr);
                 dialog->deleteLater();
             });
-    connect(dialog, &QObject::destroyed, this, [this, path = atlas.path] {
-        if (permissions_.contains(path) && permissions_.value(path).isNull())
-            permissions_.remove(path);
+    connect(dialog, &QObject::destroyed, this, [this, id] {
+        if (permissions_.contains(id) && permissions_.value(id).isNull())
+            permissions_.remove(id);
     });
+}
+
+void ManagedAtlasViewers::openOnMachine(const AtlasDescriptor& atlas) {
+    const QString id = atlas.atlasId();
+    const auto copy = MachineAtlasCopies::instance()->open(atlas);
+    ProcessEntry entry;
+    entry.viewer.atlas = atlas;
+    entry.copy = copy;
+    processes_.insert(id, entry);
+    connect(copy.get(), &MachineAtlasCopy::changed, this, [this, id] { launchCopy(id); });
+    // A copy another view made may have failed before; its next try reports back here.
+    if (!copy->ready() && !copy->problem().isEmpty())
+        copy->refresh();
+    emit changed();
+    launchCopy(id);
+}
+
+void ManagedAtlasViewers::launchCopy(const QString& id) {
+    const auto entry = processes_.constFind(id);
+    if (entry == processes_.cend() || entry->process != nullptr || !entry->copy)
+        return;
+    const auto copy = entry->copy;
+    const auto atlas = entry->viewer.atlas;
+    if (!copy->ready() || copy->served().path.isEmpty()) {
+        if (const auto problem = copy->problem(); !problem.isEmpty())
+            finish(id, nullptr, problem);
+        return;
+    }
+    QTcpServer probe;
+    if (!probe.listen(QHostAddress::LocalHost, 0)) {
+        finish(id, nullptr, tr("Could not reserve a local viewer port."));
+        return;
+    }
+    const auto port = probe.serverPort();
+    probe.close();
+    const auto cli = AtlasProcess::cliPath();
+    auto arguments = serveArguments(copy->served(), port);
+    arguments.append(QStringLiteral("--read-only"));
+    start(atlas, copy->served(), cli, environmentFor(cli), arguments);
 }
 
 void ManagedAtlasViewers::launch(const AtlasDescriptor& atlas, const QString& cli,
@@ -114,44 +175,67 @@ void ManagedAtlasViewers::launch(const AtlasDescriptor& atlas, const QString& cl
     const auto current = AtlasIndex::readManifest(atlas.path, atlas.workspaceRoot);
     if (current.path.isEmpty() || current.path != atlas.path ||
         current.directory != atlas.directory) {
-        errors_.insert(atlas.path, tr("The Atlas path changed. Open it again from its worktree."));
-        emit changed();
+        fail(atlas, tr("The Atlas path changed. Open it again from its worktree."));
         return;
     }
+    auto arguments = serveArguments(atlas, port);
+    // No event-loop boundary may intervene between this recheck and starting the CLI.
+    if (permission) {
+        const auto latest = AtlasRendererPermission::read(atlas, environment, rendererPort);
+        if (latest == *permission && latest.error.isEmpty()) {
+            arguments.append({QStringLiteral("--renderer"), QStringLiteral("--html-port"),
+                              QString::number(rendererPort)});
+        } else {
+            errors_.insert(atlas.atlasId(),
+                           tr("The renderer contract or path changed. Opening static "
+                              "content; open again to review a new renderer launch."));
+        }
+    }
+    start(atlas, atlas, cli, environment, arguments);
+}
+
+void ManagedAtlasViewers::start(const AtlasDescriptor& atlas, const AtlasDescriptor& served,
+                                const QString& cli, const QProcessEnvironment& environment,
+                                const QStringList& arguments) {
+    const QString id = atlas.atlasId();
     const auto command = AtlasProcess::launchCommand(cli);
     if (!command) {
-        errors_.insert(atlas.path,
-                       tr("%1 is an npm shim and the ketatlas package next to it was not found. "
-                          "Reinstall it with npm install -g ketatlas or select its executable.")
-                           .arg(cli));
-        emit changed();
+        const auto error =
+            tr("%1 is an npm shim and the ketatlas package next to it was not found. "
+               "Reinstall it with npm install -g ketatlas or select its executable.")
+                .arg(cli);
+        if (processes_.contains(id))
+            finish(id, nullptr, error);
+        else
+            fail(atlas, error);
         return;
     }
     auto* process = new QProcess(this);
     process->setProcessChannelMode(QProcess::MergedChannels);
-    process->setWorkingDirectory(atlas.directory);
+    process->setWorkingDirectory(served.directory);
     process->setProcessEnvironment(environment);
     auto* timeout = new QTimer(process);
     timeout->setSingleShot(true);
     timeout->setInterval(20000);
-    processes_.insert(atlas.path,
-                      ProcessEntry{Viewer{atlas, State::Starting, {}}, process, timeout, {}, {}});
-    connect(timeout, &QTimer::timeout, this, [this, path = atlas.path, process] {
-        finish(path, process, tr("KetAtlas did not become ready within 20 seconds."));
+    auto& entry = processes_[id]; // A machine's Atlas is listed since its copy began.
+    entry.viewer.atlas = atlas;
+    entry.process = process;
+    entry.timeout = timeout;
+    connect(timeout, &QTimer::timeout, this, [this, id, process] {
+        finish(id, process, tr("KetAtlas did not become ready within 20 seconds."));
         process->kill();
     });
-    connect(process, &QProcess::readyReadStandardOutput, this,
-            [this, path = atlas.path] { consumeOutput(path); });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, id] { consumeOutput(id); });
     connect(process, &QProcess::errorOccurred, this,
-            [this, path = atlas.path, process](QProcess::ProcessError error) {
+            [this, id, process](QProcess::ProcessError error) {
                 if (error == QProcess::FailedToStart)
-                    finish(path, process, process->errorString());
+                    finish(id, process, process->errorString());
             });
     connect(process, &QProcess::finished, this,
-            [this, path = atlas.path, process](int exitCode, QProcess::ExitStatus) {
-                if (!processes_.contains(path))
+            [this, id, process](int exitCode, QProcess::ExitStatus) {
+                if (!processes_.contains(id))
                     return;
-                const auto entry = processes_.value(path);
+                const auto entry = processes_.value(id);
                 const auto output =
                     QString::fromUtf8(entry.diagnosticTail + entry.output).right(500);
                 const auto error = entry.viewer.state == State::Starting
@@ -161,29 +245,15 @@ void ManagedAtlasViewers::launch(const AtlasDescriptor& atlas, const QString& cl
                                              : tr("KetAtlas stopped before opening. %1").arg(output)
                                    : exitCode == 0 ? QString{}
                                                    : tr("KetAtlas viewer exited unexpectedly.");
-                finish(path, process, error);
+                finish(id, process, error);
             });
-    QStringList arguments{QStringLiteral("serve"),     atlas.path,
-                          QStringLiteral("--managed"), QStringLiteral("--port"),
-                          QString::number(port),       QStringLiteral("--no-preload")};
-    // No event-loop boundary may intervene between this recheck and starting the CLI.
-    if (permission) {
-        const auto latest = AtlasRendererPermission::read(atlas, environment, rendererPort);
-        if (latest == *permission && latest.error.isEmpty()) {
-            arguments.append({QStringLiteral("--renderer"), QStringLiteral("--html-port"),
-                              QString::number(rendererPort)});
-        } else {
-            errors_.insert(atlas.path, tr("The renderer contract or path changed. Opening static "
-                                          "content; open again to review a new renderer launch."));
-        }
-    }
     process->start(command->program, command->leadingArguments + arguments);
     timeout->start();
     emit changed();
 }
 
-void ManagedAtlasViewers::consumeOutput(const QString& path) {
-    auto it = processes_.find(path);
+void ManagedAtlasViewers::consumeOutput(const QString& id) {
+    auto it = processes_.find(id);
     if (it == processes_.end())
         return;
     it->output.append(it->process->readAllStandardOutput());
@@ -204,7 +274,7 @@ void ManagedAtlasViewers::consumeOutput(const QString& path) {
             if (url.scheme() != QStringLiteral("http") ||
                 url.host() != QStringLiteral("127.0.0.1")) {
                 auto* process = it->process;
-                finish(path, process, tr("KetAtlas returned an invalid local viewer URL."));
+                finish(id, process, tr("KetAtlas returned an invalid local viewer URL."));
                 process->kill();
                 return;
             }
@@ -213,7 +283,7 @@ void ManagedAtlasViewers::consumeOutput(const QString& path) {
             it->viewer.url = url;
             if (!QDesktopServices::openUrl(url)) {
                 auto* process = it->process;
-                finish(path, process, tr("Could not open the viewer in your browser."));
+                finish(id, process, tr("Could not open the viewer in your browser."));
                 process->kill();
                 return;
             }
@@ -223,14 +293,19 @@ void ManagedAtlasViewers::consumeOutput(const QString& path) {
     }
 }
 
-void ManagedAtlasViewers::stop(const QString& path) {
-    if (auto dialog = permissions_.take(path)) {
+void ManagedAtlasViewers::stop(const QString& atlasId) {
+    const QString id = atlasId;
+    if (auto dialog = permissions_.take(id)) {
         dialog->reject();
         dialog->deleteLater();
     }
-    auto it = processes_.find(path);
+    auto it = processes_.find(id);
     if (it == processes_.end() || it->viewer.state == State::Stopping)
         return;
+    if (it->process == nullptr) { // Still waiting for its copy.
+        finish(id, nullptr);
+        return;
+    }
     it->viewer.state = State::Stopping;
     it->process->write("{\"type\":\"stop\"}\n");
     it->process->waitForBytesWritten(100);
@@ -242,15 +317,22 @@ void ManagedAtlasViewers::stop(const QString& path) {
     emit changed();
 }
 
-void ManagedAtlasViewers::finish(const QString& path, QProcess* process, const QString& error) {
-    auto it = processes_.find(path);
+void ManagedAtlasViewers::finish(const QString& id, QProcess* process, const QString& error) {
+    auto it = processes_.find(id);
     if (it == processes_.end() || it->process != process)
         return;
-    it->timeout->stop();
+    if (it->timeout)
+        it->timeout->stop();
+    if (it->copy)
+        disconnect(it->copy.get(), nullptr, this, nullptr);
+    // The caller may name the entry's own key, and may be running in a signal of the copy.
+    const QString finished = id;
+    const auto copy = it->copy;
     processes_.erase(it);
     if (!error.isEmpty())
-        errors_.insert(path, error);
-    process->deleteLater();
+        errors_.insert(finished, error);
+    if (process)
+        process->deleteLater();
     emit changed();
 }
 

@@ -130,7 +130,7 @@ void TerminalView::keyPressEvent(QKeyEvent* event) {
 #endif
 
     clearSelection();
-    jumpedLine_.reset();
+    forgetJumpedLine();
     VTermKey key = VTERM_KEY_NONE;
     switch (event->key()) {
     case Qt::Key_Return:

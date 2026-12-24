@@ -1,5 +1,5 @@
-#include "cloud/CloudEventProjection.h"
 #include "runtime/ApprovalBroker.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/BackgroundTaskSummary.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
@@ -57,36 +57,10 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     const auto route =
         "managed-task-permission:" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     permissions_.insert(route, {id, {}});
-    auto preview = execution.value("shell_command").toString();
-    if (github)
-        preview =
-            QStringLiteral("Read GitHub status for %1/%2.")
-                .arg(execution.value("host").toString(), execution.value("repository").toString());
-    if (preview.isEmpty())
-        preview = QString::fromUtf8(
-            QJsonDocument(execution.value("argv").toArray()).toJson(QJsonDocument::Compact));
-    const auto environment = execution.value("env_delta").toObject();
-    for (auto it = environment.begin(); it != environment.end(); ++it) {
-        const auto value = it.value().toString();
-        if (value.size() >= 4)
-            preview.replace(value, "[redacted]");
-    }
-    QJsonObject details{{"task_id", id},
-                        {"title", task.value("title")},
-                        {"cwd", execution.value("cwd")},
-                        {"command", sanitizeCloudText(preview).left(4096)},
-                        {"background_task", true}};
-    if (setupQuestion) {
-        // The commands, not the script around them.
-        details.insert("command",
-                       sanitizeCloudText(
-                           recorded.value("worktree_setup").toObject().value("commands").toString())
-                           .left(4096));
-        details.insert("reason", "This worktree changed before its approved setup could start. "
-                                 "Allow the setup to run on the changed files?");
-    }
-    const auto approval = host_->approvals_->request(owner.sessionId, owner.generation, route,
-                                                     "approval", details, 0, true);
+    const auto question = managedTaskQuestion(task, execution, setupQuestion);
+    const auto approval =
+        host_->approvals_->request(owner.sessionId, owner.generation, route, "approval",
+                                   question.outgoing, 0, true, question.local);
     if (permissions_.contains(route))
         permissions_[route].second = approval;
 }
@@ -158,21 +132,38 @@ ManagedTaskBridge::removalBlocker(const QSet<QString>& sessions,
     return {};
 }
 
+std::optional<ManagedTaskBridge::LiveJobs> ManagedTaskBridge::liveJobs() const {
+    const auto registry = ledger_.nonterminal();
+    if (!registry.value("ok").toBool())
+        return std::nullopt;
+    LiveJobs jobs;
+    for (const auto value : registry.value("tasks").toArray()) {
+        const auto task = value.toObject();
+        jobs[task.value("owner_session_id").toString()].append(task);
+    }
+    return jobs;
+}
+
+QList<QJsonObject> ManagedTaskBridge::jobsOf(const LiveJobs& jobs,
+                                             const BackgroundTaskOwner& owner) {
+    auto owned = jobs.value(owner.sessionId);
+    owned.removeIf([&owner](const QJsonObject& task) {
+        return task.value("owner_generation").toInteger() != owner.generation;
+    });
+    return owned;
+}
+
 QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
+    const auto jobs = liveJobs();
+    return jobs ? snapshot(owner, *jobs) : QJsonObject{};
+}
+
+QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner, const LiveJobs& jobs) {
     auto page = ledger_.list(owner, {}, 16);
     if (!page.value("ok").toBool())
         return {};
     QJsonArray projected;
-    QList<QJsonObject> active;
-    const auto registry = ledger_.nonterminal();
-    if (!registry.value("ok").toBool())
-        return {};
-    for (const auto value : registry.value("tasks").toArray()) {
-        const auto task = value.toObject();
-        if (task.value("owner_session_id") == owner.sessionId &&
-            task.value("owner_generation").toInteger() == owner.generation)
-            active.append(task);
-    }
+    auto active = jobsOf(jobs, owner);
     std::stable_sort(active.begin(), active.end(), [](const auto& a, const auto& b) {
         return a.value("slot_held").toBool() && !b.value("slot_held").toBool();
     });

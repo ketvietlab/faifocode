@@ -127,7 +127,7 @@ void ApprovalBroker::updateExpiryTimer() {
 QString ApprovalBroker::request(const QString& sessionId, const qint64 generation,
                                 const QJsonValue& providerRequestId, const QString& kind,
                                 const QJsonObject& details, const int timeoutMs,
-                                const bool managedTask) {
+                                const bool managedTask, const QJsonObject& localDetails) {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const qint64 expiry = timeoutMs > 0 ? QDateTime::currentMSecsSinceEpoch() + timeoutMs : 0;
     QJsonObject normalizedDetails = details;
@@ -150,7 +150,7 @@ QString ApprovalBroker::request(const QString& sessionId, const qint64 generatio
             normalizedDetails.insert(QStringLiteral("item_id"), itemId);
     }
     pending_.insert(id, {sessionId, generation, providerRequestId, kind, expiry, normalizedDetails,
-                         1, managedTask});
+                         1, managedTask, localDetails});
     updateExpiryTimer();
     emit requested(
         id, sessionId, generation, kind, normalizedDetails,
@@ -161,7 +161,7 @@ QString ApprovalBroker::request(const QString& sessionId, const qint64 generatio
 }
 
 QJsonObject ApprovalBroker::pendingPage(const QString& sessionId, const qint64 generation,
-                                        const QString& afterId) const {
+                                        const QString& afterId, const Audience audience) const {
     QStringList ids = pending_.keys();
     ids.sort();
     QJsonArray requests;
@@ -175,7 +175,9 @@ QJsonObject ApprovalBroker::pendingPage(const QString& sessionId, const qint64 g
             (pending.expiresAtMs > 0 && pending.expiresAtMs <= now)) {
             continue;
         }
-        QJsonObject request = pending.details;
+        QJsonObject request = audience == Audience::Local && !pending.localDetails.isEmpty()
+                                  ? pending.localDetails
+                                  : pending.details;
         request.insert(QStringLiteral("approval_id"), id);
         request.insert(QStringLiteral("kind"), pending.kind);
         request.insert(QStringLiteral("expires_at"),
@@ -198,6 +200,10 @@ QJsonObject ApprovalBroker::pendingPage(const QString& sessionId, const qint64 g
     return {{QStringLiteral("pending_approvals"), requests},
             {QStringLiteral("pending_approvals_has_more"), hasMore},
             {QStringLiteral("pending_approvals_next_id"), nextId}};
+}
+
+QJsonObject ApprovalBroker::localDetails(const QString& approvalId) const {
+    return pending_.value(approvalId).localDetails;
 }
 
 ApprovalResolution ApprovalBroker::resolve(const QString& approvalId, const QString& sessionId,

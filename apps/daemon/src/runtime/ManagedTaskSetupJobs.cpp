@@ -3,6 +3,7 @@
 // team's setup needs the member's own permission once its worktree changed.
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
@@ -106,20 +107,21 @@ void ManagedTaskBridge::queueSetup(const setup::SetupPlan& plan, const SetupRun&
     // Only this function writes it: a job that carries it runs what a stored approval names.
     admitted.intent.executionMetadata.insert(
         "worktree_setup",
-        QJsonObject{{"worktree", root},
-                    {"git_directory", plan.worktree.gitDirectory},
-                    {"identity", plan.worktree.identity},
-                    {"base_ref", plan.base->ref},
-                    {"base_commit", plan.base->commit},
-                    {"runs_on", plan.labels ? QJsonValue(QJsonArray::fromStringList(*plan.labels))
-                                            : QJsonValue()},
-                    {"build", plan.build},
-                    {"test", plan.test},
-                    {"automatic", run.automatic},
-                    {"commands", commands.join(u'\n').left(4096)}, // for a question about it
-                    {"run_timeout_ms", runMs},
-                    {"digest", digest},
-                    {"tag", tag}});
+        QJsonObject{
+            {"worktree", root},
+            {"git_directory", plan.worktree.gitDirectory},
+            {"identity", plan.worktree.identity},
+            {"base_ref", plan.base->ref},
+            {"base_commit", plan.base->commit},
+            {"runs_on",
+             plan.labels ? QJsonValue(QJsonArray::fromStringList(*plan.labels)) : QJsonValue()},
+            {"build", plan.build},
+            {"test", plan.test},
+            {"automatic", run.automatic},
+            {"commands", commands.join(u'\n').left(maximumRecordedSetupCommands)}, // for a question
+            {"run_timeout_ms", runMs},
+            {"digest", digest},
+            {"tag", tag}});
     const QPointer<ManagedTaskBridge> guard(this);
     runtime_->start(admitted.intent, admitted.execution,
                     [guard, root, done = std::move(done)](const QJsonObject& reply) {

@@ -1,10 +1,12 @@
 #include "ToolLocations.h"
+#include "ProcessEnvironment.h"
 
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -206,6 +208,18 @@ class ToolLocationsTest final : public QObject {
         QVERIFY(tools::commonToolDirectories().contains(QStringLiteral("/usr/local/bin")));
         QVERIFY(!tools::findTool(QStringLiteral("sh")).isEmpty());
 #endif
+    }
+
+    void processEnvironmentIsReadAnew() {
+        const auto name = QStringLiteral("FAIFOCODE_TEST_PROCESS_ENVIRONMENT");
+        const auto cleanup = qScopeGuard([&] { qunsetenv(name.toLatin1()); });
+        qputenv(name.toLatin1(), "one");
+        QCOMPARE(tools::processEnvironment().value(name), QStringLiteral("one"));
+        qputenv(name.toLatin1(), "two");
+        QCOMPARE(tools::processEnvironment().value(name), QStringLiteral("two"));
+        qunsetenv(name.toLatin1());
+        QVERIFY(!tools::processEnvironment().contains(name));
+        QCOMPARE(tools::processEnvironment(), QProcessEnvironment::systemEnvironment());
     }
 };
 
