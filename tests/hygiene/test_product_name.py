@@ -38,6 +38,7 @@ HISTORY = (
     "core/benchmarks/results/",
 )
 EXPLAINS_RENAME = {
+    ".gitleaksignore",  # names files as they were called in old commits
     "tests/hygiene/test_product_name.py",
     "tests/hygiene/test_public_tree.py",  # names private repositories so they stay out
     "TRADEMARKS.md",  # the earlier names stay trademarks

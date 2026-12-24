@@ -23,3 +23,34 @@ jobs:
       # The build workflow's test sharding; needs no build tree.
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py
+
+  # Reads only the commits a pull request adds: see "Secret scan" in docs/testing.md.
+  secret-scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the pinned gitleaks
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+      - name: Check that the scan fails on a secret made up by the test
+        run: python3 tests/ci/test_scan_secrets.py -v
+        env:
+          REQUIRE_GITLEAKS: 1
+      # The checkout is GitHub's merge of the pull request: parent 1 is the base, parent 2 the head.
+      - name: Scan the new commits
+        run: python3 tools/ci/scan_secrets.py 'HEAD^1' 'HEAD^2'
