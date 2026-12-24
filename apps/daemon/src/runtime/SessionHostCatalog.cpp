@@ -28,12 +28,16 @@ QJsonObject SessionHost::ownerTaskSummary(const Session& session,
 }
 
 QHash<QString, int> SessionHost::liveJobCounts() const {
+    // Every heartbeat asks for all conversations, so the registry is read once for all of them.
+    const auto jobs = managedTasks_ ? managedTasks_->liveJobs() : std::nullopt;
     QHash<QString, int> counts;
     for (const Session& session : sessions_) {
-        const auto snapshot = managedTaskSnapshot(session.stored.id, session.stored.generation);
-        counts.insert(
-            session.stored.id,
-            ownerTaskSummary(session, snapshot).value(QStringLiteral("live_jobs")).toInt());
+        const auto managed = jobs ? ManagedTaskBridge::jobsOf(
+                                        *jobs, {session.stored.id, session.stored.generation, {}})
+                                  : QList<QJsonObject>{};
+        counts.insert(session.stored.id, backgroundTaskSummary(managed, session.backgroundTasks)
+                                             .value(QStringLiteral("live_jobs"))
+                                             .toInt());
     }
     return counts;
 }
@@ -136,6 +140,7 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     QJsonArray values;
     const QHash<QString, QString> numbers = journal_->conversationNumbers();
     const QHash<QString, QJsonObject> agentTurns = agentTurnSenders();
+    const auto jobs = managedTasks_ ? managedTasks_->liveJobs() : std::nullopt;
     QStringList ids = sessions_.keys();
     if (livePaged) {
         // UTF-8 byte order, as the client checks it; ids are ASCII in practice.
@@ -189,8 +194,9 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                          navigationRoot(recorded.isEmpty() ? navigation : recorded));
         }
         if (const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr) {
-            value.insert(QStringLiteral("sidebar_team_repository_path"),
-                         navigationRoot(team->sidebarRepository.value_or(team->repository)));
+            value.insert(
+                QStringLiteral("sidebar_team_repository_path"),
+                navigationRoot(teamSidebarRepository(team->sidebarRepository, team->repository)));
         }
         if (const QString number = numbers.value(stored.id); !number.isEmpty())
             value.insert(QStringLiteral("number"), number);
@@ -203,7 +209,9 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
             value.insert(QStringLiteral("compact_supported"), true);
         if (const auto sender = agentTurns.constFind(stored.id); sender != agentTurns.cend())
             value.insert(QStringLiteral("agent_turn"), *sender);
-        const auto taskSnapshot = managedTaskSnapshot(session.stored.id, session.stored.generation);
+        const auto taskSnapshot =
+            jobs ? managedTasks_->snapshot({stored.id, stored.generation, {}}, *jobs)
+                 : QJsonObject{};
         const auto tasks = taskSnapshot.isEmpty() ? session.backgroundTasks
                                                   : taskSnapshot.value("tasks").toArray();
         if (!tasks.isEmpty())

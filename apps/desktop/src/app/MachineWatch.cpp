@@ -55,6 +55,12 @@ void MachineWatch::setFiles(const QStringList& files) {
     sendTimer_.start();
 }
 
+void MachineWatch::setAtlases(const QStringList& directories, const QStringList& files) {
+    atlasDirectories_ = directories;
+    atlasFiles_ = files;
+    sendTimer_.start();
+}
+
 void MachineWatch::setCheckout(const QString& path) {
     checkout_ = path;
     sendTimer_.start();
@@ -63,9 +69,10 @@ void MachineWatch::setCheckout(const QString& path) {
 void MachineWatch::send() {
     if (!daemon_ || !daemon_->isReady() || !supportedBy(daemon_))
         return;
-    auto directories = directories_;
-    auto files = files_;
+    auto directories = directories_ + atlasDirectories_;
+    auto files = files_ + atlasFiles_;
     directories.sort();
+    directories.removeDuplicates();
     files.sort();
     files.removeDuplicates();
     const QJsonObject wanted{{"path", checkout_},

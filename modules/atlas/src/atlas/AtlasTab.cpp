@@ -1,8 +1,11 @@
 #include "atlas/AtlasTab.h"
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "atlas/AtlasText.h"
+#include "machine/MachineAtlasCopies.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
 
@@ -114,6 +117,14 @@ QLabel#atlasLastValidNotice { color:@secondary@; background:@raised@; border-bot
     return css;
 }
 
+// What a library card draws. A machine's screens are on this disk only while a copy is.
+AtlasDescriptor thumbnailSource(const AtlasDescriptor& atlas) {
+    if (!atlas.onMachine())
+        return atlas;
+    const auto copy = MachineAtlasCopies::instance()->find(atlas.atlasId());
+    return copy && copy->ready() ? copy->served() : AtlasDescriptor{};
+}
+
 QString npmPath() {
     return QStandardPaths::findExecutable(QStringLiteral("npm"), AtlasProcess::toolSearchPaths());
 }
@@ -179,6 +190,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
       grid_(new QListWidget(this)), count_(new QLabel(this)), scope_(new QLabel(this)),
       empty_(new QLabel(this)), status_(new QLabel(this)), installCommand_(new QLabel(this)),
       lastValidNotice_(new QLabel(this)),
+      copyNotice_(new faifo::Banner(faifo::BannerTone::Info, {}, {}, this)),
       retry_(new faifo::Button(tr("Retry"), faifo::ButtonVariant::Secondary, this)),
       locate_(new faifo::Button(tr("Locate KetAtlas CLI"), faifo::ButtonVariant::Secondary, this)),
       install_(new faifo::Button(tr("Install KetAtlas"), faifo::ButtonVariant::Secondary, this)),
@@ -187,6 +199,9 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
       pages_(new QStackedWidget(this)), picker_(new QWidget(this)), messagePage_(new QWidget(this)),
       thumbnails_(this) {
     setObjectName("atlasTab");
+    // These show names, paths and errors that a bundle or its machine wrote.
+    for (auto* label : {count_, scope_, empty_, status_})
+        label->setTextFormat(Qt::PlainText);
     setAttribute(Qt::WA_StyledBackground, true);
     // A tab opened after the zoom changed starts at that zoom.
     applyPalette(QApplication::palette(), InterfaceZoomMetrics::current());
@@ -200,6 +215,13 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     chrome_geometry::margins(lastValidNotice_, 12, 7, 12, 7);
     lastValidNotice_->hide();
     layout->addWidget(lastValidNotice_);
+    copyNotice_->setObjectName(QStringLiteral("atlasCopyNotice"));
+    connect(copyNotice_->setAction(tr("Refresh")), &QAbstractButton::clicked, this, [this] {
+        if (copy_)
+            copy_->refresh();
+    });
+    copyNotice_->hide();
+    layout->addWidget(copyNotice_);
     layout->addWidget(pages_, 1);
     auto* pickerLayout = new QVBoxLayout(picker_);
     picker_->setObjectName(QStringLiteral("atlasPicker"));
@@ -268,6 +290,15 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     switcherLayout->addWidget(gridMode);
     switcherLayout->addWidget(listMode);
     pickerHeader->addWidget(switcher);
+    if (index_->onMachine()) {
+        refreshLibrary_ =
+            new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
+                                  tr("Refresh Atlases"), picker_);
+        refreshLibrary_->setObjectName(QStringLiteral("atlasRefreshButton"));
+        refreshLibrary_->setToolTip(tr("Refresh Atlases"));
+        connect(refreshLibrary_, &QAbstractButton::clicked, index_, &AtlasIndex::refresh);
+        pickerHeader->addWidget(refreshLibrary_);
+    }
     pickerLayout->addLayout(pickerHeader);
     chrome_geometry::addSpacing(pickerLayout, 9);
     count_->setObjectName("atlasCount");
@@ -291,6 +322,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     emptyLayout->addWidget(emptyIcon);
     auto* emptyTitle = new QLabel(tr("Your first idea is waiting."), emptyPanel);
     emptyTitle->setObjectName(QStringLiteral("atlasEmptyTitle"));
+    emptyTitle->setTextFormat(Qt::PlainText);
     emptyTitle->setAlignment(Qt::AlignCenter);
     emptyLayout->addWidget(emptyTitle);
     empty_->setObjectName("atlasEmptyState");
@@ -309,6 +341,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     auto* footnote = new QLabel(
         tr("Bundles in this worktree · Updates automatically when files change"), picker_);
     footnote->setObjectName(QStringLiteral("atlasLibraryFootnote"));
+    footnote->setTextFormat(Qt::PlainText);
     pickerLayout->addWidget(footnote);
     auto* messageLayout = new QVBoxLayout(messagePage_);
     status_->setObjectName("atlasStatus");
@@ -335,7 +368,7 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
     messageLayout->addStretch();
     pages_->addWidget(picker_);
     pages_->addWidget(messagePage_);
-    connect(retry_, &QAbstractButton::clicked, this, &AtlasTab::launch);
+    connect(retry_, &QAbstractButton::clicked, this, &AtlasTab::retry);
     connect(install_, &QAbstractButton::clicked, this, &AtlasTab::installKetAtlas);
     connect(chooseAnother_, &QAbstractButton::clicked, this, &AtlasTab::returnToLibrary);
     connect(create, &QAbstractButton::clicked, this, &AtlasTab::creationRequested);
@@ -432,6 +465,10 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
             emit self->loaded();
         });
     });
+    // An agent writes several files in a row; each update of the copy asks for one reload.
+    copyReload_.setSingleShot(true);
+    copyReload_.setInterval(300);
+    connect(&copyReload_, &QTimer::timeout, this, &AtlasTab::refreshPreview);
     flowProbe_.setInterval(700);
     connect(&flowProbe_, &QTimer::timeout, this, &AtlasTab::probeFlowContext);
     missingBundle_.setSingleShot(true);
@@ -463,12 +500,14 @@ AtlasTab::AtlasTab(AtlasIndex* index, QWidget* parent)
 AtlasTab::~AtlasTab() {
     releaseBrowser();
     process_.stop();
+    if (copy_)
+        disconnect(copy_.get(), nullptr, this, nullptr);
 }
 
 void AtlasTab::populate() {
     const QString root = index_->workspaceRoot();
     scope_->setText(root.isEmpty() ? tr("No folder open") : QFileInfo(root).fileName());
-    scope_->setToolTip(root);
+    scope_->setToolTip(literalText(root));
     if (!atlas_.path.isEmpty())
         return;
     const auto atlases = index_->atlases();
@@ -483,8 +522,10 @@ void AtlasTab::populate() {
     if (!hasAtlases) {
         grid_->clear();
         count_->clear();
+        updateMachineLibrary(false);
         return;
     }
+    updateMachineLibrary(true);
     const auto selected =
         grid_->currentItem() ? grid_->currentItem()->data(Qt::UserRole).toString() : QString{};
     grid_->clear();
@@ -501,16 +542,17 @@ void AtlasTab::populate() {
         item->setData(Qt::UserRole, file.path);
         item->setData(Qt::UserRole + 1, file.relativePath);
         item->setData(Qt::UserRole + 2,
-                      tr("%1 screens   %2 flows").arg(file.screens.size()).arg(file.flowCount));
+                      tr("%1 screens   %2 flows").arg(file.screenCount).arg(file.flowCount));
         item->setData(Qt::UserRole + 3,
                       file.description.isEmpty() ? file.relativePath : file.description);
-        item->setData(Qt::UserRole + 4, AtlasThumbnailCache::cacheKey(file));
-        item->setToolTip(file.title + "\n" + file.path);
+        item->setData(Qt::UserRole + 4, AtlasThumbnailCache::cacheKey(thumbnailSource(file)));
+        item->setToolTip(literalText(file.title + "\n" + file.path));
         item->setSizeHint(grid_->gridSize());
         if (file.path == selected)
             grid_->setCurrentItem(item);
     }
-    count_->setText(tr("%1 Atlases").arg(grid_->count()));
+    count_->setText(index_->isPartial() ? tr("%1 Atlases · Not all are listed").arg(grid_->count())
+                                        : tr("%1 Atlases").arg(grid_->count()));
     QTimer::singleShot(0, this, &AtlasTab::ensureVisibleThumbnails);
 }
 
@@ -520,10 +562,11 @@ void AtlasTab::handleIndexChanged() {
         return;
     }
     for (const auto& descriptor : index_->atlases()) {
-        if (descriptor.path != atlas_.path)
+        if (descriptor.atlasId() != atlasId())
             continue;
         missingBundle_.stop();
-        lastValidNotice_->hide();
+        if (!copy_)
+            lastValidNotice_->hide();
         atlas_ = descriptor;
         emit titleChanged(atlas_.title);
         QString title = preferredFlowId_;
@@ -533,6 +576,9 @@ void AtlasTab::handleIndexChanged() {
         emit flowContextChanged(atlasId(), preferredFlowId_, title);
         return;
     }
+    // Its path is not on this disk; the copy reports what happens to the bundle.
+    if (copy_)
+        return;
     // Atomic saves and partially written manifests temporarily disappear from
     // the valid index. Keep the last valid preview in both cases; only a path
     // that remains physically absent transitions to the recovery state.
@@ -556,7 +602,12 @@ void AtlasTab::ensureVisibleThumbnails() {
                                         [&path](const auto& value) { return value.path == path; });
         if (match == descriptors.cend())
             continue;
-        const QImage image = thumbnails_.request(*match);
+        const auto source = thumbnailSource(*match);
+        if (source.path.isEmpty())
+            continue;
+        const QImage image = thumbnails_.request(
+            source, match->onMachine() ? AtlasThumbnailCache::Origin::Machine
+                                       : AtlasThumbnailCache::Origin::ThisComputer);
         if (!image.isNull())
             item->setData(Qt::DecorationRole, QPixmap::fromImage(image));
     }
@@ -589,6 +640,7 @@ void AtlasTab::returnToLibrary() {
     missingBundle_.stop();
     lastValidNotice_->hide();
     atlas_ = {};
+    useCopyOf(atlas_);
     preferredFlowId_.clear();
     emit flowContextChanged({}, {}, {});
     chooseAnother_->hide();
@@ -635,7 +687,7 @@ void AtlasTab::changeEvent(QEvent* event) {
 }
 
 void AtlasTab::openAtlas(const AtlasDescriptor& atlas) {
-    if (atlas_.path != atlas.path) {
+    if (atlasId() != atlas.atlasId()) {
         savedState_.clear();
         savedQuery_.clear();
     }
@@ -643,6 +695,7 @@ void AtlasTab::openAtlas(const AtlasDescriptor& atlas) {
     missingBundle_.stop();
     lastValidNotice_->hide();
     chooseAnother_->hide();
+    useCopyOf(atlas_);
     preferredFlowId_ = atlas_.flows.isEmpty() ? QString{} : atlas_.flows.first().id;
     emit flowContextChanged(atlasId(), preferredFlowId_,
                             atlas_.flows.isEmpty() ? QString{} : atlas_.flows.first().title);
@@ -688,11 +741,23 @@ void AtlasTab::launch() {
     install_->hide();
     installCommand_->hide();
     chooseAnother_->hide();
-    retry_->show();
-    status_->setText(tr("Starting %1...").arg(atlas_.title));
-    pages_->setCurrentWidget(messagePage_);
     emit titleChanged(atlas_.title);
-    process_.start(atlas_);
+    waitingForCopy_ = copy_ && (!copy_->ready() || copy_->served().path.isEmpty());
+    if (waitingForCopy_) {
+        process_.stop();
+        showCopyProgress();
+    } else {
+        retry_->show();
+        status_->setText(tr("Starting %1...").arg(atlas_.title));
+        pages_->setCurrentWidget(messagePage_);
+        if (copy_) {
+            locate_->show();
+            process_.start(copy_->served(), true);
+        } else {
+            process_.start(atlas_);
+        }
+    }
+    updateCopyNotice();
     if (!active_)
         idle_.start();
 }
@@ -772,6 +837,7 @@ void AtlasTab::defer() {
         releaseBrowser();
         process_.stop();
         deferred_ = true;
+        waitingForCopy_ = false;
         status_->setText(tr("Atlas suspended"));
         pages_->setCurrentWidget(messagePage_);
         emit titleChanged(atlas_.title + tr(" (Suspended)"));

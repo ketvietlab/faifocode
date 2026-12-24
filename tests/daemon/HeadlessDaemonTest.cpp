@@ -648,6 +648,54 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(journal.sessions().isEmpty());
     }
 
+    // The sidebar lists such a team in the repository it works in, so removing the missing
+    // folder must leave the team and its members alone, and removing that repository takes them.
+    void removingAMissingFolderKeepsTheTeamThatMovedOn() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto gone = root.filePath("gone");
+        const auto current = root.filePath("current");
+        QVERIFY(QDir().mkpath(current));
+        QVERIFY(initializeGit(current));
+        LocalJournal journal(directory.filePath("journal.db"));
+        StoredSession session;
+        session.id = "member";
+        session.worktreePath = current;
+        session.sidebarRepository = gone;
+        session.adapter = "codex";
+        session.state = "ready";
+        QVERIFY(journal.upsertSession(session));
+        session.id = "stranded";
+        session.worktreePath = gone;
+        QVERIFY(journal.upsertSession(session));
+        teams::Team team;
+        team.name = "Moved checkout";
+        team.repository = current;
+        team.sidebarRepository = gone;
+        team.members = {{.sessionId = "member", .role = teams::role::leader, .name = "Lead"}};
+        QVERIFY(journal.insertTeam(current, teams::toJson(team), team.memberSessions()));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        const auto preview = repositoryCommand(host, command("workspace.repository.preview", gone));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("team_count").toInt(), 0);
+        QCOMPARE(preview.value("conversation_count").toInt(), 1);
+        const auto removed = repositoryCommand(host, removal(gone, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QCOMPARE(journal.teamDocuments().size(), 1);
+        QCOMPARE(journal.sessions().size(), 1);
+        QCOMPARE(journal.sessions().first().id, QStringLiteral("member"));
+
+        const auto own = repositoryCommand(host, command("workspace.repository.preview", current));
+        QVERIFY2(own.value("ok").toBool(), qPrintable(own.value("error_message").toString()));
+        QCOMPARE(own.value("team_count").toInt(), 1);
+        QCOMPARE(own.value("conversation_count").toInt(), 1);
+    }
+
     void repositoryRemovalRequiresStoppingTeamsTurnsAndManagedJobs() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -738,6 +786,16 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(git(main, {"commit", "--allow-empty", "-qm", "Initial"}));
         QVERIFY(git(main, {"update-ref", "refs/remotes/origin/main", "HEAD"}));
         QVERIFY(git(main, {"worktree", "add", "-b", "linked", linked}));
+        // Removed completely while Git is held in the first repository.
+        const auto prepareOther = [&](const QString& name) {
+            const auto path = directory.filePath(name);
+            return QDir().mkpath(path) && initializeGit(path) &&
+                   git(path, {"commit", "--allow-empty", "-qm", "Initial"}) &&
+                   git(path, {"update-ref", "refs/remotes/origin/main", "HEAD"}) &&
+                   git(path, {"worktree", "add", "-b", name + "-linked", path + "-linked"});
+        };
+        QVERIFY(prepareOther("second"));
+        QVERIFY(prepareOther("third"));
 
         const auto bin = directory.filePath("bin");
         QVERIFY(QDir().mkpath(bin));
@@ -747,6 +805,8 @@ class HeadlessDaemonTest final : public QObject {
             "#!/bin/sh\n"
             "case \" $* \" in\n"
             "  *\" worktree $FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT \"*)\n"
+            "    [ \"$(pwd -P)\" = \"$FAIFOCODE_TEST_REPOSITORY_HELD\" ] || exec "
+            "\"$FAIFOCODE_TEST_REPOSITORY_REAL_GIT\" \"$@\"\n"
             "    : > \"$FAIFOCODE_TEST_REPOSITORY_GIT_MARKER\"\n"
             "    while [ ! -f \"$FAIFOCODE_TEST_REPOSITORY_GIT_GATE\" ]; do sleep 0.02; done;;\n"
             "esac\n"
@@ -770,6 +830,7 @@ class HeadlessDaemonTest final : public QObject {
             qunsetenv("FAIFOCODE_TEST_REPOSITORY_GIT_MARKER");
             qunsetenv("FAIFOCODE_TEST_REPOSITORY_GIT_GATE");
             qunsetenv("FAIFOCODE_TEST_REPOSITORY_REAL_GIT");
+            qunsetenv("FAIFOCODE_TEST_REPOSITORY_HELD");
         });
         qputenv("PATH", bin.toUtf8() + ':' + originalPath);
         qputenv("FAIFOCODE_TEST_REPOSITORY_GIT_MARKER", marker.toUtf8());
@@ -778,6 +839,15 @@ class HeadlessDaemonTest final : public QObject {
         qputenv("FAIFOCODE_TEST_PAUSE_REPOSITORY_GIT", "list");
         QJsonObject preview;
         const auto repository = QFileInfo(main).canonicalFilePath();
+        qputenv("FAIFOCODE_TEST_REPOSITORY_HELD", repository.toUtf8());
+        const auto removesAnother = [&](const QString& name) {
+            const auto path = QFileInfo(directory.filePath(name)).canonicalFilePath();
+            const auto plan =
+                repositoryCommand(host, command("workspace.repository.preview", path));
+            const auto result = repositoryCommand(host, removal(path, plan));
+            return result.value("removed_worktrees").toArray() == QJsonArray{path + "-linked"} &&
+                   !QFileInfo::exists(path + "-linked") && QFileInfo::exists(path);
+        };
         const auto canonicalLinked = QFileInfo(linked).canonicalFilePath();
         const auto list = command("workspace.list");
         host.handleCommandDeferred(command("workspace.repository.preview", repository), "admin",
@@ -785,6 +855,8 @@ class HeadlessDaemonTest final : public QObject {
         QTRY_VERIFY(QFileInfo::exists(marker));
         QVERIFY(preview.isEmpty());
         QVERIFY(host.handleCommand(list, "admin").value("ok").toBool());
+        QVERIFY(removesAnother("second"));
+        QVERIFY(preview.isEmpty());
         QVERIFY(releaseGit());
         QTRY_COMPARE(preview.value("remove_worktrees").toArray(), QJsonArray{canonicalLinked});
         QVERIFY(QFile::remove(marker));
@@ -796,8 +868,12 @@ class HeadlessDaemonTest final : public QObject {
                                    [&](const auto& result) { applied = result; });
         QTRY_VERIFY(QFileInfo::exists(marker));
         QVERIFY(applied.isEmpty());
-        QCOMPARE(host.handleCommand(list, "admin").value("removed_repositories").toArray(),
-                 QJsonArray{repository});
+        QVERIFY(host.handleCommand(list, "admin")
+                    .value("removed_repositories")
+                    .toArray()
+                    .contains(repository));
+        QVERIFY(removesAnother("third"));
+        QVERIFY(applied.isEmpty());
         auto start = command("session.start_turn");
         start.insert("payload", QJsonObject{{"prompt", "fixture"}, {"worktree_path", linked}});
         QCOMPARE(host.handleCommand(start, "admin").value("error_code").toString(),

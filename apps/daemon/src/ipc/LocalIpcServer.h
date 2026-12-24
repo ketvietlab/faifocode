@@ -82,12 +82,17 @@ class LocalIpcServer final : public QObject {
         QString agentToken;
         // ADR 0144: what this machine window watches; a child of the socket, gone with it.
         QPointer<OwnerWorkspaceWatch> watch;
+        // Atlas bundle answers that were ready while the client had much left to read.
+        QList<QJsonObject> held;
     };
 
     void acceptConnections();
     void readClient(QLocalSocket* socket);
     void consumeFrame(QLocalSocket* socket, const QByteArray& frame);
     void send(QLocalSocket* socket, const QJsonObject& envelope);
+    // Sends once the client has read enough of what it was sent before.
+    void sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope);
+    void sendHeld(QLocalSocket* socket);
     void broadcastEvent(const QJsonObject& event);
     void broadcastTeamEvent(const QString& type, const QJsonObject& payload);
     [[nodiscard]] OwnerWorkspaceWatch* workspaceWatch(QLocalSocket* socket);

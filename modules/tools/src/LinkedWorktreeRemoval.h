@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -21,11 +22,20 @@ struct VerifiedMergedHead final {
 // A linked checkout and its Git registration must still name each other.
 [[nodiscard]] QString linkedWorktreeIdentity(const QString& worktree);
 
+// The working directories of the processes that could be using a worktree, read once. On Windows
+// it is empty: Windows itself refuses to remove a directory a process works in.
+struct ProcessFolders final {
+    bool readable{false};
+    QStringList folders; // canonical paths
+};
+[[nodiscard]] ProcessFolders processFolders();
+
 // What would be lost by removing the checkout at `worktree` (a canonical path): uncommitted,
 // untracked or, with IgnoredFiles::Keep, ignored files; files the index hides from change
-// detection; commits on no remote branch; a process using it as its working directory. The
+// detection; commits on no remote branch; one of `processes` working in it. The
 // refusal in words, or empty. Run off the UI or daemon event loop.
-[[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored);
+[[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored,
+                                            const ProcessFolders& processes);
 
 // Whether a removal may discard what linkedWorktreeRefusal would keep: uncommitted, untracked
 // and ignored files and unpushed commits. Only the user's explicit choice discards them.

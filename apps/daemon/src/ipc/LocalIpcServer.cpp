@@ -6,6 +6,7 @@
 #include "runner/RunnerService.h"
 #include "runtime/SessionHost.h"
 #include "terminal/TerminalHost.h"
+#include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceWatch.h"
 
 #include "FaifoCodeProductVersion.h"
@@ -46,8 +47,13 @@ QString lockPathFor(const QString& serverName) {
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
 // sent. The answer to one request is at most a frame, so it always fits under
-// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
+// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Atlas bundle
+// reads are answered later, several at a time and each up to a frame: those answers wait for the
+// same mark (sendWhenRead).
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
+// Each is at most a frame, so a client that stopped reading holds up to 32 MiB here. A window has
+// 16 calls under way; the rest is for those it gave up on, which are answered all the same.
+constexpr qsizetype maximumHeldAnswers = 32;
 // Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
 // sent in crumbs.
 constexpr qint64 terminalSpareBytes = 64 * 1024;
@@ -174,6 +180,8 @@ void LocalIpcServer::acceptConnections() {
         connect(
             socket, &QLocalSocket::bytesWritten, this,
             [this, writing] {
+                if (writing)
+                    sendHeld(writing);
                 if (writing && writing->bytesToWrite() <= readPauseBytes &&
                     writing->bytesAvailable() > 0) {
                     readClient(writing);
@@ -500,20 +508,22 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
         type.startsWith(QStringLiteral("session.setup.")) ||
         type == QStringLiteral("pull_requests.get") || type.startsWith(QStringLiteral("git.")) ||
-        type.startsWith(QStringLiteral("search.")) ||
+        type.startsWith(QStringLiteral("search.")) || OwnerAtlasBundles::handles(type) ||
         type == QStringLiteral("workspace.repository.preview") ||
         type == QStringLiteral("workspace.repository.remove") ||
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
+        const auto answer = OwnerAtlasBundles::handles(type) ? &LocalIpcServer::sendWhenRead
+                                                             : &LocalIpcServer::send;
         host_->handleCommandDeferred(request, it->clientId,
                                      [server = QPointer<LocalIpcServer>(this), guardedSocket,
-                                      request](const QJsonObject& result) {
+                                      request, answer](const QJsonObject& result) {
                                          if (!server || guardedSocket.isNull() ||
                                              !server->connections_.contains(guardedSocket))
                                              return;
-                                         server->send(guardedSocket,
-                                                      protocol::response(request, result));
+                                         (server.data()->*answer)(
+                                             guardedSocket, protocol::response(request, result));
                                      });
         return;
     }
@@ -614,6 +624,29 @@ void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
     socket->write(frame);
 }
 
+void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope) {
+    const auto it = connections_.find(socket);
+    if (it == connections_.end())
+        return;
+    if (it->held.size() >= maximumHeldAnswers) {
+        // As in send(): it reconnects and asks again.
+        qWarning("Dropping a client: %lld answers already wait.",
+                 static_cast<long long>(it->held.size()));
+        socket->abort();
+        return;
+    }
+    it->held.append(envelope);
+    sendHeld(socket);
+}
+
+void LocalIpcServer::sendHeld(QLocalSocket* socket) {
+    // Looked up each time: send() may drop the client.
+    for (auto it = connections_.find(socket); it != connections_.end() && !it->held.isEmpty() &&
+                                              socket->bytesToWrite() <= readPauseBytes;
+         it = connections_.find(socket))
+        send(socket, it->held.takeFirst());
+}
+
 // Team and schedule events reach every authenticated client, never an agent.
 void LocalIpcServer::broadcastTeamEvent(const QString& type, const QJsonObject& payload) {
     const QJsonObject envelope{
@@ -630,7 +663,9 @@ void LocalIpcServer::broadcastTeamEvent(const QString& type, const QJsonObject& 
     }
 }
 
-void LocalIpcServer::broadcastEvent(const QJsonObject& event) {
+void LocalIpcServer::broadcastEvent(const QJsonObject& journaled) {
+    // This socket serves this machine and SSH only.
+    const QJsonObject event = host_->localEvent(journaled);
     QJsonObject envelope{
         {QStringLiteral("protocol_version"), protocol::currentVersion},
         {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},

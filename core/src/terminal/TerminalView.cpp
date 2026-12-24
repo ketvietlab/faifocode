@@ -49,13 +49,7 @@ TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     setUpLinks();
 
     cursorTimer_->setInterval(530);
-    connect(cursorTimer_, &QTimer::timeout, this, [this] {
-        if (session_.synchronizedOutput()) {
-            return;
-        }
-        cursorBlinkOn_ = !cursorBlinkOn_;
-        viewport()->update();
-    });
+    connect(cursorTimer_, &QTimer::timeout, this, &TerminalView::blinkCursor);
 
     renderTimer_->setInterval(16);
     renderTimer_->setTimerType(Qt::PreciseTimer);

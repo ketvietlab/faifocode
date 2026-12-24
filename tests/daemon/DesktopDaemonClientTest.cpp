@@ -447,6 +447,17 @@ class DesktopDaemonClientTest final : public QObject {
         QTest::qWait(250);
         QCOMPARE(restoreState.size(), 2);
 
+        // Deletions that arrive together leave at once, but rebuild the lists only once.
+        QSignalSpy deletions(&desktop, &AgentSessionManager::conversationDeletionFinished);
+        QSignalSpy activity(&desktop, &AgentSessionManager::activityChanged);
+        for (int index = 1; index < sessionCount; ++index)
+            emit appServer.daemonSessionDeleted(QStringLiteral("large-session-%1").arg(index), 1);
+        QCOMPARE(deletions.size(), sessionCount - 1);
+        QCOMPARE(activity.size(), 0);
+        QTRY_COMPARE(activity.size(), 1);
+        QTest::qWait(100);
+        QCOMPARE(activity.size(), 1);
+
         qunsetenv("FAIFOCODE_DAEMON_SOCKET");
         qunsetenv("FAIFOCODE_DAEMON_STATE");
         qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");

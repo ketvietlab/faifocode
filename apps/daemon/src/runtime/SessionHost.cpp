@@ -2,6 +2,7 @@
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
+#include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
 
@@ -16,6 +17,7 @@
 #include "providers/CursorAdapter.h"
 #include "providers/compat/ProviderCapabilities.h"
 #include "runtime/ApprovalBroker.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
@@ -220,30 +222,6 @@ bool isCanonicalAdapter(const QString& adapter) {
            adapter == QStringLiteral("antigravity");
 }
 
-// What a tool call will run or touch, for its approval card.
-QString toolCallSummary(const QString& tool, const QJsonObject& input) {
-    constexpr qsizetype maximumSummaryCharacters = 4000;
-    QString summary;
-    for (const QString& key :
-         {QStringLiteral("command"), QStringLiteral("file_path"), QStringLiteral("notebook_path"),
-          QStringLiteral("url"), QStringLiteral("pattern")}) {
-        const QString value = input.value(key).toString();
-        if (!value.isEmpty()) {
-            summary = value;
-            break;
-        }
-    }
-    const QString details = QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Indented));
-    if (summary.isEmpty())
-        summary = details;
-    else if (input.size() > 1)
-        summary = QStringLiteral("%1\n\n%2").arg(summary, details);
-    summary = QStringLiteral("%1: %2").arg(tool, summary);
-    if (summary.size() > maximumSummaryCharacters)
-        summary = summary.left(maximumSummaryCharacters) + QStringLiteral("…");
-    return summary;
-}
-
 // Each agent's catalog entries name that agent, so a merged catalog can be narrowed again.
 QJsonArray taggedCatalog(const QJsonArray& catalog, const QString& provider) {
     QJsonArray tagged;
@@ -333,8 +311,10 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
-    workspaceRepositoryGit_.setMaxThreadCount(1);
+    workspaceRepositoryGit_.setMaxThreadCount(workspaceRepositoryThreads);
+    workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
     ownerWorkspaceGit_.setMaxThreadCount(4);
+    ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
     workspacePullRequestPool_.setMaxThreadCount(2);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
@@ -565,6 +545,23 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
 
 bool SessionHost::isLocalClient(const QString& clientId) { return localClient(clientId); }
 
+QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
+    if (event.value(QStringLiteral("event_type")) != QStringLiteral("approval.requested"))
+        return event;
+    const QJsonObject payload = event.value(QStringLiteral("payload")).toObject();
+    const QJsonObject details =
+        approvals_->localDetails(payload.value(QStringLiteral("approval_id")).toString());
+    if (details.isEmpty())
+        return event;
+    QJsonObject shown = details;
+    for (const auto& key :
+         {QStringLiteral("approval_id"), QStringLiteral("kind"), QStringLiteral("expires_at")})
+        shown.insert(key, payload.value(key));
+    QJsonObject result = event;
+    result.insert(QStringLiteral("payload"), shown);
+    return result;
+}
+
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal())
@@ -582,6 +579,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Search requires deferred dispatch.")
                    : error("forbidden", "Search requires the machine's local socket.");
+    if (OwnerAtlasBundles::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Atlas requires deferred dispatch.")
+                   : error("forbidden", "Atlas requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -723,11 +724,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     } else if (type == QStringLiteral("session.activity_group_page")) {
         result = activityGroupPage(request);
     } else if (type == QStringLiteral("session.transcript_window")) {
-        result = transcriptWindow(request);
+        result = transcriptWindow(request, false, localClient(clientId));
     } else if (type == QStringLiteral("session.transcript_large_event")) {
         result = transcriptLargeEvent(request);
     } else if (type == QStringLiteral("session.pending_approvals")) {
-        result = pendingApprovals(request);
+        result = pendingApprovals(request, localClient(clientId));
     } else if (type == QStringLiteral("session.resource.resolve")) {
         result = resolveResource(request);
     } else if (type == QStringLiteral("session.worktrees")) {
@@ -1891,7 +1892,7 @@ QJsonObject SessionHost::markSessionSeen(const QJsonObject& request) {
                {QStringLiteral("last_event_cursor"), session->stored.lastCursor}});
 }
 
-QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
+QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnership* ownership) {
     const QString sessionId = request.value(QStringLiteral("session_id")).toString();
     const qint64 generation = request.value(QStringLiteral("session_generation")).toInteger(-1);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
@@ -1932,7 +1933,13 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));
-    const auto targets = providerCleanupTargets(session->stored);
+    std::optional<ThreadOwnership> read;
+    if (ownership == nullptr) {
+        read = readThreadOwnership();
+        ownership = read ? &*read : nullptr;
+    }
+    const auto targets =
+        ownership == nullptr ? std::nullopt : providerCleanupTargets(session->stored, *ownership);
     if (!targets)
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Provider thread ownership could not be read; the conversation "
@@ -1961,6 +1968,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                                  &journalError, cleanup)) {
         return error(QStringLiteral("journal_error"), journalError);
     }
+    ownership->removeIf([&](const auto& owner) { return owner.first == sessionId; });
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
@@ -1980,7 +1988,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                     {"sent_at", protocol::timestamp()},
                     {"payload", QJsonObject{{"operation_id", operationId},
                                             {"lifecycle_revision", lifecycleRevision}}}});
-    QTimer::singleShot(0, this, &SessionHost::processDeletionWork);
+    scheduleDeletionWork();
     const SessionTombstone tombstone = journal_->sessionTombstone(sessionId, generation);
     return ok({{QStringLiteral("accepted"), true},
                {QStringLiteral("applied"), true},
@@ -2200,6 +2208,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
         else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerAtlasBundles::handles(type)) {
+        if (localClient(clientId))
+            ownerAtlasCommand(type, request.value("payload").toObject(), std::move(done));
+        else
+            done(error("forbidden", "Atlas requires the machine's local socket."));
         return;
     }
     if (OwnerWorkspaceSearch::handles(type)) {
@@ -2890,11 +2905,11 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         return;
     }
     // Only a request the broker holds is answered through routeProviderResponse/Error.
-    const auto admit = [this, session, &requestId](const QString& kind,
-                                                   const QJsonObject& details) {
+    const auto admit = [this, session, &requestId](const QString& kind, const QJsonObject& details,
+                                                   const QJsonObject& localDetails = {}) {
         pendingProviderByRequest_.insert(requestKey(requestId), QStringLiteral("codex"));
         (void)approvals_->request(session->stored.id, session->stored.generation, requestId, kind,
-                                  details);
+                                  details, 0, false, localDetails);
     };
     if (method == QStringLiteral("mcpServer/elicitation/request")) {
         const QString serverName = params.value(QStringLiteral("serverName")).toString();
@@ -2917,7 +2932,8 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
-        admit(QStringLiteral("approval"), codex_requests::mcpToolApprovalDetails(params));
+        const auto question = providerQuestion(codex_requests::mcpToolApprovalDetails(params));
+        admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/commandExecution/requestApproval") ||
@@ -2932,7 +2948,9 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
         if (params.contains(QStringLiteral("command"))) {
             details.insert(QStringLiteral("command"), params.value(QStringLiteral("command")));
         }
-        admit(QStringLiteral("approval"), details);
+        const auto question =
+            providerQuestion(details, params.value(QStringLiteral("cwd")).toString());
+        admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/tool/requestUserInput")) {
@@ -3515,14 +3533,13 @@ void SessionHost::handleCanonicalPermission(const QString& adapterName, const QJ
         : adapterName == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
         : adapterName == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
                                                        : QStringLiteral("Claude");
-    (void)approvals_->request(
-        it->stored.id, it->stored.generation, taggedRequestId(adapterName, requestId),
-        QStringLiteral("approval"),
-        QJsonObject{
-            {QStringLiteral("command"),
-             toolCallSummary(tool, params.value(QStringLiteral("input")).toObject())},
-            {QStringLiteral("reason"), QStringLiteral("%1 wants to use %2.").arg(label, tool)},
-            {QStringLiteral("request_type"), adapterName + QStringLiteral("_tool")}});
+    const auto question = toolCallQuestion(
+        tool, params.value(QStringLiteral("input")).toObject(),
+        {{QStringLiteral("reason"), QStringLiteral("%1 wants to use %2.").arg(label, tool)},
+         {QStringLiteral("request_type"), adapterName + QStringLiteral("_tool")}});
+    (void)approvals_->request(it->stored.id, it->stored.generation,
+                              taggedRequestId(adapterName, requestId), QStringLiteral("approval"),
+                              question.outgoing, 0, false, question.local);
 }
 
 void SessionHost::handleCanonicalQuestion(const QJsonValue& requestId, const QJsonObject& params,

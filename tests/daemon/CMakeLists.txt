@@ -76,6 +76,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_continue_tests
     faifocode_managed_task_fork_tests
     faifocode_managed_task_ipc_tests
+    faifocode_approval_question_tests
     faifocode_managed_task_origin_host_tests
     faifocode_managed_task_remote_host_tests
     faifocode_managed_task_remote_jobs_tests
@@ -181,6 +182,8 @@ faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFi
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
 target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_owner_atlas_bundles_tests OwnerAtlasBundlesTest.cpp)
+target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -411,6 +414,8 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
+    faifocode_add_daemon_test(faifocode_approval_question_tests ApprovalQuestionTest.cpp)
+    add_dependencies(faifocode_approval_question_tests faifocode_job_executor)
     faifocode_add_daemon_test(faifocode_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
     add_dependencies(faifocode_managed_task_host_tests faifocode_job_executor)
     add_dependencies(faifocode_managed_task_ipc_tests faifocode_job_executor faifoengine)
@@ -627,12 +632,18 @@ faifocode_enable_warnings(faifocode_control_crypto_primitives_tests)
 target_link_libraries(faifocode_control_crypto_primitives_tests PRIVATE
     Qt6::Test faifocode_control_crypto_primitives)
 add_test(NAME faifocode_control_crypto_primitives_tests COMMAND faifocode_control_crypto_primitives_tests)
+qt_add_executable(faifocode_openssl_provider_tests OpenSslProviderTest.cpp)
+faifocode_enable_warnings(faifocode_openssl_provider_tests)
+target_link_libraries(faifocode_openssl_provider_tests PRIVATE
+    Qt6::Test faifocode_control_crypto_primitives)
+add_test(NAME faifocode_openssl_provider_tests COMMAND faifocode_openssl_provider_tests)
 qt_add_executable(faifocode_control_crypto_parity_tests ControlCryptoParityTest.cpp
     cloud-privacy/MemoryCredentials.cpp)
 faifocode_enable_warnings(faifocode_control_crypto_parity_tests)
 target_link_libraries(faifocode_control_crypto_parity_tests PRIVATE Qt6::Test faifocode_control_crypto)
 add_test(NAME faifocode_control_crypto_parity_tests COMMAND faifocode_control_crypto_parity_tests)
 include(credential-store/NativeTests.cmake)
+faifocode_add_daemon_test(faifocode_daemon_path_id_cache_tests PathIdCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_revision_cache_tests WorktreeRevisionCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_journal_space_tests JournalSpaceTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_journal_startup_tests JournalStartupTest.cpp)

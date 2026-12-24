@@ -1,5 +1,7 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include "ProcessEnvironment.h"
+
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
@@ -29,7 +31,7 @@ struct GitAnswer {
 GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
                  bool cLocale = false) {
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
@@ -58,44 +60,12 @@ GitAnswer runGit(const QString& directory, const QStringList& arguments, int tim
     return {process.readAllStandardOutput(), {}};
 }
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
-bool inWorktree(const QString& folder, const QString& worktree) {
-    const QString canonical = QFileInfo(folder).canonicalFilePath();
-    return canonical == worktree || canonical.startsWith(worktree + QLatin1Char('/'));
-}
-#endif
-
-QString processBlocker(const QString& path) {
-    const auto busy = QStringLiteral("A process is using this worktree as its working directory.");
-#if defined(Q_OS_LINUX)
-    const QDir proc(QStringLiteral("/proc"));
-    if (!QFileInfo::exists(proc.filePath(QStringLiteral("self/cwd"))))
+QString processBlocker(const QString& path, const ProcessFolders& processes) {
+    if (!processes.readable)
         return QStringLiteral("The processes using this worktree could not be checked.");
-    const auto processes = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const auto& process : processes) {
-        if (!process.front().isDigit())
-            continue;
-        const auto cwd = QFileInfo(proc.filePath(process + QStringLiteral("/cwd"))).symLinkTarget();
-        if (!cwd.isEmpty() && inWorktree(cwd, path))
-            return busy;
-    }
-#elif defined(Q_OS_MACOS)
-    QProcess process;
-    process.start(QStringLiteral("/usr/sbin/lsof"),
-                  {QStringLiteral("-nP"), QStringLiteral("-a"), QStringLiteral("-u"),
-                   QString::number(::geteuid()), QStringLiteral("-d"), QStringLiteral("cwd"),
-                   QStringLiteral("-F0n")});
-    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit ||
-        process.exitCode() != 0)
-        return QStringLiteral("The processes using this worktree could not be checked.");
-    for (const auto& field : process.readAllStandardOutput().split('\0'))
-        if (field.startsWith('n') && inWorktree(QFile::decodeName(field.mid(1)), path))
-            return busy;
-#else
-    // Windows prevents removing a directory that a process holds as its working directory.
-    Q_UNUSED(path);
-    Q_UNUSED(busy);
-#endif
+    for (const auto& folder : processes.folders)
+        if (folder == path || folder.startsWith(path + QLatin1Char('/')))
+            return QStringLiteral("A process is using this worktree as its working directory.");
     return {};
 }
 
@@ -380,9 +350,44 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
     return {};
 }
 
-QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
+ProcessFolders processFolders() {
+    ProcessFolders result;
+#if defined(Q_OS_LINUX)
+    const QDir proc(QStringLiteral("/proc"));
+    if (!QFileInfo::exists(proc.filePath(QStringLiteral("self/cwd"))))
+        return result;
+    for (const auto& process : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!process.front().isDigit())
+            continue;
+        const auto cwd = QFileInfo(proc.filePath(process + QStringLiteral("/cwd"))).symLinkTarget();
+        if (const auto folder = QFileInfo(cwd).canonicalFilePath();
+            !cwd.isEmpty() && !folder.isEmpty())
+            result.folders.append(folder);
+    }
+#elif defined(Q_OS_MACOS)
+    QProcess process;
+    process.start(QStringLiteral("/usr/sbin/lsof"),
+                  {QStringLiteral("-nP"), QStringLiteral("-a"), QStringLiteral("-u"),
+                   QString::number(::geteuid()), QStringLiteral("-d"), QStringLiteral("cwd"),
+                   QStringLiteral("-F0n")});
+    if (!process.waitForFinished(10000) || process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0)
+        return result;
+    for (const auto& field : process.readAllStandardOutput().split('\0'))
+        if (field.startsWith('n'))
+            if (const auto folder = QFileInfo(QFile::decodeName(field.mid(1))).canonicalFilePath();
+                !folder.isEmpty())
+                result.folders.append(folder);
+#endif
+    result.folders.removeDuplicates();
+    result.readable = true;
+    return result;
+}
+
+QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored,
+                              const ProcessFolders& processes) {
     const auto refusal = worktreeRefusal(path, ignored, {});
-    return refusal.isEmpty() ? processBlocker(path) : refusal;
+    return refusal.isEmpty() ? processBlocker(path, processes) : refusal;
 }
 
 QString reconcileMissingLinkedWorktree(const QString& repository, const QString& worktree,
@@ -533,7 +538,7 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     }
     if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
         return QStringLiteral("The worktree changed since it was selected.");
-    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
+    if (const auto blocker = processBlocker(path, processFolders()); !blocker.isEmpty())
         return blocker;
     if (!originFiles.unchanged())
         return QStringLiteral("The verified repository origin changed during cleanup.");

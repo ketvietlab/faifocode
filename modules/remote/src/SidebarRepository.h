@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -24,5 +25,15 @@ namespace faifocode {
 // Resolve an existing navigation origin without changing its stored path. Keep an empty
 // placement and unavailable origins, including deleted worktrees with a recorded owner.
 [[nodiscard]] QString sidebarRepositoryKey(const QString& path);
+
+// Where a team is listed: its saved placement, or the repository it works in when it has none.
+// A placement whose folder is gone gives way to that repository while the repository's own folder
+// is there, so a checkout that moved keeps its team in view. Known no-repository (empty) stays.
+// Nothing is saved: a folder that comes back takes its team back. Both paths must be on this
+// computer; the result still goes through sidebarRepositoryKey().
+[[nodiscard]] QString teamSidebarRepository(const std::optional<QString>& placement,
+                                            const QString& repository);
+// The same for a team document, with its `sidebar_repository` and `repository`.
+[[nodiscard]] QString teamSidebarRepository(const QJsonObject& team);
 
 } // namespace faifocode

@@ -341,6 +341,40 @@ job fails with a named mismatch, instead of running stale or missing binaries,
 when a runner image puts any of them elsewhere. Node is pinned to an exact
 version for the same reason. No job in the matrix uses provider quota.
 
+### Secret scan
+
+The `secret-scan` job of the `public-tree-hygiene` workflow runs
+[gitleaks](https://github.com/gitleaks/gitleaks) on every pull request. It reads
+the changes, new file names and messages of the commits the pull request adds,
+including edits made while merging, and prints the rule, file, line and commit of
+a finding, never its value. When a file name may hold the value, the name is left
+out too. A secret that a later commit removes still fails. Editing or removing a
+file that is already on the base does not report its name. To run the same scan
+before pushing, install gitleaks 8.30.1 and Git 2.35 or later:
+
+```sh
+python3 tools/ci/scan_secrets.py origin/integration HEAD
+python3 tests/ci/test_scan_secrets.py
+```
+
+When it reports something:
+
+- **A real secret, or you are not sure:** do not push. If it is already pushed,
+  revoke it first, because it stays public after the commit is changed. Then report
+  it privately (`SECURITY.md`), and do not add it to an allowlist.
+- **A false positive:** make the value look less like a secret, for example by
+  building it while the test runs. If that is not possible, add the printed
+  fingerprint to `.gitleaksignore`, with a comment saying why it is not a secret.
+  A value that is regenerated in the same field gets an entry in `.gitleaks.toml`
+  instead, limited to one rule, one file and the shape of that line. Do not exclude
+  folders. `gitleaks:allow` comments have no effect here.
+
+A fingerprint is `commit:file:rule:line`. It names a commit, so it changes when
+the branch is rebased. The scan does not read text inside images, archives or
+other binary files, and it only knows the formats gitleaks has rules for. To
+update gitleaks, change the version and the
+SHA-256 in the workflow together, using the checksum file of that release.
+
 ### Lite on a local Windows machine
 
 `tools/windows/win-run.sh` (see `docs/development.md`, Windows) runs the Lite
@@ -502,6 +536,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Desktop job peer sessions | `faifocode_peer_output_tests`, `faifocode_peer_session_link_tests`, `faifocode_peer_session_job_tests`, `faifocode_peer_session_output_tests`, `faifocode_peer_session_runner_tests`, `faifocode_job_peer_clock_tests`, `faifocode_remote_output_spool_tests`, `faifocode_background_output_gap_tests` | The desktop's peer session of a remote job on fake ports with time driven by the test: offers, the 10-second `hello`, label and capability checks, connection replacement and epochs, spec, spec again before `job.accepted` and `job.resume`, the runner's answers, the snapshot port and desktop snapshot failures, output into the spool with acks, resumes, gaps and spool failures, durable results, cancel, untrusted frames and log contents; and the same session against the runner's real job session over in-memory channels |
 | Editor hover | `faifocode_hover_content_tests`, `faifocode_declaration_index_tests`, `faifocode_editor_hover_tests` (Lite) | Module resolution in a fixture workspace (`core/tests/fixtures/declaration-index`: `.js` specifiers for `.ts` sources, index files, tsconfig `extends`/`baseUrl`/`paths` with comments, workspace packages with `exports`, an installed package with `types`, a built package whose `.d.ts` files name `.ts` specifiers), lookups through `export *`, renamed, default and imported-then-exported names, the store keeping one module per content and a new one after an edit, Git blob ids; doc comments and JSDoc as Markdown, hover text from locals as written, long code trimmed; in an offscreen editor, parameter, function and variable hovers from the live buffer, no card for names neither the file nor an import defines, imported names and namespace members from the other file with its path, no card for an import that cannot be followed, unsaved edits, the parameter style, other languages without a tree, the card, and a lookup time guard on a large buffer. |
 | Terminal marks and bookmarks | `faifocode_terminal_bookmarks_tests` (Lite), `faifocode_terminal_app_tests` (macOS) | Mark, unmark, prompt marks, bookmarks, jumps, select and clear between marks, save and restore; marks keep their text through trimming, resize and random output; FaifoTerm menu shortcuts and the name dialog |
+| Terminal cursor blink | `faifocode_terminal_cursor_blink_tests` (Lite), run at screen scales 1, 1.25, 1.5 and 2 | A blink asks for the cursor's cell alone and draws only the text around it; the window then equals a full repaint, pixel by pixel, for wide, italic, Vietnamese and composed text, each cursor shape, selection, search, links, command blocks and marks; output, scrolling, colours, focus and other changes still repaint |
 | Terminal command blocks | `faifocode_terminal_command_blocks_tests` (Lite), `faifocode_shell_integration_tests` | Exact output when scrolled, wrapped, resized or without a final line break; a start that left the scrollback; signs, tooltip and menus; Re-run without Return, with several lines, control characters, a forged paste mode and a busy pane; restored text that is no block and runs nothing; host actions for a command and for the selection; the directory the shell reported |
 | Send to Agent from a terminal | `faifocode_terminal_attachment_tests`, `faifocode_terminal_send_tests`, `faifocode_machine_terminal_send_tests` (Pro) | What the attachment says about the command, output that tries to leave its quote, mentions and invisible characters, the limit and what was left out, long lines cut between whole characters, private files and orphans, no command in the settings; nothing sent before Send, the file kept until the message is accepted and a refused message restored; the menu, the list, a closed conversation and the preview in the window; in a machine window without its connection, only that machine's conversations, an empty list that says why and fills later, and text that stays in the message. A scripted provider, no quota |
 | Terminal window groups | `faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests` (macOS) | A version 1 file that must keep opening, damaged, oversized and newer files, the copy before a change, limits, and windows placed on other screens; saving, replacing, renaming, deleting and opening groups offscreen with real shells, a missing folder, a deleted profile and the startup group, in a temporary folder |
@@ -555,6 +590,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Machine images and links (ADR 0144, #637) | `faifocode_machine_images_tests`, `faifocode_machine_window_tests` (when the worktree is asked for again), `faifocode_machine_rich_transcript_tests`, `faifocode_machine_file_system_tests`, `faifocode_machine_end_to_end_tests`, `faifocode_image_view_tests` (Lite) | With a different file at the same path on this computer: a path image shows the machine's bytes; damaged, oversized, missing and refused images say why; a lost connection retries on return; a worktree the machine cannot name says so and is asked for again, also after a move; no Markdown image form loads a local file; the SSH and hosted-service transcripts read images the same way; a relative image of a conversation that moved to another worktree is refused with the reason; at most 300 images are kept while many load at once; two worktrees that this computer resolves to one folder stay two conversations; large files read and save in parts and a lost connection keeps the old file; links open the file at its line or are refused with a reason |
 | Open files when the app becomes active (ADR 0144) | `faifocode_machine_activation_tests`, `faifocode_machine_files_tests` (Lite) | against a fake daemon that holds its answer: the window that takes the focus closes while the machine is asked, and Qt is done with it by then; a tab or the whole window closes while the machine is asked or its file is read; coming back again meanwhile waits for its turn; files changed on the machine and on this computer are read again. Freed memory is overwritten in both programs, so reading a closed tab fails |
 | Machine watch, window side (ADR 0144) | `faifocode_machine_watch_client_tests` | against a fake daemon: an unanswered `fs.watch` is sent again on the same connection and the full read still follows it once; a set larger than a frame falls back to Refresh and keeps the connection, and a smaller set is watched again |
+| Atlas of a Linux machine window | `faifocode_machine_atlas_tests`, `faifocode_machine_atlas_card_tests`, `faifocode_machine_atlas_end_to_end_tests`, `faifocode_owner_atlas_bundles_tests` | over a fake machine: hostile and colliding names, order of replacement, leftover copies, a changing, missing or wrongly answered bundle that leaves the old copy, a lost connection, watch limits, folders that are still empty, a list that was cut, pictures that name a file outside the copy, a browser viewer without its renderer; the card of an Atlas link in the chat with an engine that is too old, while the connection is lost and once it is back; a client that reads slowly, or not at all, while answers wait for it; the window over a real `faifoengine` behind a loopback `sshd` (skipped without `sshd`): list, open, follow edits, lose and regain the connection, switch branch and worktree, open the source. `FAIFOCODE_E2E_KETATLAS=<ketatlas>` runs the window case with the real viewer, which needs a display (`-platform cocoa` on macOS). `FAIFOCODE_E2E_LINUX_SSH_CONFIG` and `FAIFOCODE_E2E_LINUX_WORKTREE` add a case on a Linux host elsewhere, with times; it adds a note, a branch and a worktree with names of its own and removes only those |
 | Machine watch (ADR 0144) | `faifocode_owner_workspace_watch_tests` | a real watcher over a temporary checkout: edits, replacements, renames, commits, branch switches and folders made again are reported; a 3,000-file branch switch takes a few notices; ignored folders, `git status` and an idle checkout report nothing; an exhausted limit gives `watch_limit` or `limited`, and a single watch goes to the shown folder; a change made between reading an entry and watching it is reported, also seconds later, and an unchanged entry is not, unless the window reads everything anyway; a folder replaced while the inotify queue overflows is watched again, also when one inside it is replaced before it is (Linux only); an open file or shown folder behind a link follows it to another target, out of the checkout, back, and to a real folder in its place, and changes at the old target are no longer reported; a file and a folder are each checked for every way their path can change (becoming a link, a link becoming plain, another target, leaving the checkout, and a folder above moved, replaced or turned into a link), before the read, between the read and the request, and while watched (on Windows the folders above are changed only before the watch); a folder above that is replaced between two of the watches a request adds is followed (Linux and macOS); so is one that reaches the same file through another link, one whose link changed just before the window's next request, and one with `..` after a link in a link's target (Linux and macOS); nothing is reported from where a link in the checkout's place leads; only the asking connection gets notices, and its watches end with it; a client that stopped reading gets one notice when it reads again; Control v2 is refused. Writes to files that are not open are checked on Linux only |
 | Workspace boundary | `faifocode_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `faifocode_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
 | Team worktree cleanup (T-23, ADR 0114 §10) | `faifocode_team_storage_tests`, `faifocode_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
@@ -575,13 +611,15 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | ACP capability defaults | `faifocode_provider_compatibility_tests`, `faifocode_daemon_cursor_adapter_tests` | Missing/null/wrong-type capability fields, boolean controls/reset and actual session/load suppression; fake Cursor explicitly advertises implemented features |
 | Provider line scanning | `faifocode_provider_line_reader_tests` | Deep array/object streams, chunk/depth bounds, JSON escapes/Unicode, invalid metadata, dotted-key isolation, next-line/reset recovery and a fresh-child POSIX peak-memory bound; no live provider |
 | Daemon protocol/storage | `faifocode_daemon_protocol_tests` | framing, journal, deduplication, approval expiry, inherited macOS access-control entries removed from state, journal, media and refs and an exposed token replaced, a second daemon refused while the first holds hour-old locks, a deleted worktree matched to its repository by name without listing its folder |
-| Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced |
+| Daemon autorelease pools (macOS) | `faifocode_daemon_autorelease_pool_tests` | `DaemonApplication`, the daemon's and job executor's application object, drains an Objective-C autorelease pool around each event delivery (QCoreApplication's event loop on macOS never does): posted events, timer callbacks and events on a worker thread release what they autorelease when the delivery ends, and a nested event loop inside a delivery keeps the pools balanced; git reads on a thread pool's thread, which handles no events, keep no copy of the environment |
 | Schedule protocol (ADR 0126) | `faifocode_schedule_protocol_tests` | schedule documents, requests and events for all four targets and run statuses; unknown fields, empty prompt, missing target and bad enums; server-owned `created_by`; timestamps must carry `Z` or a numeric offset |
 | Scheduled catch-up after sleep (ADR 0126) | `faifocode_schedule_wake_tests` | simulated wake notifications on a running `SessionHost`: each missed schedule is caught up or recorded missed once however many arrive, a closed watch and a stopped host run nothing, and a wake from another thread runs on the host's thread; macOS and Windows accept the registration; on Windows only the two resume events wake. No test puts a machine to sleep |
 | Schedules and Pull requests of a Linux machine window (ADR 0144) | `faifocode_machine_services_end_to_end_tests`, `faifocode_pull_request_facts_tests`, `faifocode_schedule_client_tests` | a real `faifoengine` behind a loopback `sshd` (skips without one) in another time zone, with FakeCodex and a scripted `gh`: a composer send creates a schedule there, its times name their zone, edit, pause and delete, This Mac's window stays empty; signed-out guidance names the machine and its rows appear after sign-in; a lost connection keeps the last state read-only; an old daemon on a fake link asks for an update. `FAIFOCODE_E2E_SCREENSHOTS=<folder>` saves the windows |
 | Terminal of a Linux machine window (ADR 0144) | `faifocode_terminal_backend_tests` (Lite), `faifocode_daemon_pty_backend_tests`, `faifocode_machine_terminal_end_to_end_tests` | a terminal given a backend: late start and failure, lost connection, close and detach, output parsed when the signal returns and not copied, a paste taken whole or not at all, old output read quietly and in its own grid, its command blocks without a duration and without Re-run until the terminal takes input; `pty/1` against a fake daemon: input order and refusal, reconnect with missed or lost output, a tab closed while opening, attaching or disconnected, a daemon that ends a shell for anyone refused, Re-run off until late old output has been read, an attach whose answer was lost, a key beside 40 other calls; a real shell behind a loopback sshd on Linux: size, colours, paste, 400,000 lines, the network cut during 2,000,000 more, vim across a cut and a new window, a shell offered to the next window, and a new terminal beside the one shown. The vim test uses the one on `PATH` or `FAIFOCODE_E2E_VIM=<path of vim>`, and is skipped without either; `FAIFOCODE_E2E_SCREENSHOTS=<folder>` saves the window in dark and light. Elsewhere the last one checks that the window refuses and opens no local shell. |
 | Schedules window | `faifocode_schedule_client_tests`, `faifocode_schedule_window_tests`, `faifocode_composer_schedule_tests` | one client applies schedule events without a reload and keeps them over an older answer, even one stamped the same millisecond; a rule names the offset of its own date across a summer time change; the next run shown is the one the daemon's `nextRunAfter` picks, for every kind of rule and for skipped and repeated clock times; a send whose time has passed, by this computer's clock or the machine's, keeps the draft and leaves no schedule behind; the manager is edit-only, validates before update, shows daemon errors, and View › Schedules… opens one window. `QT_QPA_PLATFORM=offscreen` and `FAIFOCODE_SCHEDULE_CAPTURE=<dir>` on the window test save light and dark grabs of the list, empty state, editor, validation, delete confirmation, 900×600 minimum and the View item. `FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE=<dir>` on the composer test saves the clock, Send now popover, Repeat, existing-conversation menu, scheduled-run marker and failure toast |
 | Daemon challenge v2 (#85) | `faifocode_daemon_machine_challenge_tests` | hosted service conformance bytes/signature, strict schema and machine/key binding, no legacy retry or credential request on rejection, and real HTTP serialization/signing with an in-memory credential store |
+| Cost of Qt hashes | `faifocode_openssl_provider_tests` | with OpenSSL's default provider held by `keepDefaultProviderLoaded`, separate Qt hashes cost about what one reused object does. Without the call it fails only on a Qt that hashes with OpenSSL, such as Homebrew's 6.12 |
+| Path ids in heartbeats | `faifocode_daemon_path_id_cache_tests` | an id stays the HMAC-SHA-256 of kind and path the relay already knows; a known path is not hashed again, another salt or a full cache starts over, an empty salt has no id, and threads using different salts each get their own ids |
 | Control v2 primitives | `faifocode_control_crypto_primitives_tests`, `faifocode_control_crypto_parity_tests` | `faifocode_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
 | Journal usage retention (#128) | `faifocode_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
 | Acknowledged delivery cleanup (ADR 0049) | `faifocode_daemon_ack_retention_tests` | Qt backlog ACK, row/byte budgets and actual prepared plans; slowest/new client and generation fences; queue fairness/reopen; NUL/oversized/binary values; capability deferral; atomic ACK/queue writes and rollback/retry |
@@ -1090,7 +1128,10 @@ write against an expected SHA-256 and without replacing, rename and folders in a
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused;
 larger files in parts, with a changed file, a wrong digest and an abandoned upload leaving
 the old file; a pipe in place of a file refused at once while the daemon keeps answering;
-the hosted route refused and `fs/1` and `fs.parts/1` advertised), `faifocode_owner_workspace_search_tests`
+the hosted route refused and `fs/1` and `fs.parts/1` advertised), `faifocode_owner_atlas_bundles_tests`
+(`fs.*_bundle*`: what is found and left out, links in every part of the path, a pipe, a file
+replaced after the listing, every limit before hashing, the hosted route refused, and a
+checkout left as it was), `faifocode_owner_workspace_search_tests`
 (`search.*`: ignore rules, globs and match options, a repeated page or start, every
 limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
 refused, a worktree, folder or file replaced by a link before or during a search, the hosted
@@ -1346,7 +1387,8 @@ separate source receipts for new fork turns.
   filesystem/scheduler latency is not a correctness threshold.
 - Bounded history purge (ADR 0093): `faifocode_provider_deletion_tests` covers an
   ignored purge marker, tombstone retention while purge is pending, a stalled
-  pass, an ignored marker delete, event-loop draining and reopen. The opt-in
+  pass, an ignored marker delete, event-loop draining, reopen, and that the
+  deletion itself leaves a long history in place. The opt-in
   backlog probe asserts the delete command stays under 500 ms and each purge
   pass under 250 ms. `faifocode_daemon_cloud_privacy_tests` covers 413 retry, late
   202 and a fresh upload of a deleted generation's residual history.
@@ -1712,6 +1754,14 @@ states with 25 tasks. The render cases use light/dark at 900px and a 390px conte
 surface at 125% zoom, with the product sidebar hidden as in the embedded workspace.
 `FAIFOCODE_BACKGROUND_CAPTURE_DIR` saves their Qt Quick offscreen captures. These
 checks consume no provider quota and do not verify actual executor cleanup.
+
+### Approval questions
+
+`faifocode_approval_question_tests` runs the daemon with a fake provider: what each kind of question
+shows, what the journal, the relay and phones get of it, and which clients may read the exact copy.
+`faifocode_approval_card_tests` opens the cards of This Mac and of a remote machine on the same
+questions; `FAIFOCODE_APPROVAL_CAPTURE` names a folder for their light and dark captures. Neither
+uses a provider.
 
 ### Claude background tasks
 
@@ -2494,20 +2544,28 @@ Repository removal also runs `faifocode_headless_daemon_tests` (preview versus
 apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
 failure and retry, restart and restore by opening or creating a conversation,
 a repository whose folder is gone or is a link to a missing disk,
-and responsiveness while Git is blocked), `faifocode_team_storage_tests` (the
-existing worktree cleanup path), and
+a missing folder whose team moved to another repository,
+and responsiveness while Git is blocked, including previewing and removing another
+repository), `faifocode_team_storage_tests` (the existing worktree cleanup path and the
+combined worktree checks), and
 `faifocode_team_sidebar_window_tests` (menu, confirmation details, destructive
-button, Cancel focus, immediate removal and reopening; it also checks that selecting
+button, Cancel focus, removal and reopening; a removed repository, a deleted team and
+deleted conversations leaving the sidebar before the engine answers and returning when it
+refuses; it also checks that selecting
 a team member whose task runs in another repository's checkout adds no group for
 that repository). `faifocode_sidebar_repository_order_tests` covers how repositories
-of one name are told apart and how a missing folder is marked. The repository fixtures
+of one name are told apart, how a missing folder is marked, and that a team whose
+placement folder is gone is listed in the repository it works in;
+`faifocode_daemon_worktree_context_tests` and `faifocode_team_remote_tests` cover the same
+rule in session listings and for paired devices. The repository fixtures
 use a temporary Git remote and a fake provider. The desktop-shell wiring runs
 the full Pro suite.
 
 `faifocode_provider_deletion_tests` uses fake providers and temporary journals to
 check historical-provider cleanup, shared references, restart retry and unsupported
 provider rejection. `faifocode_desktop_daemon_client_tests` covers deletion reaching
-another attached Desktop client. The standalone Release cloud-privacy lane checks
+another attached Desktop client and that deletions arriving together rebuild the lists
+once. The standalone Release cloud-privacy lane checks
 heartbeat deletion receipts and retry; the FaifoCode deployment owns hosted service tombstone,
 workspace/generation isolation and encrypted-history redaction tests.
 

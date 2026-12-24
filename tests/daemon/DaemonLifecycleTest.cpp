@@ -216,7 +216,14 @@ class DaemonLifecycleTest final : public QObject {
         QCOMPARE(deleted.value(QStringLiteral("lifecycle_revision")).toInteger(), 1);
         QCOMPARE(deleted.value(QStringLiteral("operation_id")).toString(),
                  QStringLiteral("delete-idle"));
-        QCOMPARE(journal.eventsAfter(idle.id, idle.generation, 0).size(), 0);
+        // ADR 0093: nothing serves the history from here on; its rows go in the background.
+        const QJsonObject read = host.handleCommand(
+            request(QStringLiteral("session.events_after"), QStringLiteral("read-deleted"),
+                    {{QStringLiteral("after_cursor"), 0}}, idle.id, idle.generation),
+            QStringLiteral("desktop-test"));
+        QVERIFY(!read.value(QStringLiteral("ok")).toBool());
+        QVERIFY(read.value(QStringLiteral("events")).toArray().isEmpty());
+        QTRY_COMPARE(journal.eventsAfter(idle.id, idle.generation, 0).size(), 0);
         const auto sessions = journal.sessions();
         QCOMPARE(sessions.size(), 1);
         QCOMPARE(sessions.first().id, busy.id);
@@ -473,7 +480,7 @@ class DaemonLifecycleTest final : public QObject {
         QVERIFY(host.expireArchivedSessions(now));
         QCOMPARE(ids(), (QStringList{QStringLiteral("old"), QStringLiteral("recent"),
                                      QStringLiteral("visible")}));
-        QCOMPARE(journal.eventsAfter(QStringLiteral("older"), 1, 0).size(), 0);
+        QTRY_COMPARE(journal.eventsAfter(QStringLiteral("older"), 1, 0).size(), 0);
         QVERIFY(!journal.sessionTombstone(QStringLiteral("older"), 1).sessionId.isEmpty());
         QVERIFY(host.expireArchivedSessions(now));
         QVERIFY(!host.expireArchivedSessions(now));

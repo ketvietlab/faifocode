@@ -2,16 +2,21 @@
 #include "runtime/TeamWorktreeRemoval.h"
 
 #include "LinkedWorktreeRemoval.h"
+#include "ProcessEnvironment.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QThreadPool>
 
 #include <algorithm>
+#include <memory>
 
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
@@ -29,7 +34,7 @@ struct GitAnswer final {
 GitAnswer git(const QString& directory, const QStringList& arguments, const int timeoutMs) {
     QProcess process;
     process.setWorkingDirectory(directory);
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QLatin1String("GIT_")))
             environment.remove(key);
@@ -105,17 +110,64 @@ QList<Checkout> repositoryCheckouts(const QString& repository, QString* error) {
     return result;
 }
 
-QString worktreeRemovalRefusal(const QString& path) {
+namespace {
+
+// A team's cleanup and a repository removal run on different pools. `git worktree remove` and
+// `git worktree prune` of one repository must not overlap; those of different ones may.
+class RemovalLock final {
+  public:
+    explicit RemovalLock(const QString& repository) {
+        static QMutex guard;
+        static QHash<QString, std::shared_ptr<QMutex>> locks;
+        const auto canonical = QFileInfo(repository).canonicalFilePath();
+        {
+            const QMutexLocker locker(&guard);
+            auto& lock = locks[canonical.isEmpty() ? repository : canonical];
+            if (!lock)
+                lock = std::make_shared<QMutex>();
+            lock_ = lock;
+        }
+        lock_->lock();
+    }
+    ~RemovalLock() { lock_->unlock(); }
+    Q_DISABLE_COPY_MOVE(RemovalLock)
+
+  private:
+    std::shared_ptr<QMutex> lock_;
+};
+
+QString worktreeRemovalRefusal(const QString& path,
+                               const faifocode::git::ProcessFolders& processes) {
     const QFileInfo info(path);
     if (!info.isDir() || QDir::cleanPath(info.canonicalFilePath()) != path)
         return QStringLiteral("The worktree is missing or its path changed.");
     if (QFileInfo(QDir(path).filePath(QStringLiteral(".git"))).isDir())
         return QStringLiteral("%1 is a repository's main checkout, which is never removed.")
             .arg(path);
-    return faifocode::git::linkedWorktreeRefusal(path, faifocode::git::IgnoredFiles::Keep);
+    return faifocode::git::linkedWorktreeRefusal(path, faifocode::git::IgnoredFiles::Keep,
+                                                 processes);
+}
+
+} // namespace
+
+void checkWorktreeRemovals(QList<Checkout>& checkouts) {
+    if (std::ranges::none_of(checkouts,
+                             [](const auto& checkout) { return checkout.keepReason.isEmpty(); }))
+        return;
+    const auto processes = faifocode::git::processFolders();
+    // Each check waits on git, so a few at once finish a repository with many worktrees sooner.
+    QThreadPool checks;
+    checks.setMaxThreadCount(4);
+    for (auto& checkout : checkouts)
+        if (checkout.keepReason.isEmpty())
+            checks.start([&checkout, &processes] {
+                checkout.keepReason = worktreeRemovalRefusal(checkout.path, processes);
+            });
+    checks.waitForDone();
 }
 
 QString removeCheckedWorktree(const QString& repository, const Checkout& checkout) {
+    const RemovalLock lock(repository);
     QString error;
     const auto current = repositoryCheckouts(repository, &error);
     if (!error.isEmpty())
@@ -131,6 +183,7 @@ QString removeCheckedWorktree(const QString& repository, const Checkout& checkou
 }
 
 QString pruneWorktrees(const QString& repository) {
+    const RemovalLock lock(repository);
     const auto pruned = git(repository, {"worktree", "prune"}, 5000);
     if (!pruned.ok)
         return QStringLiteral("The worktree was removed, but git worktree prune failed: %1")
@@ -154,9 +207,13 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
                         bool reconcileMissing) {
     pool.start([receiver = QPointer<QObject>(receiver), repository, worktree, identity, merged,
                 reconcileMissing, done = std::move(done)]() mutable {
-        QString error = reconcileMissing ? faifocode::git::reconcileMissingLinkedWorktree(
-                                               repository, worktree, identity, merged)
-                                         : removeWorktree(repository, worktree, identity, merged);
+        QString error;
+        {
+            const RemovalLock lock(repository);
+            error = reconcileMissing ? faifocode::git::reconcileMissingLinkedWorktree(
+                                           repository, worktree, identity, merged)
+                                     : removeWorktree(repository, worktree, identity, merged);
+        }
         if (!receiver)
             return;
         QMetaObject::invokeMethod(

@@ -49,6 +49,10 @@ itself at the last column, so each row boundary is also tried as the end of a fi
   disk. Web and mail addresses open as usual.
 - Network paths (`//host/share`, `\\host\share`, `/net/host`) are refused without looking at them. On
   Windows, looking is enough to send the user's credentials to the host.
+  An automounter path such as `/net/host` is an ordinary folder on Windows, which has no automounter.
+- Windows drops full stops and spaces at the end of a name, so `main.cpp.` at the end of a sentence
+  finds `main.cpp`. A name that Windows would change is not a file there; the shorter name is tried
+  next. Elsewhere such a name is a file like any other.
 - Symbolic links are resolved first, so the user sees and opens the same file.
 
 ### Only a click opens, and only what the user could see

@@ -102,7 +102,7 @@ void AgentSessionManager::selectAwayFromArchived(const SessionPtr& session) {
         return;
     auto& values = conversationsByPath_[path];
     const auto replacement = std::find_if(values.rbegin(), values.rend(),
-                                          [](const SessionPtr& value) { return !value->archived; });
+                                          [](const SessionPtr& value) { return isListed(value); });
     if (replacement == values.rend()) {
         auto fresh = std::make_shared<Session>();
         fresh->path = path;

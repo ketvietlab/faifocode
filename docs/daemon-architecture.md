@@ -319,6 +319,11 @@ approvals and staged attachments. Desktop shows the reconnect notice and keeps
 the turn active until it receives a terminal outcome. Reconnect notices do not
 trigger failure push signals or appear as errors in provider handoffs.
 
+An approval question has two copies. Clients of the local socket (this machine and SSH) get the
+exact one, which is never written to disk; the journal, the relay and phones get the outgoing one,
+which says what it leaves out. See
+[the decision](decisions/2026-12-24-approval-question-copies.md).
+
 Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor
 session whose background task is still running keeps its requests, since that task may
@@ -476,6 +481,14 @@ another snapshot, the machine key rotated or its daily grant renewal is due; or
 422 from a service that predates the field), the daemon sends the full snapshot
 in the same heartbeat. Any other failure forgets the digest, so the next
 heartbeat is a full one.
+
+Gathering a heartbeat covers every stored conversation, so its cost must not
+grow with conversations times jobs: the job registry is read once and counted by
+owner (`ManagedTaskBridge::liveJobs`). Worktree revisions are computed by git on
+a thread pool. Code that starts a process on such a thread takes the
+environment from `tool_locations::processEnvironment()`, not from
+`QProcessEnvironment::systemEnvironment()`: on macOS the latter leaves a copy of
+every variable behind on a thread that has no autorelease pool.
 
 The hosted service accepts the rest of a snapshot when it refuses some sessions (owned by
 another enrollment of the Mac, or behind the stored generation) and names them in
@@ -957,6 +970,32 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
   dropped (`search_expired`).
 
+### Atlas bundles of a machine
+
+A machine window lists and copies `*.ketatlas` bundles with three requests, advertised as
+`fs.bundles/1` (`OwnerAtlasBundles`, apps/daemon/src/workspace; see the
+[decision](decisions/2026-12-22-linux-machine-atlas.md)). Like the other `fs.*` they are for
+the local socket only. They read; nothing is written, installed or started on the host, and
+`atlas.*` stays what a paired phone uses.
+
+| Request | Payload | Reply |
+| --- | --- | --- |
+| `fs.find_bundles` | `path`, a registered worktree; optional `manifest`, the absolute path of one `atlas.json` in it, to describe only that bundle | `bundles`: `path`, `title`, `description`, `screens`, `flow_count`, `flows`, `size`, `modified`; `truncated` |
+| `fs.list_bundle` | `path`, the bundle's folder | `files`: `name`, `size`, `sha256`; `empty_folders`, those without a listed file; `size`; `left_out`: `links`, `hidden`, `other` |
+| `fs.read_bundle` | `path`, `files`: `name`, `size`, `sha256` as listed | `contents`, base64, in the order asked for |
+
+- **Scope.** The folder must lie in a registered worktree (`outside_workspace`) and not be a
+  link itself (`linked`). Files are opened folder by folder without following a link, as in
+  "Opening and saving" above. Links, dotfiles, pipes and names that are not UTF-8 are left
+  out of the listing and counted.
+- **One state.** `fs.read_bundle` answers only when every file still has its listed digest
+  (`conflict` otherwise). A larger file comes through `fs.read_part`; the window compares the
+  whole of it with the listing.
+- **Limits.** 4,000 files, 64 MiB for a bundle and 16 MiB for a file, checked before anything
+  is hashed (`too_large`); 20,000 entries and 32 folders deep; 448 KiB of names in a listing
+  and 768 KiB of found bundles, so that a reply fits its frame; 64 files and 512 KiB for one
+  `fs.read_bundle`.
+
 ### Terminals of a Linux machine
 
 The daemon of a Linux host runs shells for a machine window
@@ -1378,9 +1417,12 @@ cannot list its worktrees, none is deleted. The folder is returned in
 `keep_worktrees` with that reason. If the folder comes back between the preview and
 the removal, the plan changes and needs a new confirmation.
 
-Git scans run on a dedicated worker and checkout deletion uses the existing
-worktree removal pool. After the scan,
-the host rechecks live activity and confirmed ownership before mutating metadata.
+Git scans and checkout deletion each run on their own workers, one per repository and up
+to three at a time, so a repository can be previewed and removed while another is still
+being removed. A scan checks up to four worktrees at once against one reading of the
+processes' working directories; each deletion reads them again. Deleting and pruning
+worktrees of one repository never overlap, including with a team's own cleanup.
+After the scan, the host rechecks live activity and confirmed ownership before mutating metadata.
 It uses the normal session and team deletion paths, deleting conversations before
 teams to preserve ownership if a conversation cannot be deleted. A partial
 deletion reports the completed counts and asks for a new preview. The host then
@@ -1388,6 +1430,12 @@ unregisters the checkout paths and records the removed repository durably. It
 reserves linked worktrees marked for deletion until the Git worker reports back.
 Each eligible worktree is removed without force. The reply includes actual
 `removed_worktrees`, any `keep_worktrees`, and a `warning` for a prune failure.
+
+Desktop hides what the user confirmed for removal before the daemon answers: the
+repository's group, a deleted team with the conversations deleted after it, and each
+deleted conversation. Nothing of this is saved, and it is not done while the daemon is
+disconnected. A refusal shows the rows again in their place with the reason; the
+notices below and the session catalog stay the authority.
 
 `workspace.list` returns `removed_repositories` alongside the registered workspaces.
 `workspace.repository.changed {path, removed}` informs connected Desktop windows
@@ -1398,10 +1446,9 @@ the repository also restores it, including through the CLI or a paired client.
 A remembered workspace on startup leaves the removal in place.
 
 An idle `session.delete` transaction removes the session and its per-generation
-state, one bounded batch of bulky history and writes a generation tombstone and
-durable deletion work. Remaining history gets a `session_history_purge` marker
-in the same transaction; `SessionHost` drains it one bounded pass per event-loop
-turn, and the tombstone outlives the marker
+state and writes a generation tombstone and durable deletion work. Bulky history
+gets a `session_history_purge` marker in the same transaction; `SessionHost`
+drains it later in short passes, and the tombstone outlives the marker
 ([ADR 0093](decisions/0093-bounded-session-history-purge.md)). Live background tasks must first
 stop. Attached Desktop clients receive `session.deleted`; `session.list` also
 returns `deleted_sessions` so reconnecting clients remove stale persisted entries.
