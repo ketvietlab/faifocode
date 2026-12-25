@@ -274,6 +274,17 @@ class ClaudePairTest final : public QObject {
         QCOMPARE(readiness.value(QStringLiteral("state")).toString(), QStringLiteral("signed_out"));
         QCOMPARE(readiness.value(QStringLiteral("login_command")).toString(),
                  command(runtime, "login_command"));
+#ifdef FAIFOCODE_PAIR_CARD
+        // Ready: nothing holds it back, and the sign-in the card offers is the daemon's.
+        const QJsonObject entry = entryOf({found}, {});
+        QVERIFY(faifocode::install_guide::card(entry, {}).isEmpty());
+        QCOMPARE(faifocode::install_guide::ready(entry).value(QStringLiteral("phase")).toString(),
+                 QStringLiteral("ready"));
+        QCOMPARE(faifocode::install_guide::unconfirmed(entry, {})
+                     .value(QStringLiteral("command"))
+                     .toString(),
+                 command(runtime, "login_command"));
+#endif
     }
 
     void damagedInstalls_data() {

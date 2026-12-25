@@ -27,7 +27,9 @@ Rectangle {
     readonly property bool remote: install.remote === true
     readonly property var runtime: agentHost.providerRuntime || {}
     readonly property string command: install.command || ""
-    readonly property bool typable: ["install", "outdated", "notfound", "detected", "damaged"].indexOf(phase) >= 0
+    readonly property bool typable: ["install", "outdated", "notfound", "detected", "damaged", "unstartable"].indexOf(phase) >= 0
+    // A CLI that only failed to start this time: Check again comes before installing over it.
+    readonly property bool checkFirst: phase === "unstartable" && !install.reinstall
                                     && !remote && command !== ""
     readonly property int badgeTone: install.tone === "success" ? FaifoTheme.BadgeTone.Success
         : install.tone === "accent" ? FaifoTheme.BadgeTone.Accent
@@ -266,7 +268,7 @@ Rectangle {
         // Whose software this is and their terms, before any command.
         Flow {
             objectName: "agentInstallTerms"
-            visible: ["install", "outdated", "newer", "node", "notfound", "damaged"].indexOf(card.phase) >= 0
+            visible: ["install", "outdated", "newer", "node", "notfound", "damaged", "unstartable"].indexOf(card.phase) >= 0
             width: parent.width
             spacing: card.px(4)
             Text {
@@ -295,7 +297,7 @@ Rectangle {
 
         Kit.FaifoCodeBlock {
             objectName: "agentInstallCommand"
-            visible: ["install", "outdated", "newer", "notfound", "detected", "damaged"].indexOf(card.phase) >= 0
+            visible: ["install", "outdated", "newer", "notfound", "detected", "damaged", "unstartable"].indexOf(card.phase) >= 0
                      && card.command !== ""
             width: parent.width
             code: card.command
@@ -418,7 +420,8 @@ Rectangle {
                 objectName: "agentInstallType"
                 text: qsTr("Type in Terminal")
                 iconName: "terminal"
-                variant: FaifoTheme.ButtonVariant.Primary
+                variant: card.checkFirst ? FaifoTheme.ButtonVariant.Secondary
+                                         : FaifoTheme.ButtonVariant.Primary
                 Accessible.description: qsTr("Opens a terminal with the command typed; press Return to run it. FaifoCode never presses Return.")
                 onClicked: card.type(card.command)
             }
@@ -473,9 +476,11 @@ Rectangle {
             }
             Kit.FaifoButton {
                 objectName: "agentInstallCheck"
-                visible: ["waiting", "notfound", "node", "outdated"].indexOf(card.phase) >= 0 || card.remote
+                visible: ["waiting", "notfound", "node", "outdated", "unstartable"].indexOf(card.phase) >= 0
+                         || card.remote
                 text: qsTr("Check again")
-                variant: FaifoTheme.ButtonVariant.Ghost
+                variant: card.checkFirst ? FaifoTheme.ButtonVariant.Primary
+                                         : FaifoTheme.ButtonVariant.Ghost
                 controlSize: FaifoTheme.ControlSize.Small
                 enabled: !card.checking
                 onClicked: card.check()

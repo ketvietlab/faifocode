@@ -13,6 +13,7 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
+#include "FaifoButton.h"
 
 #include <QAbstractButton>
 #include <QDir>
@@ -121,6 +122,8 @@ class AgentInstallTest final : public QObject {
     void unknownSignInStillMovesOn_data();
     void unknownSignInStillMovesOn();
     void checkAgainSaysWhatItFound();
+    void aCliThatCannotStartSaysWhy_data();
+    void aCliThatCannotStartSaysWhy();
     void closingWithNoAgentCloses();
     void settingsOfARemoteMachineTypeNothing();
     void settingsCardsFitANarrowPage();
@@ -297,6 +300,45 @@ void AgentInstallTest::checkAgainSaysWhatItFound() {
     QCOMPARE(note(agent("codex", "outdated", "outdated", {{"update_command", codexInstall}}),
                   "outdated"),
              QStringLiteral("Still too old."));
+    // Node.js was what was missing; the install it unblocks has not been checked yet.
+    QCOMPARE(note(agent("codex", "missing"), "node"), QString());
+    QCOMPARE(note(agent("codex", "missing"), "install"), QStringLiteral("Still not found."));
+}
+
+void AgentInstallTest::aCliThatCannotStartSaysWhy_data() {
+    QTest::addColumn<QString>("failure");
+    QTest::addColumn<bool>("reinstall");
+    QTest::newRow("broken file") << "broken_file" << true;
+    QTest::newRow("launch error") << "launch" << false;
+    QTest::newRow("older FaifoEngine") << QString() << false;
+}
+
+void AgentInstallTest::aCliThatCannotStartSaysWhy() {
+    QFETCH(const QString, failure);
+    QFETCH(const bool, reinstall);
+    const QString reason = QStringLiteral("Codex could not be started: the reason.");
+    QJsonObject entry = agent("codex", "missing");
+    entry.insert("executable", "/usr/local/bin/codex");
+    entry.insert("message", reason);
+    if (!failure.isEmpty())
+        entry.insert("start_failure", failure);
+    const QVariantMap card =
+        ProviderRuntimeStatus::stateFrom({entry}).value("installs").toMap().value("codex").toMap();
+    QCOMPARE(card.value("phase").toString(), QStringLiteral("unstartable"));
+    QCOMPARE(card.value("body").toString(), reason);
+    QCOMPARE(card.value("reinstall").toBool(), reinstall);
+
+    AgentInstallPanel panel(card);
+    const auto variant = [&panel](const char* name) {
+        const auto* button = panel.findChild<faifo::Button*>(QLatin1String(name));
+        return button == nullptr ? std::optional<faifo::ButtonVariant>() : button->variant();
+    };
+    QCOMPARE(variant("agentInstallType"),
+             reinstall ? faifo::ButtonVariant::Primary : faifo::ButtonVariant::Secondary);
+    QCOMPARE(variant("agentInstallCheck"),
+             reinstall ? faifo::ButtonVariant::Ghost : faifo::ButtonVariant::Primary);
+    panel.ensurePolished();
+    QVERIFY(panel.minimumSizeHint().width() <= 420);
 }
 
 void AgentInstallTest::closingWithNoAgentCloses() {

@@ -113,6 +113,8 @@ struct Runtime final {
     bool foreign{false};
     // Its file is there, but the version check could not start it; `message` says why.
     bool unstartable{false};
+    // Unstartable because the file is known to be broken: only installing it again helps.
+    bool brokenFile{false};
     [[nodiscard]] bool blocksLaunch() const noexcept {
         return foreign || unstartable || status == SupportStatus::Outdated;
     }

@@ -12,7 +12,6 @@
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 
-#include <QFontDatabase>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -89,9 +88,10 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     label(text("body"), "agentInstallBody");
 
     // Whose software this is and their terms, before any command.
-    static const QStringList withTerms{QStringLiteral("install"),  QStringLiteral("outdated"),
-                                       QStringLiteral("newer"),    QStringLiteral("node"),
-                                       QStringLiteral("notfound"), QStringLiteral("damaged")};
+    static const QStringList withTerms{QStringLiteral("install"),    QStringLiteral("outdated"),
+                                       QStringLiteral("newer"),      QStringLiteral("node"),
+                                       QStringLiteral("notfound"),   QStringLiteral("damaged"),
+                                       QStringLiteral("unstartable")};
     if (withTerms.contains(phase)) {
         auto* row = flow(4);
         auto* from = new QLabel(tr("From %1 · terms:").arg(text("vendor")), this);
@@ -112,9 +112,10 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         }
     }
 
-    static const QStringList withCommand{QStringLiteral("install"),  QStringLiteral("outdated"),
-                                         QStringLiteral("newer"),    QStringLiteral("notfound"),
-                                         QStringLiteral("detected"), QStringLiteral("damaged")};
+    static const QStringList withCommand{QStringLiteral("install"),    QStringLiteral("outdated"),
+                                         QStringLiteral("newer"),      QStringLiteral("notfound"),
+                                         QStringLiteral("detected"),   QStringLiteral("damaged"),
+                                         QStringLiteral("unstartable")};
     if (withCommand.contains(phase) && !command.isEmpty())
         layout->addWidget(commandBlock(command, this, {}));
     if (remote && !command.isEmpty())
@@ -135,7 +136,7 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         line->setObjectName(QStringLiteral("agentInstallTyped"));
         line->setTextFormat(Qt::PlainText);
         line->setWordWrap(true);
-        line->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        line->setFont(commandFont(font()));
         typed->layout()->addWidget(line);
 
         auto* pressBox = box("agentInstallPressBox");
@@ -170,12 +171,16 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     const auto type = [this, provider](const QString& typed) {
         emit typeRequested(provider, typed);
     };
-    static const QStringList typable{QStringLiteral("install"), QStringLiteral("outdated"),
+    static const QStringList typable{QStringLiteral("install"),  QStringLiteral("outdated"),
                                      QStringLiteral("notfound"), QStringLiteral("detected"),
-                                     QStringLiteral("damaged")};
+                                     QStringLiteral("damaged"),  QStringLiteral("unstartable")};
+    // A CLI that only failed to start this time: Check again comes before installing over it.
+    const bool checkFirst =
+        phase == QStringLiteral("unstartable") && !card.value(QStringLiteral("reinstall")).toBool();
     if (typable.contains(phase) && !remote && !command.isEmpty()) {
         auto* primary =
-            button(tr("Type in Terminal"), "agentInstallType", faifo::ButtonVariant::Primary);
+            button(tr("Type in Terminal"), "agentInstallType",
+                   checkFirst ? faifo::ButtonVariant::Secondary : faifo::ButtonVariant::Primary);
         primary->setIcon(faifo::Icons::icon(u"terminal"));
         primary->setAccessibleDescription(
             tr("Opens a terminal with the command typed; press Return to run it. FaifoCode "
@@ -222,9 +227,11 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         actions->addWidget(again);
     }
     static const QStringList checkable{QStringLiteral("waiting"), QStringLiteral("notfound"),
-                                       QStringLiteral("node"), QStringLiteral("outdated")};
+                                       QStringLiteral("node"), QStringLiteral("outdated"),
+                                       QStringLiteral("unstartable")};
     if (checkable.contains(phase) || remote) {
-        check_ = button(tr("Check again"), "agentInstallCheck", faifo::ButtonVariant::Ghost);
+        check_ = button(tr("Check again"), "agentInstallCheck",
+                        checkFirst ? faifo::ButtonVariant::Primary : faifo::ButtonVariant::Ghost);
         connect(check_, &QAbstractButton::clicked, this,
                 [this, provider] { emit checkRequested(provider); });
         actions->addWidget(check_);
