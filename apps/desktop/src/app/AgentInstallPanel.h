@@ -3,7 +3,8 @@
 #include <QFrame>
 #include <QVariantMap>
 
-class QVBoxLayout;
+class QAbstractButton;
+class QLabel;
 
 namespace faifocode {
 
@@ -33,8 +34,8 @@ class AgentInstallPanel final : public QFrame {
     void applyColors();
 
     QVariantMap card_;
-    class QAbstractButton* check_{nullptr};
-    class QLabel* note_{nullptr};
+    QAbstractButton* check_{nullptr};
+    QLabel* note_{nullptr};
 };
 
 } // namespace faifocode
