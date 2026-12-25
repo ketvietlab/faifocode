@@ -1308,7 +1308,11 @@ parts, many at once, a full buffer, a busy event loop, a commit sent just before
 resumes and a connection that closes. After each refusal a new commit succeeds.
 The same test holds requests back on their way, as a connection that stands still does: a
 commit, a stage, a Discard and a new worktree that the window gave up on change nothing when
-they arrive, and those held for five seconds run. `faifocode_sent_clock_tests` covers the
+they arrive, and those held for five seconds run. Except on Windows, a new worktree whose
+time was mostly spent on its way stops looking for its base checkout when the rest is over.
+`faifocode_owner_workspace_git_queue_tests` moves the clock that counts sleep ahead while
+commands wait: those the machine slept through never start, before or after their checkout is
+found, and a short sleep leaves less time. `faifocode_sent_clock_tests` covers the
 estimate of the daemon's clock with given times (slow answers, drift, a clock that stood
 still), what the daemon makes of `sent_clock_ms`, and `clock_ms` at the frame limit.
 `faifocode_daemon_client_reconnect_tests` covers daemons with and without

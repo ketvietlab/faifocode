@@ -21,6 +21,7 @@
 #include <QLocalSocket>
 #include <QPointer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -30,6 +31,12 @@
 
 #include <memory>
 #include <utility>
+
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using faifocode::remote::DaemonClient;
 using namespace faifocode::daemon;
@@ -477,6 +484,50 @@ class UnreadGitCommandsTest final : public QObject {
         QCOMPARE(window.error(id), error);
         QCOMPARE(machine.lastMessage(), QByteArray(error.isEmpty() ? "Counted" : "Add notes"));
     }
+
+#ifndef Q_OS_WIN
+    // The checkout of the base branch is looked for within the same time.
+    void timeOnItsWayIsGoneForTheLookupToo() {
+        Machine& machine = *machine_;
+        const QString branch = QString::fromUtf8(machine.read({"symbolic-ref", "HEAD"}));
+        const QByteArray before = machine.state();
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        QVERIFY(window.answered(window.send("daemon.clock", {})));
+
+        // Reading a pipe waits until its writer closes it, like a disk that does not answer.
+        const QString entry = machine.root + "/.git/worktrees/a-stalled";
+        const QByteArray pipe = QFile::encodeName(entry + "/gitdir");
+        QVERIFY(QDir().mkpath(entry));
+        QCOMPARE(::mkfifo(pipe.constData(), 0600), 0);
+        const auto answerDisk = [&] {
+            const int writer = ::open(pipe.constData(), O_WRONLY | O_NONBLOCK);
+            QDir(entry).removeRecursively();
+            if (writer >= 0)
+                ::close(writer);
+            return writer >= 0;
+        };
+        auto disk = qScopeGuard(answerDisk);
+
+        // Of its 60 seconds, 34 are kept for Git and the answer, and 24 were spent on its way.
+        QJsonObject worktree = within({{"path", machine.root},
+                                       {"branch", "late"},
+                                       { "base",
+                                         branch }},
+                                      60'000);
+        worktree.insert("sent_clock_ms", window.clock - 24'000);
+        QElapsedTimer waited;
+        waited.start();
+        const QString id = window.send("git.worktree.add", worktree);
+        QVERIFY(window.answered(id));
+        QCOMPARE(window.error(id), QString("git_expired"));
+        QVERIFY2(waited.elapsed() < 6'000, qPrintable(QString::number(waited.elapsed())));
+        disk.dismiss();
+        QVERIFY(answerDisk()); // It was being read.
+        QTest::qWait(1'500);
+        QCOMPARE(machine.state(), before);
+    }
+#endif
 
     void aCommitHeldForAMomentRuns() {
         Machine& machine = *machine_;

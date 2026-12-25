@@ -261,7 +261,16 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   arrived for half a second or the connection has had room for five seconds. The same
   holds after a check that came late. Such a command can be refused early but does not
   run late, unless what the sender held back needs more than those five seconds to
-  arrive; from then on that is time on its way (see Not covered).
+  arrive; from then on that is time on its way.
+- **Time on its way.** With `git.sent_clock/1`, a command says when it left the window by
+  the daemon's own clock, which the window knows from `clock_ms` in the daemon's answers
+  (`docs/decisions/2026-12-25-git-sent-clock.md`). The client's time then runs from there.
+  When the connection stands still and moves again after the window gave up, the command
+  is answered `git_expired` and does not run. The window's estimate of that clock is
+  never ahead, so a command can be refused early but does not run late.
+- **Time asleep.** A command that waits, for its turn or for its checkout to be found,
+  also loses the time the machine sleeps. If its time to wait has passed when the
+  machine wakes, it does not start.
 - **Time to run.** A running command is stopped a second before the client stops
   listening, or after its own 15 seconds if that is sooner, and the answer is
   `git_timeout`. The daemon looks up the checkout and its filters before each
@@ -285,11 +294,12 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
 - **No answer in time.** A command can finish while its answer waits on a slow
   connection. The window then says that the command may have run, or may still run.
   Source Control reads the status again, and a commit message stays in its field.
-- **Not covered.** The daemon cannot see how long a command was on its way. When the
-  connection itself stands still, for example while a network is down or a computer
-  sleeps, a command that arrives after the window gave up on it can still run. Time
-  that the machine spends asleep is not counted either. While the daemon reads
-  requests as they come, a command counts from when the daemon notices it.
+- **Not covered.** If the app or the daemon is older than `git.sent_clock/1`, the daemon
+  cannot see how long a command was on its way: one that arrives after the window gave
+  up on it can still run. The same can happen when a virtual machine is paused and its
+  clock with it. A command that has started goes on after the machine wakes, also a new
+  worktree that then waits for another change in its repository. Saving, creating,
+  renaming and deleting files (`fs.*`) do not count time on their way yet.
 
 - **Large answers.** Several diffs can be ready before a window on a slow link has read
   the first. The daemon keeps a finished answer back until the window has read enough,

@@ -51,6 +51,13 @@ nothing.
 - **A new connection** starts without an estimate. The answer to `daemon.hello` gives the first one, before
   any command is sent.
 
+### Sleep while a command waits
+
+A command can wait up to 15 seconds in the daemon for its turn or for its checkout to be found. The timers
+for that stand still on Linux while the machine sleeps, so the queue also keeps both deadlines on the clock
+below. It checks them before it looks for the checkout, once the checkout is found, and before the command
+starts, and it takes the time asleep off what is left for the answer.
+
 ### The clocks
 
 Both sides need a clock that nobody sets and that also counts sleep. Otherwise a machine that slept would
@@ -80,6 +87,8 @@ take an old command for a new one.
 - If either side is older, Git works as before, and a late command can still run.
 - When a virtual machine is paused and its clock with it, a command on its way at that moment can still run
   late. The daemon cannot notice; the window corrects its estimate with the next answer.
+- A command that has started is not stopped for time the machine then sleeps. Halfway through, stopping it
+  could leave Git's index lock behind.
 - When the only answer so far took very long to arrive, a command can be refused although the window still
   listens. The refusal brings a better estimate, so trying again works.
 - `fs.*` requests have the same weakness and do not use this yet. The clock and the estimate are not
