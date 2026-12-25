@@ -95,6 +95,14 @@ class LinuxDesktopPackagesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete installed runtime"):
                 packages.validate_prefix(Path(directory))
 
+    def test_a_runtime_holding_claude_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            packages.check_no_claude(prefix)
+            (prefix / "lib/faifocode/claude-sidecar/node_modules").mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "does not ship"):
+                packages.check_no_claude(prefix)
+
     def test_a_missing_desktop_session_plugin_is_named(self):
         self.assertIn("platforms/libqwayland.so", packages.SESSION_PLUGINS)
         for absent in packages.SESSION_PLUGINS:

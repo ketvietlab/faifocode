@@ -1,5 +1,6 @@
 """Update preflight with synthetic bundles; no signatures, uploads or Apple services."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -36,6 +37,7 @@ class UpdateArchiveCliTest(unittest.TestCase):
         (self.root / "repo/packaging/component_sbom.py").write_text(
             'import os, sys\nassert sys.argv[1:3] == ["check", "--stage"]\n'
             'sys.exit(1 if os.environ.get("UPDATE_SBOM_FAIL") else 0)\n')
+        shutil.copy(SOURCE.parents[1] / "CheckNoClaude.cmake", self.root / "repo/packaging")
         (self.app / "Contents/MacOS").mkdir()
         (self.app / "Contents/MacOS/faifocode").write_text("synthetic Mach-O")
         self.stub("PlistBuddy", '''import os,sys
@@ -112,6 +114,12 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assert_rejected_before_archive(result)
         self.assertIn("Developer ID", result.stderr)
+
+    def test_release_refuses_an_app_holding_claude(self):
+        (self.app / "Contents/MacOS/claude").touch()
+        result = self.run_update()
+        self.assert_rejected_before_archive(result)
+        self.assertIn("does not ship", result.stderr)
 
     def test_release_requires_component_sbom(self):
         self.env["UPDATE_SBOM_FAIL"] = "1"
