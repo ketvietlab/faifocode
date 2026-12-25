@@ -21,8 +21,8 @@ GrokAdapter::GrokAdapter(const QString& executable, QObject* parent)
           [](const QString& path) {
               const auto invocation =
                   grok_cli::processInvocation(path, grok_cli::versionArguments());
-              return compat::ProviderVersionProbe::Invocation{invocation.program,
-                                                              invocation.arguments};
+              return compat::ProviderVersionProbe::Invocation{
+                  invocation.program, invocation.arguments, {}, nullptr, invocation.error};
           },
           this)),
       probe_(new GrokProbe(this)) {
