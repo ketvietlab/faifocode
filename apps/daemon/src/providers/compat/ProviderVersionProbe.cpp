@@ -86,10 +86,12 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
-    process_->setProcessEnvironment(environment);
     const Invocation invocation = invocation_
                                       ? invocation_(executable)
                                       : Invocation{executable, {QStringLiteral("--version")}, {}};
+    if (invocation.prepare != nullptr)
+        invocation.prepare(environment);
+    process_->setProcessEnvironment(environment);
     process_->setProgram(invocation.program);
     process_->setArguments(invocation.arguments);
 #if defined(Q_OS_WIN)

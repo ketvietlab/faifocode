@@ -4,7 +4,6 @@
 #include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
 #if defined(Q_OS_WIN)
-#include "ToolLocations.h"
 #endif
 
 #include <QDateTime>
@@ -207,12 +206,11 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
             json.insert(QLatin1String(key), command);
     };
     if (runtime.provider == QLatin1String(codex)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
 #if defined(Q_OS_WIN)
-        insert("install_command", QStringLiteral("npm.cmd install -g @openai/codex"));
         insert("login_command",
                windowsCli(QStringLiteral("codex"), runtime.executable) + QStringLiteral(" login"));
 #else
-        insert("install_command", QStringLiteral("npm install -g @openai/codex"));
         insert("login_command", QStringLiteral("codex login"));
 #endif
         insert("update_command", runtime.updateCommand);
@@ -236,11 +234,12 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         if (!ClaudeCredentials::keychainStoresKeys())
             json.insert(QStringLiteral("api_key_storage"), false);
     } else if (runtime.provider == QLatin1String(copilot)) {
-        // WinGet installs a program the guide's own `copilot login` runs; only an npm install
-        // needs another name on Windows.
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
+        insert("update_command", runtime.updateCommand);
+        // Elsewhere the guide's own `copilot login` is right.
 #if defined(Q_OS_WIN)
-        if (tool_locations::isScriptWrapper(runtime.executable))
-            insert("login_command", QStringLiteral("copilot.cmd login"));
+        insert("login_command", windowsCli(QStringLiteral("copilot"), runtime.executable) +
+                                    QStringLiteral(" login"));
 #endif
     }
     return json;

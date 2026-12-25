@@ -63,10 +63,15 @@ Basic.Popup {
         return model.provider === "copilot" && !model.hidden
             && model.permissions && model.permissions.length > 0
     })
-    readonly property string copilotInstallCommand: Qt.platform.os === "windows"
-        ? "winget install GitHub.Copilot"
-        : Qt.platform.os === "osx" ? "brew install --cask copilot-cli"
-        : "npm install -g @github/copilot"
+    // The command comes from FaifoEngine, which knows the tested version; empty until it
+    // reports a missing CLI.
+    readonly property string copilotInstallCommand: {
+        const setup = ((agentHost.providerRuntime || {}).setups || {}).copilot
+        return setup && setup.id === "cli-missing" ? setup.steps[0].command || "" : ""
+    }
+    readonly property string copilotInstallHint: copilotInstallCommand
+        ? "Install GitHub Copilot CLI: " + copilotInstallCommand
+        : "Set up GitHub Copilot CLI in Settings → Providers."
     readonly property bool hasAntigravityModels: models.some(function(model) {
         return model.provider === "antigravity" && !model.hidden
             && model.permissions && model.permissions.length > 0
@@ -297,7 +302,7 @@ Basic.Popup {
             hasCopilotModels: picker.hasCopilotModels
             hasAntigravityModels: picker.hasAntigravityModels
             cursorInstallCommand: picker.cursorInstallCommand
-            copilotInstallCommand: picker.copilotInstallCommand
+            copilotInstallHint: picker.copilotInstallHint
             antigravityInstallCommand: picker.antigravityInstallCommand
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
@@ -343,7 +348,7 @@ Basic.Popup {
                   : picker.selectedProviderTab === "copilot"
                     ? (picker.hasCopilotModels
                        ? "GitHub Copilot lists models from its installed CLI through ACP."
-                       : "Install GitHub Copilot CLI: " + picker.copilotInstallCommand)
+                       : picker.copilotInstallHint)
                   : picker.selectedProviderTab === "antigravity"
                     ? (picker.hasAntigravityModels
                        ? "Google Antigravity lists models from its installed CLI (`agy models`)."
