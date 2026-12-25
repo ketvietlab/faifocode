@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -85,7 +85,9 @@ async function standIn(t) {
 }
 
 async function workspace(t) {
-  const root = await mkdtemp(path.join(tmpdir(), 'kp-real-pair-'));
+  // The real path: Windows may hand out an 8.3 name, which Claude Code expands when it stores a
+  // session and the SDK's fork does not.
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'kp-real-pair-')));
   const home = path.join(root, 'home');
   const cwd = path.join(root, 'work');
   await mkdir(home);
