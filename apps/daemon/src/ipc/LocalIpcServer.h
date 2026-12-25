@@ -21,6 +21,9 @@ class ClaudeCredentials;
 class SessionHost;
 class CloudControlClient;
 class OwnerWorkspaceWatch;
+namespace downloads {
+class ToolManager;
+} // namespace downloads
 namespace terminal {
 class TerminalHost;
 }
@@ -43,6 +46,8 @@ class LocalIpcServer final : public QObject {
     // The machine's terminals (pty.*, advertised as pty/1 and pty.close_checked/1); unset, this
     // daemon has none.
     void setTerminals(terminal::TerminalHost* terminals);
+    // The downloaded agent tools (tools.*, advertised as agent_tools/1).
+    void setAgentTools(downloads::ToolManager* tools);
     // Answers daemon.hello's host_key_fingerprint (ADR 0119 "Machine identity"); unset, the hello
     // carries none and an SSH client cannot name the machine.
     void setHostKeyFingerprint(std::function<QString()> fingerprint) {
@@ -78,6 +83,8 @@ class LocalIpcServer final : public QObject {
         QString clientId;
         bool authenticated{false};
         bool activityGroups{false};
+        // Asked tools.status to send tools.changed.
+        bool toolNotices{false};
         // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
         QString agentToken;
@@ -106,12 +113,15 @@ class LocalIpcServer final : public QObject {
     bool handleUpdate(QLocalSocket* socket, const QJsonObject& request, const QString& type);
     // Empty while nothing would be lost by stopping the daemon.
     [[nodiscard]] QJsonObject busyReason() const;
+    // tools.*; false for any other message.
+    bool handleTools(QLocalSocket* socket, const QJsonObject& request, const QString& type);
     [[nodiscard]] bool tokenMatches(const QByteArray& candidate) const;
 
     ClaudeCredentials* credentials_{nullptr};
     SessionHost* host_{nullptr};
     CloudControlClient* cloud_{nullptr};
     terminal::TerminalHost* terminals_{nullptr};
+    downloads::ToolManager* tools_{nullptr};
     std::function<QString()> hostKeyFingerprint_;
     QLocalServer* server_{nullptr};
     std::unique_ptr<QLockFile> lock_;

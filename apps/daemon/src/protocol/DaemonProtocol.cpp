@@ -125,6 +125,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("fs/1"), QStringLiteral("git/1"),
             // Files past one frame: fs.read_part and fs.write_begin/_part/_commit/_abort.
             QStringLiteral("fs.parts/1"),
+            // tools.status/install/rollback/remove and the tools.changed notice.
+            QStringLiteral("agent_tools/1"),
             // fs.watch and fs.unwatch, with the fs.changed and fs.watch.state notices.
             QStringLiteral("fs.watch/1"),
             // fs.find_bundles, fs.list_bundle and fs.read_bundle for that window's Atlas.

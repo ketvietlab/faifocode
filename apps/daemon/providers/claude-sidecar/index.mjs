@@ -10,14 +10,23 @@ import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
 import { reviewDecision, reviewOptions, reviewProfile } from "./review-guard.mjs";
 import { backgroundDecision, backgroundOptions, teamDisallowedTools } from "./background-policy.mjs";
+import { createRequire } from "node:module";
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { stdin as input, stdout, stderr } from "node:process";
+import { pathToFileURL } from "node:url";
 
 function emit(value) {
   stdout.write(`${JSON.stringify(redact(value))}\n`);
 }
+
+// A downloaded SDK and Claude Code pair, named by FaifoEngine. A bare import looks up from this
+// folder and would not find a package outside it, so the SDK is resolved from the pair's folder.
+const pairDirectory = process.env.FAIFOCODE_CLAUDE_PAIR;
+const pairExecutable = pairDirectory
+  ? { pathToClaudeCodeExecutable: process.env.FAIFOCODE_CLAUDE_EXECUTABLE }
+  : {};
 
 const teamDefaultSkills = [
   "faifocodedev", "ketvietdev", "faifocode-browser",
@@ -167,6 +176,7 @@ async function listSupportedModels() {
   const q = queryFn({
     prompt: emptyPrompt(),
     options: {
+      ...pairExecutable,
       permissionMode: "plan",
       persistSession: false,
       includePartialMessages: false,
@@ -282,7 +292,13 @@ let deleteFn = null;
 let sdkError = "";
 
 try {
-  const sdk = await import("@anthropic-ai/claude-agent-sdk");
+  const sdk = pairDirectory
+    ? await import(
+        pathToFileURL(
+          createRequire(path.join(pairDirectory, "pair.js")).resolve("@anthropic-ai/claude-agent-sdk"),
+        ).href,
+      )
+    : await import("@anthropic-ai/claude-agent-sdk");
   queryFn = sdk.query;
   forkFn = typeof sdk.forkSession === "function" ? sdk.forkSession : null;
   deleteFn = typeof sdk.deleteSession === "function" ? sdk.deleteSession : null;
@@ -702,6 +718,7 @@ async function startRun(messageId, params, prompt, images) {
       prompt: run.input,
       options: {
         ...authentication,
+        ...pairExecutable,
         // Keep credentials and review caches while enforcing native background
         // blocking for every query, including full-access and resumed sessions.
         ...background,

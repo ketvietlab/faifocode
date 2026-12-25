@@ -5,11 +5,34 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
 #include <QTemporaryFile>
 #include <QTextStream>
 #include <QTimer>
 #include <functional>
+
+namespace {
+
+// What `tools install` agrees to (docs/decisions/2026-12-25-agent-tool-downloads.md).
+void printToolConsent(const QJsonObject& status, const QString& agent) {
+    for (const auto& value : status.value("tools").toArray()) {
+        const QJsonObject tool = value.toObject();
+        if (tool.value("agent").toString() != agent || !tool.value("enabled").toBool())
+            continue;
+        QTextStream(stderr)
+            << "Downloading " << agent << ' ' << tool.value("listed_version").toString() << " from "
+            << tool.value("vendor").toString() << " (" << tool.value("host").toString() << ", "
+            << QLocale::c().formattedDataSize(tool.value("total_bytes").toInteger()) << ").\n"
+            << "Terms of use: " << tool.value("terms_url").toString() << '\n'
+            << "From now on, when a new FaifoCode version changes the tested version, this "
+               "machine downloads it without asking again.\n";
+    }
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
@@ -25,19 +48,21 @@ int main(int argc, char** argv) {
         {{"socket", "Local socket path.", "path"},
          {"token-file", "Owner-only local token file.", "path"},
          {"timeout", "Deadline in seconds.", "seconds", "30"},
+         {"previous", "Remove only the previous version (tools remove)."},
          {"qr", "Display an iPhone pairing QR in the terminal (pairing create only)."},
          {"runner", "Runner to pair this desktop with (runner pair create).", "id"}});
     parser.addPositionalArgument(
         "command",
         "status | login | logout | doctor | workspace | pairing | device | runner | sessions | "
-        "daemon | call | probe (see `faifoctl probe --help`)");
+        "daemon | tools | call | probe (see `faifoctl probe --help`)");
     parser.addPositionalArgument("arguments",
                                  "workspace add/list/remove; pairing create [--qr]; "
                                  "pairing status/revoke TICKET; "
                                  "pairing approve TICKET CLAIM_DIGEST; "
                                  "device revoke; runner pair create|status|approve|reject, "
                                  "runner list|disable|enable|remove|unpair; "
-                                 "daemon start; call OPERATION [JSON|-]",
+                                 "daemon start; tools status, tools install|rollback|remove AGENT "
+                                 "[--previous]; call OPERATION [JSON|-]",
                                  "[arguments...]");
     parser.process(app);
     auto args = parser.positionalArguments();
@@ -119,6 +144,17 @@ int main(int argc, char** argv) {
             operation = "runner." + action;
             payload.insert("runner_id", args.takeFirst());
         }
+    } else if (command == "tools" && !args.isEmpty()) {
+        const auto action = args.takeFirst();
+        if (action == "status" && args.isEmpty()) {
+            operation = "tools.status";
+        } else if ((action == "install" || action == "rollback" || action == "remove") &&
+                   args.size() == 1) {
+            operation = "tools." + action;
+            payload.insert("agent", args.takeFirst());
+            if (action == "remove" && parser.isSet("previous"))
+                payload.insert("previous_only", true);
+        }
     } else if (command == "call" && !args.isEmpty()) {
         operation = args.takeFirst();
         if (args.size() == 1) {
@@ -142,7 +178,8 @@ int main(int argc, char** argv) {
     bool validTimeout = false;
     const int seconds = parser.value("timeout").toInt(&validTimeout);
     if (operation.isEmpty() || !args.isEmpty() || !validTimeout || seconds < 1 || seconds > 3600 ||
-        (parser.isSet("runner") && operation != "runner.pairing.create")) {
+        (parser.isSet("runner") && operation != "runner.pairing.create") ||
+        (parser.isSet("previous") && operation != "tools.remove")) {
         QTextStream(stderr) << "Invalid command or deadline. Use --help.\n";
         return 2;
     }
@@ -259,6 +296,16 @@ int main(int argc, char** argv) {
                 result = ok ? 0 : 1;
                 app.quit();
             });
+    } else if (command == "tools" && operation == "tools.install") {
+        // The first install is the consent for this machine: say what is agreed to before it.
+        client.call("tools.status", {}, {}, 0, [&](const QJsonObject& value, const QString& error) {
+            if (!error.isEmpty()) {
+                finish(value, error);
+                return;
+            }
+            printToolConsent(value, payload.value("agent").toString());
+            client.call(operation, payload, {}, 0, finish);
+        });
     } else
         client.call(operation, payload, {}, 0, [&](const QJsonObject& value, const QString& error) {
             if (command != "login" || !error.isEmpty()) {

@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -104,6 +105,32 @@ QJsonObject decorateClaudeModel(QJsonObject source) {
     return source;
 }
 
+// Where the packages put the sidecar, relative to the engine.
+QStringList sidecarCandidates(const QDir& executableDirectory) {
+    return {
+        executableDirectory.filePath(QStringLiteral("claude-sidecar/index.mjs")),
+        executableDirectory.filePath(QStringLiteral("../lib/faifocode/claude-sidecar/index.mjs")),
+        executableDirectory.filePath(QStringLiteral("../Resources/claude-sidecar/index.mjs")),
+        QDir(executableDirectory.filePath(QStringLiteral("../Resources")))
+            .filePath(QStringLiteral("claude-sidecar/index.mjs")),
+    };
+}
+
+// The package beside this sidecar carries both halves of a pair, not only the SDK.
+bool hasBundledPair(const QString& sidecarEntry) {
+    if (sidecarEntry.isEmpty())
+        return false;
+    const QDir packages(QFileInfo(sidecarEntry)
+                            .absoluteDir()
+                            .filePath(QStringLiteral("node_modules/@anthropic-ai")));
+    const QStringList platforms =
+        packages.entryList({QStringLiteral("claude-agent-sdk-*")}, QDir::Dirs);
+    return std::any_of(platforms.cbegin(), platforms.cend(), [&](const QString& name) {
+        return QFileInfo(packages.filePath(name + QStringLiteral("/claude"))).isFile() ||
+               QFileInfo(packages.filePath(name + QStringLiteral("/claude.exe"))).isFile();
+    });
+}
+
 } // namespace
 
 ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
@@ -120,7 +147,7 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
     environment.insert(QStringLiteral("NODE_OPTIONS"), QString());
-    process_->setProcessEnvironment(environment);
+    environment_ = environment;
 
     connect(process_, &QProcess::started, this, &ClaudeAdapter::initialize);
     connect(process_, &QProcess::readyReadStandardOutput, this, &ClaudeAdapter::consumeStdout);
@@ -180,7 +207,7 @@ ClaudeAdapter::~ClaudeAdapter() {
     stop();
 }
 
-bool ClaudeAdapter::isAvailable() const { return !executable_.path().isEmpty(); }
+bool ClaudeAdapter::isAvailable() const { return !executable().isEmpty(); }
 
 QString ClaudeAdapter::missingSidecarMessage() {
     return QStringLiteral("Claude Agent SDK sidecar was not found.");
@@ -189,7 +216,26 @@ QString ClaudeAdapter::missingSidecarMessage() {
 QString ClaudeAdapter::missingMessage() const { return missingSidecarMessage(); }
 
 void ClaudeAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> callback) {
-    callback(compat::bundledClaude(executable_.path()));
+    callback(runtime());
+}
+
+compat::Runtime ClaudeAdapter::runtime() const {
+    if (!pair_.enabled())
+        return compat::bundledClaude(executable_.path());
+    // Ready only with Node and both packages of one pair present, never from the sidecar alone.
+    const downloads::ToolStatus status = pair_.status();
+    const QString entry = executable();
+    const bool downloaded = !status.version.isEmpty();
+    if (!downloaded && hasBundledPair(executable_.path()))
+        return compat::bundledClaude(executable_.path());
+    if (downloaded && !entry.isEmpty() &&
+        !findNode(QCoreApplication::applicationDirPath()).isEmpty())
+        return compat::downloadedClaude(entry, pair_.selectedDirectory());
+    compat::Runtime missing = compat::bundledClaude(QString());
+    missing.message = !status.message.isEmpty()
+                          ? status.message
+                          : QStringLiteral("Claude is not downloaded on this machine yet.");
+    return missing;
 }
 
 bool ClaudeAdapter::supports(const QString& capability) const {
@@ -197,8 +243,6 @@ bool ClaudeAdapter::supports(const QString& capability) const {
 }
 
 bool ClaudeAdapter::isReady() const { return ready_; }
-
-QString ClaudeAdapter::executable() const { return executable_.path(); }
 
 QJsonArray ClaudeAdapter::modelCatalog() {
     const auto model = [](const QString& id, const QString& label, const QString& effort) {
@@ -273,7 +317,20 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
         ensureStarted();
         return;
     }
-    sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
+    if (method != QStringLiteral("turn/start") || pair_.directory().isEmpty()) {
+        sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
+        return;
+    }
+    pair_.checkBeforeTurn([this, method, params, delivered = std::move(delivered),
+                           beforeDispatch = std::move(beforeDispatch),
+                           generation = startGeneration_](const QString& error) {
+        if (!error.isEmpty())
+            delivered({}, error);
+        else if (generation != startGeneration_ || !ready_)
+            delivered({}, QStringLiteral("The Claude sidecar was stopped."));
+        else
+            sendCall(method, params, delivered, beforeDispatch);
+    });
 }
 
 void ClaudeAdapter::configurationCatalog(Callback callback) {
@@ -306,6 +363,7 @@ void ClaudeAdapter::respondError(const QJsonValue& requestId, const QString& cod
 
 void ClaudeAdapter::stop() {
     stopping_ = true;
+    ++startGeneration_;
     restartTimer_->stop();
     failPending(QStringLiteral("The Claude sidecar was stopped."));
     if (process_->state() != QProcess::NotRunning) {
@@ -317,6 +375,7 @@ void ClaudeAdapter::stop() {
     }
     starting_ = false;
     setReady(false);
+    pair_.release();
 }
 
 void ClaudeAdapter::ensureStarted() {
@@ -333,12 +392,31 @@ void ClaudeAdapter::ensureStarted() {
     starting_ = true;
     stdoutBuffer_.clear();
     stderrBuffer_.clear();
+    if (!pair_.enabled()) {
+        launch();
+        return;
+    }
+    pair_.prepare(hasBundledPair(executable_.path()),
+                  [this, generation = startGeneration_](const QString& error) {
+                      if (generation != startGeneration_)
+                          return;
+                      if (!error.isEmpty()) {
+                          starting_ = false;
+                          failPending(error);
+                          return;
+                      }
+                      launch();
+                  });
+}
+
+void ClaudeAdapter::launch() {
     configureProcess();
     process_->start();
 }
 
 void ClaudeAdapter::configureProcess() {
-    const QFileInfo info(executable_.path());
+    const QFileInfo info(executable());
+    process_->setProcessEnvironment(pair_.environment(environment_));
     launchedSidecar_ = info.absoluteFilePath();
     const QString suffix = info.suffix().toLower();
     if (suffix == QStringLiteral("mjs") || suffix == QStringLiteral("js")) {
@@ -347,7 +425,7 @@ void ClaudeAdapter::configureProcess() {
         process_->setArguments({info.absoluteFilePath()});
         return;
     }
-    process_->setProgram(executable_.path());
+    process_->setProgram(executable());
     process_->setArguments({});
 }
 
@@ -358,7 +436,7 @@ QString ClaudeAdapter::runningSidecar() const {
 bool ClaudeAdapter::restartForUpdatedSidecar() {
     const QString running = runningSidecar();
     if (running.isEmpty() || !ready_ || starting_ || !pending_.isEmpty() || !queued_.isEmpty() ||
-        running == QFileInfo(executable_.path()).absoluteFilePath())
+        (running == QFileInfo(executable()).absoluteFilePath() && !pair_.stale()))
         return false;
     // A planned stop, as Codex's after its CLI updated: no crash backoff and no stopped(), which
     // sessions read as a crash. The next call starts the current copy, and reloaded() lets idle
@@ -620,6 +698,34 @@ QString ClaudeAdapter::findNode(const QString& applicationDirPath) {
     return QStandardPaths::findExecutable(QStringLiteral("node"));
 }
 
+QString ClaudeAdapter::downloadRequirement() {
+    // The sidecar package's engines.node.
+    constexpr int minimumNode = 22;
+    const QString node = findNode(QCoreApplication::applicationDirPath());
+    const QString needed =
+        QStringLiteral("Claude needs Node %1 or newer on this machine.").arg(minimumNode);
+    if (node.isEmpty())
+        return needed;
+    // Asked often while nothing changes, so one version check per Node binary.
+    static QString checked;
+    static QString result;
+    const QFileInfo info(node);
+    const QString key =
+        node + QLatin1Char('|') + QString::number(info.lastModified().toMSecsSinceEpoch());
+    if (key != checked) {
+        QProcess process;
+        process.start(node, {QStringLiteral("--version")});
+        if (!process.waitForFinished(5000) || process.exitCode() != 0)
+            return needed; // Not cached: it may answer the next time.
+        const QString version = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        const int major = version.mid(1).section(QLatin1Char('.'), 0, 0).toInt();
+        checked = key;
+        result = major >= minimumNode ? QString()
+                                      : QStringLiteral("%1 %2 is %3.").arg(needed, node, version);
+    }
+    return result;
+}
+
 QString ClaudeAdapter::findExecutable() {
     const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CLAUDE_SIDECAR");
     if (!fromEnv.isEmpty() && QFileInfo::exists(fromEnv)) {
@@ -631,16 +737,26 @@ QString ClaudeAdapter::findExecutable() {
     return bundled;
 }
 
+QString ClaudeAdapter::executable() const {
+    const QString& bundled = executable_.path();
+    if (!bundled.isEmpty() || !pair_.enabled())
+        return bundled;
+    // Without a pair in the package the sidecar's own files are enough: the pair is downloaded.
+    return findSidecarEntry();
+}
+
+QString ClaudeAdapter::findSidecarEntry() {
+    const QDir executableDirectory(QCoreApplication::applicationDirPath());
+    for (const QString& candidate : sidecarCandidates(executableDirectory)) {
+        if (QFileInfo(candidate).isFile())
+            return QFileInfo(candidate).canonicalFilePath();
+    }
+    return {};
+}
+
 QString ClaudeAdapter::findBundledExecutable() {
     const QDir executableDirectory(QCoreApplication::applicationDirPath());
-    const QStringList candidates{
-        executableDirectory.filePath(QStringLiteral("claude-sidecar/index.mjs")),
-        executableDirectory.filePath(QStringLiteral("../lib/faifocode/claude-sidecar/index.mjs")),
-        executableDirectory.filePath(QStringLiteral("../Resources/claude-sidecar/index.mjs")),
-        QDir(executableDirectory.filePath(QStringLiteral("../Resources")))
-            .filePath(QStringLiteral("claude-sidecar/index.mjs")),
-    };
-    for (const QString& candidate : candidates) {
+    for (const QString& candidate : sidecarCandidates(executableDirectory)) {
         if (sidecarLooksRunnable(candidate)) {
             return QFileInfo(candidate).canonicalFilePath();
         }

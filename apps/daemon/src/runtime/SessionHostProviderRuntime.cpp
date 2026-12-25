@@ -39,9 +39,10 @@ void SessionHost::providerRuntimeStatus(
     const auto finish = [self, pending, callback = std::move(callback)] {
         if (--pending->remaining > 0 || self.isNull())
             return;
-        const ProviderAdapter* const claudeProvider = self->provider(QStringLiteral("claude"));
+        const auto* const claudeProvider =
+            qobject_cast<const ClaudeAdapter*>(self->provider(QStringLiteral("claude")));
         const compat::Runtime claude =
-            compat::bundledClaude(claudeProvider ? claudeProvider->executable() : QString());
+            claudeProvider ? claudeProvider->runtime() : compat::bundledClaude(QString());
         QJsonObject claudeJson = claude.toJson();
         // Claude's sign-in is what its last query reported (#170); FaifoCode never reads Claude
         // Code's credentials.

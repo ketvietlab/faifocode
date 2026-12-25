@@ -649,6 +649,16 @@ target_compile_definitions(faifocode_agent_tool_download_tests PRIVATE
     "FAIFOCODE_CLAUDE_SIDECAR_PACKAGE=\"${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar/package.json\""
     "FAIFOCODE_COMPATIBILITY_MANIFEST=\"${PROJECT_SOURCE_DIR}/apps/daemon/src/providers/compat/provider-compatibility.json\"")
 add_test(NAME faifocode_agent_tool_download_tests COMMAND faifocode_agent_tool_download_tests)
+faifocode_add_daemon_test(faifocode_agent_tool_claude_tests AgentToolClaudeTest.cpp)
+# Its own folder: the test writes a claude-sidecar folder beside itself.
+set_target_properties(faifocode_agent_tool_claude_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/agent-tool-claude")
+target_sources(faifocode_agent_tool_claude_tests PRIVATE AgentToolFixtures.h)
+if(ZLIB_FOUND)
+    target_link_libraries(faifocode_agent_tool_claude_tests PRIVATE ZLIB::ZLIB)
+else()
+    target_link_libraries(faifocode_agent_tool_claude_tests PRIVATE Qt6::ZlibPrivate)
+endif()
 faifocode_add_daemon_test(faifocode_agent_updater_tests AgentUpdaterTest.cpp)
 target_include_directories(faifocode_agent_updater_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_provider_readiness_tests ProviderReadinessTest.cpp)
@@ -805,6 +815,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_TESTS}/background-tasks.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-background.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/model-catalog.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/downloaded-pair.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/browser.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-guard.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-profile.test.mjs")

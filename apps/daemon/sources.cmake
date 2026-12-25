@@ -179,6 +179,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
+    src/ipc/LocalIpcServerTools.cpp
     src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
     src/protocol/DaemonProtocol.cpp
@@ -196,6 +197,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/AntigravityCatalog.h
     src/providers/ClaudeAdapter.cpp
     src/providers/ClaudeAdapter.h
+    src/providers/ClaudePair.cpp
+    src/providers/ClaudePair.h
     src/providers/CopilotAdapter.cpp
     src/providers/CopilotAdapter.h
     src/providers/CopilotCatalog.cpp

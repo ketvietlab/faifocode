@@ -9,6 +9,10 @@
 class QLockFile;
 class QTimer;
 
+namespace faifocode::daemon::downloads {
+class ToolManager;
+} // namespace faifocode::daemon::downloads
+
 namespace faifocode::daemon::agent_updates {
 class AgentUpdater;
 }
@@ -63,6 +67,7 @@ class DaemonService final : public QObject {
     [[nodiscard]] QByteArray loadOrCreateToken();
     void compactJournal();
     void reclaimJournalSpace();
+    void followDownloadedClaude();
 
     DaemonConfiguration configuration_;
     QString error_;
@@ -75,6 +80,8 @@ class DaemonService final : public QObject {
     std::unique_ptr<CopilotAdapter> copilot_;
     std::unique_ptr<AntigravityAdapter> antigravity_;
     std::unique_ptr<SessionHost> host_;
+    // Downloaded agent tools; claude_ and ipc_ use it, so it goes after ipc_ and claude_'s stop.
+    std::unique_ptr<downloads::ToolManager> tools_;
     std::unique_ptr<CloudControlClient> cloud_;
     // Linux only; before ipc_, which sends its events.
     std::unique_ptr<terminal::TerminalHost> terminals_;

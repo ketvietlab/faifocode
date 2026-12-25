@@ -418,6 +418,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     }
     if (handleUpdate(socket, request, type))
         return;
+    if (handleTools(socket, request, type))
+        return;
     if (type == QStringLiteral("daemon.prepare_upgrade") ||
         type == QStringLiteral("daemon.stop_if_idle")) {
         const QVersionNumber current =

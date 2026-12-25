@@ -12,6 +12,7 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/downloads/ToolManager.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "providers/updates/AgentUpdater.h"
 #include "runner/entry/RemoteJobEntry.h"
@@ -134,6 +135,7 @@ DaemonService::~DaemonService() {
     }
     storeUpdate_.reset();
     ipc_.reset();
+    tools_.reset();
     terminals_.reset();
     if (host_)
         host_->setRemoteJobs(nullptr);
@@ -239,10 +241,27 @@ bool DaemonService::start() {
     const bool agentUpdates = agent_updates::enabled(QProcessEnvironment::systemEnvironment());
     const QString sidecarRoot =
         QDir(stateInfo.absolutePath()).filePath(QStringLiteral("agent-updates/claude-sidecar"));
-    if (agentUpdates)
+    downloads::ToolManager::Options toolOptions;
+    toolOptions.root = QDir(stateInfo.absolutePath()).filePath(QStringLiteral("agent-tools"));
+    toolOptions.list = downloads::builtInToolList();
+    toolOptions.developmentBuild = agent_updates::compiledIn();
+    toolOptions.enableOverride = qEnvironmentVariable("FAIFOCODE_AGENT_DOWNLOADS");
+    toolOptions.missingRequirement = [](const QString& agent) {
+        return agent == QStringLiteral("claude") ? ClaudeAdapter::downloadRequirement() : QString();
+    };
+    toolOptions.held = [this] { return host_ && host_->heldForUpdate(); };
+    tools_ = std::make_unique<downloads::ToolManager>(std::move(toolOptions));
+    // A sidecar or executable named by hand is the user's own choice and is left as it is.
+    const bool packagedClaude = configuration_.claudeExecutable.isEmpty() &&
+                                qEnvironmentVariableIsEmpty("FAIFOCODE_CLAUDE_SIDECAR");
+    const bool claudeDownloads = packagedClaude && tools_->enabled(QStringLiteral("claude"));
+    // An updated sidecar copy would bring its own Claude; downloads replace that.
+    if (agentUpdates && !claudeDownloads)
         agent_updates::setUpdatedSidecarRoot(sidecarRoot);
     claude_ = std::make_unique<ClaudeAdapter>(configuration_.claudeExecutable);
     claude_->setCredentials(claudeCredentials_.get());
+    if (claudeDownloads)
+        claude_->setDownloads(tools_.get());
     cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
     copilot_ = std::make_unique<CopilotAdapter>(configuration_.copilotExecutable);
     antigravity_ = std::make_unique<AntigravityAdapter>(configuration_.antigravityExecutable);
@@ -256,6 +275,7 @@ bool DaemonService::start() {
     ipc_ = std::make_unique<LocalIpcServer>(host_.get(), configuration_.socketName, token,
                                             cloud_.get());
     ipc_->setClaudeCredentials(claudeCredentials_.get());
+    ipc_->setAgentTools(tools_.get());
 #if defined(Q_OS_LINUX)
     terminals_ = std::make_unique<terminal::TerminalHost>(
         [journal = journal_.get()] { return journal->worktreePaths(); });
@@ -304,8 +324,7 @@ bool DaemonService::start() {
                  {},
                  [antigravity = antigravity_.get()] { return antigravity->executable(); },
                  {QStringLiteral("update")}});
-        if (configuration_.claudeExecutable.isEmpty() &&
-            qEnvironmentVariableIsEmpty("FAIFOCODE_CLAUDE_SIDECAR")) {
+        if (packagedClaude && !claudeDownloads) {
             options.bundledSidecar = &ClaudeAdapter::findBundledExecutable;
             options.sidecarRoot = sidecarRoot;
             options.sidecarUpdated = [claude = claude_.get()] { claude->rediscoverExecutable(); };
@@ -326,6 +345,9 @@ bool DaemonService::start() {
         qInfo("agent updates: on (dev build)");
     }
     host_->setRemoteJobs(&remoteJobs_->entry());
+    if (claudeDownloads)
+        followDownloadedClaude();
+    tools_->start();
     cloud_->start();
     spaceTimer_ = new QTimer(this);
     spaceTimer_->setInterval(reclaimIntervalMs);
@@ -353,6 +375,29 @@ void DaemonService::compactJournal() {
                  qPrintable(result.error));
         return;
     }
+}
+
+void DaemonService::followDownloadedClaude() {
+    // A sidecar keeps the copy it started from until it is idle.
+    const auto restartWhenIdle = [this] {
+        if (host_->mayReloadProvider(QStringLiteral("claude")))
+            claude_->restartForUpdatedSidecar();
+    };
+    connect(tools_.get(), &downloads::ToolManager::changed, this,
+            [this, restartWhenIdle, last = QString()](const QString& agent) mutable {
+                if (agent != QStringLiteral("claude"))
+                    return;
+                const QString state = tools_->status(agent).state;
+                if (state == last)
+                    return; // Progress only.
+                last = state;
+                host_->forgetProviderFailure(agent);
+                restartWhenIdle();
+            });
+    auto* timer = new QTimer(this);
+    timer->setInterval(10'000);
+    connect(timer, &QTimer::timeout, this, restartWhenIdle);
+    timer->start();
 }
 
 void DaemonService::reclaimJournalSpace() {

@@ -272,4 +272,20 @@ Runtime bundledClaude(const QString& sidecarEntry, const Policy& policy) {
     return runtime;
 }
 
+Runtime downloadedClaude(const QString& sidecarEntry, const QString& pairDirectory) {
+    Runtime runtime = bundledClaude(sidecarEntry);
+    if (runtime.status == SupportStatus::Missing)
+        return runtime;
+    const QJsonObject sdk =
+        readJson(QDir(pairDirectory)
+                     .filePath(QStringLiteral("node_modules/@anthropic-ai/claude-agent-sdk/"
+                                              "package.json")));
+    runtime.version = sdk.value(QStringLiteral("version")).toString();
+    runtime.components = {};
+    runtime.components.insert(QStringLiteral("sdk"), runtime.version);
+    runtime.components.insert(QStringLiteral("claude_code"),
+                              sdk.value(QStringLiteral("claudeCodeVersion")).toString());
+    return runtime;
+}
+
 } // namespace faifocode::daemon::compat

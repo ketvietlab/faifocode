@@ -95,6 +95,9 @@ struct Runtime final {
 [[nodiscard]] Runtime missing(const Policy& policy);
 // The Claude sidecar records its SDK version in runtime.json next to index.mjs.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry);
+// The sidecar with a downloaded pair: versions are read from `pairDirectory`, not beside the
+// sidecar.
+[[nodiscard]] Runtime downloadedClaude(const QString& sidecarEntry, const QString& pairDirectory);
 // Tests: the same against a manifest document.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry, const Policy& policy);
 

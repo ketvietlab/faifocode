@@ -1,5 +1,6 @@
 #pragma once
 
+#include "providers/ClaudePair.h"
 #include "providers/ProviderAdapter.h"
 #include "providers/ProviderExecutable.h"
 
@@ -34,6 +35,9 @@ class ClaudeAdapter final : public ProviderAdapter {
     [[nodiscard]] static QString findBundledExecutable();
     // FAIFOCODE_CLAUDE_NODE, else the Node bundled beside the application, else PATH's.
     [[nodiscard]] static QString findNode(const QString& applicationDirPath);
+    // Why a downloaded Claude could not run on this machine: the package brings no Node and
+    // the one found is missing or too old. Empty when it can.
+    [[nodiscard]] static QString downloadRequirement();
     // Looks the sidecar up again now, after an update replaced it.
     void rediscoverExecutable() { executable_.rediscoverNow(); }
     // The sidecar the running process started from (its index.mjs, or its executable); empty
@@ -45,6 +49,10 @@ class ClaudeAdapter final : public ProviderAdapter {
     bool restartForUpdatedSidecar();
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
+    // Where the SDK and Claude Code come from when downloads are on; not owned.
+    void setDownloads(downloads::ToolManager* manager) { pair_.setDownloads(manager); }
+    // What runs: the bundled or the downloaded pair, or why there is none.
+    [[nodiscard]] compat::Runtime runtime() const;
 
     void call(const QString& method, const QJsonObject& params, Callback callback,
               DispatchGuard beforeDispatch = {}) override;
@@ -91,13 +99,20 @@ class ClaudeAdapter final : public ProviderAdapter {
     // The sidecar a dev build updated (AgentUpdatePlan.h) when there is one, else the bundled.
     [[nodiscard]] static QString findExecutable();
     [[nodiscard]] static bool sidecarLooksRunnable(const QString& indexPath);
+    [[nodiscard]] static QString findSidecarEntry();
     void configureProcess();
+    void launch();
 
     ClaudeCredentials* credentials_{nullptr};
     ProviderExecutable executable_;
+    ClaudePair pair_;
+    // Raised by stop(), so a start still waiting for its copy does not go on.
+    quint64 startGeneration_{0};
     QProcess* process_{nullptr};
     // What the process was started from, as configureProcess() set it.
     QString launchedSidecar_;
+    // What every sidecar starts with; the pair's variables are added per launch.
+    QProcessEnvironment environment_;
     QByteArray stdoutBuffer_;
     QByteArray stderrBuffer_;
     QHash<quint64, Callback> pending_;
