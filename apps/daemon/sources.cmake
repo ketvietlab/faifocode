@@ -184,6 +184,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/ipc/LocalIpcServer.h
     src/ipc/RequestArrivals.cpp
     src/ipc/RequestArrivals.h
+    src/ipc/SentClock.cpp
+    src/ipc/SentClock.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp

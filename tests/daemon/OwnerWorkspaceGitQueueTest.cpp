@@ -69,7 +69,10 @@ class Rig final {
             }
             gate(name)->acquire();
             return QJsonObject{{"ok", true}, {"changed", request.value("changes")}};
-        })};
+        },
+        nullptr, [this] { return faifocode::sleepClockNow() + asleep; })};
+    // How long the machine has slept so far. Its other clocks did not notice.
+    std::chrono::milliseconds asleep{0};
     QStringList registered{"/a", "/b"};
     QHash<QString, QString> answers;
 
@@ -1271,6 +1274,55 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTRY_COMPARE(rig.answers.value("late"), QString("git_busy"));
         QTest::qWait(settleMs);
         QVERIFY(!rig.started().contains("late"));
+    }
+
+    // The window counted that time, so it has given up by now.
+    void aCommandTheMachineSleptThroughIsNotStarted() {
+        Rig rig;
+        rig.send("first", "change");
+        rig.send("late", "change", "/a", thisWindow, 18'000);
+        rig.asleep += std::chrono::seconds(20);
+        rig.finish("first");
+        QTRY_COMPARE(rig.answers.value("first"), QString("ok"));
+        // Only what waited then is refused.
+        rig.send("next", "change");
+        QTRY_COMPARE(rig.started(), (QStringList{"first", "next"}));
+        QTRY_COMPARE(rig.answers.value("late"), QString("git_busy"));
+        QCOMPARE(rig.started(), (QStringList{"first", "next"}));
+    }
+
+    void aShortSleepLeavesACommandLessTime() {
+        Rig rig;
+        rig.send("first", "change");
+        rig.send("second", "change");
+        rig.asleep += std::chrono::seconds(10);
+        rig.finish("first");
+        QTRY_COMPARE(rig.started(), (QStringList{"first", "second"}));
+        QVERIFY(rig.timeLeft("second") > 0);
+        QVERIFY(rig.timeLeft("second") <= 19'000);
+    }
+
+    void noCheckoutIsLookedUpForACommandTheMachineSleptThrough() {
+        Rig rig;
+        rig.fillSlots();
+        QTRY_COMPARE(rig.started().size(), 4);
+        rig.sendLocating("worktree", thisWindow, 18'000);
+        rig.asleep += std::chrono::seconds(20);
+        rig.finish("slot0");
+        QTRY_COMPARE(rig.answers.value("slot0"), QString("ok"));
+        QTRY_VERIFY(rig.answers.contains("worktree"));
+        QCOMPARE(rig.looked(), QStringList());
+        QVERIFY(!rig.started().contains("worktree"));
+    }
+
+    void aCheckoutFoundAfterSleepIsNotUsed() {
+        Rig rig;
+        rig.sendLocating("worktree");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        rig.asleep += std::chrono::seconds(20);
+        rig.found("worktree", {"/a", {}});
+        QTRY_COMPARE(rig.answers.value("worktree"), QString("git_expired"));
+        QCOMPARE(rig.started(), QStringList());
     }
 
     void aFullQueueRefusesTheNextCommand() {

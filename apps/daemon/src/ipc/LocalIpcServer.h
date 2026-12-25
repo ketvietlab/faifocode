@@ -2,6 +2,8 @@
 
 #include "ipc/RequestArrivals.h"
 
+#include "SleepClock.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
@@ -101,6 +103,8 @@ class LocalIpcServer final : public QObject {
     void noteArrivals(QLocalSocket* socket, Connection& connection);
     void checkArrivals(QLocalSocket* socket);
     void send(QLocalSocket* socket, const QJsonObject& envelope);
+    // Since this server was made, sleep included (git.sent_clock/1).
+    [[nodiscard]] std::chrono::milliseconds clock() const { return sleepClockNow() - clockStart_; }
     // Sends once the client has read enough of what it was sent before.
     void sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope);
     void sendHeld(QLocalSocket* socket);
@@ -123,6 +127,7 @@ class LocalIpcServer final : public QObject {
     CloudControlClient* cloud_{nullptr};
     terminal::TerminalHost* terminals_{nullptr};
     std::function<QString()> hostKeyFingerprint_;
+    std::chrono::milliseconds clockStart_{sleepClockNow()};
     QLocalServer* server_{nullptr};
     std::unique_ptr<QLockFile> lock_;
     QString serverName_;
