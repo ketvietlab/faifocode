@@ -8,6 +8,7 @@
 #include "terminal_app/groups/TerminalWindowLayout.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
+#include "terminal_app/inspector/TerminalProcesses.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 #include "terminal_app/resume/TerminalResume.h"
 
@@ -84,7 +85,18 @@ bool becomes(const TerminalTab* pane, const PaneActivity activity) {
 
 bool runsCommand(const TerminalTab* pane) {
     sessionOf(pane)->sendBytes("sleep 600\r");
-    return becomes(pane, PaneActivity::Busy);
+    if (!becomes(pane, PaneActivity::Busy))
+        return false;
+    // The shell's copy of itself is in front for a moment first, and drops a Control-C.
+    return QTest::qWaitFor(
+        [&] {
+            const auto processes =
+                TerminalProcessSystem::instance().onTerminal(sessionOf(pane)->terminalDevice());
+            return std::ranges::any_of(processes, [](const TerminalProcess& process) {
+                return process.foreground && process.name == QLatin1StringView("sleep");
+            });
+        },
+        15000);
 }
 
 bool hasKeyboard(const TerminalWindow* window) {
