@@ -74,8 +74,10 @@ class Rig final {
     QHash<QString, QString> answers;
 
     ~Rig() {
-        for (const QString& name : std::as_const(sent_))
+        for (const QString& name : std::as_const(sent_)) {
+            finish("find " + name);
             finish(name);
+        }
         queue.reset();
     }
 
@@ -93,6 +95,54 @@ class Rig final {
             answers.insert(name, reply.value("ok").toBool() ? QStringLiteral("ok")
                                                             : reply.value("error_code").toString());
         });
+    }
+
+    // A change whose checkout is looked up first, until found() says where it is.
+    void sendLocating(const QString& name, const quint64 connection = thisWindow,
+                      const QJsonValue& timeoutMs = 30'000, const int locateMs = 10'000) {
+        sent_.append(name);
+        OwnerWorkspaceGitQueue::Operation operation;
+        operation.change = true;
+        operation.locateMs = locateMs;
+        operation.locate = [this, name] {
+            {
+                const QMutexLocker lock(&mutex_);
+                looked_.append(name);
+            }
+            gate("find " + name)->acquire();
+            const QMutexLocker lock(&mutex_);
+            return found_.value(name);
+        };
+        operation.prepare = [this, name](const OwnerWorkspaceGitQueue::Release&) {
+            return [this, name](QDeadlineTimer) {
+                {
+                    const QMutexLocker lock(&mutex_);
+                    started_.append(name);
+                }
+                gate(name)->acquire();
+                return QJsonObject{{"ok", true}};
+            };
+        };
+        queue->run(connection, std::move(operation), timeoutMs,
+                   [this, name](const QJsonObject& reply) {
+                       answers.insert(name, reply.value("ok").toBool()
+                                                ? QStringLiteral("ok")
+                                                : reply.value("error_code").toString());
+                   });
+    }
+
+    void found(const QString& name, const OwnerWorkspaceGitQueue::Located& result) {
+        {
+            const QMutexLocker lock(&mutex_);
+            found_.insert(name, result);
+        }
+        gate("find " + name)->release();
+    }
+
+    // The commands whose checkout is or was looked up.
+    QStringList looked() const {
+        const QMutexLocker lock(&mutex_);
+        return looked_;
     }
 
     void fillSlots() {
@@ -131,6 +181,8 @@ class Rig final {
     QStringList sent_;
     mutable QMutex mutex_;
     QStringList started_;
+    QStringList looked_;
+    QHash<QString, OwnerWorkspaceGitQueue::Located> found_;
     QHash<QString, QStringList> roots_;
     QHash<QString, qint64> timeLeft_;
     QHash<QString, std::shared_ptr<QSemaphore>> gates_;
@@ -404,18 +456,24 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QTest::addColumn<bool>("byName");
         QTest::addColumn<bool>("elsewhere");
         QTest::addColumn<QString>("tracking");
-        QTest::newRow("HEAD") << false << false << QString();
-        QTest::newRow("the branch checked out") << true << false << QString();
+        QTest::addColumn<bool>("relative");
+        QTest::newRow("HEAD") << false << false << QString() << false;
+        QTest::newRow("the branch checked out") << true << false << QString() << false;
         // The request names the main checkout, the commit is made in the branch's own.
-        QTest::newRow("a branch checked out in another worktree") << true << true << QString();
+        QTest::newRow("a branch checked out in another worktree")
+            << true << true << QString() << false;
+        // As `git worktree add --relative-paths` links the two.
+        QTest::newRow("a branch checked out in a worktree with relative links")
+            << true << true << QString() << true;
         // Git has to be given the name, so the commit waits until the worktree is there.
-        QTest::newRow("a branch to track") << true << false << "always";
+        QTest::newRow("a branch to track") << true << false << "always" << false;
     }
 
     void aNewWorktreeLeavesOutTheCommitSentAfterIt() {
         QFETCH(bool, byName);
         QFETCH(bool, elsewhere);
         QFETCH(QString, tracking);
+        QFETCH(bool, relative);
         SlowGit git;
         QVERIFY(git.ready);
         QVERIFY(git.run({"commit", "-qm", "Initial state"}));
@@ -423,6 +481,11 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         const auto before = git.read({"rev-parse", "HEAD"});
         const QString tree = elsewhere ? QFileInfo(git.root).path() + "/linked" : git.root;
         QVERIFY(!elsewhere || git.run({"worktree", "add", "-q", "-b", "topic/linked", tree}));
+        if (relative) {
+            QVERIFY(writeFile(tree + "/.git", "gitdir: ../repo/.git/worktrees/linked\n"));
+            QVERIFY(
+                writeFile(git.root + "/.git/worktrees/linked/gitdir", "../../../../linked/.git\n"));
+        }
         const auto branch = "refs/heads/" + git.read({"-C", tree, "branch", "--show-current"});
         QVERIFY(writeFile(tree + "/notes.md", "two\n"));
         QVERIFY(git.run({"-C", tree, "add", "notes.md"}));
@@ -895,6 +958,186 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QCOMPARE(rig.started(), QStringList{"commit"});
         rig.finish("commit");
         QTRY_COMPARE(rig.started(), (QStringList{"commit", "next"}));
+    }
+
+    // Which checkout the first change belongs to is not known yet: it can be any.
+    void changesWaitWhileTheCheckoutOfOneIsLookedUp() {
+        Rig rig;
+        rig.sendLocating("worktree");
+        rig.send("commit", "change", "/a");
+        rig.send("status after the commit", "read", "/a");
+        rig.send("commit elsewhere", "change", "/b");
+        rig.send("status", "read", "/c");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        QTRY_COMPARE(rig.started(), QStringList{"status"});
+        QTest::qWait(settleMs);
+        // A command sent after a change waits for it, although the change itself still waits.
+        QCOMPARE(rig.started(), QStringList{"status"});
+
+        // From here on only its own checkout waits for it.
+        rig.found("worktree", {"/a/", {}});
+        QTRY_COMPARE(rig.started().size(), 3);
+        QTest::qWait(settleMs);
+        QCOMPARE(QSet<QString>(rig.started().cbegin(), rig.started().cend()),
+                 (QSet<QString>{"status", "worktree", "commit elsewhere"}));
+        rig.finish("worktree");
+        QTRY_COMPARE(rig.started().size(), 4);
+        QCOMPARE(rig.started().constLast(), QString("commit"));
+        QCOMPARE(rig.answers.value("worktree"), QString("ok"));
+        rig.finish("commit");
+        QTRY_COMPARE(rig.started().constLast(), QString("status after the commit"));
+    }
+
+    void aChangeKeepsItsPlaceWhileItsCheckoutIsLookedUp() {
+        Rig rig;
+        rig.send("before", "change", "/a");
+        rig.sendLocating("first");
+        rig.sendLocating("second");
+        rig.send("after", "change", "/a");
+        // Looking does not wait for the change before it.
+        QTRY_COMPARE(rig.looked().size(), 2);
+        rig.found("second", {"/a", {}});
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList{"before"});
+        rig.found("first", {"/a", {}});
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList{"before"});
+        for (const QString name : {"before", "first", "second"}) {
+            QCOMPARE(rig.started().constLast(), name);
+            const auto started = rig.started().size();
+            rig.finish(name);
+            QTRY_COMPARE(rig.started().size(), started + 1);
+        }
+        QCOMPARE(rig.started().constLast(), QString("after"));
+    }
+
+    void lookingForACheckoutTakesASlot() {
+        Rig rig;
+        rig.fillSlots();
+        rig.sendLocating("worktree");
+        rig.send("commit", "change", "/a");
+        QTRY_COMPARE(rig.started().size(), 4);
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.looked(), QStringList());
+        rig.finish("slot0");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        rig.finish("slot1");
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started().size(), 4);
+        rig.found("worktree", {"/a", {}});
+        QTRY_COMPARE(rig.started().size(), 5);
+        QCOMPARE(rig.started().constLast(), QString("worktree"));
+        QVERIFY(rig.looked().size() == 1);
+    }
+
+    void aCheckoutNotFoundInTimeEndsTheCommand_data() {
+        QTest::addColumn<int>("timeoutMs");
+        QTest::addColumn<int>("locateMs");
+        QTest::newRow("the lookup's own time") << 30'000 << 300;
+        QTest::newRow("the command's time to wait") << 16'300 << 10'000;
+    }
+
+    void aCheckoutNotFoundInTimeEndsTheCommand() {
+        QFETCH(int, timeoutMs);
+        QFETCH(int, locateMs);
+        Rig rig;
+        rig.sendLocating("worktree", thisWindow, timeoutMs, locateMs);
+        rig.send("commit", "change", "/a");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        QCOMPARE(rig.started(), QStringList());
+        QTRY_COMPARE(rig.answers.value("worktree"), QString("git_expired"));
+        QTRY_COMPARE(rig.started(), QStringList{"commit"});
+
+        // The disk still holds the thread, and so one of the four slots.
+        for (int index = 0; index < 3; ++index)
+            rig.send(QStringLiteral("read%1").arg(index), "read", "/b");
+        QTRY_COMPARE(rig.started().size(), 3);
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started().size(), 3);
+        // What it finds in the end only frees the slot.
+        rig.send("next", "change", "/a");
+        rig.found("worktree", {"/a", {}});
+        QTRY_COMPARE(rig.started().size(), 4);
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started().size(), 4);
+        QVERIFY(!rig.started().contains("worktree"));
+        QVERIFY(!rig.started().contains("next"));
+        QCOMPARE(rig.answers.size(), 1);
+        rig.finish("commit");
+        QTRY_VERIFY(rig.started().contains("next"));
+    }
+
+    // Found out while the event loop was held up, before its timer could say so.
+    void aCheckoutFoundTooLateIsNotUsed() {
+        Rig rig;
+        rig.sendLocating("worktree", thisWindow, 16'100);
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        rig.found("worktree", {"/a", {}});
+        QTest::qSleep(300);
+        QTRY_COMPARE(rig.answers.value("worktree"), QString("git_expired"));
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList());
+    }
+
+    void withoutTimeToWaitNoCheckoutIsLookedUp() {
+        Rig rig;
+        rig.sendLocating("worktree", thisWindow, 16'000);
+        QCOMPARE(rig.answers.value("worktree"), QString("git_expired"));
+        rig.send("commit", "change", "/a", thisWindow, 10'000);
+        QTRY_COMPARE(rig.started(), QStringList{"commit"});
+        QCOMPARE(rig.looked(), QStringList());
+    }
+
+    // It would have started at once if its checkout had been known.
+    void aFullQueueStillLooksUpACheckoutInAFreeSlot() {
+        Rig rig;
+        rig.send("commit", "change", "/a");
+        for (int index = 0; index < OwnerWorkspaceGitQueue::maximumWaiting; ++index)
+            rig.send(QStringLiteral("waiting%1").arg(index), "read", "/a");
+        rig.sendLocating("worktree");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        rig.found("worktree", {"/b", {}});
+        QTRY_VERIFY(rig.started().contains("worktree"));
+        QVERIFY(rig.answers.isEmpty());
+        rig.queue->connectionClosed(thisWindow);
+    }
+
+    // Its own checkout may be busy, or it may have none.
+    void aRefusalFromTheLookupDoesNotWait() {
+        Rig rig;
+        rig.send("commit", "change", "/a");
+        rig.sendLocating("worktree");
+        rig.send("next", "change", "/b");
+        rig.found("worktree", {{}, {{"ok", false}, {"error_code", "invalid_worktree"}}});
+        QTRY_COMPARE(rig.answers.value("worktree"), QString("invalid_worktree"));
+        QTRY_VERIFY(rig.started().contains("next"));
+        QVERIFY(!rig.started().contains("worktree"));
+        QVERIFY(!rig.answers.contains("commit"));
+    }
+
+    void aClosedConnectionEndsItsLookup() {
+        Rig rig;
+        rig.sendLocating("mine");
+        rig.send("theirs", "change", "/a", anotherWindow);
+        QTRY_COMPARE(rig.looked(), QStringList{"mine"});
+        rig.queue->connectionClosed(thisWindow);
+        QCOMPARE(rig.answers.value("mine"), QString("git_cancelled"));
+        QTRY_COMPARE(rig.started(), QStringList{"theirs"});
+        rig.found("mine", {"/b", {}});
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList{"theirs"});
+        QCOMPARE(rig.answers.size(), 1);
+    }
+
+    void stoppingDropsACommandWhoseCheckoutIsLookedUp() {
+        Rig rig;
+        rig.sendLocating("worktree");
+        QTRY_COMPARE(rig.looked(), QStringList{"worktree"});
+        rig.found("worktree", {"/a", {}});
+        rig.queue.reset();
+        QTest::qWait(settleMs);
+        QCOMPARE(rig.started(), QStringList());
+        QVERIFY(rig.answers.isEmpty());
     }
 
     void noMoreThanFourRunAtOnce() {
