@@ -122,6 +122,8 @@ QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers, const 
                     .value(QStringLiteral("state"))
                     .toString() == QStringLiteral("ready"))
             install = install_guide::ready(provider);
+        if (install.isEmpty() && guide.isEmpty() && typed.contains(id))
+            install = install_guide::unconfirmed(provider, remoteHost);
         if (!install.isEmpty()) {
             installs.insert(id, install);
             if (!guide.isEmpty())
@@ -228,6 +230,12 @@ QVariantMap ProviderRuntimeStatus::turnGuide(const QString& provider, const QStr
     for (const QJsonValue& value : providers_)
         if (value.toObject().value(QStringLiteral("provider")).toString() == provider)
             entry = value.toObject();
+    // A Claude pair that cannot run has its card above the composer; the turn keeps the
+    // daemon's words, not the guide of a damaged FaifoCode install.
+    if (code == QStringLiteral("provider_unavailable") &&
+        !install_guide::card(entry, remoteHost_).isEmpty() &&
+        entry.value(QStringLiteral("provider")).toString() == QStringLiteral("claude"))
+        return {};
     return provider_setup::guide(
         entry, {{QStringLiteral("code"), code}, {QStringLiteral("message"), message}}, model,
         remoteHost_);

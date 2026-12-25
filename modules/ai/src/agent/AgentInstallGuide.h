@@ -27,6 +27,10 @@ namespace install_guide {
 // command, checks: how often Check again answered since}.
 [[nodiscard]] QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed);
 
+// Claude's sign-in is known only once a turn uses it: the sign-in step for a pair whose typed
+// install now works. Empty for every other agent and state.
+[[nodiscard]] QVariantMap unconfirmed(const QJsonObject& entry, const QString& remoteHost = {});
+
 // The card of a provider whose typed install now works.
 [[nodiscard]] QVariantMap ready(const QJsonObject& entry);
 

@@ -63,14 +63,36 @@ QJsonObject agent(const QString& provider, const QString& state, const QString& 
             {"readiness", readiness}};
 }
 
-QJsonObject claudePair(const QString& state) {
+// Claude as FaifoEngine reports the pair the user installs.
+QJsonObject claudePair(const QString& state, const QString& signIn = "unknown",
+                       const bool npm = true) {
+    const bool runs = state == "ready" || state == "ready_older";
     QJsonObject entry =
-        agent("claude", state, state == "missing" ? "missing" : "supported",
-              QJsonObject{{"folder", "/home/u/.faifocode/claude/0.3.354"},
-                          {"install_command", "npm install --prefix '/home/u/.faifocode/claude'"},
+        agent("claude", runs ? signIn : state,
+              state == "missing"    ? "missing"
+              : state == "outdated" ? "outdated"
+              : runs                ? "supported"
+                                    : "unknown",
+              QJsonObject{{"install_command", "npm install --prefix '/home/u/.faifocode/claude'"},
                           {"repair_command", "npm ci --prefix '/home/u/.faifocode/claude'"},
                           {"login_command", "'/home/u/.faifocode/claude/claude' auth login"}});
-    entry.insert("components", QJsonObject{{"claude_code", "2.1.354"}});
+    entry.insert("newest_tested", "0.3.354");
+    entry.remove("minimum");
+    entry.remove("version");
+    if (runs) {
+        entry.insert("version", "0.3.354");
+        entry.insert("components", QJsonObject{{"claude_code", "2.1.354"}});
+    }
+    QJsonObject pair{{"source", "user"},
+                     {"state", state},
+                     {"folder", "/home/u/.faifocode/claude/0.3.354"},
+                     {"claude_code_version", "2.1.354"},
+                     {"npm_found", npm}};
+    if (state == "node_missing") {
+        pair.insert("node_minimum", "22");
+        pair.insert("node_found", "18.19.1");
+    }
+    entry.insert("pair", pair);
     return entry;
 }
 
@@ -91,6 +113,7 @@ class AgentInstallTest final : public QObject {
     void statesFollowWhatFaifoEngineReports_data();
     void statesFollowWhatFaifoEngineReports();
     void waitingFollowsTheTypedCommand();
+    void claudeSignInIsOfferedAfterItsInstall();
     void claudeThatShipsWithFaifoCodeKeepsItsGuide();
     void cardsAboveTheComposer_data();
     void cardsAboveTheComposer();
@@ -121,7 +144,12 @@ void AgentInstallTest::statesFollowWhatFaifoEngineReports_data() {
                                        << "npm ci --prefix '/home/u/.faifocode/claude'" << true;
     QTest::newRow("claude node") << claudePair("node_missing") << "node"
                                  << "npm install --prefix '/home/u/.faifocode/claude'" << true;
-    QTest::newRow("claude sign in") << claudePair("signed_out") << "detected"
+    QTest::newRow("claude without npm")
+        << claudePair("missing", "unknown", false) << "node"
+        << "npm install --prefix '/home/u/.faifocode/claude'" << true;
+    QTest::newRow("claude outdated") << claudePair("outdated") << "outdated"
+                                     << "npm install --prefix '/home/u/.faifocode/claude'" << true;
+    QTest::newRow("claude sign in") << claudePair("ready", "signed_out") << "detected"
                                     << "'/home/u/.faifocode/claude/claude' auth login" << false;
 }
 
@@ -186,8 +214,23 @@ void AgentInstallTest::waitingFollowsTheTypedCommand() {
              QString());
 }
 
+void AgentInstallTest::claudeSignInIsOfferedAfterItsInstall() {
+    // A turn is what tells whether Claude is signed in: no card until the user installed it.
+    QCOMPARE(phaseOf(ProviderRuntimeStatus::stateFrom({claudePair("ready")}), "claude"), QString());
+    const QVariantMap state =
+        ProviderRuntimeStatus::stateFrom({claudePair("ready")}, {}, typed("claude", "install"));
+    const QVariantMap card = state.value("installs").toMap().value("claude").toMap();
+    QCOMPARE(card.value("phase").toString(), QStringLiteral("detected"));
+    QCOMPARE(card.value("command").toString(),
+             QStringLiteral("'/home/u/.faifocode/claude/claude' auth login"));
+    QVERIFY(card.value("body").toString().contains(QStringLiteral("2.1.354")));
+    QVERIFY(!card.value("body").toString().contains(QStringLiteral("not signed in")));
+    // It never holds a message back.
+    QVERIFY(!state.value("setups").toMap().contains("claude"));
+}
+
 void AgentInstallTest::claudeThatShipsWithFaifoCodeKeepsItsGuide() {
-    // No folder: Claude runs from the package, so there is nothing to install.
+    // No pair of the user's: Claude runs from the package, so there is nothing to install.
     const QVariantMap state = ProviderRuntimeStatus::stateFrom({agent("claude", "signed_out")});
     QCOMPARE(phaseOf(state, "claude"), QString());
     QCOMPARE(state.value("setups").toMap().value("claude").toMap().value("id").toString(),
