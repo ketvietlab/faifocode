@@ -127,6 +127,14 @@ Support status follows from the detected version:
   (`older`, `same` or `newer`). FaifoCode only shows these commands. FaifoEngine starts Copilot
   with `COPILOT_AUTO_UPDATE=false`
   ([evidence](../provider-version-evidence.md)).
+- 2026-12-25: Antigravity joins with minimum `1.5.30`, tested `1.6.4` and dialect
+  `antigravity-acp-v1`. `agy acp` is public from `1.5.0`; `1.5.13` stopped it running shell
+  commands outside the session's folder and `1.5.30` stopped it ignoring saved `deny` rules
+  (both from the vendor's release notes). The Antigravity adapter reads `agy --version` before
+  a launch and refuses a release below the minimum. The vendor's installer and `agy update`
+  take no version, so FaifoCode's commands get the latest release and say so; a runtime at or
+  above the tested one is offered no update command (`update_latest_only` in the manifest).
+  FaifoEngine starts `agy` with `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 
@@ -237,6 +245,11 @@ first.
   help flags, ACP `initialize` answer and whether it lists a launch MCP server's tools.
   `contract.test.mjs` (ctest `faifocode_copilot_contract_tests`) checks the records of the
   minimum and every tested version against what `CopilotCli.cpp` passes.
+- Antigravity CLI publishes no schema. `tests/providers/antigravity/offline-contract.py` runs
+  a real release with an empty home and configuration and no credentials, and records its
+  version line, help flags and ACP `initialize` answer. `contract.test.mjs` (ctest
+  `faifocode_antigravity_contract_tests`) checks the records of the minimum and every tested
+  version against the commands the adapter runs.
 - Fake providers exercise `-32601` narrowing and the capability gates. No
   provider quota is used.
 - Adding a new CLI release means: generate its snapshot, run the contract test,

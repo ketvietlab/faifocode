@@ -216,6 +216,7 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
 - **Antigravity** on Windows installs with
   `irm https://antigravity.google/cli/install.ps1 | iex`
   ([Google's instructions](https://antigravity.google/docs/getting-started?tab=cli#setup)).
+  The installer takes no version on any system: the guide says it gets the latest release.
 - Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
   commands.
 

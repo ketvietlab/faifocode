@@ -19,6 +19,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
+    src/platform/ChildProcessJobs.cpp
     src/platform/ProcessTree.cpp
     src/providers/WindowsScriptLaunch.cpp
     src/providers/WindowsScriptLaunch.h

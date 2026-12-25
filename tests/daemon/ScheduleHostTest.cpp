@@ -619,8 +619,13 @@ class ScheduleHostTest final : public QObject {
         dead.turnId = QStringLiteral("turn-old");
         dead.adapter = QStringLiteral("codex");
         dead.worktreePath = dir.path();
+        // A Stop stores "interrupted"; the engine may end before its queued run is handed over.
+        StoredSession halted = ready;
+        halted.id = QStringLiteral("halted");
+        halted.state = QStringLiteral("interrupted");
         QVERIFY(journal.upsertSession(ready));
         QVERIFY(journal.upsertSession(dead));
+        QVERIFY(journal.upsertSession(halted));
 
         const auto make = [](const QString& id, const QString& sessionId) {
             ScheduleRecord schedule;
@@ -647,6 +652,8 @@ class ScheduleHostTest final : public QObject {
             journal.createSchedule(make(QStringLiteral("live-schedule"), QStringLiteral("ready"))));
         QVERIFY(
             journal.createSchedule(make(QStringLiteral("done-schedule"), QStringLiteral("ready"))));
+        QVERIFY(journal.createSchedule(
+            make(QStringLiteral("halted-schedule"), QStringLiteral("halted"))));
         const auto run = [](const QString& id, const QString& scheduleId, const QString& sessionId,
                             const QString& status) {
             ScheduleRunRecord record;
@@ -674,6 +681,10 @@ class ScheduleHostTest final : public QObject {
             run(QStringLiteral("run-done"), QStringLiteral("done-schedule"),
                 QStringLiteral("ready"), QStringLiteral("succeeded"))));
 
+        QVERIFY(journal.appendScheduleRun(run(QStringLiteral("run-halted"),
+                                              QStringLiteral("halted-schedule"),
+                                              QStringLiteral("halted"), QStringLiteral("queued"))));
+
         CodexAdapter adapter(dir.filePath(QStringLiteral("never-start-provider")));
         SessionHost host(&journal, &adapter);
         const auto failed = [](const std::optional<ScheduleRunRecord>& record) {
@@ -694,6 +705,9 @@ class ScheduleHostTest final : public QObject {
         const auto live = journal.scheduleRun(QStringLiteral("run-live"));
         QVERIFY(live);
         QVERIFY(live->errorCode != QLatin1String("runtime_stopped"));
+        const auto kept = journal.scheduleRun(QStringLiteral("run-halted"));
+        QVERIFY(kept);
+        QVERIFY(kept->errorCode != QLatin1String("runtime_stopped"));
     }
 };
 

@@ -392,8 +392,14 @@ current-window value.
   checks the daemon `--antigravity <path>` option, then
   `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
   official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
-  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
-  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  (`irm https://antigravity.google/cli/install.ps1 | iex` on Windows). Google's installer
+  takes no version, so it installs the latest release, which may be newer than the tested one,
+  and it leaves an existing `agy` as it is. `agy update` also takes no version. The daemon
+  reads `agy --version` (ADR 0015): a release below the minimum is not started, one newer than
+  the tested release runs with a notice, and `agy update` is offered only below the tested one. The `agy` processes
+  FaifoCode starts get `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the user's own runs still update
+  themselves. Sign in with `agy login` on the machine running the daemon. Sign-in, entitlements and quota
   stay with the CLI: FaifoCode never reads its credential files or calls ACP
   `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
   quota and rate limits become "Google Antigravity usage limit reached"
@@ -763,7 +769,9 @@ current-window value.
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
   manager, or open the complete file in the owning FaifoCode repository window.
-- Stop sends `turn/interrupt` to the selected conversation. New conversation
+- Stop sends `turn/interrupt` to the selected conversation. On Windows a stopped Claude turn
+  also ends the commands it started ([daemon architecture](daemon-architecture.md)). The daemon
+  stores a stopped turn as interrupted, so it is not listed as an unread result. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
   `QSettings` and resumed after restart.

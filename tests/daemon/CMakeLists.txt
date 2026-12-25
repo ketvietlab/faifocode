@@ -521,6 +521,12 @@ foreach(skill IN ITEMS enterprise-grade frontend-design faifo-design ket-atlas f
         CONTENT "Synthetic bundled skill fixture.\n")
 endforeach()
 faifocode_add_daemon_test(faifocode_daemon_claude_adapter_tests ClaudeAdapterTest.cpp)
+if(WIN32)
+    # Stop through the real sidecar and Job Objects; only the SDK and the CLI are stand-ins.
+    faifocode_add_daemon_test(faifocode_claude_stop_windows_tests ClaudeStopWindowsTest.cpp)
+    target_compile_definitions(faifocode_claude_stop_windows_tests PRIVATE
+        FAIFOCODE_SIDECAR_SOURCE="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar")
+endif()
 faifocode_add_daemon_test(faifocode_computer_tool_launch_tests ComputerToolLaunchTest.cpp)
 qt_add_executable(faifocode_tool_locations_tests ToolLocationsTest.cpp)
 faifocode_enable_warnings(faifocode_tool_locations_tests)
@@ -809,6 +815,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/session-delete.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/stop-process-tree.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/background-sdk-offline.test.mjs")
     # These hang or fail on Windows under `node --test` (they spawn POSIX helpers and assume
     # POSIX paths and shells), so there they form a separate, disabled test.
@@ -843,6 +850,8 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/contract.test.mjs")
     add_test(NAME faifocode_copilot_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
         "${CMAKE_CURRENT_SOURCE_DIR}/../providers/copilot/contract.test.mjs")
+    add_test(NAME faifocode_antigravity_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
+        "${CMAKE_CURRENT_SOURCE_DIR}/../providers/antigravity/contract.test.mjs")
 endif()
 if(FAIFOCODE_BUILD_DESKTOP)
     faifocode_add_daemon_test(faifocode_provider_transcript_tests ProviderTranscriptTest.cpp)

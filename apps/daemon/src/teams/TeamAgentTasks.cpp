@@ -139,7 +139,8 @@ QJsonObject TeamCoordinator::agentStatus(const Team& team, const qint64 offset,
         } else if (conversation->runState == QStringLiteral("waiting_for_input")) {
             result.insert("activity", "awaiting_user");
         } else if (conversation->backgroundJobs &&
-                   conversation->runState == QStringLiteral("ready")) {
+                   (conversation->runState == QStringLiteral("ready") ||
+                    conversation->runState == QStringLiteral("interrupted"))) {
             result.insert("activity", "background_job");
         } else {
             result.insert("activity", conversation->idle ? "idle" : "working");

@@ -189,6 +189,7 @@ Policy policyFrom(const QJsonObject& manifest, const QString& provider) {
     result.homebrewUpdateCommand = command("update_homebrew");
     result.wingetUpdateCommand = command("update_winget");
     result.windowsUpdateCommand = command("update_windows");
+    result.updatesToLatestOnly = entry.value(QStringLiteral("update_latest_only")).toBool();
     result.identityPattern = entry.value(QStringLiteral("identity_pattern")).toString();
     result.versionPattern = entry.value(QStringLiteral("version_pattern")).toString();
     result.updateMarker = entry.value(QStringLiteral("update_marker")).toString();
@@ -287,7 +288,9 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
                                 : order > 0 ? QStringLiteral("newer")
                                             : QStringLiteral("same");
         // A package manager only moves forward, so it has no way back to the tested version.
-        if (order > 0 && policy.packageManaged(executable))
+        // An updater that takes no version would leave it, so it is offered only below it.
+        if ((order > 0 && policy.packageManaged(executable)) ||
+            (order >= 0 && policy.updatesToLatestOnly))
             runtime.updateCommand.clear();
     }
     if (compare(version, policy.minimum) < 0) {
