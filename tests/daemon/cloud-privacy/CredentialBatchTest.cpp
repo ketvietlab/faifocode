@@ -316,6 +316,87 @@ class CredentialBatchTest final : public QObject {
         backend->failWrite = false;
         QVERIFY(store.read("wrapped-session-0-1-device-synthetic-1").isEmpty());
     }
+    void storedWrapsFollowTheSenderIdentity_data() {
+        QTest::addColumn<QString>("machine");
+        QTest::addColumn<int>("keyVersion");
+        QTest::newRow("new machine id") << "machine-enrolled-again" << 1;
+        QTest::newRow("new key version") << "machine-synthetic" << 2;
+    }
+    // Enrolling again keeps the stored wraps, so one naming the previous sender must not be sent.
+    void storedWrapsFollowTheSenderIdentity() {
+        QFETCH(QString, machine);
+        QFETCH(int, keyVersion);
+        Fixture f(10, 2);
+        CredentialStore store;
+        QString error;
+        QVERIFY(SessionCredentials(&store).adoptWorkspace("workspace-synthetic", &error));
+        QVERIFY(
+            store.removeIf([](const QString& account) { return account.startsWith("wrapped-"); }));
+        const auto accounts = [&store] {
+            QStringList names;
+            store.update([&](auto& values) { names = values.keys(); });
+            names.sort();
+            return names;
+        };
+        const auto distribute = [&f] {
+            const auto appends = [&f] {
+                QList<QByteArray> bodies;
+                for (qsizetype i = 0; i < f.transport.requests.size(); ++i)
+                    if (f.transport.requests.at(i).url().path() == "/v2/session-keys:append")
+                        bodies.append(f.transport.bodies.at(i));
+                return bodies;
+            };
+            const auto before = appends().size();
+            Access::expireDeliveredSessionKeys(*f.client);
+            Access::distributeKeys(*f.client);
+            if (!QTest::qWaitFor([&] { return appends().size() > before; }))
+                return QJsonArray{};
+            QCoreApplication::processEvents();
+            return QJsonDocument::fromJson(appends().last()).object().value("envelopes").toArray();
+        };
+        const auto first = distribute();
+        QCOMPARE(first.size(), 2);
+        const auto stored = accounts();
+
+        // The same sender reuses the stored wraps and writes nothing.
+        backend->writes = 0;
+        QCOMPARE(distribute(), first);
+        QCOMPARE(backend->writes, 0);
+
+        Access::scope(*f.client, machine, "workspace-synthetic");
+        Access::machineKeyVersion(*f.client, keyVersion);
+        const auto second = distribute();
+        QCOMPARE(second.size(), 2);
+        const auto signingKey = QByteArray::fromBase64(
+            CloudCrypto(&store).publicKeys().value("signing").toString().toLatin1(),
+            QByteArray::Base64UrlEncoding);
+        CredentialStore deviceStore("t15-synthetic-device");
+        for (const auto& value : second) {
+            const auto envelope = value.toObject();
+            QCOMPARE(envelope.value("senderDeviceId").toString(), machine);
+            QCOMPARE(envelope.value("senderKeyVersion").toInt(), keyVersion);
+            // The new wrap still opens, and to the content key the conversation already had.
+            QVERIFY2(CloudCrypto(&deviceStore)
+                         .importSessionKey(envelope, signingKey, "device-synthetic", 1, &error),
+                     qPrintable(error));
+            const auto id = envelope.value("sessionId").toString();
+            QCOMPARE(deviceStore.read(keyAccount(id)), QByteArray(32, 'k'));
+            QCOMPARE(store.read(keyAccount(id)), QByteArray(32, 'k'));
+        }
+        // Replaced in place: no entry is left beside the new wrap.
+        QCOMPARE(accounts(), stored);
+        backend->writes = 0;
+        QCOMPARE(distribute(), second);
+        QCOMPARE(backend->writes, 0);
+
+        // Another workspace and back returns the same content keys and wraps.
+        SessionCredentials credentials(&store);
+        QVERIFY(credentials.adoptWorkspace("workspace-other", &error));
+        QVERIFY(credentials.adoptWorkspace("workspace-synthetic", &error));
+        QCOMPARE(distribute(), second);
+        for (int i = 0; i < 2; ++i)
+            QCOMPARE(store.read(keyAccount(QString("session-%1").arg(i))), QByteArray(32, 'k'));
+    }
     void uncachedKeysUseOneCommit_data() {
         QTest::addColumn<int>("sessions");
         QTest::newRow("two") << 2;
