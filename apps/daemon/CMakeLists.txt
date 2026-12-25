@@ -139,6 +139,13 @@ qt_add_resources(faifocode_daemon_core "faifocode_daemon_compat"
     PREFIX "/faifocode/daemon"
     FILES src/providers/compat/provider-compatibility.json
 )
+# The Claude pairs a user's install is checked against.
+set_source_files_properties(src/providers/claude/claude-pairs.json
+    PROPERTIES QT_RESOURCE_ALIAS "claude-pairs.json")
+qt_add_resources(faifocode_daemon_core "faifocode_daemon_claude_pairs"
+    PREFIX "/faifocode/daemon"
+    FILES src/providers/claude/claude-pairs.json
+)
 
 set(FAIFOCODE_BUILD_IDENTITY_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/FaifoCodeBuildIdentity.h")
 add_custom_target(faifocode_build_identity

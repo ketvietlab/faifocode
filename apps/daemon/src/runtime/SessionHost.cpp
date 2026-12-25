@@ -373,10 +373,11 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
-            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
-                catalogCache_.invalidate("claude");
-                providerReloaded(QStringLiteral("claude"), reason);
-            });
+            connect(claude, &ClaudeAdapter::reloaded, this,
+                    [this](const QString& reason, const QString& startingSession) {
+                        catalogCache_.invalidate("claude");
+                        providerReloaded(QStringLiteral("claude"), reason, startingSession);
+                    });
         }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
@@ -571,7 +572,8 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
     return result;
 }
 
-QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId,
+                                       const std::chrono::steady_clock::time_point counted) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal())
             return *refused;
@@ -707,9 +709,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
             return error("forbidden", "File operations require the machine's local socket.");
         const OwnerWorkspaceFiles files(journal_->worktreePaths());
         const auto payload = request.value("payload").toObject();
+        const bool tooLate = OwnerWorkspaceFiles::tooLate(type, payload, counted);
         result = OwnerFileParts::handles(type)
-                     ? ownerFileParts_.handle(files, type, payload, clientId)
-                     : files.handle(type, payload);
+                     ? ownerFileParts_.handle(files, type, payload, clientId, tooLate)
+                 : tooLate ? OwnerWorkspaceFiles::tooLateAnswer()
+                           : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -843,6 +847,20 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     return std::none_of(sessions_.cbegin(), sessions_.cend(), [&provider](const Session& session) {
         return session.stored.adapter == provider && hasLiveBackgroundTasks(session);
     });
+}
+
+bool SessionHost::mayReplaceProvider(const QString& provider,
+                                     const QString& startingSession) const {
+    for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
+        if (it->stored.adapter != provider || it.key() == startingSession)
+            continue;
+        const QString& state = it->stored.state;
+        if (it->startingTurn || state == QStringLiteral("starting") ||
+            state == QStringLiteral("running") || state == QStringLiteral("waiting_for_input") ||
+            state == QStringLiteral("stopping") || hasLiveBackgroundTasks(*it))
+            return false;
+    }
+    return true;
 }
 
 void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,

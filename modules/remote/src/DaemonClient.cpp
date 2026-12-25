@@ -109,6 +109,23 @@ bool replaysAfterDisconnect(const QString& type) {
 
 constexpr QLatin1StringView clockRequest("daemon.clock");
 
+// Requests that change a machine's files, large saves included. fs.write_abort only drops one.
+bool changesFiles(const QString& type) {
+    static const QSet<QString> changes{
+        QStringLiteral("fs.write"),      QStringLiteral("fs.write_begin"),
+        QStringLiteral("fs.write_part"), QStringLiteral("fs.write_commit"),
+        QStringLiteral("fs.mkdir"),      QStringLiteral("fs.rename"),
+        QStringLiteral("fs.remove")};
+    return changes.contains(type);
+}
+
+// The feature of a daemon that refuses a late `type` when told when it left; else empty.
+QString sentClockFeature(const QString& type) {
+    return type.startsWith(QStringLiteral("git.")) ? QStringLiteral("git.sent_clock/1")
+           : changesFiles(type)                    ? QStringLiteral("fs.sent_clock/1")
+                                                   : QString();
+}
+
 QString notConnectedReason() { return QStringLiteral("FaifoEngine is not connected."); }
 
 QString gitNotAnsweredReason() {
@@ -371,10 +388,11 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
             : fileOperation                                   ? fileRequestTimeoutMs
             : updateRequest                                   ? updateRequestTimeoutMs_
                                                               : transcriptRequestTimeoutMs;
-        if (git)
+        // The machine is told how long this client listens for these, so that has to be exact.
+        const bool told = git || changesFiles(type);
+        if (told)
             call.deadline.setRemainingTime(timeoutMs);
-        // The machine is told how long this client listens for Git, so that has to be exact.
-        QTimer::singleShot(timeoutMs, git ? Qt::PreciseTimer : Qt::CoarseTimer, this,
+        QTimer::singleShot(timeoutMs, told ? Qt::PreciseTimer : Qt::CoarseTimer, this,
                            [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
@@ -447,17 +465,18 @@ void DaemonClient::sendQueued() {
          ready_ && pending_.size() < maximumCallsInFlight && next < queued_.size();) {
         const QueuedCall& call = queued_.at(next);
         // Its timer is due and reports the failure. Sent now, the command could still run.
-        if (call.deadline.hasExpired() ||
-            (call.type.startsWith(QStringLiteral("git.")) && waitsForClock()))
+        if (call.deadline.hasExpired() || waitsForClock(call.type))
             ++next;
         else
             sendCall(queued_.takeAt(next));
     }
 }
 
-bool DaemonClient::waitsForClock() {
-    if (!askingClock_ && hasFeature(QStringLiteral("git.sent_clock/1")) &&
-        daemonClock_.refreshDue(clockNow_())) {
+bool DaemonClient::waitsForClock(const QString& type) {
+    const QString feature = sentClockFeature(type);
+    if (feature.isEmpty() || !hasFeature(feature))
+        return false;
+    if (!askingClock_ && daemonClock_.refreshDue(clockNow_())) {
         askingClock_ = true;
         QueuedCall request;
         request.type = clockRequest;
@@ -651,8 +670,8 @@ void DaemonClient::sendCall(QueuedCall call) {
     if (!call.deadline.isForever())
         payload.insert(QStringLiteral("timeout_ms"), call.deadline.remainingTime());
     call.sentAt = clockNow_();
-    if (call.type.startsWith(QStringLiteral("git.")) &&
-        hasFeature(QStringLiteral("git.sent_clock/1")))
+    if (const QString feature = sentClockFeature(call.type);
+        !feature.isEmpty() && hasFeature(feature))
         if (const auto theirs = daemonClock_.at(call.sentAt))
             payload.insert(QStringLiteral("sent_clock_ms"), qint64(theirs->count()));
     QJsonObject envelope{

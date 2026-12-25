@@ -668,7 +668,10 @@ void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& requ
     const QString readPath =
         read ? request.value("payload").toObject().value("path").toString() : QString{};
     const QByteArray stateBefore = read ? OwnerWorkspaceWatch::entryState(readPath) : QByteArray{};
-    auto result = host_->handleCommand(request, it->clientId);
+    // The time on its way counts for changes to files too (fs.sent_clock/1).
+    const auto counted = countedFrom(request.value("payload").toObject().value("sent_clock_ms"),
+                                     clock(), RequestArrivals::Clock::now(), arrived);
+    auto result = host_->handleCommand(request, it->clientId, counted);
     if (read && result.value("ok").toBool())
         workspaceWatch(socket)->rememberRead(readPath, stateBefore);
     if (it->activityGroups &&

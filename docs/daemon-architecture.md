@@ -920,6 +920,11 @@ paths are listed and writes are allowed.
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
+- **Late changes.** With `fs.sent_clock/1`, requests that change files carry
+  `timeout_ms` and `sent_clock_ms`, as Git commands do. One that would be answered
+  after the client stopped listening gets `fs_expired` and changes nothing; a late
+  step of a large save drops that upload
+  (`docs/decisions/2026-12-26-file-change-sent-clock.md`).
 - **Regular files only.** A file is opened without waiting and checked on the open
   descriptor, so a pipe or a device that takes its place, even before
   `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.

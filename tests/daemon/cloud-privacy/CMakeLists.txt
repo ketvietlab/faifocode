@@ -59,6 +59,10 @@ set_source_files_properties("${DAEMON}/providers/compat/provider-compatibility.j
   PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
 qt_add_resources(r03_privacy_core "r03_daemon_compat" PREFIX "/faifocode/daemon"
   FILES "${DAEMON}/providers/compat/provider-compatibility.json")
+set_source_files_properties("${DAEMON}/providers/claude/claude-pairs.json"
+  PROPERTIES QT_RESOURCE_ALIAS "claude-pairs.json")
+qt_add_resources(r03_privacy_core "r03_daemon_claude_pairs" PREFIX "/faifocode/daemon"
+  FILES "${DAEMON}/providers/claude/claude-pairs.json")
 # Only OS key storage is replaced; encryption and HTTP request serialization are production code.
 target_include_directories(r03_privacy_core PUBLIC "${DAEMON}" "${REPO}/modules/ai/src" "${REPO}/modules/atlas/src" "${REPO}/modules/browser/src" "${REPO}/modules/remote/src"
   "${REPO}/modules/computer/src" "${REPO}/modules/runner/src"

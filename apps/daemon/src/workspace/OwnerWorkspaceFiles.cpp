@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QSaveFile>
+#include <QSet>
 
 #include <algorithm>
 
@@ -19,6 +20,9 @@ namespace {
 QJsonObject failed(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
+
+// Left for the answer to reach the client, as for Git commands.
+constexpr double answerMarginMilliseconds = 1'000;
 
 QString sha256(const QByteArray& bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
@@ -92,6 +96,26 @@ bool OwnerWorkspaceFiles::rootInPlace(const QString& root) {
 
 bool OwnerWorkspaceFiles::handles(const QString& type) {
     return type.startsWith(QStringLiteral("fs."));
+}
+
+bool OwnerWorkspaceFiles::tooLate(const QString& type, const QJsonObject& payload,
+                                  const std::chrono::steady_clock::time_point counted) {
+    static const QSet<QString> changes{
+        QStringLiteral("fs.write"),      QStringLiteral("fs.write_begin"),
+        QStringLiteral("fs.write_part"), QStringLiteral("fs.write_commit"),
+        QStringLiteral("fs.mkdir"),      QStringLiteral("fs.rename"),
+        QStringLiteral("fs.remove")};
+    const QJsonValue timeout = payload.value("timeout_ms");
+    if (!changes.contains(type) || !timeout.isDouble())
+        return false;
+    const std::chrono::duration<double, std::milli> age =
+        std::chrono::steady_clock::now() - counted;
+    return age.count() + answerMarginMilliseconds >= timeout.toDouble();
+}
+
+QJsonObject OwnerWorkspaceFiles::tooLateAnswer() {
+    return failed("fs_expired", "This change reached the machine too late, so nothing was changed. "
+                                "Try again.");
 }
 
 QJsonObject OwnerWorkspaceFiles::handle(const QString& type, const QJsonObject& payload) const {

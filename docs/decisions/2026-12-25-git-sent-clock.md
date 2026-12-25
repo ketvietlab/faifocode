@@ -93,5 +93,5 @@ take an old command for a new one.
   could leave Git's index lock behind.
 - When the only answer so far took very long to arrive, a command can be refused although the window still
   listens. The refusal brings a better estimate, so trying again works.
-- `fs.*` requests have the same weakness and do not use this yet. The clock and the estimate are not
-  specific to Git, so they can.
+- `fs.*` requests that change files use the same clock since
+  [2026-12-26](2026-12-26-file-change-sent-clock.md).
