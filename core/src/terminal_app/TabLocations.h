@@ -1,20 +1,24 @@
 #pragma once
 
+#include "terminal_app/LocationPace.h"
 #include "terminal_app/TabLabel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 
 class QTabWidget;
+class QTimer;
 
 namespace faifocode {
 
 class GitLocationReader;
 
-// Labels a window's tabs with where they are (TabLabel). It asks Git only when told that a tab's
-// folder changed or that a command finished in it, never on a timer, and it never waits: a tab
-// keeps a usable label while the answer is on its way. A tab's page can hold several panes; what is
-// known is kept for each, so showing another one asks nothing.
+// Labels a window's tabs with where they are (TabLabel). It asks Git only because a tab's folder
+// changed or a command finished in it. Commands in quick succession share a question, which a
+// one-shot timer asks later (LocationPace); nothing runs when no command is waiting for one. It
+// never blocks: a tab keeps a usable label while the answer is on its way. A tab's page can hold
+// several panes; what is known is kept for each, so showing another one asks nothing.
 class TabLocations final : public QObject {
     Q_OBJECT
 
@@ -25,6 +29,7 @@ class TabLocations final : public QObject {
     // Later calls with the same folder do nothing. An empty path means the folder is not on this
     // computer, or not known: the tab then shows the pane's title.
     void setDirectory(QWidget* pane, const QString& directory);
+    // Asks now, or within LocationPace::longestWait of the last answer.
     void commandFinished(QWidget* pane);
     // TerminalTab::title(), and whether it says how the shell ended.
     void setTitle(QWidget* pane, const QString& title, bool ended = false);
@@ -50,6 +55,8 @@ class TabLocations final : public QObject {
     struct Pane {
         quint64 key{0};
         TabFacts facts; // Without titleChosen, which belongs to the tab.
+        LocationPace pace;
+        QTimer* wait{nullptr}; // Runs only while a finished command waits for its question.
     };
     struct Tab {
         const QWidget* pane{nullptr}; // Only a key into panes_: it may be gone already.
@@ -60,6 +67,9 @@ class TabLocations final : public QObject {
 
     Pane& paneFor(QWidget* pane);
     Tab& tabFor(QWidget* page);
+    void ask(Pane& pane);
+    void askAfter(Pane& pane, std::optional<LocationPace::Time> wait);
+    [[nodiscard]] LocationPace::Time now() const { return LocationPace::Time(clock_.elapsed()); }
     void showLocation(quint64 key, const GitLocation& location);
     void updateTabOf(const QWidget* pane);
     void update(int index);
@@ -68,6 +78,7 @@ class TabLocations final : public QObject {
 
     QTabWidget* tabs_;
     GitLocationReader* reader_;
+    QElapsedTimer clock_;
     QHash<const QWidget*, Pane> panes_;
     QHash<const QWidget*, Tab> known_;
 };

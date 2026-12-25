@@ -2,6 +2,7 @@
 
 #include "terminal/TerminalCommandBlock.h"
 #include "terminal/TerminalMarks.h"
+#include "terminal/TerminalTextColors.h"
 #include "ui/Theme.h"
 
 #include <QAbstractScrollArea>
@@ -249,6 +250,7 @@ class TerminalView final : public QAbstractScrollArea {
     bool cursorBlinkOn_{true};
     QColor foreground_;
     QColor background_;
+    mutable TerminalTextColors textColors_; // Painting fills it.
     QColor cursorColor_;
     QColor selectionColor_;
     QColor searchColor_;

@@ -4,7 +4,11 @@
 #include "ui/MacTitleBar.h"
 #include "ui/OneBandHeader.h"
 #include "ui/TitleBand.h"
+#ifdef Q_OS_LINUX
+#include "ui/LinuxTitleBar.h"
+#else
 #include "ui/WindowsTitleBar.h"
+#endif
 #include "workspace/ActivityBar.h"
 
 #include "FaifoAppearance.h"
@@ -41,8 +45,12 @@ void MainWindow::setupWindowChrome() {
             productBand_->refresh();
         });
         header_->addDragSurface(activityBar_);
-        // The only frame with window buttons of its own so far.
+        // The frame, with window buttons of its own.
+#ifdef Q_OS_LINUX
+        new LinuxTitleBar(this, header_);
+#else
         new WindowsTitleBar(this, header_);
+#endif
     } else if (style == HeaderStyle::MacBand) {
         // As in the mock: no title bar. The sidebar's band, the band over the other screens and
         // the conversation header take its place, so the content starts at the top edge.
@@ -91,6 +99,7 @@ void MainWindow::updateTopBand() {
     header_->reserveTabRow(agentDetailTabs_, content ? reserved : 0);
     header_->reserveTabRow(atlasTabs_, atlas && shown ? reserved : 0);
     header_->setEndsInTabRow(content || (atlas && shown));
+    header_->setStartsInSidebar(shown);
     // The window buttons stay over the band, so a tall dialog has to fit below it.
     if (settingsModal_ != nullptr) {
         const qreal zoom = faifo::Appearance::instance().zoom();
@@ -171,7 +180,7 @@ void MainWindow::titleBandRequested(const QString& action) {
             sidebarAction_->trigger();
     } else if (action == QStringLiteral("move")) {
         if (QWindow* handle = windowHandle())
-            handle->startSystemMove();
+            OneBandHeader::startMove(handle);
     } else if (action == QStringLiteral("double-click")) {
         if (header_ != nullptr)
             OneBandHeader::toggleMaximized(windowHandle());

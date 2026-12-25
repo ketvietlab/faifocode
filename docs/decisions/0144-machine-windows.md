@@ -117,12 +117,37 @@ never hidden, and it never reads This Mac.
    - **Consumers.** The Explorer, `Document`, Quick Open, Search and the image
      view move onto the interface.
    - **Boundary.** `core/` gains no edition check (`AGENTS.md`).
-4. **Terminal.** A pseudo-terminal on the host has its own daemon operations
+4. **Teams.**
+   - **Source.** The team directory sends every request to the window's daemon
+     and follows its `team.*` events. This Mac's teams never show in a machine
+     window, nor a machine's in a This Mac window.
+   - **Paths and drafts.** Repository paths are compared lexically, and the
+     repository of the worktree on screen comes from the machine's worktree
+     list. The form that lists and creates worktrees asks the machine's daemon
+     (`git.worktrees/1`); without it, a new conversation starts in the
+     repository. Unsent decision answers are stored per machine, because each
+     daemon numbers its own teams.
+   - **Placement folder.** Only the daemon can tell that the folder a team is
+     listed under is gone or is now a linked worktree. Its team documents then carry
+     `sidebar_repository_shown`, the repository the team is listed in instead, and
+     the window follows it. Without the field the saved placement is used. A
+     repository is removed only when the teams the daemon would delete, by id, are
+     the ones the window shows under it. A daemon that has teams but does not name
+     them removes only a repository with nothing to delete, and needs an update for
+     any other. The same holds in a This Mac window. A member stays listed under its team when the repository its own
+     conversation was created in is removed.
+   - **Away.** The last known teams stay visible and read-only. A change is
+     refused, also one confirmed in a dialog that was already open; it is never
+     queued for the reconnection.
+   - **Worktrees.** Only the machine's daemon removes them, and only those of
+     done tasks. This Mac's `git` is never run on a machine's path, so the option
+     to discard changes is not offered there.
+5. **Terminal.** A pseudo-terminal on the host has its own daemon operations
    (`pty/1`). On a daemon without them the window says to update FaifoEngine and
    never opens a shell of This Mac instead.
    Decided in [A Linux machine's terminal runs in its daemon](2026-12-22-linux-machine-terminal.md).
 
-5. **Schedules and Pull requests.**
+6. **Schedules and Pull requests.**
    - **Daemon client.** `MainWindow::windowDaemon()` is the one place that picks
      the daemon: the machine's in a machine window, This Mac's elsewhere. It is
      null when the machine's client is gone, never This Mac's instead.
@@ -244,7 +269,9 @@ Mac use the machine's daemon:
   Mac, removal also deletes clean linked worktrees; on a machine it changes only
   the list and FaifoCode's own conversations and teams. An older daemon ignores
   the option, so the window refuses when a preview still lists worktrees to
-  delete. Pins stay a This Mac feature, because they are saved by path.
+  delete. A removal confirmed while the machine is away is refused, not queued,
+  because it deletes teams and conversations. Pins stay a This Mac feature,
+  because they are saved by path.
 
 ### Large files travel in parts
 

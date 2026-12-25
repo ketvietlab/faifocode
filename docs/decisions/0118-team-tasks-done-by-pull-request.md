@@ -38,8 +38,10 @@ The leader had no way to close a task either.
    its own, apart from git's, so a slow network holds no merge check, review diff or
    worktree. Each request has 15 s and a batch 45 s; the first request that does not answer
    ends the batch, and the pull requests not asked wait for the next check (they are not
-   errors). A daemon that stops ends the batch at once. Prompts are disabled, it runs in the
-   team repository's directory and never touches a checkout. It sits behind `TeamHostPort::askPullRequests`, which the tests
+   errors). A daemon that stops ends the batch at once. The origin each pull request is compared
+   with is read on a worker as well, never on the event loop, and is kept for 30 s, so the
+   checks of every team that fall together read a repository once. Prompts are disabled, it
+   runs in the team repository's directory and never touches a checkout. It sits behind `TeamHostPort::askPullRequests`, which the tests
    fake. **Without it** (no `gh`, signed out, offline, an unknown URL) every pull request is
    unknown: no task moves, the task's history and Updates say why once, and say it again only
    when the reason changes. The leader then closes the task by hand (point 5). A closed,

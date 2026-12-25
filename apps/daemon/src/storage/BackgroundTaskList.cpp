@@ -1,4 +1,5 @@
 #include "storage/BackgroundTaskLedger.h"
+#include "storage/BackgroundTaskPolledQueries.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -113,5 +114,15 @@ bool BackgroundTaskLedger::ownsLiveJobs(const BackgroundTaskOwner& owner,
     query.addBindValue(owner.generation);
     query.addBindValue(worktreeSetups);
     return query.exec() && query.next();
+}
+
+std::optional<QStringList> BackgroundTaskLedger::liveJobDirectories() const {
+    QSqlQuery query(database_);
+    if (!query.exec(QLatin1String(background_task_sql::liveDirectories)))
+        return std::nullopt;
+    QStringList directories;
+    while (query.next())
+        directories.append(query.value(0).toString());
+    return directories;
 }
 } // namespace faifocode::daemon

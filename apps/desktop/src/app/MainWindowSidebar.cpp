@@ -37,10 +37,10 @@ QString normalizedPath(const QString& path) {
 
 QString MainWindow::activeSidebarRepository() const {
     if (machine_.isRemote()) {
-        // ADR 0144: the machine's paths are compared as text, never resolved on This Mac.
-        const bool shown = agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty();
+        // ADR 0144: the machine's own worktree list, as in sidebarRepositoryForPath().
+        const bool open = agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty();
         const QString path =
-            gitPathForWindow(shown ? agentWorkspace_->executionPath() : workspaceRoot_);
+            gitPathForWindow(open ? agentWorkspace_->executionPath() : workspaceRoot_);
         return machineRepositoryByWorktree_.value(path, path);
     }
     if (agentWorkspace_ != nullptr && !agentWorkspace_->activePath().isEmpty()) {
@@ -69,6 +69,11 @@ void MainWindow::scheduleSidebarRefresh(const bool repositoriesChanged) {
 }
 
 QString MainWindow::sidebarRepositoryForPath(const QString& path) {
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's own worktree list; the path is never looked up on This Mac.
+        const QString clean = path.isEmpty() ? QString{} : QDir::cleanPath(path);
+        return machineRepositoryByWorktree_.value(clean, clean);
+    }
     const QString normalized = normalizedPath(path);
     const auto cached = sidebarRepositoryByPath_.constFind(normalized);
     if (cached != sidebarRepositoryByPath_.cend())
@@ -190,8 +195,8 @@ void MainWindow::refreshSidebarRepositories() {
         const QString transcriptPath =
             agentWorkspace_ != nullptr ? agentWorkspace_->activePath() : QString{};
         const QString currentWorktree =
-            normalizedPath(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
-        const QString shownWorktree = normalizedPath(shownConversationWorktree());
+            gitPathForWindow(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
+        const QString shownWorktree = gitPathForWindow(shownConversationWorktree());
         QStringList paths = agentManager_->conversationPaths().values();
         // A stable order: moving the open worktree first would reshuffle rows on every click.
         std::sort(paths.begin(), paths.end());

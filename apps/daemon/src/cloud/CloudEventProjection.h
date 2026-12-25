@@ -34,6 +34,17 @@ using LargeEventCloudProjection = std::function<std::optional<QJsonObject>(
 // Exposed for tests: the sanitized pieces of the MCP projection.
 [[nodiscard]] QString sanitizeCloudUrl(const QString& value);
 [[nodiscard]] QString sanitizeCloudText(QString value);
+
+// The same redactions on a text whose layout matters: without its control characters, `text` is
+// exactly what sanitizeCloudText() returns. The caller makes the control characters visible.
+struct RedactedText final {
+    QString text;
+    bool hidden{false}; // part of the source is not in `text`
+};
+[[nodiscard]] RedactedText redactCloudText(const QString& value);
+// Whether a field of this name usually holds a credential. It looks for parts of the name, so it
+// also matches some that do not, such as `author` and `token_count`.
+[[nodiscard]] bool isSecretFieldName(const QString& name);
 [[nodiscard]] QString cloudArgumentSummary(const QJsonObject& arguments);
 [[nodiscard]] QString capCloudText(const QString& value, qsizetype limit);
 

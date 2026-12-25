@@ -607,8 +607,8 @@ class RemoteRelayBackendTest final : public QObject {
         EncryptedFixture fixture(client, network);
         SyntheticRelay relay(network, fixture, client);
         RemoteControlTestAccess::restorePoll(client, 10);
-        relay.worktrees.append(worktreeDto("wt-moved", "renamed by relay"));
-        relay.hostLabels.insert("wt-moved", "original");
+        relay.worktrees.append(worktreeDto("wt-moved", "moved"));
+        relay.hostWorktrees.insert("wt-moved", "wt-other");
         relay.worktrees.append(worktreeDto("wt-locked", "locked"));
         relay.ungranted.insert("wt-locked");
         auto stranger = worktreeDto("wt-stranger", "stranger");
@@ -654,6 +654,41 @@ class RemoteRelayBackendTest final : public QObject {
         QVERIFY(answer.result.value("pending").toArray().isEmpty());
         QTest::qWait(50);
         QCOMPARE(relay.commandReads, reads);
+    }
+
+    void indexWorktreesWithoutNamesShowTheHostsNames_data() {
+        QTest::addColumn<QJsonValue>("label");
+        QTest::newRow("absent") << QJsonValue(QJsonValue::Undefined);
+        QTest::newRow("null") << QJsonValue();
+        QTest::newRow("empty") << QJsonValue("");
+        QTest::newRow("another") << QJsonValue("renamed by relay");
+    }
+    void indexWorktreesWithoutNamesShowTheHostsNames() {
+        QFETCH(QJsonValue, label);
+        QTemporaryDir dir;
+        FixtureTransport network;
+        ControlV2Client client(QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::restorePoll(client, 10);
+        auto unnamed = worktreeDto("wt-unnamed", "");
+        for (const auto* field : {"repositoryLabel", "worktreeLabel"}) {
+            // Inserting an undefined value removes the field.
+            unnamed.insert(QLatin1String(field), label);
+        }
+        relay.worktrees.append(unnamed);
+        relay.hostLabels.insert("wt-unnamed", "named by host");
+        RelayMachineBackend backend(&client, "linux-host",
+                                    fastOptions(dir.filePath("outbox.json")));
+        connectAndWait(backend);
+        QJsonObject listing;
+        settledListing(backend, &listing);
+        const auto shown = worktreeNamed(listing, "wt-unnamed");
+        QCOMPARE(shown.value("verified").toString(), "host_read");
+        QCOMPARE(shown.value("label").toString(), "named by host");
+        const auto serialized = QJsonDocument(listing).toJson();
+        QVERIFY(!serialized.contains("renamed by relay"));
+        QVERIFY(serialized.contains("\"label\": \"faifocode\""));
     }
 
     void theOutboxRetriesTheSameCiphertextAfterARestartAndAppliesItOnce() {
@@ -1011,10 +1046,16 @@ class RemoteRelayBackendTest final : public QObject {
         settledListing(backend, &listing);
         QCOMPARE(worktreeNamed(listing, "wt-7").value("verified").toString(), "host_read");
         QCOMPARE(readsOf(relay, "worktree.configuration.read"), 9);
-        // A changed label is a new scope, verified again.
+        // The index's name is neither shown nor a reason to ask again; a new revision is.
         auto renamed = relay.worktrees.at(1).toObject();
-        renamed.insert("worktreeLabel", "renamed");
+        const auto label = worktreeNamed(listing, "wt-empty").value("label").toString();
+        renamed.insert("worktreeLabel", "renamed by relay");
         relay.hostLabels.insert("wt-empty", "renamed");
+        relay.worktrees.replace(1, renamed);
+        settledListing(backend, &listing);
+        QCOMPARE(readsOf(relay, "worktree.configuration.read"), 9);
+        QCOMPARE(worktreeNamed(listing, "wt-empty").value("label").toString(), label);
+        renamed.insert("catalogRevision", renamed.value("catalogRevision").toInteger() + 1);
         relay.worktrees.replace(1, renamed);
         settledListing(backend, &listing);
         QCOMPARE(readsOf(relay, "worktree.configuration.read"), 10);

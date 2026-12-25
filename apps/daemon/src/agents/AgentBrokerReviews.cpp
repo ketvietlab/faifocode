@@ -3,6 +3,7 @@
 #include "agents/GitProcess.h"
 #include "agents/ReviewVerdict.h"
 #include "agents/ReviewerPolicy.h"
+#include "agents/UntrustedText.h"
 #include "storage/LocalJournal.h"
 
 #include <QDateTime>
@@ -85,7 +86,8 @@ QString reviewBody(const AgentConversation& working, const QString& base, const 
                    const QStringList& files) {
     QStringList listed;
     qsizetype listBytes = 0;
-    for (const QString& file : files) {
+    for (const QString& name : files) {
+        const QString file = untrusted::escapedPath(name);
         if (listBytes + utf8Size(file) + 2 > fileListBytes)
             break;
         listed.append(file);
@@ -96,10 +98,10 @@ QString reviewBody(const AgentConversation& working, const QString& base, const 
         fileList += QStringLiteral(" and %1 more").arg(files.size() - listed.size());
     const QString header =
         QStringList{QStringLiteral("Automatic review request from #%1 \"%2\" (round %3 of %4).")
-                        .arg(working.number, working.title)
+                        .arg(working.number, untrusted::label(working.title))
                         .arg(round)
                         .arg(rounds),
-                    QStringLiteral("Worktree: %1").arg(working.worktree),
+                    QStringLiteral("Worktree: %1").arg(untrusted::escapedPath(working.worktree)),
                     QStringLiteral("Changes since: %1").arg(base),
                     QString{},
                     QStringLiteral("The user's request:"),
@@ -113,12 +115,10 @@ QString reviewBody(const AgentConversation& working, const QString& base, const 
         QStringLiteral("Review these changes read-only. For each finding give the file, line, "
                        "severity and a one-line summary, or say there are none. End with exactly "
                        "one line: \"Verdict: findings\" or \"Verdict: no findings\".");
-    const QString fenceOpen = QStringLiteral("\n\n```diff\n");
-    const QString fenceClose = QStringLiteral("\n```");
     // Room for the note naming what was left out, which itself is cut to fit.
     constexpr qsizetype noteBytes = 2 * 1024;
     const qsizetype budget = AgentBroker::maximumBodyBytes - utf8Size(header) - utf8Size(closing) -
-                             utf8Size(fenceOpen) - utf8Size(fenceClose) - noteBytes - 8;
+                             untrusted::fencedDiffOverhead - noteBytes - 8;
     QString shown;
     QStringList cut;
     QStringList omitted;
@@ -136,12 +136,20 @@ QString reviewBody(const AgentConversation& working, const QString& base, const 
         cut.append(sectionPath(section));
     }
     QString body = header;
-    if (!shown.trimmed().isEmpty())
-        body += fenceOpen + shown.trimmed() + fenceClose;
+    const QString quoted =
+        shown.trimmed().isEmpty() ? QString{} : untrusted::fencedDiff(shown.trimmed());
+    if (!quoted.isEmpty())
+        body += QStringLiteral("\n\n") + quoted;
+    else if (!shown.trimmed().isEmpty())
+        body += QStringLiteral("\n\nThe diff cannot be quoted safely in this message; read the "
+                               "changed files in the worktree.");
     if (!cut.isEmpty() || !omitted.isEmpty()) {
+        QStringList unread;
+        for (const QString& path : cut + omitted)
+            unread.append(untrusted::escapedPath(path));
         QString note = QStringLiteral("\n\nThe diff was shortened to fit one message. Read these "
                                       "files in the worktree: ") +
-                       (cut + omitted).join(QStringLiteral(", "));
+                       unread.join(QStringLiteral(", "));
         body += utf8Prefix(note, noteBytes);
     }
     return body + QStringLiteral("\n\n") + closing;

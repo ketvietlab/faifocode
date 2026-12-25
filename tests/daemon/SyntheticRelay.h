@@ -76,6 +76,8 @@ class SyntheticRelay {
     std::optional<QJsonArray> entitlements;
     // Worktree label the host signs, when it differs from the relay's index.
     QHash<QString, QString> hostLabels;
+    // Worktrees for which the host signs another id than the index names.
+    QHash<QString, QString> hostWorktrees;
     QJsonArray worktrees;
     // The relay's sessionDto list; the first is "opaque-session", which alone has events.
     QJsonArray sessions;
@@ -329,14 +331,14 @@ class SyntheticRelay {
             for (const auto& value : std::as_const(worktrees))
                 if (value.toObject().value("worktreeId") == worktreeId)
                     label = value.toObject().value("worktreeLabel").toString();
-            result = {
-                {"configuration", QJsonObject{}},
-                {"worktree", QJsonObject{{"repositoryId", "repo-1"},
-                                         {"worktreeId", worktreeId},
-                                         {"repositoryLabel", "faifocode"},
-                                         {"worktreeLabel", hostLabels.value(worktreeId, label)},
-                                         {"catalogRevision", 0},
-                                         {"lifecycleRevision", 0}}}};
+            result = {{"configuration", QJsonObject{}},
+                      {"worktree",
+                       QJsonObject{{"repositoryId", "repo-1"},
+                                   {"worktreeId", hostWorktrees.value(worktreeId, worktreeId)},
+                                   {"repositoryLabel", "faifocode"},
+                                   {"worktreeLabel", hostLabels.value(worktreeId, label)},
+                                   {"catalogRevision", 0},
+                                   {"lifecycleRevision", 0}}}};
         } else if (kind == "session.create") {
             result = {{"session_id", "created-session"}, {"generation", 1}, {"turn_sequence", 1}};
         } else if (kind == "session.start_turn") {

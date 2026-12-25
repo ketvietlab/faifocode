@@ -107,6 +107,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     setWindowTitle(QStringLiteral("FaifoCode"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
+    if (machine_.isRemote())
+        setupMachineAtlas();
     refreshAtlasIndex();
     resize(1100, 720);
     setMinimumSize(680, 420);
@@ -188,8 +190,16 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                     return;
                 }
                 // The action is offered on every repository; open another one in this window.
-                if (!repositoryPath.isEmpty() &&
-                    gitPathForWindow(repositoryPath) != activeSidebarRepository())
+                // Without its worktree form, a machine starts the conversation in the
+                // repository itself, not in the worktree on screen.
+                const bool hasForm =
+                    !machine_.isRemote() ||
+                    (machineWorktreesUnavailableReason().isEmpty() &&
+                     machineRepositories_.contains(machineRepositoryOf(repositoryPath)));
+                const QString current = hasForm || agentWorkspace_ == nullptr
+                                            ? activeSidebarRepository()
+                                            : gitPathForWindow(agentWorkspace_->activePath());
+                if (!repositoryPath.isEmpty() && gitPathForWindow(repositoryPath) != current)
                     openFolder(repositoryPath);
                 setAgentWorkspaceVisible(true);
                 startNewAgentConversation();
@@ -240,14 +250,36 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     });
     connect(activityBar_, &ActivityBar::settingsSectionRequested, this,
             &MainWindow::showSettingsSection);
-    connect(activityBar_, &ActivityBar::updatesRequested, this, &MainWindow::checkForUpdates);
-    const auto showPendingUpdate = [this] {
+    connect(activityBar_, &ActivityBar::updatesRequested, this, [this] {
         auto& updater = AppUpdater::instance();
-        activityBar_->setPendingUpdate(updater.pendingVersion(),
-                                       updater.pendingVersionDownloaded());
+        // A check would clear the failure the sidebar reports before anyone read it.
+        if (updater.installsInApp() &&
+            (!updater.errorText().isEmpty() || !updater.noticeText().isEmpty()))
+            showUpdateSettings();
+        else
+            checkForUpdates();
+    });
+    const auto showPendingUpdate = [this] {
+        using State = ActivityBar::UpdateState;
+        auto& updater = AppUpdater::instance();
+        // The same order as the Updates page.
+        State state = State::Offered;
+        QString reason;
+        if (updater.installing()) {
+            state = State::Installing;
+            reason = updater.overdueText();
+        } else if (reason = updater.errorText(); !reason.isEmpty())
+            state = State::Failed;
+        else if (reason = updater.waitingReason(); !reason.isEmpty())
+            state = State::Waiting;
+        else if (reason = updater.noticeText(); !reason.isEmpty())
+            state = State::Cancelled;
+        activityBar_->setPendingUpdate(updater.pendingVersion(), updater.pendingVersionDownloaded(),
+                                       state, reason);
     };
     connect(&AppUpdater::instance(), &AppUpdater::pendingVersionChanged, activityBar_,
             showPendingUpdate);
+    connect(&AppUpdater::instance(), &AppUpdater::stateChanged, activityBar_, showPendingUpdate);
     showPendingUpdate();
     connect(activityBar_, &ActivityBar::identityRequested, this,
             [this] { setRemoteWorkspaceVisible(true); });
@@ -586,8 +618,8 @@ void MainWindow::openFolder(const QString& folderPath) {
 void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
     if (machine_.isRemote()) {
         // ADR 0144: a folder on the machine. Its conversations open here and its Files read the
-        // machine; Source Control and Atlas are not on the machine yet, and nothing of it is
-        // resolved on This Mac or remembered among This Mac's recent folders.
+        // machine, as do Source Control and Atlas; nothing of it is resolved on This Mac or
+        // remembered among This Mac's recent folders.
         Q_UNUSED(explicitlyOpened)
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
@@ -601,6 +633,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         syncAgentWorkspaceContext(true);
         setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode")
                            .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
+        refreshAtlasIndex();
         return;
     }
     const QFileInfo folder(folderPath);
@@ -668,25 +701,28 @@ bool MainWindow::restoreLastWorkspace() {
     return true;
 }
 
-void MainWindow::closeEvent(QCloseEvent* event) {
+bool MainWindow::confirmDocumentsBeforeQuit() {
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* editor = qobject_cast<EditorWidget*>(tabs_->widget(index));
-        if (editor != nullptr && !maybeCloseEditor(editor)) {
-            event->ignore();
-            return;
-        }
+        if (editor != nullptr && !maybeCloseEditor(editor))
+            return false;
     }
     if (agentDetailTabs_ != nullptr) {
         for (int index = 0; index < agentDetailTabs_->count(); ++index) {
             auto* editor = qobject_cast<EditorWidget*>(agentDetailTabs_->widget(index));
-            if (editor != nullptr && !maybeCloseEditor(editor)) {
-                event->ignore();
-                return;
-            }
+            if (editor != nullptr && !maybeCloseEditor(editor))
+                return false;
         }
     }
     saveWorkspaceState();
-    event->accept();
+    return true;
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (confirmDocumentsBeforeQuit())
+        event->accept();
+    else
+        event->ignore();
 }
 
 } // namespace faifocode

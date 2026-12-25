@@ -332,6 +332,15 @@ void SidebarRepositoryList::setRepositoryRemovalPending(const QString& path, con
         pendingRemovals_.remove(path);
 }
 
+QSet<QString> SidebarRepositoryList::listedTeams(const QString& path) const {
+    QSet<QString> ids;
+    for (const auto& repository : repositories_)
+        if (repository.path == path)
+            for (const auto& team : repository.teams)
+                ids.insert(team.id);
+    return ids;
+}
+
 QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget* parent) {
     const auto found = std::find_if(
         repositories_.cbegin(), repositories_.cend(),

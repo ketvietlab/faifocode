@@ -1,6 +1,7 @@
 // ADR 0114 §2: a reviewer of the team reviews each task on the engine of ADR 0067 — a `review`
 // message with the verdict line — triggered by the task entering In review instead of by a
 // finished turn, queued first in first out instead of skipped.
+#include "agents/UntrustedText.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
@@ -127,14 +128,16 @@ QString TeamCoordinator::roundLimitQuestion(const QString& language, const int r
 QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                                     const std::optional<TaskDiff>& diff) {
     QStringList lines{QStringLiteral("Team %1: review task %2 \"%3\" (round %4 of %5).")
-                          .arg(team.name, task.id, task.title)
+                          .arg(untrusted::label(team.name), task.id, untrusted::label(task.title))
                           .arg(task.round)
                           .arg(shownLimit(roundLimit(team, task), task.round)),
                       QStringLiteral("Branch: %1, against %2")
-                          .arg(task.branch, taskScope(team, task).integrationBranch),
-                      QStringLiteral("Worktree: %1").arg(task.worktree)};
+                          .arg(untrusted::oneLine(task.branch),
+                               untrusted::oneLine(taskScope(team, task).integrationBranch)),
+                      QStringLiteral("Worktree: %1").arg(untrusted::escapedPath(task.worktree))};
+    lines << placeLines(task);
     if (TeamCoordinator::recordsPullRequest(task))
-        lines << QStringLiteral("Pull request: %1").arg(task.pullRequest);
+        lines << QStringLiteral("Pull request: %1").arg(untrusted::oneLine(task.pullRequest));
     if (!task.headCommit.isEmpty())
         lines << QStringLiteral("Head commit: %1").arg(task.headCommit);
     if (!task.description.isEmpty())
@@ -154,12 +157,20 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
     } else if (!diff) {
         lines << QStringLiteral("The diff could not be read; read the branch in the worktree.");
     } else {
+        QStringList files;
+        for (const QString& file : diff->files)
+            files.append(untrusted::escapedPath(file));
         lines << QStringLiteral("Changed files: %1")
-                     .arg(diff->files.isEmpty() ? QStringLiteral("none")
-                                                : diff->files.join(QStringLiteral(", ")));
+                     .arg(files.isEmpty() ? QStringLiteral("none")
+                                          : files.join(QStringLiteral(", ")));
         const QString shown = utf8Prefix(diff->diff.trimmed(), diffBytes);
-        if (!shown.isEmpty())
-            lines << QString{} << QStringLiteral("```diff") << shown << QStringLiteral("```");
+        const QString quoted = shown.isEmpty() ? QString{} : untrusted::fencedDiff(shown);
+        if (!quoted.isEmpty())
+            lines << QString{} << quoted;
+        else if (!shown.isEmpty())
+            lines << QString{}
+                  << QStringLiteral("The diff cannot be quoted safely in this message; read the "
+                                    "changed files in the worktree.");
         if (shown.size() < diff->diff.trimmed().size())
             lines << QStringLiteral("The diff was shortened to fit one message; read the rest "
                                     "in the worktree.");

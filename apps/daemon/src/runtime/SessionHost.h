@@ -5,6 +5,7 @@
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
 #include "providers/ProviderAdapter.h"
+#include "runtime/CodexApprovals.h"
 #include "runtime/JournalStorageJobs.h"
 #include "runtime/ProviderCatalogCache.h"
 #include "runtime/ProviderReadiness.h"
@@ -18,6 +19,7 @@
 
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -38,6 +40,7 @@
 namespace faifocode::daemon {
 
 class TeamPullRequestStreams;
+class TeamRepositoryOrigins;
 
 class ApprovalBroker;
 class ClaudeAdapter;
@@ -45,11 +48,13 @@ class ClaudeAccountUsage;
 class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
+class CheckoutUse;
 class ManagedTaskBridge;
 class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
-}
+struct LeaderCheckout;
+} // namespace team_git
 namespace runner::entry {
 class RemoteJobPort;
 }
@@ -82,6 +87,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
     // Whether `clientId` came over the owner's local socket, not the hosted service.
     [[nodiscard]] static bool isLocalClient(const QString& clientId);
+    // An event as a local client is shown it: a request still waiting carries its exact question
+    // (ApprovalQuestion.h), which the event itself, bound for the journal and the relay, does not.
+    [[nodiscard]] QJsonObject localEvent(const QJsonObject& event) const;
     // The registered checkouts the owner's fs.* and git.run operations may reach.
     [[nodiscard]] QStringList ownerWorkspaceRoots() const;
     // As handleCommand, except that session.steer answers only once the provider has taken or
@@ -115,6 +123,27 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // validating their advertised snapshot head in one journal read transaction.
     [[nodiscard]] QJsonObject restoreTranscriptWindow(const QJsonObject& request) const;
     [[nodiscard]] bool hasActiveSessions() const;
+    // Store updates (ADR 2026-12-08). While the hold is set this engine takes no new work, so
+    // that Windows can replace the package without cutting a turn off. holdForUpdate() looks and
+    // sets it in one step, so nothing starts in between; it fails while updateBlockers() is not
+    // empty.
+    [[nodiscard]] QStringList updateBlockers() const;
+    [[nodiscard]] bool holdForUpdate();
+    void releaseUpdateHold();
+    [[nodiscard]] bool heldForUpdate() const { return updateHeld_; }
+    // Git adds a worktree off the event loop, and what asked for it is only in memory: the
+    // returned token holds an update off until its last copy is gone, on any thread.
+    [[nodiscard]] std::shared_ptr<void> noteWorktreeBeingAdded();
+    [[nodiscard]] static QJsonObject heldForUpdateError();
+    // What an engine with no window also waits for before it steps aside.
+    [[nodiscard]] bool hasQueuedAgentMessages() const;
+    [[nodiscard]] std::optional<QDateTime> nextScheduledRunAt() const;
+    // Milliseconds since a phone or paired device last asked for something; -1 if never.
+    // For a request the host never sees, such as a relay command held back during an update.
+    void noteRemoteRequest() { remoteRequest_.start(); }
+    [[nodiscard]] qint64 sinceRemoteRequestMs() const {
+        return remoteRequest_.isValid() ? remoteRequest_.elapsed() : -1;
+    }
     // No turn runs, and no conversation of `provider` has a background task its process runs:
     // that process may be restarted without ending anyone's work.
     [[nodiscard]] bool mayReloadProvider(const QString& provider) const;
@@ -184,6 +213,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     friend class ManagedTaskBridge;
     friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
+    friend class WorktreeRemovalHostTest;
     void initializeManagedTasks();
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
@@ -194,6 +224,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void resumeManagedTaskWake(const QString& sessionId, qint64 generation);
     [[nodiscard]] QJsonObject managedTaskSnapshot(const QString& sessionId,
                                                   qint64 generation) const;
+    [[nodiscard]] bool workHeld() const override { return updateHeld_; }
+    // Refuses a remote request while held, and notes that one arrived.
+    [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
+    bool updateHeld_{false};
+    QElapsedTimer remoteRequest_;
     ManagedTaskBridge* managedTasks_{nullptr};
     ClaudeAccountUsage* claudeAccountUsage_{nullptr};
     void readClaudeAccountUsage(const QJsonObject& request, const QString& clientId,
@@ -205,7 +240,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
-        bool verifiedCleanupChild{false};
         qint64 submittedContextRevision{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
@@ -242,6 +276,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // with the same id reopens it.
         QSet<QByteArray> completedItems;
         QList<QByteArray> completedItemOrder;
+        // What Codex said its open file changes are, for the approvals that name them by id.
+        CodexFileChanges fileChanges;
         QStringList materializedAttachments;
         QStringList stagedAttachmentIds;
         // The provider's latest background task snapshot (tasks.changed, REPLACE semantics).
@@ -298,6 +334,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString leaderCheckoutWarning;
         // Why the leader's checkout stayed behind integration while its turn runs there.
         QString leaderCheckoutUnsynced;
+        // Nothing in the checkout is in the way of that update: a later turn makes it.
+        bool leaderCheckoutUpdateWaits{false};
+        bool leaderCheckoutFollowsOrigin{false};
+        // When the user's turn being started arrived, while it is started. Null for turns the
+        // team starts.
+        QDateTime leaderTurnAsked;
         QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
@@ -339,6 +381,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
+    void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
     void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
                               CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
@@ -362,15 +406,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     }
 
   private:
-    [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject transcriptWindow(const QJsonObject& request,
-                                               bool bindCurrentProjection) const;
+                                               bool bindCurrentProjection, bool localClient) const;
     [[nodiscard]] QJsonObject transcriptLargeEvent(const QJsonObject& request) const;
     // session.output.read / session.media.read: bounded reads a phone asks for on demand.
     [[nodiscard]] QJsonObject ephemeralRead(const QJsonObject& request);
     // session.media.read for a caller that can wait: the preview is made off the main thread.
     void mediaReadDeferred(const QJsonObject& request, CommandCallback done);
-    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request) const;
+    [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request, bool localClient) const;
     // A local client may hand the provider images by path; a remote one (the phone) stages them
     // as attachments first, since it cannot see the Mac's files and must not name them.
     // `agentOrigin` (ADR 0027) marks a turn an agent message started.
@@ -456,13 +499,38 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool teamDecisionOpen(const QString& sessionId, const QJsonObject& request) const;
     [[nodiscard]] QJsonObject answerTeamDecision(const Session& session, const QJsonObject& request,
                                                  const QString& choiceId);
+    // Empty when the leader's turn may start. `team_checkout_preparing` while Git works; the
+    // callers in leaderCheckoutWaiters_ get the outcome.
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    // One preparation and the scope it was asked for.
+    struct LeaderPreparation;
+    void runLeaderPreparation(const LeaderPreparation& preparation, bool checkoutExists);
+    void finishLeaderPreparation(const LeaderPreparation& preparation,
+                                 const team_git::LeaderCheckout& ready);
+    // Fetches the leader's integration branch in the background, also while its turn runs: only
+    // remote-tracking refs move, and the checkout follows once the leader is idle.
+    // `again`: a fetch already running is followed by another one.
+    void fetchLeaderIntegration(const QString& sessionId, bool again = false);
+    void finishLeaderFetch(const QString& key, const teams::Team& scope);
+    void syncLeaderIntegration(const QString& sessionId);
+    [[nodiscard]] static bool leaderBusy(const Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
     // The branch the leader's turn runs on: a Planning round's, the open plan's, or its copy of
     // the integration branch.
     [[nodiscard]] static QString leaderCheckoutBranch(const teams::Team& team);
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
+    // Where a turn runs.
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
+    // Where a turn or a managed job runs: their files stay as they are. A job does not hold a
+    // turn back, so it does not make a leader busy.
+    [[nodiscard]] QSet<QString> checkoutsInUse() const;
+    // The same for Git that moves a checkout later, on another thread: turns and jobs that start
+    // while it is held are added to it.
+    [[nodiscard]] std::shared_ptr<const CheckoutUse> checkoutUse();
+    // Asked by a turn or job right before it starts in `directory`, whose checkout then stays as
+    // it is. True when Git is moving that checkout now: `start` is called once it is done.
+    [[nodiscard]] bool waitForCheckoutMove(const QString& directory, std::function<void()> start);
+    QList<std::weak_ptr<const CheckoutUse>> checkoutUses_;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
     void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);
@@ -479,7 +547,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void prepareLeaderImages(const Session& session, QJsonArray& input,
                              const QHash<QString, QJsonObject>& storedImages) const;
     void cleanUnusedLeaderCheckouts();
-    QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
+    struct LeaderCheckoutWaiter final {
+        CommandCallback done;
+        // When the user asked for the turn that waits. Null for any other work.
+        QDateTime asked;
+    };
+    QHash<QString, QList<LeaderCheckoutWaiter>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.
@@ -590,6 +663,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;
     TeamPullRequestStreams* githubStreams();
     void watchPullRequests(const teams::Team& team) override;
+    void pullRequestOriginsRead(qint64 teamId, const QHash<QString, QString>& origins);
     void askPullRequests(const teams::Team& team, const QStringList& urls,
                          teams::PullRequestsDone done) override;
     void askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
@@ -610,16 +684,30 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
     [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    void askCheckouts(const teams::Team& team, const QList<teams::Task>& tasks,
+                      teams::CheckoutFactsDone done) override;
+    // ADR 0140 (SessionHostTaskPlaces.cpp): the folders of a team task and their removal.
+    teams::places::Made makeTaskPlaces(const QString& repository, const QString& name,
+                                       const QString& marker) override;
+    [[nodiscard]] teams::places::Identity placeIdentity(const QString& path) const override;
+    [[nodiscard]] bool isTaskPlace(const QString& path, const teams::places::Identity& identity,
+                                   const QString& marker) const override;
+    void askRemovePlaces(const teams::places::Request& request,
+                         teams::places::Removed done) override;
+    void askFreeSpace(const QStringList& paths, bool simulators,
+                      teams::places::FreeSpace done) override;
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                          CleanupAgentGuard current, CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;
     [[nodiscard]] QString conversationRunningIn(const QString& path) const override;
     [[nodiscard]] QList<teams::FolderConversation>
     conversationsIn(const QString& path) const override;
+    [[nodiscard]] QString busyWith(const Session& session) const;
+    // Ends the idle Codex and ACP processes FaifoCode started for `folder`, also those of
+    // conversations that work elsewhere now. `done` gets why one stays, or an empty text.
+    void closeIdleTransportsIn(const QString& folder, std::function<void(const QString&)> done);
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
@@ -665,6 +753,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                     const QString& id) const override;
     teams::RoutingEvidence routingEvidence_;
     QHash<QString, QJsonObject> routingReplies_;
+    void prepareTeamCleanup(const QString& sessionId, const QJsonObject& payload,
+                            std::function<void()> then);
+    // Set only while the broker reads it.
+    QJsonObject cleanupReply_;
     int routingVerifications_{0};
     [[nodiscard]] agent_messaging::TeamRoleContext teamContextFor(const QString& sessionId) const;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;
@@ -713,6 +805,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamPlanDocument(qint64 teamId, const QString& actor, bool write,
                           const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
+    std::shared_ptr<std::atomic_int> worktreesBeingAdded_ = std::make_shared<std::atomic_int>(0);
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;
     [[nodiscard]] QJsonObject createTeam(const QJsonObject& payload);
@@ -771,6 +864,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void completeFork(const std::shared_ptr<PendingFork>& pending);
     void abandonFork(const std::shared_ptr<PendingFork>& pending, const QJsonObject& failure);
     QSet<QString> forksInFlight_;
+    // Forks the provider has not answered yet; forksInFlight_ covers the copy that follows.
+    int providerForks_{0};
     [[nodiscard]] QJsonObject checkedSession(const QJsonObject& request, Session** session);
     [[nodiscard]] QJsonObject configurationOf(const StoredSession& stored,
                                               const QJsonArray& mergedCatalog) const;
@@ -1081,9 +1176,19 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     mutable QHash<QString, BranchNames> branchNames_;
     // One thread for what a team's own checks ask git, in the order they were asked.
     QThreadPool teamGit_;
+    // Apart from teamGit_, so a leader's turn waits for no other team's git and for no remote:
+    // the leaders' existing checkouts, and the fetches those follow. RepositoryWrite keeps two
+    // writing commands out of one repository.
+    QThreadPool leaderCheckouts_;
+    QThreadPool integrationFetches_;
+    // Repository and branch to the leader whose turn wants another fetch after this one.
+    QHash<QString, QString> integrationFetchesRunning_;
     // Worktree deletions for teams. Kept apart from Git checks so a large deletion does not
     // block worktree switches, merge checks or review diffs.
     QThreadPool teamWorktreeRemovals_;
+    [[nodiscard]] QStringList turnPlaces(const Session& session, const QJsonObject& options) const;
+    struct PlacesRemoval;
+    void clearNextPlace(const std::shared_ptr<PlacesRemoval>& removal);
     // T-93: one thread for the branch listings, apart from teamGit_ so a listing never holds
     // a worktree, a switch or a merge check behind it.
     QThreadPool teamBranchNames_;
@@ -1091,6 +1196,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // check, review diff or worktree. Set when the host stops, to end a batch early.
     QThreadPool teamRemote_;
     TeamPullRequestStreams* pullRequestStreams_{};
+    // Shared with the workers that read them, and the teams whose origins are being read.
+    std::shared_ptr<TeamRepositoryOrigins> pullRequestOrigins_;
+    QSet<qint64> pullRequestOriginReads_;
     struct WorkspacePullRequestSnapshot final {
         QStringList source;
         QJsonObject result;
@@ -1118,6 +1226,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
     QThreadPool ownerWorkspaceGit_;
+    QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{

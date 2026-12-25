@@ -237,7 +237,8 @@ jobs:
         with:
           name: build-${{ inputs.suite }}-${{ runner.os }}
           path: build-tree.tar
-          retention-days: 3
+          # build.yml deletes it sooner, once every suite has passed.
+          retention-days: 1
 
   test:
     needs: build

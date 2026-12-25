@@ -12,14 +12,17 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
+#include "teams/TeamSettingsMenu.h"
 #include "teams/TeamTaskDialog.h"
 #include "ui/InterfaceFont.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMenu>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScrollArea>
@@ -728,6 +731,59 @@ class TeamPageRefreshTest final : public QObject {
         teams_->applyEvent("team.changed", {{"team", directory}});
         QCOMPARE(changed.count(), 1);
         QCOMPARE(teams_->team("7")->value("tasks").toArray().size(), 12);
+    }
+
+    // T-12 (ADR 0144): a Linux machine that goes away leaves its team page as last known and
+    // read-only; it works again once the machine is back, and its worktrees are read again.
+    void aMachineThatIsAwayKeepsItsTeamReadOnly() {
+        start();
+        teams_->setMachine("SHA256:a/b", "build-box");
+        QWidget window;
+        window.resize(1100, 800);
+        TeamPage page(teams_.get(), "7", "/work/shop", &window);
+        page.resize(window.size());
+        window.show();
+        settle();
+        const auto button = [&page](const char* name) {
+            return page.findChild<QAbstractButton*>(QLatin1String(name));
+        };
+        QVERIFY(!page.findChild<faifo::Banner*>("teamReadOnlyBanner"));
+        QVERIFY(button("teamPageAddMember")->isEnabled());
+        QVERIFY(button("teamPullRequestsButton")->isEnabled());
+        const int storageReads = daemon_.count("team.storage.get");
+        QCOMPARE(storageReads, 1);
+
+        teams_->setDisconnected();
+        settle();
+        QVERIFY(teams_->isReadOnly());
+        QCOMPARE(teams_->unavailableReason(), QStringLiteral("build-box is not connected."));
+        QVERIFY(page.findChild<faifo::Banner*>("teamReadOnlyBanner"));
+        QVERIFY(!button("teamPageAddMember")->isEnabled());
+        QVERIFY(!button("teamPageMenu")->isEnabled());
+        QVERIFY(button("teamPullRequestsButton")->isEnabled());
+        QVERIFY(page.findChild<QLabel*>("teamPageName"));
+        // The sidebar's menu still opens then: every setting in it is off and says why.
+        QMenu settings;
+        const TeamSettingsMenu entries(settings, teams_.get(), *teams_->team("7"));
+        int shown = 0;
+        for (const QAction* action : settings.actions()) {
+            if (action->isSeparator())
+                continue;
+            ++shown;
+            QVERIFY2(!action->isEnabled(), qPrintable(action->text()));
+            QCOMPARE(action->toolTip(), teams_->unavailableReason());
+        }
+        QVERIFY(shown > 0);
+        const auto sent = daemon_.sent.size();
+        teams_->request("team.update", {{"team_id", "7"}});
+        QCOMPARE(daemon_.sent.size(), sent);
+
+        teams_->setAvailable(true);
+        settle();
+        QVERIFY(!teams_->isReadOnly());
+        QVERIFY(!page.findChild<faifo::Banner*>("teamReadOnlyBanner"));
+        QVERIFY(button("teamPageAddMember")->isEnabled());
+        QCOMPARE(daemon_.count("team.storage.get"), storageReads + 1);
     }
 };
 

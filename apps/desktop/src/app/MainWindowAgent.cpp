@@ -433,7 +433,7 @@ void MainWindow::ensureAgentWorkspace() {
                     "Worktree missing. The agent continues from the repository's main worktree."));
                 return;
             }
-            if (normalizedPath(path) == normalizedPath(workspaceRoot_)) {
+            if (gitPathForWindow(path) == gitPathForWindow(workspaceRoot_)) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
                 markShownConversationSeen();

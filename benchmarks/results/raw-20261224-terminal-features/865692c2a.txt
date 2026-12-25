@@ -1,0 +1,49 @@
+# FaifoTerm terminal benchmark
+timestamp_utc=20261223T224506Z
+commit=865692c2a
+build_type=Release
+os=macOS 27.2.1
+hardware=Apple M6
+cores=12
+memory_bytes=17179869184
+qt=6.12.0
+binary_sha256=0c8c5073b6412488b53a9eea8ed22184b750f7c267d6ce1b200fd63732b5a665
+idle_seconds=60
+dropped_runs=2
+run_1_timestamp_utc=20261223T224506Z
+run_1_load_before=1.73 1.40 2.07
+run_1_load_after=1.46 1.40 1.97
+run_2_timestamp_utc=20261223T224826Z
+run_2_load_before=1.24 1.35 1.91
+run_2_load_after=1.29 1.39 1.84
+run_3_timestamp_utc=20261223T225628Z
+run_3_load_before=2.08 1.74 1.85
+run_3_load_after=2.01 1.79 1.84
+RESULT run=1 workload=throughput-plain cpu_ms=900.4 user_ms=886.8 system_ms=13.6 wall_ms=892.4 wakeups=0 loop_wakeups=671 minstr=19624.8 paints=73 operations=10985365 rows=40 columns=142 history=5000
+RESULT run=1 workload=throughput-ansi cpu_ms=760.3 user_ms=717.3 system_ms=43.0 wall_ms=730.8 wakeups=0 loop_wakeups=704 minstr=18288.3 paints=110 operations=11529395 rows=40 columns=142 history=5000
+RESULT run=1 workload=throughput-unicode cpu_ms=697.0 user_ms=673.2 system_ms=23.8 wall_ms=687.0 wakeups=0 loop_wakeups=615 minstr=15756.4 paints=71 operations=10068890 rows=40 columns=142 history=5000
+RESULT run=1 workload=scrollback-append cpu_ms=380.7 user_ms=371.2 system_ms=9.5 wall_ms=380.8 wakeups=0 loop_wakeups=60000 minstr=8270.4 paints=25 operations=60000 rows=40 columns=142 history=5000
+RESULT run=1 workload=scrollback-scroll cpu_ms=2164.0 user_ms=1872.4 system_ms=291.6 wall_ms=1949.2 wakeups=0 loop_wakeups=0 minstr=50343.4 paints=668 operations=668 rows=40 columns=142 history=5000
+RESULT run=1 workload=resize-burst cpu_ms=1243.8 user_ms=1159.4 system_ms=84.3 wall_ms=1183.6 wakeups=0 loop_wakeups=240 minstr=30824.3 paints=553 operations=240 rows=40 columns=142 history=4983
+RESULT run=1 workload=find-full cpu_ms=1080.2 user_ms=989.2 system_ms=91.0 wall_ms=2189.8 wakeups=131 loop_wakeups=166 minstr=24198.9 paints=218 operations=215 rows=40 columns=142 history=5000
+RESULT run=1 workload=idle-1 cpu_ms=102.8 user_ms=97.7 system_ms=5.0 wall_ms=60008.9 wakeups=343 loop_wakeups=457 minstr=223.6 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=1 workload=idle-10 cpu_ms=111.3 user_ms=102.4 system_ms=8.9 wall_ms=60011.0 wakeups=344 loop_wakeups=458 minstr=235.5 paints=114 operations=10 rows=0 columns=0 history=0
+RESULT run=2 workload=throughput-plain cpu_ms=911.4 user_ms=897.4 system_ms=14.0 wall_ms=903.4 wakeups=0 loop_wakeups=671 minstr=19693.9 paints=74 operations=10985365 rows=40 columns=142 history=5000
+RESULT run=2 workload=throughput-ansi cpu_ms=754.0 user_ms=711.8 system_ms=42.2 wall_ms=724.8 wakeups=0 loop_wakeups=704 minstr=18298.2 paints=110 operations=11529395 rows=40 columns=142 history=5000
+RESULT run=2 workload=throughput-unicode cpu_ms=690.8 user_ms=666.9 system_ms=23.9 wall_ms=681.0 wakeups=0 loop_wakeups=615 minstr=15679.1 paints=70 operations=10068890 rows=40 columns=142 history=5000
+RESULT run=2 workload=scrollback-append cpu_ms=386.9 user_ms=377.5 system_ms=9.4 wall_ms=387.1 wakeups=0 loop_wakeups=60000 minstr=8340.8 paints=26 operations=60000 rows=40 columns=142 history=5000
+RESULT run=2 workload=scrollback-scroll cpu_ms=2184.9 user_ms=1893.1 system_ms=291.7 wall_ms=1969.1 wakeups=0 loop_wakeups=0 minstr=50344.6 paints=668 operations=668 rows=40 columns=142 history=5000
+RESULT run=2 workload=resize-burst cpu_ms=1242.4 user_ms=1157.0 system_ms=85.4 wall_ms=1181.6 wakeups=0 loop_wakeups=240 minstr=30914.5 paints=555 operations=240 rows=40 columns=142 history=4983
+RESULT run=2 workload=find-full cpu_ms=1081.1 user_ms=989.9 system_ms=91.2 wall_ms=2181.9 wakeups=131 loop_wakeups=167 minstr=24199.0 paints=218 operations=215 rows=40 columns=142 history=5000
+RESULT run=2 workload=idle-1 cpu_ms=102.1 user_ms=97.1 system_ms=4.9 wall_ms=60010.8 wakeups=344 loop_wakeups=458 minstr=223.6 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=2 workload=idle-10 cpu_ms=111.1 user_ms=102.4 system_ms=8.6 wall_ms=60001.7 wakeups=344 loop_wakeups=458 minstr=235.4 paints=114 operations=10 rows=0 columns=0 history=0
+RESULT run=3 workload=throughput-plain cpu_ms=910.8 user_ms=897.2 system_ms=13.6 wall_ms=903.3 wakeups=0 loop_wakeups=671 minstr=19698.4 paints=74 operations=10985365 rows=40 columns=142 history=5000
+RESULT run=3 workload=throughput-ansi cpu_ms=774.4 user_ms=731.1 system_ms=43.2 wall_ms=744.5 wakeups=0 loop_wakeups=704 minstr=18480.6 paints=111 operations=11529395 rows=40 columns=142 history=5000
+RESULT run=3 workload=throughput-unicode cpu_ms=701.7 user_ms=677.8 system_ms=23.9 wall_ms=691.7 wakeups=0 loop_wakeups=615 minstr=15759.2 paints=71 operations=10068890 rows=40 columns=142 history=5000
+RESULT run=3 workload=scrollback-append cpu_ms=383.0 user_ms=373.6 system_ms=9.4 wall_ms=383.1 wakeups=0 loop_wakeups=60000 minstr=8270.8 paints=25 operations=60000 rows=40 columns=142 history=5000
+RESULT run=3 workload=scrollback-scroll cpu_ms=2164.4 user_ms=1873.4 system_ms=291.0 wall_ms=1950.8 wakeups=0 loop_wakeups=0 minstr=50338.0 paints=668 operations=668 rows=40 columns=142 history=5000
+RESULT run=3 workload=resize-burst cpu_ms=1239.1 user_ms=1155.2 system_ms=84.0 wall_ms=1179.3 wakeups=0 loop_wakeups=240 minstr=30866.8 paints=554 operations=240 rows=40 columns=142 history=4983
+RESULT run=3 workload=find-full cpu_ms=1081.1 user_ms=990.1 system_ms=91.0 wall_ms=2190.8 wakeups=132 loop_wakeups=166 minstr=24126.0 paints=217 operations=215 rows=40 columns=142 history=5000
+RESULT run=3 workload=idle-1 cpu_ms=103.1 user_ms=98.1 system_ms=5.0 wall_ms=60010.6 wakeups=344 loop_wakeups=458 minstr=223.5 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=3 workload=idle-10 cpu_ms=110.2 user_ms=101.8 system_ms=8.4 wall_ms=60004.7 wakeups=344 loop_wakeups=458 minstr=235.4 paints=114 operations=10 rows=0 columns=0 history=0
+load_after=2.01 1.79 1.84

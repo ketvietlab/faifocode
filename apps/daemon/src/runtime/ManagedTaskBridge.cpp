@@ -3,6 +3,7 @@
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
+#include "runtime/ApprovalQuestion.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamPullRequestStreams.h"
@@ -113,7 +114,15 @@ bool ManagedTaskBridge::initialize(QString* error) {
     runtime_->setLaunchCheck([this](const QJsonObject& task) { return setupLaunchProblem(task); });
     runtime_->setLaunchGate(
         [this](const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer) {
-            return admitSetup(task, std::move(answer));
+            const auto admit = [this, task, answer] { return admitSetup(task, answer); };
+            // The job keeps its slot while the team's Git brings its checkout up to date.
+            const auto directory = task.value("execution").toObject().value("cwd").toString();
+            if (host_->waitForCheckoutMove(directory, [admit, answer] {
+                    if (!admit())
+                        answer(ManagedTaskRuntime::Launch::Start);
+                }))
+                return true;
+            return admit();
         });
     auto* streams = host_->githubStreams();
     runtime_->setGitHubMonitor(
@@ -243,6 +252,10 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
     auto arguments = request.value("payload").toObject();
     const auto mode = arguments.value("_faifocode_start_reply");
     arguments.remove("_faifocode_start_reply");
+    if (host_->heldForUpdate()) {
+        done(SessionHost::heldForUpdateError());
+        return;
+    }
     if (!mode.isUndefined() && mode != "grace_v1") {
         done(failure("invalid_request", "Unknown managed start reply mode."));
         return;
@@ -342,6 +355,11 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             answer(failure("stale_owner", "The task owner generation changed."));
             return;
         }
+        // An update may have taken hold while the catalog was read.
+        if (host_->heldForUpdate()) {
+            answer(SessionHost::heldForUpdateError());
+            return;
+        }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued
         // request must still prove its original credential immediately before admission.
         if (!canReplyToOrigin()) {
@@ -383,6 +401,14 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
             answer(failure("repository_busy",
                            "This worktree is being removed. Choose another worktree."));
+        // A person at the Ask permission decides on what they read, so a command that cannot be
+        // shown in full is not asked about.
+        else if (context.executionPolicy == "ask" && admitted.intent.kind == "process" &&
+                 !fitsApprovalQuestion(admitted.intent.title, admitted.execution))
+            answer(failure("command_too_long_to_review",
+                           "This command and its environment are too long to show in full in the "
+                           "approval question. Put the command in a script file in the workspace "
+                           "and start that file instead."));
         else if (const auto refused =
                      remoteRefusal(remoteJobs_, admitted.intent, admitted.execution);
                  !refused.isEmpty())

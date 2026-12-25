@@ -54,6 +54,9 @@ if(APPLE)
     target_link_libraries(faifocode_qa_settings_isolation_tests PRIVATE faifocode_qa_native_settings_probe)
 endif()
 
+faifocode_add_gui_test(faifocode_store_app_updater_tests StoreAppUpdaterTest.cpp)
+target_link_libraries(faifocode_store_app_updater_tests PRIVATE Qt6::Test faifocode_app_updater)
+
 faifocode_add_gui_test(faifocode_codex_browser_tools_tests CodexBrowserToolsTest.cpp)
 target_link_libraries(faifocode_codex_browser_tools_tests PRIVATE Qt6::Test faifocode_browser_tools)
 
@@ -72,6 +75,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_gui_test(faifocode_embedded_window_input_tests EmbeddedWindowInputTest.cpp)
     target_link_libraries(faifocode_embedded_window_input_tests PRIVATE Qt6::Test Qt6::Quick
         faifocode_desktop_support)
+    faifocode_add_gui_test(faifocode_linux_title_bar_tests LinuxTitleBarTest.cpp)
+    target_link_libraries(faifocode_linux_title_bar_tests PRIVATE Qt6::Test Qt6::Quick
+        faifocode_desktop_shell)
 endif()
 # Send to Agent from a terminal (#606), with a scripted provider: no quota.
 faifocode_add_gui_test(faifocode_terminal_attachment_tests TerminalAttachmentTest.cpp)
@@ -115,6 +121,9 @@ faifocode_add_gui_test(faifocode_windows_title_bar_tests WindowsTitleBarTest.cpp
 target_link_libraries(faifocode_windows_title_bar_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_one_band_header_tests OneBandHeaderTest.cpp)
 target_link_libraries(faifocode_one_band_header_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_window_frame_layout_tests WindowFrameLayoutTest.cpp)
+target_link_libraries(faifocode_window_frame_layout_tests PRIVATE Qt6::Test
+    faifocode_desktop_support)
 if(WIN32)
     # Window messages need the Windows platform plugin; -platform outranks the offscreen
     # override.
@@ -415,6 +424,15 @@ target_link_libraries(faifocode_machine_composition_tests PRIVATE
     faifocode_desktop_support
 )
 
+faifocode_add_gui_test(faifocode_approval_card_tests ApprovalCardTest.cpp
+    FakeMachineBackend.h MachineHosts.h)
+target_link_libraries(faifocode_approval_card_tests PRIVATE
+    Qt6::Quick
+    Qt6::Test
+    faifocode_ai
+    faifocode_desktop_support
+)
+
 faifocode_add_gui_test(faifocode_machine_attachment_tests MachineAttachmentPanelTest.cpp)
 target_link_libraries(faifocode_machine_attachment_tests PRIVATE Qt6::Test faifocode_desktop_support)
 
@@ -493,6 +511,21 @@ target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
     faifocode_remote_terminal
 )
 
+# A machine's Atlas bundles: the copy viewers read, the list and the browser viewer.
+faifocode_add_gui_test(faifocode_machine_atlas_tests MachineAtlasTest.cpp)
+target_link_libraries(faifocode_machine_atlas_tests PRIVATE
+    Qt6::Test
+    faifocode_atlas
+    faifocode_desktop_shell
+)
+
+faifocode_add_gui_test(faifocode_machine_atlas_card_tests MachineAtlasCardTest.cpp)
+target_include_directories(faifocode_machine_atlas_card_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_atlas_card_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
 target_link_libraries(faifocode_machine_file_system_tests PRIVATE
     Qt6::Test
@@ -561,6 +594,20 @@ target_link_libraries(faifocode_machine_terminal_end_to_end_tests PRIVATE
 target_compile_definitions(faifocode_machine_terminal_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_terminal_end_to_end_tests faifocode_fixture_daemon)
+
+# The Atlases of a machine window, over the same loopback sshd.
+faifocode_add_gui_test(faifocode_machine_atlas_end_to_end_tests MachineAtlasEndToEndTest.cpp)
+target_include_directories(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    Qt6::Test
+    faifocode_atlas
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_atlas_end_to_end_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_atlas_end_to_end_tests faifocode_fixture_daemon)
 
 faifocode_add_gui_test(faifocode_linux_machines_tests LinuxMachinesSectionTest.cpp)
 target_include_directories(faifocode_linux_machines_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

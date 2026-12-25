@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QSettings>
 #include <QTimer>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -80,6 +81,34 @@ void TeamDirectory::checkPlanningDelivery() {
 
 void TeamDirectory::setTransport(Transport transport) { transport_ = std::move(transport); }
 
+void TeamDirectory::setMachine(const QString& id, const QString& name) {
+    machineId_ = id;
+    machineName_ = name;
+}
+
+QString TeamDirectory::unavailableReason() const {
+    if (available_)
+        return {};
+    if (!onMachine())
+        return tr("Teams need a FaifoEngine that supports them.");
+    return unsupported_ ? tr("Update FaifoEngine on this machine.")
+                        : tr("%1 is not connected.").arg(machineName_);
+}
+
+QString TeamDirectory::repositoryKey(const QString& path) const {
+    if (!onMachine())
+        return normalizedRepository(path);
+    return path.isEmpty() ? QString{} : QDir::cleanPath(path);
+}
+
+QString TeamDirectory::decisionDraftsKey(const QString& teamId) const {
+    const QString drafts = QStringLiteral("teams/decisionAnswers/");
+    // This Mac keeps the key it always had. A machine id may hold a '/', which nests keys.
+    return onMachine() ? drafts + QString::fromLatin1(QUrl::toPercentEncoding(machineId_)) +
+                             QLatin1Char('/') + teamId
+                       : drafts + teamId;
+}
+
 void TeamDirectory::setPlanningSupported(bool supported) {
     if (planningSupported_ == supported)
         return;
@@ -115,6 +144,7 @@ TeamCommands* TeamDirectory::commands() {
 }
 
 void TeamDirectory::setAvailable(const bool available) {
+    unsupported_ = !available;
     if (available_ == available && !stale_)
         return;
     available_ = available;
@@ -128,6 +158,7 @@ void TeamDirectory::setAvailable(const bool available) {
 }
 
 void TeamDirectory::setDisconnected() {
+    unsupported_ = false;
     if (!available_)
         return;
     available_ = false;
@@ -214,7 +245,7 @@ void TeamDirectory::applyEvent(const QString& type, const QJsonObject& payload) 
 void TeamDirectory::removeTeam(const QString& id) {
     if (id.isEmpty())
         return;
-    QSettings().remove(QStringLiteral("teams/decisionAnswers/") + id);
+    QSettings().remove(decisionDraftsKey(id));
     if (teams_.remove(id) > 0)
         emit changed();
 }
@@ -222,7 +253,7 @@ void TeamDirectory::removeTeam(const QString& id) {
 void TeamDirectory::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, tr("Teams need a FaifoEngine that supports them."));
+            reply({}, unavailableReason());
         return;
     }
     const QPointer<TeamDirectory> alive(this);
@@ -250,22 +281,34 @@ QList<QJsonObject> TeamDirectory::teams() const {
 }
 
 QList<QJsonObject> TeamDirectory::teams(const QString& repository) const {
-    const QString wanted = normalizedRepository(repository);
+    const QString wanted = repositoryKey(repository);
     QList<QJsonObject> list;
     for (const QJsonObject& team : teams())
-        if (normalizedRepository(team.value(QStringLiteral("repository")).toString()) == wanted)
+        if (repositoryKey(team.value(QStringLiteral("repository")).toString()) == wanted)
             list.append(team);
     return list;
 }
 
 QList<QJsonObject> TeamDirectory::sidebarTeams(const QString& repository) const {
-    return sidebarTeamsByRepository().value(sidebarRepositoryKey(repository));
+    return sidebarTeamsByRepository().value(onMachine() ? repositoryKey(repository)
+                                                        : sidebarRepositoryKey(repository));
 }
 
 QHash<QString, QList<QJsonObject>> TeamDirectory::sidebarTeamsByRepository() const {
     QHash<QString, QList<QJsonObject>> grouped;
-    for (const auto& team : teams())
-        grouped[sidebarRepositoryKey(teamSidebarRepository(team))].append(team);
+    for (const auto& team : teams()) {
+        if (!onMachine()) {
+            grouped[sidebarRepositoryKey(teamSidebarRepository(team))].append(team);
+            continue;
+        }
+        // ADR 0144: only the machine can tell that a placement folder is gone, and says so.
+        const QString placement =
+            team.value(QStringLiteral("sidebar_repository"))
+                .toString(team.value(QStringLiteral("repository")).toString());
+        grouped[repositoryKey(
+                    team.value(QStringLiteral("sidebar_repository_shown")).toString(placement))]
+            .append(team);
+    }
     return grouped;
 }
 

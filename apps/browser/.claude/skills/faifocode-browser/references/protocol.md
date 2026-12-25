@@ -230,7 +230,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `INVALID_ARGUMENT` | semantic argument checks (selector syntax, headers, url condition) |
 | `METHOD_NOT_FOUND` | unknown method |
 | `SESSION_NOT_FOUND`, `PAGE_NOT_FOUND` | unknown or closed ids |
-| `BROWSER_UNAVAILABLE` | no installed Chrome/Edge and Chrome for Testing is missing and cannot be downloaded, or `FAIFOCODE_BROWSER_ENGINE` names a missing or invalid engine |
+| `BROWSER_UNAVAILABLE` | no installed Chrome/Edge and Chrome for Testing is missing and cannot be downloaded, or `FAIFOCODE_BROWSER_ENGINE` names a missing or invalid engine; or the browser could not start its sandbox (`data.reason` `sandbox`) |
 | `BROWSER_DISCONNECTED`, `BROWSER_LAUNCH_FAILED`, `SESSION_CREATE_FAILED`, `PAGE_CREATE_FAILED` | engine lifecycle |
 | `ORIGIN_NOT_PERMITTED` | session origins exceed the host ceiling |
 | `NAVIGATION_DENIED`, `REQUEST_DENIED` | URL or final page outside the session policy |

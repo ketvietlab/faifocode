@@ -635,12 +635,14 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(developer.contains("Do not merge."));
         QVERIFY(developer.contains("submit evidence once"));
         QVERIFY(developer.contains("chosen route requires review"));
+        QVERIFY(developer.contains("team_task_places"));
         QVERIFY(
             leader.contains("Do not ask the user to approve again an action already authorized"));
         const QString reviewer = teamInstructions("reviewer");
         QVERIFY(reviewer.contains("Call team_get"));
         QVERIFY(reviewer.contains("Verdict: no findings"));
         QVERIFY(reviewer.contains("read-only"));
+        QVERIFY(reviewer.contains("team_task_places"));
         for (const auto& role : {leader, developer}) {
             QVERIFY(role.contains("kind github"));
             QVERIFY(role.contains("pull_request and head_commit"));
@@ -1102,6 +1104,12 @@ class TeamAgentToolsTest final : public QObject {
         const QJsonObject late = urgent("urgent after the refusal");
         QCOMPARE(late.value("delivery").toString(), QStringLiteral("steering"));
         QTRY_VERIFY_WITH_TIMEOUT(steered().contains("urgent after the refusal"), 5000);
+        if (provider == QStringLiteral("claude"))
+            QTRY_VERIFY_WITH_TIMEOUT(
+                logText(fixture.claudeLog)
+                    .contains(":[FaifoCode agent message]\nThe sender's text ends only at "
+                              "[/FaifoCode agent message "),
+                5000);
         QCOMPARE(steered().count("Use the new API instead"), 1);
         QCOMPARE(steered().count("urgent before the answer"), 1);
         QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);
@@ -1452,6 +1460,8 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(member.contains("team_task_create"));
         QVERIFY(member.contains("team_decision_raise"));
         QVERIFY(member.contains("team_task_close"));
+        QVERIFY(member.contains("team_task_cleanup"));
+        QVERIFY(member.contains("team_task_places"));
         QVERIFY(member.contains("team_review_void"));
         QVERIFY(member.contains("team_review_decide"));
         QVERIFY(!member.contains("team_planning_prepare"));
@@ -1462,6 +1472,8 @@ class TeamAgentToolsTest final : public QObject {
         const auto developer = listWith({{"team", QJsonObject{{"role", "developer"}}}});
         QVERIFY(developer.contains("team_task_route_verify"));
         QVERIFY(developer.contains("team_task_update"));
+        QVERIFY(developer.contains("team_task_places"));
+        QVERIFY(!developer.contains("team_task_cleanup"));
         QVERIFY(!developer.contains("team_task_create"));
         const auto reviewer = listWith({{"team", QJsonObject{{"role", "reviewer"}}}});
         QStringList teamReads;
@@ -1469,7 +1481,8 @@ class TeamAgentToolsTest final : public QObject {
             if (name.startsWith("team_"))
                 teamReads.append(name);
         teamReads.sort();
-        QCOMPARE(teamReads, (QStringList{"team_get", "team_status", "team_tasks"}));
+        QCOMPARE(teamReads,
+                 (QStringList{"team_get", "team_status", "team_task_places", "team_tasks"}));
         const QStringList stranger = listWith({{"ok", true}, {"number", "1234"}});
         QVERIFY(!stranger.contains("team_get"));
         QVERIFY(stranger.contains("agents_send"));

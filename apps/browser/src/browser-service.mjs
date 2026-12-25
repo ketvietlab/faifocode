@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser-run.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
-import { defaultBrowserCacheDir, enginePreference, selectEngine } from "./engine.mjs";
+import { defaultBrowserCacheDir, enginePreference, sandboxUnavailable, selectEngine } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
 import { startOriginProxy } from "./origin-proxy.mjs";
 import { assertValidSelector, descriptorScript, disposeHandles, observePage } from "./observation.mjs";
@@ -76,7 +76,6 @@ function summarizeSnapshot(snapshot) {
 export class BrowserService {
   constructor({
     artifactsDir = path.join(os.tmpdir(), `faifocode-browser-${process.pid}`),
-    launchOptions = {},
     allowedOrigins = ["loopback"],
     exposeArtifactPaths = true,
     retainArtifacts = false,
@@ -84,6 +83,8 @@ export class BrowserService {
     // { preference, cacheDir, allowDownload, probes }; defaults come from
     // FAIFOCODE_BROWSER_ENGINE, FAIFOCODE_BROWSER_CACHE and FAIFOCODE_BROWSER_DOWNLOAD.
     engine = {},
+    // How long the browser stays open for another session after the last one closed.
+    idleCloseMs = 15_000,
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
@@ -94,12 +95,6 @@ export class BrowserService {
       probes: engine.probes,
     };
     this.engine = null;
-    this.launchOptions = {
-      headless: true,
-      ...launchOptions,
-      // WebRTC UDP would bypass the per-session origin proxy.
-      args: [...(launchOptions.args ?? []), "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-    };
     // The host ceiling. Sessions can only narrow it.
     this.hostPolicy = new OriginPolicy(allowedOrigins);
     this.exposeArtifactPaths = exposeArtifactPaths;
@@ -109,6 +104,10 @@ export class BrowserService {
     this.sessions = new Map();
     // Sessions still starting count against LIMITS.maxSessions too.
     this.startingSessions = 0;
+    this.idleCloseMs = idleCloseMs;
+    this.idleTimer = null;
+    // Browsers that have not ended yet, each as a promise of its end.
+    this.runningBrowsers = new Set();
     this.snapshots = new Map();
     this.captures = new Map();
     this.diffs = new Map();
@@ -177,23 +176,20 @@ export class BrowserService {
   }
 
   async launchEngine() {
-    // Explicit launch options from an embedder win over engine selection.
-    if (this.launchOptions.executablePath || this.launchOptions.channel) {
-      this.engine = { name: this.launchOptions.channel ?? "custom", source: "launch-options", executablePath: null };
-      return chromium.launch(this.launchOptions);
-    }
     const engine = await selectEngine({
       ...this.engineOptions,
       preference: enginePreference({ FAIFOCODE_BROWSER_ENGINE: this.engineOptions.preference }),
       probes: this.engineOptions.probes ?? undefined,
     });
-    // Playwright gives every launch a temporary user data dir; never a personal profile.
-    const options = engine.executablePath ? { ...this.launchOptions, executablePath: engine.executablePath } : this.launchOptions;
     try {
-      const browser = await chromium.launch(options);
+      // Playwright gives every launch a temporary user data dir; never a personal profile.
+      const { browser, finished } = await launchBrowser({ executablePath: engine.executablePath ?? undefined });
+      this.runningBrowsers.add(finished);
+      finished.finally(() => this.runningBrowsers.delete(finished));
       this.engine = engine;
       return browser;
     } catch (error) {
+      if (error?.data?.reason === "sandbox") throw sandboxUnavailable(engine);
       if (engine.name === "playwright" && /Executable doesn't exist/.test(String(error?.message))) {
         throw new BrowserApiError("BROWSER_UNAVAILABLE", "Playwright Chromium is not installed; run `npm run install:browser` or use FAIFOCODE_BROWSER_ENGINE=auto");
       }
@@ -226,6 +222,21 @@ export class BrowserService {
     return this.browserPromise;
   }
 
+  // Without a session the browser is closed after a short while; the next session starts another.
+  closeWhenIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    if (this.sessions.size + this.startingSessions > 0 || !this.browser) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      const browser = this.browser;
+      this.browser = null;
+      this.browserPromise = null;
+      browser?.close().catch(() => {});
+    }, this.idleCloseMs);
+    this.idleTimer.unref();
+  }
+
   async createSession(options = {}) {
     assertApi(
       this.sessions.size + this.startingSessions < LIMITS.maxSessions,
@@ -234,10 +245,12 @@ export class BrowserService {
       { limit: LIMITS.maxSessions },
     );
     this.startingSessions += 1;
+    clearTimeout(this.idleTimer);
     try {
       return await this.startSession(options);
     } finally {
       this.startingSessions -= 1;
+      this.closeWhenIdle();
     }
   }
 
@@ -1006,6 +1019,7 @@ export class BrowserService {
     await session.context?.close().catch(() => {});
     await session.proxy?.close().catch(() => {});
     await this.purgeSessionEvidence(sessionId);
+    this.closeWhenIdle();
     return { outcome: "closed", sessionId, blockedRequestCount: session.blockedRequestCount };
   }
 
@@ -1047,9 +1061,11 @@ export class BrowserService {
   async close() {
     await this.closeAllSessions();
     const browser = this.browser ?? (this.browserPromise ? await this.browserPromise.catch(() => null) : null);
+    clearTimeout(this.idleTimer);
     this.browser = null;
     this.browserPromise = null;
     await browser?.close().catch(() => {});
+    await Promise.all(this.runningBrowsers);
     if (!this.retainArtifacts) {
       // Remove only directories this service created, and only when empty.
       await fs.rmdir(path.join(this.artifactsDir, "comparisons")).catch(() => {});

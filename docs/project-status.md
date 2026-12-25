@@ -79,7 +79,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   see `linux-desktop-packaging.md`.
 - The Linux desktop app runs on X11 (XWayland first) or as a native Wayland client, keeps one running app per
   profile and display, shows waiting conversations on the taskbar, and uses the desktop's
-  file dialogs where a portal offers them.
+  file dialogs where a portal offers them. Its main window draws one 44-point band in place of the
+  title bar and menu row, as on Windows, with the window buttons where KDE or GNOME has them
+  ([architecture](architecture.md)); `FAIFOCODE_SYSTEM_TITLE_BAR=1` keeps the system's title bar.
+  Checked by hand on KWin 6.7 (X11, XWayland and Wayland) and GNOME Shell 46 (XWayland and
+  Wayland), at 100% and 150%, and on two KWin screens with one at each scale. Other compositors,
+  touch and the window menu on a right click of the band (which does not open) remain unchecked
+  or missing.
 
 - Appearance mounts a searchable canonical scheme library with source labels and
   swatches, local import variant/review/preview, export, duplication and deletion.
@@ -263,13 +269,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   disables Remove all… and shows a summary (removed, freed, kept with reasons) until it is
   dismissed. The state is the daemon's, so it is there when the page is opened again.
   Worktree through review (ADR 0140): a task's worktree stays while its pull request is open
-  and under review, the review points the reviewer's conversation at it, and the daemon queues
-  it for removal once the task is done by a merge, waiting for a turn running in it and going
-  through the same checks; a pull request closed without merging, or a task the leader closes
-  by hand, keeps it. A verified PR merge records a restart-safe cleanup intent and runs
-  a bounded read-only managed agent on the task's provider. The daemon alone verifies
-  and removes the pinned Git checkout. Task details retain the phase and any reason a
-  checkout was kept. Agent guidance no longer tells team members to remove it.
+  and under review, and the review points the reviewer's conversation at it. After the merge
+  the leader cleans up with `team_task_cleanup`: the daemon closes its own idle provider
+  processes in the folder, runs every check, and removes it or says what holds it. Nothing is
+  removed without that call or the user's button; a pull request closed without merging, or a
+  task the leader closes by hand, keeps the worktree. Each task also has a temporary and a log
+  folder beside the repository, and members report other places they used
+  (`team_task_places`); the same call removes those on the daemon's computer that are provably
+  the task's and unused, simulators included, and lists the rest with a reason. On Windows
+  nothing outside worktrees is made or removed.
   Team provider switch (T-2, ADR 0114 "Protocol"): `team.provider.set` moves all or
   chosen members to another installed, signed-in provider with an optional model and
   effort (the new provider's default otherwise). Nothing is interrupted: each member keeps
@@ -460,10 +468,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   transcript open from the machine (#637). The Explorer, open files and Git follow
   changes made on the machine without Refresh (`fs.watch/1`). Discard Changes
   (`git.discard/1`), choosing and creating worktrees (`git.worktrees/1`) and
-  removing a repository from the machine's list work there too. Search, Replace
-  All and Quick Open run on the machine through its daemon (`search/1`). Terminals
-  run there too (`pty/1`): a shell keeps running when the connection is lost or
-  the window closes, and the next window offers it. Closing its tab ends it. Shell
+  removing a repository from the machine's list work there too. Teams are the
+  machine's daemon's too (list, page, creation, decisions, planning), read-only
+  while it is away. Search, Replace All and Quick Open run on the machine through
+  its daemon (`search/1`). Atlas lists the machine's bundles and shows an open one
+  from a private copy that follows it (`fs.bundles/1`); nothing is installed on the
+  machine, and renderers do not run. Terminals run there too (`pty/1`): a shell keeps
+  running when the connection is lost or the window closes, and the next window
+  offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
 
@@ -1199,6 +1211,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
   script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
   without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
+- Windows updates ([Store ADR](decisions/2026-12-08-windows-store-msix.md), 2026-12-24):
+  Windows ships through the Microsoft Store only. The Store package checks, downloads and
+  installs from inside FaifoCode, waits while agents, jobs, terminals or a paired device's
+  session run, and updates an idle engine with no window. An engine whose install the Store
+  never answers leaves without taking work again and is started again. Not tried against the
+  real Store, which needs a published package. Before Windows 11 24H2 an update the Store
+  starts by itself still closes a running FaifoCode, and an install that goes on after
+  FaifoCode stopped waiting may close the engine started meanwhile.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCode.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCode.exe` stays up, auto-starts
@@ -1280,6 +1300,12 @@ future directory without first defining and testing its contract.
 - The daemon owns active Codex processes. Desktop terminal processes stay in the public CM
   runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
   a paired phone is designed there and not implemented.
+- Windows screen readers can lose the menu bar while a Quick view is embedded with
+  `QWidget::createWindowContainer` (Agent Workspace and its header bar). Qt's
+  `QAccessibleQuickWindow::parent()` answers the application, so the UI Automation
+  provider's next-sibling step leaves the embedded view for the main window again and
+  the tree repeats. The broken parent is reproducible offscreen on any platform; Narrator
+  itself has not been tried, and no workaround is implemented.
 
 ## Supported verification
 

@@ -128,6 +128,8 @@ class ScheduleRuntime {
     // until the turn ends.
     virtual Delivery deliver(const ::faifocode::schedule::Schedule& schedule,
                              const ::faifocode::schedule::Run& run) = 0;
+    // True while the host takes no new work: what is due fires once it is released.
+    [[nodiscard]] virtual bool held() const { return false; }
     virtual void emitRun(const ::faifocode::schedule::Run& run) = 0;
     virtual void emitChanged(const QString& change,
                              const ::faifocode::schedule::Schedule& schedule) = 0;

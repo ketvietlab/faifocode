@@ -832,7 +832,7 @@ bool MainWindow::saveAllDocuments() {
 void MainWindow::reopenClosedTab() {
     while (!closedFilePaths_.isEmpty()) {
         const QString path = closedFilePaths_.takeLast();
-        if (QFileInfo(path).isFile()) {
+        if (machine_.isRemote() || QFileInfo(path).isFile()) {
             openFile(path);
             break;
         }

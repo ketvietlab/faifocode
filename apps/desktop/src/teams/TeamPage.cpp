@@ -9,6 +9,7 @@
 #include "FaifoIcon.h"
 #include "FaifoIcons.h"
 #include "FaifoStyle.h"
+#include "FaifoTextArea.h"
 #include "FaifoTokens.h"
 #include "TeamLanguage.h"
 #include "teams/TeamCommands.h"
@@ -20,6 +21,7 @@
 #include "teams/TeamSettingsMenu.h"
 #include "teams/TeamTurnBudget.h"
 
+#include <QAbstractButton>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -27,6 +29,7 @@
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBlock>
@@ -109,6 +112,8 @@ TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& r
     });
     connect(teams_, &TeamDirectory::planningSupportChanged, this,
             [this] { rebuildSections({Section::Planning}); });
+    // A command that fails as the machine goes away gives its controls back; they stay off.
+    connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this] { applyReadOnly(); });
     // Sizes follow the zoom and the task table's colours the theme.
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { rebuild(); });
@@ -353,6 +358,7 @@ void TeamPage::rebuild() {
     layout_->setSpacing(px(14));
     const auto team = teams_->team(teamId_);
     shown_ = team.value_or(QJsonObject{});
+    shownReadOnly_ = teams_->isReadOnly();
     sections_.fill(nullptr);
     if (!team)
         buildEmpty();
@@ -360,6 +366,7 @@ void TeamPage::rebuild() {
         for (int section = 0; section < kSections; ++section)
             buildSection(static_cast<Section>(section), *team, section);
     layout_->addStretch();
+    applyReadOnly();
     scroll_->setWidget(content_); // deletes the previous content
     // An update keeps the reader where it was.
     content_->adjustSize();
@@ -425,6 +432,32 @@ void TeamPage::openPullRequests() {
 }
 
 bool TeamPage::pullRequestsVisible() const { return !pullRequestsTabs_->isHidden(); }
+
+void TeamPage::applyReadOnly() {
+    if (!teams_->isReadOnly() || !column_)
+        return;
+    // Everything but what only shows more, or opens something to read.
+    static const QSet<QString> reads{
+        QStringLiteral("teamPullRequestsButton"), QStringLiteral("teamMemberOpen"),
+        QStringLiteral("teamDecisionTaskOpen"),   QStringLiteral("teamUpdateMore"),
+        QStringLiteral("teamTaskFilter"),         QStringLiteral("teamPlanPullRequestOpen"),
+        QStringLiteral("teamPlanningOpenPR"),     QStringLiteral("teamCleanupDismiss")};
+    const auto readable = [this](const QWidget* control) {
+        for (const QWidget* at = control; at != nullptr && at != column_; at = at->parentWidget())
+            if (reads.contains(at->objectName()) ||
+                qobject_cast<const faifo::ExpandableText*>(at) != nullptr)
+                return true;
+        return false;
+    };
+    const QString reason = teams_->unavailableReason();
+    for (auto* control : column_->findChildren<QAbstractButton*>())
+        if (!readable(control)) {
+            control->setEnabled(false);
+            control->setToolTip(reason);
+        }
+    for (auto* field : column_->findChildren<faifo::TextArea*>())
+        field->setEnabled(false);
+}
 
 void TeamPage::buildHeading(const QJsonObject& team) {
     auto* row = new QWidget(column_);
@@ -637,6 +670,13 @@ void TeamPage::buildPlanning(const QJsonObject& team) {
             layout_->addWidget(banner);
         }
     }
+    // This Mac's engine updates with the app; a Linux machine's is updated by its owner.
+    if (teams_->onMachine() && teams_->isAvailable() && !teams_->planningSupported()) {
+        auto* old = new faifo::Banner(faifo::BannerTone::Info, tr("Planning is not available"),
+                                      tr("Update FaifoEngine on this machine."), column_);
+        old->setObjectName(QStringLiteral("teamPlanningNeedsUpdate"));
+        layout_->addWidget(old);
+    }
     buildPlanningEntry(team);
     const auto activeRound = team.value("planning_round").toObject();
     const auto lastMerged = team.value("last_merged_plan").toObject();
@@ -647,6 +687,14 @@ void TeamPage::buildPlanning(const QJsonObject& team) {
 }
 
 void TeamPage::buildBanners(const QJsonObject& team) {
+    if (teams_->isReadOnly()) {
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Warning, teams_->unavailableReason(),
+            tr("Showing the team as it was last known. Changes work again once it reconnects."),
+            column_);
+        banner->setObjectName(QStringLiteral("teamReadOnlyBanner"));
+        layout_->addWidget(banner);
+    }
     if (team.value(QStringLiteral("paused")).toBool()) {
         auto* banner = new faifo::Banner(
             faifo::BannerTone::Warning, tr("Automatic turns are paused"),

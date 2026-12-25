@@ -1,4 +1,5 @@
 #include "teams/TeamContextReset.h"
+#include "agents/UntrustedText.h"
 
 #include <QRegularExpression>
 #include <QStringList>
@@ -7,9 +8,8 @@
 namespace faifocode::daemon::teams::context_reset {
 namespace {
 
-QString line(QString text, const qsizetype bound) {
-    text.replace(QLatin1Char('\n'), QLatin1Char(' '));
-    return cutText(text.trimmed(), bound);
+QString line(const QString& text, const qsizetype bound) {
+    return cutText(untrusted::oneLine(text).trimmed(), bound);
 }
 
 // `text` cut to at most `bytes` of UTF-8 at a character boundary, saying so at its end.

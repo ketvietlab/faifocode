@@ -319,6 +319,11 @@ approvals and staged attachments. Desktop shows the reconnect notice and keeps
 the turn active until it receives a terminal outcome. Reconnect notices do not
 trigger failure push signals or appear as errors in provider handoffs.
 
+An approval question has two copies. Clients of the local socket (this machine and SSH) get the
+exact one, which is never written to disk; the journal, the relay and phones get the outgoing one,
+which says what it leaves out. See
+[the decision](decisions/2026-12-24-approval-question-copies.md).
+
 Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor
 session whose background task is still running keeps its requests, since that task may
@@ -430,6 +435,24 @@ accepted in this process within the last hour: new sessions, new devices and new
 versions go out at once, and an accepted key is sent again an hour later in case the
 relay lost it. Keys it skips are not read from the credential store. Signing out forgets
 what was accepted.
+
+A wrapped session key is stored per conversation, generation, recipient device and recipient
+key version, and names the machine that wrapped it. Signing out and enrolling again in the
+same workspace keeps these entries, so a stored wrap is reused only while its sender id and
+sender key version are still this machine's. Otherwise (a new machine id, or a higher key
+version) the same content key is wrapped again, for distribution and pairing approval alike,
+and the new wrap replaces the entry. Recipients refuse a wrap that names another sender.
+
+The names in the machine's worktree list are sealed with a key of their own, one per machine
+(`WorktreeCatalogKey`; [sealed worktree names](decisions/2026-12-24-sealed-worktree-names.md)).
+It is distributed in the same pass, from the same device list and the current pins. Every
+heartbeat that lists worktrees gets its rows from `publishedWorktrees()` and leaves through
+`postHeartbeat()` (`CloudControlWorktreeCatalog.cpp`): a row sent without its sealed names
+loses them, and a heartbeat refused because of them is repeated without them. The list is
+sealed once per heartbeat and repeated in each batch, and batches are split again when
+sessions and list together would exceed 768 KiB. The heartbeat that announces a prepared
+conversation carries the whole list too, because worktrees left out count as gone. If the
+conversation's own worktree is not in the list, it comes first, within the limit of 100.
 
 Cloud identity keys, session keys, wrapped device keys and account identifiers are
 stored as one transactional record per service in the OS credential store: macOS
@@ -965,6 +988,32 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
   dropped (`search_expired`).
 
+### Atlas bundles of a machine
+
+A machine window lists and copies `*.ketatlas` bundles with three requests, advertised as
+`fs.bundles/1` (`OwnerAtlasBundles`, apps/daemon/src/workspace; see the
+[decision](decisions/2026-12-22-linux-machine-atlas.md)). Like the other `fs.*` they are for
+the local socket only. They read; nothing is written, installed or started on the host, and
+`atlas.*` stays what a paired phone uses.
+
+| Request | Payload | Reply |
+| --- | --- | --- |
+| `fs.find_bundles` | `path`, a registered worktree; optional `manifest`, the absolute path of one `atlas.json` in it, to describe only that bundle | `bundles`: `path`, `title`, `description`, `screens`, `flow_count`, `flows`, `size`, `modified`; `truncated` |
+| `fs.list_bundle` | `path`, the bundle's folder | `files`: `name`, `size`, `sha256`; `empty_folders`, those without a listed file; `size`; `left_out`: `links`, `hidden`, `other` |
+| `fs.read_bundle` | `path`, `files`: `name`, `size`, `sha256` as listed | `contents`, base64, in the order asked for |
+
+- **Scope.** The folder must lie in a registered worktree (`outside_workspace`) and not be a
+  link itself (`linked`). Files are opened folder by folder without following a link, as in
+  "Opening and saving" above. Links, dotfiles, pipes and names that are not UTF-8 are left
+  out of the listing and counted.
+- **One state.** `fs.read_bundle` answers only when every file still has its listed digest
+  (`conflict` otherwise). A larger file comes through `fs.read_part`; the window compares the
+  whole of it with the listing.
+- **Limits.** 4,000 files, 64 MiB for a bundle and 16 MiB for a file, checked before anything
+  is hashed (`too_large`); 20,000 entries and 32 folders deep; 448 KiB of names in a listing
+  and 768 KiB of found bundles, so that a reply fits its frame; 64 files and 512 KiB for one
+  `fs.read_bundle`.
+
 ### Terminals of a Linux machine
 
 The daemon of a Linux host runs shells for a machine window
@@ -1368,17 +1417,37 @@ session are not published: its events read ungrouped and its group pages answer
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a
 repository from Agent Workspace. `workspace.repository.preview {path}` names an
-absolute main checkout and returns the conversation and team counts,
+absolute main checkout and returns the conversation and team counts, `team_ids`,
 `remove_worktrees`, `keep_worktrees` with reasons, and a `plan` fingerprint.
 `workspace.repository.remove {path, plan}` rebuilds that plan on the daemon. A
 changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
-repositories' conversations and teams retain their worktrees.
+repositories' conversations and teams retain their worktrees. A member of a team that
+stays is never deleted, also when its own conversation was created in the removed
+repository: it is listed under its team.
 
 Both operations accept `keep_worktrees: true`, which keeps every linked worktree
 with its reason. A machine window always sends it (ADR 0144). The option is part of
 the plan, so a preview made with it cannot confirm a removal without it.
+
+Every window stops after the preview when `team_ids` are not exactly the teams its
+sidebar shows under the repository, and reads the teams again. Where a team is listed
+depends on whether its placement folder exists, so one team can take another's place
+without the count changing. Both sides place a team by the same key, so one placed in a
+linked worktree belongs to the main checkout. A daemon with `teams/1` that sends no
+`team_ids` also deletes the conversations that members of other teams have in the
+repository, and can delete a worktree such a team works in. It is asked to remove a
+repository only when its plan has no conversation, team or worktree to delete and the
+sidebar lists no team there; otherwise the window says to update FaifoEngine. So a
+repository that still has conversations cannot be removed until such a daemon is updated.
+If anything is added after the preview, the `plan` changes and the daemon refuses. A daemon
+without `teams/1` removes repositories as before. The ids stay on the local protocol: paired devices cannot preview or remove
+a repository. A removal confirmed without a connection waits for it with the same `plan`,
+so the daemon refuses it when it would take other teams, conversations or worktrees by
+then. New turns in a conversation that was already in the plan do not change it. The `plan`
+also covers the version of the rules that decide what is deleted, so one made by a daemon
+with other rules is refused.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git
@@ -1632,6 +1701,16 @@ implements the port. Member agents reach the same coordinator through the `team_
 tools of the faifocode_agents server, with the caller's role checked by the daemon.
 What clients read is bounded by the size of the team, never by its age (ADR 0115):
 - `team.list` and `team.changed` carry the directory form (members only).
+- Every team document for a local client, including one that reaches this daemon over SSH,
+  has an optional `sidebar_repository_shown`: the absolute path of the main checkout the
+  team is listed under while the folder in `sidebar_repository` (`repository` without one)
+  is gone, or is a linked worktree of that checkout. It is worked out for each answer,
+  never saved, and absent when the saved placement stands. A window of
+  another machine follows it, since it cannot check that folder; a window on the same
+  computer checks the folder itself. Older daemons do not send it, and such a window then
+  uses `sidebar_repository`, or `repository` without one. A member agent reads it in
+  `team_get`, next to the paths already there. Paired devices never receive it: their
+  answers are built field by field and carry only the opaque `sidebar_repository_id`.
 - `team.get` carries a summary without history, with the newest page of Updates.
 - History, older Updates and older decisions come page by page.
 - `LocalIpcServer::send` replaces any message too large for one frame with a failure of
@@ -1646,6 +1725,26 @@ a replacement-version field. It cannot interrupt active turns or approvals.
 Upgrade continues to require a strictly newer `replacement_version`. An older
 daemon that lacks the stop operation refuses safely; the installer never sends
 a fake future version or kills an existing daemon as an uninstall fallback.
+
+### Holding for a Store update (ADR 2026-12-08)
+
+Owner-local commands, used while Windows replaces the package:
+
+- `daemon.stop_for_update` answers `daemon_busy`, with what runs in `error_message`, while an
+  agent turn, a background job or task, a team check, a terminal or a paired device's session (a
+  live Atlas view included, until its idle lease ends) is open or a conversation is being
+  forked, and `update_in_progress` while
+  another connection holds. Otherwise, unless `probe` is
+  set, it holds: from then on the engine starts no work, delivers no queued agent message or job
+  wake, fires no scheduled run, refuses commands of remote clients with `daemon_restarting` and
+  stops polling the hosted service for commands. A command already taken from the relay waits
+  unanswered and runs after the hold. Refusals are not kept as command results, so the same
+  request works when sent again. Reads still answer.
+- `daemon.release_update_hold` resumes; so does the holding connection closing.
+- `daemon.finish_update` quits the held engine. Both answer `not_held` to any other connection.
+
+In the Store package an engine with no client connected also does this by itself
+(`service/StoreUpdateIdle`), through the same gate.
 
 ## Scheduled runs (ADR 0126)
 

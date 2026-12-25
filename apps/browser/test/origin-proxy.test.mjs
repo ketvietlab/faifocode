@@ -134,7 +134,7 @@ test("address kinds", () => {
   assert.equal(addressKind("10.0.0.1"), "private");
   assert.equal(addressKind("172.20.0.1"), "private");
   assert.equal(addressKind("192.168.0.1"), "private");
-  assert.equal(addressKind("100.97.50.8"), "private");
+  assert.equal(addressKind("100.64.0.10"), "private");
   assert.equal(addressKind("fd00::1"), "private");
   assert.equal(addressKind("169.254.169.254"), "link-local");
   assert.equal(addressKind("fe80::1"), "link-local");

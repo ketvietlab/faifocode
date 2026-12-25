@@ -189,8 +189,11 @@ void CloudControlClient::executeWorktreeCommand(const QJsonObject& command,
     // answer is dropped if the Mac left the account meanwhile.
     const auto requestAccount = accountFence();
     const QPointer<CloudControlClient> guard(this);
+    // An update waits until the new worktree has its conversation: the command is only in
+    // memory until then, and delivered again it would find its branch taken.
+    const std::shared_ptr<void> adding = listing ? nullptr : host_->noteWorktreeBeingAdded();
     workspaceFilesPool_.start([guard, command, payload, senderAgreementKey, repository, listing,
-                               branch, base, salt, requestAccount]() {
+                               branch, base, salt, requestAccount, adding]() {
         QJsonObject result;
         QString createdPath;
         if (listing) {
@@ -231,7 +234,8 @@ void CloudControlClient::executeWorktreeCommand(const QJsonObject& command,
         }
         QMetaObject::invokeMethod(
             guard,
-            [guard, command, payload, senderAgreementKey, result, createdPath, requestAccount]() {
+            [guard, command, payload, senderAgreementKey, result, createdPath, requestAccount,
+             adding]() {
                 if (!guard || !guard->accountCurrent(requestAccount))
                     return;
                 if (!createdPath.isEmpty())
@@ -289,24 +293,32 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
     // Publish discovered opaque targets before returning the picker page, so
     // a newly created Git worktree already has a catalog/grant at selection.
     const auto account = accountFence();
+    const auto worktrees = publishedWorktrees();
+    if (!worktrees) {
+        acknowledgeCommand(command,
+                           {{"ok", false}, {"error_code", "worktree_catalog_unavailable"}});
+        return;
+    }
     const QJsonObject heartbeatBody{
         {"machineId", machineId_},
         {"controlProtocolVersion", 2},
+        {"capabilities", cloud_control::daemonCapabilities()},
         {"localProtocolVersion", 0},
         {"daemonVersion", QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {"observedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"sessions", QJsonArray{}},
-        {"worktrees", worktreeSnapshots()}};
-    request("POST", "/v2/daemon/heartbeat", heartbeatBody, daemonToken_, {},
-            [this, command, result, account](int status, const QJsonValue&, const QString& error) {
-                if (!accountCurrent(account))
-                    return;
-                acknowledgeCommand(
-                    command, status == 202 && error.isEmpty()
-                                 ? result
-                                 : QJsonObject{{"ok", false},
-                                               {"error_code", "worktree_catalog_unavailable"}});
-            });
+        {"worktrees", *worktrees}};
+    postHeartbeat(heartbeatBody, [this, command, result, account](int status, const QJsonValue&,
+                                                                  const QString& error,
+                                                                  const QJsonArray&) {
+        if (!accountCurrent(account))
+            return;
+        acknowledgeCommand(
+            command,
+            status == 202 && error.isEmpty()
+                ? result
+                : QJsonObject{{"ok", false}, {"error_code", "worktree_catalog_unavailable"}});
+    });
 }
 
 } // namespace faifocode::daemon

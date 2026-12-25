@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Assemble unsigned engineering packages from cmake --install; never publish or sign."""
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -13,12 +12,12 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
-import uuid
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
+import component_sbom
 from artifact_inventory import bind_artifacts, encoded, write_evidence
 from payload_evidence import OPENSSL_LIBRARIES, extract_payload, reconcile_recipe_sources
 from notice_supplements import install_supplements
@@ -175,41 +174,15 @@ def build_info(prefix, expected_url):
     return info
 
 
-def write_sbom(prefix, out, info, version, qt_version, arch, pin, openssl, epoch):
-    created = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    identity = json.dumps([info, version, qt_version, arch, pin, openssl], sort_keys=True)
-    sbom = {
-        "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"FaifoCode-{version}-{arch}",
-        "documentNamespace": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, identity)),
-        "creationInfo": {"created": created, "creators": ["Tool: FaifoCode Linux packaging"]},
-        "packages": [
-            {"SPDXID": "SPDXRef-FaifoCode", "name": "FaifoCode", "versionInfo": version,
-             "downloadLocation": "https://github.com/ketvietlab/faifocode", "filesAnalyzed": False,
-             "licenseConcluded": "MPL-2.0", "licenseDeclared": "MPL-2.0", "copyrightText": "NOASSERTION"},
-            {"SPDXID": "SPDXRef-Qt", "name": "Qt", "versionInfo": qt_version,
-             "downloadLocation": "https://download.qt.io/official_releases/qt/",
-             "filesAnalyzed": False, "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION",
-             "copyrightText": "NOASSERTION",
-             "comment": "Engineering build. Exact Qt third-party notices and corresponding-source offer remain publication gates."},
-            {"SPDXID": "SPDXRef-OpenSSL", "name": "OpenSSL", "versionInfo": openssl["version"],
-             "downloadLocation": openssl["sourceUrl"], "filesAnalyzed": False,
-             "licenseConcluded": "Apache-2.0", "licenseDeclared": "Apache-2.0",
-             "copyrightText": "See OpenSSL-Apache-2.0.txt",
-             "comment": "libssl.so.3 and libcrypto.so.3 of the build distribution, in the AppImage only; the run path of libssl.so.3 is changed. The deb depends on the distribution's package."},
-            {"SPDXID": "SPDXRef-AppImageRuntime", "name": "AppImage type2 runtime",
-             "versionInfo": pin["sourceCommit"], "downloadLocation": pin["sourceUrl"],
-             "filesAnalyzed": False, "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION",
-             "copyrightText": "See AppImage-runtime.txt",
-             "checksums": [{"algorithm": "SHA256", "checksumValue": pin["assets"][arch]["sha256"]}],
-             "comment": "MIT runtime with statically linked third-party components listed in its license; source/relink obligations must be satisfied before publication."}],
-        "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
-                           "relatedSpdxElement": "SPDXRef-FaifoCode"}]}
-    data = json.dumps(sbom, indent=2, sort_keys=True) + "\n"
-    licenses = prefix / "share/licenses/faifocode"
-    licenses.mkdir(parents=True, exist_ok=True)
-    (licenses / "SBOM.spdx.json").write_text(data)
-    (out / "SBOM.spdx.json").write_text(data)
+def write_sbom(prefix, out, kind, version, origins, extra, epoch):
+    """The SBOM of what this package format really carries, installed and beside the package."""
+    unknown = component_sbom.collect(prefix, "desktop", version, origins, extra, epoch=epoch)
+    problems, notes = component_sbom.check(prefix)
+    for note in notes:
+        print(f"{kind} SBOM: {note}")
+    if unknown or problems:
+        raise ValueError(f"The {kind} component SBOM is not complete: " + "; ".join(problems))
+    shutil.copyfile(prefix / "share/licenses/faifocode/SBOM.spdx.json", out / f"SBOM-{kind}.spdx.json")
 
 
 def make_deb(prefix, work, out, version, deb_arch, epoch):
@@ -304,14 +277,17 @@ def main():
     runtime_cache.mkdir(exist_ok=True)
     runtime = verified_runtime(runtime_cache, arch, pin)
     libraries, openssl = openssl_libraries(cache)
-    write_sbom(prefix, out, info, args.version, args.qt_version, arch, pin, openssl, epoch)
     source_commit = run("git", "-C", REPO, "rev-parse", "HEAD", capture_output=True,
                         text=True).stdout.strip()
     if not source_commit.startswith(info["build_revision"]):
         raise ValueError("Installed build identity differs from the packaging source commit")
     # Both formats share the prefix: the deb is assembled before the AppImage's own OpenSSL.
+    origins = [f"qt@{args.qt_version}={Path(cache['Qt6_DIR']).resolve().parents[2]}"]
+    write_sbom(prefix, out, "deb", args.version, origins, [], epoch)
     deb = make_deb(prefix, work, out, args.version, deb_arch, epoch)
     bundle_openssl(prefix, libraries)
+    origins += [f"openssl@{openssl['version']}={library}" for library in libraries]
+    write_sbom(prefix, out, "appimage", args.version, origins, ["appimage-runtime"], epoch)
     artifacts = [deb, make_appimage(prefix, appdir, work, out, args.version, arch, runtime, epoch)]
     metadata = {"edition": "pro", "architecture": arch, "version": args.version,
                 "qtVersion": args.qt_version, "daemonBuildInfo": info,

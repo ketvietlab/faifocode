@@ -21,6 +21,13 @@ brew install cmake ninja qt qt5compat sccache
 export QT_ROOT="$(brew --prefix qt)"
 ```
 
+On Linux both editions also need the OpenGL and libxcb development files; the kit and Pro's window
+frame call libxcb. On Ubuntu:
+
+```sh
+sudo apt-get install ninja-build libgl1-mesa-dev libxcb1-dev libxkbcommon-dev libssl-dev
+```
+
 Use `CMakeUserPresets.json` for machine-specific settings. It is ignored and
 must not be committed.
 
@@ -201,8 +208,11 @@ tree by hand, and zips `bin\`, `plugins\`, `lib\faifocode\` and `share\licenses\
 `FaifoCode-Daemon-<version>-Windows-AMD64.zip` (`FaifoCode-<version>-windows-AMD64.zip` for the
 desktop). The install rules are in `packaging/windows/WindowsDeploy.cmake`: `windeployqt` runs on
 every executable (Qt DLLs and plugins), the MSVC runtime DLLs and the two OpenSSL 3 DLLs are
-installed beside them, and the license texts come from the shared rules. `Qt-Third-Party-Notices.txt` is generated at install time by `packaging/windows/QtNotices.cmake` from the SBOM that the Qt build installs in its `sbom/` folder, for the Qt libraries and image-format plugins actually staged; the Qt installation must contain `sbom/`, otherwise `cmake --install` fails. To install without
-zipping: `cmake --install build\daemon-release --prefix <dir> --component Runtime`.
+installed beside them, and the license texts come from the shared rules. `Qt-Third-Party-Notices.txt`
+is generated at install time by `packaging/QtNotices.cmake` from the SBOM that the Qt build
+installs in its `sbom/` folder, for the Qt libraries and image-format plugins actually staged.
+Without `sbom/`, or without Python 3 for the [component SBOM](release-process.md#component-sbom),
+`cmake --install` warns and `package` stops. To install without zipping: `cmake --install build\daemon-release --prefix <dir> --component Runtime`.
 
 Check a staged or unzipped tree as a user's machine would meet it (PATH reduced to the Windows
 directories, so a local Qt or OpenSSL cannot hide a missing DLL):
@@ -258,10 +268,11 @@ The logos are exported by `assets/icons/generate-app-icons.sh pro` (macOS): each
 `Square44x44Logo` at the target sizes 16, 24, 32, 48 and 256, plated and unplated. The manifest
 names the logos without qualifiers; Windows picks the file through `resources.pri`.
 
-Settings → Updates on Windows says who installs new versions. A FaifoCode whose files belong to
-the package it runs in says the Microsoft Store does and offers to open the Store's updates page
-(`ms-windows-store://downloadsandupdates`); any other says to replace it by hand. Neither contacts
-a server. A package installed by the test methods below also counts as installed from the Store.
+A FaifoCode whose files belong to the package it runs in updates through the Microsoft Store
+(ADR 2026-12-08): `modules/store` asks `Windows.Services.Store`, and Settings → Updates and the
+sidebar report it. Any other FaifoCode on Windows says to replace it by hand and asks nobody. A
+package installed by the test methods below also counts as installed from the Store, but the
+Store knows no update for it.
 
 The package is unsigned; the Store signs it on submission. To install it locally first, sign a
 copy with a test certificate whose subject equals the manifest `Publisher` and trust that
@@ -666,27 +677,21 @@ diff for generated data, absolute paths, and credentials.
 
 ## Verified merge worktree cleanup
 
-Inspect `merged_worktree_cleanup` in task details for the workflow state and reason.
-`queued` waits for the provider or an idle checkout, `agent` tracks a managed
-attempt, `ready` waits for Git dispatch, and `removing` describes a recorded
-dispatch still being reconciled. `removed` records a Git-confirmed result.
-`kept` records a reason that needs attention. The Team Storage page still offers
-a kept checkout for manual removal after its blocker is resolved. Resolve rejected
-provider credentials in **Settings → Providers**. The default model order, recovery
-requirements and Git protections are documented in ADR 0140.
-For work done with GitHub Copilot, the checkout is kept because the Copilot ACP
-adapter has no enforceable read-only permission mode. No cleanup child is launched.
-If the cleanup journal write still fails after three retries, restore journal writes
-and restart the daemon to resume from the recorded phase. A failed pre-dispatch
-write prevents Git from starting. After Git succeeds, retries save its receipt
-without invoking Git again. A restart reconciles against the saved registration.
+The leader starts it with `team_task_cleanup`; no agent and no background job does. Inspect
+`merged_worktree_cleanup` in task details for the state and reason. `ready` waits for the
+leader's call, `removing` describes a recorded dispatch still being reconciled, `removed`
+records a Git-confirmed result, and `kept` records a reason that needs attention: resolve it
+and call the tool again. The Team Storage page also offers a kept checkout for manual removal.
+A record of an older daemon in `queued` or `agent` is read as `ready`. What is checked, and
+what else goes with the task, is in ADR 0140 ("The leader cleans up").
+
+Nothing retries by itself. When the write before the dispatch fails, Git is not started. When
+the write after it fails, or the daemon stops in between, the record stays `removing` and the
+leader's next call reconciles it against the saved registration.
 If the checkout path has already been reused when the daemon records a removal
 receipt, cleanup records `kept` and preserves the replacement checkout.
-The cleanup child's conversation, in its temporary directory, is archived as soon as its job
-ends, completed or failed, so neither the sidebar nor the phone lists it; the daemon archives
-children that ended under an older version when it starts. A Codex child runs without
-FaifoCode's MCP servers: only a server the Codex process was launched with is disabled,
-because Codex refuses `enabled = false` for a server that names no transport.
+The conversations of cleanup children that an older version started are archived when the
+daemon starts, so neither the sidebar nor the phone lists them.
 
 ## UI and team content language
 

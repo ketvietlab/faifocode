@@ -233,7 +233,11 @@ QJsonObject TeamTaskDialog::shownInput() const {
                         {QStringLiteral("name"), member.value(QStringLiteral("name"))},
                         {QStringLiteral("role"), member.value(QStringLiteral("role"))}});
     }
-    return {{QStringLiteral("task"), taskOf(*team, taskId_)}, {QStringLiteral("members"), members}};
+    QJsonObject input{{QStringLiteral("task"), taskOf(*team, taskId_)},
+                      {QStringLiteral("members"), members}};
+    if (teams_->isReadOnly())
+        input.insert(QStringLiteral("read_only"), true);
+    return input;
 }
 
 void TeamTaskDialog::follow() {

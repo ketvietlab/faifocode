@@ -11,9 +11,9 @@ namespace faifocode {
 // Sparkle's own release-notes, progress and install windows; this interface exposes only what
 // Settings → Updates, the menu and the sidebar reminder need.
 //
-// On Windows FaifoCode never updates itself: the Microsoft Store updates the MSIX package, and
-// the ZIP is replaced by hand (ADR 2026-12-08). Neither is "configured"; externalUpdates() says
-// which one Settings has to explain.
+// On Windows FaifoCode never updates itself: the Microsoft Store downloads and installs the MSIX
+// package, at a time StoreAppUpdater picks, and the ZIP is replaced by hand (ADR 2026-12-08).
+// externalUpdates() says which one Settings has to explain.
 //
 // Updating relaunches only the Desktop. Agent turns run in the per-user daemon, which keeps
 // serving them; the new Desktop replaces that daemon once it is idle (ADR 0003).
@@ -55,6 +55,23 @@ class AppUpdater : public QObject {
     virtual void setAutomaticallyDownloadsUpdates(bool enabled) = 0;
     // Invalid until the first completed check.
     [[nodiscard]] virtual QDateTime lastUpdateCheck() const = 0;
+
+    // An updater with no window of its own (the Microsoft Store's, ADR 2026-12-08): Settings →
+    // Updates shows its progress and these states.
+    [[nodiscard]] virtual bool installsInApp() const { return false; }
+    // "Restart now": installs the downloaded version. Sparkle asks in its own window.
+    virtual void restartToUpdate() { checkForUpdates(); }
+    [[nodiscard]] virtual bool installing() const { return false; }
+    // While installing: Windows has neither finished nor failed in time; empty otherwise.
+    [[nodiscard]] virtual QString overdueText() const { return {}; }
+    // Why a requested install waits; empty otherwise.
+    [[nodiscard]] virtual QString waitingReason() const { return {}; }
+    // The last failure the user should see, and whether the Store's page helps with it.
+    [[nodiscard]] virtual QString errorText() const { return {}; }
+    [[nodiscard]] virtual bool offersStorePage() const { return false; }
+    // What happened to an install that did not fail, such as one the user declined.
+    [[nodiscard]] virtual QString noticeText() const { return {}; }
+    virtual void openStore() {}
 
     // A version a scheduled check found while FaifoCode was not in focus. The sidebar shows a
     // reminder until the user opens it with checkForUpdates() or the session ends.

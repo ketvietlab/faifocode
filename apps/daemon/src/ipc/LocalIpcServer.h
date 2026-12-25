@@ -5,8 +5,10 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
+#include <limits>
 #include <memory>
 
 class QLockFile;
@@ -55,6 +57,16 @@ class LocalIpcServer final : public QObject {
     void setMaximumConnections(int count);
     [[nodiscard]] int connectionCount() const;
 
+    // Store updates (ADR 2026-12-08). What keeps this engine from being replaced now.
+    [[nodiscard]] QStringList updateBlockers() const;
+    // Stops new work if nothing blocks, in one step; false leaves everything as it was.
+    [[nodiscard]] bool holdForUpdate();
+    void releaseUpdateHold();
+    // The update is in: stop accepting and ask the application to quit.
+    void finishUpdate();
+    // Authenticated connections of this machine's user, not counting agents' tool servers.
+    [[nodiscard]] int ownerConnectionCount() const;
+
   signals:
     void shutdownRequested();
 
@@ -71,12 +83,17 @@ class LocalIpcServer final : public QObject {
         QString agentToken;
         // ADR 0144: what this machine window watches; a child of the socket, gone with it.
         QPointer<OwnerWorkspaceWatch> watch;
+        // Atlas bundle answers that were ready while the client had much left to read.
+        QList<QJsonObject> held;
     };
 
     void acceptConnections();
     void readClient(QLocalSocket* socket);
     void consumeFrame(QLocalSocket* socket, const QByteArray& frame);
     void send(QLocalSocket* socket, const QJsonObject& envelope);
+    // Sends once the client has read enough of what it was sent before.
+    void sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope);
+    void sendHeld(QLocalSocket* socket);
     void broadcastEvent(const QJsonObject& event);
     void broadcastTeamEvent(const QString& type, const QJsonObject& payload);
     [[nodiscard]] OwnerWorkspaceWatch* workspaceWatch(QLocalSocket* socket);
@@ -84,6 +101,9 @@ class LocalIpcServer final : public QObject {
     void broadcastNotice(const QString& type, const QJsonObject& payload);
     void sendTerminalEvent(quint64 connection, const QString& type, const QJsonObject& payload);
     [[nodiscard]] QLocalSocket* socketOf(quint64 connection) const;
+    // daemon.stop_for_update, daemon.finish_update and daemon.release_update_hold; false for any
+    // other message.
+    bool handleUpdate(QLocalSocket* socket, const QJsonObject& request, const QString& type);
     // Empty while nothing would be lost by stopping the daemon.
     [[nodiscard]] QJsonObject busyReason() const;
     [[nodiscard]] bool tokenMatches(const QByteArray& candidate) const;
@@ -98,6 +118,12 @@ class LocalIpcServer final : public QObject {
     QString serverName_;
     QString error_;
     QByteArray token_;
+    // The connection that holds the engine for an update; its loss releases the hold.
+    // Who holds FaifoEngine for an update: 0 nobody, a connection's id, or this value when
+    // the engine installs by itself with no window open.
+    static constexpr quint64 engineItself = std::numeric_limits<quint64>::max();
+    [[nodiscard]] bool takeUpdateHold(quint64 holder);
+    quint64 updateHolder_{0};
     bool shuttingDown_{false};
     int helloTimeoutMs_{defaultHelloTimeoutMs};
     int maximumConnections_{defaultMaximumConnections};
