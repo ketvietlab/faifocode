@@ -60,7 +60,7 @@ application.
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
 | FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
-| Porto Faifo Sans and Porto Faifo Mono | 1.1.2 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| Porto Faifo Sans and Porto Faifo Mono | 1.3.0 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and three Mono faces (Regular, Medium, Bold) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `FAIFOCODE_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
 
@@ -270,8 +270,8 @@ app for notarized releases; `VerifyBundle.cmake` checks every Mach-O file in
 the sidecar tree when it verifies signatures.
 
 No browser is redistributed. The runtime drives the user's installed Google
-Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing through
-Playwright's registry into the user's data directory
+Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing, checked
+against pinned hashes, into the user's data directory
 (`Ketsuite/FaifoCode/browser-runtime/chrome`). Chrome for Testing is subject to
 Google's terms and Chromium's notices as downloaded by the user's machine; a
 future build that ships any browser binary must add that exact build's notices

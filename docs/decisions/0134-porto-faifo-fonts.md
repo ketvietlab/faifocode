@@ -22,6 +22,8 @@ with full Vietnamese coverage and no Reserved Font Name.
   shipped, and `core/assets/fonts` is removed.
   Update (2026-12-23): Sans and Mono are pinned at 1.1.2, with the same faces and the same
   licence text. Porto Faifo Symbols (in FaifoQt) and the approved lockups stay on 1.1.1.
+  Update (2026-12-25): Sans and Mono are pinned at 1.3.0, and Mono gains Bold. Its advance
+  is that of Regular and Medium, so bold text stays on the column grid.
 - Porto Faifo Sans is the interface face for widgets, QML and the drawn wordmark
   (`BrandLockup`). Porto Faifo Mono is the default editor, diff and terminal face, drawn at
   its Regular weight. The kit's FaifoCode profile names it first (faifo-qt).
@@ -31,6 +33,32 @@ with full Vietnamese coverage and no Reserved Font Name.
   until they are redrawn; `assets/icons/generate-app-icons.sh` still fetches KÉT Sans for
   that. Update: the FaifoCode rename redrew the README and DMG lockups in Porto Faifo Sans
   Bold, and the script now fetches Porto Faifo Sans; the app icons carry no text.
+
+## Code weight
+
+Added 2026-12-25. Porto Faifo Mono had no Bold until 1.3.0, so a request for 700 made Qt embolden the
+Medium face. Measured at 14 px: 71% more ink than Regular on Windows (29% on macOS), and on
+Windows a 9 px advance against 7.98 px, which broke the column grid on lines with keywords.
+
+- The default light and dark themes draw code at Regular on every platform; keywords, types
+  and the matching brackets differ by colour (and the brackets by background) alone. The
+  project owner chose this over Medium keywords. Only Markdown's own emphasis (strong text
+  and headings) asks for a heavier face. This holds even if the family gains a Bold.
+- Bold asked for by a theme or by Markdown is drawn with the family's real face of weight 600
+  or more (the closest to 700), else with Medium (`core/src/ui/EmphasisWeight.cpp`). The
+  editor, the diff view and code blocks in documents follow it, so nothing synthesises a face.
+- Scintilla's Qt layer turns every weight above 500 into Bold and the rest into Normal, which
+  drew Medium as Regular. The build patches that one line in its copy of `PlatQt.cpp`
+  (`core/cmake/Dependencies.cmake`) to pass the weight through.
+
+The terminal asks for Bold whatever the family has. With Porto Faifo Mono that is the real
+Bold. Medium was tried first: on Windows it has 8% more ink than Regular, too little to tell
+a bold directory name or error from the text beside it. For the same reason a family that
+stops at Medium or has one face is still emboldened by Qt in the terminal. Linux is the
+exception: Qt's FreeType engine never emboldens a fixed-width face, so there such a family shows
+bold in its heaviest face, and a family with Regular alone does not show it.
+
+Comment italics are still synthesised: the release carries no Italic face.
 
 ## Consequences
 

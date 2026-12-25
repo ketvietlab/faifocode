@@ -261,7 +261,7 @@ class TeamDecisionTest final : public QObject {
     }
 
     void theLeaderWithdrawsOnlyItsOwnQuestionsWithAReason() {
-        start(true, 0);
+        start(true, 1);
         const QString raised = raise();
         QCOMPARE(
             teams_->withdrawDecision(team_, raised, " ", "lead").error.value_or(TeamError{}).code,
@@ -275,7 +275,8 @@ class TeamDecisionTest final : public QObject {
         QCOMPARE(
             teams_->answerDecision(team_, raised, "EUR", "user").error.value_or(TeamError{}).code,
             QStringLiteral("decision_closed"));
-        // A budget of 0: the first automatic turn raises the daemon's own decision.
+        // The budget is used: the next automatic turn raises the daemon's own decision.
+        QCOMPARE(teams_->takeMemberTurn("dev1"), QString{});
         const QString id = task("Cart");
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
         const QString budget = team().decisions.last().id;

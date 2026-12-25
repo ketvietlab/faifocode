@@ -361,7 +361,9 @@ the same names and meanings: `turn_budget` (the value of Settings → Teams that
 created without its own takes), `turn_budget_minimum`, `turn_budget_maximum` and
 `turn_budget_default`. New team uses it to say what an empty budget field means and
 to check a typed one against the bounds. It is read-only: no remote kind changes the
-global value, and `team.settings.update` stays a local kind. An older phone ignores
+global value, and `team.settings.update` stays a local kind. Without a limit (ADR 0114)
+`turn_budget` is `turn_budget_maximum` and `turn_budget_unlimited: true` stands beside it,
+because a phone refuses a budget outside the bounds and the whole list with it. An older phone ignores
 the object. A daemon that does not send it leaves the phone on its label "The Mac's
 default (Settings → Teams)", and the daemon still applies the global value. The hosted service
 stores the answer as ciphertext and needs no change.
@@ -384,7 +386,10 @@ refusal.
     never requests translation of stored content; older persisted en/vi values remain valid).
   - State: `paused`, `paused_reason`, `plan_approved`, `held_count`.
   - The automatic-turn budget: `turn_budget`, `automatic_turns` and `turns_left`.
-    `turns_left` is computed by the daemon, so the phone infers nothing.
+    `turns_left` is computed by the daemon, so the phone infers nothing. A team without a
+    limit sends 200 for `turn_budget` and for `turns_left`, with `turn_budget_unlimited:
+    true`; the field is absent otherwise, and an older phone shows a budget that never runs
+    out. A phone that writes `turn_budget` replaces the unlimited setting with its number.
   - `max_rounds` (T-53): the review passes a pull request gets before the leader decides,
     1 to 5. The phone shows it and does not change it.
   - The review queue: `review: {reviewing, queued, reviewers}`, task ids. T-23 adds

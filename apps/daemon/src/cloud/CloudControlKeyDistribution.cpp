@@ -1,6 +1,7 @@
 #include "cloud/CloudControlClient.h"
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
+#include <algorithm>
 
 namespace faifocode::daemon {
 namespace {
@@ -19,7 +20,11 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
                                                    const bool requirePins, const qsizetype limit,
                                                    QJsonArray* trusted, QString* error,
                                                    QStringList* deliveries) {
-    const auto sessions = journal_->sessions();
+    auto sessions = journal_->sessions();
+    // A limited batch carries the conversations a phone lists first; archived ones follow.
+    std::stable_partition(sessions.begin(), sessions.end(), [](const StoredSession& session) {
+        return session.archivedAt.isEmpty();
+    });
     QJsonArray envelopes;
     QJsonArray eligible;
     QStringList listed;
@@ -52,7 +57,13 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
                     if (failure && !failure->isEmpty())
                         return false;
                     auto envelope = QJsonDocument::fromJson(cached).object();
-                    if (!CloudCrypto::validWrappedSessionKey(envelope)) {
+                    // The account names the session, generation and recipient, not the sender,
+                    // and enrolling again keeps the entry: a wrap naming another sender is made
+                    // again in its place.
+                    if (!CloudCrypto::validWrappedSessionKey(envelope) ||
+                        envelope.value(QStringLiteral("senderDeviceId")).toString() != machineId_ ||
+                        envelope.value(QStringLiteral("senderKeyVersion")).toInt() !=
+                            machineKeyVersion_) {
                         envelope = crypto.wrapSessionKey(session.id, session.generation, 1, device,
                                                          machineId_, machineKeyVersion_, failure);
                         if (envelope.isEmpty() ||

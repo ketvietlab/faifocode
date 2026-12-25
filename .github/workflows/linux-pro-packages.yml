@@ -45,20 +45,15 @@ jobs:
           cd "$RUNNER_TEMP/faifocode-pro-build/desktop/linux-packages"
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
-      # Only the records of the packages: the packages themselves stay on this runner.
-      - name: Retain SBOMs, metadata and checksums
+      - name: Retain unsigned engineering artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: linux-pro-records-${{ inputs.architecture }}
-          path: |
-            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/BUILD-METADATA.json
-            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/SHA256SUMS
-            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/SBOM-*.spdx.json
-            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/*-evidence/*.json
+          name: linux-pro-engineering-${{ inputs.architecture }}
+          path: ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/*
           if-no-files-found: error
           retention-days: 7
       # No release upload, feed mutation or signing; publication remains separately gated.
-      # The records of a successful assembly stay even when the later smoke fails.
+      # Retain the successful assembly for diagnosis even when the later smoke fails.
       # Only a green job proves runtime acceptance.
       - name: Clean runtime image
         run: docker build -f packaging/linux/Dockerfile.desktop-smoke -t faifocode-pro-smoke .
@@ -70,8 +65,8 @@ jobs:
           done
 
   # Libraries of the build image and of Qt appear only in a package, so the scan of the source tree
-  # (dependency-scan.yml) cannot see them. A job of its own: the result of the package job and its
-  # smoke test stands when a library has a new vulnerability, and it can be run again alone.
+  # (dependency-scan.yml) cannot see them. A job of its own: the packages and their smoke test stay
+  # available when a library has a new vulnerability, and it can be run again alone.
   scan-sbom:
     needs: package
     runs-on: ubuntu-24.04
@@ -82,7 +77,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: linux-pro-records-${{ inputs.architecture }}
+          name: linux-pro-engineering-${{ inputs.architecture }}
           path: packages
       - name: Install the pinned osv-scanner
         run: tools/ci/install_osv_scanner.sh

@@ -1,6 +1,6 @@
 #include "git/GitService.h"
 
-#include "git/GitCommand.h"
+#include "git/GitInspectionCommand.h"
 #include "git/GitParser.h"
 
 #include <QDir>
@@ -408,8 +408,8 @@ void GitService::runGit(const QStringList& arguments, const QString& workingDire
         return;
     }
 
-    startGitCommand(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
-                    std::move(callback));
+    startGitInspection(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
+                       std::move(callback));
 }
 
 void GitService::watchGitState() {

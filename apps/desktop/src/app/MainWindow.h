@@ -732,6 +732,8 @@ class MainWindow final : public QMainWindow {
                        std::optional<attention::Group> group);
     void hideAttention();
     void openAttention(const attention::Board::Destination& destination);
+    void openAttentionSurface(const attention::Board::Destination& destination);
+    void revealAttention(const attention::Board::Destination& destination);
     // Tells the board once the pull request opened from Attention is listed in the scope it was
     // opened in. Its rows arrive later; a list without it leaves the pull request unread.
     void settleAttentionPullRequest();

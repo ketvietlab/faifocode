@@ -1,4 +1,5 @@
 #include "agent/FileMentions.h"
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 
 #include "ToolLocations.h"
@@ -38,8 +39,10 @@ bool listGitEntries(const QString& root, qsizetype maximumEntries, QStringList& 
     QProcess git;
     git.setWorkingDirectory(root);
     git.start(executable,
-              {QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--cached"),
-               QStringLiteral("--others"), QStringLiteral("--exclude-standard")});
+              git_inspection::command({QStringLiteral("ls-files"), QStringLiteral("-z"),
+                                       QStringLiteral("--cached"), QStringLiteral("--others"),
+                                       QStringLiteral("--exclude-standard")},
+                                      {}));
     if (!git.waitForFinished(5000) || git.exitStatus() != QProcess::NormalExit ||
         git.exitCode() != 0) {
         git.kill();

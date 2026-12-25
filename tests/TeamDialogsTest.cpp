@@ -252,6 +252,40 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(older.budgetField()->text(), QStringLiteral("40"));
     }
 
+    // A team without a limit: the global value fills the form, and the running team's dialog
+    // turns it on and off.
+    void aTeamCanHaveNoLimit() {
+        daemon_.answers.insert("team.settings.get",
+                               {{"ok", true}, {"settings", QJsonObject{{"turn_budget", 0}}}});
+        NewTeamForm form(teams_.get(), "/repo", bothProviders);
+        QVERIFY(form.budgetInput()->noLimit()->isChecked());
+        QCOMPARE(form.payload().value("turn_budget").toInt(-1), 0);
+        form.nameField()->setText("Shop");
+        QVERIFY(form.validate());
+        form.budgetInput()->noLimit()->click();
+        QCOMPARE(form.payload().value("turn_budget").toInt(-1), 40);
+
+        QJsonObject running{{"id", "7"},         {"name", "Shop"},
+                            {"turn_budget", 40}, {"automatic_turns", 40},
+                            {"paused", true},    {"paused_reason", "budget"}};
+        TeamTurnBudgetForm limited(teams_.get(), running);
+        limited.input()->noLimit()->click();
+        bool saved = false;
+        limited.submit([&] { saved = true; });
+        QVERIFY(saved);
+        QCOMPARE(daemon_.sent.last().second, (QJsonObject{{"team_id", "7"}, {"turn_budget", 0}}));
+
+        running.insert("turn_budget", 0);
+        running.insert("automatic_turns", 312);
+        QCOMPARE(team_budget::usage(running), QStringLiteral("312 automatic turns used, no limit"));
+        TeamTurnBudgetForm unlimited(teams_.get(), running);
+        QVERIFY(unlimited.input()->noLimit()->isChecked());
+        unlimited.input()->noLimit()->click();
+        unlimited.budgetField()->setText("80");
+        unlimited.submit([] {});
+        QCOMPARE(daemon_.sent.last().second, (QJsonObject{{"team_id", "7"}, {"turn_budget", 80}}));
+    }
+
     // The field in both themes, inside the dialog. FAIFOCODE_TEAM_BUDGET_CAPTURE (a folder)
     // saves the form beside the mock's.
     void theBudgetFieldFitsInBothThemes_data() {

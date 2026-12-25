@@ -144,6 +144,19 @@ void SidebarRepositoryList::loadCollapsedTeams() {
     collapsedTeams_ = QSet<QString>(stored.cbegin(), stored.cend());
 }
 
+void SidebarRepositoryList::setTeamFolded(const QString& repositoryPath, const QString& teamId,
+                                          const bool folded) {
+    loadCollapsedTeams();
+    const QString key = teamFoldKey(repositoryPath, teamId);
+    if (collapsedTeams_.contains(key) == folded)
+        return;
+    if (folded)
+        collapsedTeams_.insert(key);
+    else
+        collapsedTeams_.remove(key);
+    storeCollapsedTeams(collapsedTeams_);
+}
+
 void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>& repositories) {
     loadCollapsedTeams();
     // Teams can arrive after the repositories; a repository without them yet keeps its folds.
@@ -208,10 +221,8 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     });
     // A click, not toggled: presenting the stored fold must not store it again.
     connect(branch->foldButton(), &QAbstractButton::clicked, this,
-            [this, key = teamFoldKey(repository.path, team.id)] {
-                if (!collapsedTeams_.remove(key))
-                    collapsedTeams_.insert(key);
-                storeCollapsedTeams(collapsedTeams_);
+            [this, path = repository.path, id = team.id] {
+                setTeamFolded(path, id, !collapsedTeams_.contains(teamFoldKey(path, id)));
                 applyPresentation();
             });
     branch->nameButton()->installEventFilter(this);

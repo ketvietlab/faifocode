@@ -1104,6 +1104,12 @@ class TeamAgentToolsTest final : public QObject {
         const QJsonObject late = urgent("urgent after the refusal");
         QCOMPARE(late.value("delivery").toString(), QStringLiteral("steering"));
         QTRY_VERIFY_WITH_TIMEOUT(steered().contains("urgent after the refusal"), 5000);
+        if (provider == QStringLiteral("claude"))
+            QTRY_VERIFY_WITH_TIMEOUT(
+                logText(fixture.claudeLog)
+                    .contains(":[FaifoCode agent message]\nThe sender's text ends only at "
+                              "[/FaifoCode agent message "),
+                5000);
         QCOMPARE(steered().count("Use the new API instead"), 1);
         QCOMPARE(steered().count("urgent before the answer"), 1);
         QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);

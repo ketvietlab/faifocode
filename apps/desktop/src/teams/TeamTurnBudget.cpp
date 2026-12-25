@@ -1,14 +1,18 @@
 #include "teams/TeamTurnBudget.h"
 
+#include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoFieldRow.h"
 #include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamPageParts.h"
 
 #include <QAbstractButton>
 #include <QCoreApplication>
+#include <QHBoxLayout>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QVBoxLayout>
@@ -31,15 +35,6 @@ QString error(const QString& text, int* value) {
     return {};
 }
 
-faifo::TextField* field(const QString& accessibleName, QWidget* parent) {
-    auto* edit = new faifo::TextField(parent);
-    edit->setAccessibleName(accessibleName);
-    edit->setMaxLength(4);
-    edit->setInputMethodHints(Qt::ImhDigitsOnly);
-    edit->setText(QString::number(standard));
-    return edit;
-}
-
 void readGlobal(TeamDirectory* teams, QObject* context, std::function<void(int)> done) {
     if (!teams || !teams->isAvailable()) {
         done(standard);
@@ -54,14 +49,19 @@ void readGlobal(TeamDirectory* teams, QObject* context, std::function<void(int)>
                        const QJsonValue value = result.value(QStringLiteral("settings"))
                                                     .toObject()
                                                     .value(QStringLiteral("turn_budget"));
-                       if (!value.isDouble() ||
-                           !error(QString::number(value.toInt()), &budget).isEmpty())
+                       if (value.isDouble() && value.toDouble() == unlimited)
+                           budget = unlimited;
+                       else if (!value.isDouble() ||
+                                !error(QString::number(value.toInt()), &budget).isEmpty())
                            budget = standard;
                        done(budget);
                    });
 }
 
 QString usage(const QJsonObject& team) {
+    if (team.value(QStringLiteral("turn_budget")).toInt(standard) == unlimited)
+        return QCoreApplication::translate("TeamTurnBudget", "%1 automatic turns used, no limit")
+            .arg(team.value(QStringLiteral("automatic_turns")).toInt());
     return QCoreApplication::translate("TeamTurnBudget", "%1 of %2 automatic turns used")
         .arg(team.value(QStringLiteral("automatic_turns")).toInt())
         .arg(team.value(QStringLiteral("turn_budget")).toInt(standard));
@@ -69,14 +69,82 @@ QString usage(const QJsonObject& team) {
 
 } // namespace team_budget
 
+namespace {
+constexpr int kNumberWidth = 72;
+} // namespace
+
+TeamTurnBudgetInput::TeamTurnBudgetInput(const QString& accessibleName, QWidget* parent)
+    : QWidget(parent), field_(new faifo::TextField(this)),
+      noLimit_(new faifo::Checkbox(tr("No limit"), this)) {
+    field_->setAccessibleName(accessibleName);
+    field_->setMaxLength(4);
+    field_->setInputMethodHints(Qt::ImhDigitsOnly);
+    field_->setText(QString::number(team_budget::standard));
+    noLimit_->setObjectName(QStringLiteral("teamTurnBudgetNoLimit"));
+    noLimit_->setAccessibleName(tr("%1: no limit").arg(accessibleName));
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(field_);
+    row->addWidget(noLimit_);
+    row->addStretch(1);
+    setFocusProxy(field_);
+    connect(field_, &QLineEdit::textEdited, this, &TeamTurnBudgetInput::edited);
+    connect(noLimit_, &QAbstractButton::toggled, field_, &QWidget::setDisabled);
+    connect(noLimit_, &QAbstractButton::clicked, this, [this] {
+        limitChosen_ = true;
+        emit limitChosen();
+    });
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
+            &TeamTurnBudgetInput::applyMetrics);
+    applyMetrics();
+}
+
+void TeamTurnBudgetInput::applyMetrics() {
+    field_->setFixedWidth(team_page::px(kNumberWidth));
+    layout()->setSpacing(team_page::px(12));
+    updateGeometry();
+}
+
+void TeamTurnBudgetInput::setBudget(const int budget) {
+    limitChosen_ = false;
+    noLimit_->setChecked(budget == team_budget::unlimited);
+    if (budget != team_budget::unlimited)
+        field_->setText(QString::number(budget));
+    field_->setModified(false);
+}
+
+QString TeamTurnBudgetInput::error(int* budget) const {
+    if (!noLimit_->isChecked())
+        return team_budget::error(field_->text(), budget);
+    if (budget)
+        *budget = team_budget::unlimited;
+    return {};
+}
+
+void TeamTurnBudgetInput::setProblem(const QString& message) {
+    field_->setInvalid(!message.isEmpty());
+    field_->setAccessibleDescription(message);
+}
+
+bool TeamTurnBudgetInput::isModified() const { return limitChosen_ || field_->isModified(); }
+
+void TeamTurnBudgetInput::focusInput() {
+    if (noLimit_->isChecked()) {
+        noLimit_->setFocus();
+        return;
+    }
+    field_->setFocus();
+    field_->selectAll();
+}
+
 TeamTurnBudgetForm::TeamTurnBudgetForm(TeamDirectory* teams, const QJsonObject& team,
                                        QWidget* parent)
     : QWidget(parent), teams_(teams), teamId_(team.value(QStringLiteral("id")).toString()),
       budget_(team.value(QStringLiteral("turn_budget")).toInt(team_budget::standard)),
-      field_(team_budget::field(tr("Automatic turns"), this)) {
+      input_(new TeamTurnBudgetInput(tr("Automatic turns"), this)) {
     setObjectName(QStringLiteral("teamTurnBudgetForm"));
-    field_->setObjectName(QStringLiteral("teamTurnBudget"));
-    field_->setText(QString::number(budget_));
+    input_->field()->setObjectName(QStringLiteral("teamTurnBudget"));
+    input_->setBudget(budget_);
     const int used = team.value(QStringLiteral("automatic_turns")).toInt();
     const bool budgetPaused =
         team.value(QStringLiteral("paused")).toBool() &&
@@ -87,27 +155,29 @@ TeamTurnBudgetForm::TeamTurnBudgetForm(TeamDirectory* teams, const QJsonObject& 
                                   "counted")
                                    .arg(used);
     help += budgetPaused ? tr("; a budget that leaves turns resumes the team.") : tr(".");
-    row_ = new faifo::FieldRow(tr("Automatic turns"), field_, help, this);
+    row_ = new faifo::FieldRow(tr("Automatic turns"), input_, help, this);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(row_);
-    connect(field_, &QLineEdit::textEdited, this, [this] {
+    const auto recheck = [this] {
         if (!error_.isEmpty())
-            showError(team_budget::error(field_->text()));
-    });
+            showError(input_->error());
+    };
+    connect(input_, &TeamTurnBudgetInput::edited, this, recheck);
+    connect(input_, &TeamTurnBudgetInput::limitChosen, this, recheck);
 }
 
 void TeamTurnBudgetForm::showError(const QString& message) {
     error_ = message;
     row_->setError(message);
-    field_->setInvalid(!message.isEmpty());
+    input_->setProblem(message);
 }
 
 void TeamTurnBudgetForm::submit(std::function<void()> saved) {
     int budget = 0;
-    showError(team_budget::error(field_->text(), &budget));
+    showError(input_->error(&budget));
     if (!error_.isEmpty()) {
-        field_->setFocus();
+        input_->field()->setFocus();
         return;
     }
     if (budget == budget_) {
@@ -156,8 +226,7 @@ faifo::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams
                      [dialog, form] { form->submit([dialog] { dialog->accept(); }); });
     QObject::connect(form->budgetField(), &QLineEdit::returnPressed, save, &QAbstractButton::click);
     dialog->open();
-    form->budgetField()->setFocus();
-    form->budgetField()->selectAll();
+    form->input()->focusInput();
     return dialog;
 }
 

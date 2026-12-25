@@ -61,22 +61,25 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   server picks, in order: installed Google Chrome, installed Microsoft Edge, a
   FaifoCode-managed Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
   `$GenericDataLocation/Ketsuite/FaifoCode/browser-runtime/chrome`). Chrome for
-  Testing is downloaded only when neither system browser exists, through
-  Playwright's registry (its pinned revision, retries and install lock) in a
-  child process. Playwright 1.63 does not verify a checksum or signature for
-  browser archives, so integrity relies on HTTPS from Playwright's CDN: the
-  installer child runs without any `PLAYWRIGHT_*` variable (including
+  Testing is downloaded only when neither system browser exists, in a child
+  process, from the address and under the install lock of Playwright's registry.
+  Playwright 1.63 does not verify a checksum or signature for browser archives,
+  so FaifoCode does (since 2026-12-24): `src/chrome-for-testing.json` pins the
+  SHA-256 of each archive, checked before it is unpacked, and of the unpacked
+  files, checked before every use. The installer child also runs without any `PLAYWRIGHT_*` variable (including
   `PLAYWRIGHT_DOWNLOAD_HOST` and `PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST`),
   `NODE_OPTIONS`, `NODE_PATH` or `NODE_TLS_REJECT_UNAUTHORIZED`, so an inherited
   environment cannot redirect the host or disable TLS verification. Standard
   proxy variables are kept (the proxy must still present the CDN certificate).
-  An install is used only when Playwright's `INSTALLATION_COMPLETE` marker is
-  present; a directory without it (interrupted download or extraction) is
-  deleted and downloaded again. The cache directory is created `0700`. `FAIFOCODE_BROWSER_ENGINE=auto|chrome|msedge|bundled`
-  forces a choice (`playwright` selects the Playwright cache for development);
+  A cache that does not match the pins is downloaded again, unless a browser
+  still runs from it. The cache directory is created `0700`. `FAIFOCODE_BROWSER_ENGINE=auto|chrome|msedge|bundled`
+  forces a choice (`playwright` selects the Playwright cache, from a source checkout only);
   `FAIFOCODE_BROWSER_DOWNLOAD=0` forbids the download. Failure is
   `BROWSER_UNAVAILABLE` with a message naming the missing browser or the failed
   download.
+- **Sandbox** (since 2026-12-24). Every engine runs with Chromium's sandbox. When
+  the system refuses it, the session fails; there is no unsandboxed fallback.
+  Ubuntu 24.04 and later refuse it to the downloaded Chrome for Testing.
 - **Isolation.** Every engine is launched by Playwright with a fresh temporary
   user data directory and ephemeral contexts behind the origin proxy. The user's
   own Chrome or Edge profile, cookies and extensions are never used.
@@ -153,8 +156,9 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
 - Rendering depends on the user's browser build; comparisons record and match
   it, and a pinned engine (`FAIFOCODE_BROWSER_ENGINE=bundled`) gives repeatable
   evidence across machines.
-- Node and Playwright security updates require an app release; the pin file,
-  lockfile and notices must be updated together.
+- Node and Playwright security updates require an app release; the pin files
+  (`node-runtime.json`, `chrome-for-testing.json`), lockfile and notices must be
+  updated together.
 
 ## Alternatives considered
 

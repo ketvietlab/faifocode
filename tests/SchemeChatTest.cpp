@@ -1,5 +1,6 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include <QDir>
@@ -68,6 +69,8 @@ class SchemeChatTest : public QObject {
         qInfo() << "Native display" << dell->name() << dell->model();
     }
     void schemeRefreshRetainsQuickTranscriptAndDocument() {
+        // Offscreen on Windows has no system fonts to take the weight from.
+        QVERIFY(faifocode::registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
         QTemporaryDir directory;
         faifocode::ThemeManager theme(*qApp, nullptr, directory.path());
         theme.setMode(faifocode::ThemeManager::Mode::Light);

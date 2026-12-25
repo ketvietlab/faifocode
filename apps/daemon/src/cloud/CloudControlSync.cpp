@@ -579,8 +579,8 @@ void CloudControlClient::distributeKeys() {
             QJsonArray devices = trustedDevices(value.toArray(), fence);
             QString cryptoError;
             QStringList deliveries;
-            const auto envelopes =
-                sessionKeyEnvelopes(devices, true, 500, &devices, &cryptoError, &deliveries);
+            const auto envelopes = sessionKeyEnvelopes(devices, true, maximumSessionKeyEnvelopes,
+                                                       &devices, &cryptoError, &deliveries);
             if (!cryptoError.isEmpty()) {
                 lastError_ = cryptoError;
                 return;

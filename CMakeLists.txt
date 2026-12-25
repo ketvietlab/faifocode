@@ -132,12 +132,14 @@ target_include_directories(faifocode_product_version INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>"
 )
 
-# The daemon, faifoctl, the runner and their modules take the product data directory and the
-# link checks from core/ (core/ProductData.h, core/PathLinks.h). A build without Desktop does not
-# add core/, so it compiles those files under core's target name.
+# The daemon, faifoctl, the runner and their modules take the product data directory, the
+# link checks and the rule for inspecting repositories from core/ (core/ProductData.h,
+# core/PathLinks.h, core/GitInspection.h). A build without Desktop does not add core/, so it
+# compiles those files under core's target name.
 if(NOT FAIFOCODE_BUILD_DESKTOP)
     add_library(faifocode_product_data STATIC
-        core/src/core/PathLinks.cpp core/src/core/ProductData.cpp)
+        core/src/core/GitInspection.cpp core/src/core/PathLinks.cpp
+        core/src/core/ProductData.cpp)
     target_include_directories(faifocode_product_data PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/src>")
     target_link_libraries(faifocode_product_data PUBLIC Qt6::Core)
@@ -154,6 +156,7 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
     if(FAIFOCODE_BUILD_TESTS)
         add_library(faifocode_headless_git STATIC
             core/src/git/GitCommand.cpp core/src/git/GitCommand.h
+            core/src/git/GitInspectionCommand.cpp core/src/git/GitInspectionCommand.h
             core/src/git/GitParser.cpp core/src/git/GitParser.h
             core/src/git/GitService.cpp core/src/git/GitService.h
             core/src/git/GitServiceMutations.cpp core/src/git/GitTypes.h)

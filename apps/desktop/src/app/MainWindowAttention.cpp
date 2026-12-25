@@ -163,8 +163,30 @@ void MainWindow::hideAttention() {
     activityBar_->setAttentionShown(false);
 }
 
-// Each kind opens the surface that already handles it. Nothing here answers, retries or writes.
 void MainWindow::openAttention(const Board::Destination& destination) {
+    openAttentionSurface(destination);
+    revealAttention(destination);
+}
+
+// The sidebar goes where the entry was opened: a team's own page is its branch, everything else
+// the conversation.
+void MainWindow::revealAttention(const Board::Destination& destination) {
+    const attention::Entry& entry = destination.entry;
+    const bool here = entry.machineId == machine_.id;
+    // Another window took it when this one still lists another machine.
+    if (!here && entry.machineId != selectedMachineId_)
+        return;
+    const auto kind = destination.fact.kind;
+    if (here && kind == attention::Kind::Decision)
+        activityBar_->reveal(entry.teamId, {});
+    else if (here && kind == attention::Kind::PullRequest && !destination.fact.teamId.isEmpty())
+        activityBar_->reveal(destination.fact.teamId, {});
+    else
+        activityBar_->reveal(entry.teamId, destination.sessionId);
+}
+
+// Each kind opens the surface that already handles it. Nothing here answers, retries or writes.
+void MainWindow::openAttentionSurface(const Board::Destination& destination) {
     if (isMinimized())
         showNormal();
     show();

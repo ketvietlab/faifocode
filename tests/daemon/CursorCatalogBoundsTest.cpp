@@ -10,6 +10,9 @@
 #include <QTimer>
 #include <QtTest>
 
+#include <cstdio>
+#include <memory>
+
 using namespace faifocode::daemon;
 
 namespace {
@@ -54,6 +57,13 @@ int emitCatalog(const QString& shape) {
     }
     return shape == "failed-exit" ? 7 : 0;
 }
+// The adapter asks `--version` before `models`; asking first keeps the catalog process starting
+// inside the call, where the tests below can watch it.
+bool probed(CursorAdapter& adapter) {
+    auto done = std::make_shared<bool>(false);
+    adapter.runtimeStatus([done](const compat::Runtime&) { *done = true; });
+    return QTest::qWaitFor([done] { return *done; }, 10000);
+}
 } // namespace
 
 class CursorCatalogBoundsTest final : public QObject {
@@ -97,8 +107,9 @@ class CursorCatalogBoundsTest final : public QObject {
             QVERIFY2(!QFile::exists(completed), "The producer completed its unbounded flood");
 #endif
         const QJsonArray expected =
-            accepted ? CursorAdapter::parseModelList(QString::fromUtf8(validCatalog))
-                     : CursorAdapter::modelCatalog();
+            accepted ? CursorAdapter::parseModelList(QString::fromUtf8(validCatalog),
+                                                     QCoreApplication::applicationFilePath())
+                     : CursorAdapter::modelCatalog(QCoreApplication::applicationFilePath());
         QCOMPARE(catalog, expected);
         // A cached request must see the same bounded result.
         adapter.call("model/list", {}, [&](const QJsonObject& result, const QString& error) {
@@ -120,6 +131,7 @@ class CursorCatalogBoundsTest final : public QObject {
             qScopeGuard([&] { qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", previous); });
         qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", shape.toUtf8());
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
+        QVERIFY(probed(adapter));
         int calls = 0;
         for (int i = 0; i < 3; ++i)
             adapter.call("model/list", {}, [&](const QJsonObject&, const QString&) { ++calls; });
@@ -152,6 +164,7 @@ class CursorCatalogBoundsTest final : public QObject {
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
         int calls = 0;
         QList<QJsonArray> results;
+        QVERIFY(probed(adapter));
         for (int i = 0; i < 3; ++i)
             adapter.call("model/list", {}, [&](const QJsonObject& result, const QString&) {
                 results.append(result.value("data").toArray());
@@ -176,7 +189,7 @@ class CursorCatalogBoundsTest final : public QObject {
                 [deadline] { deadline->start(50); });
         QTRY_COMPARE_WITH_TIMEOUT(calls, 3, 10000);
         for (const QJsonArray& result : results)
-            QCOMPARE(result, CursorAdapter::modelCatalog());
+            QCOMPARE(result, CursorAdapter::modelCatalog(QCoreApplication::applicationFilePath()));
         adapter.stop();
         QCOMPARE(calls, 3);
     }
@@ -195,6 +208,10 @@ class CursorCatalogBoundsTest final : public QObject {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    if (app.arguments().mid(1) == QStringList{"--version"}) {
+        std::puts("2026.9.18");
+        return 0;
+    }
     if (app.arguments().mid(1) == QStringList{"models"})
         return emitCatalog(qEnvironmentVariable("FAIFOCODE_TEST_CATALOG_SHAPE"));
     CursorCatalogBoundsTest test;

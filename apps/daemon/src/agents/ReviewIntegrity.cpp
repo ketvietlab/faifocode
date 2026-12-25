@@ -81,7 +81,8 @@ void capture(QObject* owner, const Scope& scope, std::function<void(Snapshot)> d
                                                                    QCryptographicHash::Sha256)
                                               .toHex());
                                   captureRemote(guard, scope, snapshot, done);
-                              });
+                              },
+                              {}, git_inspection::Filters::KeptForCleanCheck);
                       });
            });
 }

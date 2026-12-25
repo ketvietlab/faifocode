@@ -44,7 +44,11 @@ class ReadOnlyWorkspaceFiles final {
     // Hardened argument prefix and environment for every daemon git invocation: a repository's
     // own config must not be able to run commands (core.fsmonitor) or take locks.
     [[nodiscard]] static QStringList hardenedGitArguments(const QString& worktree);
-    [[nodiscard]] static QProcessEnvironment hardenedGitEnvironment();
+    // Downloads of objects a partial clone lacks run programs its configuration names, so they
+    // are blocked. Allowed is only for a command the user asks for.
+    enum class Downloads { Blocked, Allowed };
+    [[nodiscard]] static QProcessEnvironment
+    hardenedGitEnvironment(Downloads downloads = Downloads::Blocked);
 
     // Live recomputes the revision with git before and after every read. Published trusts a
     // request revision the caller already matched to one it published for this worktree, and

@@ -21,6 +21,7 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
+#include "runtime/TeamRepositoryOrigins.h"
 
 #include "CodexBrowserTools.h"
 #include "CodexServerRequests.h"
@@ -317,6 +318,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
     ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
+    pullRequestOrigins_ = std::make_shared<TeamRepositoryOrigins>();
     workspacePullRequestPool_.setMaxThreadCount(2);
     connect(&ownerWorkspaceGit_, &OwnerWorkspaceGitQueue::changed, this,
             [this](const QString& path) {
@@ -970,8 +972,11 @@ void SessionHost::handleProviderQuery(
     }
     if (type == QStringLiteral("provider.runtime_status")) {
         // Check again (#170): forget reported sign-in failures and read every probe afresh.
-        if (payload.value(QStringLiteral("recheck")).toBool())
+        if (payload.value(QStringLiteral("recheck")).toBool()) {
             readiness_.recheck(QDateTime::currentSecsSinceEpoch());
+            for (ProviderAdapter* candidate : std::as_const(providers_))
+                candidate->rediscoverExecutable();
+        }
         providerRuntimeStatus(std::move(callback));
         return;
     }

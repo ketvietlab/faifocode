@@ -1,5 +1,6 @@
 #include "runtime/ProviderHandoff.h"
 
+#include "agents/UntrustedText.h"
 #include "storage/LocalJournal.h"
 
 #include <QDir>
@@ -76,6 +77,28 @@ QString activity(const QJsonObject& item) {
     return QStringLiteral("- %1").arg(type);
 }
 
+// Each message an agent sent, framed as it was delivered. Records from before a field existed
+// still render.
+QStringList agentMessages(const QJsonArray& messages) {
+    QStringList written;
+    for (const QJsonValue& value : messages)
+        for (const char* key : {"body", "from_title", "from_provider", "message_id"})
+            written.append(value.toObject().value(QLatin1StringView(key)).toString());
+    QStringList blocks;
+    for (const QJsonValue& value : messages) {
+        const QJsonObject message = value.toObject();
+        const QString lead =
+            untrusted::sender(message.value(QStringLiteral("from_number")).toString(),
+                              message.value(QStringLiteral("from_title")).toString(),
+                              message.value(QStringLiteral("from_provider")).toString(),
+                              message.value(QStringLiteral("message_id")).toString()) +
+            QLatin1Char(' ') + untrusted::notTheUser();
+        blocks.append(untrusted::frame(lead, message.value(QStringLiteral("body")).toString(),
+                                       untrusted::closingCode(written)));
+    }
+    return blocks;
+}
+
 } // namespace
 
 QString providerName(const QString& provider) {
@@ -118,8 +141,14 @@ QString renderTranscript(const QJsonArray& events, const ImagePath& imagePath) {
                                .arg(cursor));
             }
             const QString text = data.value(QStringLiteral("text")).toString().trimmed();
-            if (!text.isEmpty())
+            const auto messages = data.value(QStringLiteral("agent_messages")).toArray();
+            // The text of a turn that messages started is only their bodies.
+            if (!messages.isEmpty()) {
+                for (const QString& block : agentMessages(messages))
+                    out.append(QStringLiteral("\n") + block);
+            } else if (!text.isEmpty()) {
                 out.append(QStringLiteral("\n**User:**\n%1").arg(text));
+            }
             for (const auto& value : data.value(QStringLiteral("images")).toArray()) {
                 const QJsonObject image = value.toObject();
                 const QString path = imagePath ? imagePath(image) : QString{};

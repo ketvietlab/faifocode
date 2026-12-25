@@ -51,11 +51,12 @@ No browser is bundled. At the first session the server picks, in order:
 3. Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
    `~/Library/Application Support/Ketsuite/FaifoCode/browser-runtime/chrome` on macOS,
    `$XDG_DATA_HOME/Ketsuite/FaifoCode/browser-runtime/chrome` on Linux), downloaded on
-   first need through Playwright’s registry (pinned revision; HTTPS from Playwright’s CDN, no archive checksum, used only once `INSTALLATION_COMPLETE` exists).
+   first need and checked against pinned hashes (see below).
 
 `FAIFOCODE_BROWSER_ENGINE` overrides the order: `auto` (default), `chrome`,
 `msedge`, `bundled` (Chrome for Testing only), or `playwright` (Playwright’s own
-Chromium from `npm run install:browser`, for development). An explicit engine never
+Chromium from `npm run install:browser`, from a source checkout only: nothing checks those files, so the
+packaged runtime refuses it). An explicit engine never
 falls back. `FAIFOCODE_BROWSER_DOWNLOAD=0` forbids the download. When no engine is
 usable, `browser.session.create` fails with `BROWSER_UNAVAILABLE` and a message
 naming what is missing. The user’s personal browser profile is never used.
@@ -66,6 +67,53 @@ naming what is missing. The user’s personal browser profile is never used.
 
 Tests use the same selection; run them against Playwright’s Chromium with
 `npm run install:browser` and `FAIFOCODE_BROWSER_ENGINE=playwright npm test`.
+
+## The downloaded browser
+
+`src/chrome-for-testing.json` pins the revision of `playwright-core` and, for each platform, the size
+and SHA-256 of the archive and one SHA-256 of the files it unpacks to: their paths, kinds, contents,
+link targets and whether they may be run.
+
+- **Download.** It goes to a folder of its own in the cache. The archive is checked before it is
+  unpacked and the files before they are moved into place. A failed check or connection is tried
+  three times. What an interrupted download left is removed by the next one.
+- **Every use.** All files in the cache are read again (about 0.3 s for 375 MB on an M1 Pro, from
+  disk as well). A browser that does not match is not started but downloaded again. If a program
+  still runs from it, nothing is deleted and the session fails with a message that says so.
+- **Environment.** Another cache folder is subject to the same pins, and so is another download host.
+- **Updating.** Run `node scripts/update-browser-pins.mjs` in the change that updates
+  `playwright-core`; a test fails until then. `--check` downloads everything again and compares.
+  Google publishes no SHA-256 for these archives: the script compares the MD5 its storage reports,
+  and the pins are trusted from review onwards.
+
+FaifoCode versions before the pins use the same folder. They start a browser because it has an
+`INSTALLATION_COMPLETE` marker, and replace one without it in place. This version writes the marker
+for them and never relies on it. Both take the same install lock, so one waits while the other
+downloads.
+
+Limits: a program of the same user can still change a file between the check and the start.
+Installed Chrome and Edge are the user's own and are not checked.
+
+## Sandbox
+
+Every browser runs with its sandbox, and no option or variable turns it off. After the start a blank
+page is opened to see that pages work. If the system refuses the sandbox, the session fails with
+`BROWSER_UNAVAILABLE` and `data.reason` `sandbox`; FaifoCode does not try again without it.
+
+On Linux the sandbox needs unprivileged user namespaces. Ubuntu 24.04 and later allow them only to
+programs that an AppArmor profile names. Measured on Ubuntu 24.04.5 with
+`kernel.apparmor_restrict_unprivileged_userns=1`:
+
+| Browser | Started by a shell | By a service with `NoNewPrivileges`, as the packaged daemon |
+| --- | --- | --- |
+| Google Chrome 158 | works | works |
+| Microsoft Edge 158 | works | fails: its package and Ubuntu both bring a profile, and the two cancel each other |
+| Chrome for Testing 153 | fails | fails |
+
+Install Google Chrome there. With that setting at 0 all three work.
+
+Known limit: Settings reports the browser tools as ready without starting a browser, so on a Linux
+computer that refuses the sandbox the error appears with the first session.
 
 ## What a browser leaves on disk
 

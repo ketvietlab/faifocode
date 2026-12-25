@@ -1,5 +1,6 @@
 #include "workspace/OwnerWorkspaceGit.h"
 
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
@@ -386,7 +387,8 @@ QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
         if (key.startsWith("GIT_") || key.startsWith("LD_") || key.startsWith("DYLD_"))
             environment.remove(key);
     }
-    environment.insert("GIT_TERMINAL_PROMPT", "0");
+    // Again, since the loop above took every GIT_ variable out.
+    git_inspection::blockDownloads(environment);
     environment.insert("GIT_CONFIG_NOSYSTEM", "1");
     checkout.prefix = ReadOnlyWorkspaceFiles::hardenedGitArguments(root) +
                       QStringList{"--no-pager",
@@ -528,12 +530,10 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
                            "files one by one.");
     }
 #endif
-    if (command == "diff" || command == "show")
-        arguments.insert(1, QStringLiteral("--no-textconv"));
     if (command == "show")
         arguments.last().insert(1, QStringLiteral("0:"));
-    if (command == "status")
-        arguments.append(QStringLiteral("--ignore-submodules=dirty"));
+    // Leaves the commands that change something as they are.
+    arguments = git_inspection::withoutPrograms(arguments);
     if (changesRepository(command) && tooLateToChange(checkout))
         return expired();
     auto result = runIn(checkout, arguments);

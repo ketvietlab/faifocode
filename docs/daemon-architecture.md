@@ -380,7 +380,10 @@ next poll like a failed upload (one second doubling, up to five minutes after
 a refusal and one minute otherwise, with jitter); a hosted service wake-up or a
 successful poll ends the wait. The daemon approves a ticket it created as soon as
 it is claimed, after recomputing the claim digest from the claimed keys (ADR
-"Pairing without a second approval").
+"Pairing without a second approval"). An approval carries at most 500 wrapped session keys,
+the most the hosted service accepts, with archived conversations last; the next heartbeats
+deliver the rest. A failed approval is logged, retried until the ticket expires and returned as
+`approval_error` by `remote.pairing.status`, which Connections shows.
 Only devices pinned on this Mac receive session keys, have their
 commands accepted or open peer links; the devices active when pins were
 introduced were adopted once; a
@@ -435,6 +438,13 @@ accepted in this process within the last hour: new sessions, new devices and new
 versions go out at once, and an accepted key is sent again an hour later in case the
 relay lost it. Keys it skips are not read from the credential store. Signing out forgets
 what was accepted.
+
+A wrapped session key is stored per conversation, generation, recipient device and recipient
+key version, and names the machine that wrapped it. Signing out and enrolling again in the
+same workspace keeps these entries, so a stored wrap is reused only while its sender id and
+sender key version are still this machine's. Otherwise (a new machine id, or a higher key
+version) the same content key is wrapped again, for distribution and pairing approval alike,
+and the new wrap replaces the entry. Recipients refuse a wrap that names another sender.
 
 The names in the machine's worktree list are sealed with a key of their own, one per machine
 (`WorktreeCatalogKey`; [sealed worktree names](decisions/2026-12-24-sealed-worktree-names.md)).

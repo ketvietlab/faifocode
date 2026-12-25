@@ -1,6 +1,5 @@
 #include "editor/SyntaxRoleAdapter.h"
 #include <SciLexer.h>
-#include <ketplus/syntax/Tokens.h>
 
 namespace faifocode {
 namespace {
@@ -77,6 +76,9 @@ const char* extendedRole(std::string_view lexer, int style) {
     return nullptr;
 }
 } // namespace
+bool defaultThemeEmphasis(std::string_view lexer, const ketplus::syntax::TokenStyle& token) {
+    return lexer == "markdown" && token.bold;
+}
 std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
                                                       const ColorScheme& scheme) {
     const auto resolved = resolveColorScheme(scheme);
@@ -89,7 +91,8 @@ std::array<LexerSchemeStyle, 256> lexillaSchemeStyles(std::string_view lexer,
     for (std::size_t i = 0; i < result.size(); ++i) {
         auto& style = result[i];
         const auto token = tokens[i];
-        style = {resolved.editor.value(QStringLiteral("fg")), token.bold, token.italic, false};
+        const bool bold = legacyFonts ? defaultThemeEmphasis(lexer, token) : token.bold;
+        style = {resolved.editor.value(QStringLiteral("fg")), bold, token.italic, false};
         const auto* role = legacyFonts ? roleFor(token.token) : extendedRole(lexer, int(i));
         if (!role)
             role = roleFor(token.token);

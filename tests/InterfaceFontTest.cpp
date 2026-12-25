@@ -31,6 +31,8 @@
 #include <QTextTable>
 #include <QtTest>
 
+#include <algorithm>
+
 class InterfaceFontTest final : public QObject {
     Q_OBJECT
 
@@ -41,6 +43,7 @@ class InterfaceFontTest final : public QObject {
     void resolvedFamilyPrefersEmbeddedPortoFaifoSans();
     void embeddedWeightsCoverVietnamese_data();
     void embeddedWeightsCoverVietnamese();
+    void embeddedMonoHasABoldFace();
     void typeScaleApplyAndLiteralScalingAreMediumInert();
     void rejectsRawFontSizeLiteralsOutsideTypeScale();
 };
@@ -96,6 +99,16 @@ void InterfaceFontTest::embeddedWeightsCoverVietnamese() {
     const qreal zero = metrics.horizontalAdvance(QStringLiteral("0"));
     for (const auto digit : QStringLiteral("123456789"))
         QCOMPARE(metrics.horizontalAdvance(QString(digit)), zero);
+}
+
+void InterfaceFontTest::embeddedMonoHasABoldFace() {
+    faifocode::InterfaceUiFont::resolvedFamily();
+    const QString family = QStringLiteral("Porto Faifo Mono");
+    QList<int> weights;
+    for (const QString& style : QFontDatabase::styles(family))
+        weights.append(QFontDatabase::weight(family, style));
+    std::sort(weights.begin(), weights.end());
+    QCOMPARE(weights, (QList<int>{QFont::Normal, QFont::Medium, QFont::Bold}));
 }
 
 void InterfaceFontTest::agentThemeUsesKitAndEditorMono() {

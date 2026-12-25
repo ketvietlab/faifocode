@@ -246,6 +246,8 @@ void TeamDirectory::removeTeam(const QString& id) {
     if (id.isEmpty())
         return;
     QSettings().remove(decisionDraftsKey(id));
+    answering_.remove(id);
+    decisionRefusals_.remove(id);
     if (teams_.remove(id) > 0)
         emit changed();
 }
@@ -277,6 +279,9 @@ QList<QJsonObject> TeamDirectory::teams() const {
         return left.value(QStringLiteral("id")).toString().toLongLong() <
                right.value(QStringLiteral("id")).toString().toLongLong();
     });
+    if (!answering_.isEmpty())
+        for (QJsonObject& team : list)
+            team = shown(team);
     return list;
 }
 
@@ -316,7 +321,7 @@ std::optional<QJsonObject> TeamDirectory::team(const QString& teamId) const {
     const auto it = teams_.constFind(teamId);
     if (it == teams_.cend())
         return std::nullopt;
-    return *it;
+    return shown(*it);
 }
 
 std::optional<QJsonObject> TeamDirectory::teamOf(const QString& sessionId) const {

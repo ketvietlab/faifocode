@@ -1,5 +1,7 @@
+#include "RenamedFont.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "preview/MermaidRenderer.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include "ui/theme/SchemeDocumentSyntax.h"
 #include <QScopeGuard>
@@ -9,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextBrowser>
+#include <QTextCursor>
 #include <QTextLayout>
 #include <QtTest>
 using namespace faifocode;
@@ -50,9 +53,27 @@ class SchemeRenderingTest : public QObject {
         QCOMPARE(lines.size(), source.split(u'\n').size());
         QCOMPARE(tagShellFences(QStringLiteral("No code here")), QStringLiteral("No code here"));
     }
+    void fencedSyntaxRefreshesWithinTheSameDocument_data() {
+        QTest::addColumn<QString>("family");
+        QTest::addColumn<int>("boldWeight");
+        // The bundled faces: offscreen on Windows has no system fonts to choose from.
+        QVERIFY(registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
+        const QString upToMedium =
+            renamedMonoFamily({QStringLiteral("Regular"), QStringLiteral("Medium")}, "Half");
+        QVERIFY(!upToMedium.isEmpty());
+        QTest::newRow("stops at Medium") << upToMedium << 500;
+        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Mono") << 700;
+    }
     void fencedSyntaxRefreshesWithinTheSameDocument() {
+        QFETCH(QString, family);
+        QFETCH(int, boldWeight);
         QTextDocument document;
         document.setMarkdown(QStringLiteral("```cpp\nint n = 7; // note\n```"));
+        QTextCharFormat codeFont;
+        codeFont.setFontFamilies({family});
+        QTextCursor cursor(&document);
+        cursor.select(QTextCursor::Document);
+        cursor.mergeCharFormat(codeFont);
         const auto before = document.toPlainText();
         auto scheme = resolveColorScheme(builtinColorScheme(SchemeKind::Light));
         auto& style = scheme.syntax[QStringLiteral("keyword")];
@@ -68,7 +89,7 @@ class SchemeRenderingTest : public QObject {
             return QTextCharFormat{};
         };
         QCOMPARE(keyword().foreground().color(), QColor(11, 22, 33));
-        QCOMPARE(keyword().fontWeight(), QFont::Bold);
+        QCOMPARE(keyword().fontWeight(), boldWeight);
         QVERIFY(keyword().fontItalic());
         QVERIFY(keyword().fontUnderline());
         style.fg = QColor(44, 55, 66);
