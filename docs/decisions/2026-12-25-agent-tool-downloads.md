@@ -12,8 +12,8 @@ sidecar, and leaves Codex, Cursor, Copilot and Antigravity for the user to find 
 A new user meets an install command per agent, and the version they get is not one FaifoCode
 was tested with.
 
-All five agents are offered from the first release that downloads tools. The user asks for a
-download once; the app fetches the exact tested version from the vendor's official host,
+This design covers all five agents. Each one is switched on by itself, per operating system.
+The user asks for a download once; the app fetches the exact tested version from the vendor's official host,
 verifies it and runs it. Claude always runs the downloaded copy. For the other four a suitable
 installation the user already has is used as it is. The list of tested versions ships with
 each release, and a new list replaces the downloaded copies while keeping the previous one.
@@ -48,6 +48,7 @@ update.
           "unpacked_size": 340000000,
           "sha512": "<recorded when the version is tested>",
           "executable": "package/claude",
+          "executable_sha256": "<of the extracted executable>",
           "signers": ["Q6L2SF6YDW"]
         }
       }
@@ -60,6 +61,8 @@ update.
   `windows-x64` and `windows-arm64` (Claude also has Linux musl builds).
 - `sha512` is recorded by whoever tests the version and is required on every entry. The app
   never takes a digest from the network.
+- `executable_sha256` is the digest of the extracted executable, recorded with `sha512` and
+  checked before every start (below).
 - `signers` lists the macOS Team IDs or Windows publishers the package's native code may be
   signed with, where the vendor signs it.
 - A test requires each version to be `tested` in the compatibility manifest, and Claude's to
@@ -89,8 +92,9 @@ On Linux the SHA-512 is the only check the app makes.
 be downloaded. It is empty in a public build until that agent passed its tests on that system.
 Enabling an agent on macOS enables nothing on Windows. A switch is turned on for a system only
 after that agent was downloaded, verified, started and signed in on a real machine of that
-system, for every architecture the list carries for it. Only macOS arm64 downloads have been
-run so far, so macOS x64, Linux and Windows are all untried. A public build has no run-time
+system. Evidence is per architecture: one that has not been run has no entry in `platforms` in
+a public build, even when its operating system is on. Only macOS arm64 downloads have been run
+so far, so macOS x64, Linux and Windows are all untried. A public build has no run-time
 override.
 A development build (the same configure-time rule as
 [dev agent updates](2026-12-15-dev-build-agent-updates.md)) accepts
@@ -100,6 +104,10 @@ Where an agent is not enabled, FaifoCode behaves as before this decision: no dow
 prompt, detection of an installed CLI, and the setup instructions. Claude stays inside the
 package on those systems. Where no agent is enabled, the agent tools page says this build does
 not download agent tools on this system.
+
+Where the system is on but this architecture has no entry, the agent behaves as not enabled
+and the page says FaifoCode does not download it for this computer, naming the platform. A
+package for such a platform keeps Claude inside.
 
 ## Sources
 
@@ -148,16 +156,35 @@ By default that is:
 | Installation | `agent-tools/` |
 |---|---|
 | macOS | `~/Library/Application Support/Ketsuite/FaifoCode/daemon/agent-tools/` |
-| Linux: deb, AppImage, headless daemon | `$XDG_DATA_HOME/Ketsuite/FaifoCode/daemon/agent-tools/`, with `~/.local/share` when unset |
-| Windows: MSIX | `%LOCALAPPDATA%\Ketsuite\FaifoCode\daemon\agent-tools\` |
+| Windows, MSIX | `%LOCALAPPDATA%\Ketsuite\FaifoCode\daemon\agent-tools\` |
+| Linux, deb | `~/.local/share/Ketsuite/FaifoCode/daemon/agent-tools/` |
+| Linux, AppImage | `~/.local/share/Ketsuite/FaifoCode/daemon/agent-tools/` |
+| Linux, headless daemon | `~/.local/share/Ketsuite/FaifoCode/daemon/agent-tools/` of the account that runs it |
+| Machine reached over SSH | `~/.local/share/Ketsuite/FaifoCode/daemon/agent-tools/` of the SSH account, on that machine |
 
-The copies belong to one user. Removing a deb package or deleting an AppImage leaves them.
+On Linux `XDG_DATA_HOME` replaces `~/.local/share` when set. The copies belong to one user.
+Removing a deb package or deleting an AppImage leaves them.
+
+FaifoCode's Linux builds link glibc, so the list carries only the glibc builds of each agent;
+musl systems are not supported. On a filesystem mounted `noexec`, step 8 below fails: the error
+names the folder and says programs cannot run from it, and that the daemon's data directory
+has to be on another filesystem. Not tested.
 
 - On Windows this is under local application data, not roaming. The Store package turns off
   write virtualization ([Windows Store](2026-12-08-windows-store-msix.md)), so the files are
   the user's real files and outlive an uninstall. Settings offers to remove them.
 - A headless daemon uses its own state directory. Two daemons with different state directories
   hold separate copies.
+
+### Disk space
+
+Unpacked on macOS arm64, one version of each: Claude 340 MB, Codex 290 MB, Copilot 200 MB,
+Cursor 590 MB, Antigravity 320 MB, together about 1.7 GB, and about 3.5 GB with a previous
+version of each. An install also needs the archive beside the unpacked tree for a while, up to
+about 0.8 GB free. Other platforms have not been measured.
+
+Settings shows the space `agent-tools/` uses and has a button that deletes the previous
+versions, Claude's included.
 
 ## Installing a version
 
@@ -172,36 +199,77 @@ The copies belong to one user. Removing a deb package or deleting an AppImage le
 7. Where `signers` is set, require every native executable and library to be validly signed by
    one of them.
 8. Run `--version` with the self-update and isolation settings and require the listed version.
-9. Record each file's SHA-256, size and time, rename the directory into place, then replace
+9. Require the executable to match `executable_sha256`, record each file's SHA-256, size and
+   time, rename the directory into place, then replace
    `state.json` atomically.
 
 The switch takes effect at the next start of that provider's process. A running turn keeps its
 directory. An idle long-running process (the Claude sidecar, Codex app-server) is reloaded when
 no turn or background task of that provider runs, as the dev updater does today.
 
+### Check before each start
+
+The executable of the current version is hashed and compared with `executable_sha256` in the
+app's list, which cannot be edited together with the file as the record beside it can. The
+previous version, whose digest the new list no longer names, is compared with its record. So
+are the other files: by size and time, and by digest when either differs. A mismatch takes the
+copy out of use and installs it again.
+
+The executables are 150 to 340 MB. Hashing runs off the main thread (about 0.25 s for 340 MB
+on Apple Silicon with the file cached; a cold read and antivirus scanning were not measured).
+Within one engine run the result is reused while the path, size, modification time and inode
+(file ID on Windows) are unchanged.
+
+Cursor's executable is a shell script that starts a bundled Node on JavaScript files. Its entry
+also pins that Node and the entry script, in `pinned_files` (path and SHA-256); the remaining
+files are covered by the record only.
+
+### Previous version
+
 The previous version is kept. Cleanup removes other versions that no process runs from, and
 all of `staging/` older than a day. "Use previous version" is offered for Codex, Cursor, Copilot
-and Antigravity while that version is still supported. Claude has no such action: its
+and Antigravity while that version is still supported. The choice holds until a list names a
+different version of that agent. Claude has no such action: its
 executable must match the Agent SDK in the app, so going back means going back to the earlier
 app, which finds its version still there.
 
 ## Consent and unattended work
 
 The first download of an agent on a machine needs an explicit action that names the vendor,
-the host it comes from and the size: in a Desktop window connected to that engine, or
+the host it comes from and the size, with a link to the vendor's terms of use: in a Desktop window connected to that engine, or
 `faifoctl tools install <agent>`. It is stored per agent per machine.
 
 After that, a release that names another version installs it on that machine without asking.
 
 A turn started by a schedule, a team, another agent's message or the phone never starts a first
-download. It fails with a "tool not installed on this machine" error that names the machine.
+download. It fails at once with a "tool not installed on this machine" error that names the
+machine.
+
+For an agent already consented to on that machine, a turn that arrives while the new version is
+downloading waits, and shows that it is waiting for the download and how far it is. If no
+download is running, the turn starts one attempt. It fails when the attempt fails or after ten
+minutes of waiting; the download itself goes on. After a digest mismatch turns fail at once.
+
+### Upgrading from a release that carried Claude
+
+Someone who upgrades to the first package without Claude has never been asked, so Claude is
+gone until they agree. That is never silent:
+
+- Desktop asks when it opens, before a turn needs it.
+- A headless engine writes a log line at start naming the missing tool and
+  `faifoctl tools install claude`; `faifoctl tools status` and the error of every Claude turn
+  say the same. Turns from schedules and teams fail until someone agrees.
+- The SSH upgrade review ([0124](0124-consented-ssh-daemon-installation.md)) offers it as a
+  separate choice, naming vendor, host, size and terms. After the new daemon runs, Desktop
+  asks that engine to install, which records the consent there. It is not part of the signed
+  daemon artifact, and a failed tool download does not roll the daemon back.
 
 A remote machine without network access reports that and is not supported yet.
 
 ## Which copy runs
 
-Claude: the downloaded copy where download is enabled, otherwise the bundled one. An explicit
-`--claude` path remains the user's choice.
+Claude: the downloaded copy where download is enabled, otherwise the bundled one. No option
+names a Claude executable today (`--claude` is the path of the sidecar).
 
 Codex, Cursor, Copilot, Antigravity, decided at every start:
 
@@ -210,6 +278,9 @@ Codex, Cursor, Copilot, Antigravity, decided at every start:
    warning);
 3. the downloaded copy;
 4. otherwise offer the download, or show the setup instructions where it is not enabled.
+
+Settings shows, for each agent, whether the user's installation or the downloaded copy is in
+use, with its version.
 
 FaifoCode never updates, moves or configures the user's installation. It may update itself;
 the version check at each start handles that. Copilot and Antigravity need `minimum` and
@@ -231,18 +302,18 @@ entry, so it can change without touching the rest of the design.
 The first release offers Cursor CLI and runs only its `acp` command. The list pins a version
 by its URL, as above.
 
-Another tool can own the name `agent`. An `agent` whose `--version` begins with `grok ` is
-Grok Build, not Cursor CLI, and is skipped. `cursor-agent` can still be Cursor CLI on such a
-machine: after running Grok Build's installer over Cursor CLI in a throwaway home directory
-(macOS arm64), `agent` led to Grok Build and `cursor-agent` still to Cursor CLI.
-`cursor-agent update --channel cursor` then reported success without giving `agent` back, so
-FaifoCode does not suggest that command as a repair. A switch made by Cursor CLI itself was
-not run.
+Another tool can own the name `agent`: Grok Build takes it, while `cursor-agent` can still be
+Cursor CLI. After running Grok Build's installer over Cursor CLI in a throwaway home directory
+(macOS arm64), `agent` led to Grok Build and `cursor-agent` still to Cursor CLI, and
+`cursor-agent update --channel cursor` reported success without giving `agent` back, so
+FaifoCode does not suggest that command as a repair. A switch made by Cursor CLI itself was not
+run. Telling the two apart in a user's installation is a separate fix, not part of this work.
 
 **The downloaded copy must not create, change or remove anything in `~/.local/bin` or in the
 user's Cursor CLI version folder.** Its startup can rewrite those links according to switch
-records in its configuration folder (read from its code, not observed). It therefore runs with
-`CURSOR_CONFIG_DIR` set to a folder under `agent-tools/`, where none of the user's records are.
+records in its configuration folder (read from its code, not observed). Every start of it,
+including the `--version` of install step 8, therefore runs with `CURSOR_CONFIG_DIR` set to a
+folder under `agent-tools/`, where none of the user's records are.
 
 The cost: the downloaded copy does not see the user's Cursor CLI settings, and an existing
 sign-in may not carry over, so the user may have to sign in once more for FaifoCode. Whether
@@ -259,11 +330,13 @@ version folder, names, link targets and file digests, before and after. Any diff
 The sidecar JavaScript and its production packages, including
 `@anthropic-ai/claude-agent-sdk`, stay in the app. On a system where Claude download is
 enabled, the platform package holding the executable is left out and the daemon passes the
-downloaded path as the SDK's `pathToClaudeCodeExecutable`.
+downloaded path as the SDK's `pathToClaudeCodeExecutable`. The daemon and sidecar do not use
+that option today: passing it is new work, and it has to be shown on a real run that the SDK
+starts the executable it names.
 
 After an app update the new SDK needs the new executable. Until it is downloaded, Claude turns
-do not start and say why; an update taken offline leaves Claude unavailable until the network
-returns. An older executable is not used: the SDK gates features on the executable's version,
+wait for it as above and then fail with the reason; an update taken offline leaves Claude
+unavailable until the network returns. An older executable is not used: the SDK gates features on the executable's version,
 and that combination is untested.
 
 ## Relation to dev agent updates
@@ -287,17 +360,21 @@ reuses its rule for waiting on idle providers.
 | Disk full | Check before download; on failure remove staging; current version untouched |
 | Two processes installing | Per-agent lock; the second waits or reports "in progress" |
 | Quit during download or switch | Staging is ignored and cleaned; `state.json` names the old or the new version, never a partial one |
+| App updated, new version still downloading | Turns of a consented agent wait, up to ten minutes, showing why |
+| Upgrade from a release that carried Claude | No consent yet: Desktop asks; the engine log, `faifoctl` and turn errors name the command; the SSH upgrade review can offer it |
+| Folder mounted `noexec` | Report the folder; the data directory has to move (not tested) |
 | Update while a turn runs | Install beside it; switch when the provider is idle |
 | Proxy | Use system proxy settings and `HTTPS_PROXY`; report the proxy in the error. The daemon has no proxy handling today |
 | TLS unavailable in the daemon | Report it; `--check-runtime` already shows it |
 | Remote machine offline | Report on that machine; not supported yet |
-| File changed after installation | Detected by the file record before start; reinstall |
+| File changed after installation | Detected before start, by the list's digest or the file record; reinstall |
 | Bad new version | A copy that fails step 8 is not switched to; later, "use previous version", except Claude |
 | Gatekeeper | The daemon's downloads are expected to carry no quarantine mark, so the signature check in step 7 is FaifoCode's own (not tested in a signed release) |
 | Antivirus blocks or removes the file | Report that security software may have blocked it; retry on request (not tested) |
 
-The file record detects damage and self-update. It does not stop a hostile process running as
-the same user, which can rewrite both.
+These checks detect damage, self-update and a replaced executable. They do not stop a hostile
+process running as the same user: it can change a file between check and start, keep the size
+and time of another file, or rewrite a previous version together with its record.
 
 ## Fallback: a user-installed Claude Code (assessed only)
 
@@ -314,15 +391,16 @@ than one CLI version: one task of medium size. None of this was run.
 1. **Downloader and Claude.** The list and its test, the store, verification, consent state,
    daemon protocol (`tools.status`, `tools.install`, `tools.rollback`, `tools.remove`, progress
    events, behind a minor protocol version), `faifoctl tools`, proxy support, the SDK
-   executable path. Packaging unchanged.
+   executable path (new, proven on a real run), waiting turns. Packaging unchanged.
 2. **Interface.** Consent, progress, the agent tools page, setup steps, the no-agent state,
-   remote machines.
+   the upgrade question, disk space, which copy is in use, remote machines.
 3. **Remove Claude from the package**, per enabled system. Touches sidecar staging, the macOS
    bundle and signature checks, the Linux daemon archive and the signed SSH runtime
-   ([0124](0124-consented-ssh-daemon-installation.md)), and Windows MSIX packaging. Their
-   packaging tests change and run on Linux and Windows.
+   ([0124](0124-consented-ssh-daemon-installation.md)), and Windows MSIX packaging. The SBOM
+   and third-party notices change with what the packages hold. Their packaging tests change and
+   run on Linux and Windows.
 4. **Codex, Cursor, Copilot, Antigravity.** Compatibility entries, copy selection, self-update
-   settings, Cursor isolation with its throwaway-home test, and Grok detection. Discovery and launch are tested on all three
+   settings, Cursor isolation with its throwaway-home test. Discovery and launch are tested on all three
    systems, including npm command shims on Windows.
 
 Each agent's switch is turned on per system in a later change, with its test evidence.
