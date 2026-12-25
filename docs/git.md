@@ -228,6 +228,23 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   from. A commit sent after it is therefore not in the new worktree. When
   `branch.autoSetupMerge` is `always` or `inherit`, Git needs a local base by name, so
   the hold lasts until the worktree is written.
+- **Finding the base's checkout.** Which checkout has the base branch out is read from
+  the repository's worktree entries, on a worker thread and in one of the four slots.
+  The new worktree keeps its place in line meanwhile. Until the checkout is known, no
+  change sent later starts, in any checkout on the machine: telling which of them share
+  the repository would take the same disk. Status, diffs and branch lists go on, except
+  behind a change to their own checkout. Reading the entries normally takes
+  milliseconds. If it takes 10 seconds, or the new worktree's time to wait ends first,
+  the answer is `git_expired`, nothing is created and the changes behind it go on. The
+  cost shows on a disk that hangs: a commit in another repository then waits up to 10
+  seconds. The desktop leaves a commit 14 seconds to wait. An app that sends no
+  `timeout_ms` leaves it 4, so its commit is answered `git_busy` and does not run. When
+  its turn comes, the daemon looks at the named checkout again. If it is gone or belongs
+  to another repository by then, the answer is `invalid_worktree`.
+- **A disk that hangs.** Such a read cannot be stopped. It keeps its slot until the disk
+  answers, also after its command was refused, and the daemon waits for it when it stops.
+  Four of them hold up all `git.*` operations, but not the daemon's other work. The
+  worktree list the daemon keeps for paired phones is still read on its event loop.
 - **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
   client still listens (30 seconds from the desktop, less the time spent
   connecting; 20 when absent, as older apps do). A command waits for at most 15

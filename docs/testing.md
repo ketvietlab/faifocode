@@ -1294,6 +1294,14 @@ while the refreshes of two windows hold every slot (real Git behind a script tha
 delays reads), a connection that closes with a commit waiting, order around a change,
 a new worktree without the commit sent after its request, one asked for during a fetch,
 the four-command limit, the wait against the client's time, a full queue and shutdown.
+It also covers a change whose checkout is still being looked up: what waits for it, a
+lookup that ends too late, is refused, or loses its client, and the slot it takes.
+`faifocode_owner_worktree_lookup_tests` covers how `git.branches` and `git.worktree.add`
+find checkouts: worktrees linked with relative paths, also through symbolic links, the
+repositories saved for them, and a disk that does not answer. Except on Windows, a worktree
+entry that is a pipe stands in for that disk: the daemon answers other requests, a commit
+sent meanwhile stays out of the new worktree, and nothing is created once time runs out,
+the window closes or the daemon stops.
 `faifocode_unread_git_commands_tests` covers commands that lie unread because the window
 reads slowly, on every system, with the real daemon, socket and Git. Through
 `DaemonClient`, a commit, a Discard and a new worktree that the window gave up on change

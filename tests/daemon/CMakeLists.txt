@@ -193,6 +193,7 @@ faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceS
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_git_queue_tests OwnerWorkspaceGitQueueTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_worktree_lookup_tests OwnerWorktreeLookupTest.cpp)
 faifocode_add_daemon_test(faifocode_unread_git_commands_tests UnreadGitCommandsTest.cpp)
 target_link_libraries(faifocode_unread_git_commands_tests PRIVATE faifocode_remote)
 # Its `git` fixture is a shell script.
