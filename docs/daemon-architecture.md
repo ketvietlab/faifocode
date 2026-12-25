@@ -980,7 +980,8 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   and `open_files`, the relative paths the client searches itself.
 - **Pages.** `search.next` takes a `cursor` and returns `items`, the next
   `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
-  1 second when nothing is ready. The last page can be asked for again.
+  1 second when nothing is ready. The last page can be asked for again. On a slow link a
+  page waits its turn with the answers of Git and Atlas ("Large answers" in docs/git.md).
 - **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
   match as `[line, column, length, preview]` and `more` when the file goes on in
   the next item, or `{path, open}` for a file named in `open_files`.

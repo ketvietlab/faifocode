@@ -274,11 +274,24 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   that the machine spends asleep is not counted either. While the daemon reads
   requests as they come, a command counts from when the daemon notices it.
 
-- **Large answers.** Several diffs can be ready before a window on a slow link has read
-  the first. The daemon keeps a finished answer back until the window has read enough,
-  as it does for Atlas (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of
-  taking it for a client that stopped reading. At most 32 answers, Git and Atlas
-  together, are kept for one connection; one more closes it.
+- **Large answers.** Several diffs can be ready before a window on a slow link has
+  read the first. The daemon keeps a finished answer back until at most 192 KiB sent
+  earlier is unread, as it does for search pages and for Atlas
+  (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of taking it for a
+  client that stopped reading. Beside a diff of the largest size, 512 KiB, there is
+  still room for the largest event, and requests are still read. While answers wait,
+  terminals may add up to 64 KiB before each of them. Smaller answers and files are
+  sent at once; when more than a frame of them has passed, one that waits is sent
+  among them. At most 32 answers, of Git, search and Atlas together, are kept for one
+  connection; one more closes it.
+- **One diff after another.** Going down the list of changes asks for a diff of each file.
+  A machine window has at most two of them on their way. Of the others it asks only for
+  the newest, once one of the two has been answered or has failed.
+- **A diff and a lost connection.** A diff that had not arrived when the connection was
+  lost is asked for once more after the machine is back and its status has been read. The
+  status bar says so meanwhile. The window forgets it when the user has moved to another
+  tab, screen, conversation or checkout, and reports an error when the connection is lost
+  a second time or the repository cannot be read.
 
 When the status after a change made in Source Control cannot be read, on this
 computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No

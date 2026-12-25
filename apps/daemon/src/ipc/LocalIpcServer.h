@@ -90,8 +90,11 @@ class LocalIpcServer final : public QObject {
         qint64 bytesRead{0};
         RequestArrivals arrivals;
         QTimer* arrivalChecks{nullptr}; // A child of the socket; runs while requests lie unread.
-        // Atlas bundle answers that were ready while the client had much left to read.
+        // Large answers that were ready while the client had much left to read.
         QList<QJsonObject> held;
+        // Bytes sent since the first of them began to wait or the last one went out.
+        qint64 sentPastHeld{0};
+        bool terminalTurn{false}; // Terminals may write now, though answers wait.
     };
 
     void acceptConnections();

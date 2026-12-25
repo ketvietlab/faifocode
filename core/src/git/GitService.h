@@ -66,6 +66,8 @@ class GitService final : public QObject {
     void mutationFinished(const QString& operation, bool ok, const QString& error);
     void statusOutdatedChanged(bool outdated);
     void errorOccurred(const QString& message);
+    // The workspace path was looked up and is in no Git worktree.
+    void repositoryMissing();
 
   private:
     // For commands that only look. On this computer they run no program the repository's
@@ -120,6 +122,10 @@ class GitService final : public QObject {
     void refreshCommandFinished();
     // Only the newest diff request is answered; an older reply would replace it.
     quint64 diffGeneration_{0};
+    // Two, so that one slow diff does not hold up the next.
+    static constexpr int maximumMachineDiffs = 2;
+    int diffsRunning_{0};
+    std::function<void()> nextDiff_;
     // Git commands run outside FaifoCode (terminal, agents) change the index, HEAD and reflog
     // in the repository's git dir; watching it keeps Source Control current.
     QString gitDirectory_;

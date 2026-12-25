@@ -677,6 +677,30 @@ class MainWindow final : public QMainWindow {
     void openMachineTerminal(const QString& directory, const QString& terminalId = {});
     MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
+    // MainWindowMachineDiff.cpp: the diff this window waits for. When the connection is lost, it
+    // is asked for once more after the machine is back, unless the user went elsewhere.
+    struct DiffScreen final {
+        ActivityBar::Mode mode{};
+        QString checkout;
+        QString conversation; // Empty outside the Agent Workspace.
+        QPointer<QWidget> tab;
+        bool operator==(const DiffScreen&) const = default;
+    };
+    struct MachineDiff final {
+        QString path;
+        GitDiffMode mode{GitDiffMode::Combined};
+        DiffScreen screen;
+        QString message; // What the status bar says about it.
+        bool lost{false};
+        bool again{false};
+    };
+    [[nodiscard]] DiffScreen shownDiffScreen() const;
+    void awaitMachineDiff(const QString& path, GitDiffMode mode);
+    void forgetMachineDiff();
+    void machineDiffFailed(const QString& reason);
+    void machineDiffLost();
+    void reloadMachineDiff();
+    std::optional<MachineDiff> machineDiff_;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.
     [[nodiscard]] QString machineSearchUnavailableReason() const;

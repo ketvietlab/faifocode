@@ -432,6 +432,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     connect(git_, &GitService::diffReady, this,
             [this](const QString& path, const GitDiffMode mode, const QString& diff,
                    const QString& error) {
+                machineDiff_.reset();
                 const bool fromAgent = agentDiffRequests_.remove(gitPathForWindow(path));
                 if (!error.isEmpty()) {
                     // Routine (outside the repository, git stderr): no modal dialog.
@@ -624,6 +625,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
         fileContextRoot_.clear();
+        forgetMachineDiff();
         resetMachineSearch();
         git_->setWorkspacePath(workspaceRoot_);
         if (explorer_ != nullptr)

@@ -115,7 +115,8 @@ of each session in a ring buffer and sends from it; there is no second copy per 
   whatever they have waiting and in whichever order the client acknowledges. A session that lost
   output only because the others held all the room gets its replay when its turn comes.
 - **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
-  transcript page, so that a terminal never makes the daemon drop its client.
+  transcript page, so that a terminal never makes the daemon drop its client. While large answers
+  of Git, search or Atlas wait, output and answers take turns: up to 64 KiB of it before each.
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
 - **Fairness.** The first output after a pause is sent at once. Sustained output is read at most
   128 KiB every 10 ms over all sessions, so `yes` cannot starve agent turns.

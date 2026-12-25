@@ -324,6 +324,13 @@ void MainWindow::requestFileDiff(const QString& filePath, const GitDiffMode mode
     agentDiffRequests_.clear();
     if (agentWorkspaceMode_)
         agentDiffRequests_.insert(gitPathForWindow(filePath));
+    if (machine_.isRemote()) {
+        awaitMachineDiff(filePath, mode);
+        if (const auto reason = machineGitUnavailableReason(); !reason.isEmpty()) {
+            machineDiffFailed(reason);
+            return;
+        }
+    }
     git_->requestDiff(filePath, mode);
 }
 
@@ -394,6 +401,8 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
         pendingTranscriptDiff_.clear();
         requestFileDiff(path);
     }
+    if (snapshot.isRepository())
+        reloadMachineDiff();
     if (repositoryDisplayRoot_.isEmpty())
         repositoryDisplayRoot_ = workspaceRoot_;
     scheduleSidebarRefresh();
@@ -585,6 +594,7 @@ void MainWindow::setFileContextWorktree(const QString& path) {
         if (target != pendingTranscriptDiffRoot_)
             pendingTranscriptDiff_.clear();
         fileContextRoot_ = target;
+        forgetMachineDiff();
         resetMachineSearch();
         if (explorer_ != nullptr)
             explorer_->setRootPath(target);

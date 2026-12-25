@@ -47,10 +47,16 @@ QString lockPathFor(const QString& serverName) {
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
 // sent. The answer to one request is at most a frame, so it always fits under
-// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Git commands
-// and Atlas bundle reads are answered later, several at a time and each up to a frame: those
-// answers wait for the same mark (sendWhenRead).
+// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
+// Git commands, search pages and Atlas bundle reads are answered later, several at a time and each
+// up to a frame. Those answers wait until this little is unsent (sendWhenRead). The largest diff
+// then leaves room for an event of a whole frame, and requests such as Ctrl-C are still read.
+constexpr qint64 heldSendBytes = 192 * 1024;
+// While answers wait, terminals may write up to this much before each of them and nothing else:
+// without the limit their output would keep the queue above heldSendBytes for good, and without
+// the turn they would show nothing until the last answer is out.
+constexpr qint64 terminalTurnBytes = 64 * 1024;
 // Each is at most a frame, so a client that stopped reading holds up to 32 MiB here. A window has
 // 16 calls under way; the rest is for those it gave up on, which are answered all the same.
 constexpr qsizetype maximumHeldAnswers = 32;
@@ -548,8 +554,9 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
-        const bool canBeLarge =
-            type.startsWith(QStringLiteral("git.")) || OwnerAtlasBundles::handles(type);
+        const bool canBeLarge = type.startsWith(QStringLiteral("git.")) ||
+                                type == QStringLiteral("search.next") ||
+                                OwnerAtlasBundles::handles(type);
         const auto answer = canBeLarge ? &LocalIpcServer::sendWhenRead : &LocalIpcServer::send;
         host_->handleCommandDeferred(
             request, it->clientId,
@@ -658,10 +665,12 @@ void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
         return;
     }
     socket->write(frame);
+    const auto it = connections_.find(socket);
+    if (it != connections_.end() && !it->held.isEmpty())
+        it->sentPastHeld += frame.size();
     if (socket->bytesToWrite() <= readPauseBytes)
         return;
     // No request is read until the client has read more.
-    const auto it = connections_.find(socket);
     if (it != connections_.end() && !it->arrivals.behind()) {
         it->arrivals.fallBehind(RequestArrivals::Clock::now());
         it->arrivalChecks->start();
@@ -685,10 +694,27 @@ void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envel
 
 void LocalIpcServer::sendHeld(QLocalSocket* socket) {
     // Looked up each time: send() may drop the client.
-    for (auto it = connections_.find(socket); it != connections_.end() && !it->held.isEmpty() &&
-                                              socket->bytesToWrite() <= readPauseBytes;
-         it = connections_.find(socket))
+    for (auto it = connections_.find(socket); it != connections_.end() && !it->held.isEmpty();
+         it = connections_.find(socket)) {
+        // Answers sent at once, such as files, can keep the queue above heldSendBytes for as long
+        // as the client asks for more. After a frame of them the next held answer goes with them.
+        const bool passed = it->sentPastHeld > protocol::maximumFrameBytes;
+        if (socket->bytesToWrite() > (passed ? readPauseBytes : heldSendBytes))
+            return;
+        if (terminals_ != nullptr) {
+            const quint64 id = it->id;
+            it->terminalTurn = true;
+            terminals_->connectionDrained(id);
+            it = connections_.find(socket);
+            if (it == connections_.end())
+                return;
+            it->terminalTurn = false;
+        }
         send(socket, it->held.takeFirst());
+        it = connections_.find(socket);
+        if (it != connections_.end())
+            it->sentPastHeld = 0;
+    }
 }
 
 // Team and schedule events reach every authenticated client, never an agent.
@@ -781,12 +807,18 @@ void LocalIpcServer::setTerminals(terminal::TerminalHost* terminals) {
     connect(terminals_, &terminal::TerminalHost::outgoing, this,
             &LocalIpcServer::sendTerminalEvent);
     terminals_->setConnectionRoom([this](const quint64 connection) -> qint64 {
-        const QLocalSocket* socket = socketOf(connection);
+        QLocalSocket* socket = socketOf(connection);
         if (socket == nullptr)
             return 0;
+        const auto it = connections_.constFind(socket);
+        const bool waiting = it != connections_.cend() && !it->held.isEmpty();
+        if (waiting && !it->terminalTurn)
+            return 0;
+        const qint64 limit =
+            waiting ? heldSendBytes + terminalTurnBytes : readPauseBytes - terminalSpareBytes;
         // Output travels as base64: four bytes for three.
-        const qint64 room = (readPauseBytes - terminalSpareBytes - socket->bytesToWrite()) / 4 * 3;
-        return room >= terminalSpareBytes ? room : 0;
+        const qint64 room = (limit - socket->bytesToWrite()) / 4 * 3;
+        return room >= (waiting ? terminalTurnBytes / 4 : terminalSpareBytes) ? room : 0;
     });
 }
 

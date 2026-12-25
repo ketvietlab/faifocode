@@ -131,6 +131,7 @@ void GitService::setWorkspacePath(const QString& path) {
     worktrees_.clear();
     const quint64 generation = ++workspaceGeneration_;
     ++diffGeneration_;
+    nextDiff_ = {};
     ++refreshGeneration_;
     refreshCommands_ = 0;
     refreshAgain_ = false;
@@ -165,6 +166,8 @@ void GitService::discoverRepository() {
                     (!error.startsWith("fatal: not a git repository") &&
                      !error.startsWith("fatal: this operation must be run in a work tree"))) {
                     emit errorOccurred(QString::fromUtf8(error).trimmed());
+                } else {
+                    emit repositoryMissing();
                 }
                 return;
             }
@@ -284,6 +287,7 @@ void GitService::scheduleRefresh(const int delayMilliseconds) {
 
 void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
     const quint64 diffGeneration = ++diffGeneration_;
+    nextDiff_ = {};
     if (repositoryRoot_.isEmpty()) {
         emit diffReady(filePath, mode, {},
                        QStringLiteral("The open folder is not a Git repository."));
@@ -351,22 +355,37 @@ void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
         arguments.append(literalPathspec(relativePath));
     }
 
-    runGit(
-        arguments, root,
-        [this, filePath, mode, acceptedDifferenceExitCode,
-         diffGeneration](const int exitCode, const QByteArray& output, const QByteArray& error,
-                         const bool completedNormally) {
-            // A newer request or a workspace switch makes this reply stale.
-            if (diffGeneration != diffGeneration_) {
-                return;
-            }
-            if (!completedNormally || (exitCode != 0 && exitCode != acceptedDifferenceExitCode)) {
-                emit diffReady(filePath, mode, {}, QString::fromUtf8(error).trimmed());
-                return;
-            }
-            emit diffReady(filePath, mode, QString::fromUtf8(output), {});
-        },
-        20000);
+    auto start = [this, arguments, root, filePath, mode, acceptedDifferenceExitCode,
+                  diffGeneration] {
+        ++diffsRunning_;
+        runGit(
+            arguments, root,
+            [this, filePath, mode, acceptedDifferenceExitCode,
+             diffGeneration](const int exitCode, const QByteArray& output, const QByteArray& error,
+                             const bool completedNormally) {
+                --diffsRunning_;
+                if (const auto next = std::exchange(nextDiff_, {}))
+                    next();
+                // A newer request or a workspace switch makes this reply stale.
+                if (diffGeneration != diffGeneration_) {
+                    return;
+                }
+                if (!completedNormally ||
+                    (exitCode != 0 && exitCode != acceptedDifferenceExitCode)) {
+                    emit diffReady(filePath, mode, {}, QString::fromUtf8(error).trimmed());
+                    return;
+                }
+                emit diffReady(filePath, mode, QString::fromUtf8(output), {});
+            },
+            20000);
+    };
+    // A machine sends every diff in full, over one connection. Of those asked for while two are
+    // on their way only the newest is still wanted.
+    if (runner_ && diffsRunning_ >= maximumMachineDiffs) {
+        nextDiff_ = std::move(start);
+        return;
+    }
+    start();
 }
 
 void GitService::requestBaseContent(const QString& filePath) {
