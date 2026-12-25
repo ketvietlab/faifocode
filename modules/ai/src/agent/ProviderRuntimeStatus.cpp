@@ -7,6 +7,8 @@
 #include <QJsonObject>
 #include <QPointer>
 
+#include <utility>
+
 namespace faifocode {
 
 ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* parent)
@@ -15,6 +17,8 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
     connect(server_, &CodexAppServer::readyChanged, this, [this](const bool ready) {
         if (ready)
             refresh();
+        else
+            finishCheck(tr("FaifoEngine disconnected."));
     });
     // The guide sends the reader to a terminal; coming back reads the state again, so a
     // provider set up meanwhile is ready without a restart.
@@ -31,6 +35,7 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
         pending_ = false;
         providers_ = {};
         publish({{QStringLiteral("gated"), server_->usesDaemon()}});
+        finishCheck(tr("FaifoEngine disconnected."));
     });
 }
 
@@ -102,8 +107,11 @@ QVariantMap ProviderRuntimeStatus::turnGuide(const QString& provider, const QStr
 }
 
 void ProviderRuntimeStatus::refresh(const bool recheck) {
-    if (!server_->usesDaemon() || !server_->isAvailable())
+    checkPending_ = checkPending_ || recheck;
+    if (!server_->usesDaemon() || !server_->isAvailable()) {
+        finishCheck(tr("FaifoEngine isn't connected."));
         return;
+    }
     const quint64 generation = ++generation_;
     pending_ = true;
     server_->call(QStringLiteral("provider/runtimeStatus"), {{QStringLiteral("recheck"), recheck}},
@@ -112,11 +120,21 @@ void ProviderRuntimeStatus::refresh(const bool recheck) {
                       if (!self || generation != self->generation_)
                           return;
                       self->pending_ = false;
-                      if (!error.isEmpty())
+                      if (!error.isEmpty()) {
+                          self->finishCheck(self->server_->isReady()
+                                                ? tr("FaifoEngine couldn't complete the check.")
+                                                : tr("FaifoEngine isn't connected."));
                           return;
+                      }
                       self->providers_ = result.value(QStringLiteral("providers")).toArray();
                       self->publish(stateFrom(self->providers_, self->remoteHost_));
+                      self->finishCheck({});
                   });
+}
+
+void ProviderRuntimeStatus::finishCheck(const QString& error) {
+    if (std::exchange(checkPending_, false))
+        emit checked(error.isEmpty(), error);
 }
 
 void ProviderRuntimeStatus::publish(const QVariantMap& state) {

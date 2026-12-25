@@ -841,6 +841,8 @@ class AgentWorkspaceView final : public QWidget {
     void changesRequested();
     void settingsRequested(const QString& section);
     void providerRecheckRequested();
+    // The newest Check again ended (ProviderRuntimeStatus::checked).
+    void providerChecked(bool ok, const QString& error);
     void typeInTerminalRequested(const QString& command);
     void productNavigationRequested(const QString& destination);
     void atlasRunningCountChanged();
