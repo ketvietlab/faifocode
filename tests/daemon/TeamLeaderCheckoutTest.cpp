@@ -2316,9 +2316,18 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(fixture.count(leader, "user.message"), 3);
         steered.release("fetch");
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 4, 20000);
-        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        QCOMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The message waited for the fetch, not for the sync behind it. One retried while that
+        // sync writes runs on the checkout as it is, and says so.
+        const auto kept = fixture.payloads(leader, "conversation.checkout_blocked");
+        if (kept.isEmpty()) {
+            QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        } else {
+            QCOMPARE(kept.size(), 1);
+            QVERIFY(kept.first().value("turn_runs").toBool());
+            QVERIFY(kept.first().value("reason").toString().contains("Another Git command"));
+        }
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 4, 20000);
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
         QVERIFY(!steered.overlapped());
 #endif
     }
@@ -2407,6 +2416,9 @@ class TeamLeaderCheckoutTest final : public QObject {
             QVERIFY(sameRepository);
             QVERIFY(reason.contains("Another Git command"));
             steered.release("fetch");
+            // The sync behind that fetch still writes to the repository, and a turn sent now
+            // keeps the checkout again, with another fetch behind it: let it move the idle leader.
+            QTRY_COMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
         } while (turns < 8);
         QCOMPARE(turns > 3, sameRepository);
         QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
