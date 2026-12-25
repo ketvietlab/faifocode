@@ -169,9 +169,10 @@ and any relinking materials, a per-platform audit, and Debian repository signing
 for both architectures only at its existing promotion/release triggers. Integration
 PRs have no native build CI (ADR 0030). amd64 uses Ubuntu 24.04; arm64 uses the native
 `ubuntu-24.04-arm` runner with the same recipe. Read-only repository permissions
-and a seven-day workflow artifact upload retain packages/checksums for QA.
-Artifacts are retained after successful assembly, before the clean smoke, so
-failures can be diagnosed. Artifact existence alone is not a pass: the native
+and a seven-day workflow artifact keeps the SBOMs, evidence files, build metadata
+and checksums. The packages themselves are not uploaded; build them locally with
+the commands above for QA. The records are uploaded after successful assembly,
+before the clean smoke. Artifact existence alone is not a pass: the native
 job and both clean-format smokes must finish green before release acceptance.
 The `scan-sbom` job then looks up the libraries of both packages in the vulnerability
 databases ([Dependency scan](testing.md#dependency-scan)). It must be green too.
