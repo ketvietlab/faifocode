@@ -117,6 +117,23 @@ requested size.
 | Linux machines | `--screen=connections --state=machines` | Show the trusted SSH and Relay hosts. |
 | Computer use | `--screen=settings --state=computer` | Show display, permission and blocked-app controls. |
 
+## Agent tool downloads
+
+The consent card above the composer and Settings → Agent tools
+([ADR](../../docs/decisions/2026-12-25-agent-tool-downloads.md)). Fixtures are in
+`qml/agents/AgentDownloads.js`; nothing is downloaded and terms links only show a toast.
+
+- `--screen=workspace --state=download-<state>`: `first`, `upgrade` (the question asked when
+  the app opens), `remote`, `progress`, `offline`, `mismatch`, `disk`, `ready`, `older` (a
+  newer version downloading behind the older one), `rollback`, `changed`, `removed`,
+  `blocked`, `node` and `outdated` (the user's own CLI is too old).
+- `--screen=settings --state=agent-tools[-<page>]`: the mixed list (app download and the
+  user's installation side by side), `first`, `errors`, `rollback`, `outdated` and `none`
+  (no agent is enabled on this system).
+
+Download Claude on the `first` card walks the transfer to Ready. Captures in light and dark:
+[evidence/agent-downloads](evidence/agent-downloads/README.md).
+
 ## Evidence
 
 ```sh
