@@ -144,9 +144,10 @@ class DaemonReleaseTest final : public QObject {
         environment.insert("PYTHONPATH", path.path());
         shell.setProcessEnvironment(environment);
         shell.setWorkingDirectory(start.path());
-        shell.start("/bin/sh", {"-c", installerCommand("import base64, json, sys\n"
-                                                       "print(json.dumps(['it\'s', sys.argv[1]]))",
-                                                       "YXJn")});
+        // The quotes check that the script reaches Python as it was written.
+        const QString script = R"(import base64, json, sys
+print(json.dumps(["it's", sys.argv[1]])))";
+        shell.start("/bin/sh", {"-c", installerCommand(script, "YXJn")});
         QVERIFY(shell.waitForFinished());
         QCOMPARE(shell.exitCode(), 0);
         QCOMPARE(shell.readAllStandardOutput(), QByteArray("[\"it's\", \"YXJn\"]\n"));

@@ -131,7 +131,9 @@ void PasteGuardTest::countsHiddenCharacters_data() {
     row("override", U"echo a\u202eb", 1);
     row("isolates and marks", U"\u2066a\u2069\u200e\u200f\u061c", 5);
     row("zero width space", U"rm\u200b -rf", 1);
-    row("word joiner, BOM, soft hyphen", U"\ufeffa\u2060b\u00adc", 3);
+    row("word joiner, BOM, soft hyphen", U"x\ufeffa\u2060b\u00adc", 3);
+    // fromUcs4 reads a mark at the start as the byte order and drops it; a clipboard can hold one.
+    QTest::newRow("BOM at the start") << QChar(0xfeff) + QStringLiteral("ls") << 1;
     row("line separators", U"a\u2028b\u2029", 2);
     row("joiner between Latin letters", U"pay\u200dpal\u200c.com", 2);
     row("joiner alone", U"\u200d", 1);
