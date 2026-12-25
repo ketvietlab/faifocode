@@ -54,10 +54,11 @@ class EngineErrorModeTest final : public QObject {
                                           static_cast<DWORD>(engine.processId()));
         QVERIFY(handle != nullptr);
         const auto close = qScopeGuard([handle] { CloseHandle(handle); });
-        // QProcess children inherit the mode, so this reads as on until main has run.
+        // QProcess children inherit the mode, so this reads as on until main has run. A failing
+        // QTRY waits twice as long again, which must still end inside ctest's 300 s.
         ULONG mode = ~0UL;
         QTRY_VERIFY_WITH_TIMEOUT((mode = errorModeOf(handle), mode != ~0UL && mode != dialogsOn),
-                                 90000);
+                                 60000);
         QCOMPARE(engine.state(), QProcess::Running);
     }
 };
