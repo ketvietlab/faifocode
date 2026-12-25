@@ -55,7 +55,9 @@ QJsonObject agent(const QString& provider, const QString& state, const QString& 
             {"status", !status.isEmpty()    ? status
                        : state == "missing" ? QStringLiteral("missing")
                                             : QStringLiteral("supported")},
-            {"version", state == "missing" ? QString() : QStringLiteral("0.180.0")},
+            {"version", state == "missing"  ? QString()
+                        : status == "newer" ? QStringLiteral("0.186.0")
+                                            : QStringLiteral("0.180.0")},
             {"minimum", "0.142.1"},
             {"newest_tested", "0.180.0"},
             {"executable", state == "missing" ? QString() : "/usr/local/bin/" + provider},
@@ -209,7 +211,7 @@ void AgentInstallTest::waitingFollowsTheTypedCommand() {
              QString());
     // A newer version the user keeps has no card.
     QCOMPARE(phaseOf(ProviderRuntimeStatus::stateFrom({agent("codex", "ready", "newer")}, {}, {},
-                                                      {{"codex", "0.180.0"}}),
+                                                      {{"codex", "0.186.0"}}),
                      "codex"),
              QString());
 }
@@ -259,7 +261,7 @@ void AgentInstallTest::cardsAboveTheComposer_data() {
                               << QVariantMap{} << "Codex 0.180.0 is too old"
                               << QStringList{"agentInstallType", "agentInstallCheck"};
     QTest::newRow("newer") << agent("codex", "ready", "newer") << QVariantMap{}
-                           << "Codex 0.180.0 is newer than tested"
+                           << "Codex 0.186.0 is newer than tested"
                            << QStringList{"agentInstallKeep", "agentInstallTested"};
     QTest::newRow("damaged") << claudePair("mismatch") << QVariantMap{}
                              << "Claude Code needs repair"
