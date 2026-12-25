@@ -48,7 +48,7 @@ update.
           "unpacked_size": 340000000,
           "sha512": "<recorded when the version is tested>",
           "executable": "package/claude",
-          "signer": "Q6L2SF6YDW"
+          "signers": ["Q6L2SF6YDW"]
         }
       }
     }
@@ -58,18 +58,40 @@ update.
 
 - One version per agent. Platforms are `macos-arm64`, `macos-x64`, `linux-x64`, `linux-arm64`,
   `windows-x64` and `windows-arm64` (Claude also has Linux musl builds).
-- `sha512` is recorded by whoever tests the version and is required on every entry. Where the
-  vendor publishes a digest, the two must agree when the entry is written. The app never takes
-  a digest from the network.
-- `signer` is the macOS Team ID or Windows publisher to require, where the binary is signed.
+- `sha512` is recorded by whoever tests the version and is required on every entry. The app
+  never takes a digest from the network.
+- `signers` lists the macOS Team IDs or Windows publishers the package's native code may be
+  signed with, where the vendor signs it.
 - A test requires each version to be `tested` in the compatibility manifest, and Claude's to
   equal the `claudeCodeVersion` of the bundled Agent SDK.
+
+### Recording a tested version
+
+Whoever adds or changes an entry downloads the file from the listed URL, checks it against
+every vendor source in this table, checks the signature of its native code, and only then
+records the SHA-512 of those bytes. A failed check means no entry.
+
+| Agent | Checked when the entry is written | macOS signer |
+|---|---|---|
+| Claude | npm integrity; the executable's SHA-256 in Anthropic's release `manifest.json`, after `manifest.json.sig` verifies against the [documented key](https://code.claude.com/docs/en/setup) (fingerprint `31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE`) | `Q6L2SF6YDW` (Anthropic) |
+| Codex | npm integrity | `2DC432GLL2` (OpenAI) |
+| Copilot | npm integrity | `VEKTX9H2N7` (GitHub) |
+| Cursor CLI | the `.sha256` beside the file | `DCNK4UB866` (Anysphere); the bundled Node is `HX7739G8FX` (Node.js Foundation) |
+| Antigravity | SHA-512 in the official manifest, which lists only the latest version | `EQHXZ8M8AV` (Google) |
+
+These identities and the Claude manifest signature (2.1.354) were checked on macOS arm64.
+Windows publishers have not been checked and are recorded when a version is first tested there.
+On Linux the SHA-512 is the only check the app makes.
 
 ### Switches
 
 `enabled_on` names the operating systems (`macos`, `linux`, `windows`) on which this agent may
 be downloaded. It is empty in a public build until that agent passed its tests on that system.
-Enabling an agent on macOS enables nothing on Windows. A public build has no run-time override.
+Enabling an agent on macOS enables nothing on Windows. A switch is turned on for a system only
+after that agent was downloaded, verified, started and signed in on a real machine of that
+system, for every architecture the list carries for it. Only macOS arm64 downloads have been
+run so far, so macOS x64, Linux and Windows are all untried. A public build has no run-time
+override.
 A development build (the same configure-time rule as
 [dev agent updates](2026-12-15-dev-build-agent-updates.md)) accepts
 `FAIFOCODE_AGENT_DOWNLOADS=claude,codex` for testing.
@@ -88,7 +110,7 @@ metadata, HTTP headers or vendor documentation and was not run.
 
 | Agent | Source and pinning | Vendor digest | Size | Stops self-update | Checked |
 |---|---|---|---|---|---|
-| Claude 2.1.354 | npm `@anthropic-ai/claude-agent-sdk-<platform>@0.3.354` | npm SHA-512; the same binary is in Anthropic's signed release manifest | 161, 160, 166, 170, 169, 170 | `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` ([documented](https://code.claude.com/docs/en/setup)) | run |
+| Claude 2.1.354 | npm `@anthropic-ai/claude-agent-sdk-<platform>@0.3.354` | npm SHA-512; SHA-256 of the same binary in Anthropic's signed release manifest | 161, 160, 166, 170, 169, 170 | `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` ([documented](https://code.claude.com/docs/en/setup)) | run |
 | Codex 0.154.0 | npm `@openai/codex@0.154.0-<platform>` | npm SHA-512 | 117, 124, 130, 123, 142, 133 | config `check_for_update_on_startup=false` (in the configuration source; it only prompts) | run |
 | Copilot 1.0.110 | npm `@github/copilot-<platform>@1.0.110` | npm SHA-512 | 139, 151, 147, 151, 134, 136 | `COPILOT_AUTO_UPDATE=false`, `--no-auto-update` ([documented](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)) | run |
 | Cursor CLI | `downloads.cursor.com/lab/<version>/<os>/<arch>/agent-cli-package` | `.sha256`, missing before 2026.11.10 | 173, 181, 174, 172, 73, 72 | no documented way; a hidden `--disable-auto-update`. The `acp` command does not update (read from its code) | run: 2026.09.18, 2026.12.15, 2026.12.23 |
@@ -137,8 +159,9 @@ agent-tools/
 5. Compare size and SHA-512. A mismatch deletes the file.
 6. Extract into an empty staging directory. Reject absolute paths, `..`, links that leave the
    directory, and more bytes than `unpacked_size` allows.
-7. Verify the code signature where `signer` is set.
-8. Run `--version` with the self-update settings and require the listed version.
+7. Where `signers` is set, require every native executable and library to be validly signed by
+   one of them.
+8. Run `--version` with the self-update and isolation settings and require the listed version.
 9. Record each file's SHA-256, size and time, rename the directory into place, then replace
    `state.json` atomically.
 
@@ -180,22 +203,46 @@ Codex, Cursor, Copilot, Antigravity, decided at every start:
 
 FaifoCode never updates, moves or configures the user's installation. It may update itself;
 the version check at each start handles that. Copilot and Antigravity need `minimum` and
-`tested` entries in the compatibility manifest first. An `agent` whose `--version` begins with
-`grok ` is Grok Build, not Cursor CLI: it is skipped.
+`tested` entries in the compatibility manifest first.
 
 A downloaded copy runs with its self-update setting from the table. Before each start the
 daemon compares the executable with the file record; a changed copy (self-update or damage) is
 removed from use and installed again. These settings apply only to the downloaded copy, though
 commands the agent runs inherit its environment.
 
-A downloaded copy uses the user's usual sign-in and configuration folders. Sign-in commands
-shown to the user name its full path, because it is not on `PATH`.
+A downloaded copy uses the user's usual sign-in and configuration folders, except Cursor
+(below). Sign-in commands shown to the user name its full path, because it is not on `PATH`.
 
-The Cursor switch stays off on a system until a test shows the downloaded CLI leaves the
-user's own installation alone. It shares the user's Cursor configuration folder, and its
-startup can rewrite links in `~/.local/bin` according to records found there (read from its
-code, not observed). If so, it needs its own configuration folder, and sign-in must be tested
-with it.
+## Cursor
+
+Everything specific to Cursor is in this section, the Cursor rows of the tables and its list
+entry, so it can change without touching the rest of the design.
+
+The first release offers Cursor CLI and runs only its `acp` command. The list pins a version
+by its URL, as above.
+
+Another tool can own the name `agent`. An `agent` whose `--version` begins with `grok ` is
+Grok Build, not Cursor CLI, and is skipped. `cursor-agent` can still be Cursor CLI on such a
+machine: after running Grok Build's installer over Cursor CLI in a throwaway home directory
+(macOS arm64), `agent` led to Grok Build and `cursor-agent` still to Cursor CLI.
+`cursor-agent update --channel cursor` then reported success without giving `agent` back, so
+FaifoCode does not suggest that command as a repair. A switch made by Cursor CLI itself was
+not run.
+
+**The downloaded copy must not create, change or remove anything in `~/.local/bin` or in the
+user's Cursor CLI version folder.** Its startup can rewrite those links according to switch
+records in its configuration folder (read from its code, not observed). It therefore runs with
+`CURSOR_CONFIG_DIR` set to a folder under `agent-tools/`, where none of the user's records are.
+
+The cost: the downloaded copy does not see the user's Cursor CLI settings, and an existing
+sign-in may not carry over, so the user may have to sign in once more for FaifoCode. Whether
+the sign-in carries over has not been tested on any system. A user whose own installation is
+suitable is unaffected, because that copy is the one used.
+
+The switch stays off on a system until this passes there: in a throwaway home directory that
+holds a user's Cursor CLI installation and a switch record, run the downloaded copy's
+`--version` and an `acp` session with the isolation setting, and compare `~/.local/bin` and the
+version folder, names, link targets and file digests, before and after. Any difference fails.
 
 ## The Claude sidecar
 
@@ -265,12 +312,13 @@ than one CLI version: one task of medium size. None of this was run.
    ([0124](0124-consented-ssh-daemon-installation.md)), and Windows MSIX packaging. Their
    packaging tests change and run on Linux and Windows.
 4. **Codex, Cursor, Copilot, Antigravity.** Compatibility entries, copy selection, self-update
-   settings, Cursor isolation and Grok detection. Discovery and launch are tested on all three
+   settings, Cursor isolation with its throwaway-home test, and Grok detection. Discovery and launch are tested on all three
    systems, including npm command shims on Windows.
 
 Each agent's switch is turned on per system in a later change, with its test evidence.
 
 ## Not covered
 
-Grok Build as a provider, offline installation, downloads started from the phone, and agent
+Grok Build, which would be a separate provider, decided later and not part of the first
+release; offline installation, downloads started from the phone, and agent
 tools shared between users of one machine.
