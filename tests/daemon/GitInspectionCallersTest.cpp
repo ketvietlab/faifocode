@@ -214,7 +214,7 @@ class GitInspectionCallersTest final : public QObject {
                                              {"path", "edited.txt"}});
         QCOMPARE(planted.ran(), QStringList());
         QVERIFY2(!diff.value("ok").toBool(), qPrintable(text(diff)));
-        QVERIFY(!runSetupGit(root, {"cat-file", "blob", "HEAD:edited.txt"}));
+        QVERIFY(!setup::runSetupGit(root, {"cat-file", "blob", "HEAD:edited.txt"}));
         QCOMPARE(planted.ran(), QStringList());
     }
 
