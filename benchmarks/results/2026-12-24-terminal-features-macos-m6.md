@@ -136,7 +136,8 @@ With a command every two seconds the app takes 87% more CPU time, over the 15% g
 minute, about 0.3% of one core or 6.7 ms for each command. The `git` processes take another 43 ms for
 each command, about 2.1% of one core. Idle tabs cost the same as before, since there is no timer. The
 owner decided on 2026-12-25 to lower the cost of each command, and accepts that the branch on a tab
-can then be a little late. The [results of 2026-12-25](2026-12-25-terminal-tab-git-macos-m6.md) measure that change.
+can then be a little late. The [results of 2026-12-25](2026-12-25-terminal-tab-git-macos-m6.md)
+measure that change.
 
 Ten tabs with full scrollbacks of 5000 lines for 60 seconds, after #1143
 ([raw](raw-20261224-terminal-features/953fafdb3-resume.txt)). Every two seconds each tab gets one new

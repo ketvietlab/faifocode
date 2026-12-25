@@ -18,9 +18,23 @@ than the same window without its questions to Git, over the 15% gate.** That is 
   the visible tab, one every two seconds.
 - Without Git: the same binary, repository and commands, but `GitLocationReader::locate` returns at
   once, so no `git` process starts. Each build is compared with its own window without Git.
-- Collected with [`compare-terminal-window.sh`](../compare-terminal-window.sh) on a machine that other
-  work shares, once it was quiet. Medians of three clean runs. The workloads are a patch to the
-  benchmark that is not in the repository, so the raw files say `-dirty`.
+- The window workloads come from a patch to the benchmark that is not in the repository, applied to
+  both commits, so the raw files say `-dirty`. In the raw files the workloads without Git are named
+  `noask`.
+- Before the measurement each workload ran once for 21 seconds, to see that the tabs asked Git, or
+  did not.
+- Collected with [`measure-terminal.sh`](../measure-terminal.sh) on a machine that other work shares,
+  once it was quiet. Medians of three clean runs.
+
+How the columns are calculated:
+
+- Git CPU is `children_ms` in the raw files, the CPU time of the `git` processes, and
+  `git_processes` is their number. Neither includes the shells.
+- App, each command: the median CPU time over that of the window without Git, divided by the median
+  number of commands in a run (`operations`, 29 or 30).
+- Git, each command: `children_ms` divided by `operations` for each run, then the median of the three.
+  It can differ a little from the median Git CPU divided by 29 or 30, because the runs do not all
+  have the same number of commands.
 
 ## 2000 files
 
