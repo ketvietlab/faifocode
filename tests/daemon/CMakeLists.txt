@@ -34,6 +34,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_acp_worktree_switch_tests
     faifocode_daemon_worktree_activity_tests
     faifocode_daemon_claude_worktree_tests
+    faifocode_claude_pair_tests
     faifocode_daemon_lifecycle_tests
     faifocode_turn_acceptance_tests
     faifocode_daemon_claude_adapter_tests
