@@ -125,8 +125,12 @@ Fixtures are in `qml/agents/AgentInstalls.js`; nothing is run and terms links on
 
 - `--screen=workspace --state=install-<state>`: `none` (no agent yet), `install`, `waiting`
   (typed, waiting for Return), `detected` (installed, sign in next), `notfound`, `outdated`,
-  `newer`, `node` (Node.js missing) and `ready`.
+  `newer`, `damaged` (install unfinished or files changed; Claude, repaired with `npm ci`),
+  `node` (Node.js missing) and `ready`.
 - `--screen=settings --state=install-<state>`: the same states except `none`, in Providers.
+
+The Claude commands carry an example macOS home. On Windows they start with `npm.cmd` and quote
+the folder with double quotes.
 
 Type in Terminal on the `install` card walks to the waiting state. Captures in light and dark:
 [evidence/agent-install](evidence/agent-install/).

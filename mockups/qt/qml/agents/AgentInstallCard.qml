@@ -19,14 +19,17 @@ Rectangle {
     // Which of the three steps is current: 0 install, 1 press Return, 2 sign in, 3 done.
     readonly property int stage: phase === "waiting" ? 1 : phase === "detected" ? 2 : phase === "ready" ? 3 : 0
     readonly property bool stepped: ["install", "waiting", "detected", "node", "notfound"].indexOf(phase) >= 0
-    readonly property string command: phase === "detected" ? agent.signIn : agent.install
+    readonly property string command: phase === "detected" ? agent.signIn
+        : phase === "damaged" ? agent.repair : agent.install
+    // What "Type in Terminal" last put in the terminal, shown while waiting for Return.
+    property string typedCommand: ""
     readonly property string badgeText: ({
         none: "Not installed", install: "Not installed", waiting: "Waiting for you", detected: "Sign in",
         notfound: "Not found yet", outdated: "Update needed", newer: "Newer than tested",
-        node: "Node.js needed", ready: "Ready" })[phase] || ""
+        node: "Node.js needed", damaged: "Repair needed", ready: "Ready" })[phase] || ""
     readonly property int badgeTone: phase === "ready" ? FaifoTheme.BadgeTone.Success
         : phase === "detected" || phase === "waiting" ? FaifoTheme.BadgeTone.Accent
-        : phase === "outdated" ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning
+        : phase === "outdated" || phase === "damaged" ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning
     readonly property string heading: ({
         none: "Choose an agent to start",
         install: "Install " + agent.name,
@@ -36,18 +39,21 @@ Rectangle {
         outdated: agent.name + " " + agent.old + " is too old",
         newer: agent.name + " " + agent.newer + " is newer than tested",
         node: "Install Node.js first",
+        damaged: agent.name + " needs repair",
         ready: agent.name + " is ready" })[phase] || ""
     readonly property string body: ({
         none: "FaifoCode runs agents you install yourself. You need the agent's account; most also need Node.js.",
         install: agent.latestOnly
             ? "The vendor's installer gets the latest version, which may be newer than the one tested (" + agent.tested + ")."
-            : "This installs version " + agent.tested + ", the one FaifoCode is tested with.",
+            : "This installs version " + agent.tested + ", the one FaifoCode is tested with."
+              + (agent.size ? " " + agent.size : ""),
         waiting: "The command is typed in the Terminal. Nothing runs until you press Return.",
         detected: "Found " + agent.name + " " + agent.tested + ". Signing in uses your own " + agent.account + ".",
         notfound: "Did the command finish without errors? If it did, open a new Terminal or restart FaifoCode so it sees the new program.",
         outdated: "FaifoCode needs " + agent.minimum + " or newer. Updating keeps your sign-in and settings.",
         newer: "FaifoCode is tested up to " + agent.tested + ". It should work; some features may not.",
         node: agent.name + " is installed with npm, which comes with " + agent.nodeVersion + ". Install it, then check again.",
+        damaged: "The install is unfinished, or its files were changed. FaifoCode won't run it until it is repaired.",
         ready: "Version " + agent.tested + " · " + agent.location })[phase] || ""
 
     readonly property color onAccent: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom,
@@ -216,7 +222,7 @@ Rectangle {
         // Whose software this is and their terms, before any command.
         Flow {
             visible: card.phase === "install" || card.phase === "outdated" || card.phase === "newer"
-                     || card.phase === "node" || card.phase === "notfound"
+                     || card.phase === "node" || card.phase === "notfound" || card.phase === "damaged"
             width: parent.width
             spacing: card.px(4)
             Text {
@@ -238,7 +244,7 @@ Rectangle {
         }
 
         FaifoCodeBlock {
-            visible: ["install", "outdated", "newer", "notfound", "detected"].indexOf(card.phase) >= 0
+            visible: ["install", "outdated", "newer", "notfound", "detected", "damaged"].indexOf(card.phase) >= 0
             width: parent.width
             code: card.command
             language: "shell"
@@ -263,7 +269,7 @@ Rectangle {
                     width: parent.width
                     wrapMode: Text.WrapAnywhere
                     textFormat: Text.PlainText
-                    text: "$ " + card.agent.install + "▏"
+                    text: "$ " + (card.typedCommand || card.agent.install) + "▏"
                     color: FaifoTheme.t.textMain
                     font.family: FaifoTheme.monoFontFamily
                     font.pixelSize: card.px(12)
@@ -340,13 +346,14 @@ Rectangle {
             spacing: card.px(10)
             FaifoButton {
                 id: typeButton
-                visible: ["install", "outdated", "notfound", "detected"].indexOf(card.phase) >= 0
+                visible: ["install", "outdated", "notfound", "detected", "damaged"].indexOf(card.phase) >= 0
                 text: "Type in Terminal"
                 iconName: "terminal"
                 variant: FaifoTheme.ButtonVariant.Primary
                 Accessible.description: "Opens a terminal with the command typed; press Return to run it. FaifoCode never presses Return."
                 onClicked: {
                     card.window.notify("Opened a terminal with the command typed. Press Return to run it.")
+                    card.typedCommand = card.command
                     if (card.phase !== "detected")
                         card.go("waiting")
                     else
@@ -389,6 +396,7 @@ Rectangle {
                 iconName: "terminal"
                 onClicked: {
                     card.window.notify("Opened a terminal with the command typed. Press Return to run it.")
+                    card.typedCommand = card.command
                     card.go("waiting")
                 }
             }

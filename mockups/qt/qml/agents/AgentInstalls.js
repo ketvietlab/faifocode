@@ -8,10 +8,12 @@ var order = ["claude", "codex", "copilot", "antigravity", "grok"]
 var agents = {
     claude: {
         name: "Claude", vendor: "Anthropic", tested: "0.3.354", minimum: "0.3.300", old: "0.3.280",
-        newer: "0.3.360", node: true, nodeVersion: "Node.js 18 or later",
+        newer: "0.3.360", node: true,
+        size: "Downloads about 160–170 MB and takes about 345 MB on disk.", nodeVersion: "Node.js 18 or later",
         account: "Claude subscription or Anthropic API key",
-        install: "npm install --prefix ~/.faifocode/claude --save-exact --ignore-scripts @anthropic-ai/claude-agent-sdk@0.3.354",
-        signIn: "claude", location: "~/.faifocode/claude",
+        install: "npm install --prefix '/Users/alex/.faifocode/claude/0.3.354' --save-exact --ignore-scripts --omit=peer --legacy-peer-deps @anthropic-ai/claude-agent-sdk@0.3.354",
+        repair: "npm ci --prefix '/Users/alex/.faifocode/claude/0.3.354' --ignore-scripts --omit=peer --legacy-peer-deps",
+        signIn: "claude", location: "/Users/alex/.faifocode/claude/0.3.354",
         terms: [{ label: "Legal and compliance", url: "https://code.claude.com/docs/en/legal-and-compliance" }]
     },
     codex: {
@@ -51,4 +53,4 @@ var agents = {
 }
 
 // The states of the card, in the order a user meets them.
-var states = ["none", "install", "waiting", "detected", "notfound", "outdated", "newer", "node", "ready"]
+var states = ["none", "install", "waiting", "detected", "notfound", "outdated", "newer", "damaged", "node", "ready"]
