@@ -152,8 +152,8 @@ a second click that overtakes a check carries it, and an older answer is dropped
 
 - **Same problem.** The card shows the guide's `still` text, or names the problem
   that is still reported, and Check again stays usable.
-- **Another problem.** A guide above the composer or in the dialog changes to it. A
-  turn's card keeps the turn's error and names the new problem.
+- **Another problem.** The card changes to that problem's guide, steps and actions
+  included; a turn's card also says which error ended the turn.
 - **Nothing reported.** A guide above the composer or in the dialog closes. For
   Claude a toast says the sign-in is confirmed only by the next turn, since a recheck
   only forgets the reported sign-out. A turn's card becomes "Ready to try again" and
@@ -163,6 +163,9 @@ a second click that overtakes a check carries it, and an older answer is dropped
   "Couldn't check" with a fixed sentence, never the daemon's error text. The request
   has no client-side timeout and is replayed after a reconnect, so the card stops
   waiting after 15 seconds; an answer that arrives later still applies.
+
+A check belongs to one agent: a card that changes to another, in the dialog or above
+the composer, drops the answer, the failure and the wait of the one before.
 
 ### Follow-up (2026-11-11)
 
