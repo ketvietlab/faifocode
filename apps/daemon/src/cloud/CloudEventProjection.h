@@ -42,6 +42,9 @@ struct RedactedText final {
     bool hidden{false}; // part of the source is not in `text`
 };
 [[nodiscard]] RedactedText redactCloudText(const QString& value);
+// Whether a field of this name usually holds a credential. It looks for parts of the name, so it
+// also matches some that do not, such as `author` and `token_count`.
+[[nodiscard]] bool isSecretFieldName(const QString& name);
 [[nodiscard]] QString cloudArgumentSummary(const QJsonObject& arguments);
 [[nodiscard]] QString capCloudText(const QString& value, qsizetype limit);
 

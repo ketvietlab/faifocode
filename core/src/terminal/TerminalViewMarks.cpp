@@ -209,7 +209,8 @@ void TerminalView::paintMarks(QPainter& painter, const CellArea& cells,
                             return command.promptRow == absoluteRow;
                         }))
             continue;
-        QColor color = mark->line == current ? cursorColor_ : foreground_;
+        QColor color =
+            mark->line == current ? cursorColor_ : textColors_.readable(foreground_, background_);
         if (mark->line != current)
             color.setAlpha(120);
         const qreal inset = cellHeight_ / 5.0;
@@ -260,7 +261,7 @@ void TerminalView::paintBookmark(QPainter& painter, const TerminalMark& bookmark
     shape.addRoundedRect(label, 4, 4);
     painter.fillPath(shape, fill);
     painter.setFont(nameFont);
-    painter.setPen(foreground_);
+    painter.setPen(textColors_.readable(foreground_, blendedOver(fill, background_)));
     painter.drawText(label, Qt::AlignCenter, name);
 }
 

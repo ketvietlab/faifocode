@@ -194,7 +194,10 @@ void MainWindow::showConversationView(const View view, const bool fillEditor) {
         }
         for (const auto& file : std::as_const(gitSnapshot_.files)) {
             if (!file.ignored) {
-                requestFileDiff(QDir(gitSnapshot_.repositoryRoot).filePath(file.path));
+                // The diff its Source Control row asks for, so a click there reuses this tab.
+                requestFileDiff(QDir(gitSnapshot_.repositoryRoot).filePath(file.path),
+                                file.hasUnstagedChange() ? GitDiffMode::Unstaged
+                                                         : GitDiffMode::Staged);
                 return;
             }
         }

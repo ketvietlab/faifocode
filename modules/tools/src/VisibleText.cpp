@@ -46,7 +46,9 @@ bool needsCode(const char32_t character, const VisibleLines lines) {
     }
 }
 
-qsizetype jsonBytes(const QStringView written) {
+} // namespace
+
+qsizetype visibleJsonBytes(const QStringView written) {
     qsizetype bytes = 0;
     for (const QChar unit : written) {
         const auto code = unit.unicode();
@@ -61,8 +63,6 @@ qsizetype jsonBytes(const QStringView written) {
     }
     return bytes;
 }
-
-} // namespace
 
 VisiblePrefix visiblePrefix(const QStringView text, const qsizetype limit, const VisibleLimit unit,
                             const VisibleLines lines) {
@@ -82,7 +82,7 @@ VisiblePrefix visiblePrefix(const QStringView text, const qsizetype limit, const
                 ? QStringLiteral("\\u{%1}").arg(QString::number(uint(character), 16).toUpper())
                 : text.sliced(index, length).toString();
         const qsizetype size =
-            unit == VisibleLimit::JsonBytes ? jsonBytes(written) : written.size();
+            unit == VisibleLimit::JsonBytes ? visibleJsonBytes(written) : written.size();
         if (used + size > limit) {
             result.omitted = text.size() - index;
             break;

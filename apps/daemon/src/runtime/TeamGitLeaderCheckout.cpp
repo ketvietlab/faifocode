@@ -2,12 +2,14 @@
 
 #include "cloud/WorktreeBranches.h"
 #include "cloud/WorktreeRepositories.h"
+#include "runtime/WorktreeAddition.h"
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -21,6 +23,8 @@ namespace faifocode::daemon::team_git {
 namespace {
 
 constexpr auto ownershipMarker = "faifocode-leader-checkout";
+// How long a turn waits for another Git command that writes to its repository.
+constexpr int repositoryWaitMs = 100;
 
 QString ownershipPath(const QString& worktree) {
     const QString git = worktreeGitDirectory(worktree);
@@ -196,25 +200,42 @@ QString namedChanges(const QStringList& paths) {
     return paths.isEmpty() ? QString{} : QStringLiteral(" (%1)").arg(paths.join(", "));
 }
 
+QString fetchFailure(const QString& branch) {
+    return QStringLiteral("Could not fetch origin/%1. Check the remote and try again.").arg(branch);
+}
+
+// Whether a merge, a rebase or another Git operation is under way in the checkout's `git`
+// directory.
+bool operationUnderWay(const QDir& git) {
+    for (const QString marker : {"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-apply",
+                                 "rebase-merge", "sequencer", "BISECT_START", "index.lock"})
+        if (git.exists(marker))
+            return true;
+    return false;
+}
+
+QString inUse(const QString& branch) {
+    return QStringLiteral("A turn or background job works in the checkout of %1, so its files stay "
+                          "as they are until it ends.")
+        .arg(branch);
+}
+
 // Fast-forwards `branch`, checked out in `checkout`, to `commit`, the tip of `upstream`. With
 // `follow`, a branch that cannot fast-forward but holds no commit of its own (every commit is on
 // another branch or a remote) moves to `commit` instead: the leader's branch after the team's
 // integration branch changed or was rewritten. With `keepLocalChanges`, uncommitted and untracked
 // files stay and move along unless the update would overwrite them, which Git refuses.
 QString fastForward(const QString& checkout, const QString& branch, const QString& commit,
-                    const QString& upstream, const QSet<QString>& busyCheckouts,
+                    const QString& upstream, const CheckoutUse& busyCheckouts,
                     const bool follow = false, const bool keepLocalChanges = false) {
     if (checkoutBranch(checkout) != branch)
         return QStringLiteral("The integration checkout changed branches. Try again.");
     const QString git = worktreeGitDirectory(checkout);
     if (git.isEmpty())
         return QStringLiteral("Could not read Git state for %1.").arg(branch);
-    const QDir state(git);
-    for (const QString marker : {"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-apply",
-                                 "rebase-merge", "sequencer", "BISECT_START", "index.lock"})
-        if (state.exists(marker))
-            return QStringLiteral("Finish or abort the Git operation in %1 before syncing.")
-                .arg(branch);
+    if (operationUnderWay(QDir(git)))
+        return QStringLiteral("Finish or abort the Git operation in %1 before syncing.")
+            .arg(branch);
     const auto status = inspect(
         checkout, {"status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"},
         git_inspection::Filters::KeptForCleanCheck);
@@ -244,9 +265,10 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
                        "%1 has commits outside %2. Publish or reconcile them before syncing.")
                 .arg(branch, upstream);
     }
-    if (busyCheckouts.contains(checkout))
-        return QStringLiteral("Finish the active turn or background tasks on %1 before syncing.")
-            .arg(branch);
+    // From here to the end no turn or job starts in the checkout.
+    const CheckoutUse::Move moving(busyCheckouts, checkout);
+    if (!moving.held())
+        return inUse(branch);
     const auto collision = [&] {
         return QStringLiteral("The uncommitted files%2 on %1 collide with %3. Commit them, move "
                               "notes into the team plan, or remove them.")
@@ -311,7 +333,7 @@ bool isPlanningCheckout(const teams::Team& team, const teams::planning::Round& r
 }
 
 LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
-                                       const QString& current, const QSet<QString>& busyCheckouts) {
+                                       const QString& current, const CheckoutUse& busyCheckouts) {
     const QString path = planningPath(team, round);
     const QString checkout = QFileInfo(current).canonicalFilePath();
     const auto blocked = [](const QString& reason) {
@@ -383,17 +405,33 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
     return {.worktree = path, .created = true, .baseCommit = commit, .repositoryId = repoId};
 }
 
+std::optional<LeaderCheckout> readyPlanningCheckout(const teams::Team& team,
+                                                    const teams::planning::Round& round,
+                                                    const QString& current,
+                                                    const CheckoutUse& busyCheckouts) {
+    const QString path = planningPath(team, round);
+    if (QFileInfo(current).canonicalFilePath() != path || busyCheckouts.contains(path) ||
+        round.integrationBranch.isEmpty() || round.integrationBranch != team.integrationBranch)
+        return std::nullopt;
+    const auto fields = planningRegistration(team, round, path);
+    if (fields.isEmpty())
+        return std::nullopt;
+    return LeaderCheckout{.worktree = path,
+                          .baseCommit = fields.value("base").toString(),
+                          .repositoryId = fields.value("repository_id").toString()};
+}
+
 LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
-                                     const QSet<QString>& busyCheckouts) {
+                                     const CheckoutUse& busyCheckouts) {
     const QString& repository = team.repository;
     const QString& integration = team.integrationBranch;
     const auto fetched = fetchIntegration(team);
     if (fetched == IntegrationFetch::failed) {
-        const QString reason =
-            QStringLiteral("Could not fetch origin/%1. Check the remote and try again.")
-                .arg(integration);
+        const QString reason = fetchFailure(integration);
         return {.error = reason, .notice = reason};
     }
+    // Reading the refs and moving the checkout to them is one step to other team Git.
+    const RepositoryWrite write(repository);
     // The user's local integration branch follows origin when that is safe. Its checkout may be
     // busy or dirty with the user's own work; that never holds the leader up.
     (void)syncLocalIntegration(team, busyCheckouts);
@@ -479,6 +517,12 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
     // The plan branch is the leader's own work: nothing updates it.
     if (planBranch)
         return ready;
+    ready.followsOrigin = remote;
+    // `git status` and `git pull` in the leader's checkout compare with the integration branch,
+    // also after the team changed it. updateLeaderCheckout reads from it that the checkout was
+    // prepared for this branch.
+    if (remote)
+        (void)output(ready.worktree, {"branch", "--set-upstream-to=" + upstream, branch});
     if (const QString refused =
             fastForward(ready.worktree, branch, commit, upstream, busyCheckouts, /*follow=*/true,
                         /*keepLocalChanges=*/true);
@@ -487,29 +531,81 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         // and is told why, rather than failing until someone cleans the checkout.
         ready.notice = refused;
         ready.unsynced = true;
-        return ready;
+        ready.updateWaits = refused == inUse(branch);
     }
-    // `git status` and `git pull` in the leader's checkout compare with the integration branch,
-    // also after the team changed it.
-    if (remote)
-        (void)output(ready.worktree, {"branch", "--set-upstream-to=" + upstream, branch});
     return ready;
 }
 
-QString syncIntegration(const teams::Team& team, const QSet<QString>& busyCheckouts) {
-    const auto fetched = fetchIntegration(team);
-    if (fetched == IntegrationFetch::noOrigin)
-        return {};
-    if (fetched == IntegrationFetch::failed)
-        return QStringLiteral("Could not fetch origin/%1. Check the remote and try again.")
-            .arg(team.integrationBranch);
-    return syncLocalIntegration(team, busyCheckouts);
+std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, const QString& current,
+                                                   const CheckoutUse& busyCheckouts) {
+    const QString& repository = team.repository;
+    const bool planBranch = team.planningPullRequestOpen();
+    const QString branch = planBranch ? team.planBranch() : leaderBranch(team.id);
+    LeaderCheckout ready{.worktree = QFileInfo(current).canonicalFilePath()};
+    if (ready.worktree.isEmpty() || checkoutBranch(ready.worktree) != branch ||
+        worktreeCommonDirectory(ready.worktree) != worktreeCommonDirectory(repository))
+        return std::nullopt;
+    if (planBranch)
+        return ready;
+
+    // One call for the leader's commit, the branch it follows and both integration tips.
+    const QString own = QStringLiteral("refs/heads/") + branch;
+    const QString local = QStringLiteral("refs/heads/") + team.integrationBranch;
+    const QString remote = QStringLiteral("refs/remotes/origin/") + team.integrationBranch;
+    const auto listed =
+        output(repository, {"for-each-ref", "--format=%(refname)%00%(objectname)%00%(upstream)",
+                            own, local, remote});
+    if (!listed)
+        return std::nullopt;
+    QHash<QString, QString> commits;
+    QString follows;
+    for (const QString& line : listed->split(u'\n', Qt::SkipEmptyParts)) {
+        const auto fields = line.split(QChar::Null);
+        commits.insert(fields.value(0), fields.value(1));
+        if (fields.value(0) == own)
+            follows = fields.value(2);
+    }
+    ready.followsOrigin = follows == remote && commits.contains(remote);
+    if (!ready.followsOrigin) {
+        // Without an origin nothing is fetched. Otherwise the team chose another integration
+        // branch, or this one was never fetched.
+        const auto remotes = output(repository, {"remote"});
+        if (!remotes || remotes->split(u'\n').contains(QStringLiteral("origin")))
+            return std::nullopt;
+    }
+    const QString commit = commits.value(ready.followsOrigin ? remote : local);
+    if (commit.isEmpty())
+        return std::nullopt;
+
+    const QString git = worktreeGitDirectory(ready.worktree);
+    if (commits.value(own) != commit || git.isEmpty() || operationUnderWay(QDir(git))) {
+        const QString upstream =
+            (ready.followsOrigin ? QStringLiteral("origin/") : QString{}) + team.integrationBranch;
+        if (const RepositoryWrite write(repository, repositoryWaitMs); write.held()) {
+            ready.notice = fastForward(ready.worktree, branch, commit, upstream, busyCheckouts,
+                                       /*follow=*/true, /*keepLocalChanges=*/true);
+            ready.updateWaits = ready.notice == inUse(branch);
+        } else {
+            ready.notice = QStringLiteral("Another Git command is writing to the repository, so "
+                                          "%1 did not wait to move to %2.")
+                               .arg(branch, upstream);
+            ready.updateWaits = true;
+        }
+    }
+    if (ready.notice.isEmpty() && ready.followsOrigin &&
+        integrationFreshness(repository, team.integrationBranch).failed) {
+        ready.notice = fetchFailure(team.integrationBranch);
+        ready.updateWaits = true;
+    }
+    ready.unsynced = !ready.notice.isEmpty();
+    return ready;
 }
 
-QString syncLocalIntegration(const teams::Team& team, const QSet<QString>& busyCheckouts) {
+QString syncLocalIntegration(const teams::Team& team, const CheckoutUse& busyCheckouts) {
     const QString branch = team.integrationBranch;
     if (branch.isEmpty())
         return {};
+    const RepositoryWrite write(team.repository);
     const QString local = QStringLiteral("refs/heads/") + branch;
     const QString remote = QStringLiteral("refs/remotes/origin/") + branch;
     if (!hasCommit(team.repository, remote))

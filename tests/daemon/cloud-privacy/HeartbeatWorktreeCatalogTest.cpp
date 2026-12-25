@@ -246,6 +246,37 @@ class HeartbeatWorktreeCatalogTest final : public QObject {
         QCOMPARE(worktreeIds(catalogs.at(2)), QStringList{worktreeId(replacement)});
         QCOMPARE(catalogs.at(3), catalogs.at(2));
     }
+
+    // Each heartbeat replaces what the relay knows of the machine, so the one that publishes the
+    // catalog for a phone's worktree list must say what the machine can do as well.
+    void listingWorktreesKeepsTheCapabilitiesOfTheMachine() {
+        Fixture fixture;
+        QVERIFY(fixture.directory.isValid() && fixture.journal.isOpen());
+        const QString path = fixture.root.filePath("project");
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(fixture.rememberConversation("session-a", path));
+        const auto lastHeartbeat = [&fixture] {
+            for (qsizetype i = fixture.transport.requests.size() - 1; i >= 0; --i)
+                if (fixture.transport.requests.at(i).url().path() == heartbeatRoute)
+                    return QJsonDocument::fromJson(fixture.transport.bodies.at(i)).object();
+            return QJsonObject{};
+        };
+
+        Access::publishHeartbeat(fixture.client);
+        QTRY_VERIFY(!fixture.heartbeatCatalogs().isEmpty() &&
+                    Access::heartbeatIdle(fixture.client));
+        const QJsonObject regular = lastHeartbeat();
+        QVERIFY(!regular.value("capabilities").toArray().isEmpty());
+
+        const auto before = fixture.heartbeatCatalogs().size();
+        Access::answerWorktrees(fixture.client,
+                                {{"id", "command-worktrees"}, {"kind", "session.worktrees"}},
+                                {{"ok", true}, {"worktree_path", path}});
+        QCOMPARE(fixture.heartbeatCatalogs().size(), before + 1);
+        const QJsonObject listing = lastHeartbeat();
+        QCOMPARE(listing.value("capabilities"), regular.value("capabilities"));
+        QCOMPARE(listing.value("worktrees"), regular.value("worktrees"));
+    }
 };
 
 QTEST_GUILESS_MAIN(HeartbeatWorktreeCatalogTest)

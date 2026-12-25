@@ -64,6 +64,10 @@ class CloudCrypto final {
                                              const QString& senderDeviceId, int senderKeyVersion,
                                              QString* error = nullptr);
 
+    // Whether the key exists; encrypting and wrapping make a missing one.
+    [[nodiscard]] bool holdsSessionKey(const QString& sessionId, qint64 generation,
+                                       QString* error = nullptr);
+
     // Structural check (field lengths/algorithm) for a wrapped session-key envelope; applied
     // before signing/persisting and when reading a cached envelope back.
     [[nodiscard]] static bool validWrappedSessionKey(const QJsonObject& envelope);

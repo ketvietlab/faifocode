@@ -167,6 +167,7 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         added.message = QStringLiteral("A folder for this worktree already exists.");
         return added;
     }
+    const RepositoryWrite write(checkout);
     const WorktreeAddition addition(checkout);
     const GitRun run = runGit(checkout,
                               {QStringLiteral("worktree"), QStringLiteral("add"),

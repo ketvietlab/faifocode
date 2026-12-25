@@ -141,6 +141,9 @@ class MainWindow final : public QMainWindow {
     void openFileDiff(const QString& filePath);
     void openFolder(const QString& folderPath);
     bool restoreLastWorkspace();
+    // What closing does about documents, without closing: asks about unsaved ones and keeps the
+    // workspace state. False when the user cancelled.
+    [[nodiscard]] bool confirmDocumentsBeforeQuit();
     void switchToWorktree(const QString& path);
     void setFileContextWorktree(const QString& path);
     void followConversationCheckout();
@@ -344,6 +347,11 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] remote::DaemonClient* windowDaemon();
     // ADR 0114 (#464): teams in the sidebar while the daemon advertises teams/1.
     void setupTeams();
+    // Says why a Linux machine's teams cannot change now, and returns whether it did.
+    bool refuseTeamChange();
+    // The same for a change to its conversations, which the client would otherwise keep and send
+    // once the machine is back.
+    bool refuseWhileMachineAway();
     void setupSchedules();
     // Takes the members of the repository's teams out of `conversations`, into their folders.
     // `teams` is TeamDirectory::sidebarTeamsByRepository(), read once per sidebar refresh.

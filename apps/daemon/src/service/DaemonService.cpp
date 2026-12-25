@@ -17,10 +17,11 @@
 #include "runner/entry/RemoteJobEntry.h"
 #include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
+#include "service/StoreUpdateIdle.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
-#include "terminal/TerminalHost.h"
 #include "storage/McpMediaStore.h"
+#include "terminal/TerminalHost.h"
 
 #include "ToolLocations.h"
 
@@ -131,6 +132,7 @@ DaemonService::~DaemonService() {
     if (antigravity_) {
         antigravity_->stop();
     }
+    storeUpdate_.reset();
     ipc_.reset();
     terminals_.reset();
     if (host_)
@@ -275,6 +277,7 @@ bool DaemonService::start() {
                      .arg(ipc_->errorString());
         return false;
     }
+    storeUpdate_ = createStoreUpdateIdle(ipc_.get(), host_.get());
     // ADR 0027: agents reach this endpoint through `faifoengine --mcp-agents`.
     host_->setAgentEndpoint(ipc_->fullServerName(), QCoreApplication::applicationFilePath());
     // Remote jobs resume and take runner messages before the Relay socket first opens.
@@ -313,7 +316,10 @@ bool DaemonService::start() {
                        claude->restartForUpdatedSidecar();
             };
         }
-        options.busy = [host = host_.get()] { return host->hasActiveSessions(); };
+        options.busy = [host = host_.get()] {
+            // Nothing is installed while Windows replaces the package.
+            return host->heldForUpdate() || host->hasActiveSessions();
+        };
         options.findTool = [](const QString& name) { return tool_locations::findTool(name); };
         agentUpdates_ = std::make_unique<agent_updates::AgentUpdater>(std::move(options));
         agentUpdates_->start();

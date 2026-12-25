@@ -61,8 +61,8 @@ class PublicTreeTest(unittest.TestCase):
         for payload in ("KETVIET JSC", "https://ketviet.vn", "@ketvietlab/design-system",
                         "faifocode_control_crypto", "faifocode_remote_control", "ketplus-app-icon.png"):
             self.assertEqual(violations("src/public.cpp", payload), [])
-        self.assertEqual(violations("apps/browser/test/origin-proxy.test.mjs", "100.97.50.8"), [])
-        self.assertTrue(violations("docs/deployment.md", "100.97.50.8"))
+        self.assertEqual(violations("apps/browser/test/origin-proxy.test.mjs", "100.64.0.10"), [])
+        self.assertTrue(violations("docs/deployment.md", "100.64.0.10"))
 
     def test_tracked_public_tree(self):
         names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")

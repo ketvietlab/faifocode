@@ -43,7 +43,7 @@ void TerminalView::paintEvent(QPaintEvent* event) {
 
     const CellArea cells = cellsReaching(event->rect());
     paintCells(painter, cells);
-    links_->paint(painter, foreground_);
+    links_->paint(painter, textColors_.readable(foreground_, background_));
 
     const int offset = historyOffset();
     const QVector<TerminalCommand> commands =
@@ -100,14 +100,19 @@ void TerminalView::paintCells(QPainter& painter, const CellArea& cells) const {
             if (background != background_) {
                 painter.fillRect(cellRect, background);
             }
+            // What the text is painted on, once the translucent fills are over the background.
+            QColor surface = background;
             const int matchIndex = searchMatchAt(absoluteRow, column);
             if (matchIndex >= 0) {
-                painter.fillRect(cellRect, matchIndex == currentSearchMatch_ ? currentSearchColor_
-                                                                             : searchColor_);
+                const QColor& fill =
+                    matchIndex == currentSearchMatch_ ? currentSearchColor_ : searchColor_;
+                painter.fillRect(cellRect, fill);
+                surface = blendedOver(fill, surface);
             }
             if (cellIsSelected(absoluteRow, column) ||
                 (span == 2 && cellIsSelected(absoluteRow, column + 1))) {
                 painter.fillRect(cellRect, selectionColor_);
+                surface = blendedOver(selectionColor_, surface);
             }
 
             const QString text = session_.textForCell(cell);
@@ -118,7 +123,9 @@ void TerminalView::paintCells(QPainter& painter, const CellArea& cells) const {
                 drawFont.setUnderline(cell.attrs.underline != 0U);
                 drawFont.setStrikeOut(cell.attrs.strike != 0U);
                 painter.setFont(drawFont);
-                painter.setPen(foreground);
+                painter.setPen(TerminalTextColors::mayAdjust(cell)
+                                   ? textColors_.readable(foreground, surface)
+                                   : foreground);
                 painter.drawText(cellRect.left(), cellRect.top() + baseline, text);
             }
         }
@@ -162,7 +169,7 @@ void TerminalView::paintPreedit(QPainter& painter) const {
     QFont preeditFont = font();
     preeditFont.setUnderline(true);
     painter.setFont(preeditFont);
-    painter.setPen(foreground_);
+    painter.setPen(textColors_.readable(foreground_, background_));
     for (const PreeditCell& cell : preeditCells()) {
         painter.fillRect(cell.rect, background_);
         painter.drawText(cell.rect.left(), cell.rect.top() + baseline, cell.text);

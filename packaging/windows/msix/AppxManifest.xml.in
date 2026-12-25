@@ -6,10 +6,11 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap17="http://schemas.microsoft.com/appx/manifest/uap/windows10/17"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 desktop4 desktop6 rescap">
+  IgnorableNamespaces="uap uap5 uap17 desktop4 desktop6 rescap">
 
   <Identity
     Name="@FAIFOCODE_MSIX_IDENTITY_NAME@"
@@ -25,6 +26,10 @@
          user's real AppData and registry, not a per-package copy. -->
     <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+    <!-- A newer version waits while FaifoCode or FaifoEngine is running, so an update never
+         closes them in the middle of an agent's work. Windows 11 24H2 and later honour it;
+         earlier releases ignore it (ADR 2026-12-08). -->
+    <uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>
   </Properties>
 
   <Dependencies>

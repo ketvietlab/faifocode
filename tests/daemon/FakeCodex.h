@@ -97,6 +97,35 @@ def finish(thread_id, turn_id):
     emit({'method': 'turn/completed', 'params': {
         'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed'}}})
 
+# The faifocode_agents server each thread was given, as Codex would launch it.
+agent_servers = {}
+
+def keep_agent_server(thread_id, params):
+    config = params.get('config', {})
+    prefix = 'mcp_servers.faifocode_agents.'
+    if prefix + 'command' in config:
+        agent_servers[thread_id] = [config.get(prefix + field)
+                                    for field in ('command', 'args', 'env')]
+
+def use_tools(thread_id, text):
+    # 'use-tools:' and a JSON list of [tool, arguments]: calls them as the model would.
+    import subprocess
+    calls, _ = json.JSONDecoder().raw_decode(text.split('use-tools:', 1)[1])
+    command, args, env = agent_servers[thread_id]
+    server = subprocess.Popen([command] + args, env=dict(os.environ, **env), text=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    requests = [('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}})]
+    requests += [('tools/call', {'name': name, 'arguments': given}) for name, given in calls]
+    for number, (name, params) in enumerate(requests):
+        server.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': number, 'method': name,
+                                       'params': params}) + '\n')
+        server.stdin.flush()
+        answer = json.loads(server.stdout.readline())
+        if name == 'tools/call':
+            log('tool:' + params['name'] + ':' + json.dumps(answer.get('result', answer)))
+    server.stdin.close()
+    server.wait(10)
+
 for line in sys.stdin:
     message = json.loads(line)
     method = message.get('method')
@@ -139,6 +168,7 @@ for line in sys.stdin:
         thread_id = 'thread-' + str(threads)
         if message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
             thread_id = 'thread-' + str(os.getpid()) + '-' + str(threads)
+        keep_agent_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/fork':
         log('fork:' + json.dumps(message['params'], sort_keys=True))
@@ -151,6 +181,7 @@ for line in sys.stdin:
     elif method == 'thread/resume':
         log('setup:' + json.dumps(safe_setup(message['params'])))
         thread_id = message['params']['threadId']
+        keep_agent_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/backgroundTerminals/list':
         running = [str(item.pid) for item in background if item.poll() is None]
@@ -252,6 +283,15 @@ for line in sys.stdin:
                 ['cat'], cwd=message['params']['cwd'], stdin=subprocess.PIPE))
         if text == 'hang':
             continue
+        if 'use-tools:' in text:
+            def run_tools(thread_id=thread_id, turn_id=turn_id, text=text):
+                try:
+                    use_tools(thread_id, text)
+                except Exception as error:
+                    log('tool-error:' + repr(error))
+                finish(thread_id, turn_id)
+            threading.Thread(target=run_tools).start()
+            continue
         if text == 'hang-until-stopped':
             held_compactions[turn_id] = thread_id
             continue
@@ -351,6 +391,8 @@ for line in sys.stdin:
                 'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'completed',
                 'items': [{'text': big}]}}})
             continue
+)PY"
+                                             R"PY(
         if text in ('approve', 'approve-started'):
             if text == 'approve-started':
                 emit({'method': 'item/started', 'params': {
@@ -386,6 +428,18 @@ for line in sys.stdin:
             approvals[base + 4] = ('log-finish:other', thread_id, turn_id)
             emit({'id': base + 4, 'method': 'mcpServer/elicitation/request',
                   'params': elicitation('docs')})
+        elif text == 'requests-from-file':
+            # The messages in `<log>.requests`, one JSON object on each line. The turn finishes
+            # once the last request is answered.
+            with open(log_path + '.requests', encoding='utf-8') as source:
+                messages = [json.loads(line) for line in source]
+            requests = [item['id'] for item in messages if 'id' in item]
+            for item in messages:
+                item['params'].update({'threadId': thread_id, 'turnId': turn_id})
+                if 'id' in item:
+                    kind = 'log-finish' if item['id'] == requests[-1] else 'log'
+                    approvals[item['id']] = (kind + ':asked', thread_id, turn_id)
+                emit(item)
         elif text == 'unknown-input':
             # ADR 0015 §5: an unknown notification, a known one missing a required field (twice),
             # an item of an unknown type, then an unknown server request that ends the turn.

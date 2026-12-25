@@ -471,7 +471,7 @@ void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
     const auto github = [](const QString& state) {
         auto record = task("deploy", state);
         record.insert("kind", "github");
-        record.insert("title", "Deploy bitadev rerun");
+        record.insert("title", "Deploy staging rerun");
         record.insert("started_at", QDateTime::currentMSecsSinceEpoch() - 5000);
         record.insert("created_at", QDateTime::currentMSecsSinceEpoch() - 5000);
         record.insert("timeout_ms", 3000000);

@@ -72,13 +72,4 @@ if(TARGET faifoengine OR TARGET faifocode_pro)
         DESTINATION bin COMPONENT Runtime)
 endif()
 
-# Qt's own third-party notices, from the SBOM beside the Qt that was deployed. Installed after the
-# deploy scripts so the libraries it reads are already in the tree.
-get_filename_component(faifocode_qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
-install(CODE "
-    set(STAGE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
-    set(QT_SBOM_DIR \"${faifocode_qt_prefix}/sbom\")
-    include(\"${CMAKE_CURRENT_LIST_DIR}/QtNotices.cmake\")
-" COMPONENT Runtime)
-
 include("${CMAKE_CURRENT_LIST_DIR}/BrowserRuntime.cmake")

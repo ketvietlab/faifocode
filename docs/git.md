@@ -159,11 +159,20 @@ chosen one. It changes no checkout. The tab's context menu also has `Copy Path` 
 `GitLocationReader` answers where a folder is. It is separate from `GitService`, which serves one
 open workspace and watches it:
 
-- A tab asks when its folder changes and when a command finishes in it. There is no timer and no
-  file watcher, so changes made by another program appear after the tab's next command. Both
-  signals come from the shell's marks
+- A tab asks when its folder changes and when a command finishes in it. Nothing repeats and there
+  is no file watcher, so an idle tab costs nothing, and changes made by another program appear after
+  the tab's next command. Both signals come from the shell's marks
   ([ADR](decisions/2026-12-22-terminal-shell-integration.md)); in a shell without them, the label
   stays with the folder the tab was opened in.
+- A new folder is asked about at once, and so is the first command after ten seconds without one.
+  When more commands follow, the next question waits until 2 seconds after the last answer, then 4, 8
+  and at most 10 seconds (`LocationPace`). In a slow repository the wait is at least ten times what
+  the last question took, with the same limit. The commands of that time share one question, asked
+  after them by a one-shot timer. So while many commands run, the branch and the dot can be up to 10
+  seconds late, plus the time Git needs to answer. A command that finishes while Git is still
+  answering an earlier question also waits for that answer first.
+- Each question finds the checkout again with `rev-parse`. Remembering it would save a process, but
+  a new repository inside the checkout, or another one in a worktree's place, would go unnoticed.
 - The folder is touched only in the reader's own thread and in the `git` processes it starts there.
   A slow, broken or vanished repository delays the label, never typing. Each command has a time
   limit, a new folder replaces the question about the old one, and repeated questions about one

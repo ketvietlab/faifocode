@@ -245,6 +245,11 @@ QString CloudCrypto::sessionKeyAccount(const QString& sessionId, const qint64 ge
         .arg(QString::fromLatin1(digest), QString::number(generation), QString::number(keyEpoch));
 }
 
+bool CloudCrypto::holdsSessionKey(const QString& sessionId, const qint64 generation,
+                                  QString* error) {
+    return heldKey(sessionKeyAccount(sessionId, generation, 1), error).size() == 32;
+}
+
 QByteArray CloudCrypto::sessionKey(const QString& sessionId, const qint64 generation,
                                    QString* error) {
     const QString account = sessionKeyAccount(sessionId, generation, 1);

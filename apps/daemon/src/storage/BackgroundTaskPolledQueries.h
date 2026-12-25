@@ -58,4 +58,12 @@ inline constexpr const char* indexes[] = {
     "CREATE INDEX IF NOT EXISTS managed_job_notices_status ON managed_job_notices(status)",
 };
 
+// Where jobs work whose files must stay as they are. A GitHub watch reads none, and an isolated
+// agent works in a worktree of its own.
+inline constexpr char liveDirectories[] =
+    "SELECT DISTINCT json_extract(record,'$.execution.cwd') FROM managed_jobs WHERE state NOT IN "
+    "('completed','failed','cancelled','timed_out','interrupted') "
+    "AND json_extract(record,'$.kind')<>'github' "
+    "AND COALESCE(json_extract(record,'$.execution.isolation'),'none')<>'worktree'";
+
 } // namespace faifocode::daemon::background_task_sql
