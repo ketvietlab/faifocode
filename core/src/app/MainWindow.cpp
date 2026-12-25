@@ -197,6 +197,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     workspaceSplit_->addWidget(editorColumn_);
 
     git_ = new GitService(this);
+    gitSnapshot_ = git_->snapshot(); // Says when Git is missing, before any folder opens.
     createActions();
     createChrome();
     loadKeymap();

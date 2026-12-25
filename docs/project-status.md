@@ -1259,8 +1259,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
   Workspace turn with a provider (checked later, below).
-  Known display fault left open: the signed-out Connections illustration still shows the former
-  product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  An opened Atlas keeps KetAtlas's own theme on every platform.
+  On Windows and Linux, Help > Report a Problem or Inappropriate AI Content opens the support page
+  in the browser and sends nothing with it. When Git is not found, Source Control says so and how
+  to install it, in both editions, instead of reporting no repository.
   Off macOS the app repaints its machine name and quick search keys.
   Since that check the Pro main window draws one 44-point band in place of the native title bar
   and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
