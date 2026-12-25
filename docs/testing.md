@@ -200,10 +200,13 @@ cancels the obsolete run. See `docs/release-process.md`.
 `build.yml` calls `os-suite.yml` once per edition and OS. Its `build` job
 compiles the suite once, on the oldest runner of the set so the binaries load
 on the newer ones, and uploads the build tree (without object files or static
-libraries) as a three-day artifact. `test-shards` test jobs per runner version
+libraries) as a one-day artifact. `test-shards` test jobs per runner version
 (`fail-fast: false`) restore the same Qt and Node, unpack the tree and run
 `ctest` with `QT_QPA_PLATFORM=offscreen`, each on its share of the suite. A
-`tests-passed` job reports one result for the whole matrix.
+`tests-passed` job reports one result for the whole matrix. Once every suite of
+the run has passed, the `remove-build-trees` job of `build.yml` deletes the
+`build-*` artifacts. After a failed or cancelled job they stay, so the failed
+jobs can be run again within a day; after that, run all jobs again.
 
 The macOS Pro build configures `Python3_EXECUTABLE` as the checked-in
 `packaging/macos/ci-python3` launcher. CTest keeps this workspace-stable command
@@ -274,6 +277,20 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Workflow artifacts
+
+These rules apply to every workflow, including the ones on temporary `ci/*`
+branches, which run their own copy of the workflows:
+
+- Do not upload installers, packages or other binaries meant for users. Upload
+  the records about them: SBOMs, metadata, checksums.
+- Build output that later jobs of the same run need is kept for at most one day
+  and deleted once those jobs have passed.
+- The compiler objects that `integration` stores for later runs
+  (`compiler-cache-*`) are kept for 14 days.
+- Every `upload-artifact` step sets `retention-days`.
+- Delete a `ci/*` branch when its work is done.
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
@@ -314,7 +331,7 @@ names, so each shard builds the product and about a third of the test
 executables. A test that runs another test's executable without naming it in its
 CTest entry therefore needs `add_dependencies`, or it fails in the shard that
 lacks it. Only shard 1 stages,
-checks and uploads the daemon package. The limit is 35 minutes per shard; a
+checks and packages the daemon; the package is not uploaded. The limit is 35 minutes per shard; a
 single runner needed 33 to 46 minutes of building and testing in its slower
 runs.
 
@@ -325,17 +342,32 @@ version, Qt version and the hash of the files that pin dependencies
 `cmake/WebRtc.cmake`, `cmake/Sparkle.cmake`) and the Claude sidecar
 `package-lock.json`. Keying it on every CMake file stored a new 350 MB entry
 per build change and evicted compiler objects from the repository's 10 GB
-Actions cache. Compiler objects go through sccache on the Actions cache in every
+Actions cache. Compiler objects go through sccache in every
 C++ job: the OS suites, `linux-daemon`, and the Linux package build, which
 mounts the runner's static sccache into its container. The root
 `CMakeLists.txt` sets the launcher before any target; set only from `core/`, it
 missed the Pro targets created before `core/` (667 of 2,037 objects).
 
+`tools/ci/compiler_cache.sh` keeps those objects in one workflow artifact per
+job, `compiler-cache-<job>`, for 14 days. Only runs of the `integration` branch
+of this repository store them; every branch and pull request, forks included,
+reads the newest one, and `main` compiles without them. The Actions cache cannot
+do this: a branch reads only its own entries and those of the default branch.
+Without a stored artifact, or when it cannot be read, a job compiles everything.
+`compiler-cache.yml` starts `build.yml` on `integration` every night with
+`compile-only`, which stores the objects and runs no tests. To store them now:
+
+```sh
+gh workflow run build.yml --ref integration -f compile-only=true
+```
+
+`tests/ci/test_compiler_cache.py` runs on every pull request.
+
 `cache-cleanup.yml` deletes cache entries no later run restores, with
 `tools/ci/prune_caches.py`: every entry of a pull request when it closes, and
 daily (or on `workflow_dispatch`) the entries of any closed pull request plus
 each FetchContent or npm entry that a newer entry of the same key family on the
-same ref supersedes. sccache objects and Qt installs are left to GitHub's LRU
+same ref supersedes. Qt installs are left to GitHub's LRU
 eviction. `python3 tools/ci/prune_caches.py --repo <owner/name> --dry-run`
 lists what it would delete; `tests/ci/test_prune_caches.py` runs on every pull
 request. CTest files hold absolute paths, so the build job

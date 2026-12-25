@@ -66,9 +66,15 @@ on:
         required: false
         type: number
         default: 1
+      compile-only:
+        description: "Store the compiler objects and stop: no build tree, no tests"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Exact, so every runner of the set resolves the same toolcache path that the
@@ -82,8 +88,6 @@ jobs:
     timeout-minutes: ${{ inputs.build-timeout }}
     outputs:
       shards: ${{ steps.shards.outputs.list }}
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: List the test shards
         id: shards
@@ -167,8 +171,13 @@ jobs:
           restore-keys: |
             fetchcontent-${{ inputs.suite }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.id }}-qt-${{ inputs.qt-version }}-
 
-      - name: Restore compiler objects
+      - name: Install sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Restore compiler objects
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-${{ inputs.suite }}-${{ runner.os }}"
 
       # Pin the Node that CTest runs the sidecar tests with to setup-node's
       # toolcache copy, which the test runners install at the same path.
@@ -211,9 +220,23 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      - name: Pack compiler objects
+        id: compiler-cache
+        shell: bash
+        run: tools/ci/compiler_cache.sh pack
+      - name: Store compiler objects for every branch
+        if: steps.compiler-cache.outputs.save == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiler-cache-${{ inputs.suite }}-${{ runner.os }}
+          path: .cache/sccache.tar
+          include-hidden-files: true
+          retention-days: 14
+
       # The test runners check this before running anything: CTest files hold
       # absolute paths to the checkout, Qt and Node.
       - name: Record the paths the build tree depends on
+        if: ${{ !inputs.compile-only }}
         shell: bash
         env:
           QT_PATH: ${{ env.QT_ROOT_DIR }}
@@ -227,6 +250,7 @@ jobs:
 
       # Object files and static/import libraries are only needed to link.
       - name: Pack the build tree
+        if: ${{ !inputs.compile-only }}
         shell: bash
         run: >-
           tar -cf build-tree.tar
@@ -234,13 +258,16 @@ jobs:
           build
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.compile-only }}
         with:
           name: build-${{ inputs.suite }}-${{ runner.os }}
           path: build-tree.tar
-          retention-days: 3
+          # build.yml deletes it sooner, once every suite has passed.
+          retention-days: 1
 
   test:
     needs: build
+    if: ${{ !inputs.compile-only }}
     strategy:
       fail-fast: false
       matrix:
@@ -379,7 +406,7 @@ jobs:
   # One result for the whole matrix, whatever the shard count.
   tests-passed:
     needs: test
-    if: always()
+    if: ${{ always() && !inputs.compile-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
