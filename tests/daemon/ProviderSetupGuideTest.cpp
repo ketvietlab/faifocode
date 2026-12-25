@@ -73,6 +73,15 @@ class ProviderSetupGuideTest final : public QObject {
                      qPrintable(row.toList().value(0).toString()));
     }
 
+    // Grok Build answers to `agent` too, so the guide checks `cursor-agent` instead.
+    void aGrokBuildMessageChecksCursorAgent() {
+        const QVariantMap guide =
+            provider_setup::guide(provider("cursor", {{"state", "missing"}}, "missing"), {},
+                                  "`agent` on this machine is Grok Build, not the Cursor CLI.");
+        QVERIFY2(guide.value("still").toString().contains("cursor-agent --version"),
+                 qPrintable(guide.value("still").toString()));
+    }
+
     // Antigravity has its own command, account and install folders, never Codex's.
     void antigravityGuidesNameItsOwnCli() {
         for (const auto* state : {"missing", "signed_out"}) {

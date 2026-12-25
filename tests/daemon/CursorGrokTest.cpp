@@ -5,6 +5,7 @@
 #include "FakeCursor.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
+#include "runtime/ProviderErrorCode.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
@@ -91,6 +92,25 @@ QString turnError(CursorAdapter& adapter, const QString& directory) {
     return error->value_or(QString());
 }
 
+QString modelList(CursorAdapter& adapter) {
+    auto error = std::make_shared<std::optional<QString>>();
+    adapter.call(QStringLiteral("model/list"), {},
+                 [error](const QJsonObject&, const QString& said) { *error = said; });
+    QTest::qWaitFor([error] { return error->has_value(); }, 10000);
+    return error->value_or(QStringLiteral("no answer"));
+}
+
+QString updatable(CursorAdapter& adapter) {
+    auto result = std::make_shared<std::optional<QString>>();
+    adapter.resolveUpdatable([result](const QString& path) { *result = path; });
+    QTest::qWaitFor([result] { return result->has_value(); }, 10000);
+    return result->value_or(QStringLiteral("no answer"));
+}
+
+QString codeOf(const QString& message) {
+    return providerErrorCode(QStringLiteral("cursor"), {}, message);
+}
+
 } // namespace
 
 class CursorGrokTest final : public QObject {
@@ -149,6 +169,7 @@ class CursorGrokTest final : public QObject {
         for (const QString& said : {runtime.message, turnError(cursor, machine.directory.path())}) {
             QVERIFY2(said.contains("Grok Build"), qPrintable(said));
             QVERIFY2(!said.contains("older") && !said.contains("agent update"), qPrintable(said));
+            QCOMPARE(codeOf(said), QStringLiteral("provider_unavailable"));
         }
         QCOMPARE(machine.grokRuns(), QByteArray{});
 
@@ -214,6 +235,41 @@ class CursorGrokTest final : public QObject {
         QCOMPARE(machine.grokRuns(), QByteArray("--version\n"));
     }
 
+    // The model list and a first turn run the CLI before any status check has.
+    void asksTheVersionBeforeAnythingElseRuns_data() {
+        QTest::addColumn<bool>("turn");
+        QTest::newRow("model list") << false;
+        QTest::newRow("first turn") << true;
+    }
+    void asksTheVersionBeforeAnythingElseRuns() {
+        QFETCH(bool, turn);
+        Machine machine;
+        QVERIFY(machine.grok(machine.at("bin/agent")));
+        QVERIFY(machine.cursor(machine.at("bin/cursor-agent")));
+
+        CursorAdapter cursor;
+        const auto stop = qScopeGuard([&cursor] { cursor.stop(); });
+        if (turn)
+            turnError(cursor, machine.directory.path());
+        else
+            QCOMPARE(modelList(cursor), QString());
+        QCOMPARE(cursor.executable(), machine.at("bin/cursor-agent"));
+        QCOMPARE(machine.grokRuns(), QByteArray("--version\n"));
+    }
+
+    void updatesOnlyAProgramThatSaysItIsCursor() {
+        Machine machine;
+        QVERIFY(machine.grok(machine.at("bin/agent")));
+        {
+            CursorAdapter cursor;
+            QCOMPARE(updatable(cursor), QString());
+        }
+        QCOMPARE(machine.grokRuns(), QByteArray("--version\n"));
+        QVERIFY(machine.cursor(machine.at("bin/cursor-agent")));
+        CursorAdapter cursor;
+        QCOMPARE(updatable(cursor), machine.at("bin/cursor-agent"));
+    }
+
     void keepsAnOverrideThatNamesGrokAndSaysSo() {
         Machine machine;
         QVERIFY(machine.grok(machine.at(".grok/bin/agent")));
@@ -223,12 +279,14 @@ class CursorGrokTest final : public QObject {
         CursorAdapter cursor;
         QCOMPARE(cursor.executable(), machine.at(".grok/bin/agent"));
         QVERIFY(CursorAdapter::isGrokBuild(cursor.executable()));
+        QVERIFY(!cursor.isAvailable());
         const compat::Runtime runtime = statusOf(cursor);
         QVERIFY(runtime.status == compat::SupportStatus::Missing);
         const QString error = turnError(cursor, machine.directory.path());
         for (const QString& said : {runtime.message, error})
             QVERIFY2(said.contains("Grok Build") && said.contains("FAIFOCODE_CURSOR_AGENT"),
                      qPrintable(said));
+        QCOMPARE(codeOf(error), QStringLiteral("provider_unavailable"));
         QCOMPARE(machine.grokRuns(), QByteArray{});
     }
 };

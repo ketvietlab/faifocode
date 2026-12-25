@@ -179,8 +179,16 @@ void CursorAdapter::probeCursor(std::function<void(const compat::Runtime&)> done
         });
 }
 
+void CursorAdapter::resolveUpdatable(std::function<void(const QString&)> done) {
+    probeCursor([this, done = std::move(done)](const compat::Runtime& runtime) {
+        // Without a version nothing says this is Cursor, and `update` would be run on it.
+        const QString path = currentExecutable();
+        done(runtime.version.isEmpty() || isGrokBuild(path) ? QString() : path);
+    });
+}
+
 QString CursorAdapter::missingMessage() const {
-    const QString path = executable_.path();
+    const QString path = currentExecutable();
     if (path.isEmpty() || !isGrokBuild(path))
         return missingExecutableMessage();
     return QStringLiteral("%1 is Grok Build, not the Cursor CLI. Point FAIFOCODE_CURSOR_AGENT at "

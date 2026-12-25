@@ -118,7 +118,10 @@ CursorAdapter::~CursorAdapter() {
     stop();
 }
 
-bool CursorAdapter::isAvailable() const { return !currentExecutable().isEmpty(); }
+bool CursorAdapter::isAvailable() const {
+    const QString path = currentExecutable();
+    return !path.isEmpty() && !isGrokBuild(path);
+}
 
 QString CursorAdapter::executable() const { return currentExecutable(); }
 

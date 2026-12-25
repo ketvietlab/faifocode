@@ -67,6 +67,9 @@ class CursorAdapter final : public AcpAdapter {
                                                      const QJsonArray& configOptions);
     [[nodiscard]] static QJsonArray permissionProfiles();
     [[nodiscard]] static QString permissionMode(const QString& profile);
+    // The Cursor CLI that may be told to update itself, after its `--version`; empty when there
+    // is none, or nothing shows that the program is Cursor.
+    void resolveUpdatable(std::function<void(const QString&)> done);
     [[nodiscard]] static QString installCommand();
     [[nodiscard]] static QString loginCommand();
     [[nodiscard]] static QString missingExecutableMessage();
@@ -146,6 +149,7 @@ class CursorAdapter final : public AcpAdapter {
     QString pendingSpawnModel_;
     QString spawnModel_;
     QProcess* catalogProcess_{nullptr};
+    bool catalogProbing_{false};
     QTimer* catalogTimer_{nullptr};
     QList<Callback> catalogWaiters_;
     QJsonArray cachedCatalog_;

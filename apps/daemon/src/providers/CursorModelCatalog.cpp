@@ -244,9 +244,16 @@ void CursorAdapter::listCliModels(Callback callback) {
         return;
     }
     catalogWaiters_.append(std::move(callback));
-    if (catalogProcess_ != nullptr)
+    if (catalogProcess_ != nullptr || catalogProbing_)
         return;
-    startCatalogProcess();
+    // Only `--version` tells Grok Build outside its own folder, so ask before running `models`.
+    catalogProbing_ = true;
+    probeCursor([this](const compat::Runtime&) {
+        catalogProbing_ = false;
+        // Stopping the adapter already answered every waiter.
+        if (!catalogWaiters_.isEmpty())
+            startCatalogProcess();
+    });
 }
 
 void CursorAdapter::startCatalogProcess() {
