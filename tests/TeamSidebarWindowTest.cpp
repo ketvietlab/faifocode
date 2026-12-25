@@ -8,6 +8,7 @@
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
 #include "FaifoSelect.h"
+#include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -553,6 +554,13 @@ class TeamSidebarWindowTest final : public QObject {
                 return window.findChildren<QAbstractButton*>("attentionFact");
             };
             daemon.commands.clear();
+            // Folded away, the team's branch comes back when Attention opens its decision.
+            auto* header =
+                window.findChild<faifo::SidebarRepositoryHeader*>("productRepositoryGroupButton");
+            QVERIFY(header);
+            if (header->isExpanded())
+                header->click();
+            QVERIFY(!header->isExpanded());
             item->click();
             auto* page = window.findChild<faifocode::attention::Page*>();
             QVERIFY(page && page->isVisible());
@@ -568,6 +576,11 @@ class TeamSidebarWindowTest final : public QObject {
             facts().first()->click();
             QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
             QVERIFY(!item->isChecked());
+            QTRY_VERIFY(
+                window.findChild<faifo::SidebarRepositoryHeader*>("productRepositoryGroupButton")
+                    ->isExpanded());
+            auto* branch = window.findChild<QWidget*>("productTeamFolderHeader");
+            QVERIFY(branch && branch->isVisible());
             auto* team = window.findChild<faifocode::TeamPage*>();
             QVERIFY(team && team->isVisible());
             QTRY_VERIFY(team->findChild<QWidget*>("teamDecision_D-1"));

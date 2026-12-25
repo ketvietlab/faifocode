@@ -102,23 +102,15 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                     .arg(scope.integrationBranch);
         else
             (void)team_git::syncLocalIntegration(scope, *busy);
-        const QString syncError = answer.error;
         if (answer.error.isEmpty() && task.branch.isEmpty())
             answer = team_git::createWorktree(team, task);
         QMetaObject::invokeMethod(
             guard,
-            [guard, teamId = team.id, syncError, done = std::move(done), answer] {
-                if (!guard)
-                    return;
-                const auto* current = guard->teams_->team(teamId);
-                const auto* leader =
-                    current ? current->memberWithRole(teams::role::leader) : nullptr;
-                if (leader && !syncError.isEmpty()) {
-                    const auto session = guard->sessions_.find(leader->sessionId);
-                    if (session != guard->sessions_.end())
-                        guard->noteLeaderCheckoutResult(*session, syncError);
-                }
-                done(answer);
+            [guard, done = std::move(done), answer] {
+                // A failed fetch refuses the assignment, which says so to whoever asked. It says
+                // nothing about the leader's own checkout.
+                if (guard)
+                    done(answer);
             },
             Qt::QueuedConnection);
         if (!answer.worktree)

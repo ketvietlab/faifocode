@@ -1,6 +1,7 @@
 // A team command shows at once that it was taken and is sent once (TeamCommands): the team
-// page's decision choices, its banner and menu, and its dialogs, against a daemon that holds
-// its answers until the test delivers them.
+// page's banner and menu, and its dialogs, against a daemon that holds its answers until the
+// test delivers them. The user's answers to decisions show as answered before the daemon
+// confirmed them (TeamDirectoryDecisions.cpp).
 
 #include "teams/TeamCommands.h"
 #include "FaifoBanner.h"
@@ -93,6 +94,12 @@ struct SlowDaemon {
         return static_cast<int>(std::count_if(
             sent.cbegin(), sent.cend(), [&](const auto& entry) { return entry.first == type; }));
     }
+    QJsonArray lastAnswers() const {
+        for (auto it = sent.crbegin(); it != sent.crend(); ++it)
+            if (it->first == "team.decisions.answer_batch")
+                return it->second.value("answers").toArray();
+        return {};
+    }
     void deliver() {
         const auto waiting = std::exchange(late, {});
         for (const auto& answer : waiting)
@@ -137,27 +144,44 @@ class TeamCommandsTest final : public QObject {
         faifo::Style::install(*qApp);
     }
 
-    void aSubmitIsPendingAtOnceAndSentOnce() {
+    // An answer shows its result at once: the card goes, and every reader of the directory
+    // (the sidebar, Attention) counts one less, before the daemon answered. It is sent once.
+    void aSubmitTakesTheCardAwayAtOnceAndIsSentOnce() {
         start(fixture());
         TeamPage page(teams_.get(), "7", "/work/shop");
         daemon_.hold = true;
         choices(page).first()->click();
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 0);
-        auto* submit = page.findChild<faifo::Button*>("teamDecisionSubmitAll");
+        const QPointer<faifo::Button> submit =
+            page.findChild<faifo::Button*>("teamDecisionSubmitAll");
         submit->click();
         QVERIFY(!submit->isEnabled());
-        QCOMPARE(submit->text(), "Submitting…");
-        QVERIFY(teams_->commands()->isPending(TeamCommands::key("7", "decision-batch")));
-        QVERIFY(!choices(page).first()->isEnabled());
         submit->click();
+        QVERIFY(teams_->isAnswering("7", "D-1"));
+        QCOMPARE(teams_->team("7")->value("open_decisions").toInt(), 0);
+        QCOMPARE(teams_->teams().first().value("open_decisions").toInt(), 0);
+        QTRY_VERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QVERIFY(!page.findChild<QLabel*>("teamWaitingHeading"));
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 1);
-        const auto sent = daemon_.sent.last().second.value("answers").toArray();
+        const auto sent = daemon_.lastAnswers();
         QCOMPARE(sent.first().toObject().value("answer").toString(), "Stripe");
+        // The answer is kept until the daemon has it.
+        QVERIFY(QSettings().contains("teams/decisionAnswers/7"));
+        teams_->answerDecisions("7", sent);
+        QCOMPARE(daemon_.count("team.decisions.answer_batch"), 1);
+
+        // An event from before the answer does not bring the card back.
+        QJsonObject next = fixture(5);
+        next.insert("name", "Shop 2");
+        teams_->applyEvent("team.changed", {{"team", next}});
+        QCoreApplication::processEvents();
+        QVERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QCOMPARE(teams_->team("7")->value("open_decisions").toInt(), 0);
     }
 
-    // Criterion 3: the answer's team ends the pending state; the decision leaves Waiting for
-    // you, and the scroll position and the focus stay in the page.
-    void theAnswerEndsItWithTheConfirmedState() {
+    // Criterion 3: the daemon's answer confirms what is shown; the scroll position and the focus
+    // stay in the page.
+    void theAnswerConfirmsWhatIsShown() {
         start(fixture());
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.resize(700, 320);
@@ -165,22 +189,24 @@ class TeamCommandsTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&page));
         QApplication::processEvents();
         auto* bar = page.scrollArea()->verticalScrollBar();
-        QVERIFY(bar->maximum() > 60);
         daemon_.hold = true;
-        daemon_.answers.insert("team.decisions.answer_batch",
-                               {{"ok", true}, {"team", fixture(2, false, false)}});
+        daemon_.answers.insert(
+            "team.decisions.answer_batch",
+            {{"ok", true}, {"team", fixture(2, false, false)}, {"accepted", QJsonArray{"D-1"}}});
         faifo::Choice* paypal = choices(page).at(1);
         paypal->setFocus();
         QTest::keyClick(paypal, Qt::Key_Space);
         page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
-        QVERIFY(teams_->commands()->isPending(TeamCommands::key("7", "decision-batch")));
-
+        QTRY_VERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QApplication::processEvents();
+        QVERIFY(bar->maximum() > 60);
         bar->setValue(60);
         daemon_.deliver();
-        QVERIFY(!teams_->commands()->isPending(TeamCommands::key("7", "decision-batch")));
-        QTRY_VERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
-        QTRY_VERIFY(!page.findChild<QLabel*>("teamWaitingHeading"));
+        QVERIFY(!teams_->isAnswering("7", "D-1"));
+        QTRY_VERIFY(!QSettings().contains("teams/decisionAnswers/7"));
         QApplication::processEvents();
+        QVERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QVERIFY(!page.findChild<QLabel*>("teamWaitingHeading"));
         QCOMPARE(bar->value(), 60);
         QWidget* focused = page.window()->focusWidget();
         QVERIFY(focused);
@@ -188,8 +214,34 @@ class TeamCommandsTest final : public QObject {
         QCOMPARE(daemon_.count("team.decisions.answer_batch"), 1);
     }
 
-    // Criterion 4: a refusal or a lost daemon gives every choice back, the reason beside them.
-    void aRefusalGivesTheChoicesBack() {
+    // The team in the answer is older than an event that came first, and an event carries the
+    // decision as it was: what the daemon accepted does not come back.
+    void anAcceptedAnswerStaysAwayWhenANewerEventCameFirst() {
+        start(fixture());
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        daemon_.hold = true;
+        daemon_.answers.insert(
+            "team.decisions.answer_batch",
+            {{"ok", true}, {"team", fixture(2, false, false)}, {"accepted", QJsonArray{"D-1"}}});
+        choices(page).first()->click();
+        page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
+        teams_->applyEvent("team.changed", {{"team", fixture(3)}});
+        daemon_.deliver();
+        QCoreApplication::processEvents();
+        QVERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QCOMPARE(teams_->team("7")
+                     ->value("decisions")
+                     .toArray()
+                     .first()
+                     .toObject()
+                     .value("state")
+                     .toString(),
+                 QStringLiteral("answered"));
+    }
+
+    // Criterion 4: a refusal or a lost daemon brings the card back with the answer still chosen
+    // and the reason under it.
+    void aRefusalBringsTheCardBack() {
         for (const bool transport : {false, true}) {
             start(fixture());
             TeamPage page(teams_.get(), "7", "/work/shop");
@@ -201,62 +253,60 @@ class TeamCommandsTest final : public QObject {
                                              : QStringLiteral("The decision is already answered.");
             daemon_.answers.insert("team.decisions.answer_batch",
                                    {{"ok", false}, {"error_message", reason}});
-            faifo::Choice* stripe = choices(page).at(0);
-            stripe->setFocus();
-            QTest::keyClick(stripe, Qt::Key_Space);
+            choices(page).at(1)->click();
             page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
-            QVERIFY(!stripe->isEnabled());
+            QTRY_VERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
             daemon_.deliver();
-            for (faifo::Choice* choice : choices(page)) {
+            QCOMPARE(teams_->team("7")->value("open_decisions").toInt(), 1);
+            QTRY_VERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
+            for (faifo::Choice* choice : choices(page))
                 QVERIFY(choice->isEnabled());
-                QVERIFY(choice->accessibleDescription().isEmpty());
-            }
-            QLabel* status = decisionStatus(page);
-            QCOMPARE(status->text(), reason);
-            QVERIFY(status->isVisibleTo(&page));
-            // The focus is back on the choice the keyboard was on, and it answers again.
-            daemon_.hold = false;
+            QVERIFY(choices(page).at(1)->isChecked());
+            QCOMPARE(decisionStatus(page)->text(), reason);
+            QVERIFY(decisionStatus(page)->isVisibleTo(&page));
+            // It can be sent again, and the old reason goes.
             page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
             QCOMPARE(daemon_.count("team.decisions.answer_batch"), 2);
+            QVERIFY(teams_->decisionRefusal("7").isEmpty());
         }
     }
 
-    // Criterion 5: another change of the team rebuilds the page; the new choices are still
-    // pending, and the answer then ends them.
-    void aRebuildKeepsThePendingAnswer() {
-        start(fixture());
+    // While one answer is on its way, another decision is answered on its own; each comes back
+    // or goes by its own reply.
+    void anotherDecisionIsAnsweredMeanwhile() {
+        QJsonObject team = fixture();
+        QJsonArray decisions = team.value("decisions").toArray();
+        QJsonObject second = decisions.first().toObject();
+        second.insert("id", "D-2");
+        second.insert("question", "Ship on Friday?");
+        decisions.append(second);
+        team.insert("decisions", decisions);
+        team.insert("open_decisions", 2);
+        start(team);
         TeamPage page(teams_.get(), "7", "/work/shop");
-        page.resize(900, 700);
-        page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
         daemon_.hold = true;
         daemon_.answers.insert("team.decisions.answer_batch",
                                {{"ok", false}, {"error_message", "Try again."}});
-        const QPointer<faifo::Choice> before = choices(page).at(1);
-        before->click();
+        choices(page).first()->click();
         page.findChild<faifo::Button*>("teamDecisionSubmitAll")->click();
-        QJsonObject next = fixture(5);
-        next.insert("name", "Shop 2");
-        // T-6: the decision's card is built again only when its decision changed, once the
-        // event loop has handled the change.
-        QJsonArray decisions = next.value("decisions").toArray();
-        QJsonObject decision = decisions.at(0).toObject();
-        decision.insert("context", "Asked again.");
-        decisions.replace(0, decision);
-        next.insert("decisions", decisions);
-        teams_->applyEvent("team.changed", {{"team", next}});
-        QCoreApplication::processEvents();
-        QVERIFY(!before); // the card was rebuilt
-        const auto rebuilt = choices(page);
-        QCOMPARE(rebuilt.at(1)->property("choice").toString(), QStringLiteral("PayPal"));
-        QVERIFY(rebuilt.at(1)->isChecked());
-        QVERIFY(!rebuilt.at(1)->isEnabled());
-        QVERIFY(!rebuilt.at(0)->isEnabled());
-        QVERIFY(!rebuilt.at(0)->isChecked());
-        rebuilt.at(0)->click();
-        QCOMPARE(daemon_.count("team.decisions.answer_batch"), 1);
+        QTRY_VERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
+        QCOMPARE(teams_->team("7")->value("open_decisions").toInt(), 1);
+        auto* card = page.findChild<QFrame*>("teamDecision_D-2");
+        QVERIFY(card);
+        daemon_.answers.insert("team.decisions.answer_batch",
+                               {{"ok", true}, {"accepted", QJsonArray{"D-2"}}});
+        card->findChild<faifo::Choice*>("teamDecisionChoice")->click();
+        auto* submit = page.findChild<faifo::Button*>("teamDecisionSubmitAll");
+        QVERIFY(submit->isEnabled());
+        submit->click();
+        QCOMPARE(daemon_.count("team.decisions.answer_batch"), 2);
+        const auto sent = daemon_.lastAnswers();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.first().toObject().value("decision_id").toString(), "D-2");
+        QCOMPARE(teams_->team("7")->value("open_decisions").toInt(), 0);
         daemon_.deliver();
-        QVERIFY(rebuilt.at(0)->isEnabled() && rebuilt.at(1)->isEnabled());
+        QTRY_VERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
+        QVERIFY(!page.findChild<QFrame*>("teamDecision_D-2"));
         QCOMPARE(decisionStatus(page)->text(), QStringLiteral("Try again."));
     }
 
@@ -310,7 +360,6 @@ class TeamCommandsTest final : public QObject {
         QTRY_COMPARE(resume->text(), QStringLiteral("Still waiting…"));
         QVERIFY(!resume->isEnabled());
         QVERIFY(teams_->commands()->isWaitingLong(TeamCommands::key("7", "paused")));
-        // A decision says it in the label beside its choices.
         QVERIFY(page.findChild<QFrame*>("teamDecision_D-1"));
         QVERIFY(!choices(page).isEmpty());
         faifo::Choice* stripe = choices(page).at(0);
@@ -319,9 +368,13 @@ class TeamCommandsTest final : public QObject {
         QVERIFY(submit);
         QVERIFY(submit->isEnabled());
         submit->click();
-        QTRY_VERIFY(decisionStatus(page) && decisionStatus(page)->isVisibleTo(&page));
-        QVERIFY(decisionStatus(page)->text().startsWith("Still waiting"));
-        QCOMPARE(choices(page).first()->text(), QStringLiteral("Stripe · Recommended"));
+        // Its card is gone; the page says that the answer is still on its way.
+        const auto waiting = [&page] {
+            return page.findChild<QLabel*>("teamDecisionStillWaiting");
+        };
+        QTRY_VERIFY(waiting() && waiting()->isVisibleTo(&page));
+        QVERIFY(waiting()->text().startsWith("Still waiting"));
+        QVERIFY(!page.findChild<QFrame*>("teamDecision_D-1"));
 
         // The pause in the page's menu waits for the same command.
         QAction pause("Pause automatic turns");
@@ -335,6 +388,7 @@ class TeamCommandsTest final : public QObject {
         QCOMPARE(pause.text(), QStringLiteral("Pause automatic turns"));
         QTRY_VERIFY(decisionStatus(page));
         QCOMPARE(decisionStatus(page)->text(), QStringLiteral("No."));
+        QTRY_VERIFY(!waiting());
         QCOMPARE(daemon_.count("team.update"), 1);
     }
 
