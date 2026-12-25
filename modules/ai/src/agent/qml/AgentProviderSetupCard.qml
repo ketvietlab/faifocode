@@ -9,8 +9,10 @@ import Faifo as Kit
 // provider_setup::guide map.
 //
 // A command is copied, or typed into a terminal beside the conversation for the user to run
-// with Return; FaifoCode never runs it. Check again asks the daemon to probe again; when the
-// same guide comes back, the guide's `still` text says what to try next.
+// with Return; FaifoCode never runs it. Check again asks the daemon to probe again and always
+// ends in an answer: the guide's `still` text while the problem is reported, what could not be
+// checked, or, on a failed turn with nothing reported any more, Retry. That is not a proof of
+// a sign-in (Claude only confirms one by running a turn), and the card never says it is.
 Rectangle {
     id: card
     objectName: "agentProviderSetupCard"
@@ -28,17 +30,27 @@ Rectangle {
 
     readonly property bool danger: setup.tone === "danger"
     readonly property string setupId: setup.id || ""
-    // idle | checking | still (the check found the same problem) | settled (a retried turn was sent)
+    // idle | checking | still (the check found a problem) | checked (it found none) |
+    // failed (it could not tell) | settled (a retried turn was sent)
     property string phase: "idle"
+    property string failure: ""
     readonly property bool turnCard: messageKey !== ""
     // Retry sends the failed turn's message again; a turn that cannot be resent checks again.
     readonly property bool retryable: turnCard && !!shell.retryableFailure && shell.retryableFailure.key === messageKey
+    // What the daemon reports for the provider now; a turn's `setup` is what that turn said.
+    readonly property var current: ((agentHost.providerRuntime || {}).setups || {})[setup.provider] || null
+    // A check's answer, kept true to what the daemon reports after it.
+    readonly property string outcome: phase !== "still" && phase !== "checked" ? phase : current ? "still" : "checked"
+    readonly property bool cleared: turnCard && outcome === "checked"
+    readonly property bool signInGuide: setupId === "signed-out" || setupId === "claude-signed-out"
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function act(action) {
         if (!action) {
             phase = "checking"
             checkTimeout.restart()
+            if (!turnCard && !inDialog)
+                shell.composerCheck = setup.provider
             agentHost.recheckProviders()
         } else if (action === "retry") {
             phase = "settled"
@@ -55,26 +67,42 @@ Rectangle {
         }
     }
 
-    // The daemon answered the check: the guide is gone (this card with it), or it is the same.
+    function couldNotCheck(text) {
+        checkTimeout.stop()
+        failure = text
+        phase = "failed"
+    }
+
+    // The newest Check again ended. An answer also reaches a turn's card that offers the same
+    // check, whichever card asked; a failure is only for the card that is waiting.
     Connections {
         target: agentHost
-        enabled: card.phase === "checking"
-        function onProviderRuntimeChanged() {
-            checkTimeout.stop()
-            card.phase = card.setup.still ? "still" : "idle"
+        function onProviderChecked(ok, error) {
+            const offersCheck = card.turnCard && !card.setup.primaryAction
+            if (card.phase === "settled" || (card.phase === "idle" && !offersCheck))
+                return
+            const listed = Object.prototype.hasOwnProperty.call((agentHost.providerRuntime || {}).providers || {}, card.setup.provider)
+            if (ok && listed) {
+                checkTimeout.stop()
+                card.phase = card.current ? "still" : "checked"
+            } else if (card.phase === "checking") {
+                card.couldNotCheck("Couldn't check: " + (ok ? "FaifoEngine didn't report " + card.setup.name + "." : error))
+            }
         }
     }
+    // A later answer still counts.
     Timer {
         id: checkTimeout
+        objectName: "agentProviderSetupTimeout"
         interval: 15000
-        onTriggered: card.phase = "idle"
+        onTriggered: card.couldNotCheck("Couldn't check yet: FaifoEngine hasn't answered.")
     }
 
     implicitHeight: column.implicitHeight + (inDialog ? 0 : px(28))
     radius: px(8)
     color: inDialog ? "transparent" : FaifoTheme.t.panelBg
     border.width: inDialog ? 0 : 1
-    border.color: phase === "settled" ? FaifoTheme.t.panelBorder
+    border.color: phase === "settled" || cleared ? FaifoTheme.t.panelBorder
                 : danger ? FaifoTheme.t.dangerBorder : FaifoTheme.t.warningBorder
     Accessible.role: Accessible.Grouping
     Accessible.name: title.text
@@ -94,8 +122,9 @@ Rectangle {
                 id: icon
                 anchors.verticalCenter: parent.verticalCenter
                 box: card.px(16)
-                name: card.phase === "settled" ? "success" : card.danger ? "error" : "warning"
-                color: card.phase === "settled" ? FaifoTheme.t.success : card.danger ? FaifoTheme.t.danger : FaifoTheme.t.warning
+                name: card.phase === "settled" ? "success" : card.cleared ? "refresh" : card.danger ? "error" : "warning"
+                color: card.phase === "settled" ? FaifoTheme.t.success : card.cleared ? FaifoTheme.t.textSecondary
+                     : card.danger ? FaifoTheme.t.danger : FaifoTheme.t.warning
             }
             Text {
                 id: title
@@ -104,7 +133,8 @@ Rectangle {
                 width: Math.min(implicitWidth, parent.width - icon.width - badge.width - 2 * parent.spacing
                                                - (hide.visible ? hide.width + parent.spacing : 0))
                 elide: Text.ElideRight
-                text: card.phase === "settled" ? card.setup.name + " is working on your message again" : card.setup.title || ""
+                text: card.phase === "settled" ? card.setup.name + " is working on your message again"
+                    : card.cleared ? "Ready to try again" : card.setup.title || ""
                 color: FaifoTheme.t.textMain
                 font.family: FaifoTheme.fontFamily
                 font.pixelSize: card.px(14)
@@ -112,7 +142,7 @@ Rectangle {
             }
             Kit.FaifoBadge {
                 id: badge
-                visible: card.phase !== "settled"
+                visible: card.phase !== "settled" && !card.cleared
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.setup.badge || ""
                 tone: card.danger ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning
@@ -121,10 +151,18 @@ Rectangle {
 
         // Once a retried turn is on its way, only the record of what failed stays.
         Text {
+            objectName: "agentProviderSetupReason"
             width: parent.width
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
+            readonly property string clearedText:
+                (card.signInGuide ? "Checked: no sign-in problem is reported now."
+                                  : "Checked: no problem is reported for " + card.setup.name + " now.")
+                + (card.signInGuide && card.setup.provider === "claude"
+                       ? " Claude confirms the sign-in only when it runs a turn." : "")
+                + (card.retryable ? "" : " Send your message again from the composer.")
             text: card.phase === "settled" ? "This turn ended with: " + card.setup.title + "."
+                : card.cleared ? clearedText
                 : card.inDialog && card.setup.summary ? card.setup.summary : card.setup.reason || ""
             color: FaifoTheme.t.textSecondary
             font.family: FaifoTheme.fontFamily
@@ -133,7 +171,7 @@ Rectangle {
 
         // The provider's own words, so a search or a support request finds the same text.
         Row {
-            visible: !!card.setup.error && card.phase !== "settled"
+            visible: !!card.setup.error && card.phase !== "settled" && !card.cleared
             width: parent.width
             spacing: card.px(8)
             Text {
@@ -156,7 +194,7 @@ Rectangle {
         }
 
         Column {
-            visible: card.phase !== "settled"
+            visible: card.phase !== "settled" && !card.cleared
             width: parent.width
             spacing: card.px(10)
             Repeater {
@@ -220,10 +258,28 @@ Rectangle {
 
         Text {
             objectName: "agentProviderSetupStill"
-            visible: card.phase === "still"
+            visible: card.outcome === "still"
             width: parent.width
             wrapMode: Text.Wrap
-            text: card.setup.still || ""
+            textFormat: Text.PlainText
+            text: {
+                const now = card.current || card.setup
+                if (now.id === card.setupId && card.setup.still)
+                    return card.setup.still
+                return "Checked just now. Still reported: " + now.title + ". Follow the steps above, then check again."
+            }
+            color: FaifoTheme.t.danger
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: card.px(13)
+        }
+
+        Text {
+            objectName: "agentProviderSetupFailure"
+            visible: card.phase === "failed"
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: card.failure
             color: FaifoTheme.t.danger
             font.family: FaifoTheme.fontFamily
             font.pixelSize: card.px(13)
@@ -234,15 +290,18 @@ Rectangle {
             spacing: card.px(10)
             Kit.FaifoButton {
                 objectName: "agentProviderSetupPrimary"
+                visible: !card.cleared || card.retryable
                 // Retry needs the failed turn; without one the card checks again.
                 readonly property string setupAction: {
+                    if (card.cleared)
+                        return "retry"
                     const action = card.setup.primaryAction || ""
                     if (card.inDialog)
                         return action.startsWith("settings/") && action !== "settings/providers" ? action : ""
                     return action === "retry" && !card.retryable ? "" : action
                 }
                 text: card.phase === "checking" ? (setupAction === "" ? "Checking…" : "Retrying…")
-                    : setupAction === "" ? "Check again" : card.setup.primary || "Check again"
+                    : setupAction === "" ? "Check again" : card.cleared ? "Retry" : card.setup.primary || "Check again"
                 variant: FaifoTheme.ButtonVariant.Primary
                 enabled: card.phase !== "checking"
                 onClicked: card.act(setupAction)
@@ -253,7 +312,8 @@ Rectangle {
             }
             Kit.FaifoButton {
                 objectName: "agentProviderSetupSecondary"
-                visible: !!card.setup.secondary && !card.inDialog && (card.retryable || card.setup.secondaryAction !== "retry")
+                visible: !!card.setup.secondary && !card.inDialog && !card.cleared
+                         && (card.retryable || card.setup.secondaryAction !== "retry")
                 text: card.setup.secondary || ""
                 variant: FaifoTheme.ButtonVariant.Ghost
                 enabled: card.phase !== "checking"

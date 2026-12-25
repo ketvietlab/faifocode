@@ -363,6 +363,8 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::providerRecheckRequested,
             agentManager_->providerStatus(),
             [status = agentManager_->providerStatus()] { status->refresh(true); });
+    connect(agentManager_->providerStatus(), &ProviderRuntimeStatus::checked, agentWorkspace_,
+            &AgentWorkspaceView::providerChecked);
     connect(agentWorkspace_, &AgentWorkspaceView::typeInTerminalRequested, this,
             &MainWindow::typeInTerminal);
     agentWorkspace_->setClaudeUsageRequester([this](AgentWorkspaceView::UsageReply reply) {
