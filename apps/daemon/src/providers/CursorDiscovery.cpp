@@ -147,6 +147,13 @@ QString CursorAdapter::shellCommand() {
 
 void CursorAdapter::probeCursor(std::function<void(const compat::Runtime&)> done) {
     const QString path = currentExecutable();
+    if (!path.isEmpty() && isGrokBuild(path)) {
+        // The user's own choice of path: there is nothing to run and nothing else to pick.
+        compat::Runtime runtime = compat::missing(versionProbe_->policy());
+        runtime.message = missingMessage();
+        done(runtime);
+        return;
+    }
     versionProbe_->check(
         path, [this, path, done = std::move(done)](const compat::Runtime& runtime) {
             compat::Runtime shown = runtime;
