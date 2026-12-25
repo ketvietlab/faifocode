@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -108,6 +109,15 @@ class ProviderReadinessTest final : public QObject {
                          .toString(),
                      expected);
         }
+    }
+
+    // Without npm an npm command cannot run, so the card asks for Node.js first.
+    void nodeIsAskedForOnlyWhenNpmCannotRun() {
+        QVERIFY(!ProviderReadiness::commands(runtime("codex", compat::SupportStatus::Supported))
+                     .contains(QStringLiteral("node_missing")));
+        if (!QStandardPaths::findExecutable(QStringLiteral("npm")).isEmpty())
+            QVERIFY(!ProviderReadiness::commands(runtime("codex", compat::SupportStatus::Missing))
+                         .contains(QStringLiteral("node_missing")));
     }
 
     // The command names what the terminal has to run for the CLI that was found.
