@@ -329,6 +329,19 @@ void AgentInstallTest::theChooserOffersTheAgents() {
     QCOMPARE(shownItem(card, "agentInstallTitle")->property("text").toString(),
              QStringLiteral("Choose an agent to start"));
     QVERIFY(shownItem(card, "agentInstallPick-codex"));
+    if (const auto directory = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+        !directory.isEmpty()) {
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+            faifo::Appearance::instance().setMode(mode);
+            view.applyTheme(currentThemePalette());
+            QTest::qWait(150);
+            QVERIFY(view.quickView()->grabWindow().save(QDir(directory).filePath(
+                QStringLiteral("install-none-%1.png")
+                    .arg(mode == faifo::Appearance::Mode::Dark ? "dark" : "light"))));
+        }
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+        view.applyTheme(currentThemePalette());
+    }
     // An agent FaifoEngine does not report is not offered.
     QVERIFY(!shownItem(card, "agentInstallPick-grok"));
     QVERIFY(QMetaObject::invokeMethod(shownItem(card, "agentInstallPick-copilot"), "clicked"));
