@@ -134,7 +134,7 @@ nothing here names a host, so pass it through the environment.
 On the Windows machine, in an administrator PowerShell or over ssh as an
 administrator, run `tools/windows/install-toolchain.ps1` (copy it with
 `install_qt.py`; both sit side by side). `-Root` selects the install folder
-(default `C:\faifocode-tools`). It installs Python 3, CMake, Ninja, MSVC Build
+(default `C:\dev\faifocode-runtime`). It installs Python 3, CMake, Ninja, MSVC Build
 Tools 2022 with the Windows SDK, Qt 6.11 `msvc2022_64` with the add-ons the
 project needs (WebSockets, WebView, Core5Compat, ShaderTools, ImageFormats) and
 the prebuilt OpenSSL 3 that Qt publishes. Qt is fetched by `install_qt.py`
@@ -146,7 +146,7 @@ an old Build Tools install is brought up to date with
 
 `tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
 Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `FAIFOCODE_TOOLS_ROOT` (default
-`C:\faifocode-tools`); run it without arguments to print the resolved tools. A
+`C:\dev\faifocode-runtime`); run it without arguments to print the resolved tools. A
 `QT_ROOT` already set wins; otherwise `FAIFOCODE_QT_VERSION` (for example
 `6.11.3`) selects a version, and without it the highest installed version is
 used (compared as version numbers). The
@@ -175,7 +175,7 @@ of a snapshot:
 
 ```sh
 export FAIFOCODE_WIN_HOST=user@host            # required
-export FAIFOCODE_WIN_ROOT=C:/faifocode-work      # optional parent folder on Windows
+export FAIFOCODE_WIN_ROOT=C:/dev/faifocode-work  # optional parent folder on Windows
 tools/windows/win-sync.sh start              # also: stop | status | flush
 tools/windows/win-run.sh cmake --preset lite-dev
 tools/windows/win-run.sh cmake --build --preset lite-dev
