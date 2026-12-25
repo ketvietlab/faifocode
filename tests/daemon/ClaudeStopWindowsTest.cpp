@@ -20,14 +20,19 @@ using faifocode::daemon::ChildProcessJobs;
 using faifocode::daemon::ClaudeAdapter;
 
 namespace {
-// The SDK starts the CLI through the sidecar's spawn hook; its query ends with the CLI.
+// Like the SDK: the CLI starts through the sidecar's spawn hook, or by the SDK itself when the
+// sidecar gives none, and aborting the query ends the CLI only. Its query ends with the CLI.
 const char* const sdkSource = R"JS(
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 export function query({ prompt, options }) {
-  const child = options.spawnClaudeCodeProcess({ command: process.execPath,
+  const launch = options.spawnClaudeCodeProcess ?? (({ command, args, cwd, env }) =>
+    spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }));
+  const child = launch({ command: process.execPath,
     args: [fileURLToPath(new URL('./cli.mjs', import.meta.url))],
     cwd: options.cwd, env: process.env, signal: new AbortController().signal });
+  options.abortController.signal.addEventListener('abort', () => child.kill());
   const exited = once(child, 'exit');
   return {
     async interrupt() {},
