@@ -555,6 +555,10 @@ add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_git_tests TeamTaskGitTest.cpp)
+# Which of a repository's own programs the daemon's checks may run.
+faifocode_add_daemon_test(faifocode_git_inspection_callers_tests GitInspectionCallersTest.cpp)
+target_include_directories(faifocode_git_inspection_callers_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_team_task_steps_tests TeamTaskStepsTest.cpp)
 faifocode_add_daemon_test(faifocode_team_agent_tools_tests TeamAgentToolsTest.cpp)
 # T-36: team_tasks rows, history pages and whole entries for agents.
@@ -604,6 +608,8 @@ target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
     FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+# ADR 0118: which pull request is a task's, and the check before its merge is offered.
+faifocode_add_daemon_test(faifocode_team_pull_request_match_tests TeamPullRequestMatchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)

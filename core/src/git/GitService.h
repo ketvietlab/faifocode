@@ -63,8 +63,13 @@ class GitService final : public QObject {
     void errorOccurred(const QString& message);
 
   private:
+    // For commands that only look. On this computer they run no program the repository's
+    // configuration names (core/GitInspection.h); a machine applies the same rule itself.
     void runGit(const QStringList& arguments, const QString& workingDirectory,
                 CommandCallback callback, int timeoutMilliseconds = 10000);
+    // For a change the user asked for, with the repository's hooks and filters.
+    void runGitChange(const QStringList& arguments, const QString& workingDirectory,
+                      CommandCallback callback, int timeoutMilliseconds);
     [[nodiscard]] QString resolveEntryPath(const QString& path) const;
     [[nodiscard]] QString resolveWorkspacePath(const QString& path) const;
     [[nodiscard]] QStringList repositoryArguments() const;

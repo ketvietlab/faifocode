@@ -28,6 +28,29 @@ bool hidesText(const QChar character) {
            (code >= 0x2066 && code <= 0x2069) || code == 0x2028 || code == 0x2029;
 }
 
+// Whether a browser on this computer would take the host for this computer. QUrl has already
+// rewritten the other spellings of a name or a number: 127.1, 0x7f000001, %6cocalhost.
+bool isThisComputerAddress(const QString& urlHost) {
+    QString host = urlHost.section(QLatin1Char('%'), 0, 0); // An IPv6 zone.
+    while (host.endsWith(QLatin1Char('.')))
+        host.chop(1);
+    QUrl again; // 127.1. is read as a number only without its final dot.
+    again.setHost(host);
+    if (!again.host().isEmpty())
+        host = again.host();
+    if (host == QLatin1String("localhost") || host.endsWith(QLatin1String(".localhost")) ||
+        host == QLatin1String("::1") || host == QLatin1String("::"))
+        return true;
+    // IPv4 inside IPv6: ::ffff:127.0.0.1 and ::127.0.0.1.
+    static const QRegularExpression address(QStringLiteral(
+        R"(\A(?:::(?:ffff:)?)?([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\z)"));
+    const auto match = address.match(host);
+    if (!match.hasMatch())
+        return false;
+    const auto part = [&match](const int index) { return match.capturedView(index).toInt(); };
+    return part(1) == 127 || (part(1) | part(2) | part(3) | part(4)) == 0;
+}
+
 bool isNetworkPath(const QString& path) {
     const auto slash = [&path](const qsizetype index) {
         return path.at(index) == QLatin1Char('/') || path.at(index) == QLatin1Char('\\');
@@ -91,6 +114,8 @@ TerminalLinkDecision decideTerminalUrl(const QString& text, const TerminalLinkPl
         // https://bank.example@evil.example goes to evil.example.
         if (!url.userInfo().isEmpty())
             return refuse(TerminalLinkRefusal::Unsafe);
+        if (!place.machine.isEmpty() && isThisComputerAddress(url.host()))
+            return refuse(TerminalLinkRefusal::LocalAddress);
         return {TerminalLinkRefusal::None, {TerminalLinkTarget::Kind::Web, url, {}, 0, 0}};
     }
     if (scheme == QLatin1String("mailto")) {

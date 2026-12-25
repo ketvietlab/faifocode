@@ -131,6 +131,8 @@ class FakeHost : public TeamHostPort {
     }
     bool completionOriginKnown{true};
     QString movedOrigin;
+    // The checkout the plan's answer was read for, when the team left it meanwhile.
+    QString checkoutOfBefore;
     std::optional<QString> completionRepository(const Team& team, const Task& task) const override {
         ++gitReads;
         if (unansweredOrigin)
@@ -236,11 +238,21 @@ class FakeHost : public TeamHostPort {
                 done(facts);
         });
     }
-    // ADR 0118: the remote's pull requests. One not in `pullRequests` is open; held like git
-    // with `holdAnswers`. Counted apart from git, so a test of git's checks is unchanged.
+    // The answer for a pull request that is open with the work of `task` in it.
+    PullRequestFact openPullRequest(const Team& team, const Task& task) const {
+        return {.state = QStringLiteral("open"),
+                .headCommit = task.headCommit.isEmpty() ? taskCommit(team, task) : task.headCommit,
+                .headBranch = task.branch,
+                .baseBranch = taskScope(team, task).integrationBranch,
+                .url = task.pullRequest.trimmed(),
+                .repositoryId = completionRepository(team, task).value_or(QString{}),
+                .fromFork = false};
+    }
+    // ADR 0118: the remote's pull requests. One not in `pullRequests` is open with the work of
+    // its task; held like git with `holdAnswers`. Counted apart from git, so a test of git's
+    // checks is unchanged.
     void askPullRequests(const Team& team, const QStringList& urls,
                          PullRequestsDone done) override {
-        (void)team;
         pullRequestAsks.append(urls);
         QHash<QString, PullRequestFact> facts;
         for (const QString& url : urls) {
@@ -249,26 +261,53 @@ class FakeHost : public TeamHostPort {
                 facts.insert(url, {.state = {}, .mergeCommit = {}, .error = "timed out"});
                 break;
             }
-            facts.insert(
-                url, pullRequests.value(
-                         url, {.state = QStringLiteral("open"), .mergeCommit = {}, .error = {}}));
+            PullRequestFact fact{.state = QStringLiteral("open")};
+            for (const Task& task : team.tasks)
+                if (task.pullRequest.trimmed() == url)
+                    fact = openPullRequest(team, task);
+            facts.insert(url, pullRequests.value(url, fact));
+        }
+        // As the worker does for the plan's answer; not a read on the event loop.
+        if (const auto plan = facts.find(team.planPullRequest);
+            plan != facts.end() && team.planningPullRequestOpen()) {
+            const Task task{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+            const int reads = gitReads;
+            plan->originRepository =
+                checkoutOfBefore.isEmpty() ? taskScope(team, task).repository : checkoutOfBefore;
+            plan->originId = completionRepository(team, task);
+            gitReads = reads;
         }
         if (holdAnswers)
             held.append([done, facts] { done(facts); });
         else
             done(facts);
     }
-    // T-3: the pull request each branch has on the remote, by branch; none when absent.
+    // T-3: the pull request each branch has on the remote, by branch; none when absent. Or why
+    // it has none that can be linked; "unanswered" stands for a remote that did not answer, and
+    // a problem that starts with "quiet" for a repository that is meant to have none.
+    QHash<QString, QString> linkProblems;
     void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
                              PullRequestLinksDone done) override {
-        (void)team;
-        QHash<QString, QString> links;
+        QHash<QString, PullRequestLink> links;
         for (const Task& task : tasks) {
             linkAsks.append(task.id);
-            if (branchPullRequests.contains(task.branch))
-                links.insert(task.id, branchPullRequests.value(task.branch));
+            const QString problem = linkProblems.value(task.branch);
+            const bool unanswered = problem == QStringLiteral("unanswered");
+            if (branchPullRequests.contains(task.branch) || !problem.isEmpty())
+                links.insert(task.id,
+                             {.repository = taskScope(team, task).repository,
+                              .repositoryId = completionRepository(team, task).value_or(QString{}),
+                              .branch = task.branch,
+                              .integration = taskScope(team, task).integrationBranch,
+                              .url = branchPullRequests.value(task.branch),
+                              .problem = unanswered ? QString{} : problem,
+                              .unanswered = unanswered,
+                              .quiet = problem.startsWith(QStringLiteral("quiet"))});
         }
-        done(links);
+        if (holdLinks)
+            held.append([done, links] { done(links); });
+        else
+            done(links);
     }
     // T-40: a review on the pull request posts its findings there; the comment gets a link
     // unless `commentError` is set. Held like git with `holdAnswers`.
@@ -369,6 +408,7 @@ class FakeHost : public TeamHostPort {
     QHash<QString, PullRequestFact> pullRequests;
     QList<QStringList> pullRequestAsks;
     QHash<QString, QString> branchPullRequests;
+    bool holdLinks{false};
     QStringList linkAsks;
     QSet<QString> dirty;
     QSet<QString> unreadable;

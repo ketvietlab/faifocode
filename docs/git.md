@@ -77,6 +77,61 @@ replace the one the user asked for last. Routine diff errors, such as a file
 outside the repository or Git's own error message, appear in the status bar
 instead of a dialog.
 
+## Looking at a repository runs none of its programs
+
+A repository's own Git configuration can name programs for Git to run. Opening a repository,
+refreshing its status and showing a diff happen without the user asking for a Git command, so
+these commands start none of them. The rule is in `core/src/core/GitInspection.h`, which the
+desktop, FaifoText, FaifoTerm and FaifoEngine share. FaifoEngine's workspace files, which phones
+and other computers read, build on it and are stricter.
+
+| Program | When FaifoCode only looks |
+| --- | --- |
+| File monitor (`core.fsmonitor`) and hooks | Off |
+| External diff and text conversion (`textconv`) | Off, also the user's own |
+| Filters the repository's own configuration defines | Off |
+| Filters from the user's or system configuration, such as Git LFS | Run |
+| Anything inside a submodule | Not looked at |
+| Downloads for a partial clone | None in Source Control, FaifoTerm, workspace files and worktree setup |
+
+If the repository's own configuration extends Git LFS with programs (`lfs.extension.*`), or Git is
+older than 2.26 and cannot say where a filter is defined, the user's filters are off as well. When
+a filter has a name that Git's command line cannot override, the command is not run and Source
+Control says so.
+
+What you see differently:
+
+- A submodule shows as changed only when it is at another commit. For uncommitted work inside it,
+  open the submodule itself or use the terminal.
+- A diff shows the file's stored text, not what a `textconv` program would print. Files such as
+  images or office documents show as binary.
+- In a repository with filters of its own, Source Control compares files as they are on disk. It
+  can list a file as modified although nobody edited it, above all in a worktree that was just
+  created. `git status` in the terminal gives Git's own answer.
+- In a partial clone, a view that needs contents this computer does not have shows an error that
+  says so. Run `git status` or `git diff` in the terminal to let Git download them, then refresh.
+
+What the user asks for is not affected: staging, committing, discarding, creating and removing
+worktrees and every command in the terminal run the repository's hooks and filters as before. On a
+Linux machine over SSH, the stricter rules in
+[Linux machine windows over SSH](#linux-machine-windows-over-ssh) apply to those too.
+
+Two checks keep the repository's own filters, because the answer would be wrong without them. The
+other programs stay off:
+
+- **Is a worktree clean?** (`KeptForCleanCheck`) Before FaifoCode reuses, hands to review, switches
+  or removes a worktree, or removes a folder a finished task used, it asks Git whether anything is
+  uncommitted. Without the filters, a fresh checkout would count as changed. This check also counts
+  uncommitted work inside submodules, so the filters of a submodule can run as well.
+- **What does a reviewer get to see?** (`KeptForReviewSnapshot`) The snapshot of a worktree for an
+  automatic review stores its files the way `git add` does. Without the filters it would write
+  unfiltered contents into the repository. In a repository that encrypts files with a filter, the
+  reviewer therefore gets the encrypted form in the diff, often as binary, and has to read the
+  files in the worktree.
+
+Teams may also fetch: `git fetch` and `git ls-remote` for a team use the repository's SSH command
+and credential helper, and a team's diff may download what a partial clone lacks.
+
 ## FaifoTerm tabs
 
 A FaifoTerm tab in a Git repository shows `repository · branch`, followed by the folder name in
@@ -122,10 +177,9 @@ open workspace and watches it:
   A slow, broken or vanished repository delays the label, never typing. Each command has a time
   limit, a new folder replaces the question about the old one, and repeated questions about one
   folder collapse into a single later one.
-- A shell can enter a repository that nobody chose to trust. The reader therefore turns off
-  `core.fsmonitor`, blanks the filter drivers that the repository's own config defines, does not
-  look inside submodules, and allows no network access or lazy fetch. Filters from the user's own
-  config, such as Git LFS, still run. A file that needs a blanked filter can count as changed.
+- A shell can enter a repository that nobody chose to trust, so the reader follows
+  [the rule above](#looking-at-a-repository-runs-none-of-its-programs) too. A file that needs a
+  filter the rule turns off can count as changed.
 - When Git finds the checkout but cannot read its status, the tab shows the repository without a
   branch or a dot, and the tooltip says so.
 - Without Git, tabs keep their folder names. On macOS the reader checks for the command line tools

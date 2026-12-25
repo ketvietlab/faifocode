@@ -65,8 +65,10 @@ Settled settle(const QJsonObject& worktree) {
         return {.removed = true};
     const auto head = git(path, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
                                  QStringLiteral("HEAD^{commit}")});
-    const auto status = git(path, {QStringLiteral("status"), QStringLiteral("--porcelain"),
-                                   QStringLiteral("--untracked-files=all")});
+    const auto status = team_git::inspect(path,
+                                          {QStringLiteral("status"), QStringLiteral("--porcelain"),
+                                           QStringLiteral("--untracked-files=all")},
+                                          git_inspection::Filters::KeptForCleanCheck);
     const QJsonObject kept{{QStringLiteral("path"), path},
                            {QStringLiteral("branch"), branch},
                            {QStringLiteral("head_commit"), head.value_or(QString{})}};

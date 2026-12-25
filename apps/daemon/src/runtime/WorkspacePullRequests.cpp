@@ -5,6 +5,7 @@
 #include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -208,14 +209,22 @@ std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_b
     const auto document = QJsonDocument::fromJson(output);
     if (!document.isArray())
         return std::nullopt;
+    const QString repositoryId =
+        teams::completion::repositoryId(QStringLiteral("https://github.com/") + repo);
     QList<Link> links;
     for (const auto& entry : document.array()) {
         const auto info = entry.toObject();
         const QString route = TeamPullRequestStreams::route(info.value("url").toString());
         const QString base = info.value("baseRefName").toString();
-        if (base.isEmpty() || info.value("isCrossRepository").toBool(true) ||
-            info.value("headRefName").toString() != branch->trimmed() ||
-            info.value("headRefOid").toString() != head->trimmed() || repoFromRoute(route) != repo)
+        const QString source = teams::completion::repositoryId(route);
+        const bool fork = info.value("isCrossRepository").toBool(true);
+        const teams::planning::PullRequest found{.url = route,
+                                                 .repositoryId = source,
+                                                 .headRepositoryId = fork ? QString{} : source,
+                                                 .headBranch =
+                                                     info.value("headRefName").toString()};
+        if (base.isEmpty() || info.value("headRefOid").toString() != head->trimmed() ||
+            !teams::planning::fromBranch(found, repositoryId, branch->trimmed()))
             continue;
         links.append({route, checkout, branch->trimmed(), base, {}, head->trimmed()});
     }

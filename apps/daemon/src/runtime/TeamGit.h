@@ -2,6 +2,7 @@
 
 // What a team asks git (ADR 0114): free functions over copies of a team and its tasks, so a
 // thread other than the session runtime's can run them.
+#include "core/GitInspection.h"
 #include "runtime/CheckoutUse.h"
 #include "teams/TeamCoordinator.h"
 
@@ -105,6 +106,12 @@ struct IntegrationFreshness final {
 
 // A short git call in `directory`; nothing when git failed or did not answer in time.
 [[nodiscard]] std::optional<QString> output(const QString& directory, const QStringList& arguments);
+// `output` for a command that only looks at files or changes: it runs no program the repository's
+// configuration names (core/GitInspection.h). Unlike Source Control it may download the objects a
+// partial clone lacks, as the team's own fetches do.
+[[nodiscard]] std::optional<QString>
+inspect(const QString& directory, const QStringList& arguments,
+        git_inspection::Filters filters = git_inspection::Filters::Blocked);
 // The main worktree of the repository `worktreePath` is in (a bare repository is its own);
 // empty when the path is no repository or git did not answer in time.
 [[nodiscard]] QString repositoryOf(const QString& worktreePath);

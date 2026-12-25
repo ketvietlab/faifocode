@@ -279,6 +279,8 @@ This is for the desktop change, agreed with the terminal's owners first. Nothing
    shell names a host, because that can be a further one. With the flag,
    paths and `file://` links do not open on This Mac. An `http` or `https` link still opens when
    the user clicks it, except to `localhost` or a loopback address, which would mean This Mac.
+   That covers names under `.localhost` and the unspecified addresses `0.0.0.0` and `::`, however
+   the address is written. Names are not looked up.
 
 `DaemonClient` allows 16 requests in flight. Terminal input must not wait behind slow Git requests,
 so `pty.*` needs to be outside that limit. A session is not tied to a connection, so the desktop

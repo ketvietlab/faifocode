@@ -1,4 +1,5 @@
 #include "workspace/AtlasIndex.h"
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 
 #include <QDir>
@@ -53,10 +54,12 @@ QFileInfoList gitJsonFiles(const QString& root, const std::shared_ptr<std::atomi
     succeeded = false;
     QProcess git;
     git.start(QStringLiteral("git"),
-              {QStringLiteral("-C"), root, QStringLiteral("ls-files"), QStringLiteral("--cached"),
-               QStringLiteral("--others"), QStringLiteral("--exclude-standard"),
-               QStringLiteral("-z"), QStringLiteral("--"),
-               QStringLiteral(":(glob,icase)**/*.ketatlas/atlas.json")});
+              git_inspection::command({QStringLiteral("-C"), root, QStringLiteral("ls-files"),
+                                       QStringLiteral("--cached"), QStringLiteral("--others"),
+                                       QStringLiteral("--exclude-standard"), QStringLiteral("-z"),
+                                       QStringLiteral("--"),
+                                       QStringLiteral(":(glob,icase)**/*.ketatlas/atlas.json")},
+                                      {}));
     while (!git.waitForFinished(100)) {
         if (git.state() == QProcess::NotRunning)
             break;

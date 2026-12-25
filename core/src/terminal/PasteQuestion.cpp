@@ -41,6 +41,20 @@ struct PasteQuestionText final {
         else if (review.controlCharacters > 1)
             reasons.append(tr("The text contains %1 control characters. They will be removed.")
                                .arg(review.controlCharacters));
+        if (review.hiddenCharacters == 1)
+            reasons.append(
+                tr("The text contains 1 invisible or direction-changing character, "
+                   "written as \\u{…} with its Unicode number below. It is not removed."));
+        else if (review.hiddenCharacters > 1)
+            reasons.append(
+                tr("The text contains %1 invisible or direction-changing characters, written as "
+                   "\\u{…} with their Unicode numbers below. They are not removed.")
+                    .arg(review.hiddenCharacters));
+        if (review.unshownCharacters == 1)
+            reasons.append(tr("The preview is cut off: 1 more character is not shown."));
+        else if (review.unshownCharacters > 1)
+            reasons.append(tr("The preview is cut off: %1 more characters are not shown.")
+                               .arg(review.unshownCharacters));
         if (review.exceededLimit == 1)
             reasons.append(tr("You asked to confirm a paste longer than 1 line."));
         else if (review.exceededLimit > 1)
