@@ -128,7 +128,7 @@ class TerminalTabClosingTest final : public QObject {
     void bothMenusHaveTheEntries() {
         TerminalWindow* window = open(1);
         QVERIFY(window != nullptr);
-        const auto enabled = [window](QMenu* menu) {
+        const auto enabled = [](QMenu* menu) {
             emit menu->aboutToShow();
             const QList<bool> states{entry(menu, others)->isEnabled(),
                                      entry(menu, toTheRight)->isEnabled()};
@@ -539,7 +539,8 @@ class TerminalTabClosingTest final : public QObject {
 
         const auto groupFolders = [&] {
             QStringList found;
-            for (const TerminalTabLayout& tab : windows_->arrangement().windows.constFirst().tabs)
+            const TerminalArrangement arrangement = windows_->arrangement();
+            for (const TerminalTabLayout& tab : arrangement.windows.constFirst().tabs)
                 found.append(
                     QFileInfo(tab.panes.spec(tab.panes.panes().constFirst()).directory).fileName());
             return found;
