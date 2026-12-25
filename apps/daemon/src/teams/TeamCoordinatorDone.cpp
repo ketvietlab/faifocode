@@ -25,14 +25,6 @@ bool isCommit(const QString& text) {
     return commit.match(text.trimmed()).hasMatch();
 }
 
-// The last thing the board said about the task's pull request, so the same reason is said once.
-QString lastPullRequestNote(const Task& task) {
-    for (auto it = task.history.crbegin(); it != task.history.crend(); ++it)
-        if (it->kind == pullRequestKind)
-            return it->text;
-    return {};
-}
-
 // The state the board last saw the task's pull request in, from its history entries.
 QString lastPullRequestState(const Task& task) {
     for (auto it = task.history.crbegin(); it != task.history.crend(); ++it)
@@ -134,14 +126,14 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         pullRequestCheckedAt_.insert(teamId, now);
     if (poll && !unlinked.isEmpty() && !pullRequestLinks_.contains(teamId)) {
         pullRequestLinks_.insert(teamId);
-        host_->askPullRequestLinks(
-            *team, unlinked,
-            [self = QPointer<TeamCoordinator>(this), teamId](const QHash<QString, QString>& links) {
-                if (!self)
-                    return;
-                self->pullRequestLinks_.remove(teamId);
-                self->applyPullRequestLinks(teamId, links);
-            });
+        host_->askPullRequestLinks(*team, unlinked,
+                                   [self = QPointer<TeamCoordinator>(this),
+                                    teamId](const QHash<QString, PullRequestLink>& links) {
+                                       if (!self)
+                                           return;
+                                       self->pullRequestLinks_.remove(teamId);
+                                       self->applyPullRequestLinks(teamId, links);
+                                   });
     }
     if (urls.isEmpty())
         return;
@@ -397,6 +389,10 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                             .actionable = true});
             continue;
         }
+        // A task that waits to be offered: offerMerges says why it cannot be.
+        if (fact->state.isEmpty() && task.state == state::ready &&
+            (!task.mergeOffered || permissionWaits(*team, task)))
+            continue;
         // Open: nothing to say. Closed unmerged or unknown: said once, until the reason changes.
         QString note;
         if (fact->state == QStringLiteral("closed"))
@@ -421,6 +417,9 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     if (team->planningPullRequestOpen())
         if (const auto plan = facts.constFind(team->planPullRequest); plan != facts.cend())
             planDone = applyPlanFact(*team, *plan, updates);
+    // The tasks this answer lets merge, those a merged one was in the way of among them.
+    withdrawMovedOffers(*team, facts, updates);
+    offerMerges(*team, updates, &facts, finished);
     observations.removeIf([team](const auto& entry) {
         const auto* task = std::as_const(*team).task(entry.key());
         return !task || task->state == state::done ||
@@ -430,10 +429,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         pullRequestCi_.insert(teamId, std::move(observations));
         return;
     }
-    if (finished) {
-        offerMerges(*team, updates);
+    if (finished)
         noteGoalReached(*team, updates);
-    }
     if (commit(*team, before, QStringLiteral("daemon"), updates)) {
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
@@ -442,39 +439,6 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     pullRequestCi_.insert(teamId, std::move(observations));
     if (planDone)
         planMerged(teamId);
-}
-
-void TeamCoordinator::applyPullRequestLinks(const qint64 teamId,
-                                            const QHash<QString, QString>& links) {
-    Team* team = mutableTeam(teamId);
-    if (!team)
-        return;
-    const Team before = *team;
-    QList<Update> updates;
-    if (const auto plan = links.constFind(QStringLiteral("plan")); plan != links.cend())
-        linkPlanPullRequest(*team, *plan, updates);
-    for (Task& task : team->tasks) {
-        const auto link = links.constFind(task.id);
-        // Only a task still without one: the person's own record is never replaced.
-        if (link == links.cend() || task.state == state::done ||
-            !task.pullRequest.trimmed().isEmpty() || !isPullRequestUrl(*link))
-            continue;
-        task.pullRequest = link->trimmed();
-        const QString text = QStringLiteral("%1 was opened from branch %2 and is linked.")
-                                 .arg(task.pullRequest, task.branch);
-        addHistory(task, QStringLiteral("daemon"), pullRequestKind, text,
-                   {{QStringLiteral("pull_request"), task.pullRequest},
-                    {QStringLiteral("state"), QStringLiteral("open")}});
-        updates.append({.kind = QStringLiteral("pull_request_linked"),
-                        .text = QStringLiteral("%1: %2").arg(task.id, text),
-                        .taskId = task.id,
-                        .actionable = true});
-    }
-    if (updates.isEmpty())
-        return;
-    if (commit(*team, before, QStringLiteral("daemon"), updates))
-        qWarning("Unable to record the pull requests of team %lld.",
-                 static_cast<long long>(teamId));
 }
 
 TeamResult TeamCoordinator::closeTask(const qint64 teamId, const QString& taskId,
