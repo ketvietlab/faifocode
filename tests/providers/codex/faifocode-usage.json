@@ -67,7 +67,7 @@
         "item/completed": ["item", "item.id", "item.type", "threadId", "turnId"],
         "item/fileChange/patchUpdated": [
             "changes", "changes[].diff", "changes[].kind", "changes[].kind.move_path", "changes[].kind.type", "changes[].path",
-            "itemId"
+            "itemId", "threadId", "turnId"
         ],
         "item/agentMessage/delta": ["delta", "itemId", "threadId"],
         "item/commandExecution/outputDelta": ["delta", "itemId", "threadId"],
