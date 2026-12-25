@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 import { BrowserService } from "../src/browser-service.mjs";
 import { defaultBrowserCacheDir, enginePreference, probeEngine, selectEngine, systemBrowserCandidates } from "../src/engine.mjs";
@@ -67,18 +68,19 @@ test("explicit engine preferences do not fall back", async () => {
 });
 
 test("cache and system paths follow the platform conventions", () => {
+  // Another platform can be asked for, but the separators are those of the host.
   assert.equal(
     defaultBrowserCacheDir({ platform: "darwin", env: {}, homedir: "/Users/u" }),
-    "/Users/u/Library/Application Support/Ketsuite/FaifoCode/browser-runtime/chrome",
+    path.normalize("/Users/u/Library/Application Support/Ketsuite/FaifoCode/browser-runtime/chrome"),
   );
   assert.equal(
     defaultBrowserCacheDir({ platform: "linux", env: { XDG_DATA_HOME: "/x" }, homedir: "/h" }),
-    "/x/Ketsuite/FaifoCode/browser-runtime/chrome",
+    path.normalize("/x/Ketsuite/FaifoCode/browser-runtime/chrome"),
   );
   assert.deepEqual(systemBrowserCandidates("chrome", { platform: "darwin", homedir: "/Users/u" }), [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Users/u/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ]);
+  ].map((file) => path.normalize(file)));
   assert.deepEqual(systemBrowserCandidates("firefox"), []);
 });
 
