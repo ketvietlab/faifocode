@@ -78,7 +78,7 @@ class DigestCache final {
 
 // The commands FaifoCode shows; it never runs them.
 [[nodiscard]] QString installCommand(const QString& folder, const QString& sdk, bool windows);
-[[nodiscard]] QString repairCommand(const QString& folder, bool windows);
+[[nodiscard]] QString repairCommand(const QString& folder, const QString& sdk, bool windows);
 [[nodiscard]] QString loginCommand(const QString& program, bool windows);
 
 } // namespace faifocode::daemon::claude

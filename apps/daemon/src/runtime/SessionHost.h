@@ -971,7 +971,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static bool hasLiveBackgroundTasks(const Session& session);
     // The process that ran the session's background tasks is gone: whatever still ran ended.
     void endBackgroundTasks(Session& session, const QString& reason);
-    void providerReloaded(const QString& provider, const QString& reason);
+    void providerReloaded(const QString& provider, const QString& reason,
+                          const QString& startingSession = {});
     // Adds a message's images and text files to its provider input and records each image in
     // `messageImages`, and in `storedImages` by the path the provider reads. Staged attachments
     // and temporary copies join the turn's, released when it ends; on failure only those this

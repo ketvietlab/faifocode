@@ -303,7 +303,12 @@ class ClaudePairTest final : public QObject {
         const claude::Snapshot snapshot{found};
         QVERIFY(!snapshot.canRun());
         const compat::Runtime runtime = reported(snapshot);
-        QVERIFY(command(runtime, "repair_command").contains(QStringLiteral(" ci --prefix ")));
+        // Removing first: that also restores a missing platform package and needs no lockfile.
+        const QStringList repair = command(runtime, "repair_command").split(QLatin1Char('\n'));
+        QCOMPARE(repair.size(), 2);
+        QVERIFY(repair.first().contains(QStringLiteral(" uninstall --prefix ")));
+        QVERIFY(repair.last().contains(QStringLiteral(" install --prefix ")));
+        QVERIFY(repair.last().endsWith(current));
         const QJsonObject readiness = readinessOf(runtime);
         QCOMPARE(readiness.value(QStringLiteral("state")).toString(),
                  claude::stateName(found.state));
@@ -359,7 +364,19 @@ class ClaudePairTest final : public QObject {
         const claude::Inspection found = home.inspect();
         QCOMPARE(found.state, State::ReadyOlder);
         const compat::Runtime runtime = reported({found});
-        QVERIFY(command(runtime, "update_command").contains(QStringLiteral(" ci --prefix ")));
+        QVERIFY(command(runtime, "update_command").contains(QStringLiteral(" uninstall ")));
+        QVERIFY(command(runtime, "update_command").endsWith(current));
+    }
+
+    void aBrokenOlderPairAsksForTheCurrentOne() {
+        Home home;
+        const QString broken = home.install(earlier);
+        QVERIFY(QFile::remove(claude::programPath(broken, platformName)));
+        const claude::Inspection found = home.inspect();
+        QCOMPARE(found.state, State::Incomplete);
+        const compat::Runtime runtime = reported({found});
+        QVERIFY(command(runtime, "repair_command").isEmpty());
+        QVERIFY(command(runtime, "install_command").endsWith(current));
     }
 
     void aSystemWithoutATestedPair() {
@@ -521,6 +538,114 @@ class ClaudePairTest final : public QObject {
         idle = true;
         QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
         QCOMPARE(sidecar.lines(QStringLiteral("pair:")), (QStringList{older, newer}));
+    }
+
+    void theNextTurnMovesToANewerInstall() {
+        Sidecar sidecar;
+        const QString older = sidecar.home.install(earlier);
+        ClaudeAdapter adapter(sidecar.executable);
+        sidecar.use(adapter);
+        bool idle = false;
+        adapter.setReloadGate([&idle](const QString&) { return idle; });
+        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        const QString newer = sidecar.home.install(current);
+        // Nobody opened Settings. Busy: the older folder is intact, so the turn runs on it.
+        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{older});
+        idle = true;
+        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), (QStringList{older, newer}));
+    }
+
+    void theSessionThatAsksForTheReloadGetsItsTurn() {
+        Sidecar sidecar;
+        QTemporaryDir worktree;
+        const QString older = sidecar.home.install(earlier);
+        LocalJournal journal(sidecar.directory.filePath(QStringLiteral("journal.sqlite3")));
+        CodexAdapter codex(QStringLiteral("/missing-codex"));
+        ClaudeAdapter adapter(sidecar.executable);
+        sidecar.use(adapter);
+        SessionHost host(&journal, &codex, &adapter);
+        adapter.setReloadGate([&host](const QString& starting) {
+            return host.mayReplaceProvider(QStringLiteral("claude"), starting);
+        });
+        const QString session =
+            host.handleCommand(
+                    request(QStringLiteral("session.start_turn"), QStringLiteral("first"),
+                            {{QStringLiteral("worktree_path"), worktree.path()},
+                             {QStringLiteral("prompt"), QStringLiteral("hello")},
+                             {QStringLiteral("options"), QJsonObject{{QStringLiteral("provider"),
+                                                                      QStringLiteral("claude")}}}}),
+                    QStringLiteral("desktop-test"))
+                .value(QStringLiteral("session_id"))
+                .toString();
+        QTRY_COMPARE_WITH_TIMEOUT(count(journal, session, QStringLiteral("turn.completed")), 1,
+                                  5000);
+        QVERIFY(QDir(older).removeRecursively());
+        const QString newer = sidecar.home.install(current);
+        host.handleCommand(request(QStringLiteral("session.start_turn"), QStringLiteral("second"),
+                                   {{QStringLiteral("prompt"), QStringLiteral("again")}}, session,
+                                   1),
+                           QStringLiteral("desktop-test"));
+        QTRY_COMPARE_WITH_TIMEOUT(count(journal, session, QStringLiteral("turn.completed")), 2,
+                                  15'000);
+        QCOMPARE(count(journal, session, QStringLiteral("runtime.stopped")), 0);
+        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), (QStringList{older, newer}));
+    }
+
+    void aRestartAfterACrashLooksAtTheFoldersAgain() {
+        Sidecar sidecar;
+        const QString folder = sidecar.home.install(current);
+        ClaudeAdapter adapter(sidecar.executable);
+        sidecar.use(adapter);
+        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        auto* process = adapter.findChild<QProcess*>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(process);
+        process->kill();
+        QTRY_VERIFY(adapter.runningSidecar().isEmpty());
+
+        QString error;
+        bool done = false;
+        adapter.call(QStringLiteral("turn/start"),
+                     {{QStringLiteral("sessionId"), QStringLiteral("one")}},
+                     [&](const QJsonObject&, const QString& message) {
+                         error = message;
+                         done = true;
+                     });
+        // The folders are read, and the start waits for the backoff. They change meanwhile.
+        QTest::qWait(400);
+        QVERIFY(!done);
+        writeFile(sdkFolder(folder) + QStringLiteral("/sdk.mjs"), "export default 3;\n");
+        QTRY_VERIFY_WITH_TIMEOUT(done, 15'000);
+        QVERIFY(error.startsWith(QStringLiteral("The Claude install differs")));
+        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{folder});
+    }
+
+    void aRetryFromARefusalWaitsForItsOwnLook() {
+        Sidecar sidecar;
+        ClaudeAdapter adapter(sidecar.executable);
+        sidecar.use(adapter);
+        QSignalSpy reloaded(&adapter, &ClaudeAdapter::reloaded);
+        QString folder;
+        QString retried;
+        bool done = false;
+        adapter.call(QStringLiteral("turn/start"),
+                     {{QStringLiteral("sessionId"), QStringLiteral("one")}},
+                     [&](const QJsonObject&, const QString&) {
+                         folder = sidecar.home.install(current);
+                         adapter.call(QStringLiteral("turn/start"),
+                                      {{QStringLiteral("sessionId"), QStringLiteral("one")}},
+                                      [&](const QJsonObject&, const QString& message) {
+                                          retried = message;
+                                          done = true;
+                                      });
+                     });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 15'000);
+        QCOMPARE(retried, QString());
+        // One start, with the install: none from the look that found nothing, to be replaced.
+        QCOMPARE(reloaded.size(), 0);
+        QCOMPARE(sidecar.lines(QStringLiteral("args:")).size(), 1);
+        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{folder});
     }
 
     void stopWhileTheFoldersAreReadFailsTheTurnOnce() {

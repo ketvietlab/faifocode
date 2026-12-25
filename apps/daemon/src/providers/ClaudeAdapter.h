@@ -82,7 +82,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     // The sidecar's provider.authentication source, when a query starts (#170).
     void authenticationObserved(const QString& source);
     // A planned restart of an idle sidecar; not a failure. Reason: "sidecar_updated".
-    void reloaded(const QString& reason);
+    // startingSession: whose turn/start the new process is started for, when there is one.
+    void reloaded(const QString& reason, const QString& startingSession = {});
 
   private:
     struct QueuedCall final {

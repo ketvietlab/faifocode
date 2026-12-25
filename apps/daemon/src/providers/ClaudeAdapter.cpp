@@ -114,10 +114,8 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
       restartTimer_(new QTimer(this)) {
     attachProcessTree(process_);
     restartTimer_->setSingleShot(true);
-    connect(restartTimer_, &QTimer::timeout, this, [this] {
-        if (!queued_.isEmpty())
-            ensureStarted();
-    });
+    // Through dispatch(): the folders may have changed while the backoff ran.
+    connect(restartTimer_, &QTimer::timeout, this, &ClaudeAdapter::dispatch);
     process_->setProcessChannelMode(QProcess::SeparateChannels);
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
@@ -363,14 +361,15 @@ void ClaudeAdapter::dispatchChecked(const claude::Snapshot& snapshot) {
     if (!snapshot.canRun()) {
         // A running sidecar still answers what is about its turns, such as an interrupt.
         refusal = snapshot.problem();
-    } else if (running && !intact && turnWaits) {
-        // The folder it started from is gone or changed: only a new process may run a turn.
+    } else if (running && turnWaits && (!intact || install_ != snapshot.folders.selected())) {
+        // Another install is the one to run, or the folder it started from is gone or changed.
         if (pending_.isEmpty() && (!reloadAllowed_ || reloadAllowed_(startingSession))) {
             const QList<QueuedCall> waiting = std::exchange(queued_, {});
             stop();
-            emit reloaded(QStringLiteral("sidecar_updated"));
-            queued_ = waiting;
-        } else {
+            emit reloaded(QStringLiteral("sidecar_updated"), startingSession);
+            queued_ = waiting + queued_;
+        } else if (!intact) {
+            // Only a new process may run a turn then.
             refusal = QStringLiteral("Claude was installed again while it was running. Send again "
                                      "once the other Claude turns have ended.");
         }
@@ -387,9 +386,10 @@ void ClaudeAdapter::dispatchChecked(const claude::Snapshot& snapshot) {
         if (generation != generation_)
             return;
     }
-    if (queued_.isEmpty())
+    // A callback above may have asked again, which started another look.
+    if (checking_ || queued_.isEmpty())
         return;
-    if (process_->state() == QProcess::NotRunning) {
+    if (process_->state() == QProcess::NotRunning && snapshot.canRun()) {
         install_ = snapshot.folders.selected();
         ensureStarted();
     } else if (ready_) {

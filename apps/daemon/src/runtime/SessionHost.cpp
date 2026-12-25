@@ -373,10 +373,11 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
-            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
-                catalogCache_.invalidate("claude");
-                providerReloaded(QStringLiteral("claude"), reason);
-            });
+            connect(claude, &ClaudeAdapter::reloaded, this,
+                    [this](const QString& reason, const QString& startingSession) {
+                        catalogCache_.invalidate("claude");
+                        providerReloaded(QStringLiteral("claude"), reason, startingSession);
+                    });
         }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);

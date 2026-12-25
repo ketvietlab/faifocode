@@ -243,9 +243,15 @@ QString installCommand(const QString& folder, const QString& sdk, const bool win
              sdk);
 }
 
-QString repairCommand(const QString& folder, const bool windows) {
-    return QStringLiteral("%1 ci --prefix %2 --ignore-scripts --omit=peer --legacy-peer-deps")
-        .arg(windows ? QStringLiteral("npm.cmd") : QStringLiteral("npm"), quoted(folder, windows));
+QString repairCommand(const QString& folder, const QString& sdk, const bool windows) {
+    // Two lines: PowerShell 5.1 has no `&&`. A second `install` keeps a missing platform
+    // package as it is, and `ci` needs a lockfile that an interrupted install never wrote.
+    const QString removal =
+        QStringLiteral("%1 uninstall --prefix %2 --ignore-scripts --omit=peer --legacy-peer-deps "
+                       "@anthropic-ai/claude-agent-sdk")
+            .arg(windows ? QStringLiteral("npm.cmd") : QStringLiteral("npm"),
+                 quoted(folder, windows));
+    return removal + QLatin1Char('\n') + installCommand(folder, sdk, windows);
 }
 
 QString loginCommand(const QString& program, const bool windows) {
