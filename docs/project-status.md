@@ -1269,12 +1269,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   to completion (without a permission prompt), after which Claude Code and its child processes had
   exited. A finished conversation was still there after Windows restarted and the app was opened
   again, and FaifoEngine kept running after the app closed.
-  Stop turn was tried once during a 120-second command. The turn ended as interrupted about seven
-  seconds after the click, the composer took text again, and the stopped turn was still shown after
-  closing and reopening the app; Attention, empty before the close, then listed it under Unread
-  results as Finished.
+  Stop turn was tried once during a 120-second command, about 15 seconds after the command card
+  appeared. The turn ended as interrupted about seven seconds after the click, the composer took
+  text again, and the stopped turn was still shown after closing and reopening the app; Attention,
+  empty before the close, then listed it under Unread results as Finished.
   Known fault: Stop does not end the running command. Claude Code exited, but the PowerShell process
-  running the command stayed and ran for the full 120 seconds while the app showed the turn stopped.
+  running the command stayed, ran for its full 120 seconds and exited about 99 seconds after the app
+  showed the turn stopped. The cause is not proved.
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.
