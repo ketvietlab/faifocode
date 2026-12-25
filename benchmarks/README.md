@@ -381,6 +381,9 @@ workloads are a patch to the benchmark that is not in the repository, so its raw
 - `measure` collects the sets in the order of their importance with `measure-terminal.sh`: 2000
   files at both commits, ten tabs full of text, then 20,000 files at both commits.
 
+The results for #1184 are in
+[results/2026-12-25-terminal-tab-git-macos-m6.md](results/2026-12-25-terminal-tab-git-macos-m6.md).
+
 The comparison prints the change of every workload, marks each with 15% or more CPU time
 over the baseline, and each idle workload with 15% or more wakeups. It warns when hardware,
 OS, Qt or the work done differ. On another machine, build the baseline commit there and

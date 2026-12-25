@@ -136,7 +136,7 @@ With a command every two seconds the app takes 87% more CPU time, over the 15% g
 minute, about 0.3% of one core or 6.7 ms for each command. The `git` processes take another 43 ms for
 each command, about 2.1% of one core. Idle tabs cost the same as before, since there is no timer. The
 owner decided on 2026-12-25 to lower the cost of each command, and accepts that the branch on a tab
-can then be a little late.
+can then be a little late. The [results of 2026-12-25](2026-12-25-terminal-tab-git-macos-m6.md) measure that change.
 
 Ten tabs with full scrollbacks of 5000 lines for 60 seconds, after #1143
 ([raw](raw-20261224-terminal-features/953fafdb3-resume.txt)). Every two seconds each tab gets one new
@@ -156,13 +156,14 @@ so the gate does not apply.
 
 The first row is much higher than the idle tabs above, with the same 114 paints. Its screen is full of
 text, and in this build each blink of the cursor repaints all of it, at about 15 ms each. The idle
-workloads show only a prompt, so they understate that cost. #1164 repaints only the cursor's cell; a
-window full of text was not measured again after it.
+workloads show only a prompt, so they understate that cost. #1164 repaints only the cursor's cell; the
+[results of 2026-12-25](2026-12-25-terminal-tab-git-macos-m6.md) have a window full of text after it.
 
 ## Limits
 
 - The shells' own CPU time is not included, and offscreen results do not measure the window server.
-- Tabs in a repository of more than 2000 files were not measured.
+- Tabs in a repository of more than 2000 files were not measured here. The
+  [results of 2026-12-25](2026-12-25-terminal-tab-git-macos-m6.md) have 20,000 files.
 - Reopening windows at launch and saving them on quit were not measured.
 - Saving or opening a window group, running a script or a shortcut, notices, sending to a
   conversation, and hovering or opening a link were not measured by themselves.
