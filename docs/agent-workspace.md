@@ -392,8 +392,14 @@ current-window value.
   checks the daemon `--antigravity <path>` option, then
   `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
   official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
-  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
-  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  (`irm https://antigravity.google/cli/install.ps1 | iex` on Windows). Google's installer
+  takes no version, so it installs the latest release, which may be newer than the tested one,
+  and it leaves an existing `agy` as it is. `agy update` also takes no version. The daemon
+  reads `agy --version` (ADR 0015): a release below the minimum is not started, one newer than
+  the tested release runs with a notice, and `agy update` is offered only below the tested one. The `agy` processes
+  FaifoCode starts get `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the user's own runs still update
+  themselves. Sign in with `agy login` on the machine running the daemon. Sign-in, entitlements and quota
   stay with the CLI: FaifoCode never reads its credential files or calls ACP
   `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
   quota and rate limits become "Google Antigravity usage limit reached"

@@ -133,6 +133,22 @@ class ProviderSetupGuideTest final : public QObject {
         }
     }
 
+    // Google's installer and `agy update` take no version, and the guide says so.
+    void antigravityCommandsSayTheyGetTheLatestRelease_data() {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("missing") << "missing";
+        QTest::newRow("outdated") << "outdated";
+    }
+
+    void antigravityCommandsSayTheyGetTheLatestRelease() {
+        QFETCH(QString, state);
+        const QVariantMap guide =
+            provider_setup::guide(provider("antigravity", {{"state", state}}, state));
+        const QString first =
+            guide.value("steps").toList().value(0).toMap().value("text").toString();
+        QVERIFY2(first.contains("latest release"), qPrintable(first));
+    }
+
     void aCommandTheDaemonDidNotReportLeavesTheStepAsText() {
         const QVariantMap guide =
             provider_setup::guide(provider("cursor", {{"state", "signed_out"}}));

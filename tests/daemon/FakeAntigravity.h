@@ -5,7 +5,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-// A stand-in for `agy`: `agy models` prints the model list, `agy usage --json` the account's
+// A stand-in for `agy`: `agy --version` prints 1.6.4, or what a `version:<x.y.z>` mode names,
+// `agy models` prints the model list, `agy usage --json` the account's
 // limits, `agy acp` speaks ACP on stdio with
 // the session/new shape the real CLI answers with (models, modes and configOptions).
 inline bool writeFakeAntigravity(const QString& path, const QString& log,
@@ -23,7 +24,13 @@ log_path = %1
 mode = %2
 pending = None
 with open(log_path, 'a') as output:
-    output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:]}) + '\n')
+    output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:],
+        'auto_update_off':os.environ.get('AGY_CLI_DISABLE_AUTO_UPDATE'),
+        'no_color':os.environ.get('NO_COLOR'),'term':os.environ.get('TERM')}) + '\n')
+
+if sys.argv[1:] == ['--version']:
+    print(mode.split(':', 1)[1] if mode.startswith('version:') else '1.6.4')
+    sys.exit(0)
 
 if sys.argv[1:] == ['usage', '--json']:
     if mode == 'usage-fails':
