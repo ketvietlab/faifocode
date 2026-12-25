@@ -306,7 +306,7 @@ QString agentMessageStateText(const QJsonObject& data) {
             return QStringLiteral("No review: the reviewer was busy with another turn.");
         if (reason == QStringLiteral("reviewer_unsupported"))
             return QStringLiteral(
-                "No review: only Claude, or Codex, Cursor, Antigravity or Grok Build with "
+                "No review: only Claude, or Codex, Antigravity or Grok Build with "
                 "Full access, can review turns.");
         if (reason == QStringLiteral("snapshot_failed"))
             return QStringLiteral("No review: FaifoCode could not read this turn's changes. The "
@@ -381,9 +381,8 @@ QString agentMessageStateText(const QJsonObject& data) {
     if (reason == QStringLiteral("no_reply"))
         return QStringLiteral("%1 finished without a reply.").arg(peer);
     if (reason == QStringLiteral("reviewer_unsupported"))
-        return QStringLiteral(
-                   "%1 can no longer review (Claude, or Codex, Cursor, Antigravity or Grok "
-                   "Build with Full access), so it did not review this turn.")
+        return QStringLiteral("%1 can no longer review (Claude, or Codex, Antigravity or Grok "
+                              "Build with Full access), so it did not review this turn.")
             .arg(named);
     // faifocode#295: the daemon compared the branch before and after a Codex review.
     if (state == QStringLiteral("review_tampered"))

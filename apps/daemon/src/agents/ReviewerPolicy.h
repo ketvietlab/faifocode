@@ -40,7 +40,7 @@ namespace faifocode::daemon::reviewer {
     if (provider == QStringLiteral("grok"))
         return QStringLiteral("Grok Build can review only with Full access.");
     return QStringLiteral(
-        "A reviewer must be a Claude conversation, or Codex, Cursor, Antigravity or Grok Build "
+        "A reviewer must be a Claude conversation, or Codex, Antigravity or Grok Build "
         "with Full access.");
 }
 

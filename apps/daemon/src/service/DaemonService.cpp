@@ -24,6 +24,7 @@
 #include "storage/McpMediaStore.h"
 #include "terminal/TerminalHost.h"
 
+#include "RetiredProviders.h"
 #include "ToolLocations.h"
 
 #include <QCoreApplication>
@@ -248,14 +249,17 @@ bool DaemonService::start() {
         agent_updates::setUpdatedSidecarRoot(sidecarRoot);
     claude_ = std::make_unique<ClaudeAdapter>(configuration_.claudeExecutable);
     claude_->setCredentials(claudeCredentials_.get());
-    cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
+    // A retired agent is not created, so its CLI is never looked for or run.
+    if (!retired_providers::contains(QStringLiteral("cursor")))
+        cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
     copilot_ = std::make_unique<CopilotAdapter>(configuration_.copilotExecutable);
     antigravity_ = std::make_unique<AntigravityAdapter>(configuration_.antigravityExecutable);
     grok_ = std::make_unique<GrokAdapter>(configuration_.grokExecutable);
-    host_ = std::make_unique<SessionHost>(journal_.get(), adapter_.get(),
-                                          QList<ProviderAdapter*>{claude_.get(), cursor_.get(),
-                                                                  copilot_.get(),
-                                                                  antigravity_.get(), grok_.get()});
+    QList<ProviderAdapter*> providers{claude_.get()};
+    if (cursor_)
+        providers.append(cursor_.get());
+    providers << copilot_.get() << antigravity_.get() << grok_.get();
+    host_ = std::make_unique<SessionHost>(journal_.get(), adapter_.get(), providers);
     host_->setClaudeAccountUsage(accountUsage);
     connect(claudeCredentials_.get(), &ClaudeCredentials::changed, host_.get(),
             [host = host_.get()] { host->forgetProviderFailure(QStringLiteral("claude")); });
@@ -297,7 +301,7 @@ bool DaemonService::start() {
         if (configuration_.codexExecutable.isEmpty())
             options.clis.append({QStringLiteral("codex"), QStringLiteral("@openai/codex"),
                                  [codex = adapter_.get()] { return codex->executable(); }});
-        if (configuration_.cursorExecutable.isEmpty())
+        if (cursor_ && configuration_.cursorExecutable.isEmpty())
             options.clis.append({QStringLiteral("cursor"),
                                  {},
                                  {},

@@ -91,6 +91,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_codex_executable_update_tests
     faifocode_team_protocol_tests
     faifocode_team_leader_checkout_tests
+    faifocode_daemon_retired_provider_tests
     faifocode_team_provider_switch_tests
     faifocode_team_agent_tasks_tests
     faifocode_team_review_place_tests
@@ -559,6 +560,10 @@ faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckou
 add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 # T-2: team.provider.set through the provider handoff, against the fake providers.
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
+# T-49: retired providers, against the fixture the phone apps share.
+faifocode_add_daemon_test(faifocode_daemon_retired_provider_tests RetiredProviderTest.cpp)
+target_compile_definitions(faifocode_daemon_retired_provider_tests
+    PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_git_tests TeamTaskGitTest.cpp)
 # Which of a repository's own programs the daemon's checks may run.

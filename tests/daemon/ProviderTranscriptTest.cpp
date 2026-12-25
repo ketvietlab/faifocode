@@ -956,7 +956,7 @@ class ProviderTranscriptTest : public QObject {
                  "No review: this exchange used all its review rounds.");
         QCOMPARE(agentMessageStateText(
                      {{"state", "review_skipped"}, {"reason", "reviewer_unsupported"}}),
-                 "No review: only Claude, or Codex, Cursor, Antigravity or Grok Build with "
+                 "No review: only Claude, or Codex, Antigravity or Grok Build with "
                  "Full access, can review turns.");
         QVERIFY(agentMessageStateText({{"state", "review_skipped"}, {"reason", "snapshot_failed"}})
                     .contains("next review includes them"));
@@ -965,7 +965,7 @@ class ProviderTranscriptTest : public QObject {
                                         {"reason", "reviewer_unsupported"},
                                         {"direction", "outgoing"},
                                         {"peer_number", "1093"}}),
-                 "@agent/1093 can no longer review (Claude, or Codex, Cursor, Antigravity or Grok "
+                 "@agent/1093 can no longer review (Claude, or Codex, Antigravity or Grok "
                  "Build with Full access), so it did not review this turn.");
         // faifocode#295: the branch changed during a Codex review.
         QCOMPARE(agentMessageStateText({{"state", "review_tampered"},

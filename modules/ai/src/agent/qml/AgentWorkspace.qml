@@ -53,6 +53,8 @@ Item {
     // guide holds the message, which sends once the provider is set up.
     readonly property var providerSetup: ((agentHost.providerRuntime || {}).setups || {})[selectedProvider] || null
     readonly property bool providerBlocked: !!providerSetup && providerSetup.blocking === true
+    // The selected agent is no longer offered: its conversation reads but takes no message.
+    readonly property string retiredNotice: (agentHost.retiredProviders || {})[selectedProvider] || ""
     // Some agents run only with the permission modes their daemon adapter lists.
     readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity" || selectedProvider === "grok")
         && !agentHost.sessionRunning && !providerSetup
@@ -1619,6 +1621,10 @@ Item {
             root.applySlashCommand(root.visibleSlashCommands[0])
             return
         }
+        if (root.retiredNotice !== "") {
+            workspaceToast.show("Choose another agent first. Your message is kept.")
+            return
+        }
         if (root.providerBlocked) {
             // The draft stays in the composer and sends once the provider is set up.
             root.heldMessage = {provider: root.selectedProvider, scope: root.draftScope, text: prompt.text}
@@ -1901,6 +1907,17 @@ Item {
                     Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
                     Layout.preferredHeight: implicitHeight
                     Layout.bottomMargin: visible ? FaifoTheme.px(6, FaifoTheme.zoom) : 0
+                }
+
+                Kit.FaifoBanner {
+                    objectName: "composerRetiredProvider"
+                    visible: root.retiredNotice !== "" && !agentHost.transcriptOnly
+                    title: root.providerTitle(root.selectedProvider) + " is retired"
+                    message: root.retiredNotice
+                    tone: Kit.FaifoTheme.BannerTone.Warning
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+                    Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                 }
 
                 Loader {

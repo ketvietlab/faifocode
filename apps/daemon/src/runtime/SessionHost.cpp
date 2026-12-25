@@ -26,6 +26,7 @@
 #include "CodexBrowserTools.h"
 #include "CodexServerRequests.h"
 #include "ComputerToolLaunch.h"
+#include "RetiredProviders.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -911,7 +912,11 @@ void SessionHost::handleProviderQuery(
         };
         auto pending = std::make_shared<Pending>();
         const auto session = sessions_.constFind(request.value("session_id").toString());
-        if (session != sessions_.cend())
+        // A retired agent has no catalog to wait for; the others' still go out, so the
+        // conversation can be moved to one of them.
+        const bool retiredSession =
+            session != sessions_.cend() && retired_providers::contains(session->stored.adapter);
+        if (session != sessions_.cend() && !retiredSession)
             pending->required = session->stored.adapter;
         QList<QPair<QString, ProviderCatalogCache::Fetch>> fetches;
         for (ProviderAdapter* provider : std::as_const(providers_))
@@ -921,7 +926,7 @@ void SessionHost::handleProviderQuery(
                                 }});
         for (const auto& fetch : fetches)
             pending->providers.append(fetch.first);
-        const auto finish = [pending, callback] {
+        const auto finish = [pending, callback, retiredSession] {
             if (pending->launching || pending->delivered)
                 return;
             if (!pending->required.isEmpty()) {
@@ -936,7 +941,7 @@ void SessionHost::handleProviderQuery(
                          pending->results.value(provider).value("catalog").toArray(), provider))
                     merged.append(model);
             QString error = pending->errors.value(pending->required);
-            if (merged.isEmpty() && error.isEmpty())
+            if (merged.isEmpty() && error.isEmpty() && !retiredSession)
                 error = "No model catalog is available.";
             callback({{"ok", error.isEmpty()}, {"catalog", merged}}, error);
         };
@@ -1020,8 +1025,10 @@ QJsonObject SessionHost::newConversationConfiguration(const QJsonArray& mergedCa
 
 QJsonObject SessionHost::configurationOf(const StoredSession& stored,
                                          const QJsonArray& mergedCatalog) const {
-    const QJsonArray providerCatalog = catalogForAdapter(mergedCatalog, stored.adapter);
-    return ok(
+    const bool retired = retired_providers::contains(stored.adapter);
+    const QJsonArray providerCatalog =
+        retired ? QJsonArray{} : catalogForAdapter(mergedCatalog, stored.adapter);
+    QJsonObject result = ok(
         {{QStringLiteral("configuration_version"), 1},
          {QStringLiteral("catalog_revision"), modelCatalogRevision(providerCatalog)},
          {QStringLiteral("revision"), stored.configurationRevision},
@@ -1054,6 +1061,13 @@ QJsonObject SessionHost::configurationOf(const StoredSession& stored,
                        QJsonObject{{QStringLiteral("image/png"), 20 * 1024 * 1024},
                                    {QStringLiteral("image/jpeg"), 20 * 1024 * 1024},
                                    {QStringLiteral("text/plain"), 512 * 1024}}}}}});
+    // The conversation reads as before; this says why it cannot continue on its own agent.
+    if (retired)
+        result.insert(QStringLiteral("adapter_refusal"),
+                      QJsonObject{{QStringLiteral("error_code"), retired_providers::errorCode()},
+                                  {QStringLiteral("error_message"),
+                                   retired_providers::message(stored.adapter, true)}});
+    return result;
 }
 
 QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool localClient) {
@@ -1061,6 +1075,8 @@ QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool loc
     const QJsonObject failure = checkedSession(request, &session);
     if (!failure.isEmpty())
         return failure;
+    if (retired_providers::contains(session->stored.adapter))
+        return retired_providers::refusal(session->stored.adapter, true);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (payload.value(QStringLiteral("expected_revision")).toInteger(-1) !=
         session->stored.configurationRevision)
@@ -1465,6 +1481,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error(QStringLiteral("provider_unavailable"),
                      QStringLiteral("The selected agent provider is not available."));
     }
+    if (retired_providers::contains(adapter))
+        return retired_providers::refusal(adapter, it != sessions_.end());
     qint64 compactWindow = 0;
     if (const auto failure = context_harness::resolveCompactWindow(
             options.value(QStringLiteral("compactWindow")), adapter,
@@ -2014,6 +2032,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
     if (!failure.isEmpty()) {
         return failure;
     }
+    if (retired_providers::contains(session->stored.adapter))
+        return retired_providers::refusal(session->stored.adapter, true);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const auto expectedContext =

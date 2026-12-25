@@ -202,17 +202,16 @@ void AddMemberForm::describe() {
                                           : QStringLiteral("teamAgent_developer"));
     setTeamAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
     agentRow_->setHelp(
-        reviewing
-            ? (fullAccessTeam()
-                   ? tr("A reviewer runs on Claude, which keeps a review "
-                        "read-only, or on Codex, Cursor, Antigravity or Grok Build, which review "
-                        "with "
-                        "Full access; FaifoCode checks the branch after each "
-                        "review.")
-                   : tr("A reviewer runs on Claude, which keeps a review "
-                        "read-only. Codex, Cursor, Antigravity and Grok Build can review only with "
-                        "Full access."))
-            : tr("The new conversation's provider, model and effort."));
+        reviewing ? (fullAccessTeam()
+                         ? tr("A reviewer runs on Claude, which keeps a review "
+                              "read-only, or on Codex, Antigravity or Grok Build, which review "
+                              "with "
+                              "Full access; FaifoCode checks the branch after each "
+                              "review.")
+                         : tr("A reviewer runs on Claude, which keeps a review "
+                              "read-only. Codex, Antigravity and Grok Build can review only with "
+                              "Full access."))
+                  : tr("The new conversation's provider, model and effort."));
     agentRow_->setError({});
     nameRow_->setError({});
     rowsRow_->setError({});

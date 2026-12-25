@@ -5,6 +5,7 @@
 
 #include "agents/ReviewerPolicy.h"
 
+#include "RetiredProviders.h"
 #include "protocol/DaemonProtocol.h"
 
 #include <QSet>
@@ -408,6 +409,9 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             return failure(QStringLiteral("provider_unavailable"),
                            QStringLiteral("Choose the agent of the %1.").arg(member.role),
                            member.role);
+        if (retired_providers::contains(member.provider))
+            return failure(retired_providers::errorCode(),
+                           retired_providers::message(member.provider, false), member.role);
         // Without a reviewer the leader reviews, under the team's own policy.
         if (member.role == teams::role::leader && reviewers.isEmpty() &&
             !reviewer::supported(member.provider,

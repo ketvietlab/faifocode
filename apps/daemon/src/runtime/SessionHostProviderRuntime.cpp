@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "RetiredProviders.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "providers/CursorAdapter.h"
@@ -52,7 +53,9 @@ void SessionHost::providerRuntimeStatus(
         // Code's credentials.
         claudeJson.insert(QStringLiteral("readiness"),
                           self->readiness_.compose(claude, {}, QDateTime::currentSecsSinceEpoch()));
-        QJsonArray providers{pending->codex, claudeJson, pending->cursor};
+        QJsonArray providers{pending->codex, claudeJson};
+        if (!retired_providers::contains(QStringLiteral("cursor")))
+            providers.append(pending->cursor);
         if (!pending->copilot.isEmpty())
             providers.append(pending->copilot);
         if (!pending->antigravity.isEmpty())
@@ -254,6 +257,8 @@ QString SessionHost::defaultAdapter(const std::function<bool(const QString&)>& a
 }
 
 QString SessionHost::missingProviderMessage(const QString& adapter) const {
+    if (retired_providers::contains(adapter))
+        return retired_providers::message(adapter, false);
     if (const ProviderAdapter* const candidate = provider(adapter))
         return candidate->missingMessage();
     if (adapter == QStringLiteral("claude"))

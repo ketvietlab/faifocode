@@ -1,5 +1,7 @@
 #pragma once
 
+#include "RetiredProviders.h"
+
 #include <QList>
 #include <QString>
 
@@ -26,6 +28,15 @@ inline const QList<Provider>& providers() {
         {"grok", "SpaceXSI", "Grok Build", "Grok Build"},
         {"ketrouter", "KétViệt", "KétRouter", "KétRouter"},
     };
+    return table;
+}
+
+// What a choice lists: a retired provider keeps its name for stored conversations only.
+inline QList<Provider> offered() {
+    QList<Provider> table;
+    for (const Provider& entry : providers())
+        if (!retired_providers::contains(QString::fromLatin1(entry.id)))
+            table.append(entry);
     return table;
 }
 

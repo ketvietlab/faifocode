@@ -470,9 +470,9 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("error"), message);
         steps << step(tr("Wait for the reset. Limits in the composer shows the time left."))
               << step(tr("Or carry on in a new conversation with %1 or %2.")
-                          .arg(shortName(other), id == QStringLiteral("cursor")
-                                                     ? QStringLiteral("Claude")
-                                                     : QStringLiteral("Cursor")),
+                          .arg(shortName(other), id == QStringLiteral("claude")
+                                                     ? QStringLiteral("Grok Build")
+                                                     : QStringLiteral("Claude")),
                       {}, true);
         value.insert(QStringLiteral("primary"), tr("View limits"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("limits"));

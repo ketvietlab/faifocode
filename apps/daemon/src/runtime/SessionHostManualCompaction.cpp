@@ -1,5 +1,6 @@
 // ADR 2026-12-21-manual-compaction: the user compacts a conversation's native context. It is
 // the compaction of ADR 0139 with the source "manual": the same turn, its own admission.
+#include "RetiredProviders.h"
 #include "providers/compat/ProviderCapabilities.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ProviderHandoff.h"
@@ -88,6 +89,8 @@ QJsonObject SessionHost::compactSession(const QJsonObject& request) {
     Session* session = nullptr;
     if (const auto failure = checkedSession(request, &session); !failure.isEmpty())
         return failure;
+    if (retired_providers::contains(session->stored.adapter))
+        return retired_providers::refusal(session->stored.adapter, true);
     const auto payload = request.value("payload").toObject();
     // Text or files here would be dropped without a word, so nothing is compacted instead.
     for (auto field = payload.constBegin(); field != payload.constEnd(); ++field)

@@ -58,7 +58,8 @@ QStringList team_agents::readyProviders(const QVariantList& models) {
     QStringList providers;
     for (const QVariant& value : models) {
         const QString provider = value.toMap().value(QStringLiteral("provider")).toString();
-        if (value.toMap().value("hidden").toBool() ||
+        // An older FaifoEngine still lists a retired agent's models.
+        if (value.toMap().value("hidden").toBool() || retired_providers::contains(provider) ||
             (provider_display::advertisesPermissions(provider) &&
              value.toMap().value("permissions").toList().isEmpty()))
             continue;
@@ -131,7 +132,7 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
     const QStringList ready = team_agents::readyProviders(models);
     // T-3: a whole team's change lists every provider; one not set up says how to set it up.
     if (choice == AgentChoice::team) {
-        for (const provider_display::Provider& known : provider_display::providers()) {
+        for (const provider_display::Provider& known : provider_display::offered()) {
             const QString provider = QString::fromLatin1(known.id);
             if (provider == QStringLiteral("ketrouter"))
                 continue;
@@ -166,7 +167,7 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
         help = choice == AgentChoice::fullAccessReviewer
                    ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
                    : tr("The reviewer runs on Claude, which keeps a review read-only. Codex, "
-                        "Cursor, Antigravity and Grok Build can review only with Full access.");
+                        "Antigravity and Grok Build can review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }

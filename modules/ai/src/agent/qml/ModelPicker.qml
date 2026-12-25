@@ -178,7 +178,7 @@ Basic.Popup {
         }
         // A provider with a setup guide keeps its tab, so its banner says what to do.
         if (tab === "claude" && !hasClaudeModels && !hasSetup("claude")) tab = "codex"
-        if (tab === "cursor" && !hasCursorModels && !hasSetup("cursor")) tab = "codex"
+        if (tab === "cursor" && !hasCursorModels) tab = "codex"
         if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
         if (tab === "antigravity" && !hasAntigravityModels && !hasSetup("antigravity")) tab = "codex"
         if (tab === "grok" && !hasGrokModels && !hasSetup("grok")) tab = "codex"

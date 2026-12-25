@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "RetiredProviders.h"
 #include "agents/ReviewerPolicy.h"
 
 #include <QSet>
@@ -70,6 +71,8 @@ QJsonObject SessionHost::conversationReviewer(const QJsonObject& request, const 
             const QString policy = reviewerId.isEmpty()
                                        ? QString{}
                                        : sessions_.value(reviewerId).stored.executionPolicy;
+            if (retired_providers::contains(provider))
+                return retired_providers::refusal(provider, false);
             if (!reviewer::supported(provider, policy))
                 return failure(QStringLiteral("invalid_reviewer"),
                                reviewer::unsupportedMessage(provider));
