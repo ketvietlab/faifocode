@@ -80,4 +80,5 @@ decision, retain the old record and link both documents.
 - [Worktree names are sealed with one key per machine](2026-12-24-sealed-worktree-names.md)
 - [FaifoEngine downloads agent tools after installation](2026-12-25-agent-tool-downloads.md) (not followed)
 - [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md)
+- [A Git command counts from when it left the window](2026-12-25-git-sent-clock.md)
 - [Grok Build replaces Cursor in the first public release](2026-12-25-grok-build-provider.md)

@@ -1,4 +1,5 @@
 #include "ipc/LocalIpcServer.h"
+#include "ipc/SentClock.h"
 #include "providers/ClaudeCredentials.h"
 
 #include "cloud/CloudControlClient.h"
@@ -450,6 +451,11 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
             });
         return;
     }
+    if (type == QStringLiteral("daemon.clock")) {
+        // The answer carries the clock, as every answer does.
+        send(socket, protocol::response(request, {{QStringLiteral("ok"), true}}));
+        return;
+    }
     if (handleUpdate(socket, request, type))
         return;
     if (type == QStringLiteral("daemon.prepare_upgrade") ||
@@ -548,8 +554,14 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
         type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
-        const bool canBeLarge =
-            type.startsWith(QStringLiteral("git.")) || OwnerAtlasBundles::handles(type);
+        const bool git = type.startsWith(QStringLiteral("git."));
+        const bool canBeLarge = git || OwnerAtlasBundles::handles(type);
+        // The time a Git command was on its way counts as well, for clients that say when it left.
+        const auto counted = git ? countedFrom(request.value(QStringLiteral("payload"))
+                                                   .toObject()
+                                                   .value(QStringLiteral("sent_clock_ms")),
+                                               clock(), RequestArrivals::Clock::now(), arrived)
+                                 : arrived;
         const auto answer = canBeLarge ? &LocalIpcServer::sendWhenRead : &LocalIpcServer::send;
         host_->handleCommandDeferred(
             request, it->clientId,
@@ -560,7 +572,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
                     return;
                 (server.data()->*answer)(guardedSocket, protocol::response(request, result));
             },
-            it->id, arrived);
+            it->id, counted);
         return;
     }
     if (terminals_ != nullptr && terminal::TerminalHost::handles(type)) {
@@ -642,7 +654,12 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
 }
 
 void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
-    QByteArray frame = protocol::encodeFrame(envelope);
+    const auto client = connections_.constFind(socket);
+    const bool owner =
+        client != connections_.cend() && client->authenticated && client->agentToken.isEmpty();
+    QByteArray frame = owner && envelope.contains(QStringLiteral("correlation_id"))
+                           ? protocol::encodeAnswer(envelope, clock())
+                           : protocol::encodeFrame(envelope);
     if (frame.size() > protocol::maximumFrameBytes + 4) {
         // ADR 0115: a message too large for one frame never costs the client its connection.
         qWarning("Replacing %s of %lld bytes: it exceeds the frame limit.",

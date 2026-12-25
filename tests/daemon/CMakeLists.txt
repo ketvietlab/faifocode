@@ -197,6 +197,8 @@ faifocode_add_daemon_test(faifocode_owner_workspace_git_queue_tests OwnerWorkspa
 faifocode_add_daemon_test(faifocode_owner_worktree_lookup_tests OwnerWorktreeLookupTest.cpp)
 faifocode_add_daemon_test(faifocode_unread_git_commands_tests UnreadGitCommandsTest.cpp)
 target_link_libraries(faifocode_unread_git_commands_tests PRIVATE faifocode_remote)
+faifocode_add_daemon_test(faifocode_sent_clock_tests SentClockTest.cpp)
+target_link_libraries(faifocode_sent_clock_tests PRIVATE faifocode_remote)
 # Its `git` fixture is a shell script.
 if(NOT WIN32)
     faifocode_add_daemon_test(faifocode_machine_git_refresh_tests MachineGitRefreshTest.cpp)
