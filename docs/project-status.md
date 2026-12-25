@@ -1148,6 +1148,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Connections workspace for Ketsuite sign-in through the system browser, machine enrollment,
   QR-confirmed mobile pairing, device revocation, and reconnect visibility.
 
+- FaifoEngine can download Claude's SDK and Claude Code as one tested pair, verify it and run
+  the sidecar from it ([ADR](decisions/2026-12-25-agent-tool-downloads.md), work item 1).
+  Switched on in no public build; the packages still carry Claude. Desktop has no interface
+  for it yet (`faifoctl tools`), and it has not been run on Linux or Windows.
+
 ## Planned
 
 - Provider-neutral, daemon-owned background jobs: accepted contract in

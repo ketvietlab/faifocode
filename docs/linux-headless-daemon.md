@@ -61,8 +61,8 @@ sudo apt-get install ca-certificates git libgl1 libopengl0 libegl1 libfontconfig
   libfreetype6 libglib2.0-0 libdbus-1-3 libxkbcommon0
 ```
 
-These are shared libraries, not a display server. Node 24+ and selected provider
-CLIs must also be installed when those providers are enabled.
+These are shared libraries, not a display server. Node 22 or later (the Claude
+sidecar's `engines.node`) and selected provider CLIs must also be installed when those providers are enabled.
 
 `packaging/linux/Dockerfile.runtime-test` supplies a clean Ubuntu acceptance
 image with those libraries and test utilities, but no Qt SDK or provider login.

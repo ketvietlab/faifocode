@@ -714,6 +714,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Journal space (#128) | `faifocode_daemon_journal_space_tests` | the move to incremental vacuum keeps every row, drops the free pages and the copy is owner-only; an interrupted copy is discarded; an unreadable journal, or one open in an older daemon, is left as it is; new journals start on incremental vacuum; batched reclaim, the file shrinking while open, readers deferring the checkpoint, then the log emptying, without a wait, and the minimum; one daemon per journal |
 | Economic context harness | `faifocode_context_harness_tests` | strict window validation, journal migration/inheritance, Codex start/resume/fork/reset, idle configuration fences, Claude inherited turn options; fake providers only |
 | Browser provider wiring | `faifocode_browser_provider_integration_tests` | host routing instructions for direct/daemon Codex and new/resumed Claude/Cursor, prompt/image preservation, scoped approvals, disabled/damaged/missing runtime |
+| Agent tool downloads | `faifocode_agent_tool_download_tests`, `faifocode_agent_tool_claude_tests`, `faifocode_claude_sidecar_tests` | A fake HTTP server on loopback and small script programs; no vendor server, no quota. The download list and its switch, verification and extraction refusals, resume and network loss, the two-process lock, atomic switch, rollback and cleanup, the hold for an update; Claude's readiness and environment with and without a downloaded pair, `tools.*`, and the sidecar loading the SDK from the pair's folder |
 | Daemon Claude adapter | `faifocode_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
 | Provider handoff history | `faifocode_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
 | Team task steps (ADR 2026-12-09) | `faifocode_team_task_steps_tests`, `faifocode_team_agent_tools_tests`, `faifocode_team_page_tests` | coordinator on a real journal with a fake host: a task created with steps keeps each criterion in its step across a restart and sends `steps`, `current_step` and each criterion's `step` only for such a task; criteria with steps, a step without title or criteria, an unknown kind, more than 20 criteria and a developer are refused; the assignment lists the criteria under their steps; the current step follows the met marks; `addStep` wraps a plain task's criteria in a first step; `removeStep` drops a step with its criteria and marks, moves the later steps' criteria up, keeps the history and survives a restart, and refuses the last step, a step out of range, a done task and a developer; replacing the criteria keeps their steps and marks; `foldTask` moves an untouched To do task into another as its last step with its marks, carries and remaps dependencies, never reuses the id and survives a restart, and refuses an assigned task, itself, a developer and a dependency circle; a document with odd step indices is normalized. Through the agent tools: the leader creates a task with steps, adds a follow-up step, removes it by its number from 1 and folds a To do task, a developer is refused, and `team_tasks` shows the step progress. Desktop: the dialog shows the steps, opens only the step in progress, folds and opens steps, removes a step after the user confirms (`team.task.step.remove`), offers no removal for a single step or a done task, and the board names the current step. No provider |
@@ -1798,6 +1799,27 @@ branch and checkout names. Run the cwd case on Linux and macOS because the probe
 differ. All fixtures use temporary repositories and fake providers.
 
 Build `faifocode_execution_worktree_ui_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_daemon_context_relay_tests`, and `faifocode_desktop_daemon_client_tests` in the isolated context worktree. These cover the 1,248-entry paged picker, usage attribution, signed encrypted read/switch commands through a fresh loopback HTTP hosted service, and stable desktop conversation identity across switch/reconnect. Fake providers only. The dialog test captures `/tmp/faifocode-worktree-desktop-ui.png`; this is a widget interaction artifact, not production theme/device parity evidence.
+
+## Claude pair contract test
+
+`tests/daemon/claude-real-pair/real-pair.test.mjs` runs the real sidecar with a real Agent SDK and
+Claude Code pair from an outside folder, against a stand-in API on loopback: no account, no sign-in,
+no quota. On macOS it also runs them with no network beyond loopback and no Keychain. It covers the
+permission callback, review restrictions, native background commands, resume, fork, compaction and
+a conversation created with the current pair and continued with an older one. It is not in the
+default suite because it needs the pairs' files. Run it whenever the pinned SDK or the download
+list changes; a pair goes into the list, including `also_supported`, only after it passes.
+
+```sh
+FAIFOCODE_REAL_CLAUDE_PAIR=<pair folder> \
+FAIFOCODE_REAL_CLAUDE_OLDER_PAIR=<older pair folder> \
+  node --test tests/daemon/claude-real-pair/real-pair.test.mjs
+```
+
+A pair folder holds `node_modules/@anthropic-ai/claude-agent-sdk` and the platform package of this
+machine: a downloaded `claude/<version>-<platform>` folder, or
+`npm install --prefix <folder> --ignore-scripts --legacy-peer-deps` of both packages at one
+version. The older pair is optional; without it the cases that need it are skipped.
 
 ## Atlas live isolated lane
 

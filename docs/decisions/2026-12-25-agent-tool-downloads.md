@@ -1,6 +1,8 @@
 # FaifoEngine downloads agent tools after installation
 
-Status: proposed. Not implemented.
+Status: proposed. Work item 1 is implemented for Claude and switched on in no public build
+(`enabled_on` is empty); the interface, removing Claude from the packages and the other agents
+are not implemented.
 
 Amends [0003](0003-desktop-bundle-and-daemon-upgrade.md),
 [0015](0015-provider-cli-versioning.md), [Windows Store](2026-12-08-windows-store-msix.md) and
@@ -83,6 +85,9 @@ update.
   every file in the unpacked package, in path order. A changed, missing or added file changes
   it, and a package with a link is rejected. The SDK's JavaScript is not code-signed, so this
   is its check after installation.
+  Each file is one line of the hashed text, `<path>\0<size>\0<SHA-256 in hex>\n`, with `/` in
+  paths and the lines sorted by the bytes of the path.
+- `vendor` and `terms_url`, on each agent, are what the consent names.
 - `signers` lists the macOS Team IDs or Windows publishers the vendor signs its native code
   with (install step 7).
 - A test requires each version to be `tested` in the compatibility manifest, and the current
@@ -298,8 +303,8 @@ digest when either differs. A mismatch takes the copy out of use and installs it
 
 The executables are 150 to 340 MB. Hashing runs off the main thread (about 0.25 s for 340 MB
 on Apple Silicon with the file cached; a cold read and antivirus scanning were not measured).
-Within one engine run the result is reused while the path, size, modification time and inode
-(file ID on Windows) are unchanged.
+Within one engine run the result is reused while the path, size, modification time and
+metadata change time are unchanged.
 
 Cursor's executable is a shell script that starts a bundled Node on JavaScript files. Its entry
 also pins that Node and the entry script, in `pinned_files` (path and SHA-256); the remaining
@@ -461,14 +466,14 @@ still works with. When the current pair is not installed yet but one of those is
 it while the new one downloads, and the interface says a newer version is downloading. Offline,
 they keep running on it. The same entries make "Use previous version" possible.
 
-An older pair is listed only after the sidecar's contract test passes with its real packages.
-That test does not exist: the sidecar tests today put a stand-in in place of the SDK. It has
-to load a real pair from an outside folder and cover the permission callback, review
-restrictions, background tasks, compaction, resume and fork, including a conversation created
-with the current pair and continued with the older one (the older one may not read it),
-against a local stand-in for the API so that it needs no account and uses no quota; whether
-Claude Code works against one has not been tried. The current pair has to pass it too. Until
-a pair has, it is not listed.
+An older pair is listed only after the sidecar's contract test passes with its real packages
+(`tests/daemon/claude-real-pair`, see `docs/testing.md`). The test loads a real pair from an outside
+folder and covers the permission callback, review restrictions, background commands, compaction,
+resume and fork, including a conversation created with the current pair and continued with the
+older one (the older one may not read it), against a local stand-in for the API, so it needs no
+account and uses no quota. The current pair has to pass it too. Until a pair has, it is not
+listed. It passes on macOS arm64 with 0.3.354 as the current pair and 0.3.322 as the older one,
+under Node 26.13.1; it has not been run on Linux or Windows.
 
 With no listed pair installed, as on the first download or after skipping several releases,
 Claude turns wait as above and then fail with the reason, and an update taken offline leaves

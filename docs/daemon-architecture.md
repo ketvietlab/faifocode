@@ -914,6 +914,28 @@ paths are listed and writes are allowed.
   one. A program that already had a file open and writes between that comparison
   and the removal is not detected.
 
+### Agent tools ([2026-12-25](decisions/2026-12-25-agent-tool-downloads.md))
+
+Under the hello feature `agent_tools/1`, on a connection authenticated with the daemon token
+(an agent's conversation token is refused):
+
+| Command | Payload | Answer |
+|---|---|---|
+| `tools.status` | `subscribe?` | `tools`, `bytes_used`; with `subscribe` the connection also gets `tools.changed` `{tool}` notices |
+| `tools.install` | `agent` | `tool`. The first one is the consent for this machine; also the retry |
+| `tools.rollback` | `agent` | `tool` |
+| `tools.remove` | `agent`, `previous_only?` | `tool` |
+
+A `tool` holds `agent`, `state`, `enabled`, `consented`, `version`, `listed_version`,
+`previous_version`, `updating`, `received_bytes`, `total_bytes`, `percent`, `host`, `vendor`,
+`terms_url` and, after a failure, `error_code` and `error_message`. `state` is `not_enabled`,
+`not_installed`, `downloading`, `installing`, `waiting_for_network`, `waiting_for_update`,
+`failed` or `ready`. Error codes are `not_enabled`, `not_installed`, `node_required`,
+`held_for_update`, `network`, `file_gone`, `mismatch`, `disk_space`, `archive`, `version`,
+`blocked`, `noexec`, `disappeared`, `unsupported`, `io` and, for a command naming an agent
+that is not in the list, `unknown_tool`. A client that sees no `agent_tools/1` sends none of
+these commands. `faifoctl tools status|install|rollback|remove` is the same interface.
+
 ### Owner file watch (ADR 0144)
 
 `fs.watch` `{path, directories, files, git, reread}` reports changes made on the machine
