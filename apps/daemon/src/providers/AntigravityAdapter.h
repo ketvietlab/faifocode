@@ -23,6 +23,7 @@ class AntigravityAdapter final : public AcpAdapter {
 
     QString name() const override { return QStringLiteral("antigravity"); }
     QString executable() const override { return executable_.path(); }
+    void rediscoverExecutable() override { executable_.rediscoverNow(); }
     QString missingMessage() const override { return missingExecutableMessage(); }
     bool isAvailable() const override;
     bool supports(const QString& capability) const override;

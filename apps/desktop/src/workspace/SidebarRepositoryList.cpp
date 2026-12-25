@@ -160,6 +160,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // groups whose shown structure changed are built again.
     presentGroups(repositories);
     presentSelection();
+    continueReveal();
 }
 
 void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& repositories) {
@@ -330,6 +331,15 @@ void SidebarRepositoryList::setRepositoryRemovalPending(const QString& path, con
         pendingRemovals_.insert(path);
     else
         pendingRemovals_.remove(path);
+}
+
+QSet<QString> SidebarRepositoryList::listedTeams(const QString& path) const {
+    QSet<QString> ids;
+    for (const auto& repository : repositories_)
+        if (repository.path == path)
+            for (const auto& team : repository.teams)
+                ids.insert(team.id);
+    return ids;
 }
 
 QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget* parent) {

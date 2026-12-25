@@ -361,6 +361,10 @@ tree); there is no option to leave it out, and the bundle check fails without it
 bundle and replaces the installed copies, so neither keeps files from the tree
 the bundle was last built with (#124), as for the browser runtime (#94).
 
+A proposed, not yet implemented, change has FaifoEngine download tested agent tools
+after installation and leave the Claude Agent SDK and Claude Code out of the package per
+operating system: [agent tool downloads](decisions/2026-12-25-agent-tool-downloads.md).
+
 The daemon builds agent messaging instructions and team role guidance from
 fixed text. It puts conversation identity, team settings and the assignment
 briefing in the first provider turn. Codex and Claude receive the shared guidance in

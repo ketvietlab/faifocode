@@ -268,10 +268,11 @@ The logos are exported by `assets/icons/generate-app-icons.sh pro` (macOS): each
 `Square44x44Logo` at the target sizes 16, 24, 32, 48 and 256, plated and unplated. The manifest
 names the logos without qualifiers; Windows picks the file through `resources.pri`.
 
-Settings → Updates on Windows says who installs new versions. A FaifoCode whose files belong to
-the package it runs in says the Microsoft Store does and offers to open the Store's updates page
-(`ms-windows-store://downloadsandupdates`); any other says to replace it by hand. Neither contacts
-a server. A package installed by the test methods below also counts as installed from the Store.
+A FaifoCode whose files belong to the package it runs in updates through the Microsoft Store
+(ADR 2026-12-08): `modules/store` asks `Windows.Services.Store`, and Settings → Updates and the
+sidebar report it. Any other FaifoCode on Windows says to replace it by hand and asks nobody. A
+package installed by the test methods below also counts as installed from the Store, but the
+Store knows no update for it.
 
 The package is unsigned; the Store signs it on submission. To install it locally first, sign a
 copy with a test certificate whose subject equals the manifest `Publisher` and trust that

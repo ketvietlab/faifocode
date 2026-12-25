@@ -30,14 +30,14 @@ int main(int argc, char** argv) {
     parser.addPositionalArgument(
         "command",
         "status | login | logout | doctor | workspace | pairing | device | runner | sessions | "
-        "call | probe (see `faifoctl probe --help`)");
+        "daemon | call | probe (see `faifoctl probe --help`)");
     parser.addPositionalArgument("arguments",
                                  "workspace add/list/remove; pairing create [--qr]; "
                                  "pairing status/revoke TICKET; "
                                  "pairing approve TICKET CLAIM_DIGEST; "
                                  "device revoke; runner pair create|status|approve|reject, "
                                  "runner list|disable|enable|remove|unpair; "
-                                 "call OPERATION [JSON|-]",
+                                 "daemon start; call OPERATION [JSON|-]",
                                  "[arguments...]");
     parser.process(app);
     auto args = parser.positionalArguments();
@@ -47,8 +47,12 @@ int main(int argc, char** argv) {
         qputenv("FAIFOCODE_DAEMON_SOCKET", parser.value("socket").toUtf8());
     if (parser.isSet("token-file"))
         qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", parser.value("token-file").toUtf8());
-    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     const QString command = args.takeFirst();
+    // `daemon start` is the one command that starts FaifoEngine; after a Store update the helper
+    // that reopens FaifoCode runs it (ADR 2026-12-08).
+    const bool startEngine = command == "daemon" && args == QStringList{"start"};
+    if (!startEngine)
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     const bool showQr = parser.isSet("qr");
     if (showQr && (command != "pairing" || args != QStringList{"create"})) {
         QTextStream(stderr) << "--qr is only valid with pairing create.\n";
@@ -56,7 +60,10 @@ int main(int argc, char** argv) {
     }
     QString operation;
     QJsonObject payload;
-    if (command == "status")
+    if (startEngine) {
+        args.clear();
+        operation = "remote.status";
+    } else if (command == "status")
         operation = "remote.status";
     else if (command == "login")
         operation = "remote.sign_in.device";

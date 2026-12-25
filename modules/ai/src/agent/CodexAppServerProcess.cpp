@@ -11,14 +11,11 @@
 #include "DaemonClient.h"
 
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QStandardPaths>
 #include <QTimer>
 
 #include <utility>
@@ -147,7 +144,7 @@ void CodexAppServer::ensureStarted() {
         const QString reason =
             QStringLiteral("Unable to start Codex app-server: %1 is an npm shim and the Codex "
                            "package it belongs to was not found next to it. Reinstall Codex with "
-                           "npm install -g @openai/codex.")
+                           "npm.cmd install -g @openai/codex.")
                 .arg(executable_);
         failPending(reason);
         emit serverStopped(reason);
@@ -337,31 +334,6 @@ void CodexAppServer::failPending(const QString& reason) {
     }
 }
 
-QString CodexAppServer::findCodexExecutable() {
-    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("codex"));
-    if (!fromPath.isEmpty()) {
-        return fromPath;
-    }
-#if defined(Q_OS_WIN)
-    // npm's global bin directory is on PATH only after a new login; `codex.cmd` is its shim.
-    QStringList candidates{QDir::home().filePath(QStringLiteral(".local/bin/codex.exe"))};
-    if (const QString appData = qEnvironmentVariable("APPDATA");
-        !appData.isEmpty() && QDir::isAbsolutePath(appData))
-        candidates.prepend(QDir(appData).filePath(QStringLiteral("npm/codex.cmd")));
-#else
-    const QStringList candidates{
-        QDir::home().filePath(QStringLiteral(".local/bin/codex")),
-        QStringLiteral("/opt/homebrew/bin/codex"),
-        QStringLiteral("/usr/local/bin/codex"),
-    };
-#endif
-    for (const QString& candidate : candidates) {
-        const QFileInfo info(candidate);
-        if (info.isFile() && info.isExecutable()) {
-            return info.absoluteFilePath();
-        }
-    }
-    return {};
-}
+QString CodexAppServer::findCodexExecutable() { return tool_locations::findCodexExecutable(); }
 
 } // namespace faifocode

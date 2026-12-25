@@ -57,7 +57,13 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
                     if (failure && !failure->isEmpty())
                         return false;
                     auto envelope = QJsonDocument::fromJson(cached).object();
-                    if (!CloudCrypto::validWrappedSessionKey(envelope)) {
+                    // The account names the session, generation and recipient, not the sender,
+                    // and enrolling again keeps the entry: a wrap naming another sender is made
+                    // again in its place.
+                    if (!CloudCrypto::validWrappedSessionKey(envelope) ||
+                        envelope.value(QStringLiteral("senderDeviceId")).toString() != machineId_ ||
+                        envelope.value(QStringLiteral("senderKeyVersion")).toInt() !=
+                            machineKeyVersion_) {
                         envelope = crypto.wrapSessionKey(session.id, session.generation, 1, device,
                                                          machineId_, machineKeyVersion_, failure);
                         if (envelope.isEmpty() ||

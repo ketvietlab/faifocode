@@ -17,6 +17,7 @@ class QComboBox;
 class QLabel;
 class QMenu;
 class QResizeEvent;
+class QScrollArea;
 class QToolButton;
 namespace faifo {
 class Avatar;
@@ -50,6 +51,9 @@ class ActivityBar final : public QWidget {
 
     void setMode(Mode mode);
     void focusRepositoryFilter();
+    // Shows where a conversation, by its daemon session id, or a team where `sessionId` is empty,
+    // is listed: what is folded or filtered away above it opens, and the sidebar scrolls to it.
+    void reveal(const QString& teamId, const QString& sessionId);
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
@@ -77,8 +81,12 @@ class ActivityBar final : public QWidget {
     void setAddsOnMachine(bool adds);
     // Shows the "Update ready" reminder above the identity button; empty hides it.
     void setStorageStatus(const QVariantMap& result);
-    // `downloaded` reads "Restart to install"; otherwise the update still needs a review.
-    void setPendingUpdate(const QString& version, bool downloaded = false);
+    // Where an install the application runs itself stands; Offered for everything before it.
+    enum class UpdateState { Offered, Installing, Waiting, Failed, Cancelled };
+    // `downloaded` reads "Restart to install"; otherwise the update still needs a review. The
+    // other states say what happened instead, with `reason` as the tooltip.
+    void setPendingUpdate(const QString& version, bool downloaded = false,
+                          UpdateState state = UpdateState::Offered, const QString& reason = {});
     // The signed-in account from remote.status (ADR 0109); empty shows the product name.
     void setAccount(const QString& name);
     // The keys the user menu shows next to Settings.
@@ -113,6 +121,7 @@ class ActivityBar final : public QWidget {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    void scrollToRevealed();
     void refreshMachineNotice();
     void syncShownWidth();
     // Shows the persisted width at the zoom and window width, never so narrow that the switch
@@ -124,6 +133,7 @@ class ActivityBar final : public QWidget {
     void refreshIcons();
 
     SidebarFilterField* repositoryFilter_{nullptr};
+    QScrollArea* contextScroll_{nullptr};
     faifo::NavItem* attentionItem_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};

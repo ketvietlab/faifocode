@@ -3,6 +3,7 @@
 #include "attention/AttentionCounts.h"
 #include "workspace/SidebarRepositoryPins.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QPoint>
 #include <QPointer>
@@ -108,9 +109,11 @@ class SidebarRepositoryList final : public QWidget {
     [[nodiscard]] QString filterText() const { return filterText_; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
     // Keep the repository's add menu while a Teams-capable daemon reconnects.
-    void setTeamsAvailable(bool available, bool reconnecting = false) {
+    // `refusal` keeps the menu too and says why it starts no team (ADR 0144).
+    void setTeamsAvailable(bool available, bool reconnecting = false, const QString& refusal = {}) {
         teamsAvailable_ = available;
-        teamsReconnecting_ = reconnecting;
+        teamsReconnecting_ = reconnecting || !refusal.isEmpty();
+        teamsRefusal_ = refusal;
     }
     // A conversation of `repositoryPath` dragged onto the folder of `teamId` joins as a developer:
     // same repository, a team that is not full, and not on a team already.
@@ -131,6 +134,8 @@ class SidebarRepositoryList final : public QWidget {
     void setRepositoryRemovalAvailable(bool available) { repositoryRemovalAvailable_ = available; }
     // While a repository is being removed its menu says so instead of offering it again.
     void setRepositoryRemovalPending(const QString& path, bool pending);
+    // The ids of the teams drawn under a repository, which is what the user can see there.
+    [[nodiscard]] QSet<QString> listedTeams(const QString& path) const;
     // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 
@@ -141,10 +146,20 @@ class SidebarRepositoryList final : public QWidget {
     // Several conversations and teams selected together, for actions on all of them: ⌘-click
     // (Ctrl elsewhere) adds or removes one, Shift-click selects every row from the last one
     // clicked, a plain click or Escape clears. Keys are "c:<conversation id>" and "t:<team id>".
+    // Unfolds what hides a conversation, by its daemon session id, or a team where `sessionId`
+    // is empty, and asks for it to be scrolled to with revealReady(). One that is not listed yet
+    // is waited for until revealWaitMs passed. A filter is the owner's to clear.
+    void reveal(const QString& teamId, const QString& sessionId);
+    // The row or team branch that is being revealed; null while it is not built.
+    [[nodiscard]] QWidget* revealedWidget() const;
+    static constexpr int revealWaitMs = 10000;
+
     [[nodiscard]] QStringList selectedKeys() const;
     void clearSelection();
 
   signals:
+    // reveal() found its target and unfolded what holds it.
+    void revealReady();
     // A conversation changed visual status without rebuilding its row; the owner redraws its
     // Symbol icon pixmap using the current palette.
     void iconPresentationChanged();
@@ -199,6 +214,11 @@ class SidebarRepositoryList final : public QWidget {
     // machine's `teams/1` is a different team.
     static QString teamFoldKey(const QString& repositoryPath, const QString& teamId);
     void loadCollapsedTeams();
+    void setTeamFolded(const QString& repositoryPath, const QString& teamId, bool folded);
+    // Unfolds the way to the target of reveal(); false while it is not listed.
+    bool unfoldRevealed();
+    // After the list changed: whether what reveal() waits for is there now.
+    void continueReveal();
     // Forgets the folds of teams that left a repository that lists teams; a repository with no
     // team listed (not loaded yet, or its last team removed) keeps its folds.
     void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
@@ -270,11 +290,17 @@ class SidebarRepositoryList final : public QWidget {
     QPoint pressPosition_;
     bool teamsAvailable_{false};
     bool teamsReconnecting_{false};
+    QString teamsRefusal_;
     QSet<QString> showAllPaths_;
     // Conversations selected while the window was open; their rows stay in the preview.
     QSet<QString> revealedIds_;
     // Completion is new until the user opens that conversation during this application session.
     QSet<QString> seenConversationIds_;
+    QString revealTeam_;
+    QString revealSession_;
+    // Running while the target of reveal() is not listed yet.
+    QDeadlineTimer revealDeadline_;
+    bool revealWaiting_{false};
     bool built_{false};
 };
 

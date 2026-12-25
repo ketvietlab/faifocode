@@ -48,17 +48,21 @@ std::optional<TeamError> TeamCoordinator::changeTurnBudget(Team& team, const QJs
         return invalid;
     if (budget == team.turnBudget)
         return std::nullopt;
+    const bool unlimited = budget == unlimitedTurnBudget;
     updates.append(
         {.kind = QStringLiteral("turn_budget"),
-         .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Automatic turns: %1, %2 used."))
-                     .arg(budget)
-                     .arg(team.automaticTurns),
+         .text = unlimited ? say(team.language,
+                                 QT_TRANSLATE_NOOP("Team", "Automatic turns: no limit, %1 used."))
+                                 .arg(team.automaticTurns)
+                           : say(team.language,
+                                 QT_TRANSLATE_NOOP("Team", "Automatic turns: %1, %2 used."))
+                                 .arg(budget)
+                                 .arg(team.automaticTurns),
          .data = {{QStringLiteral("from"), team.turnBudget}, {QStringLiteral("to"), budget}}});
     team.turnBudget = budget;
     // The question "used its N automatic turns" no longer holds when turns are left: the team
     // runs again and its held messages go out (update() releases them).
-    if (team.paused && team.pausedReason == QStringLiteral("budget") &&
-        team.automaticTurns < budget) {
+    if (team.paused && team.pausedReason == QStringLiteral("budget") && !team.turnBudgetUsed()) {
         team.paused = false;
         team.pausedReason.clear();
         for (Decision& decision : team.decisions)
@@ -66,17 +70,25 @@ std::optional<TeamError> TeamCoordinator::changeTurnBudget(Team& team, const QJs
                 decision.state == QStringLiteral("open")) {
                 decision.state = QStringLiteral("withdrawn");
                 decision.reason =
-                    say(team.language,
-                        QT_TRANSLATE_NOOP("Team", "The budget is now %1 automatic turns."))
-                        .arg(budget);
+                    unlimited
+                        ? say(team.language,
+                              QT_TRANSLATE_NOOP("Team", "Automatic turns now have no limit."))
+                        : say(team.language,
+                              QT_TRANSLATE_NOOP("Team", "The budget is now %1 automatic turns."))
+                              .arg(budget);
                 decision.answeredAt = nowIso();
             }
         updates.append(
             {.kind = QStringLiteral("resumed"),
-             .text = say(team.language,
-                         QT_TRANSLATE_NOOP("Team", "Automatic turns resumed: %1 of %2 used."))
-                         .arg(team.automaticTurns)
-                         .arg(budget)});
+             .text =
+                 unlimited
+                     ? say(team.language,
+                           QT_TRANSLATE_NOOP("Team", "Automatic turns resumed: %1 used, no limit."))
+                           .arg(team.automaticTurns)
+                     : say(team.language,
+                           QT_TRANSLATE_NOOP("Team", "Automatic turns resumed: %1 of %2 used."))
+                           .arg(team.automaticTurns)
+                           .arg(budget)});
     }
     return std::nullopt;
 }

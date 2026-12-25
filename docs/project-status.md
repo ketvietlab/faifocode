@@ -217,7 +217,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   open point 2, `teams.settings/1`): a global value the daemon keeps, 40 until changed in
   Settings → Teams, which a team created without its own takes (an older phone included);
   New team and the team's Automatic turns dialog set a team's own, a whole number from 5
-  to 200, and a larger budget withdraws the budget decision and resumes the team, its used
+  to 200 or no limit, and a larger budget withdraws the budget decision and resumes the team, its used
   turns still counted. The team page shows the turns used of it. The budget counts the turns
   that start: a batch of messages for one member is one turn, and an idle developer with several
   messages in the outbox receives them as a single turn.
@@ -309,7 +309,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   in the next batch, and is limited to 3 per member per hour (ADR 0114 §11).
   Decisions (#462): the leader raises a question with two to four choices
   (`team_decision_raise`, `team_decision_withdraw`); only the user answers through
-  `team.decisions.answer_batch` or the legacy `team.decision.answer`. A submit
+  `team.decisions.answer_batch` or the legacy `team.decision.answer`. The desktop shows
+  the answers as given before the engine replies. A submit
   reaches the leader once and unblocks the affected tasks. The leader's first plan waits as "Start these N tasks?", and the
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
@@ -465,12 +466,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   transcript open from the machine (#637). The Explorer, open files and Git follow
   changes made on the machine without Refresh (`fs.watch/1`). Discard Changes
   (`git.discard/1`), choosing and creating worktrees (`git.worktrees/1`) and
-  removing a repository from the machine's list work there too. Search, Replace
-  All and Quick Open run on the machine through its daemon (`search/1`). Atlas lists
-  the machine's bundles and shows an open one from a private copy that follows it
-  (`fs.bundles/1`); nothing is installed on the machine, and renderers do not run.
-  Terminals run there too (`pty/1`): a shell keeps running when the connection is lost
-  or the window closes, and the next window offers it. Closing its tab ends it. Shell
+  removing a repository from the machine's list work there too. Teams are the
+  machine's daemon's too (list, page, creation, decisions, planning), read-only
+  while it is away. Search, Replace All and Quick Open run on the machine through
+  its daemon (`search/1`). Atlas lists the machine's bundles and shows an open one
+  from a private copy that follows it (`fs.bundles/1`); nothing is installed on the
+  machine, and renderers do not run. Terminals run there too (`pty/1`): a shell keeps
+  running when the connection is lost or the window closes, and the next window
+  offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
 
@@ -1206,6 +1209,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
   script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
   without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
+- Windows updates ([Store ADR](decisions/2026-12-08-windows-store-msix.md), 2026-12-24):
+  Windows ships through the Microsoft Store only. The Store package checks, downloads and
+  installs from inside FaifoCode, waits while agents, jobs, terminals or a paired device's
+  session run, and updates an idle engine with no window. An engine whose install the Store
+  never answers leaves without taking work again and is started again. Not tried against the
+  real Store, which needs a published package. Before Windows 11 24H2 an update the Store
+  starts by itself still closes a running FaifoCode, and an install that goes on after
+  FaifoCode stopped waiting may close the engine started meanwhile.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCode.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCode.exe` stays up, auto-starts
@@ -1287,6 +1298,12 @@ future directory without first defining and testing its contract.
 - The daemon owns active Codex processes. Desktop terminal processes stay in the public CM
   runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
   a paired phone is designed there and not implemented.
+- Windows screen readers can lose the menu bar while a Quick view is embedded with
+  `QWidget::createWindowContainer` (Agent Workspace and its header bar). Qt's
+  `QAccessibleQuickWindow::parent()` answers the application, so the UI Automation
+  provider's next-sibling step leaves the embedded view for the main window again and
+  the tree repeats. The broken parent is reproducible offscreen on any platform; Narrator
+  itself has not been tried, and no workaround is implemented.
 
 ## Supported verification
 

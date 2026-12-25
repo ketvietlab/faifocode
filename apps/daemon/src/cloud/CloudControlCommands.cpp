@@ -62,7 +62,9 @@ bool isSealedToMac(const QJsonObject& command) {
 } // namespace
 
 void CloudControlClient::pollCommands() {
-    if (machineId_.isEmpty() || commandPollInFlight_ || !commandPollRetryAt_.hasExpired())
+    // While an update installs, commands stay on the relay for the engine that replaces this one.
+    if (machineId_.isEmpty() || commandPollInFlight_ || !commandPollRetryAt_.hasExpired() ||
+        host_->heldForUpdate())
         return;
     commandPollInFlight_ = true;
     ensureDaemonCredential([this](const bool ready, const QString& error) {
@@ -272,6 +274,11 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                 qInfo("command %s refused on peer %s: not authorized",
                       qUtf8Printable(command.value(QStringLiteral("id")).toString()),
                       qUtf8Printable(peerId));
+                return;
+            }
+            // The poll or the key read began before an update took hold of the engine.
+            if (host_->heldForUpdate()) {
+                holdCommand(command, [this, command] { executeCommand(command); });
                 return;
             }
             QJsonObject localResult;
@@ -847,6 +854,13 @@ bool CloudControlClient::revisionPublished(const QString& sessionId,
 void CloudControlClient::acknowledgeCommand(const QJsonObject& command,
                                             const QJsonObject& localResult,
                                             const QByteArray& recipientAgreementKey) {
+    // A path that went past the gate (Git, a key read) met the hold before doing anything: the
+    // command waits like one that arrived during it, and is never answered as rejected.
+    if (host_->heldForUpdate() &&
+        localResult.value(QStringLiteral("error_code")) == QStringLiteral("daemon_restarting")) {
+        holdCommand(command, [this, command] { executeCommand(command); });
+        return;
+    }
     const bool accepted = localResult.value(QStringLiteral("ok")).toBool();
     const QString status = accepted ? QStringLiteral("completed") : QStringLiteral("rejected");
     const QString resultCode = accepted ? QStringLiteral("ok")

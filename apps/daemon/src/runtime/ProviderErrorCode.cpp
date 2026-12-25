@@ -40,6 +40,10 @@ QString providerErrorCode(const QString& provider, const QJsonValue& providerInf
 
     if (opens(message, "[\\w .-]+ (?:sidecar|cli) was not found"))
         return QStringLiteral("provider_unavailable");
+    // CursorAdapter's words when `agent`, or the user's own path, is Grok Build.
+    if (provider == QStringLiteral("cursor") &&
+        opens(message, "(?:`agent` on this machine|.+) is grok build, not the cursor cli"))
+        return QStringLiteral("provider_unavailable");
     if (opens(message, "selected model is at capacity|overloaded\\b|\\{.*overloaded_error"))
         return QStringLiteral("model_capacity");
     // Before the plan check: a used-up Cursor team fails every model until it resets.

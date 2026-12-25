@@ -60,6 +60,10 @@ bool SessionCredentials::isUploadCursor(const QString& account) {
     return account.startsWith(cursorPrefix);
 }
 
+bool SessionCredentials::isKeyOf(const QString& account, const QString& sessionId) {
+    return account.startsWith(keyPrefix + digest(sessionId) + u'-');
+}
+
 bool SessionCredentials::clearUploadCursors(QString* error) const {
     return store_->removeIf(isUploadCursor, error);
 }

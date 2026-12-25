@@ -20,6 +20,8 @@ class SessionCredentials final {
     explicit SessionCredentials(CredentialStore* store);
 
     [[nodiscard]] static bool isUploadCursor(const QString& account);
+    // A content key of `sessionId`, of any generation, in the workspace in use.
+    [[nodiscard]] static bool isKeyOf(const QString& account, const QString& sessionId);
     // Removes every upload cursor, with one rewrite of the file.
     bool clearUploadCursors(QString* error = nullptr) const;
     // Removes the keys, wraps and cursors of conversations that are not in liveSessionIds.

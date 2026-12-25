@@ -57,7 +57,7 @@ and a digest instead of status messages — and leaves messaging as it is.
   own, the checkout stays where it is and the leader's turn still runs there. The
   journal records `conversation.checkout_blocked` with `turn_runs` and the colliding
   files, and the turn input tells the leader why and to keep notes in the team plan.
-  Git preparation runs on the daemon's team Git worker. The primary
+  Git preparation runs off the daemon's event loop. The primary
   checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
   idle, or before its next turn if one is active. Local changes, unpublished commits
@@ -65,7 +65,30 @@ and a digest instead of status messages — and leaves messaging as it is.
   linked checkout the leader would leave. A local branch can keep its commits in a
   repository without remote refs. The conversation journal shows the refusal with
   folder names. Absolute paths are available only in local checkout error replies.
-  A user turn from Desktop or remote control waits for the checkout result.
+  A user turn from Desktop or remote control waits for its checkout, not for the
+  remote. When the checkout is already the one the team asks for, the daemon only
+  fast-forwards it to the integration ref fetched last, on a pool that other teams'
+  Git work does not use, and starts the turn. A fetch then runs behind the turn, after
+  one that is already running. It moves refs only: a checkout where a turn or a managed job
+  works keeps its files, and gets the new integration before a later turn. The move and the
+  start of a turn or job in that checkout exclude each other: work that starts first, even while
+  the remote answers, keeps the move out, and work that comes while Git writes the files is
+  accepted and starts once they are written. A job never holds the
+  leader's turn back: that turn runs beside it on the same commits and is told so. The turn input
+  names the age of the last fetch, however recent: one from before the user's message may
+  miss the merge that message is about. After a
+  failed fetch, or when another Git command holds the repository for more than 100 ms, the
+  turn runs on the checkout as it is, with the same journal event and turn input as a
+  checkout that could not be updated. A missing or different checkout, and an integration
+  branch the leader's branch does not follow yet, still wait for the fetch and the whole
+  preparation on the team Git worker, and a failure there still refuses the turn. Turns
+  started by the team wait for a recent fetch as before, without holding a user turn back.
+  The daemon's own Git commands that write refs, branches, configuration, worktrees or a
+  checkout, the removal of finished worktrees among them, take one lock per repository, so the
+  pools never write one repository at the same time.
+  *Rejected*: a shorter fetch limit, since every turn would still pay for the remote, and
+  moving a running leader's checkout when the fetch ends, since its files would change
+  under it.
   The broker keeps its messages queued while the checkout is blocked, retrying
   after 2 seconds and doubling the delay up to 60 seconds without charging the
   team's turn budget. A checkout-ready event wakes delivery immediately.
@@ -74,15 +97,16 @@ and a digest instead of status messages — and leaves messaging as it is.
   tooltip. Other conversations can still choose their worktrees. The daemon marks
   linked checkouts it creates and can remove one after selecting a different checkout
   if no conversation uses it and Git permits removal without force.
-  On creation, before leader turns (including merge wakes), before an assignment or
-  handover makes a task's worktree, and every minute for idle leaders, the daemon fetches the named
-  integration branch from `origin` on the Git worker. It creates a missing local
+  On creation, before leader turns the team starts (including merge wakes), behind a user's
+  turn, before an assignment or handover makes a task's worktree, and every minute, the daemon
+  fetches the named integration branch from `origin`. It creates a missing local
   branch from that ref or fast-forwards a clean checkout of it; that local sync is best
   effort and never holds up the leader or an assignment. In the leader's own checkout,
   uncommitted changes, unfinished Git operations, unpublished or diverging commits, and
   an active checkout that needs to move pause synchronization and surface a reason.
   Task worktrees start from `origin/<integration>`; only a failed fetch stops an
-  assignment. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
+  assignment. That refusal goes to whoever assigned and marks nothing on the leader's
+  checkout. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
   integration branch when it has them. Existing task branches keep their commits, and a
   task that already has its branch is assigned or handed over without asking git.
   Review patches and Changed files use the merge base between the reviewed commit
@@ -308,6 +332,13 @@ The card shows the question and highlights the task it blocks. Other opens a fie
 Enter adds a line. Skip for now clears that draft and leaves the question open and its
 task blocked. Submit all sends
 `team.decisions.answer_batch {team_id, answers: [{decision_id, answer}]}` once.
+The desktop shows the answers as given at once: their cards, the sidebar's count and
+Attention drop them before the daemon replied, and other open decisions can be answered
+meanwhile. The directory keeps the daemon's own state apart and lays the answers on their
+way over it, so an older event does not bring a card back. A decision that is refused, or
+an answer that does not reach the daemon, brings its card back with the answer still
+chosen and the reason under it; the draft is dropped only once accepted. After 10 seconds
+without a reply the page says that it still waits.
 The user is the only caller. Each valid open answer is applied in the same journal
 transaction as its Updates entry. The response includes accepted decision IDs and
 rejected entries with their IDs and error reasons. An empty or all-rejected submit
@@ -996,6 +1027,13 @@ conversation never reaches that point.
      sending. 5 keeps a team able to do a round of work; 200 keeps a forgotten team from
      running for days unattended. A value outside the range found in the journal counts as
      none (40).
+   - *No limit* (2026-12-25): `turn_budget: 0`, in the same three places, is a team that
+     never pauses for its turns. They are still counted and shown ("312 automatic turns
+     used, no limit"), and the user's own pause holds the team as before. It is a choice of
+     its own in New team, in the team's Automatic turns and in Settings → Teams, never the
+     default, and a typed 0 is still refused: nothing stops a forgotten team without a
+     limit. Taking the limit off a team its budget paused resumes it; setting a number
+     again counts the turns already used.
    Inside a team the budget is the only limit on automatic turns. A turn that teammates'
    messages start (`agents_send` from one member to another) counts once against the
    budget, as a turn the team starts does; the loop guard of ADR 0027 (hop 6, 30 turns a
@@ -1118,7 +1156,8 @@ Features `teams/1`, `teams.tasks/1`, `teams.settings/1`, `teams.storage/1` and
 `daemon.hello`. Requests, for
 trusted local clients only (`forbidden` otherwise; agents use the tools below):
 `team.settings.get`, `team.settings.update` (`{turn_budget}`; both answer
-`{settings: {turn_budget, turn_budget_minimum, turn_budget_maximum, turn_budget_default}}`),
+`{settings: {turn_budget, turn_budget_minimum, turn_budget_maximum, turn_budget_default}}`;
+a `turn_budget` of 0 is no limit),
 `team.list`, `team.get`, `team.create`, `team.update`, `team.delete`,
 `team.member.add`, `team.member.join`, `team.member.update`, `team.member.remove`,
 `team.provider.set` (below),

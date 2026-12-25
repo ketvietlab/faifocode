@@ -172,7 +172,7 @@ void ControlV2Client::projectNext(const std::shared_ptr<ProjectionState>& state)
     const auto lastCursor = session.value("lastEventCursor").toInteger(-1);
     if (id.isEmpty() || id.size() > 256 || generation < 1 || machine.isEmpty() ||
         session.value("workspaceId").toString().isEmpty() || lastCursor < 0 ||
-        !boundedText(session.value("title"), 1024) || !boundedText(session.value("state"), 64)) {
+        !boundedText(session.value("state"), 64)) {
         state->rejected.append(reject("conversation", session, "invalid_index_entry"));
         projectNext(state);
         return;
@@ -294,6 +294,9 @@ void ControlV2Client::finishProjection(const std::shared_ptr<ProjectionState>& s
         } else if (known) {
             if (verdict->reason.isEmpty()) {
                 auto verified = entry;
+                // What is shown is what the host signed; the index may carry no names at all.
+                verified.insert("repositoryLabel", verdict->repositoryLabel);
+                verified.insert("worktreeLabel", verdict->worktreeLabel);
                 verified.remove("sidebarVisible"); // never trust an index-supplied display flag
                 if (verdict->sidebarVisible)
                     verified.insert("sidebarVisible", *verdict->sidebarVisible);
@@ -315,10 +318,10 @@ void ControlV2Client::finishProjection(const std::shared_ptr<ProjectionState>& s
 }
 
 QString ControlV2Client::worktreeVerdictKey(const QJsonObject& entry) {
-    // Once per catalog scope: any change of ids, labels or revisions is a new verification.
+    // Once per catalog scope: any change of ids or revisions is a new verification. The index's
+    // names are not part of it: they may be absent, and the host's own are shown.
     QStringList parts;
-    for (const auto* key : {"workspaceId", "machineId", "repositoryId", "worktreeId",
-                            "repositoryLabel", "worktreeLabel"})
+    for (const auto* key : {"workspaceId", "machineId", "repositoryId", "worktreeId"})
         parts.append(entry.value(QLatin1String(key)).toString());
     for (const auto* key : {"catalogRevision", "lifecycleRevision"})
         parts.append(QString::number(entry.value(QLatin1String(key)).toInteger(0)));
@@ -370,26 +373,31 @@ void ControlV2Client::pumpWorktreeVerification() {
                         }
                     } else {
                         // The host's own catalog scope for the worktree, inside its signed
-                        // result. The host keeps no catalog revision, so only ids and labels
-                        // are compared (ADR 0119); the revisions are part of the cache key.
+                        // result. The host keeps no catalog revision, so only the ids are
+                        // compared (ADR 0119); the revisions are part of the cache key.
                         const auto echo = value.toObject()
                                               .value("result")
                                               .toObject()
                                               .value("worktree")
                                               .toObject();
                         bool same = !echo.isEmpty();
-                        for (const auto* field :
-                             {"repositoryId", "worktreeId", "repositoryLabel", "worktreeLabel"})
+                        for (const auto* field : {"repositoryId", "worktreeId"})
                             same &= echo.value(QLatin1String(field)).toString() ==
                                         entry.value(QLatin1String(field)).toString() &&
                                     boundedText(echo.value(QLatin1String(field)), 512);
+                        for (const auto* label : {"repositoryLabel", "worktreeLabel"})
+                            same &= boundedText(echo.value(QLatin1String(label)), 512);
                         if (echo.contains("sidebarVisible") &&
                             !echo.value("sidebarVisible").isBool())
                             same = false;
                         if (!same)
                             verdict.reason = QStringLiteral("verification_failed");
-                        else if (echo.value("sidebarVisible").isBool())
-                            verdict.sidebarVisible = echo.value("sidebarVisible").toBool();
+                        else {
+                            verdict.repositoryLabel = echo.value("repositoryLabel").toString();
+                            verdict.worktreeLabel = echo.value("worktreeLabel").toString();
+                            if (echo.value("sidebarVisible").isBool())
+                                verdict.sidebarVisible = echo.value("sidebarVisible").toBool();
+                        }
                     }
                     worktreeVerdicts_.insert(key, verdict);
                     emit worktreesVerified();

@@ -54,6 +54,9 @@ if(APPLE)
     target_link_libraries(faifocode_qa_settings_isolation_tests PRIVATE faifocode_qa_native_settings_probe)
 endif()
 
+faifocode_add_gui_test(faifocode_store_app_updater_tests StoreAppUpdaterTest.cpp)
+target_link_libraries(faifocode_store_app_updater_tests PRIVATE Qt6::Test faifocode_app_updater)
+
 faifocode_add_gui_test(faifocode_codex_browser_tools_tests CodexBrowserToolsTest.cpp)
 target_link_libraries(faifocode_codex_browser_tools_tests PRIVATE Qt6::Test faifocode_browser_tools)
 
@@ -205,6 +208,7 @@ add_dependencies(faifocode_agent_shell_tests faifocode_fixture_daemon)
 
 faifocode_add_gui_test(faifocode_scheme_chat_tests SchemeChatTest.cpp)
 target_link_libraries(faifocode_scheme_chat_tests PRIVATE Qt6::Test Qt6::Quick faifocode_ai FaifoCodeCM::ui)
+faifocode_cm_add_bundled_fonts(faifocode_scheme_chat_tests faifocode_scheme_chat_fonts)
 
 faifocode_add_gui_test(faifocode_agent_streaming_tests AgentWorkspaceStreamingTest.cpp)
 target_link_libraries(faifocode_agent_streaming_tests PRIVATE Qt6::Test faifocode_ai)

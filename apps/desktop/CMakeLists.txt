@@ -106,6 +106,7 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
     src/workspace/ActivityBarAppearance.cpp
+    src/workspace/ActivityBarReveal.cpp
     src/workspace/SidebarChrome.cpp
     src/workspace/SidebarChrome.h
     src/workspace/SidebarControls.cpp
@@ -121,6 +122,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListDetail.h
     src/workspace/SidebarRepositoryListLayout.cpp
     src/workspace/SidebarRepositoryListGroups.cpp
+    src/workspace/SidebarRepositoryListReveal.cpp
     src/workspace/SidebarRepositoryListRows.cpp
     src/workspace/SidebarRepositoryListSelection.cpp
     src/workspace/SidebarRepositoryListChildren.cpp
@@ -130,6 +132,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarPinMark.cpp
     src/workspace/SidebarPinMark.h
     src/teams/TeamDirectory.cpp
+    src/teams/TeamDirectoryDecisions.cpp
     src/teams/TeamDirectory.h
     src/schedules/ComposerSchedule.cpp
     src/schedules/ComposerSchedule.h
@@ -285,7 +288,12 @@ add_library(faifocode_app_updater STATIC
     src/update/AppUpdater.cpp
     src/update/AppUpdater.h
 )
-target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+target_link_libraries(faifocode_app_updater
+    PUBLIC Qt6::Core faifocode_store_updates PRIVATE Qt6::Gui)
+target_sources(faifocode_app_updater PRIVATE
+    src/update/StoreAppUpdater.cpp
+    src/update/StoreAppUpdater.h
+)
 if(WIN32)
     target_sources(faifocode_app_updater PRIVATE src/update/WindowsAppUpdater.cpp)
 endif()
@@ -417,6 +425,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/SettingsProvidersPage.h
     src/app/SettingsUpdatesPage.cpp
     src/app/SettingsUpdatesPage.h
+    src/update/StoreUpdateHost.cpp
+    src/update/StoreUpdateHost.h
     src/app/AgentConversationWidth.cpp
     src/app/AgentConversationWidth.h
     src/app/SettingsRows.cpp

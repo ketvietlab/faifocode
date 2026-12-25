@@ -1,5 +1,6 @@
 #include "ui/theme/SchemeDocumentSyntax.h"
 #include "FaifoSyntax.h"
+#include "ui/EmphasisWeight.h"
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextBlock>
@@ -112,7 +113,7 @@ class SchemeDocumentSyntax final : public QSyntaxHighlighter {
             // Fresh ranges remove former overrides; unstyled built-ins retain
             // their original code-block font (including its medium weight).
             if (style.bold.value_or(false))
-                format.setFontWeight(QFont::Bold);
+                format.setFontWeight(blockEmphasisWeight());
             if (style.italic.value_or(false))
                 format.setFontItalic(true);
             if (style.underline.value_or(false))
@@ -123,6 +124,14 @@ class SchemeDocumentSyntax final : public QSyntaxHighlighter {
     }
 
   private:
+    // Code blocks name their own family; the weight follows it (ui/EmphasisWeight.h).
+    [[nodiscard]] int blockEmphasisWeight() const {
+        const auto fragment = currentBlock().begin();
+        const QTextCharFormat format =
+            fragment.atEnd() ? currentBlock().charFormat() : fragment.fragment().charFormat();
+        return emphasisWeight(format.font().resolve(document()->defaultFont()));
+    }
+
     QMap<QString, SyntaxStyle> styles_;
     QColor foreground_;
     bool enabled_{false};

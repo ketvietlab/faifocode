@@ -114,6 +114,11 @@ void ManagedTaskBridge::retryWakeCheckout(const QString& sessionId) {
 }
 
 void ManagedTaskBridge::dispatchWakes() {
+    // Before a wake is accepted: an accepted one whose turn is refused ends as interrupted.
+    if (host_->heldForUpdate()) {
+        deliveryPending_ = true;
+        return;
+    }
     deliveryPending_ = false;
     // Completions and notices are accepted first; accepted wakes then start owner turns.
     enum Pass { Completions, Notices, Wakes };
@@ -186,7 +191,7 @@ void ManagedTaskBridge::dispatchWakes() {
                 teamMember = parent.value("root_owner_session_id").toString();
                 team = host_->teams_->teamOf(teamMember);
             }
-            if (team && (team->paused || team->automaticTurns >= team->turnBudget)) {
+            if (team && (team->paused || team->turnBudgetUsed())) {
                 const QString reason = team->paused && team->pausedReason != "budget"
                                            ? QStringLiteral("team_paused")
                                            : QStringLiteral("team_budget");

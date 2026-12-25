@@ -41,6 +41,14 @@ QJsonObject TeamCoordinator::cleanupJson(const qint64 teamId) const {
              it->last.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(it->last)}};
 }
 
+bool TeamCoordinator::removalsOpen() const {
+    // Between two folders of a run nothing is being deleted yet, but the next one will be.
+    return !worktreeRemovals_.isEmpty() || !placeCleanups_.isEmpty() ||
+           std::any_of(cleanups_.cbegin(), cleanups_.cend(), [](const Cleanup& cleanup) {
+               return !cleanup.removing.isEmpty() || !cleanup.waiting.isEmpty();
+           });
+}
+
 void TeamCoordinator::cleanupWorktrees(const qint64 teamId, const QStringList& taskIds,
                                        const QString& actor, CleanupAnswer done) {
     if (!team(teamId)) {

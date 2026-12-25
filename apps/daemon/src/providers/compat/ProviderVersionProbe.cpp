@@ -135,6 +135,8 @@ void ProviderVersionProbe::finish(const QString& output) {
         process_->deleteLater();
         process_ = nullptr;
     }
+    if (observer_ != nullptr && !output.isEmpty())
+        observer_(probing_, output.section(QLatin1Char('\n'), 0, 0));
     // A vanished executable is missing, not an unreadable version; the launch reports it.
     cachedRuntime_ = output.isEmpty() && !QFileInfo::exists(probing_)
                          ? missing(policy_)

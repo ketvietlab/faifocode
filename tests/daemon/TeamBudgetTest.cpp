@@ -24,10 +24,10 @@ QJsonObject plan() {
             {"reviewer", QJsonObject{{"provider", "claude"}}}};
 }
 
-// Out of range, not whole or not a number: each is refused in words.
+// Out of range, not whole or not a number: each is refused in words. 0 is no limit.
 const QList<QJsonValue>& badBudgets() {
     static const QList<QJsonValue> values{QJsonValue(4),    QJsonValue(201),
-                                          QJsonValue(0),    QJsonValue(-3),
+                                          QJsonValue(1),    QJsonValue(-3),
                                           QJsonValue(7.5),  QJsonValue(QStringLiteral("40")),
                                           QJsonValue(true), QJsonValue(QJsonValue::Null)};
     return values;
@@ -124,6 +124,48 @@ class TeamBudgetTest final : public QObject {
         QCOMPARE(team().decisions.last().question,
                  QStringLiteral("The team used its 5 automatic turns. Continue?"));
         QVERIFY(team().decisions.last().choices.contains("Continue (5 more turns)"));
+    }
+
+    // No limit: turns are counted and never pause the team, nor ask.
+    void aTeamWithoutALimitNeverPausesForItsTurns() {
+        start(unlimitedTurnBudget);
+        for (int turn = 0; turn < 3 * maximumTurnBudget; ++turn)
+            QCOMPARE(teams_->takeMemberTurn(turn % 2 ? "lead" : "dev1"), QString{});
+        QVERIFY(!team().paused);
+        QCOMPARE(team().automaticTurns, 3 * maximumTurnBudget);
+        QCOMPARE(openBudgetDecisions(), 0);
+        QVERIFY(teams_->assignTask(team_, task("Cart"), "dev1", "lead").ok());
+        QCOMPARE(host_.of("assignment").size(), 1);
+        // The user's own pause still holds it.
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        QCOMPARE(teams_->takeMemberTurn("dev1"), QStringLiteral("team_paused"));
+        QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        // Back to a number the turns already used exceed: the next turn asks.
+        QVERIFY(teams_->update(team_, {{"turn_budget", 5}}, "user").ok());
+        QCOMPARE(team().turnBudget, 5);
+        for (int turn = 0; turn < 6 && !team().paused; ++turn)
+            (void)teams_->takeMemberTurn("dev1");
+        QVERIFY(team().paused);
+        QCOMPARE(team().pausedReason, QStringLiteral("budget"));
+        QCOMPARE(openBudgetDecisions(), 1);
+    }
+
+    // Taking the limit off a team its budget paused resumes it and withdraws the question.
+    void takingTheLimitOffResumesTheTeam() {
+        useTheBudget();
+        const QString question = team().decisions.last().id;
+        const auto result = teams_->update(team_, {{"turn_budget", 0}}, "user");
+        QVERIFY2(result.ok(), qPrintable(result.error.value_or(TeamError{}).message));
+        QVERIFY(!team().paused);
+        QCOMPARE(team().turnBudget, unlimitedTurnBudget);
+        QCOMPARE(team().decision(question)->state, QStringLiteral("withdrawn"));
+        QCOMPARE(team().decision(question)->reason,
+                 QStringLiteral("Automatic turns now have no limit."));
+        QCOMPARE(host_.of("assignment").size(), 3);
+        // The setting is the journal's: a daemon that starts again reads the same.
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->load();
+        QCOMPARE(team().turnBudget, unlimitedTurnBudget);
     }
 
     // ADR 0114 §2: the budget counts the turns that start, not the messages queued. Messages the
@@ -413,6 +455,8 @@ class TeamBudgetTest final : public QObject {
         QCOMPARE(budgetOf(first), 40);
         QCOMPARE(budgetOf(second), 60);
         QCOMPARE(budgetOf(third), 12);
+        QVERIFY(command("team.settings.update", {{"turn_budget", 0}}).value("ok").toBool());
+        QCOMPARE(budgetOf(create("Unlimited")), 0);
         // The team's own value over the protocol, in range only.
         const QJsonValue id = second.value("team").toObject().value("id");
         QCOMPARE(command("team.update", {{"team_id", id}, {"turn_budget", 300}})
@@ -433,6 +477,10 @@ class TeamBudgetTest final : public QObject {
         teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
         teams_->load();
         QCOMPARE(teams_->turnBudgetSetting(), 75);
+        QVERIFY(!teams_->updateTeamSettings({{"turn_budget", 0}}));
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->load();
+        QCOMPARE(teams_->turnBudgetSetting(), unlimitedTurnBudget);
         // A value outside the range in the journal (written by hand) counts as none.
         QVERIFY(journal_->saveTeamSettings({{"turn_budget", 9000}}));
         QCOMPARE(teams_->turnBudgetSetting(), 40);

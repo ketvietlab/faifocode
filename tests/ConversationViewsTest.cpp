@@ -2,6 +2,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/ConversationViewLayout.h"
 #include "app/MainWindow.h"
+#include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -12,6 +13,7 @@
 #include "SidebarDestinations.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -196,6 +198,114 @@ class ConversationViewsTest final : public QObject {
         QCOMPARE(git->snapshot().repositoryRoot, checkout);
         QCOMPARE(git->snapshot().files.size(), 1);
         QVERIFY(git->snapshot().files.constFirst().hasUnstagedChange());
+    }
+
+    // The Git view opens the first change's diff itself. Clicking that change in Source Control
+    // shows the same diff, so it must reuse the tab rather than add a second one beside it.
+    void aClickReusesTheDiffTheGitViewOpened_data() {
+        QTest::addColumn<bool>("newFile");
+        QTest::addColumn<bool>("stageFirst");
+        QTest::addColumn<bool>("editAgain");
+        QTest::newRow("working tree") << false << false << false;
+        QTest::newRow("new file") << true << false << false;
+        QTest::newRow("staged") << false << true << false;
+        QTest::newRow("staged and edited again") << false << true << true;
+    }
+
+    void aClickReusesTheDiffTheGitViewOpened() {
+        QFETCH(bool, newFile);
+        QFETCH(bool, stageFirst);
+        QFETCH(bool, editAgain);
+        QTemporaryDir repository;
+        const QString root = QFileInfo(repository.path()).canonicalFilePath();
+        QVERIFY(run(root, {"init", "-q", "-b", "main"}));
+        QVERIFY(run(root, {"config", "user.email", "views@example.invalid"}));
+        QVERIFY(run(root, {"config", "user.name", "Views"}));
+        QVERIFY(run(root, {"config", "commit.gpgsign", "false"}));
+        const QString notes = QDir(root).filePath("notes.txt");
+        // A new file is one the start commit does not have.
+        const QString committed =
+            newFile ? QStringLiteral("kept.txt") : QStringLiteral("notes.txt");
+        QVERIFY(writeFile(QDir(root).filePath(committed), "first\n"));
+        QVERIFY(run(root, {"add", "."}));
+        QVERIFY(run(root, {"commit", "-q", "-m", "Start"}));
+        QVERIFY(writeFile(notes, "first\nsecond\n"));
+        if (stageFirst)
+            QVERIFY(run(root, {"add", "notes.txt"}));
+        if (editAgain)
+            QVERIFY(writeFile(notes, "first\nsecond\nthird\n"));
+
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1440, 900);
+        window.openFolder(root);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        QTRY_VERIFY(gitStatusRead(window));
+        auto* git = window.findChild<GitService*>();
+        QVERIFY(git);
+        QSignalSpy diffs(git, &GitService::diffReady);
+
+        window.findChild<QAction*>(QStringLiteral("gitViewAction"))->trigger();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+        QVERIFY(tabs && tree);
+        QTRY_VERIFY(!diffs.isEmpty());
+        QCOMPARE(diffTabs(tabs), 1);
+
+        QTRY_VERIFY(tree->isVisible());
+        const auto rows =
+            tree->findItems(QStringLiteral("notes.txt"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!rows.isEmpty());
+        // The first of the rows is the one in Changes when the file is in both groups.
+        const QPoint row = tree->visualItemRect(rows.constFirst()).center();
+        for (int click = 0; click < 2; ++click) {
+            diffs.clear();
+            QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, row);
+            QTRY_VERIFY(!diffs.isEmpty());
+            QCOMPARE(diffTabs(tabs), 1);
+            // A second click soon after the first would be a double click, which opens the file.
+            QTest::qWait(QApplication::doubleClickInterval() + 50);
+        }
+
+        // Activating the row still opens the file itself.
+        GitChangesPanel* panel = nullptr;
+        for (auto* up = tree->parentWidget(); up && !panel; up = up->parentWidget())
+            panel = qobject_cast<GitChangesPanel*>(up);
+        QVERIFY(panel);
+        QSignalSpy opened(panel, &GitChangesPanel::fileOpenRequested);
+        const auto fileIsOpen = [tabs] {
+            for (int index = 0; index < tabs->count(); ++index) {
+                const auto* editor = qobject_cast<EditorWidget*>(tabs->widget(index));
+                if (editor != nullptr &&
+                    QFileInfo(editor->document().filePath()).fileName() == "notes.txt")
+                    return true;
+            }
+            return false;
+        };
+        const auto openTabs = [tabs] {
+            QStringList names;
+            for (int index = 0; index < tabs->count(); ++index)
+                names.append(tabs->tabText(index) + ' ' + tabs->tabToolTip(index));
+            return names.join(QStringLiteral(" | "));
+        };
+        QVERIFY(!fileIsOpen());
+        // The clicks may have let Git rebuild the list, so the row is looked up again.
+        const auto current =
+            tree->findItems(QStringLiteral("notes.txt"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!current.isEmpty());
+        tree->setFocus();
+        tree->setCurrentItem(current.constFirst());
+#ifdef Q_OS_MACOS
+        // Return does not activate a row on macOS, so the activation is sent itself.
+        Q_EMIT tree->itemActivated(current.constFirst(), 0);
+#else
+        QTest::keyClick(tree, Qt::Key_Return);
+#endif
+        QCOMPARE(opened.size(), 1);
+        QTRY_VERIFY2(fileIsOpen(), qPrintable(openTabs()));
+        QCOMPARE(diffTabs(tabs), 1);
     }
 
     // WorkspaceScreen.preferredChat: below 1600 points the explorer and the change list give up

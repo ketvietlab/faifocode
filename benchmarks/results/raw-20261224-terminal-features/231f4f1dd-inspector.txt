@@ -1,0 +1,28 @@
+# FaifoTerm terminal benchmark
+timestamp_utc=20261224T025530Z
+commit=231f4f1dd-dirty
+build_type=Release
+os=macOS 27.2.1
+hardware=Apple M6
+cores=12
+memory_bytes=17179869184
+qt=6.12.0
+binary_sha256=e2ba04f7a6d921437420700587d2d3085eda96573fbbcc7935ead3d78419ab15
+idle_seconds=60
+dropped_runs=3
+run_1_timestamp_utc=20261224T025530Z
+run_1_load_before=1.81 3.57 4.24
+run_1_load_after=1.13 2.68 3.79
+run_2_timestamp_utc=20261224T040347Z
+run_2_load_before=1.57 2.48 5.27
+run_2_load_after=1.17 2.04 4.71
+run_3_timestamp_utc=20261224T043116Z
+run_3_load_before=1.91 5.20 6.37
+run_3_load_after=1.62 3.90 5.68
+RESULT run=1 workload=window-1 cpu_ms=101.3 user_ms=96.0 system_ms=5.3 wall_ms=60010.7 wakeups=344 loop_wakeups=458 minstr=220.1 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=1 workload=window-1-inspector cpu_ms=139.8 user_ms=107.4 system_ms=32.4 wall_ms=60010.4 wakeups=440 loop_wakeups=553 minstr=267.1 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=2 workload=window-1 cpu_ms=101.8 user_ms=97.0 system_ms=4.8 wall_ms=60011.0 wakeups=344 loop_wakeups=458 minstr=219.5 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=2 workload=window-1-inspector cpu_ms=139.5 user_ms=111.9 system_ms=27.6 wall_ms=60010.8 wakeups=438 loop_wakeups=550 minstr=266.7 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=3 workload=window-1 cpu_ms=102.1 user_ms=97.3 system_ms=4.8 wall_ms=60006.9 wakeups=344 loop_wakeups=458 minstr=219.4 paints=114 operations=1 rows=0 columns=0 history=0
+RESULT run=3 workload=window-1-inspector cpu_ms=135.7 user_ms=108.0 system_ms=27.7 wall_ms=60010.2 wakeups=441 loop_wakeups=553 minstr=267.1 paints=114 operations=1 rows=0 columns=0 history=0
+load_after=1.62 3.90 5.68

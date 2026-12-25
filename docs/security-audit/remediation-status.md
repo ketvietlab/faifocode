@@ -26,9 +26,9 @@ source only; it does not accept an installed package or approve a release.
 | PS-01 Atlas renderer consent | Fixed | [#711](https://github.com/ketvietlab/faifocode/pull/711), [#731](https://github.com/ketvietlab/faifocode/pull/731) |
 | PS-02 Publication history | Open | No remediation merged |
 | PS-03 Git helper during automatic status | Open, partly reduced | [`GitService.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitService.cpp#L225-L228) |
-| PS-04 Browser download integrity | Open | [`engine-installer.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/engine-installer.mjs#L13-L15) |
+| PS-04 Browser download integrity | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | PS-05 Binary inventory and notices | Open, partly reduced | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
-| PS-06 Chromium process sandbox | Open | [`browser-service.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/browser-service.mjs#L179-L193) |
+| PS-06 Chromium process sandbox | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | DA-01 Callback after sign-out | Fixed | [#709](https://github.com/ketvietlab/faifocode/pull/709) |
 | DA-02 Sender-key cache | Fixed | [#713](https://github.com/ketvietlab/faifocode/pull/713) |
 | DA-03 OS credential store | Fixed | [#717](https://github.com/ketvietlab/faifocode/pull/717), [#756](https://github.com/ketvietlab/faifocode/pull/756) |
@@ -59,15 +59,6 @@ They do not cover the reported path.
 Missing: the override on automatic queries in `GitService`, a review of the other
 helper surfaces the report names, and a marker test through `GitService`.
 
-### PS-04
-
-The installer still relies on HTTPS alone and says so in its own comment. A cached
-browser is accepted when its completion marker and executable exist.
-
-Missing: a trusted digest or publisher signature checked before launch for each
-supported browser download, the same check for the cache, and offline tests with
-substituted files.
-
 ### PS-05
 
 #710 merged on 2026-12-07. It adds inventories of final package contents, a review
@@ -91,18 +82,6 @@ Missing: the texts of standard licenses that Qt's notices only name, a review of
 Chromium list, source and relink materials, a passing review gate on a fresh package for each
 platform, a run of the SBOM on a Windows package, and a licensing review.
 
-### PS-06
-
-The worker still does not set `chromiumSandbox: true`, and the
-[production caller](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/mcp.mjs#L17-L22)
-passes no launch options. The pinned `playwright-core` is the same 1.63.0 package
-the report inspected, which disables the sandbox unless that option is `true`. The
-absence of a sandbox-disabling flag in this repository is therefore not a fix.
-
-Missing: the option on both launch paths, a failure instead of an unsandboxed
-fallback, a test of the generated arguments, and a check of the running browser on
-each supported platform.
-
 ## Fixed findings: remaining limits
 
 - **PS-01**: the desktop asks before each renderer launch and
@@ -125,6 +104,24 @@ each supported platform.
   [Windows notes](../daemon-architecture.md#windows-daemon-in-progress). This check
   found no record in the docs of testing access prompts after a signed upgrade,
   headless Linux with a real Secret Service, or recovery from a conflicting backup.
+- **PS-04**: Each supported download has a pinned size and SHA-256, checked before it is
+  unpacked, and a pinned hash of its files, checked before every use of the cache.
+  Offline tests cover substituted archives and changed caches.
+
+  Remaining limits: Google publishes no SHA-256 for these archives, so the pins are
+  trusted from review onwards. A program of the same user can change a file between the
+  check and the start.
+- **PS-06**: The only launch path sets `chromiumSandbox: true` and takes no options from
+  callers. A refused sandbox is an error, not a reason to start without one. A test
+  reads the arguments that Playwright generates, and another the sandbox of a running
+  browser.
+
+  Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153),
+  Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153) and Windows 10 build
+  19045 (Chrome 159, Edge 159, Chrome for Testing 153). Edge on macOS is not checked.
+
+  Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
+  see [the browser's README](../../apps/browser/README.md#sandbox).
 
 ## Release and disclosure
 

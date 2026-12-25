@@ -65,6 +65,8 @@ add_library(faifocode_ui STATIC
     src/ui/TypeScale.h
     src/ui/BundledFonts.cpp
     src/ui/BundledFonts.h
+    src/ui/EmphasisWeight.cpp
+    src/ui/EmphasisWeight.h
     src/ui/BrandLockup.cpp
     src/ui/BrandLockup.h
     src/ui/AboutDialog.cpp
@@ -654,6 +656,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/LocationPace.cpp
+        src/terminal_app/LocationPace.h
         src/terminal_app/SecureKeyboardEntry.cpp
         src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TabLabel.cpp
@@ -858,6 +862,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_scheme_rendering_tests tests/SchemeRenderingTest.cpp)
     target_link_libraries(faifocode_scheme_rendering_tests PRIVATE Qt6::Test faifocode_preview)
+    faifocode_cm_add_bundled_fonts(faifocode_scheme_rendering_tests faifocode_scheme_rendering_fonts)
     faifocode_enable_warnings(faifocode_scheme_rendering_tests)
     faifocode_cm_add_test(faifocode_scheme_rendering_tests faifocode_scheme_rendering_tests)
     set_tests_properties(faifocode_scheme_rendering_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -882,6 +887,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_scheme_consumer_tests tests/SchemeConsumerTest.cpp)
     target_link_libraries(faifocode_scheme_consumer_tests PRIVATE Qt6::Test faifocode_editor faifocode_terminal_ui)
+    faifocode_cm_add_bundled_fonts(faifocode_scheme_consumer_tests faifocode_scheme_consumer_fonts)
     faifocode_enable_warnings(faifocode_scheme_consumer_tests)
     faifocode_cm_add_test(faifocode_scheme_consumer_tests faifocode_scheme_consumer_tests)
     set_tests_properties(faifocode_scheme_consumer_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -1457,6 +1463,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     target_link_libraries(faifocode_git_diff_view_tests
         PRIVATE Qt6::Test FaifoCodeCM::git_ui
     )
+    faifocode_cm_add_bundled_fonts(faifocode_git_diff_view_tests faifocode_git_diff_view_fonts)
     faifocode_enable_warnings(faifocode_git_diff_view_tests)
 
     faifocode_cm_add_test(faifocode_git_diff_view_tests faifocode_git_diff_view_tests)

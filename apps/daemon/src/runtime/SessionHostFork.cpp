@@ -30,6 +30,11 @@ void SessionHost::forkSession(const QJsonObject& request,
         callback(cached);
         return;
     }
+    // Not kept as the command's result: the same request works once the update is over.
+    if (updateHeld_) {
+        callback(heldForUpdateError());
+        return;
+    }
     const auto finish = [this, messageId, callback](const QJsonObject& result) {
         journal_->storeCommandResult(messageId, result);
         callback(result);
@@ -87,6 +92,7 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
                    options](const QJsonObject& result, const QString& providerError) {
         if (self.isNull())
             return;
+        --self->providerForks_;
         if (!providerError.isEmpty()) {
             finish(forkError(QStringLiteral("provider_error"), providerError));
             return;
@@ -109,6 +115,7 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
                 forkError(QStringLiteral("provider_unavailable"), missingProviderMessage(adapter)));
             return;
         }
+        ++providerForks_;
         claude->call(QStringLiteral("thread/fork"), params, std::move(forked));
         return;
     }
@@ -126,6 +133,7 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
     // History is copied from our journal; returning all provider turns can exceed
     // the shared transport limit and interrupt unrelated active conversations.
     codexParams.insert(QStringLiteral("excludeTurns"), true);
+    ++providerForks_;
     adapter_->call(QStringLiteral("thread/fork"), codexParams, std::move(forked));
 }
 
