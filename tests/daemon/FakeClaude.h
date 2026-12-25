@@ -34,7 +34,8 @@ def emit(value):
         print(json.dumps(value), flush=True)
 
 def log(value):
-    with open(log_path, 'a', encoding='utf-8') as output:
+    # newline='\n': Windows would otherwise turn every newline of a logged prompt into CRLF.
+    with open(log_path, 'a', encoding='utf-8', newline='\n') as output:
         output.write(value + '\n')
 
 log('args:' + json.dumps(sys.argv[1:]))

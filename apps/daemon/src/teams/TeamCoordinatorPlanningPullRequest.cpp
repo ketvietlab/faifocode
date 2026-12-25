@@ -85,12 +85,41 @@ void TeamCoordinator::planningOpened(const qint64 teamId) {
                  .body = planningInstructions(*team)});
 }
 
-void TeamCoordinator::linkPlanPullRequest(Team& team, const QString& url,
-                                          QList<Update>& updates) const {
-    if (!team.planningPullRequestOpen() || !team.planPullRequest.isEmpty() ||
-        !url.trimmed().startsWith(QStringLiteral("https://")))
+void TeamCoordinator::notePlanProblem(const Team& team, const QString& problem,
+                                      const bool actionable, QList<Update>& updates) {
+    const QString last = planNotes_.value(team.id);
+    // What only a remote that does not answer would say never hides or repeats a real reason.
+    if (last == problem || (!actionable && !last.isEmpty()))
         return;
-    team.planPullRequest = url.trimmed();
+    planNotes_.insert(team.id, problem);
+    updates.append({.kind = QStringLiteral("planning_pull_request"),
+                    .text = problem,
+                    .actionable = actionable,
+                    .actor = QStringLiteral("daemon")});
+}
+
+void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& link,
+                                          QList<Update>& updates) {
+    if (!team.planningPullRequestOpen() || !team.planPullRequest.isEmpty() ||
+        !linkIsFor(team, Task{.id = QStringLiteral("plan"), .branch = team.planBranch()}, link))
+        return;
+    if (link.unanswered) {
+        notePlanProblem(team,
+                        QStringLiteral("GitHub did not answer whether branch %1 has a pull "
+                                       "request. It is asked again at each check.")
+                            .arg(link.branch),
+                        false, updates);
+        return;
+    }
+    if (!link.url.startsWith(QStringLiteral("https://"))) {
+        if (!link.problem.isEmpty())
+            notePlanProblem(team,
+                            QStringLiteral("The plan has no linked pull request. ") + link.problem,
+                            !link.quiet, updates);
+        return;
+    }
+    planNotes_.remove(team.id);
+    team.planPullRequest = link.url;
     updates.append(
         {.kind = QStringLiteral("planning_pull_request"),
          .text = say(team.language, QT_TRANSLATE_NOOP("Team", "The plan's pull request %1 is open "
@@ -102,10 +131,26 @@ void TeamCoordinator::linkPlanPullRequest(Team& team, const QString& url,
 }
 
 bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
-                                    QList<Update>& updates) const {
+                                    QList<Update>& updates) {
     // `fact` is the answer for the plan's pull request URL.
     if (!team.planningPullRequestOpen() || team.planPullRequest.isEmpty() || !fact.error.isEmpty())
         return false;
+    // Git did not answer, or the team changed repository meanwhile; the next check asks again.
+    const auto& origin = fact.originId;
+    const Task plan{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+    if (!origin || fact.originRepository != taskScope(team, plan).repository)
+        return false;
+    // A plan is never a fork's, whatever its branch is called.
+    if (fact.fromFork == std::optional(true) || origin->isEmpty() || fact.repositoryId != *origin) {
+        updates.append({.kind = QStringLiteral("planning_pull_request"),
+                        .text = QStringLiteral("%1 is not from a branch of this team's repository, "
+                                               "so it is not the plan.")
+                                    .arg(team.planPullRequest),
+                        .actionable = true,
+                        .actor = QStringLiteral("daemon")});
+        team.planPullRequest.clear();
+        return false;
+    }
     // Only the plan branch's pull request into the integration branch is the plan.
     if (fact.headBranch != team.planBranch() || fact.baseBranch != team.integrationBranch) {
         updates.append(
@@ -128,8 +173,17 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
         team.planPullRequest.clear();
         return false;
     }
-    if (fact.state != QStringLiteral("merged") || !isCommitId(fact.mergeCommit))
+    if (fact.state != QStringLiteral("merged"))
         return false;
+    if (!fact.fromFork || !isCommitId(fact.mergeCommit) || !isCommitId(fact.headCommit)) {
+        notePlanProblem(team,
+                        QStringLiteral("%1 is merged, but GitHub did not say which commit or from "
+                                       "which repository, so planning stays open. It is asked "
+                                       "again at each check; the user can end planning by hand.")
+                            .arg(team.planPullRequest),
+                        true, updates);
+        return false;
+    }
     team.planning = false;
     team.planHead = fact.headCommit;
     team.planMergeCommit = fact.mergeCommit;

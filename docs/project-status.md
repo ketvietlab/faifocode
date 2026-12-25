@@ -339,7 +339,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a task that records a pull request is done once `gh` says it is merged, from any open
   state, checked at load, every 2 minutes and with the merge check (at most 20 pull
   requests a check, once a minute a team, on a worker of its own that stops a batch at the
-  first request without an answer); errors move nothing and are said once. The ancestor
+  first request without an answer); errors move nothing and are said once. A task or plan
+  is linked only to the one open pull request of its own branch, repository and base, and a
+  merge is offered, or permitted by the user, only after a fresh answer that has the same and
+  the accepted commit (points 8, 11 and 12); otherwise the leader is told once why. The ancestor
   check skips tasks with a pull request, needs the branch's own commits and accepts
   `origin/<integration>` after a fetch, and the leader closes a task by hand with `team_task_close`. Not yet run on a
   live team.

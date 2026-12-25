@@ -310,9 +310,12 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
             return restore(
                 refusal(QStringLiteral("not_owner"),
                         QStringLiteral("Only the owner of %1 reports on it.").arg(taskId)));
-        if (changes.contains(QStringLiteral("pull_request")))
+        if (changes.contains(QStringLiteral("pull_request"))) {
+            const QString was = task->pullRequest;
             task->pullRequest =
                 changes.value(QStringLiteral("pull_request")).toString().trimmed().left(500);
+            pullRequestChanged(*team, *task, was, updates);
+        }
         const QString note = changes.value(QStringLiteral("note")).toString().trimmed();
         if (!note.isEmpty()) {
             addHistory(*task, actor, QStringLiteral("note"), note.left(maximumWholeHistoryText));
