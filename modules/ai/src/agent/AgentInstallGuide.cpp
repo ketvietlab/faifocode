@@ -305,13 +305,18 @@ QVariantMap card(const QJsonObject& entry, const QString& remoteHost) {
     const bool broken = state == QStringLiteral("missing") ||
                         state == QStringLiteral("incomplete") ||
                         state == QStringLiteral("mismatch") || state == QStringLiteral("outdated");
-    if (state == QStringLiteral("node_missing") ||
-        (state == QStringLiteral("missing") &&
-         readiness.value(QStringLiteral("node_missing")).toBool()) ||
-        (broken && isClaude(*agent) && !pair.value(QStringLiteral("npm_found")).toBool(true))) {
-        phase = QStringLiteral("node");
-    } else if (unstartable) {
+    if (unstartable) {
+        // What is wrong with the file comes before a missing npm, which only leaves nothing
+        // to type.
         phase = QStringLiteral("unstartable");
+        if (readiness.value(QStringLiteral("node_missing")).toBool())
+            shown.clear();
+    } else if (state == QStringLiteral("node_missing") ||
+               (state == QStringLiteral("missing") &&
+                readiness.value(QStringLiteral("node_missing")).toBool()) ||
+               (broken && isClaude(*agent) &&
+                !pair.value(QStringLiteral("npm_found")).toBool(true))) {
+        phase = QStringLiteral("node");
     } else if (state == QStringLiteral("missing")) {
         phase = QStringLiteral("install");
     } else if (state == QStringLiteral("incomplete") || state == QStringLiteral("mismatch")) {

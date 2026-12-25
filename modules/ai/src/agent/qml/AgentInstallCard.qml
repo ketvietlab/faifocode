@@ -28,9 +28,10 @@ Rectangle {
     readonly property var runtime: agentHost.providerRuntime || {}
     readonly property string command: install.command || ""
     readonly property bool typable: ["install", "outdated", "notfound", "detected", "damaged", "unstartable"].indexOf(phase) >= 0
-    // A CLI that only failed to start this time: Check again comes before installing over it.
-    readonly property bool checkFirst: phase === "unstartable" && !install.reinstall
                                     && !remote && command !== ""
+    // A CLI that only failed to start this time: Check again comes before installing over it.
+    readonly property bool checkFirst: phase === "unstartable"
+                                       && (!install.reinstall || command === "")
     readonly property int badgeTone: install.tone === "success" ? FaifoTheme.BadgeTone.Success
         : install.tone === "accent" ? FaifoTheme.BadgeTone.Accent
         : install.tone === "danger" ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning

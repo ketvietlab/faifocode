@@ -124,6 +124,8 @@ class AgentInstallTest final : public QObject {
     void checkAgainSaysWhatItFound();
     void aCliThatCannotStartSaysWhy_data();
     void aCliThatCannotStartSaysWhy();
+    void aCliThatCannotStartOffersOnlyWhatCanRun_data();
+    void aCliThatCannotStartOffersOnlyWhatCanRun();
     void closingWithNoAgentCloses();
     void settingsOfARemoteMachineTypeNothing();
     void settingsCardsFitANarrowPage();
@@ -339,6 +341,63 @@ void AgentInstallTest::aCliThatCannotStartSaysWhy() {
              reinstall ? faifo::ButtonVariant::Ghost : faifo::ButtonVariant::Primary);
     panel.ensurePolished();
     QVERIFY(panel.minimumSizeHint().width() <= 420);
+}
+
+void AgentInstallTest::aCliThatCannotStartOffersOnlyWhatCanRun_data() {
+    QTest::addColumn<QString>("failure");
+    QTest::addColumn<QJsonObject>("readiness");
+    QTest::addColumn<QString>("remoteHost");
+    QTest::addColumn<bool>("typable");
+    QTest::addColumn<bool>("checkFirst");
+    const QJsonObject none;
+    const QJsonObject noCommand{{"install_command", QString()}};
+    const QJsonObject noNpm{{"node_missing", true}};
+    QTest::newRow("launch error") << "launch" << none << QString() << true << true;
+    QTest::newRow("broken file") << "broken_file" << none << QString() << true << false;
+    QTest::newRow("on a Linux machine") << "launch" << none << "box" << false << true;
+    QTest::newRow("no command") << "launch" << noCommand << QString() << false << true;
+    QTest::newRow("no npm") << "launch" << noNpm << QString() << false << true;
+    QTest::newRow("broken file, no npm") << "broken_file" << noNpm << QString() << false << true;
+}
+
+// The card above the composer, which decides its buttons in QML.
+void AgentInstallTest::aCliThatCannotStartOffersOnlyWhatCanRun() {
+    QFETCH(const QString, failure);
+    QFETCH(const QJsonObject, readiness);
+    QFETCH(const QString, remoteHost);
+    QFETCH(const bool, typable);
+    QFETCH(const bool, checkFirst);
+    const QString reason = QStringLiteral("Codex could not be started: the reason.");
+    QJsonObject entry = agent("codex", "missing", {}, readiness);
+    entry.insert("executable", "/usr/local/bin/codex");
+    entry.insert("message", reason);
+    entry.insert("start_failure", failure);
+
+    AgentWorkspaceView view;
+    view.applyTheme(currentThemePalette());
+    view.setAgentAvailable(true);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    root->setProperty("selectedProvider", "codex");
+    view.setProviderRuntime(
+        ProviderRuntimeStatus::stateFrom({entry, agent("grok", "ready")}, remoteHost));
+    QQuickItem* card = nullptr;
+    QTRY_VERIFY((card = shownItem(root, "agentInstallCard")));
+    QCOMPARE(shownItem(card, "agentInstallBody")->property("text").toString().left(reason.size()),
+             reason);
+    QQuickItem* check = shownItem(card, "agentInstallCheck");
+    QVERIFY(check);
+    QQuickItem* type = shownItem(card, "agentInstallType");
+    QCOMPARE(type != nullptr, typable);
+    const auto variant = [](const QQuickItem* button) {
+        return button->property("variant").toInt();
+    };
+    const int primary = static_cast<int>(faifo::ButtonVariant::Primary);
+    QCOMPARE(variant(check) == primary, checkFirst);
+    if (type != nullptr)
+        QCOMPARE(variant(type) == primary, !checkFirst);
 }
 
 void AgentInstallTest::closingWithNoAgentCloses() {

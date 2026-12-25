@@ -176,7 +176,8 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
                                      QStringLiteral("damaged"),  QStringLiteral("unstartable")};
     // A CLI that only failed to start this time: Check again comes before installing over it.
     const bool checkFirst =
-        phase == QStringLiteral("unstartable") && !card.value(QStringLiteral("reinstall")).toBool();
+        phase == QStringLiteral("unstartable") &&
+        (!card.value(QStringLiteral("reinstall")).toBool() || command.isEmpty());
     if (typable.contains(phase) && !remote && !command.isEmpty()) {
         auto* primary =
             button(tr("Type in Terminal"), "agentInstallType",
