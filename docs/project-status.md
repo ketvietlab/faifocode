@@ -1407,6 +1407,12 @@ to Agent…** to its embedded terminals (#606): the user picks a conversation, t
 composer as an attachment, and nothing is sent until the user presses Send. Lite and FaifoTerm have
 neither.
 
+FaifoTerm closes several tabs at once with Close Other Tabs and Close Tabs to the Right, in the menu
+of a tab and in the File menu, where they act on the current tab. They ask once when a tab to close is
+running a command, in any of its panes, or when that is not certain. A shell at its prompt closes
+without a question, also with background or stopped jobs. Close Tab, Close Pane, Close Window and Quit
+do not ask.
+
 FaifoTerm has Secure Keyboard Entry on macOS (#615): a remembered item in the
 application menu, a lock in the tab strip while it is on, and secure event input
 held only while a terminal window is active. The embedded panel does not have it.

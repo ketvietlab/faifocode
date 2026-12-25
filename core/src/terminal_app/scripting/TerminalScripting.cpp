@@ -4,10 +4,10 @@
 #include "terminal/TerminalProfileStore.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalTab.h"
+#include "terminal_app/PaneActivity.h"
 #include "terminal_app/TerminalWindow.h"
 #include "terminal_app/groups/TerminalWindows.h"
 #include "terminal_app/groups/WindowGroupStore.h"
-#include "terminal_app/inspector/TerminalProcesses.h"
 #include "terminal_app/panes/TerminalPaneArea.h"
 
 #include <QApplication>
@@ -39,16 +39,6 @@ bool canRun(const QString& text, ScriptError& error) {
     error = {ScriptError::wrongParameter,
              QStringLiteral("The command has a tab or a control character. Nothing was typed.")};
     return false;
-}
-
-// The shell itself, at its prompt or in a loop of its own.
-bool isShell(const QString& name, const QString& shellPath) {
-    static const QStringList shells{
-        QStringLiteral("sh"),   QStringLiteral("bash"), QStringLiteral("zsh"),
-        QStringLiteral("fish"), QStringLiteral("dash"), QStringLiteral("ksh"),
-        QStringLiteral("csh"),  QStringLiteral("tcsh"), QStringLiteral("pwsh"),
-    };
-    return shells.contains(name) || name == QFileInfo(shellPath).fileName();
 }
 
 QString textOfRows(const TerminalSession& session, const int first, const int count) {
@@ -94,20 +84,7 @@ int TerminalScripting::idOf(QObject* object) {
 }
 
 bool TerminalScripting::isBusy(const TerminalTab& pane) {
-    const TerminalSession& session = pane.session();
-    if (pane.isAboutToRun())
-        return true;
-    if (!session.isRunning())
-        return false;
-    // The marks also cover a loop the shell runs by itself. Shells without them are only asked
-    // for the processes in front.
-    if (session.commandIsRunning())
-        return true;
-    const auto processes = TerminalProcessSystem::instance().onTerminal(session.terminalDevice());
-    return std::any_of(processes.begin(), processes.end(), [&](const TerminalProcess& process) {
-        return process.foreground &&
-               !(process.sessionLeader && isShell(process.name, session.shellPath()));
-    });
+    return paneActivity(pane) == PaneActivity::Busy;
 }
 
 QString TerminalScripting::profileOf(const TerminalTab& pane) {

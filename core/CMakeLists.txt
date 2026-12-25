@@ -656,6 +656,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     add_library(faifocode_terminal_app_ui STATIC
         src/terminal_app/LocationPace.cpp
         src/terminal_app/LocationPace.h
+        src/terminal_app/PaneActivity.cpp
+        src/terminal_app/PaneActivity.h
         src/terminal_app/SecureKeyboardEntry.cpp
         src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TabLabel.cpp
@@ -667,6 +669,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/TerminalApplication.cpp
         src/terminal_app/TerminalApplication.h
         src/terminal_app/TerminalMenus.cpp
+        src/terminal_app/TerminalTabClosing.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
         src/terminal_app/WorktreeMenu.cpp
@@ -1328,6 +1331,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_pane_window_tests
             faifocode_terminal_pane_window_tests)
         set_tests_properties(faifocode_terminal_pane_window_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_tab_closing_tests tests/TerminalTabClosingTest.cpp)
+        target_link_libraries(faifocode_terminal_tab_closing_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_tab_closing_tests)
+        faifocode_cm_add_test(faifocode_terminal_tab_closing_tests
+            faifocode_terminal_tab_closing_tests)
+        set_tests_properties(faifocode_terminal_tab_closing_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 

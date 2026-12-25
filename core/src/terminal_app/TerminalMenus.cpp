@@ -113,6 +113,7 @@ void TerminalWindow::createMenus() {
         if (!closeOtherActiveWindow(this))
             closeTab(tabs_->currentIndex());
     });
+    addCloseTabsActions(fileMenu);
     add(fileMenu, QStringLiteral("Close Window"), QKeySequence(QStringLiteral("Ctrl+Shift+W")),
         [this] {
             if (!closeOtherActiveWindow(this))
@@ -307,6 +308,7 @@ void TerminalWindow::createTabMenu() {
     });
     menu->addSeparator();
     menu->addAction(QStringLiteral("Close Tab"), this, [this] { closeTab(tabs_->currentIndex()); });
+    addCloseTabsActions(menu);
 
     QTabBar* bar = tabs_->tabBar();
     bar->setContextMenuPolicy(Qt::CustomContextMenu);
