@@ -26,9 +26,9 @@ source only; it does not accept an installed package or approve a release.
 | PS-01 Atlas renderer consent | Fixed | [#711](https://github.com/ketvietlab/faifocode/pull/711), [#731](https://github.com/ketvietlab/faifocode/pull/731) |
 | PS-02 Publication history | Open | No remediation merged |
 | PS-03 Git helper during automatic status | Open, partly reduced | [`GitService.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitService.cpp#L225-L228) |
-| PS-04 Browser download integrity | Open | [`engine-installer.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/engine-installer.mjs#L13-L15) |
+| PS-04 Browser download integrity | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | PS-05 Binary inventory and notices | Open, partly reduced | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
-| PS-06 Chromium process sandbox | Open | [`browser-service.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/browser-service.mjs#L179-L193) |
+| PS-06 Chromium process sandbox | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | DA-01 Callback after sign-out | Fixed | [#709](https://github.com/ketvietlab/faifocode/pull/709) |
 | DA-02 Sender-key cache | Fixed | [#713](https://github.com/ketvietlab/faifocode/pull/713) |
 | DA-03 OS credential store | Fixed | [#717](https://github.com/ketvietlab/faifocode/pull/717), [#756](https://github.com/ketvietlab/faifocode/pull/756) |
