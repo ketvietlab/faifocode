@@ -75,8 +75,10 @@ Chrome for Testing once into the FaifoCode data directory. `BROWSER_UNAVAILABLE`
 means none of these worked (offline with no Chrome/Edge, or
 `FAIFOCODE_BROWSER_ENGINE` names a browser that is not installed): tell the user to
 install Chrome or retry online; do not try to install browsers yourself.
+With `data.reason` `sandbox` the system refuses the browser's sandbox: pass on the
+message, and do not look for a way to run without it.
 `FAIFOCODE_BROWSER_ENGINE=playwright` (after `npm run install:browser`) uses
-Playwright’s Chromium instead.
+Playwright’s Chromium instead, from a source checkout only.
 
 If `npm` is broken in the shell, run the same through
 `node "$(dirname "$(which node)")/../lib/node_modules/npm/bin/npm-cli.js" ci`.
