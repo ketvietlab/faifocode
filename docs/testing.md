@@ -1321,8 +1321,16 @@ found, and a short sleep leaves less time. `faifocode_sent_clock_tests` covers t
 estimate of the daemon's clock with given times (slow answers, drift, a clock that stood
 still), what the daemon makes of `sent_clock_ms`, and `clock_ms` at the frame limit.
 `faifocode_daemon_client_reconnect_tests` covers daemons with and without
-`git.sent_clock/1`, and Git commands that wait in order for `daemon.clock`. No automated
-test puts a computer to sleep.
+`git.sent_clock/1` and `fs.sent_clock/1`, and changes that wait in order for `daemon.clock`.
+No automated test puts a computer to sleep.
+`faifocode_late_file_changes_tests` does the same for files, on every system, with the real
+daemon, socket, disk and `DaemonClient`: a delete, an overwrite, a save, a rename, a new
+file, a new folder and each step of a large save that the window gave up on change nothing
+when they arrive, also when a new file has taken the name, and late uploads keep no place.
+Those held for five seconds run, and a refusal that arrives in time says that nothing was
+changed. `faifocode_owner_workspace_files_tests` covers which requests can be too late and
+whose upload a late step drops, and `faifocode_machine_file_system_tests` that a refused
+save keeps the unsaved text.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
 tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`

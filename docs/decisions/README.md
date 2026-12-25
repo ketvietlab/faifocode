@@ -81,3 +81,4 @@ decision, retain the old record and link both documents.
 - [FaifoEngine downloads agent tools after installation](2026-12-25-agent-tool-downloads.md)
 - [A Git command counts from when it left the window](2026-12-25-git-sent-clock.md)
 - [Grok Build replaces Cursor in the first public release](2026-12-25-grok-build-provider.md)
+- [A change to a machine's files counts from when it left the window](2026-12-26-file-change-sent-clock.md)

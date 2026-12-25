@@ -143,6 +143,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
             // Answers carry clock_ms, git.* takes sent_clock_ms, and daemon.clock is answered.
             QStringLiteral("git.sent_clock/1"),
+            // Requests that change files take timeout_ms and sent_clock_ms as well.
+            QStringLiteral("fs.sent_clock/1"),
             // search.start, search.next and search.cancel for that window's Search and Quick Open.
             QStringLiteral("search/1"), QStringLiteral("transport.oversized/1")};
 }

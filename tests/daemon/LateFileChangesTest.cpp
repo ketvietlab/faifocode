@@ -2,6 +2,7 @@
 // the machine did not answer, they must not run: the user may have made a new file of that name.
 // The real daemon, its socket, the disk and DaemonClient, on every system.
 #include "DaemonClient.h"
+#include "SleepClock.h"
 #include "WindowLink.h"
 #include "ipc/LocalIpcServer.h"
 #include "providers/CodexAdapter.h"
@@ -21,7 +22,18 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <chrono>
+#include <functional>
 #include <memory>
+
+namespace faifocode::remote {
+class DaemonClientTestAccess {
+  public:
+    static void useClock(DaemonClient& client, std::function<std::chrono::milliseconds()> clock) {
+        client.clockNow_ = std::move(clock);
+    }
+};
+} // namespace faifocode::remote
 
 using faifocode::remote::DaemonClient;
 using namespace faifocode::daemon;
@@ -203,6 +215,51 @@ class LateFileChangesTest final : public QObject {
                  QStringList({"folder: folder", "large: " + digest(large), "name: old",
                               "overwritten: late", "saved: late"})
                      .join('\n'));
+    }
+
+    // As after 19.5 seconds on the way: too late to run, and in time to say so.
+    void aRefusalInTimeSaysThatNothingChanged() {
+        const Machine& machine = *machine_;
+        for (const char* name : {"removed", "overwritten", "renamed", "large"})
+            QVERIFY(machine.put(name, "old"));
+        QVERIFY(connectWindow());
+        const QByteArray large(part + 1'000, 'l');
+        const QString upload = begin("begin", "large", large);
+        QVERIFY(!upload.isEmpty());
+        errors_.clear();
+        const QStringList before = machine.state();
+        // The window takes its clock back, so what it sends next seems to have left earlier. The
+        // first answer corrects its estimate.
+        faifocode::remote::DaemonClientTestAccess::useClock(*client_, [] {
+            return faifocode::sleepClockNow() - std::chrono::milliseconds(19'500);
+        });
+        const auto change = [&] {
+            send("remove", "fs.remove", {{"path", machine.path("removed")}});
+            send("overwrite", "fs.write",
+                 {{"path", machine.path("overwritten")}, {"content_base64", encoded("new")}});
+            send("rename", "fs.rename",
+                 {{"path", machine.path("renamed")}, {"to", machine.path("name")}});
+            send("mkdir", "fs.mkdir", {{"path", machine.path("folder")}});
+        };
+        change();
+        sendPart("part", "large", upload, large, 0);
+        sendBegin("begin", "large", large);
+        // A read is never too late.
+        send("list", "fs.list", {{"path", machine.root}});
+        QTRY_COMPARE_WITH_TIMEOUT(errors_.size(), 7, 10'000);
+        QCOMPARE(errors_.take("list"), QString());
+        for (const QString& error : std::as_const(errors_))
+            QCOMPARE(error, QString("This change reached the machine too late, so nothing was "
+                                    "changed. Try again."));
+        QCOMPARE(machine.state().join('\n'), before.join('\n'));
+
+        errors_.clear();
+        change();
+        QTRY_COMPARE_WITH_TIMEOUT(errors_.size(), 4, 10'000);
+        for (const QString& error : std::as_const(errors_))
+            QCOMPARE(error, QString());
+        QCOMPARE(machine.state().join('\n'),
+                 QString("folder: folder\nlarge: old\nname: old\noverwritten: new"));
     }
 
     // Every step of a large save, too late: none writes the file, and none keeps one of the few

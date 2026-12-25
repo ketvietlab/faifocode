@@ -1,4 +1,5 @@
 #include "app/MachineFileSystem.h"
+#include "core/Document.h"
 
 #include <QCryptographicHash>
 #include <QMap>
@@ -23,6 +24,7 @@ struct Machine final {
     QStringList features{"fs/1", "fs.parts/1"};
     QStringList calls;
     int lostAfter{-1};
+    QString refusedAsLate; // The request that arrives too late to run.
     std::function<void()> afterRead;
     QByteArray upload;
     QJsonObject uploadRequest;
@@ -31,6 +33,10 @@ struct Machine final {
         const auto refused = [](const QString& code) {
             return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", code}};
         };
+        if (type == refusedAsLate)
+            return {{"ok", false},
+                    {"error_code", "fs_expired"},
+                    {"error_message", "It reached the machine too late."}};
         const QString path = payload.value("path").toString();
         const QByteArray content = files.value(path);
         const auto bytes =
@@ -168,6 +174,32 @@ class MachineFileSystemTest final : public QObject {
         const auto read = machine.fileSystem()->read("/srv/repo/large.txt");
         QVERIFY(!read.ok);
         QVERIFY(read.bytes.isEmpty());
+    }
+
+    void aSaveThatIsTooLateKeepsTheUnsavedText() {
+        for (const QString step :
+             {"fs.write", "fs.write_begin", "fs.write_part", "fs.write_commit"}) {
+            Machine machine;
+            machine.files.insert("/srv/repo/file.txt", "before");
+            const auto files = machine.fileSystem();
+            Document document;
+            document.setFileSystem(files.get());
+            QVERIFY(document.load("/srv/repo/file.txt").ok);
+            document.setModified(true);
+            const QByteArray text(step == "fs.write" ? 10 : 2 * part, 'b');
+            machine.refusedAsLate = step;
+            const auto refused = document.save(text);
+            QVERIFY(!refused.ok);
+            QVERIFY2(refused.error.contains("It reached the machine too late."),
+                     qPrintable(refused.error));
+            QVERIFY(document.isModified());
+            QCOMPARE(machine.files.value("/srv/repo/file.txt"), QByteArray("before"));
+            // Trying again saves it.
+            machine.refusedAsLate.clear();
+            QVERIFY(document.save(text).ok);
+            QVERIFY(!document.isModified());
+            QCOMPARE(machine.files.value("/srv/repo/file.txt"), text);
+        }
     }
 
     void aFileThatChangesBetweenPartsDoesNotOpen() {

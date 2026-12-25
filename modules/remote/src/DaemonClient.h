@@ -111,7 +111,7 @@ class DaemonClient final : public QObject {
         ResponseCallback callback;
         // Order of call(); calls interrupted by a disconnect are sent again in this order.
         quint64 sequence{0};
-        // When call() gives up on the answer; git.* only.
+        // When call() gives up on the answer; git.* and changes to files only.
         QDeadlineTimer deadline{QDeadlineTimer::Forever};
         // When it was sent, by clockNow_.
         std::chrono::milliseconds sentAt{0};
@@ -140,8 +140,8 @@ class DaemonClient final : public QObject {
     // Queues a call, merged into an identical read already waiting to be sent.
     void enqueue(QueuedCall call);
     void sendQueued();
-    // Whether git.* has to wait for the daemon's clock, which this asks for if need be.
-    [[nodiscard]] bool waitsForClock();
+    // Whether `type` has to wait for the daemon's clock, which this asks for if need be.
+    [[nodiscard]] bool waitsForClock(const QString& type);
     void expireTranscriptCall(quint64 sequence);
     void replaceIdleDaemon(const QString& daemonVersion);
     void sendCall(QueuedCall call);
@@ -181,8 +181,8 @@ class DaemonClient final : public QObject {
     int reconnectAttempt_{0};
     quint64 nextSequence_{0};
     int updateRequestTimeoutMs_{30'000};
-    // git.sent_clock/1: this connection's daemon clock, by a clock of this computer that counts
-    // sleep. Tests supply their own.
+    // git.sent_clock/1 and fs.sent_clock/1: this connection's daemon clock, by a clock of this
+    // computer that counts sleep. Tests supply their own.
     DaemonClock daemonClock_;
     std::function<std::chrono::milliseconds()> clockNow_;
     bool askingClock_{false};

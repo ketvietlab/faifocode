@@ -179,7 +179,8 @@ used only where a window sets one, instead of wrapping the local path.
   on the machine.
 - **Waiting.** Read, save, create, rename and trash wait for the daemon (at most
   20 seconds) with user input held, so the save and close prompts keep their
-  synchronous shape.
+  synchronous shape. A change that reaches the machine after that does not run
+  ([decision](2026-12-26-file-change-sent-clock.md)).
 - **Limits.** Files up to 16 MiB open and save. One request carries at most
   512 KiB, inside the 1 MiB frame; see "Large files travel in parts".
 - **Search and Quick Open.** The Search panel and Spotlight take their files and

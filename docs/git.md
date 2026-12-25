@@ -299,7 +299,8 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   up on it can still run. The same can happen when a virtual machine is paused and its
   clock with it. A command that has started goes on after the machine wakes, also a new
   worktree that then waits for another change in its repository. Saving, creating,
-  renaming and deleting files (`fs.*`) do not count time on their way yet.
+  renaming and deleting files (`fs.*`) follow the same rule
+  (`docs/decisions/2026-12-26-file-change-sent-clock.md`).
 
 - **Large answers.** Several diffs can be ready before a window on a slow link has read
   the first. The daemon keeps a finished answer back until the window has read enough,

@@ -91,7 +91,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
 
     using CommandCallback = std::function<void(const QJsonObject&)>;
 
-    [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
+    // `counted` is when the request counts from: its arrival, or when the client sent it if the
+    // client says so. A change to the owner's files that is too old by then is refused.
+    [[nodiscard]] QJsonObject
+    handleCommand(const QJsonObject& request, const QString& clientId,
+                  std::chrono::steady_clock::time_point counted = std::chrono::steady_clock::now());
     // Whether `clientId` came over the owner's local socket, not the hosted service.
     [[nodiscard]] static bool isLocalClient(const QString& clientId);
     // An event as a local client is shown it: a request still waiting carries its exact question
