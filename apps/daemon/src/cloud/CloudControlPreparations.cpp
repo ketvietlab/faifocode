@@ -49,7 +49,9 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
         return;
     }
     const auto draft = journal_->sessionPreparation(id);
-    if (draft && !cloud_control::relayAcceptsAdapter(draft->options.value("provider").toString())) {
+    const QString provider = draft ? draft->options.value("provider").toString("codex") : QString();
+    // A draft is published under its own adapter or not at all.
+    if (draft && cloud_control::relayAdapter(provider, relayTakesEveryAdapter_) != provider) {
         failed();
         return;
     }
@@ -63,7 +65,7 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
         {"processInstanceId", id},
         {"generation", 1},
         {"state", "prepared"},
-        {"adapter", draft->options.value("provider").toString("codex")},
+        {"adapter", provider},
         {"lastEventCursor", 0},
         {"currentTurnSequence", 0},
         {"preparedDeviceId", creator},

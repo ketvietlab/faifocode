@@ -84,7 +84,7 @@ void CloudControlClient::uploadEvents() {
         }
         ++visited;
         if (refusedSessions_.contains(session.id) ||
-            !cloud_control::relayAcceptsAdapter(session.adapter))
+            cloud_control::relayAdapter(session.adapter, relayTakesEveryAdapter_).isEmpty())
             continue;
         // Every heartbeat and journaled event runs this over every stored session. A session
         // already uploaded through its last event, being sent or waiting out a failure needs no

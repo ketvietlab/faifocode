@@ -431,6 +431,8 @@ void CloudControlClient::signOut(LocalCallback callback) {
     machineKeyVersion_ = 1;
     refusedSessions_.clear();
     ownedElsewhere_.clear();
+    relayTakesEveryAdapter_ = false;
+    unsupportedSessions_.clear();
     lastError_.clear();
     callback(status(), {});
 }
@@ -574,7 +576,7 @@ QJsonArray CloudControlClient::sessionSnapshots(
     const QByteArray& pathIdSalt, const QHash<QString, QString>& repositories,
     QHash<QString, QJsonObject>* metadata, const QHash<QString, QJsonObject>& agentMetadata,
     const QHash<QString, QString>& tagColors, WorktreeRevisionCache* revisionCache,
-    const qint64 nowMs) {
+    const qint64 nowMs, const bool everyAdapter) {
     QJsonArray sessions;
     const QString machineName = QHostInfo::localHostName().left(128);
     QHash<QString, QString> revisions;
@@ -584,15 +586,10 @@ QJsonArray CloudControlClient::sessionSnapshots(
         for (const StoredSession& session : stored)
             byWorktree[session.worktreePath].append(session);
     for (const StoredSession& session : stored) {
-        if (!cloud_control::relayAcceptsAdapter(session.adapter))
+        const QString adapter = cloud_control::relayAdapter(session.adapter, everyAdapter);
+        if (adapter.isEmpty())
             continue;
         const QString label = QFileInfo(session.worktreePath).fileName();
-        // The relay only accepts these providers; anything else keeps the historical default.
-        const QString adapter = QStringList{QStringLiteral("codex"), QStringLiteral("claude"),
-                                            QStringLiteral("cursor"), QStringLiteral("copilot")}
-                                        .contains(session.adapter)
-                                    ? session.adapter
-                                    : QStringLiteral("codex");
         QJsonObject snapshot{
             {QStringLiteral("id"), session.id},
             {QStringLiteral("workspaceId"), workspaceId},
