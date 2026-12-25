@@ -1,6 +1,7 @@
 #include "app/AgentInstallPanel.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoBadge.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
@@ -8,6 +9,7 @@
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 
+#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -50,14 +52,25 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     const int stage = card.value(QStringLiteral("stage")).toInt();
     if (stage >= 0 && stage < 3) {
         const QStringList names{tr("Type command"), tr("Press Return"), tr("Sign in")};
-        QStringList marks;
+        // The same rail as in the conversation: a tick behind, the current step marked.
+        auto* rail = new QHBoxLayout;
+        chrome_geometry::spacing(rail, 6);
         for (int index = 0; index < names.size(); ++index) {
-            const QString mark = index < stage ? QStringLiteral("✓") : QString::number(index + 1);
-            const QString step = mark + QLatin1Char(' ') + names.at(index).toHtmlEscaped();
-            marks.append(index == stage ? QStringLiteral("<b>%1</b>").arg(step) : step);
+            auto* mark =
+                new faifo::Badge(index < stage ? QStringLiteral("✓") : QString::number(index + 1),
+                                 index < stage    ? faifo::BadgeTone::Success
+                                 : index == stage ? faifo::BadgeTone::Accent
+                                                  : faifo::BadgeTone::Neutral,
+                                 this);
+            auto* step = new QLabel(names.at(index), this);
+            step->setObjectName(index == stage ? QStringLiteral("agentInstallStep")
+                                               : QStringLiteral("agentInstallOtherStep"));
+            rail->addWidget(mark);
+            rail->addWidget(step);
+            rail->addSpacing(8);
         }
-        auto* steps = label(marks.join(QStringLiteral("&nbsp;&nbsp;&nbsp;")), "agentInstallSteps");
-        steps->setTextFormat(Qt::RichText);
+        rail->addStretch(1);
+        layout->addLayout(rail);
     }
     label(text("body"), "agentInstallBody");
 
@@ -77,6 +90,7 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
             auto* link = button(term.value(QStringLiteral("label")).toString(), "agentInstallTerm",
                                 faifo::ButtonVariant::Ghost);
             link->setControlSize(faifo::ControlSize::Small);
+            link->setIcon(faifo::Icons::icon(u"arrow-up-right"));
             link->setAccessibleDescription(tr("Opens %1 in your browser").arg(url));
             link->setToolTip(url);
             connect(link, &QAbstractButton::clicked, this,
@@ -96,8 +110,16 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         label(tr("Run it in a terminal on the Linux machine."), "agentInstallRemote");
 
     if (phase == QStringLiteral("waiting")) {
-        label(QStringLiteral("$ ") + command, "agentInstallTyped");
-        label(tr("Return ⏎  Click in the Terminal, then press this key"), "agentInstallPress");
+        label(QStringLiteral("$ ") + command, "agentInstallTyped")
+            ->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        auto* press = new QHBoxLayout;
+        chrome_geometry::spacing(press, 8);
+        press->addWidget(new faifo::Badge(tr("Return ⏎"), faifo::BadgeTone::Accent, this));
+        auto* hint = new QLabel(tr("Click in the Terminal, then press this key"), this);
+        hint->setObjectName(QStringLiteral("agentInstallPress"));
+        press->addWidget(hint);
+        press->addStretch(1);
+        layout->addLayout(press);
         label(tr("FaifoCode notices when it's installed and moves to sign in."),
               "agentInstallNotices");
     }
@@ -129,6 +151,7 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     if (phase == QStringLiteral("node")) {
         auto* node =
             button(tr("Get Node.js"), "agentInstallGetNode", faifo::ButtonVariant::Primary);
+        node->setIcon(faifo::Icons::icon(u"arrow-up-right"));
         connect(node, &QAbstractButton::clicked, this,
                 [this] { emit linkRequested(QStringLiteral("https://nodejs.org/en/download")); });
         actions->addWidget(node);
@@ -150,6 +173,7 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     if (phase == QStringLiteral("waiting")) {
         auto* again =
             button(tr("Type it again"), "agentInstallTypeAgain", faifo::ButtonVariant::Secondary);
+        again->setIcon(faifo::Icons::icon(u"terminal"));
         connect(again, &QAbstractButton::clicked, this, [type, command] { type(command); });
         actions->addWidget(again);
     }
@@ -184,11 +208,13 @@ void AgentInstallPanel::applyColors() {
         return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
     setStyleSheet(QStringLiteral("QLabel#agentInstallTitle { color:%1; font-weight:500; }"
-                                 "QLabel#agentInstallSteps, QLabel#agentInstallVendor, "
+                                 "QLabel#agentInstallStep { color:%1; font-weight:500; }"
+                                 "QLabel#agentInstallVendor, "
                                  "QLabel#agentInstallPromise, QLabel#agentInstallTyped "
                                  "{ color:%1; }"
                                  "QLabel#agentInstallBody, QLabel#agentInstallRemote, "
-                                 "QLabel#agentInstallNotices { color:%2; }"
+                                 "QLabel#agentInstallNotices, "
+                                 "QLabel#agentInstallOtherStep { color:%2; }"
                                  "QLabel#agentInstallPress { color:%3; font-weight:500; }"
                                  "QLabel#agentInstallNote { color:%4; }")
                       .arg(color(u"text-main"), color(u"text-secondary"), color(u"accent-text"),

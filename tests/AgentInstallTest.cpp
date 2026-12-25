@@ -445,6 +445,24 @@ void AgentInstallTest::settingsCardsTypeAndWait() {
                 QStringLiteral("settings-install-%1.png")
                     .arg(mode == faifo::Appearance::Mode::Dark ? "dark" : "light"))));
         }
+        // The waiting card as this page draws it, without a live FaifoEngine behind it.
+        const QVariantMap waiting = ProviderRuntimeStatus::stateFrom({agent("codex", "missing")},
+                                                                     {}, typed("codex", "install"))
+                                        .value("installs")
+                                        .toMap()
+                                        .value("codex")
+                                        .toMap();
+        AgentInstallPanel typedPanel(waiting);
+        typedPanel.resize(720, typedPanel.sizeHint().height());
+        typedPanel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&typedPanel));
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+            faifo::Appearance::instance().setMode(mode);
+            QCoreApplication::processEvents();
+            QVERIFY(typedPanel.grab().save(QDir(directory).filePath(
+                QStringLiteral("settings-waiting-%1.png")
+                    .arg(mode == faifo::Appearance::Mode::Dark ? "dark" : "light"))));
+        }
         faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     }
 }
