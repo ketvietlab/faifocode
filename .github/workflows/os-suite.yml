@@ -69,6 +69,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Exact, so every runner of the set resolves the same toolcache path that the
@@ -82,8 +83,6 @@ jobs:
     timeout-minutes: ${{ inputs.build-timeout }}
     outputs:
       shards: ${{ steps.shards.outputs.list }}
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: List the test shards
         id: shards
@@ -167,8 +166,13 @@ jobs:
           restore-keys: |
             fetchcontent-${{ inputs.suite }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.id }}-qt-${{ inputs.qt-version }}-
 
-      - name: Restore compiler objects
+      - name: Install sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Restore compiler objects
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-${{ inputs.suite }}-${{ runner.os }}"
 
       # Pin the Node that CTest runs the sidecar tests with to setup-node's
       # toolcache copy, which the test runners install at the same path.
@@ -210,6 +214,19 @@ jobs:
 
       - name: Build
         run: cmake --build build
+
+      - name: Pack compiler objects
+        id: compiler-cache
+        shell: bash
+        run: tools/ci/compiler_cache.sh pack
+      - name: Store compiler objects for every branch
+        if: steps.compiler-cache.outputs.save == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiler-cache-${{ inputs.suite }}-${{ runner.os }}
+          path: .cache/sccache.tar
+          include-hidden-files: true
+          retention-days: 14
 
       # The test runners check this before running anything: CTest files hold
       # absolute paths to the checkout, Qt and Node.

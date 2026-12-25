@@ -2,6 +2,8 @@ name: build
 
 permissions:
   contents: read
+  # Read the compiler objects that integration runs stored (tools/ci/compiler_cache.sh).
+  actions: read
 
 # Integration authors test changes locally. The separate
 # lightweight public-tree workflow checks publication boundaries on every PR.
@@ -46,9 +48,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      SCCACHE_GHA_ENABLED: "true"
-      # The server exits after ten idle minutes and takes its statistics with it.
-      SCCACHE_IDLE_TIMEOUT: "0"
       SHARDS: ${{ strategy.job-total }}
       SHARD: ${{ matrix.shard }}
     steps:
@@ -65,8 +64,13 @@ jobs:
           cache: true
       - name: Guard public repository boundaries
         run: python3 tests/hygiene/test_public_tree.py
-      - name: Restore compiler objects
+      - name: Install sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Restore compiler objects
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-linux-daemon-${{ matrix.shard }}"
       - name: Install headless build dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
       - name: Configure independent daemon
@@ -80,7 +84,18 @@ jobs:
           targets="$(python3 -I tools/ci/shard_tests.py targets --test-dir build/daemon \
             --shards "$SHARDS" --index "$SHARD")"
           cmake --build build/daemon --parallel 4 --target $targets
-          "$SCCACHE_PATH" --show-stats
+      - name: Pack compiler objects
+        id: compiler-cache
+        shell: bash
+        run: tools/ci/compiler_cache.sh pack
+      - name: Store compiler objects for every branch
+        if: steps.compiler-cache.outputs.save == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiler-cache-linux-daemon-${{ matrix.shard }}
+          path: .cache/sccache.tar
+          include-hidden-files: true
+          retention-days: 14
       - name: Test without a display or provider quota
         run: |
           regex="$(python3 -I tools/ci/shard_tests.py plan --test-dir build/daemon \
