@@ -395,7 +395,8 @@ void AgentInstallTest::settingsCardsTypeAndWait() {
     QVERIFY(!panel->isVisibleTo(codex));
     codex->findChild<QAbstractButton*>(QStringLiteral("providerRuntimeShowSetup"))->click();
     QVERIFY(panel->isVisibleTo(codex));
-    page.resize(760, 1400);
+    // In the app the page scrolls; here it is tall enough that no row is squeezed.
+    page.resize(760, 2600);
     page.show();
     QVERIFY(QTest::qWaitForWindowExposed(&page));
     auto* shown = panel->findChild<QLabel*>(QStringLiteral("providerSetupCommandText"));
