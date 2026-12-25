@@ -74,12 +74,12 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("codex.cmd login"));
         QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
-                 QStringLiteral("npm.cmd install -g @openai/codex"));
+                 QStringLiteral("npm.cmd install -g @openai/codex@0.180.0"));
 #else
         QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("codex login"));
         QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
-                 QStringLiteral("npm install -g @openai/codex"));
+                 QStringLiteral("npm install -g @openai/codex@0.180.0"));
 #endif
     }
 
@@ -106,7 +106,7 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(login("copilot", "C:/tools/copilot.exe"), QString());
         QCOMPARE(login("copilot", {}), QString());
         QCOMPARE(compat::policy(QStringLiteral("codex")).updateCommandFor("C:/x/codex.cmd"),
-                 QStringLiteral("npm.cmd install -g @openai/codex@latest"));
+                 QStringLiteral("npm.cmd install -g @openai/codex@0.180.0"));
         QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.cmd"),
                  QStringLiteral("agent.cmd update"));
         QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.exe"),

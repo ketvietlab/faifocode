@@ -10,8 +10,10 @@
                 "0.154.0",
                 "0.180.0"
             ],
-            "update": "npm install -g @openai/codex@latest",
-            "update_windows": "npm.cmd install -g @openai/codex@latest",
+            "install": "npm install -g @openai/codex@{tested}",
+            "install_windows": "npm.cmd install -g @openai/codex@{tested}",
+            "update": "npm install -g @openai/codex@{tested}",
+            "update_windows": "npm.cmd install -g @openai/codex@{tested}",
             "update_homebrew": "brew upgrade codex",
             "dialects": [
                 {
@@ -70,7 +72,12 @@
             "tested": [
                 "1.0.112"
             ],
-            "update": "copilot update",
+            "install": "npm install -g @github/copilot@{tested}",
+            "install_windows": "npm.cmd install -g @github/copilot@{tested}",
+            "update": "npm install -g @github/copilot@{tested}",
+            "update_windows": "npm.cmd install -g @github/copilot@{tested}",
+            "update_homebrew": "brew upgrade copilot-cli",
+            "update_winget": "winget upgrade --id GitHub.Copilot",
             "dialects": [
                 {
                     "id": "copilot-acp-v1",

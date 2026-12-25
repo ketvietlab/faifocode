@@ -206,12 +206,11 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
             json.insert(QLatin1String(key), command);
     };
     if (runtime.provider == QLatin1String(codex)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
 #if defined(Q_OS_WIN)
-        insert("install_command", QStringLiteral("npm.cmd install -g @openai/codex"));
         insert("login_command",
                windowsCli(QStringLiteral("codex"), runtime.executable) + QStringLiteral(" login"));
 #else
-        insert("install_command", QStringLiteral("npm install -g @openai/codex"));
         insert("login_command", QStringLiteral("codex login"));
 #endif
         insert("update_command", runtime.updateCommand);
@@ -233,6 +232,8 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
 #endif
         insert("login_command", QStringLiteral("claude"));
     } else if (runtime.provider == QLatin1String(copilot)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
+        insert("update_command", runtime.updateCommand);
         // WinGet installs a program the guide's own `copilot login` runs; only an npm install
         // needs another name on Windows.
 #if defined(Q_OS_WIN)

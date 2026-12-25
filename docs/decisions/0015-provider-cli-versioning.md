@@ -119,7 +119,14 @@ Support status follows from the detected version:
   minimum `1.0.100`, tested `1.0.112` and dialect `copilot-acp-v1`. `1.0.100` is later than
   the three-month window asks: offline, `1.0.89`, `1.0.93`, `1.0.97`, `1.0.98` and `1.0.99`
   never listed the tools of the MCP server passed at launch, which agent tools need. The
-  manifest entry is not enforced yet: the Copilot adapter still reports `unknown`.
+  Copilot adapter reads the version before a launch and refuses one below the minimum.
+- 2026-12-25: install and update commands name the newest tested Codex and Copilot release
+  (`{tested}` in the manifest), installed with npm on macOS, Linux and Windows. An install that
+  Homebrew or WinGet owns keeps that manager's upgrade command, which cannot name a release, and
+  is offered none when it is newer than the tested one. A runtime also reports `against_tested`
+  (`older`, `same` or `newer`). FaifoCode only shows these commands. FaifoEngine starts Copilot
+  with `COPILOT_AUTO_UPDATE=false`
+  ([evidence](../provider-version-evidence.md)).
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 
