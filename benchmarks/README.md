@@ -357,6 +357,30 @@ between runs:
 The recorded commit is the one checked out in the source tree of the binary, so build first and
 leave that tree alone until the runs are done.
 
+`compare-terminal-window.sh` compares two commits in a real FaifoTerm window: ten tabs in one Git
+repository with one change, idle and with a command every two seconds (macOS only). The window
+workloads are a patch to the benchmark that is not in the repository, so its raw files say
+`-dirty`:
+
+```sh
+./benchmarks/compare-terminal-window.sh build --work-dir ../window-cpu \
+    --patch window.patch --before COMMIT --after COMMIT
+./benchmarks/compare-terminal-window.sh check --work-dir ../window-cpu
+./benchmarks/compare-terminal-window.sh measure --work-dir ../window-cpu
+```
+
+- The `noask` workloads are the reference without Git: the same binary, repository and commands,
+  but `GitLocationReader::locate` returns at once, so a tab never starts `git`. The CPU gate
+  compares a workload with its `noask` twin at the same commit.
+- `children_ms` in the raw file is the CPU time of the `git` processes and `git_processes` their
+  number. Neither includes the shells.
+- The cost of one command is the CPU time over the `noask` twin, divided by `operations`, the
+  number of commands in the run.
+- `check` runs each workload once for 21 seconds, on a machine that may be busy. It only shows
+  that the tabs asked Git, or did not; its times are not results.
+- `measure` collects the sets in the order of their importance with `measure-terminal.sh`: 2000
+  files at both commits, ten tabs full of text, then 20,000 files at both commits.
+
 The comparison prints the change of every workload, marks each with 15% or more CPU time
 over the baseline, and each idle workload with 15% or more wakeups. It warns when hardware,
 OS, Qt or the work done differ. On another machine, build the baseline commit there and
