@@ -13,10 +13,9 @@ void DaemonClock::answered(const Time sent, const Time received, const Time thei
         if (ahead >= least && ahead <= most)
             return;
         // Above `most`, the daemon's clock stood still for a while, as in a paused virtual machine.
-        ahead_ = std::clamp(ahead, least, std::max(least, most));
-    } else {
-        ahead_ = least;
+        // What was known is worth nothing then, and only `least` is sure not to be ahead.
     }
+    ahead_ = least;
     measuredAt_ = received;
 }
 

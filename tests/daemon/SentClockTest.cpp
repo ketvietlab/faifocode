@@ -60,8 +60,22 @@ class SentClockTest final : public QObject {
         clock.answered(5000s, 5000s, 4000s);
         // The virtual machine was paused for a minute, and its clock with it.
         clock.answered(5100s, 5101s, 4040s);
-        QVERIFY(*clock.at(5101s) <= 4041s);
-        QVERIFY(*clock.at(5101s) >= 4040s);
+        QCOMPARE(*clock.at(5101s), 4040s);
+    }
+    // The daemon reads its clock when it answers, which can be long after it was asked.
+    void aSlowAnswerAfterTheClockStoodStillIsNotAhead() {
+        DaemonClock clock;
+        clock.answered(5000s, 5000s, 4000s);
+        // Paused for 70 s; then a command ran for 10 s, and its answer came at once.
+        clock.answered(5100s, 5110s, 4040s);
+        QCOMPARE(*clock.at(5110s), 4040s);
+        // The next command is stuck for 40 s: the daemon sees all of them.
+        const auto now = RequestArrivals::Clock::now();
+        const QJsonValue sent(qint64(clock.at(5111s)->count()));
+        QVERIFY(countedFrom(sent, 4081s, now, now) <= now - 40s);
+        // A quick answer brings the estimate back up.
+        clock.answered(5160s, 5160s, 4090s);
+        QCOMPARE(*clock.at(5160s), 4090s);
     }
     void aDaemonThatJustStartedCanBeBelowZero() {
         DaemonClock clock;

@@ -43,7 +43,9 @@ nothing.
 
 - **Drift.** Two clocks may run apart by one part in a thousand. The window takes that off for the time
   since its best answer.
-- **A clock that stood still.** An answer whose `D - S` is below the estimate lowers it at once.
+- **A clock that stood still.** An answer whose `D - S` is below the estimate shows that the daemon's clock
+  stood still. The window then drops the estimate and takes that answer's `D - R`, however slow the answer
+  was: the daemon may have read its clock only at the end.
 - **An old estimate.** Once a second has been taken off, after about 17 minutes without a better answer,
   the window sends `daemon.clock` before its next `git.*` command. Git commands wait for the answer in
   their order; other requests do not. A command whose time runs out meanwhile has not left the window.
