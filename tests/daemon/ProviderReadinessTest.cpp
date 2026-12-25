@@ -12,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -179,6 +181,18 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(QFileInfo(copilotAdapter.executable()), QFileInfo(copilot));
         QCOMPARE(QFileInfo(cursor.executable()), QFileInfo(agent));
         QCOMPARE(QFileInfo(claude.executable()), QFileInfo(sidecar));
+        // The files are not programs, as after a cut download: found, and reported as unusable.
+        QHash<QString, QString> states;
+        for (const QJsonValue& value : answer->value(QStringLiteral("providers")).toArray()) {
+            const QJsonObject provider = value.toObject();
+            states.insert(provider.value(QStringLiteral("provider")).toString(),
+                          state(provider.value(QStringLiteral("readiness")).toObject()));
+        }
+        QCOMPARE(states.value(QStringLiteral("cursor")), QStringLiteral("missing"));
+#if defined(Q_OS_WIN)
+        QCOMPARE(states.value(QStringLiteral("antigravity")), QStringLiteral("missing"));
+        QCOMPARE(states.value(QStringLiteral("copilot")), QStringLiteral("missing"));
+#endif
     }
 
 #if defined(Q_OS_WIN)

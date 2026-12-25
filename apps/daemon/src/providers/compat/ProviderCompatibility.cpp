@@ -248,6 +248,10 @@ Runtime missing(const Policy& policy) {
     return runtime;
 }
 
+QString unstartableMessage(const QString& name, const QString& reason) {
+    return QStringLiteral("%1 could not be started: %2. Install it again.").arg(name, reason);
+}
+
 Runtime bundledClaude(const QString& sidecarEntry) {
     return bundledClaude(sidecarEntry, policy(QStringLiteral("claude")));
 }

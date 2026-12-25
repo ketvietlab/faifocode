@@ -96,6 +96,17 @@ its guide still names them after the conversation switches.
   the credential changes. Saving or removing a Claude API key forgets Claude's
   failures. It also looks every CLI up again at once, so one installed a moment ago
   does not wait out the two-second discovery interval.
+- **A CLI file that cannot be started** (a cut or failed download) is `missing`,
+  with the reason in `message`.
+  - On Windows, `CreateProcess` on a `.exe` that is not a program opens its own
+    "Unsupported 16-Bit Application" box on the calling thread and waits for an
+    answer, which would stop the whole engine. FaifoEngine therefore adds
+    `SEM_FAILCRITICALERRORS` to its error mode first thing, whatever it inherited,
+    and its child processes inherit that.
+  - A `.exe` that can be read and has no program header is also never started.
+    This covers Antigravity and Copilot, which no version check runs.
+  - Codex and Cursor report `missing` whenever their version check cannot be
+    started at all. Such a result is not cached.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not

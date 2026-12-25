@@ -186,6 +186,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/protocol/ScheduleProtocol.cpp
     src/protocol/ScheduleProtocol.h
     src/providers/ProviderAdapter.h
+    src/providers/ProgramLaunch.cpp
+    src/providers/ProgramLaunch.h
     src/providers/CopilotCli.cpp
     src/providers/CopilotCli.h
     src/providers/ProviderResponseEnvelope.h

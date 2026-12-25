@@ -1,6 +1,7 @@
 #include "providers/AntigravityAdapter.h"
 
 #include "providers/AntigravityCatalog.h"
+#include "providers/ProgramLaunch.h"
 #include "providers/compat/ProviderCapabilities.h"
 
 #include <QDir>
@@ -190,12 +191,17 @@ void AntigravityAdapter::runtimeStatus(std::function<void(const compat::Runtime&
     runtime.provider = name();
     runtime.name = QStringLiteral("Google Antigravity");
     runtime.executable = executable();
-    runtime.status =
-        isAvailable() ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
-    runtime.message = isAvailable()
-                          ? QStringLiteral("Google Antigravity uses negotiated ACP capabilities.")
-                          : missingMessage();
-    runtime.updateCommand = isAvailable() ? QStringLiteral("agy update") : QString();
+    const bool available = isAvailable();
+    const bool startable = available && isProgramImage(runtime.executable);
+    runtime.status = startable ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
+    if (startable)
+        runtime.message = QStringLiteral("Google Antigravity uses negotiated ACP capabilities.");
+    else if (available)
+        runtime.message = compat::unstartableMessage(
+            runtime.name, QStringLiteral("the file is not a Windows program"));
+    else
+        runtime.message = missingMessage();
+    runtime.updateCommand = startable ? QStringLiteral("agy update") : QString();
     for (const auto capability : {compat::capability::turnInterrupt,
                                   compat::capability::threadResume, compat::capability::images})
         if (supports(QString(capability)))

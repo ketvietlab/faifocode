@@ -1,5 +1,6 @@
 #include "providers/compat/ProviderVersionProbe.h"
 #include "BinaryStdio.h"
+#include "providers/ProgramLaunch.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -120,6 +121,46 @@ class ProviderVersionProbeTest final : public QObject {
         QCOMPARE(callbacks, 2);
         QCOMPARE(invocations, accepted ? 1 : 2);
     }
+    // A cut or failed download must answer, and say the CLI cannot be used.
+    void aFileThatCannotBeStartedIsReportedMissing_data() {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("not a program") << QByteArray("not run");
+        QTest::newRow("empty") << QByteArray();
+#if defined(Q_OS_WIN)
+        // A program header with the rest cut off: only the launch can tell.
+        QFile self(QCoreApplication::applicationFilePath());
+        QVERIFY(self.open(QIODevice::ReadOnly));
+        QTest::newRow("cut program") << self.read(4096);
+#endif
+    }
+
+    void aFileThatCannotBeStartedIsReportedMissing() {
+        QFETCH(const QByteArray, bytes);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+#if defined(Q_OS_WIN)
+        const QString path = directory.filePath(QStringLiteral("codex.exe"));
+#else
+        const QString path = directory.filePath(QStringLiteral("codex"));
+#endif
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        ProviderVersionProbe probe(fixturePolicy());
+        std::optional<Runtime> result;
+        probe.check(path, [&result](const Runtime& runtime) { result = runtime; });
+        QTRY_VERIFY(result.has_value());
+        QCOMPARE(result->status, SupportStatus::Missing);
+        QCOMPARE(result->executable, path);
+        QVERIFY2(result->message.startsWith(QStringLiteral("Codex fixture could not be started: ")),
+                 qPrintable(result->message));
+        // Not cached: the file may be replaced by a working one at any time.
+        QVERIFY(!probe.cached(path));
+    }
+
     void concurrentExecutablesKeepTheirOwnResults() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -190,6 +231,8 @@ int main(int argc, char** argv) {
     if (args.size() == 4 && args[1] == "--probe-fixture")
         return emitVersion(args[2], args[3]);
     ProviderVersionProbeTest test;
+    // As in the engine: a broken program fails its launch instead of waiting on a dialog.
+    faifocode::daemon::returnLaunchFailuresToCaller();
     QTEST_SET_MAIN_SOURCE_PATH
     return QTest::qExec(&test, argc, argv);
 }

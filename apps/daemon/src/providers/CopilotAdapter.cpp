@@ -1,4 +1,5 @@
 #include "providers/CopilotAdapter.h"
+#include "providers/ProgramLaunch.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -94,11 +95,16 @@ void CopilotAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> d
     runtime.provider = name();
     runtime.name = QStringLiteral("GitHub Copilot");
     runtime.executable = executable();
-    runtime.status =
-        isAvailable() ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
-    runtime.message = isAvailable()
-                          ? QStringLiteral("GitHub Copilot uses negotiated ACP capabilities.")
-                          : missingMessage();
+    const bool available = isAvailable();
+    const bool startable = available && isProgramImage(runtime.executable);
+    runtime.status = startable ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
+    if (startable)
+        runtime.message = QStringLiteral("GitHub Copilot uses negotiated ACP capabilities.");
+    else if (available)
+        runtime.message = compat::unstartableMessage(
+            runtime.name, QStringLiteral("the file is not a Windows program"));
+    else
+        runtime.message = missingMessage();
     for (const auto capability : {compat::capability::turnInterrupt,
                                   compat::capability::threadResume, compat::capability::images})
         if (supports(QString(capability)))
