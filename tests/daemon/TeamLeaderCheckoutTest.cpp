@@ -6,6 +6,7 @@
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPlanningPullRequest.h"
 #include "runtime/TeamWorktreeRemoval.h"
+#include "runtime/WorktreeAddition.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
@@ -2278,8 +2279,13 @@ class TeamLeaderCheckoutTest final : public QObject {
                 .size() == 1);
 
         steered.release("fetch");
-        QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
-        syncIntegration(fixture);
+        // The sync behind that fetch ends by moving the local integration branch, and the next
+        // turn must not find it still writing to the repository.
+        QTRY_COMPARE(ref(repo, "refs/heads/release/team"), ref(publisher, "HEAD"));
+        {
+            const faifocode::daemon::RepositoryWrite synced(repo);
+        }
+        // Time for the host to offer the result to the leader, whose turn is still running.
         QTest::qWait(1000);
         QCOMPARE(ref(checkout, "HEAD"), before);
         QVERIFY(!QFileInfo::exists(QDir(checkout).filePath("merged")));
