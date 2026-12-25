@@ -105,7 +105,7 @@ of each session in a ring buffer and sends from it; there is no second copy per 
 
 - **Attached.** The daemon sends up to 256 KiB that the client has not acknowledged, and 512 KiB
   over all sessions of one connection. The second limit keeps the connection below the thresholds
-  above, so Ctrl-C is always read. When the client falls behind, the daemon stops reading the PTY
+  above, so output alone never keeps Ctrl-C from being read. When the client falls behind, the daemon stops reading the PTY
   and the program waits, as it does over plain SSH.
 - **Stalled.** After 10 seconds with a full window and no acknowledgement, the daemon reads again
   and the ring drops its oldest bytes. A dead connection cannot hold up a build. If the client
@@ -117,7 +117,9 @@ of each session in a ring buffer and sends from it; there is no second copy per 
 - **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
   transcript page, so that a terminal never makes the daemon drop its client. While large answers
   of Git, search or Atlas wait, output and answers take turns: up to 64 KiB of it before each.
-  Requests then wait too once about 1 MiB is unread, but input to an open terminal does not.
+  Requests then wait too once about 1 MiB is unread, but input to an open terminal does not,
+  until the daemon stops reading altogether ("A client that reads slowly" in
+  docs/daemon-architecture.md).
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
 - **Fairness.** The first output after a pause is sent at once. Sustained output is read at most
   128 KiB every 10 ms over all sessions, so `yes` cannot starve agent turns.

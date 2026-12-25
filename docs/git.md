@@ -235,8 +235,9 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   and the answer need. After that, or when the queue is full, the answer is
   `git_busy`. The desktop does not send a command whose time is already up.
 - **Time spent unread.** The daemon leaves a window's requests aside while about 1 MiB
-  of answers waits for that window, sent or kept back (Large answers). Only what an open
-  terminal asks, such as Ctrl-C, is answered meanwhile. The client's time runs from when a command reached
+  of answers waits for that window, sent or kept back (Large answers). Meanwhile it
+  answers only open terminals, such as their Ctrl-C ("A client that reads slowly" in
+  docs/daemon-architecture.md). The client's time runs from when a command reached
   the machine, not from when its turn came, for every `git.*` operation and also without
   `timeout_ms`. While requests lie unread, the daemon checks the connection every half
   second. A command counts from the last check that found nothing on its way, so a busy
