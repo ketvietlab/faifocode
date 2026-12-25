@@ -108,15 +108,15 @@ its guide still names them after the conversation switches.
     answer, which would stop the whole engine. FaifoEngine therefore adds
     `SEM_FAILCRITICALERRORS` to its error mode first thing, whatever it inherited,
     and its child processes inherit that.
-  - A `.exe` that can be read and has no program header is also never started.
-    The version check looks for Codex, Cursor, Copilot, Antigravity and Grok
-    Build; Antigravity's model list, which does not wait for that check, looks
-    too.
-  - Codex, Cursor, Copilot, Antigravity and Grok Build report `missing` whenever their version
-    check cannot be started at all. Such a result is not cached, and nothing else
-    is started from that file: no turn, sign-in question or model list. When
-    FaifoCode itself refuses the launch, such as a script wrapper path `cmd.exe`
-    cannot take, `message` is that refusal.
+  - The version check of Codex, Cursor, Copilot, Antigravity and Grok Build
+    never starts a `.exe` that can be read and has no program header.
+  - Those five report `missing` whenever their version check cannot be started
+    at all. Such a result is not cached, and no turn or sign-in question starts
+    from that file. When FaifoCode itself refuses the launch, such as a script
+    wrapper path `cmd.exe` cannot take, `message` is that refusal.
+  - The model lists of Codex and Grok Build wait for the check too.
+    Antigravity's only looks at the program header. Cursor's and Copilot's can
+    still try the file, which the error mode turns into an ordinary failure.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not
