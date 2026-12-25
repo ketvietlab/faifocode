@@ -94,7 +94,8 @@ its guide still names them after the conversation switches.
   known reset, which nothing else would end. It then runs every probe again. An
   expired sign-in, a rejected key and a pending limit stay until a turn works or
   the credential changes. Saving or removing a Claude API key forgets Claude's
-  failures.
+  failures. It also looks every CLI up again at once, so one installed a moment ago
+  does not wait out the two-second discovery interval.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not

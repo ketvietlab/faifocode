@@ -3,7 +3,11 @@
 #include "providers/CursorAdapter.h"
 
 #include <QDir>
+#include <QJsonObject>
+#include <QTemporaryDir>
 #include <QtTest>
+
+#include <optional>
 
 using namespace faifocode::daemon;
 
@@ -48,6 +52,44 @@ class CursorInvocationTest final : public QObject {
     }
 
 #if defined(Q_OS_WIN)
+    // An install with only a real program has no agent.cmd for the guidance to name.
+    void signInGuidanceNamesTheProgramThatWasFound() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        // Not a program Windows can start, so the model list is the built-in one.
+        const QString agent = directory.filePath(QStringLiteral("agent.exe"));
+        QFile file(agent);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        CursorAdapter adapter(agent);
+
+        std::optional<QJsonObject> catalog;
+        adapter.configurationCatalog(
+            [&catalog](const QJsonObject& result, const QString&) { catalog = result; });
+        QTRY_VERIFY(catalog.has_value());
+        const QString description = catalog->value(QStringLiteral("catalog"))
+                                        .toArray()
+                                        .first()
+                                        .toObject()
+                                        .value(QStringLiteral("description"))
+                                        .toString();
+        const QString listed = CursorAdapter::parseModelList(QStringLiteral("auto - Auto"), agent)
+                                   .first()
+                                   .toObject()
+                                   .value(QStringLiteral("description"))
+                                   .toString();
+
+        for (const QString& text :
+             {description, listed, adapter.sessionError(QStringLiteral("not authenticated")),
+              adapter.turnFailureMessage(QStringLiteral("not authenticated")),
+              adapter.turnFailureMessage(QStringLiteral("Named models unavailable"))}) {
+            QVERIFY2(text.contains(QStringLiteral("agent login")), qPrintable(text));
+            QVERIFY2(!text.contains(QStringLiteral("agent.cmd")), qPrintable(text));
+        }
+        QVERIFY(adapter.sessionError(QStringLiteral("not authenticated"))
+                    .contains(QStringLiteral("\\cursor-agent\\agent.exe\" login")));
+    }
+
     void aCmdWrapperRunsThroughCmdExeWithNativeArguments() {
         const QString system = QDir::cleanPath(qEnvironmentVariable("SystemRoot")) + "/System32";
         const auto cmd = CursorAdapter::processInvocation(

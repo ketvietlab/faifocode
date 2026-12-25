@@ -31,6 +31,7 @@ class ProviderVersionProbe;
 class CursorAdapter final : public AcpAdapter {
     Q_OBJECT
     friend class ProviderStderrFloodTest;
+    friend class CursorInvocationTest;
 
   public:
     explicit CursorAdapter(const QString& executable = {}, QObject* parent = nullptr);
@@ -56,8 +57,11 @@ class CursorAdapter final : public AcpAdapter {
     void respondError(const QJsonValue& requestId, const QString& code,
                       const QString& message) override;
 
-    [[nodiscard]] static QJsonArray modelCatalog();
-    [[nodiscard]] static QJsonArray parseModelList(const QString& output);
+    // `executable` is the CLI that was found: the sign-in named in the descriptions and
+    // messages below depends on it (see loginCommand).
+    [[nodiscard]] static QJsonArray modelCatalog(const QString& executable = {});
+    [[nodiscard]] static QJsonArray parseModelList(const QString& output,
+                                                   const QString& executable = {});
     [[nodiscard]] static QString cliModelId(const QJsonArray& catalog, const QString& model,
                                             const QString& effort);
     // ACP session/new uses `default` for Auto; `auto` and `auto-smart` are invalid there.
@@ -71,9 +75,9 @@ class CursorAdapter final : public AcpAdapter {
     // The sign-in command for the CLI found at `executable` (empty before it is installed).
     [[nodiscard]] static QString loginCommand(const QString& executable = {});
     [[nodiscard]] static QString missingExecutableMessage();
-    [[nodiscard]] static QString notAuthenticatedMessage();
+    [[nodiscard]] static QString notAuthenticatedMessage(const QString& executable = {});
     // Surfaced when ACP refuses a named model (plan / Free / wrong CLI login).
-    [[nodiscard]] static QString planLimitMessage();
+    [[nodiscard]] static QString planLimitMessage(const QString& executable = {});
     [[nodiscard]] static bool looksLikePlanLimit(const QString& message);
     // Cursor's account or team has used up its usage ("Your team has reached its usage limit").
     // Every model fails until it resets, so no login or model choice helps.
@@ -82,7 +86,8 @@ class CursorAdapter final : public AcpAdapter {
     // since the epoch; 0 when it names none.
     [[nodiscard]] static qint64 usageLimitResetsAt(const QString& message);
     // What a failed turn shows: Cursor's own words, explained when they need it.
-    [[nodiscard]] static QString failureMessage(const QString& cursorMessage);
+    [[nodiscard]] static QString failureMessage(const QString& cursorMessage,
+                                                const QString& executable = {});
     // Email from ~/.cursor/cli-config.json (Agent CLI), not Cursor desktop UI auth.
     [[nodiscard]] static QString cliAuthEmail();
     // PATH plus the well-known install locations probed when PATH is stale

@@ -43,6 +43,7 @@ class CodexAdapter final : public ProviderAdapter {
     [[nodiscard]] bool isAvailable() const override;
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
+    void rediscoverExecutable() override { executable_.rediscoverNow(); }
 
     void call(const QString& method, const QJsonObject& params, Callback callback,
               DispatchGuard beforeDispatch = {}) override;
