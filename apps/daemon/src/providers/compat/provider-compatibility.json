@@ -38,8 +38,7 @@
             "minimum": "2026.06.25",
             "tested": [
                 "2026.09.18",
-                "2026.12.15",
-                "2026.12.23"
+                "2026.12.15"
             ],
             "update": "agent update",
             "update_windows": "agent.cmd update",

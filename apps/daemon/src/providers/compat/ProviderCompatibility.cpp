@@ -260,9 +260,10 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
         runtime.againstTested = order < 0   ? QStringLiteral("older")
                                 : order > 0 ? QStringLiteral("newer")
                                             : QStringLiteral("same");
-        // A package manager, or an updater that takes no version, only moves forward, so
-        // neither has a way back to the tested version.
-        if (order > 0 && (policy.updatesToLatestOnly || policy.packageManaged(executable)))
+        // A package manager only moves forward, so it has no way back to the tested version.
+        // An updater that takes no version would leave it, so it is offered only below it.
+        if ((order > 0 && policy.packageManaged(executable)) ||
+            (order >= 0 && policy.updatesToLatestOnly))
             runtime.updateCommand.clear();
     }
     if (compare(version, policy.minimum) < 0) {

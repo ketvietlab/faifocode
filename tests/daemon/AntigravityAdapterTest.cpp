@@ -341,8 +341,8 @@ class AntigravityAdapterTest final : public QObject {
         QTest::addColumn<QString>("update");
         QTest::newRow("too old") << "1.5.29" << "outdated" << "older" << "agy update";
         QTest::newRow("older") << "1.5.30" << "supported" << "older" << "agy update";
-        QTest::newRow("tested") << "1.6.4" << "supported" << "same" << "agy update";
-        // `agy update` only goes forward, so a newer release is offered no command.
+        // `agy update` installs the latest release: from the tested one on, it is not offered.
+        QTest::newRow("tested") << "1.6.4" << "supported" << "same" << "";
         QTest::newRow("newer") << "1.6.5" << "newer" << "newer" << "";
     }
 
