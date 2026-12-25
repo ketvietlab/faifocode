@@ -1,0 +1,34 @@
+# FaifoTerm terminal benchmark
+timestamp_utc=20261225T115607Z
+commit=6da8c935e-dirty
+build_type=Release
+os=macOS 27.2.1
+hardware=Apple M6
+cores=12
+memory_bytes=17179869184
+qt=6.12.0
+binary_sha256=6358edc91782efa0a18784f556e57f4cba79ef14b92c9aee6afb91e74168362d
+idle_seconds=60
+dropped_runs=0
+run_1_timestamp_utc=20261225T115607Z
+run_1_load_before=1.17 1.35 2.21
+run_1_load_after=1.30 1.31 1.94
+run_2_timestamp_utc=20261225T120145Z
+run_2_load_before=1.60 1.42 1.94
+run_2_load_after=1.22 1.36 1.77
+run_3_timestamp_utc=20261225T120722Z
+run_3_load_before=1.18 1.35 1.74
+run_3_load_after=0.99 1.20 1.56
+RESULT run=1 workload=window-10-git cpu_ms=27.0 user_ms=18.7 system_ms=8.4 wall_ms=60010.6 wakeups=343 loop_wakeups=458 minstr=28.9 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=1 workload=window-10-git-commands cpu_ms=205.6 user_ms=150.4 system_ms=55.2 wall_ms=60004.2 wakeups=518 loop_wakeups=707 minstr=521.1 paints=168 operations=30 rows=0 columns=0 history=0 children_ms=522.5 git_processes=21
+RESULT run=1 workload=window-10-noask cpu_ms=25.2 user_ms=17.5 system_ms=7.6 wall_ms=60010.3 wakeups=343 loop_wakeups=458 minstr=28.8 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=1 workload=window-10-noask-commands cpu_ms=149.2 user_ms=135.2 system_ms=14.0 wall_ms=60004.1 wakeups=401 loop_wakeups=690 minstr=384.5 paints=172 operations=29 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=2 workload=window-10-git cpu_ms=24.9 user_ms=17.0 system_ms=7.8 wall_ms=60001.4 wakeups=343 loop_wakeups=458 minstr=29.0 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=2 workload=window-10-git-commands cpu_ms=207.2 user_ms=146.1 system_ms=61.1 wall_ms=60010.9 wakeups=499 loop_wakeups=705 minstr=519.9 paints=172 operations=29 rows=0 columns=0 history=0 children_ms=394.8 git_processes=24
+RESULT run=2 workload=window-10-noask cpu_ms=25.0 user_ms=17.2 system_ms=7.8 wall_ms=60010.1 wakeups=343 loop_wakeups=458 minstr=28.7 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=2 workload=window-10-noask-commands cpu_ms=154.7 user_ms=140.5 system_ms=14.2 wall_ms=60010.7 wakeups=397 loop_wakeups=688 minstr=400.7 paints=168 operations=30 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=3 workload=window-10-git cpu_ms=26.6 user_ms=18.6 system_ms=8.0 wall_ms=60003.1 wakeups=343 loop_wakeups=458 minstr=29.0 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=3 workload=window-10-git-commands cpu_ms=205.8 user_ms=144.8 system_ms=61.0 wall_ms=60009.6 wakeups=518 loop_wakeups=707 minstr=520.1 paints=172 operations=29 rows=0 columns=0 history=0 children_ms=516.4 git_processes=24
+RESULT run=3 workload=window-10-noask cpu_ms=24.4 user_ms=16.7 system_ms=7.7 wall_ms=60008.4 wakeups=343 loop_wakeups=458 minstr=28.7 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+RESULT run=3 workload=window-10-noask-commands cpu_ms=149.5 user_ms=135.4 system_ms=14.1 wall_ms=60005.4 wakeups=401 loop_wakeups=692 minstr=384.5 paints=172 operations=29 rows=0 columns=0 history=0 children_ms=0.0 git_processes=0
+load_after=0.99 1.20 1.56

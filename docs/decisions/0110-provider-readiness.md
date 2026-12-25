@@ -109,10 +109,10 @@ its guide still names them after the conversation switches.
     `SEM_FAILCRITICALERRORS` to its error mode first thing, whatever it inherited,
     and its child processes inherit that.
   - A `.exe` that can be read and has no program header is also never started.
-    The version check looks for Codex, Cursor, Copilot and Grok Build;
-    Antigravity, which no version check runs, is looked at where its status is
-    built.
-  - Codex, Cursor, Copilot and Grok Build report `missing` whenever their version
+    The version check looks for Codex, Cursor, Copilot, Antigravity and Grok
+    Build; Antigravity's model list, which does not wait for that check, looks
+    too.
+  - Codex, Cursor, Copilot, Antigravity and Grok Build report `missing` whenever their version
     check cannot be started at all. Such a result is not cached, and nothing else
     is started from that file: no turn, sign-in question or model list. When
     FaifoCode itself refuses the launch, such as a script wrapper path `cmd.exe`
@@ -234,6 +234,7 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
 - **Antigravity** on Windows installs with
   `irm https://antigravity.google/cli/install.ps1 | iex`
   ([Google's instructions](https://antigravity.google/docs/getting-started?tab=cli#setup)).
+  The installer takes no version on any system: the guide says it gets the latest release.
 - Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
   commands.
 

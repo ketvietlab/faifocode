@@ -227,8 +227,8 @@ class ProviderReadinessTest final : public QObject {
         }
         QCOMPARE(states.value(QStringLiteral("copilot")), QStringLiteral("missing"));
         QCOMPARE(states.value(QStringLiteral("grok")), QStringLiteral("missing"));
-#if defined(Q_OS_WIN)
         QCOMPARE(states.value(QStringLiteral("antigravity")), QStringLiteral("missing"));
+#if defined(Q_OS_WIN)
         QCOMPARE(messages.value(QStringLiteral("grok")),
                  compat::brokenProgramMessage(compat::policy(QStringLiteral("grok")).name));
 #else
@@ -244,6 +244,11 @@ class ProviderReadinessTest final : public QObject {
                          });
         QTRY_VERIFY(models.has_value());
         QVERIFY(models->isEmpty());
+        // This process leaves Windows' own box on, so starting the file would block right here.
+        bool answered = false;
+        antigravity.call(QStringLiteral("model/list"), {},
+                         [&answered](const QJsonObject&, const QString&) { answered = true; });
+        QTRY_VERIFY(answered);
     }
 
 #if defined(Q_OS_WIN)

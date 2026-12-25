@@ -50,3 +50,55 @@ no command when it is already newer than the tested release.
 - Codex 0.180.0 methods the daemon reads fields from, with real content in them.
 - Copilot `session/load` with history at 1.0.100; on 1.0.112 it was run on macOS only.
 - Either agent on Linux and Windows, and macOS x64.
+
+# Antigravity versions: what was checked (2026-12-25)
+
+| Agent | Minimum | Tested | Installed by the vendor's commands |
+|---|---|---|---|
+| Antigravity CLI | 1.5.30 | 1.6.4 | The latest release; 1.6.4 on 2026-12-25 |
+
+The minimum comes from the vendor's release notes, not from a run of the older behaviour:
+`agy acp` is public from 1.5.0, 1.5.13 fixed shell commands running outside the session's
+folder, and 1.5.30 fixed `agy acp` ignoring saved `deny` rules.
+
+## Checked without an account or a model turn
+
+- Antigravity 1.6.4 and 1.5.30 (macOS arm64): `faifocode_antigravity_contract_tests` records.
+  The CLI ran with an empty home and configuration, under `sandbox-exec` with no network beyond
+  loopback and no Keychain. Each answered ACP `initialize` with protocol 1, `session/load` and
+  images, refused `session/new` without a sign-in (-32000) and sent nothing to the proxy.
+- All six platform files of 1.6.4: downloaded from the vendor's host and compared with the
+  SHA-512 of its update manifest. The macOS binaries are signed by `EQHXZ8M8AV`, the Windows
+  ones by "Google LLC" (checked on Windows 10, not run). Linux files carry no signature.
+
+## The vendor's install commands
+
+Run on 2026-12-25 into throwaway folders, without a sign-in or a model turn. Neither script has
+a way to choose a release; each installs what the update manifest lists. `agy install`, which
+they end with, edits the shell profile or PATH, so `HOME` (`LOCALAPPDATA`, `APPDATA` and
+`USERPROFILE` on Windows) pointed at temporary folders.
+
+| System | Command | Result |
+|---|---|---|
+| macOS arm64 | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | 1.6.4 in `~/.local/bin/agy` |
+| Linux x86_64 | the same | 1.6.4 in `~/.local/bin/agy` |
+| Windows 10 x64, PowerShell 5.1 | `install.ps1` with `--skip-path --skip-aliases` | 1.6.4 in `%LOCALAPPDATA%\agy\bin`, signed by "Google LLC", user PATH unchanged |
+
+A second run of the same command left the installed `agy` as it was, so it does not update an old
+one; `agy update` does. The Windows run passed the two switches to the downloaded script instead
+of piping it to `iex`. `agy update` itself was not run, and arm64 Linux and Windows and x64 macOS
+were not tried.
+
+## Turning self-update off
+
+FaifoEngine starts `agy` with `AGY_CLI_DISABLE_AUTO_UPDATE=true`
+([troubleshooting](https://antigravity.google/docs/cli/troubleshooting)). The name is in the
+1.6.4 executable. Its effect was not observed: the offline run cannot reach the updater.
+
+## Only a real run can tell
+
+- Sign-in, the model list, and a turn: streaming, tool calls, approvals, interrupt, steer.
+- Whether the CLI lists the tools of the MCP server passed at `session/new`, which needs a
+  session and so a sign-in.
+- `session/load` of a conversation with history, after a change of version included.
+- `usage --json` and `models` output.

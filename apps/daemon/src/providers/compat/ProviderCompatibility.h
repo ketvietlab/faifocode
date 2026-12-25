@@ -51,6 +51,8 @@ struct Policy final {
     // A package manager that picks the version itself: its installs are updated through it.
     QString homebrewUpdateCommand;
     QString wingetUpdateCommand;
+    // The vendor's own update command takes no version: it cannot go back to the tested one.
+    bool updatesToLatestOnly{false};
     // What a Windows terminal runs instead: PowerShell refuses the `.ps1` a bare name picks.
     QString windowsUpdateCommand;
     // For a CLI whose name other programs also use: what `--version` must print to be this one.
