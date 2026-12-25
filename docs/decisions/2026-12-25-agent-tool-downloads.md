@@ -85,11 +85,21 @@ update.
   is its check after installation.
 - `signers` lists the macOS Team IDs or Windows publishers the vendor signs its native code
   with (install step 7).
-- `pinned_files`, on a platform entry, is a list of `{ "path", "sha256" }` objects, each path
-  relative to the extracted directory. It names the files checked by digest besides the
-  executable: unsigned native files (step 7) and Cursor's Node and entry script.
 - A test requires each version to be `tested` in the compatibility manifest, and the current
   Claude pair's SDK version to be the one the sidecar's `package.json` pins.
+
+### Pinned files
+
+`pinned_files` is a field of each entry under `platforms`. It names the files that are checked
+by digest besides the executable: unsigned native files (install step 7) and Cursor's Node and
+entry script. Each item is a path relative to the extracted directory and the SHA-256 of that
+file; the list is empty when there is nothing to name:
+
+```json
+"pinned_files": [
+  { "path": "<relative path of the file>", "sha256": "<of that file>" }
+]
+```
 
 ### Recording a tested version
 
@@ -161,13 +171,14 @@ never substitutes the newest one.
 
 ### Node for Claude
 
-The sidecar needs Node 22 or later (its `package.json`). The desktop packages have the browser
-runtime's Node; the Linux daemon package carries none, and `ClaudeAdapter::findNode()` then
-looks at `FAIFOCODE_CLAUDE_NODE` and at `node` on `PATH`. Before it offers or starts a Claude
+The sidecar needs Node 22 or later. The one source for that minimum is `engines.node` in the
+sidecar's `package.json`. The desktop packages have the browser runtime's Node; the Linux
+daemon package carries none, and `ClaudeAdapter::findNode()` then looks at
+`FAIFOCODE_CLAUDE_NODE` and at `node` on `PATH`. Before it offers or starts a Claude
 download, the engine finds Node and checks its version. Without one it downloads nothing and
 says which Node version is needed, in Desktop, in `faifoctl tools status` and in the turn
-error. Over SSH the `PATH` is that of a non-interactive session, so a Node that `nvm` sets up in
-`.bashrc` is usually not seen. FaifoCode does not download Node in this design.
+error. Over SSH the `PATH` is that of a non-interactive session, so a Node that `nvm` sets up
+in `.bashrc` is usually not seen. FaifoCode does not download Node in this design.
 
 ## The download rule
 
@@ -451,11 +462,13 @@ it while the new one downloads, and the interface says a newer version is downlo
 they keep running on it. The same entries make "Use previous version" possible.
 
 An older pair is listed only after the sidecar's contract test passes with its real packages.
-That test does not exist: the sidecar tests today put a stand-in in place of the SDK. It has to
-load a real pair from an outside folder and cover the permission callback, review
-restrictions, background tasks, compaction, resume and fork, against a local stand-in for the
-API so that it needs no account and uses no quota; whether Claude Code works against one has
-not been tried. The current pair has to pass it too. Until a pair has, it is not listed.
+That test does not exist: the sidecar tests today put a stand-in in place of the SDK. It has
+to load a real pair from an outside folder and cover the permission callback, review
+restrictions, background tasks, compaction, resume and fork, including a conversation created
+with the current pair and continued with the older one (the older one may not read it),
+against a local stand-in for the API so that it needs no account and uses no quota; whether
+Claude Code works against one has not been tried. The current pair has to pass it too. Until
+a pair has, it is not listed.
 
 With no listed pair installed, as on the first download or after skipping several releases,
 Claude turns wait as above and then fail with the reason, and an update taken offline leaves
@@ -527,24 +540,25 @@ size. None of this was run.
    progress events, behind a minor protocol version), `faifoctl tools`, proxy support, the
    sidecar loading the SDK from the pair's folder, the Node check, readiness that requires a
    verified pair, the executable path, versions read from the pair, the real-pair contract
-   test, waiting turns, the hold during a Store update. Packaging unchanged.
-2. **Interface.** Consent (including that later tested versions download without asking),
-   progress, downloading and waiting-for-network states distinct from errors, the agent tools
-   page, setup steps, every install command of an enabled agent replaced by the download
-   action, the no-agent state, the upgrade question, disk space, which copy is in use, remote
-   machines, a newer Claude downloading behind the older pair, the missing-Node message,
-   blocked and disappeared copies.
-3. **Remove Claude from the package**, per enabled system: the Agent SDK, its executable and
-   the rest of the sidecar's `node_modules`. Touches sidecar staging, the macOS bundle and
-   signature checks, the Linux daemon archive and the signed SSH runtime
+   test, waiting turns, the hold during a Store update, and bringing the Node version in [the
+   Linux daemon document](../linux-headless-daemon.md) in line with the sidecar's `engines`.
+   Packaging unchanged. 2. **Interface.** Consent (including that later tested versions
+   download without asking), progress, downloading and waiting-for-network states distinct
+   from errors, the agent tools page, setup steps, every install command of an enabled agent
+   replaced by the download action, the no-agent state, the upgrade question, disk space,
+   which copy is in use, remote machines, a newer Claude downloading behind the older pair,
+   the missing-Node message, blocked and disappeared copies. 3. **Remove Claude from the
+   package**, per enabled system: the Agent SDK, its executable and the rest of the sidecar's
+   `node_modules`. Touches sidecar staging, the macOS bundle and signature checks, the Linux
+   daemon archive and the signed SSH runtime
    ([0124](0124-consented-ssh-daemon-installation.md)), Windows MSIX packaging,
-   `ProviderCompatibility.cpp` and `packaging/components.json`. The SBOM and third-party notices
-   change with what the packages hold. Each package gets a check that it holds neither the SDK
-   nor the executable where download is enabled for that system. Their packaging tests change
-   and run on Linux and Windows.
-4. **Codex, Cursor, Copilot, Antigravity.** Compatibility entries, copy selection, self-update
-   settings, Cursor isolation with its throwaway-home test. Discovery and launch are tested on
-   all three systems, including npm command shims on Windows.
+   `ProviderCompatibility.cpp` and `packaging/components.json`. The SBOM and third-party
+   notices change with what the packages hold. Each package gets a check that it holds
+   neither the SDK nor the executable where download is enabled for that system. Their
+   packaging tests change and run on Linux and Windows. 4. **Codex, Cursor, Copilot,
+   Antigravity.** Compatibility entries, copy selection, self-update settings, Cursor
+   isolation with its throwaway-home test. Discovery and launch are tested on all three
+   systems, including npm command shims on Windows.
 
 Each agent's switch is turned on per system in a later change, with its test evidence.
 
