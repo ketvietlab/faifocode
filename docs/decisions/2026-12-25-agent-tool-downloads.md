@@ -135,9 +135,14 @@ Fetch the named file over HTTPS, verify it, extract it. FaifoCode never download
 runs it (`curl … | bash`, `irm … | iex`), never runs a package manager for these tools, and
 runs no install hook from a package.
 
-The install commands `ProviderReadiness.cpp` suggests stay as text the user may run themselves
-where download is not enabled. Where it is enabled, the setup steps offer the download instead
-of the command. The app does not run either command.
+Today the app shows install commands for the user to run themselves, on Windows in the
+`irm … | iex` form for Claude and Cursor; the Windows work on `fix/windows-npm-cli-path-t35`
+adds the same form for Antigravity. They stay as text where download is not enabled, and the
+app does not run them. Enabling download for an agent on a system replaces every place that
+shows that agent's install command there with the download action, not only the readiness
+value: `ProviderReadiness.cpp`, `ModelPicker.qml`, `ProviderSetupGuide.cpp` (and
+`CopilotSetupGuide.cpp`), and the install hints inside provider error messages
+(`CursorAdapter.cpp`, `AntigravityAdapter.cpp`, `CodexAppServerProcess.cpp`).
 
 ## Storage
 
@@ -240,6 +245,9 @@ the host it comes from and the size, with a link to the vendor's terms of use: i
 `faifoctl tools install <agent>`. It is stored per agent per machine.
 
 After that, a release that names another version installs it on that machine without asking.
+The consent says so before the user agrees: from now on, when a new FaifoCode version changes
+the tested version, this machine downloads it without asking again. `faifoctl tools install`
+prints the same before it downloads.
 
 A turn started by a schedule, a team, another agent's message or the phone never starts a first
 download. It fails at once with a "tool not installed on this machine" error that names the
@@ -339,6 +347,13 @@ wait for it as above and then fail with the reason; an update taken offline leav
 unavailable until the network returns. An older executable is not used: the SDK gates features on the executable's version,
 and that combination is untested.
 
+While the executable is missing after an update, the interface says that Claude is downloading,
+with its progress, or that it is waiting for the network to download it. Both are states of
+their own, worded and styled apart from a failure; an error is shown only when an attempt
+fails for another reason or a turn gives up. While the state is waiting for the network, the
+engine tries the download again by itself at intervals, so it starts once the network is
+back.
+
 ## Relation to dev agent updates
 
 [Dev agent updates](2026-12-15-dev-build-agent-updates.md) remain a development-only way to run
@@ -361,6 +376,7 @@ reuses its rule for waiting on idle providers.
 | Two processes installing | Per-agent lock; the second waits or reports "in progress" |
 | Quit during download or switch | Staging is ignored and cleaned; `state.json` names the old or the new version, never a partial one |
 | App updated, new version still downloading | Turns of a consented agent wait, up to ten minutes, showing why |
+| App updated, no network | Shown as waiting for the network to download the tool, not as an error; turns fail as above |
 | Upgrade from a release that carried Claude | No consent yet: Desktop asks; the engine log, `faifoctl` and turn errors name the command; the SSH upgrade review can offer it |
 | Folder mounted `noexec` | Report the folder; the data directory has to move (not tested) |
 | Update while a turn runs | Install beside it; switch when the provider is idle |
@@ -392,8 +408,11 @@ than one CLI version: one task of medium size. None of this was run.
    daemon protocol (`tools.status`, `tools.install`, `tools.rollback`, `tools.remove`, progress
    events, behind a minor protocol version), `faifoctl tools`, proxy support, the SDK
    executable path (new, proven on a real run), waiting turns. Packaging unchanged.
-2. **Interface.** Consent, progress, the agent tools page, setup steps, the no-agent state,
-   the upgrade question, disk space, which copy is in use, remote machines.
+2. **Interface.** Consent (including that later tested versions download without asking),
+   progress, downloading and waiting-for-network states distinct from errors, the agent tools
+   page, setup steps, every install command of an enabled agent replaced by the download
+   action, the no-agent state, the upgrade question, disk space, which copy is in use, remote
+   machines.
 3. **Remove Claude from the package**, per enabled system. Touches sidecar staging, the macOS
    bundle and signature checks, the Linux daemon archive and the signed SSH runtime
    ([0124](0124-consented-ssh-daemon-installation.md)), and Windows MSIX packaging. The SBOM
