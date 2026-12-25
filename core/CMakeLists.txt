@@ -862,6 +862,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_scheme_rendering_tests tests/SchemeRenderingTest.cpp)
     target_link_libraries(faifocode_scheme_rendering_tests PRIVATE Qt6::Test faifocode_preview)
+    faifocode_cm_add_bundled_fonts(faifocode_scheme_rendering_tests faifocode_scheme_rendering_fonts)
     faifocode_enable_warnings(faifocode_scheme_rendering_tests)
     faifocode_cm_add_test(faifocode_scheme_rendering_tests faifocode_scheme_rendering_tests)
     set_tests_properties(faifocode_scheme_rendering_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
