@@ -124,8 +124,7 @@ TextEdit { width: 400; textFormat: TextEdit.MarkdownText; text: "```cpp\nint n =
                 continue;
             found = true;
             QCOMPARE(format.format.foreground().color(), QColor(123, 45, 67));
-            // Porto Faifo Mono stops at Medium, so a bold rule asks for that face.
-            QCOMPARE(format.format.fontWeight(), QFont::Medium);
+            QCOMPARE(format.format.fontWeight(), QFont::Bold);
             QVERIFY(format.format.fontItalic());
             QVERIFY(format.format.fontUnderline());
         }
